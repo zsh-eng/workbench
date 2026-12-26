@@ -103,10 +103,7 @@ function TimeSources({ overview }: { overview: ReadingSessionsOverview }) {
           );
         })}
         {overview.goodreadsCount > 0 && (
-          <p>
-            Matching Goodreads and Reader finishes count once per period. Undated books appear in
-            All time.
-          </p>
+          <p>Each title counts once per period. Undated reads appear only in All time.</p>
         )}
         {estimate && (
           <p>
@@ -354,7 +351,12 @@ export function ReadingSessions(props: JournalStatsProps) {
             )}
           </dl>
 
-          <div className="mt-5 min-h-5">
+          <div className="mt-5 min-h-5 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {overview.rereadCount > 0 && (
+              <span className="text-[13px] text-muted-foreground">
+                {overview.rereadCount} {overview.rereadCount === 1 ? "reread" : "rereads"}
+              </span>
+            )}
             <TimeSources overview={overview} />
           </div>
           {/* A week's and a month's bars are days (getBucketDefinitions
@@ -475,6 +477,13 @@ export function ReadingSessions(props: JournalStatsProps) {
                         <span className="min-w-0 flex-1">
                           {work?.title ?? booksById.get(id)?.title ?? "Unavailable book"}
                         </span>
+                        {overview.rereadsByBook.has(id) && (
+                          <span className="text-xs text-muted-foreground">
+                            {overview.rereadsByBook.get(id) === 1
+                              ? "Reread"
+                              : overview.rereadsByBook.get(id) + " rereads"}
+                          </span>
+                        )}
                         {work?.stars ? (
                           <span
                             className="text-xs text-muted-foreground"

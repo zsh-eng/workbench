@@ -305,6 +305,8 @@ it("keeps Goodreads dates distinct from rereads and overlapping Kindle timers", 
   const [book] = await load();
   expect(book.finish).toBe("2022-06-01");
   expect(book.goodreadsDate).toBe("2019-03-10");
+  expect(timelineFor(book, "Reader").events.some((e) => e.reread)).toBe(false);
+  expect(book.events.some((e) => e.reread)).toBe(true);
   expect(book.time).toEqual({ Kindle: 180000, Reader: 0, Libby: 600000 });
   expect(timelineFor(book, "Goodreads").days.Kindle).toEqual([]);
   expect(
@@ -477,4 +479,126 @@ it("keeps Play Books holdings separate from dated marks, finishes and timed visi
   expect(
     journalStatsInput({ records, works, filtered: true, source: "Kindle" }).history.days.size,
   ).toBe(0);
+});
+
+it("retains undated rereads only in all time and ignores counts on unfinished shelves", async () => {
+  const row = { ...work, libby: [], goodreads: { ...work.goodreads, shelf: "read", readCount: 3 } };
+  await replaceHistory(file([row]));
+  await expect(
+    replaceHistory(file([{ ...row, goodreads: { ...row.goodreads, readCount: -1 } }])),
+  ).rejects.toThrow();
+  const works = await load();
+  expect(works[0]).toMatchObject({ reads: 3, active: [], finish: "" });
+  const { native, history } = journalStatsInput({
+    works,
+    records: await journalRecords(),
+    filtered: false,
+  });
+  expect(
+    buildReadingSessionsOverview({ ...native, history, range: { kind: "all" } }),
+  ).toMatchObject({
+    rereadCount: 2,
+    finishedBookCount: 1,
+    totalActiveMs: 0,
+    activeDays: 0,
+  });
+  expect(
+    buildReadingSessionsOverview({
+      ...native,
+      history,
+      range: { kind: "calendar-year", year: 2021 },
+    }),
+  ).toMatchObject({
+    rereadCount: 0,
+    finishedBookCount: 0,
+  });
+  await replaceHistory(
+    file([{ ...row, goodreads: { ...row.goodreads, shelf: "currently-reading" } }]),
+  );
+  expect((await load())[0].reads).toBe(0);
+});
+
+it("merges overlapping finishes and counts deliberate same-day rereads, including after reload", async () => {
+  await addBook();
+  await replaceHistory(
+    file([
+      {
+        ...work,
+        goodreads: { ...work.goodreads, shelf: "read", dateRead: "2021-03-14", readCount: 2 },
+      },
+    ]),
+  );
+  const start = new Date(2021, 2, 14, 10).getTime();
+  const add = async (id: string, status: "reading" | "finished", timestamp: number) =>
+    db.readingState.add({
+      id,
+      bookId: "native",
+      status,
+      timestamp,
+      createdAt: timestamp,
+      isDeleted: false,
+    });
+  await add("first", "finished", start);
+  await add("replica", "finished", start + 1);
+  await add("again", "reading", start + 2);
+  await add("duplicate", "reading", start + 3);
+  expect((await load())[0].events.filter((e) => e.restart)).toHaveLength(1);
+  expect((await load())[0].status).toBe("Rereading");
+  await add("second", "finished", start + 4);
+  db.close();
+  await db.open();
+  const records = await journalRecords();
+  const works = await load();
+  expect(works[0].reads).toBe(2);
+  expect(works[0].events.filter((e) => e.reread)).toHaveLength(1);
+  expect(monthsFor(works)[0].entries[0].label).toContain("Finished rereading");
+  for (const source of [undefined, "Reader", "Goodreads"] as const) {
+    const { native, history } = journalStatsInput({ works, records, filtered: false, source });
+    const stats = buildReadingSessionsOverview({
+      ...native,
+      history,
+      range: { kind: "calendar-year", year: 2021 },
+    });
+    expect(stats.finishedBookCount).toBe(1);
+    expect(stats.rereadCount).toBe(source === "Goodreads" ? 0 : 1);
+  }
+  await db.readingState.update("again", { isDeleted: true });
+  await db.readingState.update("duplicate", { isDeleted: true });
+  expect((await load())[0].events.some((e) => e.reread)).toBe(false);
+});
+
+it("adds new finishes after an undated import without backdating its reads", async () => {
+  await addBook();
+  const row = { ...work, libby: [], goodreads: { ...work.goodreads, shelf: "read", readCount: 2 } };
+  const invalid = JSON.stringify({
+    version: 1,
+    goodreadsThrough: "2021-12-31",
+    books: [{ ...row, goodreads: { ...row.goodreads, dateRead: "2022-01-01" } }],
+  });
+  await expect(
+    replaceHistory(new File([invalid], "future.json") as unknown as globalThis.File),
+  ).rejects.toThrow();
+  const text = JSON.stringify({ version: 1, goodreadsThrough: "2021-12-31", books: [row] });
+  await replaceHistory(new File([text], "history.json") as unknown as globalThis.File);
+  const timestamp = new Date(2022, 0, 1, 12).getTime();
+  await db.readingState.add({
+    id: "new",
+    bookId: "native",
+    status: "finished",
+    timestamp,
+    createdAt: timestamp,
+    isDeleted: false,
+  });
+  const works = await load();
+  expect(works[0]).toMatchObject({ reads: 3, active: ["2022-01-01"] });
+  const { native, history } = journalStatsInput({
+    records: await journalRecords(),
+    works,
+    filtered: false,
+  });
+  const stats = (range: ReadingSessionRange) =>
+    buildReadingSessionsOverview({ ...native, history, range });
+  expect(stats({ kind: "calendar-year", year: 2021 }).rereadCount).toBe(0);
+  expect(stats({ kind: "calendar-year", year: 2022 }).rereadCount).toBe(1);
+  expect(stats({ kind: "all" }).rereadCount).toBe(2);
 });

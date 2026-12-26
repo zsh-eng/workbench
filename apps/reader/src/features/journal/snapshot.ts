@@ -24,6 +24,8 @@ type Event = {
   date: string;
   extra: string;
   finish?: boolean;
+  restart?: boolean;
+  reread?: boolean;
   activeMs?: number;
 };
 export interface Book {
@@ -34,6 +36,9 @@ export interface Book {
   cover: string | null;
   review: string;
   goodreadsDate: string;
+  goodreadsReads: number;
+  goodreadsThrough?: string;
+  reads: number;
   stars: number | null;
   shelf?: string;
   recalledFinish?: boolean;
@@ -98,6 +103,8 @@ function blank(id: string, title: string, author: string): Book {
     cover: null,
     review: "",
     goodreadsDate: "",
+    goodreadsReads: 0,
+    reads: 0,
     stars: null,
     finish: "",
     last: "",
@@ -111,7 +118,7 @@ function blank(id: string, title: string, author: string): Book {
     events: [],
   };
 }
-function externalBook(row: External, cutoff?: string) {
+function externalBook(row: External, cutoff?: string, goodreadsThrough?: string) {
   const b = blank("external:" + row.id, row.title, row.author);
   const g = row.goodreads;
   b.cover = row.cover;
@@ -124,15 +131,22 @@ function externalBook(row: External, cutoff?: string) {
     b.stars = g.rating;
     b.review = g.review;
     b.goodreadsDate = g.dateRead ?? "";
+    b.goodreadsThrough = goodreadsThrough;
     b.shelf = g.shelf;
     b.status = shelves.get(g.shelf) ?? "On shelf";
     const finished = g.shelf === "read";
+    b.goodreadsReads = finished ? Math.max(1, g.readCount ?? 1) : 0;
     b.finish = finished ? (g.dateRead ?? "") : "";
     b.events.push({
       source: "Goodreads",
       detail: finished ? "Marked read" : shelfName(g.shelf),
       date: b.finish,
-      extra: g.rating ? "★ " + g.rating : "",
+      extra: [
+        g.rating ? "★ " + g.rating : "",
+        b.goodreadsReads > 1 ? b.goodreadsReads + " reads" : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       finish: finished,
     });
     if (b.finish) b.days.Goodreads.push(b.finish);
@@ -288,7 +302,9 @@ export function matchEditions<T extends { id: string; title: string; author: str
 }
 export function journalBooks(records: Records, history: ImportedHistory | null): Book[] {
   const rows = history?.books ?? [];
-  const books = rows.map((row) => externalBook(row, history?.readerFrom));
+  const books = rows.map((row) =>
+    externalBook(row, history?.readerFrom, history?.goodreadsThrough),
+  );
   const matched = matchEditions(records.books, rows);
   const native = new Map<string, Book>();
   rows.forEach((row, i) => {
@@ -308,21 +324,28 @@ export function journalBooks(records: Records, history: ImportedHistory | null):
     if (r.rating) b.stars = r.rating;
     native.set(r.id, b);
   }
+  // A new Reading transition after Finished is deliberate. Opening the book
+  // and returning to an old passage never changes this log.
+  const previous = new Map<Book, ReadingStatus>();
   for (const state of [...records.states].sort((a, b) => a.timestamp - b.timestamp)) {
     const b = native.get(state.bookId);
     if (!b) continue;
     const when = date(state.timestamp);
     const finished = state.status === "finished";
+    if (state.status === "reading" && previous.get(b) === "reading") continue;
+    const restart = state.status === "reading" && previous.get(b) === "finished";
+    previous.set(b, state.status);
     b.events.push({
       source: "Reader",
       date: when,
-      detail: action[state.status],
+      restart,
+      detail: restart ? "Started rereading" : action[state.status],
       extra: "",
       finish: finished,
     });
     if (state.status !== "want-to-read") b.days.Reader.push(when);
-    if (finished) b.finish = when;
-    b.status = status[state.status];
+    if (finished && when > b.finish) b.finish = when;
+    b.status = restart ? "Rereading" : status[state.status];
   }
   // Fold nearby returns before grouping. Marks and finishes stand on their own.
   const visits = new Map<Book, Map<string, number>>();
@@ -370,6 +393,7 @@ export function journalBooks(records: Records, history: ImportedHistory | null):
     });
   }
   for (const b of books) {
+    labelFinishes(b);
     b.marks.sort((x, y) => y.date.localeCompare(x.date));
     for (const m of b.marks) if (m.date && !m.reference) b.days[m.source].push(m.date);
     b.active = [...new Set(Object.values(b.days).flat())].sort();
@@ -378,9 +402,61 @@ export function journalBooks(records: Records, history: ImportedHistory | null):
   return books;
 }
 
+// The same finish can be recorded in both sources. Undated imports may
+// overlap Reader, so use their count as a floor and never assign them dates.
+export function completedReads(book: Book, source?: Source) {
+  const nativeDays = new Set<string>();
+  const dated: Event[] = [];
+  let restarted = false;
+  for (const event of book.events) {
+    if (event.source !== "Reader" || (source && source !== "Reader")) continue;
+    if (event.restart) restarted = true;
+    if (!event.finish) continue;
+    if (restarted || !nativeDays.has(event.date)) dated.push(event);
+    nativeDays.add(event.date);
+    restarted = false;
+  }
+  const includeGoodreads = !source || source === "Goodreads";
+  const imported = includeGoodreads ? book.goodreadsReads : 0;
+  if (imported && book.goodreadsDate && !nativeDays.has(book.goodreadsDate)) {
+    const finish = book.events.find((e) => e.source === "Goodreads" && e.finish);
+    if (finish) dated.push(finish);
+  }
+  dated.sort((a, b) => a.date.localeCompare(b.date));
+  // A later Reader finish follows any known pre-export read, even when
+  // Goodreads has no date. With no cutoff, assume overlap conservatively.
+  const through = book.goodreadsThrough;
+  const prior = through ? dated.filter((e) => e.date <= through).length : dated.length;
+  const undated = Math.max(0, imported - prior);
+  const firstIsUndated = undated > 0 && prior === 0;
+  const repeatedEvents = dated.slice(firstIsUndated ? 0 : 1);
+  return {
+    total: dated.length + undated,
+    repeatedEvents,
+    undatedRereads: firstIsUndated ? undated - 1 : undated,
+  };
+}
+
+function labelFinishes(book: Book, source?: Source) {
+  const { total, repeatedEvents } = completedReads(book, source);
+  book.reads = total;
+  const repeats = new Set(repeatedEvents);
+  for (const event of book.events) {
+    if (!event.finish) continue;
+    event.reread = repeats.has(event);
+    if (event.source === "Reader") event.detail = event.reread ? "Finished rereading" : "Finished";
+  }
+}
+
+export function readingLabel(book: Book) {
+  if (book.reads > 1 && book.status === "Finished")
+    return book.reads === 2 ? "Read twice" : "Read " + book.reads + " times";
+  return book.status;
+}
+
 // Scope the chart and dated rows, keeping the original work for book details.
 export function timelineFor(book: Book, source: Source): Book {
-  return {
+  const scoped = {
     ...book,
     active: [...new Set(book.days[source])].sort(),
     days: {
@@ -393,6 +469,8 @@ export function timelineFor(book: Book, source: Source): Book {
     },
     review: source === "Goodreads" ? book.review : "",
     marks: book.marks.filter((m) => m.source === source),
-    events: book.events.filter((e) => e.source === source),
+    events: book.events.filter((e) => e.source === source).map((e) => (e.finish ? { ...e } : e)),
   };
+  labelFinishes(scoped, source);
+  return scoped;
 }

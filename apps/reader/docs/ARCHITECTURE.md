@@ -48,6 +48,16 @@ a local `_sync_metadata` table to keep the account and server epoch alongside
 the outbox. Version 10 adds a profile-local `journalImports` store. Journal
 combines live Reader records with an optional Libby, Kindle and Goodreads file.
 Per-book Kindle timers and dictionary counts stay separate from dated sessions.
+
+A Finished → Reading transition in the synced status log starts a reread.
+Opening a finished book alone leaves its status and checkpoint intact.
+Journal counts distinct titles and reports completed rereads separately.
+Same-day finishes across sources overlap unless an explicit restart separates
+Reader finishes. On the Goodreads Read shelf, `readCount` is a lower bound
+through `goodreadsThrough`, or across all history if the cutoff is absent.
+Only dated finishes enter calendar periods. Undated reads never acquire
+the date the book was rated, added to a shelf or imported.
+
 The Libby position plot uses only recorded mark locations, grouped by edition
 and calendar date. It does not interpolate missing days or infer completions. It
 validates the file with the shared `@workbench/reader-history` schema.

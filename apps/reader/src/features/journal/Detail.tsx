@@ -7,7 +7,7 @@ import { useImageLightbox } from "@workbench/elements/lightbox";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 import { Cover, Icons, Rating, shortDate } from "./Parts";
 import { ReadingEvidence } from "./ReadingEvidence";
-import { duration, sources, sourceKey, type Book, type Mark } from "./snapshot";
+import { duration, readingLabel, sources, sourceKey, type Book, type Mark } from "./snapshot";
 
 function exact(ms: number) {
   const seconds = Math.round(ms / 1000);
@@ -248,8 +248,10 @@ export function Detail({
           <span className="jr-status">
             <Icons list={book.sources} />
             <span>
-              {book.finish && book.status === "DNF" ? "Finished · DNF in Reader" : book.status}
-              {book.finish && book.status === "Finished"
+              {book.finish && book.status === "DNF"
+                ? "Finished · DNF in Reader"
+                : readingLabel(book)}
+              {book.finish && book.status === "Finished" && book.reads <= 1
                 ? " · " + shortDate(book.finish, true)
                 : ""}
             </span>

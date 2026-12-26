@@ -83,6 +83,8 @@ export interface ReadingSessionsOverview {
   imported: HistoricalTime[];
   unchartedMs: number;
   finishedIds: string[];
+  rereadCount: number;
+  rereadsByBook: Map<string, number>;
   goodreadsCount: number;
   totalActiveMs: number;
   sessionCount: number;
@@ -228,7 +230,12 @@ export function buildReadingSessionsOverview({
   sessions: readonly ReadingSessionAnalyticsRecord[];
   books: readonly ReadingSessionBookRecord[];
   finishes: readonly BookFinish[];
-  history?: { times: HistoricalTime[]; days: Set<string>; undatedFinishes: Set<string> };
+  history?: {
+    times: HistoricalTime[];
+    days: Set<string>;
+    undatedFinishes: Set<string>;
+    rereads?: { bookId: string; dates: string[]; undated: number }[];
+  };
   range: ReadingSessionRange;
   now?: number;
 }): ReadingSessionsOverview {
@@ -339,6 +346,16 @@ export function buildReadingSessionsOverview({
   }
   const sessionCount = summary.sessions.length;
   const finishedIds = [...finishedBooks];
+  const rereadsByBook = new Map<string, number>();
+  let rereadCount = 0;
+  for (const { bookId, dates, undated } of history?.rereads ?? []) {
+    if (!finishedBooks.has(bookId)) continue;
+    const count =
+      dates.filter((day) => day >= firstDay && day <= lastDay).length +
+      (range.kind === "all" ? undated : 0);
+    if (count) rereadsByBook.set(bookId, count);
+    rereadCount += count;
+  }
   return {
     firstRecordedAt,
     firstDay,
@@ -348,6 +365,8 @@ export function buildReadingSessionsOverview({
     imported,
     unchartedMs,
     finishedIds,
+    rereadCount,
+    rereadsByBook,
     goodreadsCount: goodreads.size,
     finishedBookCount: finishedBooks.size,
     activeDays: days.size,

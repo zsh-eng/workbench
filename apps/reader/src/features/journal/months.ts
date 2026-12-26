@@ -25,7 +25,7 @@ export function entryFor(book: Book, period: string, when: string): Entry {
         ? marks.length + (marks.length === 1 ? " highlight" : " highlights")
         : null,
     time ? duration(time / 60000) : null,
-    finished ? "Finished" : null,
+    events.some((e) => e.reread) ? "Finished rereading" : finished ? "Finished" : null,
   ]
     .filter(Boolean)
     .join(" · ");

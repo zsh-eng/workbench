@@ -18,13 +18,19 @@ it.each([true, undefined] as const)(
       author: "Writer",
       libby: [],
       cover: null,
+      goodreads: { shelf: "read", readCount: 2, dateRead: null, rating: null, review: "" },
       playBooks: { titles: ["Pages"], marks: [] },
     };
     const history = { version: 1, books: [work] };
     const text = JSON.stringify(history);
     const blob = new Blob([text]);
     const fileId = await computeFileId(blob);
-    await db.journalImports.put({ id: "revision", fileId, invalid });
+    await db.journalImports.put({
+      id: "revision",
+      fileId,
+      invalid,
+      projection: invalid ? undefined : 2,
+    });
     const catalogue = () =>
       Response.json({ files: [{ id: fileId, mediaType: HISTORY_TYPE, fileSize: blob.size }] });
     const send = vi

@@ -14,6 +14,8 @@ export function ReadingStatusChangeMessage({
   status: ReadingStatus;
   bookId?: string;
 }) {
+  if (status === "reading" && previousStatus === "finished")
+    return <strong>Started rereading</strong>;
   if (status === "finished") {
     return (
       <>

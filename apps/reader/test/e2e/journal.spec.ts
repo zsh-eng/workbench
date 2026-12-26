@@ -453,3 +453,36 @@ test("Play Books shows dated pages and keeps bookmarks outside Highlights", asyn
   await expect(page.getByRole("article")).toContainText("Looking out to sea");
   await expect(page.getByRole("article")).toContainText("Salt");
 });
+
+test("undated Goodreads rereads survive a phone import without creating timeline dates", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  await page.goto("/journal");
+  await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+  const book = {
+    id: "past",
+    title: "A much earlier read",
+    author: "Author",
+    cover: null,
+    libby: [],
+    goodreads: { shelf: "read", readCount: 3, dateRead: null, rating: null, review: "" },
+  };
+  await page.getByLabel("Import history").setInputFiles({
+    name: "history.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ version: 1, books: [book], goodreadsThrough: "2025-01-01" }),
+    ),
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/journal?view=books");
+  const row = page.locator(".jr-item").filter({ hasText: book.title });
+  await expect(row).toContainText("Read 3 times");
+  await row.tap();
+  await expect(page.locator(".jr-detail")).toContainText("Undated");
+  await page.goto("/reading-sessions?source=goodreads&period=all");
+  await expect(page.getByText("2 rereads", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Book finished", { exact: true })).toBeVisible();
+});

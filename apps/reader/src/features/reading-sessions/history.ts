@@ -1,4 +1,4 @@
-import type { Book, Source } from "../journal/snapshot";
+import { completedReads, type Book, type Source } from "../journal/snapshot";
 import type { ReadingSessionsData } from "@/hooks/use-reading-sessions-query";
 import type { journalRecords } from "@/data/journal";
 import type { HistoricalTime } from "@/lib/reading-session-stats";
@@ -35,9 +35,18 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
   };
   const times: HistoricalTime[] = [];
   const days = new Set<string>();
+  const rereads: { bookId: string; dates: string[]; undated: number }[] = [];
   const undatedFinishes = new Set<string>();
 
   for (const [bookId, b] of byId) {
+    const reads = completedReads(b, source);
+    if (reads.total > 1) {
+      rereads.push({
+        bookId,
+        dates: reads.repeatedEvents.map((event) => event.date),
+        undated: reads.undatedRereads,
+      });
+    }
     // Keep the Reader ID on matching editions so the same finish counts
     // once, while a later reread can still appear in its own year.
     if (includes("Goodreads") && b.shelf === "read") {
@@ -75,5 +84,5 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
       }
     }
   }
-  return { native, byId, history: { times, days, undatedFinishes } };
+  return { native, byId, history: { times, days, undatedFinishes, rereads } };
 }

@@ -87,6 +87,8 @@ const work = z
       .object({
         shelf: z.string().min(1),
         dateRead: day.nullable(),
+        // Goodreads exports one date even when it reports several reads.
+        readCount: z.number().int().nonnegative().optional(),
         rating: z.number().min(0).max(5).nullable(),
         review: z.string(),
       })
@@ -102,9 +104,17 @@ export const historyFile = z
     version: z.literal(1),
     // Inclusive. Later Libby visits are for reference, even on another device.
     readerFrom: day.optional(),
+    // Last calendar day covered by the Goodreads snapshot. New Reader
+    // finishes after it cannot overlap older undated reads.
+    goodreadsThrough: day.optional(),
     books: z.array(work).min(1),
   })
-  .refine(({ books }) => {
+  .refine(({ books, goodreadsThrough }) => {
+    if (
+      goodreadsThrough &&
+      books.some(({ goodreads }) => goodreads?.dateRead && goodreads.dateRead > goodreadsThrough)
+    )
+      return false;
     const links = books.flatMap((b) => (b.readerId ? [b.readerId] : []));
     return (
       new Set(books.map((b) => b.id)).size === books.length && new Set(links).size === links.length

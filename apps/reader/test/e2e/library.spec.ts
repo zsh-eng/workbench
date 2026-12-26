@@ -470,3 +470,25 @@ test("Library links restore filters and view without rewriting preferences", asy
   await page.reload();
   await expect(finished).toHaveAttribute("aria-pressed", "true");
 });
+
+test("a deliberate reread preserves the first finish in Journal", async ({ page, localBook }) => {
+  expect(localBook.id).toBeTruthy();
+  const book = page.getByRole("heading", { name: SAMPLE_BOOK_TITLE });
+  const set = async (name: string) => {
+    await book.click({ button: "right" });
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+  };
+  await set("Finished");
+  await page.reload();
+  await set("Rereading");
+  await expect(page.getByRole("region", { name: "Reading" })).toBeVisible();
+  await set("Finished");
+  await expect(page.getByRole("region", { name: "Reading" })).not.toBeVisible();
+  await page.goto("/journal?view=books");
+  await expect(page.locator(".jr-item").filter({ hasText: SAMPLE_BOOK_TITLE })).toContainText(
+    "Read twice",
+  );
+  await expect(page.getByText("Reader · Finished rereading")).toBeVisible();
+  await page.getByRole("button", { name: "Statistics", exact: true }).click();
+  await expect(page.getByText("1 reread", { exact: true })).toBeVisible();
+});

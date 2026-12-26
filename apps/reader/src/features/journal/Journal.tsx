@@ -10,7 +10,7 @@ import { JournalViews } from "./JournalViews";
 import { Cover, Icons, Rating } from "./Parts";
 import { Detail } from "./Detail";
 import { Timeline } from "./Timeline";
-import { sources, sourceKey, shelfName, timelineFor, type Book } from "./snapshot";
+import { readingLabel, sources, sourceKey, shelfName, timelineFor, type Book } from "./snapshot";
 import "./journal.css";
 
 function Shelf({
@@ -74,7 +74,7 @@ function Shelf({
               <small>{b.author}</small>
               <span className="jr-meta">
                 <Icons list={b.sources} />
-                {b.status === "On shelf" && b.shelf ? shelfName(b.shelf) : b.status}
+                {b.status === "On shelf" && b.shelf ? shelfName(b.shelf) : readingLabel(b)}
                 {count > 0 && (
                   <span>
                     {count} {count === 1 ? "highlight" : "highlights"}
