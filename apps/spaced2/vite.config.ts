@@ -31,6 +31,7 @@ export default defineConfig({
         manifestTransforms: [report.transform],
         globPatterns: [
           "**/*.{js,css,html}",
+          "assets/{clock,cards,plant}-*.webp",
           // The page's own icons, and the one that Add to Home Screen takes
           // on iOS. Browsers fetch the manifest's icons when they install,
           // so of those only the two that every install uses are here.

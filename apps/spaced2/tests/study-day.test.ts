@@ -37,3 +37,34 @@ for (const zone of ["UTC", "Asia/Singapore", "America/Los_Angeles"]) {
     expect(result.exitCode).toBe(0);
   });
 }
+
+test("study-time charts count the skipped spring hour and both fall folds by local study day", () => {
+  const child = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `
+ import {strict as assert} from "node:assert";
+ import {summarizeReviews} from "./src/lib/db/review-stats.ts";
+ import {studyChart} from "./src/components/stats/summary.ts";
+ import {nextStudyDayStart} from "./src/lib/study-day.ts";
+ for(const [date,hours,times,expectedHours] of [
+ ["2026-03-08",23,["01:59-05:00","03:00-04:00","03:59-04:00","04:00-04:00"],[1,3,3]],
+ ["2026-11-01",25,["01:30-04:00","01:30-05:00","03:59-05:00","04:00-05:00"],[1,1,3]],
+ ]){
+ const reviews=times.map(time=>({review:new Date(date+"T"+time),duration:15000,grade:"Good",state:"Review"}));
+ const days=summarizeReviews(reviews);
+ assert.equal(days.length,2);
+ assert.equal(days[1].date,date);
+ assert.deepEqual(days[0].hours,Array.from({length:24},(_,h)=>expectedHours.filter(n=>h===n).length));
+ const start=new Date(days[0].date+"T04:00:00");
+ assert.equal(nextStudyDayStart(start)-start.getTime(),hours*3600000);
+ assert.deepEqual(studyChart(days,date,"Week",0).columns.map(d=>d.ms),[0,0,0,0,0,45000,15000]);
+ }
+ `,
+    ],
+    { env: { ...process.env, TZ: "America/New_York" } },
+  );
+  expect(child.stderr.toString()).toBe("");
+  expect(child.exitCode).toBe(0);
+});

@@ -75,7 +75,9 @@ function coveredTabs(page: Page) {
 test("Stats reads daily rows on reopen and follows a live undo without scanning history", async () => {
   const page = await phone();
   try {
-    await page.goto(origin + "/profile");
+    const workers: string[] = [];
+    page.on("worker", (w) => workers.push(w.url()));
+    await page.goto(origin + "/debug/elements/frame/stats");
     const { id, total } = await page.evaluate(async () => {
       const { rawDb } = await import("/src/lib/db/persistence.ts");
       const { toStoredOperation } = await import("/src/lib/sync/records.ts");
@@ -119,11 +121,20 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
     await page.goto(origin + "/stats");
     await shown(total);
     const cold = await reads();
-    expect(cold.some(([name, count]) => name === "reviewLogOperations" && count === total)).toBe(
-      true,
-    );
+    expect(cold.some(([name]) => name === "reviewLogOperations")).toBe(false);
+    expect(workers.some((url) => url.includes("stats.worker"))).toBe(true);
     await page.reload();
     await shown(total);
+    // Stop the worker at the network boundary so the previous snapshot
+    // must remain visible while the undo is pending.
+    const released = Promise.withResolvers<void>();
+    const requested = Promise.withResolvers<void>();
+    await page.context().route("**/stats.worker.ts*", async (route) => {
+      requested.resolve();
+      await released.promise;
+      await route.continue();
+    });
+    await page.locator(".st-switch").getByText("Month", { exact: true }).tap();
     await page.evaluate(async (reviewLogId) => {
       const { rawDb } = await import("/src/lib/db/persistence.ts");
       const { toStoredOperation } = await import("/src/lib/sync/records.ts");
@@ -135,7 +146,15 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
         }),
       );
     }, id);
+    await requested.promise;
+    try {
+      await shown(total);
+      expect(await page.locator("main [data-restore-frame],main .animate-spin").count()).toBe(0);
+    } finally {
+      released.resolve();
+    }
     await shown(total - 1);
+    expect(await page.locator(".st-switch [aria-pressed=true]").textContent()).toBe("Month");
     const warm = await reads();
     console.info("Stats getAll [store, rows, ms]", JSON.stringify({ cold, warm }));
     expect(warm.some(([name, count]) => name === "reviewStats" && count < total)).toBe(true);
@@ -152,17 +171,36 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
           performance.mark("stats-placeholder");
       });
       observer.observe(document.body, { subtree: true, childList: true });
-      performance.mark("open-stats");
+      document.addEventListener(
+        "click",
+        () => {
+          performance.mark("open-stats");
+          function checkFrame() {
+            if (document.querySelector(".st-total strong")) {
+              performance.mark("stats-ready");
+              return;
+            }
+            if (!document.querySelector('main a[href="/stats"]'))
+              performance.mark("stats-placeholder");
+            requestAnimationFrame(checkFrame);
+          }
+          requestAnimationFrame(checkFrame);
+        },
+        { once: true, capture: true },
+      );
     });
     await page.getByRole("link", { name: "Stats", exact: true }).tap();
     await shown(total - 1);
+    await page.waitForFunction(() => performance.getEntriesByName("stats-ready").length > 0);
     const measure = await page.evaluate(() => ({
       placeholders: performance.getEntriesByName("stats-placeholder").length,
-      elapsed: performance.measure("visible-stats", "open-stats").duration,
+      elapsed: performance.measure("visible-stats", "open-stats", "stats-ready").duration,
     }));
-    console.info("Profile to visible Stats (including Playwright tap)", measure);
+    console.info("Profile click to first Stats frame", measure);
     expect(measure.placeholders).toBe(0);
     await page.getByText("Couldn’t load the detailed charts.").waitFor({ timeout: 5000 });
+    await page.setViewportSize({ width: 768, height: 1024 });
+    expect((await page.locator(".st-head").boundingBox())!.x).toBeGreaterThan(80);
     await page.getByRole("link", { name: "Profile" }).tap();
     await page.waitForURL(origin + "/profile");
     expect((await reads()).some(([name]) => name === "reviewLogOperations")).toBe(false);
@@ -266,6 +304,7 @@ test("study week supports taps, scrubbing, keyboard dismissal and week navigatio
   const page = await phone();
   try {
     await page.goto(origin + "/debug/elements/frame/stats");
+    await page.getByText("Review counts", { exact: true }).tap();
     const bars = page.getByRole("group", { name: "Reviews by day" }).getByRole("button");
     await bars.last().tap();
     expect(await bars.last().getAttribute("aria-pressed")).toBe("true");
@@ -290,9 +329,15 @@ test("study week supports taps, scrubbing, keyboard dismissal and week navigatio
     await bars.nth(4).press("Escape");
     expect(await bars.nth(4).getAttribute("aria-pressed")).toBe("false");
     const last = await bars.last().getAttribute("aria-label");
-    await page.getByRole("button", { name: "Previous week" }).tap();
+    await page
+      .getByRole("region", { name: "Study activity" })
+      .getByRole("button", { name: "Previous week" })
+      .tap();
     expect(await bars.last().getAttribute("aria-label")).not.toBe(last);
-    await page.getByRole("button", { name: "Next week" }).tap();
+    await page
+      .getByRole("region", { name: "Study activity" })
+      .getByRole("button", { name: "Next week" })
+      .tap();
     expect(await bars.last().getAttribute("aria-label")).toBe(last);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -455,6 +500,7 @@ test("year drill-down opens the right month and days, without horizontal overflo
   const page = await phone();
   try {
     await page.goto(origin + "/debug/elements/frame/stats");
+    await page.getByText("Review counts", { exact: true }).tap();
     const activity = page.getByRole("region", { name: "Study activity" });
     const button = (name: string) => activity.getByRole("button", { name, exact: true });
     await button("Year").tap();
@@ -492,11 +538,11 @@ test("year drill-down opens the right month and days, without horizontal overflo
   }
 }, 30000);
 
-test("study time prototype scrubs, drills into months and respects reduced motion", async () => {
+test("study time scrubs, drills into months and respects reduced motion", async () => {
   const page = await phone();
   try {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(origin + "/debug/elements/frame/stats?variant=time&state=year");
+    await page.goto(origin + "/debug/elements/frame/stats?state=year");
     const btn = (name: string) => page.getByRole("button", { name, exact: true });
     const bars = page.getByRole("group", { name: "Time by day" }).getByRole("button");
     const total = () => page.locator(".st-total strong").textContent();

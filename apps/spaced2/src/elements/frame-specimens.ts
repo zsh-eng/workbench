@@ -53,7 +53,7 @@ export const FRAME_SPECIMENS = [
   {
     id: "stats",
     title: "Stats",
-    note: "Compare the same sample history. Scrub the time chart, open a month from Year, or tap a card for details.",
+    note: "Scrub the time chart, open a month from Year, or tap a card for details.",
     states: [
       { id: "year", label: "Study year", demo: "Replay" },
       { id: "quarter", label: "Three months", demo: "Reset" },

@@ -1,3 +1,4 @@
+import { loadStatsPage } from "@/routes/stats-page";
 import BouncyButton from "@/components/bouncy-button";
 import { cn } from "@/lib/utils";
 import { BarChart } from "lucide-react";
@@ -6,8 +7,8 @@ import { Link } from "react-router";
 
 export function StatsLinkButton() {
   useEffect(() => {
-    void import("@/routes/StatsRoute")
-      .then(({ warmStats }) => warmStats())
+    void loadStatsPage()
+      .then(({ warmStudyIcons }) => warmStudyIcons())
       .catch(() => {
         // A failed prefetch must leave Profile usable. Stats retries on open.
       });

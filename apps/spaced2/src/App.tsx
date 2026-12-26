@@ -7,6 +7,8 @@ import SessionExpiredBanner from "@/components/session-expired-banner";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { Toaster } from "@/components/ui/sonner.tsx";
 import UpdatePill, { UpdateHost } from "@/components/update-pill";
+import { cachedStatsPage, loadStatsPage } from "@/routes/stats-page";
+import { startStatsCache } from "@/lib/db/stats-cache";
 import SyncEngine from "@/lib/sync/engine.ts";
 import { cn } from "@/lib/utils.ts";
 import ReviewRoute from "@/routes/Review.tsx";
@@ -53,10 +55,13 @@ const LoginSuccessRoute = lazyPage(() => import("@/routes/LoginSuccessRoute"));
 const ProfileRoute = lazyPage(() => import("@/routes/ProfileRoute"));
 const SavedRoute = lazyPage(() => import("@/routes/SavedRoute"));
 const SuspendedCardsRoute = lazyPage(() => import("@/routes/SuspendedCardsRoute"));
-const StatsRoute = lazyPage(() => import("@/routes/StatsRoute"));
+const LazyStatsRoute = lazyPage(loadStatsPage);
 
 // The Elements page and its frames show sample data, so they do not sync.
-if (!location.pathname.startsWith("/debug/elements")) SyncEngine.start();
+if (!location.pathname.startsWith("/debug/elements")) {
+  SyncEngine.start();
+  startStatsCache(SyncEngine);
+}
 export default function App() {
   const isMobile = useCompactWindow();
 
@@ -104,6 +109,10 @@ export default function App() {
   );
 }
 
+function StatsRoute() {
+  return cachedStatsPage() ?? <LazyStatsRoute />;
+}
+
 function AppShell() {
   return (
     <div className="font-sans antialiased">
@@ -134,7 +143,14 @@ function AppShell() {
               <Route path="/saved" element={<SavedRoute />} />
               <Route path="/create" element={<CreateFlashcardRoute />} />
               <Route path="/profile" element={<ProfileRoute />} />
-              <Route path="/stats" element={<StatsRoute />} />
+              <Route
+                path="/stats"
+                element={
+                  <Suspense fallback={null}>
+                    <StatsRoute />
+                  </Suspense>
+                }
+              />
               <Route path="/login-success" element={<LoginSuccessRoute />} />
               <Route path="/import" element={<ImportRoute />} />
               <Route path="/images" element={<ImagesRoute />} />

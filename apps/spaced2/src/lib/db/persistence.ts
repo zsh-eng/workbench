@@ -1,4 +1,4 @@
-import { updateStats } from "./review-stats";
+import { queueStats } from "./review-stats";
 import { SHARED_STORAGE_SUFFIX } from "../api";
 import { withSyncLock } from "../sync/lock";
 import { Database, Store, getMany, result } from "@zsh-eng/local-sync/indexed";
@@ -139,7 +139,7 @@ export class SpacedDatabase extends Database implements RecordDatabase {
 }
 
 async function putRows(tx: IDBTransaction, name: string, rows: readonly StoredOperation[]) {
-  if (name === "reviewLogOperations") await updateStats(tx, rows);
+  if (name === "reviewLogOperations") await queueStats(tx, rows);
   const store = tx.objectStore(name);
   for (const row of rows) store.put(row);
 }

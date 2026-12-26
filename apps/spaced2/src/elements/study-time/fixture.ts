@@ -1,7 +1,7 @@
 import { studyDayKey, addStudyDays, studyDayDate } from "@/lib/study-day";
 import { summarizeReviews } from "@/lib/db/review-stats";
 
-// An illustrative study year. Keep the same active minutes across both variants.
+// An illustrative study year.
 export function sampleYear(today = studyDayKey(Date.now())) {
   const times = [18, 22, 12, 34, 9, 24, 15];
   const logs = [];

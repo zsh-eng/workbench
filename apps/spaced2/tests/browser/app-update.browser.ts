@@ -266,6 +266,8 @@ test("the installed files match the report and a fresh page opens offline", asyn
     return (await cache.keys()).map((request) => request.url);
   });
   expect(report.some(({ url }) => url.includes("ElementsRoutes-"))).toBe(false);
+  for (const file of ["clock", "cards", "plant", "stats.worker"])
+    expect(report.some(({ url }) => url.startsWith("assets/" + file + "-"))).toBe(true);
   // Any cached script importing the entry would inherit the hash of
   // every lazy screen, even if the only change is a label in Import.
   const entry = report.find(({ url }) => /^assets\/index-.*\.js$/.test(url));
@@ -282,6 +284,16 @@ test("the installed files match the report and a fresh page opens offline", asyn
   try {
     await offline.goto(`${origin}/create`);
     await offline.getByPlaceholder("Enter the question").waitFor({ timeout: 5000 });
+    await offline.goto(origin + "/stats");
+    await offline.locator(".st-total strong").waitFor({ timeout: 5000 });
+    await offline.waitForFunction(
+      () => {
+        const icons = [...document.querySelectorAll<HTMLImageElement>(".st-icon img")];
+        return icons.length === 3 && icons.every((i) => i.complete && i.naturalWidth > 0);
+      },
+      undefined,
+      { timeout: 5000 },
+    );
   } finally {
     await offline.close();
     await context.setOffline(false);

@@ -13,7 +13,7 @@ export function breakdown(days: ReviewDay[]) {
   const rows = [
     { name: "First look", keys: ["new"], color: "var(--orange)" },
     { name: "Learning", keys: ["learning", "relearning"], color: "var(--mint)" },
-    { name: "Review", keys: ["review"], color: "var(--violet)" },
+    { name: "Review", keys: ["review"], color: "var(--bar)" },
   ] as const;
   return {
     ...sum,

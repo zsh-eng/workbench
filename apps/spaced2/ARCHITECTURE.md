@@ -27,32 +27,31 @@ import Spaced code.
 ## Review statistics
 
 Schema v2 adds the local [reviewStats](src/lib/db/review-stats.ts) store.
-The first Stats visit groups visible reviews by study day, with counts,
-durations, ratings and local hours. A time-zone marker makes an empty
-history distinct from an unbuilt cache. A source count detects grades and
-undos appended by an older tab. A local grade, undo or remote edit
-updates the affected days in the source transaction. Only operations sync.
-A zone change, physical deletion or batch over 32 rows invalidates the
-marker. The next Stats read rebuilds from the original operations. This
-bounds extra source lookups at 64 per batch, even during a large restore.
-The count detects inserts from v1. It cannot detect an old writer replacing
-an existing operation in place. Normal grades use fresh IDs and undo
-appends a separate record.
+Each row groups visible reviews by local study day, with counts, durations,
+ratings and local hours. A study day starts at 04:00. Only operations sync.
 
-Profile preloads the Stats summary and reads existing daily aggregates.
-Only Stats can start a rebuild. A warm navigation uses the in-memory days
-for the current zone while revalidating them. A history change invalidates
-that copy. Week, calendar month and year views all group these same local
-days. Detailed charts load separately so the summary stays usable if an
-older tab loses access to a chart chunk.
+The [cache](src/lib/db/stats-cache.ts) starts with Spaced. Profile preloads
+the Stats route and icons. Stats reads the last complete snapshot for this
+profile and zone. Week, calendar month and year use those same days.
+Detailed charts load separately. The route never scans the review log.
 
-The [browser test](tests/browser/tab-bar.browser.ts) traces IndexedDB
-`getAll` requests at first open, after reload and after a live undo.
-On 25 December 2026 the Chromium run read 9,464 synthetic reviews once.
-The reload and undo each read 605 local rows (604 days and the marker)
-and checked the source count. These measurements exclude rendering.
-The [upgrade test](tests/review-stats.test.ts) compares the cached charts
-with a full recount after edits, an aborted transaction and a restore.
+A grade, undo or remote edit writes a pending revision in the same transaction.
+Up to 32 small batches carry the affected grades before and after each change.
+The [worker](src/lib/db/stats.worker.ts) patches just those days. A larger
+batch, invalid base or zone change needs a rebuild. The worker indexes undos,
+reads 1,024 operations per transaction and checks the revision before publishing.
+A crash leaves the work pending. If the worker cannot start, the same batched
+procedure runs asynchronously in the page.
+
+A pending marker has an empty zone so a prior v2 writer invalidates it even on
+a same-ID edit. The source count also detects v1 appends. A v1 replacement
+without a count change remains undetectable. Normal grades use fresh IDs and
+undo appends a separate record.
+
+The [browser test](tests/browser/tab-bar.browser.ts) tracks reads and visible
+frames through a cold open, a delayed undo and a warm navigation. The
+[storage tests](tests/review-stats.test.ts) compare concurrent builds and
+seeded edit sequences with a full recount.
 
 ## Local writes and sync
 
@@ -73,8 +72,8 @@ validates domain payloads. Deck membership is a last-write-wins boolean.
 The app polls every 30 seconds while online and visible. Hidden tabs keep
 periodic sync for pending writes. Reconnect and return can trigger a pass. Transient failures do not show a
 retry banner. A new device pulls `operations` first (local-sync's priority
-restore): its pages keep their frames until those records are stored, then
-open while the review history restores, except Stats. An island that grows
+restore). Card pages keep their frames until those records are stored. Stats
+opens immediately and withholds totals until history is complete. An island that grows
 out of the Spaced icon says the stage. Every page, tab and offline start
 takes the phase from what the device saved. See `docs/FIRST_REVIEW.md`. A confirmed session loss or sign-out reopens the guest profile. Pending changes stay with their owner.
 

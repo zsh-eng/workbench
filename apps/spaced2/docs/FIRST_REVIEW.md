@@ -2,7 +2,7 @@
 
 Spaced restores cards and decks first. Review opens as soon as those records
 are ready. The rest of the review history loads in the background. Stats
-waits for the full history. See [current behavior](../ARCHITECTURE.md) and
+opens immediately and shows totals once the history is complete. See [current behavior](../ARCHITECTURE.md) and
 [priority restore](../../../packages/local-sync/docs/PRIORITY_RESTORE.md).
 
 The original implementation blocked every page until the last history record

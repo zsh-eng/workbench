@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Info, X } from "lucide-react";
 import type { ReviewDay } from "@/lib/db/review-stats";
 import type { Period } from "@/components/stats/period";
-import { studyDayDate, studyDayKey } from "@/lib/study-day";
+import { studyDayDate } from "@/lib/study-day";
 import { breakdown, duration, studyChart } from "./summary";
 import clock from "./clock.webp";
 import plant from "./plant.webp";
@@ -11,10 +11,25 @@ import "./study-time.css";
 
 const units: Period[] = ["Week", "Month", "Year"];
 const images = { clock, plant, cards };
-const date = (key: string, options: Intl.DateTimeFormatOptions) =>
-  studyDayDate(key).toLocaleDateString("en-US", options);
-const short = (key: string) => date(key, { month: "short", day: "numeric" });
-const month = (key: string) => date(key, { month: "long", year: "numeric" });
+
+export function warmStudyIcons() {
+  for (const src of Object.values(images)) {
+    const icon = new Image();
+    icon.decoding = "async";
+    icon.src = src;
+  }
+}
+// Reuse the formatters while a finger scrubs across the time chart.
+function format(options: Intl.DateTimeFormatOptions) {
+  const formatter = new Intl.DateTimeFormat("en-US", options);
+  return (key: string) => formatter.format(studyDayDate(key));
+}
+const short = format({ month: "short", day: "numeric" });
+const month = format({ month: "long", year: "numeric" });
+const dayLabel = format({ weekday: "short", month: "short", day: "numeric" });
+const narrowMonth = format({ month: "narrow" });
+const shortMonth = format({ month: "short" });
+const weekday = format({ weekday: "short" });
 const scaleLabel = (ms: number) => (ms % 3600000 === 0 ? ms / 3600000 + "h" : duration(ms));
 const countText = (n: number, noun: string) =>
   n.toLocaleString() + " " + noun + (n === 1 ? "" : "s");
@@ -39,8 +54,7 @@ function timeLabel(unit: Period, start: string, end: string) {
   if (unit === "Month") return month(start);
   return short(start) + " – " + short(end) + ", " + end.slice(0, 4);
 }
-export function StudyTime({ days, today: suppliedDate }: { days: ReviewDay[]; today?: string }) {
-  const [today] = useState(() => suppliedDate ?? studyDayKey(Date.now()));
+export function StudyTime({ days, today }: { days: ReviewDay[]; today: string }) {
   const [unit, setUnit] = useState<Period>("Week");
   const [offset, setOffset] = useState(0);
   const [picked, setPicked] = useState<number>();
@@ -55,8 +69,7 @@ export function StudyTime({ days, today: suppliedDate }: { days: ReviewDay[]; to
   const end = columns[columns.length - 1].date;
   const title = timeLabel(unit, start, end);
   const period = unit + offset;
-  const label = (key: string) =>
-    unit === "Year" ? month(key) : date(key, { weekday: "short", month: "short", day: "numeric" });
+  const label = (key: string) => (unit === "Year" ? month(key) : dayLabel(key));
   const move = (next: Period, n: number) => {
     setUnit(next);
     setOffset(n);
@@ -211,8 +224,8 @@ export function StudyTime({ days, today: suppliedDate }: { days: ReviewDay[]; to
                       ? i + 1
                       : ""
                     : unit === "Year"
-                      ? date(key, { month: "narrow" })
-                      : date(key, { weekday: "short" });
+                      ? narrowMonth(key)
+                      : weekday(key);
                 return (
                   <button
                     key={i}
@@ -265,8 +278,8 @@ export function StudyTime({ days, today: suppliedDate }: { days: ReviewDay[]; to
             ) : (
               peak.ms > 0 && (
                 <button onClick={() => setPicked(longest)}>
-                  Peak · {unit === "Year" ? date(peak.date, { month: "short" }) : short(peak.date)}{" "}
-                  · {duration(peak.ms)} <ChevronRight size={13} />
+                  Peak · {unit === "Year" ? shortMonth(peak.date) : short(peak.date)} ·{" "}
+                  {duration(peak.ms)} <ChevronRight size={13} />
                 </button>
               )
             )}

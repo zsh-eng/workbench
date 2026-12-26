@@ -1,6 +1,7 @@
 import { addStudyDays, studyDayKey } from "@/lib/study-day";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
-import { StudyActivity } from "./study-activity";
+import { duration } from "./summary";
+import { studySummary } from "./period";
 import { Card } from "@/components/ui/card";
 import * as React from "react";
 import type { ReviewDay } from "@/lib/db/review-stats";
@@ -13,7 +14,7 @@ export function BasicStats({ days }: BasicStatsProps) {
   const clock = useStatisticsClock();
   const stats = React.useMemo(() => {
     const totalDays = days.length;
-    const totalReviews = days.reduce((total, day) => total + day.total, 0);
+    const { total: totalReviews, ms } = studySummary(days);
     const reviewsPerDay = totalDays ? Math.round((totalReviews / totalDays) * 10) / 10 : 0;
     const sortedDays = days.map((day) => day.date);
     const today = studyDayKey(clock);
@@ -38,6 +39,7 @@ export function BasicStats({ days }: BasicStatsProps) {
 
     return {
       totalReviews,
+      ms,
       reviewsPerDay,
       totalDays,
       currentStreak,
@@ -47,22 +49,17 @@ export function BasicStats({ days }: BasicStatsProps) {
 
   return (
     <Card>
-      <StudyActivity key={studyDayKey(clock)} days={days} today={studyDayKey(clock)} />
-      <h2 className="mx-5 border-t pt-4 text-sm font-medium text-muted-foreground sm:mx-7">
-        All time
-      </h2>
-      <div className="mx-5 grid grid-cols-2 gap-x-4 gap-y-3 py-4 sm:mx-7 sm:grid-cols-5">
+      <h2 className="mx-5 pt-4 text-sm font-medium text-muted-foreground sm:mx-7">All time</h2>
+      <div className="mx-5 grid grid-cols-2 gap-x-4 gap-y-3 py-4 sm:mx-7 sm:grid-cols-3">
         {[
+          ["Time Studied", duration(stats.ms)],
           ["Total Reviews", stats.totalReviews.toLocaleString()],
           ["Reviews/Day", stats.reviewsPerDay],
           ["Days Studied", stats.totalDays.toLocaleString()],
           ["Current Streak", stats.currentStreak],
           ["Longest Streak", stats.longestStreak],
         ].map(([label, value]) => (
-          <div
-            key={label}
-            className="flex flex-col items-center gap-1 first:col-span-2 sm:first:col-span-1"
-          >
+          <div key={label} className="flex flex-col items-center gap-1">
             <span className="font-medium tabular-nums">{value}</span>
             <span className="text-xs text-muted-foreground">{label}</span>
           </div>

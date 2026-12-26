@@ -1,36 +1,23 @@
 .st-page {
-  --paper: #f5f5fa;
-  --panel: #fff;
-  --ink: #201f32;
-  --soft: #717083;
-  --line: #eaeaf2;
-  --violet: #7361fc;
-  --accent: #5943e7;
-  --mint: #2dbd9c;
-  --orange: #ffa84e;
-  --track: #e8e8ef;
-  min-height: 100svh;
-  background: var(--paper);
+  --panel: hsl(var(--card));
+  --ink: hsl(var(--foreground));
+  --soft: hsl(var(--muted-foreground));
+  --line: hsl(var(--border));
+  --bar: hsl(var(--primary));
+  --action: #087689;
+  --mint: #34bf96;
+  --orange: #f6ad50;
+  --track: hsl(var(--border));
   color: var(--ink);
-  font:
-    500 15px/1.35 -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    system-ui,
-    sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 500;
   letter-spacing: -0.02em;
-  -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
 }
 .dark .st-page {
-  --paper: #111116;
-  --panel: #212128;
-  --ink: #faf9ff;
-  --soft: #aaaabd;
-  --line: #383840;
-  --violet: #9082ff;
-  --accent: #b2a9ff;
-  --track: #303039;
+  --action: #67e8f9;
+  --track: hsl(var(--muted));
 }
 .st-page * {
   box-sizing: border-box;
@@ -55,7 +42,7 @@
   cursor: default;
 }
 .st-page button:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--action);
   outline-offset: 2px;
 }
 .st-page svg {
@@ -63,11 +50,9 @@
   stroke-width: 2.5;
 }
 .st-wrap {
-  max-width: 510px;
   margin: auto;
-  padding: max(20px, env(safe-area-inset-top)) 16px 38px;
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 .st-head,
 .st-nav,
@@ -129,7 +114,8 @@
 }
 .st-panel {
   background: var(--panel);
-  border-radius: 28px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
   box-shadow:
     0 1px 2px #21145308,
     0 4px 16px -8px #2114530e;
@@ -152,7 +138,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: var(--accent);
+  color: var(--action);
 }
 .st-nav button:first-child {
   margin-left: -12px;
@@ -171,7 +157,6 @@
   font-weight: 760;
   line-height: 1.1;
   letter-spacing: -0.055em;
-  animation: st-lift 0.34s cubic-bezier(0.17, 1, 0.35, 1);
 }
 .st-total .st-long {
   font-size: clamp(32px, 10.5vw, 46px);
@@ -185,7 +170,7 @@
 .st-total p,
 .st-page .st-drill {
   font-size: 14px;
-  font-weight: 560;
+  font-weight: 500;
   line-height: 22px;
   margin-top: 6px;
 }
@@ -202,7 +187,7 @@
   top: 50%;
   transform: translateY(-50%);
   width: 35%;
-  max-width: 124px;
+  max-width: 104px;
   border-radius: 50%;
 }
 .st-icon {
@@ -221,14 +206,14 @@
   height: 9%;
   border-radius: 50%;
   filter: blur(4px);
-  background: #48438b38;
+  background: #164e6338;
 }
 .st-icon > span {
   position: absolute;
   inset: 0;
   background-size: 600% 400%;
   background-repeat: no-repeat;
-  filter: drop-shadow(0 3px 3px #46268512);
+  filter: drop-shadow(0 3px 3px #164e6312);
 }
 .st-icon .st-play {
   animation: st-poses 0.87s steps(1, end);
@@ -281,7 +266,7 @@
   width: 62%;
   max-width: 34px;
   border-radius: 10px 10px 7px 7px;
-  background: linear-gradient(to bottom, #998aff 0%, var(--violet) 70%);
+  background: linear-gradient(to bottom, #46d8eb 0%, var(--bar) 70%);
   box-shadow: inset 0 1px 0 #ffffff54;
   transform-origin: bottom;
   transition:
@@ -301,8 +286,8 @@
   background: var(--track);
 }
 .st-bars button[aria-pressed="true"] .st-fill {
-  background: linear-gradient(#9a8aff, #5e46f6);
-  box-shadow: 0 4px 12px #745afa47;
+  background: linear-gradient(#23c6df, #0788a8);
+  box-shadow: 0 4px 12px #0891b247;
 }
 .st-muted .st-fill {
   opacity: 0.3;
@@ -317,7 +302,7 @@
   white-space: nowrap;
 }
 .st-bars button[aria-pressed="true"] .st-tick {
-  color: var(--accent);
+  color: var(--action);
   font-weight: 780;
 }
 .st-caption {
@@ -351,7 +336,7 @@
 .st-tile > span:not(.st-icon) {
   color: var(--soft);
   font-size: 14px;
-  font-weight: 580;
+  font-weight: 500;
 }
 .st-tile strong {
   font-size: 30px;
@@ -443,9 +428,6 @@
   }
 }
 @media (max-width: 360px) {
-  .st-wrap {
-    padding-inline: 10px;
-  }
   .st-hero {
     padding-inline: 15px;
   }
@@ -552,7 +534,7 @@
   gap: 2px;
   min-height: 36px;
   margin: -9px 0;
-  color: var(--accent);
+  color: var(--action);
   font-weight: 600;
 }
 .st-bars button,

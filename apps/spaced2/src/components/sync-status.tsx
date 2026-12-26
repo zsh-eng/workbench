@@ -11,13 +11,9 @@ import { cn } from "@/lib/utils";
 export type SyncStatusSource = Pick<typeof SyncEngine, "subscribe" | "getSnapshot">;
 
 /** Pages that work before the cards are on the device. */
-const OPEN_WHILE_RESTORING = ["/profile", "/login-success"];
+const OPEN_WHILE_RESTORING = ["/stats", "/profile", "/login-success"];
 
-/**
- * A new device's first download: until its cards are stored, every page
- * but Profile keeps its frame and waits; until its review history is
- * stored, Stats waits. The island beside the icon says what is happening.
- */
+// Stats opens immediately. Its cache withholds totals during a fresh restore.
 export function SyncBoundary({
   children,
   source = SyncEngine,
@@ -27,10 +23,8 @@ export function SyncBoundary({
 }) {
   const restoring = useSyncExternalStore(source.subscribe, () => source.getSnapshot().restoring);
   const { pathname } = useLocation();
-  const stats = matchPath("/stats", pathname) !== null;
   if (restoring === "cards" && !OPEN_WHILE_RESTORING.includes(pathname))
-    return <RestoreFrame page={stats ? "stats" : matchPath("/", pathname) ? "review" : "list"} />;
-  if (restoring === "history" && stats) return <RestoreFrame page="stats" />;
+    return <RestoreFrame page={matchPath("/", pathname) ? "review" : "list"} />;
   return children;
 }
 
@@ -39,7 +33,7 @@ export function SyncBoundary({
  * and still, so nothing moves when the page arrives. No words: the island
  * says what is happening.
  */
-export function RestoreFrame({ page }: { page: "review" | "stats" | "list" }) {
+export function RestoreFrame({ page }: { page: "review" | "list" }) {
   const surface = "rounded-2xl bg-background/60 dark:bg-muted/30 dark:border";
   return (
     <div
@@ -50,10 +44,6 @@ export function RestoreFrame({ page }: { page: "review" | "stats" | "list" }) {
       {page === "review" && (
         <div className={cn(surface, "h-[min(68svh,560px)] medium:shadow-lg")} />
       )}
-      {page === "stats" &&
-        ["h-24", "h-40", "h-56", "h-56"].map((height, index) => (
-          <div key={index} className={cn(surface, height)} />
-        ))}
       {page === "list" &&
         Array.from({ length: 5 }, (_, index) => (
           <div key={index} className={cn(surface, "h-16")} />

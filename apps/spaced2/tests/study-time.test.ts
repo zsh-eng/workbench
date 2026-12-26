@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { summarizeReviews } from "@/lib/db/review-stats";
 import { sampleYear } from "@/elements/study-time/fixture";
-import { studyChart, breakdown } from "@/elements/study-time/summary";
+import { studyChart, breakdown } from "@/components/stats/summary";
 
 test("study time respects the 04:00 boundary, and every minute belongs to one stage", () => {
   const days = summarizeReviews([
