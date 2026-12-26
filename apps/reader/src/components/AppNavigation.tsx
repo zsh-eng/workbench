@@ -1,5 +1,9 @@
 import { AccountMenu } from "@/components/AccountMenu";
-import { APP_HEADER_TOP, APP_PAGE_FRAME, APP_TITLE_TYPE } from "@/components/app-header-styles";
+import {
+  APP_HEADER_TOP,
+  APP_PAGE_FRAME,
+  APP_TITLE_TYPE,
+} from "@/components/app-header-styles";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -8,19 +12,22 @@ import { Link } from "react-router-dom";
  * Navigation without a sidebar. The page titles are the places: the one you
  * are on is in ink, on an underline in the highlighter's ink, and the others
  * are muted. The account menu holds everything else. Library, Highlights
- * and Sessions share the frame, so the titles stay in place between them.
+ * and Journal share the frame, so the titles stay in place between them.
  */
-export type AppPlace = "library" | "highlights" | "sessions";
+export type AppPlace = "library" | "highlights" | "journal";
 
 const PLACES: { place: AppPlace; label: string; to: string }[] = [
   { place: "library", label: "Library", to: "/" },
   { place: "highlights", label: "Highlights", to: "/highlights" },
-  { place: "sessions", label: "Sessions", to: "/reading-sessions" },
+  { place: "journal", label: "Journal", to: "/journal" },
 ];
 
 export function PlaceNav({ current }: { current: AppPlace }) {
   return (
-    <nav aria-label="Places" className="flex min-w-0 items-baseline gap-3.5 md:gap-5">
+    <nav
+      aria-label="Places"
+      className="flex w-full min-w-0 items-baseline gap-[clamp(7px,3vw,14px)] [container-type:inline-size] md:gap-5"
+    >
       {PLACES.map(({ place, label, to }) => {
         const active = place === current;
         return (
@@ -30,13 +37,17 @@ export function PlaceNav({ current }: { current: AppPlace }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               APP_TITLE_TYPE,
-              "rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
-              active ? "text-foreground" : "text-muted-foreground/70 hover:text-foreground",
+              "text-[clamp(13px,9cqw,22px)] rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
+              active
+                ? "text-foreground"
+                : "text-muted-foreground/70 hover:text-foreground",
             )}
           >
             {/* The band is on the word, so the focus ring keeps the link's
                 own corners; its offset clears the band. */}
-            <span className={cn(active && "highlighter-underline")}>{label}</span>
+            <span className={cn(active && "highlighter-underline")}>
+              {label}
+            </span>
           </Link>
         );
       })}

@@ -45,7 +45,17 @@ Guest work stays local. Sign-out closes the account library and keeps its
 outbox for the same account. Recreating an evicted database resets the pull
 cursor so the first pull includes this device’s own records. Version 9 adds
 a local `_sync_metadata` table to keep the account and server epoch alongside
-the outbox. The Reader Worker (`server/index.ts`) serves static
+the outbox. Version 10 adds a profile-local `journalImports` store. Journal
+combines live Reader records with an optional Libby, Kindle and Goodreads file.
+Per-book Kindle timers and dictionary counts stay separate from dated sessions.
+The Libby position plot uses only recorded mark locations, grouped by edition
+and calendar date. It does not interpolate missing days or infer completions. It
+validates the file before replacing the previous import in one local write.
+This store stays outside the sync table map. Imported books, covers and
+passages never enter the EPUB library or the upload queue. A history file
+can supply an inclusive Reader start date. Later Libby visits and marks stay
+available for reference without adding activity days. Goodreads shelf names
+remain independent of Reader status. The Reader Worker (`server/index.ts`) serves static
 assets only; legacy Reader sync, file, auth, and Arctic routes have been retired.
 See the [migration evidence](../../sync-server/MIGRATION.md).
 
@@ -97,8 +107,10 @@ Library owns its page, grid cards, and import flow in `src/features/library`;
 the app shell can use that flow through its provider and hook. Keep shared book
 queries, cover loading, sorting, and reusable book UI outside the feature, and
 keep persistence in `src/data`. Highlights owns its grouped view, filtering,
-and virtual list; Devices owns signed-in device management; Reading Sessions
-owns the reading-history page. Reader keeps its existing content pipeline,
+and virtual list, including imported Libby passages. Devices owns signed-in
+device management. Journal combines the timeline and books with Statistics.
+The existing `/reading-sessions` route supplies Statistics and its day view.
+Only Reader visits supply durations in those charts. Reader keeps its existing content pipeline,
 hooks, controls, and diagnostics together under `src/features/reader`, including
 the toolbar and settings panels shared by its reading and debug views.
 

@@ -1,6 +1,7 @@
 import { SHARED_STORAGE_SUFFIX, syncProfile } from "../shared-api";
 import { getLabRuntime, getRuntimeStorage } from "@/features/sync-lab/runtime";
 import type { SyncClientStateStorage } from "@/lib/sync-v2/client-state";
+import type { ImportedHistory } from "@/data/journal";
 import type { Book } from "@/data/books";
 import type {
   BookChapterSourceCache,
@@ -36,7 +37,7 @@ import type { ReadingState } from "@/types/reading-state";
 
 export const SYNC_V2_DATABASE_NAME = "epub-reader-db-v2" + SHARED_STORAGE_SUFFIX;
 /** The schema version this code opens. Sync Lab checks a source library against it. */
-export const SYNC_V2_DATABASE_VERSION = 9;
+export const SYNC_V2_DATABASE_VERSION = 10;
 const LEGACY_DATABASE_NAME = "epub-reader-db";
 
 export interface SyncV2DeletionState {
@@ -95,6 +96,7 @@ export const SYNC_V2_STORES = {
   // What each sync pass moved, on this device only: never synced.
   _sync_journal: "id",
   _sync_metadata: "key",
+  journalImports: "id",
 } as const;
 
 export const SYNC_V2_VERSION_4_STORES = {
@@ -247,6 +249,9 @@ async function upgrade(db: IDBDatabase, tx: IDBTransaction, old: number, records
 }
 
 export class EPUBReaderSyncV2DB extends IndexedRecords {
+  get journalImports() {
+    return this.table<{id:"history"; history: ImportedHistory}>("journalImports");
+  }
   get books() {
     return this.table<SyncV2Book>("books");
   }

@@ -1,3 +1,4 @@
+import { JournalPage } from "@/features/journal/JournalPage";
 import { MotionConfig } from "motion/react";
 import { lazy, Suspense, use, type ComponentType, type ReactNode } from "react";
 import { AppRouter } from "@/features/sync-lab/AppLocation";
@@ -170,6 +171,7 @@ function App({ children }: { children?: ReactNode }) {
                       />
                       <Route path="/highlights" element={<Highlights />} />
                       <Route path="/devices" element={<Devices />} />
+                      <Route path="/journal" element={<JournalPage />} />
                       <Route path="/settings" element={<Settings />} />
                       <Route
                         path="/debug"

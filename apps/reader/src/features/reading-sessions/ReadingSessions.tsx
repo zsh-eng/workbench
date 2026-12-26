@@ -1,13 +1,19 @@
 import { Miniature } from "@/components/Miniature";
+import { JournalViews } from "@/features/journal/JournalViews";
 import { AppHeader } from "@/components/AppNavigation";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { PrinterMark } from "@/components/PrinterMark";
 import { Button } from "@/components/ui/button";
-import { BookCover, Hairline, useCoverRequest } from "@/features/library/LibraryBooks";
+import {
+  BookCover,
+  Hairline,
+  useCoverRequest,
+} from "@/features/library/LibraryBooks";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import type { Book } from "@/lib/db";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import {
+  bookReadingVisits,
   buildReadingSessionsOverview,
   DEFAULT_READING_SESSION_RANGE,
   formatReadingDuration,
@@ -62,15 +68,23 @@ function rangeLabel(range: ReadingSessionRange): string {
 function dayLabel(timestamp: number, now: number): string {
   const startOfDay = (value: number) => {
     const date = new Date(value);
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    return new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+    ).getTime();
   };
-  const days = Math.round((startOfDay(now) - startOfDay(timestamp)) / 86_400_000);
+  const days = Math.round(
+    (startOfDay(now) - startOfDay(timestamp)) / 86_400_000,
+  );
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return format(timestamp, "EEEE");
   return format(
     timestamp,
-    new Date(timestamp).getFullYear() === new Date(now).getFullYear() ? "d MMMM" : "d MMMM yyyy",
+    new Date(timestamp).getFullYear() === new Date(now).getFullYear()
+      ? "d MMMM"
+      : "d MMMM yyyy",
   );
 }
 
@@ -98,19 +112,42 @@ export function ReadingSessions() {
     [now, range, query.data],
   );
   const recorded = overview.firstRecordedAt !== null;
+  const [selection, selectDay] = useState<string>();
+  const activeDay = overview.timeBuckets.find(
+    (b) => b.activeMs > 0 && b.key === selection,
+  );
+  // Recent is capped at fourteen visits. Resolve tapped days from all visits.
+  const dayVisits = useMemo(
+    () =>
+      activeDay
+        ? bookReadingVisits(query.data?.sessions ?? [], now.getTime())
+            .filter(
+              (visit) =>
+                format(visit.startedAt, "yyyy-MM-dd") === activeDay.key,
+            )
+            .sort((a, b) => a.startedAt - b.startedAt)
+        : [],
+    [activeDay, now, query.data],
+  );
 
   const options: RangeOption[] = useMemo(() => {
     if (scale === "month") return getMonthOptions(now);
     if (scale === "year") return getYearOptions(overview.firstRecordedAt, now);
     return [{ label: rangeLabel(range), range }];
   }, [now, range, scale, overview.firstRecordedAt]);
-  const index = options.findIndex((option) => getRangeKey(option.range) === getRangeKey(range));
+  const index = options.findIndex(
+    (option) => getRangeKey(option.range) === getRangeKey(range),
+  );
   const step = (by: number) => {
     const next = options[index + by];
+    selectDay(undefined);
     if (next) setRanges((current) => ({ ...current, [scale]: next.range }));
   };
 
-  const booksById = useMemo(() => new Map((books ?? []).map((book) => [book.id, book])), [books]);
+  const booksById = useMemo(
+    () => new Map((books ?? []).map((book) => [book.id, book])),
+    [books],
+  );
   const summaryBooks = useMemo(
     () =>
       overview.bookSummaries
@@ -118,7 +155,9 @@ export function ReadingSessions() {
         .filter((book) => book !== undefined),
     [booksById, overview.bookSummaries],
   );
-  const library = useLibraryCoverUrls(query.sampleCoverUrls ? [] : summaryBooks);
+  const library = useLibraryCoverUrls(
+    query.sampleCoverUrls ? [] : summaryBooks,
+  );
   const coverUrls = query.sampleCoverUrls ?? library.coverUrls;
   const requestCover = library.requestCover;
 
@@ -145,9 +184,18 @@ export function ReadingSessions() {
 
   return (
     <div className="min-h-full bg-background">
-      <h1 className="sr-only">Sessions</h1>
-      <AppHeader current="sessions" className="pb-3" />
+      <h1 className="sr-only">Journal · Statistics</h1>
+      <AppHeader current="journal" className="pb-3" />
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
+        <div className="jr jr-statistics">
+          <JournalViews current="Statistics" />
+          <span
+            title="Recorded in Reader"
+            className="text-xs text-muted-foreground"
+          >
+            Reader
+          </span>
+        </div>
         {query.error && !query.data && (
           <p className="py-24 text-center text-[14px] text-muted-foreground md:py-32">
             Reading history couldn't be loaded on this device.
@@ -156,12 +204,13 @@ export function ReadingSessions() {
 
         {query.data && !recorded && (
           <div className="py-24 text-center md:py-32">
-            <Miniature subject="sessions" className="mx-auto mb-4 size-28">
-              <PrinterMark mark="time" selected className="mx-auto mb-5 w-14" />
-            </Miniature>
-            <p className="font-serif text-[26px] leading-tight md:text-[34px]">No reading yet</p>
+            <Miniature subject="sessions" className="mx-auto mb-4 size-28"><PrinterMark mark="time" selected className="mx-auto mb-5 w-14" /></Miniature>
+            <p className="font-serif text-[26px] leading-tight md:text-[34px]">
+              No reading yet in Reader
+            </p>
             <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
-              Time you spend in a book gathers here: how long, how often, and with which books.
+              Time you spend in a book gathers here: how long, how often, and
+              with which books.
             </p>
             <Button className="mt-6" render={<Link to="/" />}>
               Open the Library
@@ -172,7 +221,11 @@ export function ReadingSessions() {
         {query.data && recorded && (
           <>
             <div className="mt-5 flex items-center justify-between gap-3 md:mt-8">
-              <div role="group" aria-label="Period" className="flex items-center gap-3 md:gap-4">
+              <div
+                role="group"
+                aria-label="Period"
+                className="flex items-center gap-3 md:gap-4"
+              >
                 {SCALES.map((option) => {
                   const active = option.value === scale;
                   return (
@@ -180,7 +233,10 @@ export function ReadingSessions() {
                       key={option.value}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setScale(option.value)}
+                      onClick={() => {
+                        selectDay(undefined);
+                        setScale(option.value);
+                      }}
                       className={cn(
                         "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                         active
@@ -226,7 +282,10 @@ export function ReadingSessions() {
             </div>
 
             <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 md:mt-12 md:grid-cols-4">
-              <Total label="Reading time" value={formatReadingDuration(overview.totalActiveMs)} />
+              <Total
+                label="Reading time"
+                value={formatReadingDuration(overview.totalActiveMs)}
+              />
               <Total
                 label={overview.activeDays === 1 ? "Day read" : "Days read"}
                 value={String(overview.activeDays)}
@@ -236,7 +295,11 @@ export function ReadingSessions() {
                 value={formatReadingDuration(overview.averageSessionMs)}
               />
               <Total
-                label={overview.finishedBookCount === 1 ? "Book finished" : "Books finished"}
+                label={
+                  overview.finishedBookCount === 1
+                    ? "Book finished"
+                    : "Books finished"
+                }
                 value={String(overview.finishedBookCount)}
               />
             </dl>
@@ -244,10 +307,49 @@ export function ReadingSessions() {
             {/* A week's and a month's bars are days (getBucketDefinitions
                 in lib/reading-session-stats.ts). */}
             <TimeChart
+              selectedDay={activeDay?.key}
+              onDay={(key) => selectDay(key === selection ? undefined : key)}
               buckets={overview.timeBuckets}
               days={scale === "week" || scale === "month"}
             />
 
+            {activeDay && (
+              <section
+                aria-label="Visits on selected day"
+                className="mt-6 max-w-lg border-y border-border py-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif text-xl">
+                    {format(new Date(activeDay.key + "T12:00"), "EEEE, d MMMM")}
+                  </h2>
+                  <button
+                    type="button"
+                    className="min-h-10 px-1 text-sm text-muted-foreground"
+                    onClick={() => selectDay(undefined)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <ol>
+                  {dayVisits.map((v) => (
+                    <li
+                      key={v.id}
+                      className="flex items-baseline gap-3 py-2 text-sm"
+                    >
+                      <time className="shrink-0 text-xs text-muted-foreground">
+                        {format(v.startedAt, "p")}
+                      </time>
+                      <span className="min-w-0 flex-1">
+                        {booksById.get(v.bookId)?.title ?? "Unavailable book"}
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {formatReadingDuration(v.activeMs)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
             {overview.sessionCount === 0 ? (
               <p className="py-16 text-center text-[14px] text-muted-foreground">
                 No reading time recorded in this period.
@@ -255,7 +357,10 @@ export function ReadingSessions() {
             ) : (
               <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-x-16 gap-y-12 md:mt-16 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
                 <section aria-labelledby="sessions-books">
-                  <h2 id="sessions-books" className="font-serif text-[19px] leading-tight">
+                  <h2
+                    id="sessions-books"
+                    className="font-serif text-[19px] leading-tight"
+                  >
                     Time by book
                   </h2>
                   <ol className="mt-4">
@@ -279,19 +384,26 @@ export function ReadingSessions() {
                   </ol>
                 </section>
                 <section aria-labelledby="sessions-recent">
-                  <h2 id="sessions-recent" className="font-serif text-[19px] leading-tight">
+                  <h2
+                    id="sessions-recent"
+                    className="font-serif text-[19px] leading-tight"
+                  >
                     Recent
                   </h2>
                   {visits.map((day) => (
                     <div key={day.label} className="mt-4">
-                      <h3 className="text-[12px] text-muted-foreground">{day.label}</h3>
+                      <h3 className="text-[12px] text-muted-foreground">
+                        {day.label}
+                      </h3>
                       <ol className="mt-1">
                         {day.visits.map((visit) => (
                           <li
                             key={visit.id}
                             className="flex items-baseline justify-between gap-4 border-b border-border/50 py-2.5 last:border-b-0"
                           >
-                            <span className="min-w-0 truncate text-[14px]">{visit.bookTitle}</span>
+                            <span className="min-w-0 truncate text-[14px]">
+                              {visit.bookTitle}
+                            </span>
                             <span className="shrink-0 font-numeric text-[12px] text-muted-foreground tabular-nums">
                               {format(visit.startedAt, "p")} ·{" "}
                               {formatReadingDuration(visit.activeMs)}
@@ -331,11 +443,24 @@ export function Total({ label, value }: { label: string; value: string }) {
  * and a hand names it (longest-day-note.ts says where). The chart's top
  * padding is the note's room above the bars.
  */
-export function TimeChart({ buckets, days }: { buckets: ReadingTimeBucket[]; days: boolean }) {
+export function TimeChart({
+  selectedDay,
+  onDay,
+  buckets,
+  days,
+}: {
+  selectedDay?: string;
+  onDay?: (key: string) => void;
+  buckets: ReadingTimeBucket[];
+  days: boolean;
+}) {
   const most = Math.max(0, ...buckets.map((bucket) => bucket.activeMs));
   const max = Math.max(most, 1);
   const labelEvery = buckets.length > 14 ? Math.ceil(buckets.length / 6) : 1;
-  const longest = days && most > 0 ? buckets.findIndex((bucket) => bucket.activeMs === most) : -1;
+  const longest =
+    days && most > 0
+      ? buckets.findIndex((bucket) => bucket.activeMs === most)
+      : -1;
   const barsRef = useRef<HTMLDivElement>(null);
   const rulerRef = useRef<HTMLSpanElement>(null);
   const [layout, setLayout] = useState<NoteLayout | null>(null);
@@ -354,7 +479,10 @@ export function TimeChart({ buckets, days }: { buckets: ReadingTimeBucket[]; day
   }, [buckets, longest]);
   const note = longest >= 0 && layout ? placeLongestDayNote(layout) : null;
   return (
-    <div className="relative pt-10 md:pt-14" aria-label="Reading time by period">
+    <div
+      className="relative pt-10 md:pt-14"
+      aria-label="Reading time by period"
+    >
       <div ref={barsRef} className="relative">
         <ol
           className="@container relative grid h-36 items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
@@ -365,20 +493,32 @@ export function TimeChart({ buckets, days }: { buckets: ReadingTimeBucket[]; day
           {buckets.map((bucket, index) => (
             <li key={bucket.key} className="group flex h-full items-end">
               {bucket.activeMs > 0 && (
-                <span
-                  tabIndex={0}
-                  role="img"
-                  aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
-                  className={cn(
-                    "block w-full outline-none transition-colors duration-150",
-                    index === longest
-                      ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
-                      : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
+                <span className="relative flex h-full w-full items-end">
+                  {days && onDay && (
+                    <button
+                      type="button"
+                      aria-label={"Visits on " + bucket.label}
+                      aria-pressed={bucket.key === selectedDay}
+                      onClick={() => onDay(bucket.key)}
+                      className="absolute inset-0 cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+                    />
                   )}
-                  style={{
-                    height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
-                  }}
-                />
+                  <span
+                    tabIndex={days && onDay ? undefined : 0}
+                    role="img"
+                    aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
+                    className={cn(
+                      "pointer-events-none block w-full outline-none transition-colors duration-150",
+                      selectedDay === bucket.key && "ring-1 ring-foreground",
+                      index === longest
+                        ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
+                        : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
+                    )}
+                    style={{
+                      height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
+                    }}
+                  />
+                </span>
               )}
               {bucket.activeMs > 0 && (
                 <span
@@ -411,7 +551,11 @@ export function TimeChart({ buckets, days }: { buckets: ReadingTimeBucket[]; day
             </span>
             {note && (
               <>
-                <PrinterMark mark="pointer" className="absolute" style={note.hand} />
+                <PrinterMark
+                  mark="pointer"
+                  className="absolute"
+                  style={note.hand}
+                />
                 <span
                   className={cn(
                     "absolute font-serif text-[15px] leading-tight whitespace-nowrap italic",
@@ -525,7 +669,11 @@ function BookTime({
  * the room above the bars, and the words' sizes. A phone's hand is 40 px
  * wide; a wider chart's is 46 px.
  */
-function measureNoteLayout(bars: HTMLElement, ruler: HTMLElement, longest: number): NoteLayout {
+function measureNoteLayout(
+  bars: HTMLElement,
+  ruler: HTMLElement,
+  longest: number,
+): NoteLayout {
   const origin = bars.getBoundingClientRect();
   const list = bars.firstElementChild!;
   const columns = Array.from(list.children, (item) => {

@@ -67,7 +67,8 @@ export function HighlightViews({
 }
 
 type Preview = {
-  createdAt: number;
+  createdAt: number | null;
+  imported?: "Libby" | "Kindle";
   passage: string | null;
   note: string | null;
   color: AnnotationColor | null;
@@ -79,6 +80,42 @@ export function passageInk(color: AnnotationColor | null) {
     : "color-mix(in oklab, var(--foreground) 18%, transparent)";
 }
 
+export type PassageBook =
+  | Book
+  | { id: string; title: string; author: string; importedCover: string | null };
+
+export function PassageCover({
+  book,
+  coverUrl,
+  className,
+}: {
+  book: PassageBook;
+  coverUrl?: string;
+  className: string;
+}) {
+  if ("importedCover" in book)
+    return book.importedCover ? (
+      <img
+        alt=""
+        src={book.importedCover}
+        loading="lazy"
+        className={cn(className, "object-cover")}
+      />
+    ) : (
+      <span
+        aria-hidden
+        className={cn(
+          className,
+          "grid place-items-center bg-muted font-serif text-xl",
+        )}
+      >
+        {book.title[0]}
+      </span>
+    );
+  return (
+    <BookCover book={book} coverUrl={coverUrl} compact className={className} />
+  );
+}
 /** One row per book. The most recently saved excerpt is often near the end
  * of the book, while the passages themselves stay in reading order. */
 export function BookPreview({
@@ -90,7 +127,7 @@ export function BookPreview({
   requestCover,
   onSelect,
 }: {
-  book: Book;
+  book: PassageBook;
   latest: Preview;
   count: number;
   date: string;
@@ -99,7 +136,12 @@ export function BookPreview({
   onSelect: () => void;
 }) {
   const [element, setElement] = useState<HTMLButtonElement | null>(null);
-  useCoverRequest(element, book, coverUrl, requestCover);
+  useCoverRequest(
+    element,
+    "importedCover" in book ? undefined : book,
+    coverUrl,
+    requestCover,
+  );
   return (
     <li className="group/row">
       <button
@@ -109,10 +151,9 @@ export function BookPreview({
         onClick={onSelect}
         className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-4 rounded-2xl px-2 text-left outline-none transition-colors duration-150 hover:bg-foreground/[0.035] focus-visible:ring-2 focus-visible:ring-ring active:bg-foreground/[0.065] md:gap-5"
       >
-        <BookCover
+        <PassageCover
           book={book}
           coverUrl={coverUrl}
-          compact
           className="aspect-[2/3] w-[52px] shrink-0 rounded-[3px] shadow-sm motion-safe:transition-transform motion-safe:duration-200 group-active:scale-95 md:w-[60px]"
         />
         <span className="min-w-0 flex-1 border-b border-border/70 py-3.5 group-last/row:border-transparent md:py-4">
@@ -121,13 +162,18 @@ export function BookPreview({
               {book.title}
             </span>
             <time
-              dateTime={new Date(latest.createdAt).toISOString()}
+              dateTime={
+                latest.createdAt === null
+                  ? undefined
+                  : new Date(latest.createdAt).toISOString()
+              }
               className="ml-auto shrink-0 text-[12px] text-muted-foreground"
             >
               {date}
             </time>
           </span>
           <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
+            {latest.imported && latest.imported + " · "}
             {book.author}
           </span>
           <span className="mt-2 flex items-center gap-3">

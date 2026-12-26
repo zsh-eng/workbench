@@ -123,7 +123,8 @@ test("loads stored reading history offline with the default query policy", async
     });
   }, localBook.id);
   await context.setOffline(true);
-  await page.getByRole("link", { name: "Sessions", exact: true }).click();
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  await page.getByRole("button", { name: "Statistics", exact: true }).click();
   await expect(page).toHaveURL(/\/reading-sessions$/);
   const book = page.getByRole("button", {
     name: /Open Alice.*Wonderland/i,
