@@ -1,6 +1,8 @@
+import { useViewParams } from "@/hooks/use-view-params";
+import { bookSlug } from "@/lib/book-url";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useIsPresent, useReducedMotion } from "motion/react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Cover, Icons, Rating, shortDate } from "./Parts";
 import type { Book } from "./snapshot";
 
@@ -11,14 +13,34 @@ type Props = {
   close: () => void;
 };
 export function Reviews({ books, open, close, suggest }: Props) {
-  const [current, setCurrent] = useState(0);
+  const { params, update } = useViewParams();
+  const present = useIsPresent();
+  const [current, setCurrent] = useState(() =>
+    Math.max(
+      0,
+      books.findIndex((b) => bookSlug(b.id, b.title) === params.get("review")),
+    ),
+  );
   const main = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const index = Math.min(current, books.length - 1);
   const book = books[index];
+  const restore = useEffectEvent(() => {
+    const pane = main.current;
+    if (pane && index) {
+      pane.scrollLeft = pane.clientWidth * index;
+      follow("main");
+    }
+  });
+  useLayoutEffect(() => restore(), []);
+  const settle = useEffectEvent(() => {
+    if (!present) return;
+    suggest(book.id);
+    if (!params.has("book")) update({ review: index ? bookSlug(book.id, book.title) : null });
+  });
   useEffect(() => {
-    const timer = window.setTimeout(() => suggest(book.id), 120);
+    const timer = window.setTimeout(() => settle(), 120);
     return () => window.clearTimeout(timer);
   }, [book.id, suggest]);
   // Only the surface being touched drives the other. Let the browser own

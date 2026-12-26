@@ -1,3 +1,5 @@
+import { useIsPresent } from "motion/react";
+import { useViewParams } from "@/hooks/use-view-params";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Calendar } from "./Calendar";
@@ -13,13 +15,21 @@ const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 // flinging, so intermediate months never queue a succession of animations.
 function useMonth(months: Month[], phone: boolean) {
   const list = useRef<HTMLDivElement>(null);
-  const [key, setKey] = useState<string>();
+  const { params, update } = useViewParams();
+  const month = params.get("month");
+  const present = useIsPresent();
+  const [visible, setVisible] = useState<string>();
+  const key = phone ? (visible ?? month) : month;
   const index = Math.max(
     0,
     months.findIndex((month) => month.key === key),
   );
   // Only restore an explicit desktop choice when crossing the breakpoint.
   // Loading covers and importing history must never move a phone's scroll position.
+  const saveMonth = useEffectEvent((at: number) => {
+    if (present && !params.has("book") && !params.has("panel"))
+      update({ month: at ? months[at]?.key : null });
+  });
   const restore = useEffectEvent((node: HTMLDivElement) => {
     if (index > 0)
       node.scrollTop =
@@ -38,8 +48,9 @@ function useMonth(months: Month[], phone: boolean) {
     );
     let top = node.scrollTop,
       tick = performance.now(),
-      timer = 0;
-    function update() {
+      timer = 0,
+      settled = 0;
+    function measure(scrolled = false) {
       if (!node?.clientHeight) return;
       delete node.dataset.fast;
       const at = node.scrollTop + 8;
@@ -50,7 +61,8 @@ function useMonth(months: Month[], phone: boolean) {
         if (starts[mid].offsetTop <= at) low = mid;
         else high = mid;
       }
-      setKey(low ? months[low]?.key : undefined);
+      setVisible(months[low]?.key);
+      if (scrolled) settled = window.setTimeout(() => saveMonth(low), 140);
     }
     function scroll() {
       if (!node) return;
@@ -60,14 +72,16 @@ function useMonth(months: Month[], phone: boolean) {
       tick = now;
       top = node.scrollTop;
       window.clearTimeout(timer);
-      if (node.dataset.fast) timer = window.setTimeout(update, 95);
-      else update();
+      window.clearTimeout(settled);
+      if (node.dataset.fast) timer = window.setTimeout(() => measure(true), 95);
+      else measure(true);
     }
-    const resize = new ResizeObserver(update);
+    const resize = new ResizeObserver(() => measure());
     resize.observe(node);
     node.addEventListener("scroll", scroll);
-    update();
+    measure();
     return () => {
+      window.clearTimeout(settled);
       resize.disconnect();
       node.removeEventListener("scroll", scroll);
       window.clearTimeout(timer);
@@ -80,7 +94,19 @@ function useMonth(months: Month[], phone: boolean) {
       node.scrollTop =
         section.querySelector<HTMLButtonElement>(".jr-row")?.offsetTop ?? section.offsetTop;
     }
-    setKey(months[i].key);
+    if (phone) setVisible(months[i].key);
+    update(
+      {
+        month: i ? months[i].key : null,
+        book: null,
+        passages: null,
+        show: null,
+        panel: null,
+        calendar: null,
+        review: null,
+      },
+      { state: null },
+    );
   }
   return { list, index, jump };
 }
@@ -92,19 +118,9 @@ type Props = {
   source?: Source;
   searching: boolean;
   phone: boolean;
-  resetBook: () => void;
   suggest: (id?: string) => void;
 };
-export function Timeline({
-  books,
-  open,
-  manage,
-  source,
-  searching,
-  suggest,
-  phone,
-  resetBook,
-}: Props) {
+export function Timeline({ books, open, manage, source, searching, suggest, phone }: Props) {
   const months = useMemo(() => monthsFor(books), [books]);
   const reviews = useMemo(
     () =>
@@ -115,7 +131,10 @@ export function Timeline({
   );
   const { list, index, jump } = useMonth(months, phone);
   const current = months[index] ?? months[0];
-  const [pane, show] = useState<"calendar" | "reviews">();
+  const { params, update } = useViewParams();
+  const pane = params.get("panel");
+  const show = (panel?: string) =>
+    update({ panel, book: null, passages: null, show: null, calendar: null, review: null });
   const calendarOpen = pane === "calendar" && !!current;
   const reviewsOpen = pane === "reviews" && reviews.length > 0;
   const first = current?.entries[0].book.id;
@@ -126,7 +145,6 @@ export function Timeline({
   function changeMonth(i: number) {
     if (!months[i]) return;
     if (!phone) {
-      resetBook();
       window.scrollTo(0, 0);
     }
     jump(i);
@@ -274,7 +292,7 @@ export function Timeline({
           close={close}
           jump={(i) => {
             changeMonth(i);
-            close();
+            requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
           }}
         />
       )}

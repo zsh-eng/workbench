@@ -140,6 +140,7 @@ test("Kindle selections remain searchable without invented dates or Reader colou
   await expect(page.locator(".jr-detail")).toContainText("Sent to Kindle");
   await page.locator(".jr-all").click();
   await button("Kindle").click();
+  await expect(button("Kindle")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".jr-passage")).toContainText("Loc. 58");
   expect(
     await page.locator(".jr-passage").evaluate((el) => {
@@ -287,6 +288,8 @@ test("month jump, cover viewer, reviews and undated excerpts retain their place"
   await page.getByRole("button", { name: /^Calendar,/ }).click();
   await page.getByLabel("Month", { exact: true }).selectOption({ label: "May 2020" });
   await expect(button("2020-05-04")).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(button("2020-05-04")).toHaveAttribute("aria-pressed", "true");
   await button("View May 2020 in Journal").tap();
   await expect(button("Calendar, May 2020")).toBeVisible();
   await button("View Novel 11").tap();
@@ -295,6 +298,9 @@ test("month jump, cover viewer, reviews and undated excerpts retain their place"
   await button("Close").tap();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.locator(".jr-day").filter({ hasText: "Undated" }).getByRole("button").tap();
+  await expect(page.locator(".jr-passage")).toHaveText(/Undated passage/);
+  await expect(page).toHaveURL(/book=novel-11-.*passages=undated/);
+  await page.reload();
   await expect(page.locator(".jr-passage")).toHaveText(/Undated passage/);
   await button("Book").tap();
   await button("Journal").tap();
@@ -312,12 +318,18 @@ test("month jump, cover viewer, reviews and undated excerpts retain their place"
   await expect(page.locator(".jr-slides article").last()).toBeInViewport({ ratio: 0.95 });
   await button("Previous review").tap();
   await expect(button("Review of Novel 10")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/review=novel-10-/);
+  await page.reload();
+  await expect(button("Review of Novel 10")).toHaveAttribute("aria-pressed", "true");
   await button("Journal").tap();
   await page.getByRole("link", { name: "Highlights", exact: true }).click();
   await button("Books").click();
   await page.locator("[data-book]").filter({ hasText: "Novel 11" }).click();
   await expect(page.getByText("Dated passage", { exact: true }).first()).toBeVisible();
   expect(page.url()).not.toContain("private-title");
+  await expect(page).toHaveURL(/book=novel-11-/);
+  await page.reload();
+  await expect(page.getByText("Dated passage", { exact: true }).first()).toBeVisible();
 });
 
 test.describe("desktop Journal", () => {
@@ -370,6 +382,7 @@ test.describe("desktop Journal", () => {
     await page.locator(".jr-row").first().focus();
     await page.keyboard.press("ArrowLeft");
     await expect(months).toHaveAttribute("aria-label", "November " + (year - 1));
+    await expect(page).toHaveURL(new RegExp("month=" + (year - 1) + "-11"));
     await expect(button("Previous active month")).toBeDisabled();
     await button("Next active month").click();
     await expect(months).toHaveAttribute("aria-label", "September " + year);
@@ -389,6 +402,8 @@ test.describe("desktop Journal", () => {
     await expect(page.locator("dl dd").last()).toHaveText("1");
     await sources.selectOption("Kindle");
     await button("Later").click();
+    await expect(page.locator("dl dd")).toHaveText(["45 min", "1", "1", "0"]);
+    await page.reload();
     await expect(page.locator("dl dd")).toHaveText(["45 min", "1", "1", "0"]);
   });
 });

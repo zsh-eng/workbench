@@ -48,3 +48,23 @@ export function adjacentPeriods(
   }
   return {};
 }
+
+export function periodFromParam(value: string | null, now: Date): ReadingSessionRange {
+  if (value === "all") return { kind: "all" };
+  if (value === "week" || value === "year")
+    return { kind: "rolling", days: value === "week" ? 7 : 365 };
+  if (value && /^[1-9]\d{3}(-(?:0[1-9]|1[0-2]))?$/.test(value)) {
+    const year = Number(value.slice(0, 4)),
+      month = Number(value.slice(5)) - 1;
+    if (year <= now.getFullYear() && month === -1) return { kind: "calendar-year", year };
+    if (new Date(year, month, 1) <= now) return { kind: "calendar-month", year, month };
+  }
+  return DEFAULT_READING_SESSION_RANGE;
+}
+export function periodParam(range: ReadingSessionRange) {
+  if (range.kind === "calendar-year") return String(range.year);
+  if (range.kind === "calendar-month")
+    return range.year + "-" + String(range.month + 1).padStart(2, "0");
+  if (range.kind === "all") return "all";
+  return range.days === 7 ? "week" : range.days === 365 ? "year" : null;
+}

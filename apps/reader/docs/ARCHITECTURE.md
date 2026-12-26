@@ -110,7 +110,12 @@ keep persistence in `src/data`. Highlights owns its grouped view, filtering,
 and virtual list, including imported Libby passages. Devices owns signed-in
 device management. Journal combines the timeline and books with Statistics.
 The existing `/reading-sessions` route supplies Statistics and its day view.
-Only Reader visits supply durations in those charts. Reader groups returns
+Statistics combines dated Kindle activity with Reader visits. Libby book totals
+and any Kindle timer surplus count in the month or year shared by the evidence,
+or only All time when undated or spread across years. The chart omits amounts
+that cannot be assigned to one bucket. Matched Goodreads and Reader finishes
+count once per work in each period. Undated Read shelves count only in All time.
+Only Reader visits contribute to the typical visit. Reader groups returns
 under 30 seconds into the nearest qualifying visit to that book within three
 minutes before bucketing visits by local date. Isolated brief opens add no
 time or days. Dated annotations and explicit status changes remain visible.
@@ -119,6 +124,22 @@ the larger of Kindle dated time or the longest device timer. It never adds
 overlapping Kindle exports or apportions cumulative time across dates. Reader keeps its existing content pipeline,
 hooks, controls, and diagnostics together under `src/features/reader`, including
 the toolbar and settings panels shared by its reading and debug views.
+
+## Navigation and temporary reading
+
+`readerPath` encodes a readable title and a lossless key. The key resolves the
+book even after a rename, without a network request. Old ID links still work.
+The Journal and Highlights resolve shorter title slugs against available rows.
+Do not put imported source identifiers, search terms, quotes or notes in links.
+
+From Highlights, copying a passage has no navigation or progress effects.
+An explicit `?highlight=` link is a temporary visit. Resolve only a matching
+highlight in that book. Page turns, scrolling, reload, page hide and exit
+must preserve checkpoints, the precise scroll line, jump history, reading
+sessions and status. Missing targets stay temporary. **Read from here** removes
+the query and adopts the current place. It must not remount the book, replay
+the initial jump or count time spent previewing. The outgoing screen keeps
+the same identity throughout a route fade.
 
 ## PWA performance
 

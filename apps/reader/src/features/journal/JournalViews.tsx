@@ -1,7 +1,8 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import "./journal.css";
 export function JournalViews({ current }: { current: "Timeline" | "Books" | "Statistics" }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   return (
     <div className="jr-tabs" role="group" aria-label="Journal view">
       {(["Timeline", "Statistics", "Books"] as const).map((view) => (
@@ -11,13 +12,14 @@ export function JournalViews({ current }: { current: "Timeline" | "Books" | "Sta
           aria-pressed={view === current}
           onClick={() => {
             if (view === current) return;
-            void navigate(
-              view === "Statistics"
-                ? "/reading-sessions"
-                : view === "Books"
-                  ? "/journal?view=books"
-                  : "/journal",
-            );
+            const next = new URLSearchParams();
+            if (view === "Books") next.set("view", "books");
+            const source = params.get("source");
+            if (source) next.set("source", source);
+            void navigate({
+              pathname: view === "Statistics" ? "/reading-sessions" : "/journal",
+              search: next.toString(),
+            });
           }}
         >
           {view}

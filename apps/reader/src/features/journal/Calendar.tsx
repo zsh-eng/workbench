@@ -1,5 +1,6 @@
+import { useViewParams } from "@/hooks/use-view-params";
 import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect } from "react";
 import { Cover, Icons, monthName } from "./Parts";
 import { entryFor, type Month } from "./months";
 import type { Book } from "./snapshot";
@@ -13,16 +14,16 @@ type Props = {
   close: () => void;
 };
 export function Calendar({ months, start, open, jump, close, suggest }: Props) {
-  const [month, setMonth] = useState(start);
-  const [day, setDay] = useState("");
+  const { params, update } = useViewParams();
+  const day = params.get("calendar") ?? "";
+  const month = day.slice(0, 7) || start;
   const index = Math.max(
     0,
     months.findIndex((m) => m.key === month),
   );
   const { key, entries } = months[index];
   function change(i: number) {
-    setMonth(months[i].key);
-    setDay("");
+    update({ calendar: months[i].key, book: null, passages: null, show: null });
   }
   const first = new Date(key + "-01T12:00");
   const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
@@ -30,7 +31,7 @@ export function Calendar({ months, start, open, jump, close, suggest }: Props) {
     day.startsWith(key) && entries.some((e) => e.book.active.includes(day)) ? day : entries[0].when;
   const active = (date: string) => entries.filter((e) => e.book.active.includes(date));
   const firstBook = active(selected)[0]?.book.id;
-  useEffect(() => suggest(firstBook), [firstBook, suggest]);
+  useLayoutEffect(() => suggest(firstBook), [firstBook, suggest]);
   return (
     <section
       className="jr-pane jr-calendar"
@@ -98,7 +99,7 @@ export function Calendar({ months, start, open, jump, close, suggest }: Props) {
                 disabled={!items.length}
                 style={{ gridColumnStart: i === 0 ? ((first.getDay() + 6) % 7) + 1 : undefined }}
                 data-cover={!!cover}
-                onClick={() => setDay(date)}
+                onClick={() => update({ calendar: date, book: null, passages: null, show: null })}
               >
                 {cover && <img alt="" src={cover} />}
                 <span>{i + 1}</span>

@@ -1,9 +1,11 @@
+import { bookSlug } from "@/lib/book-url";
+import { useViewParams } from "@/hooks/use-view-params";
 import { ReadingSessions } from "../reading-sessions/ReadingSessions";
 import type { journalRecords } from "@/data/journal";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { JournalViews } from "./JournalViews";
 import { Cover, Icons, Rating } from "./Parts";
 import { Detail } from "./Detail";
@@ -20,7 +22,8 @@ function Shelf({
   open: (book: Book) => void;
   suggest: (id?: string) => void;
 }) {
-  const [shelf, setShelf] = useState("");
+  const { params, update } = useViewParams();
+  const shelf = params.get("shelf") ?? "";
   const [limit, setLimit] = useState(40);
   const shelves = new Map<string, number>();
   for (const b of books) if (b.shelf) shelves.set(b.shelf, (shelves.get(b.shelf) ?? 0) + 1);
@@ -37,7 +40,7 @@ function Shelf({
           aria-label="Reading status"
           value={shelf}
           onChange={(e) => {
-            setShelf(e.target.value);
+            update({ shelf: e.target.value, book: null, passages: null, show: null });
             setLimit(40);
           }}
         >
@@ -106,21 +109,21 @@ export function Journal({
   ready: boolean;
   manage: () => void;
 }) {
-  const [params] = useSearchParams();
+  const { params, update } = useViewParams();
+  const navigate = useNavigate();
   const location = useLocation();
   const statistics = location.pathname.replace(/\/$/, "") === "/reading-sessions";
   const tab = statistics ? "Statistics" : params.get("view") === "books" ? "Books" : "Timeline";
-  const [filter, setFilter] = useState("");
+  const filter = params.get("source") ?? "";
   const phone = useIsMobile();
   const [suggestion, suggest] = useState<string>();
-  const [chosen, choose] = useState<{ id: string; context: string }>();
   const master = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const available = sources.filter(
     (s) => s === "Reader" || books.some((b) => b.sources.includes(s)),
   );
   const shared = books.some((b) => b.sources.length >= 3);
-  const source = available.find((s) => s === filter);
+  const source = available.find((s) => s.toLowerCase() === filter);
   const group = shared && filter === "shared";
   const query = text.trim().toLowerCase();
   const matches = useMemo(
@@ -139,9 +142,11 @@ export function Journal({
     () => (source && tab === "Timeline" ? matches.map((b) => timelineFor(b, source)) : matches),
     [matches, source, tab],
   );
-  const context = location.key + ":" + query;
-  const selection =
-    chosen?.context === context ? matches.find((b) => b.id === chosen.id) : undefined;
+  const slug = params.get("book");
+  const selection = useMemo(
+    () => (slug ? matches.find((b) => bookSlug(b.id, b.title) === slug) : undefined),
+    [slug, matches],
+  );
   const hasSelection = !!selection;
   const preview = selection ?? (!phone ? matches.find((b) => b.id === suggestion) : undefined);
   const paged = !phone && tab === "Timeline";
@@ -166,10 +171,17 @@ export function Journal({
   function open(book: Book) {
     if (paged) window.scrollTo(0, 0);
     if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
-    choose({ id: book.id, context });
+    update(
+      { book: bookSlug(book.id, book.title), passages: null, show: null },
+      {
+        replace: !!selection,
+        state: { fromJournal: selection ? location.state?.fromJournal : true },
+      },
+    );
   }
   function close() {
-    choose(undefined);
+    if (location.state?.fromJournal) void navigate(-1);
+    else update({ book: null, passages: null, show: null });
     requestAnimationFrame(() =>
       (opener.current?.isConnected ? opener.current : master.current)?.focus({
         preventScroll: true,
@@ -187,8 +199,18 @@ export function Journal({
           value={source ?? (group ? "shared" : "All sources")}
           onChange={(e) => {
             if (e.target.value === "manage") return manage();
-            setFilter(e.target.value);
-            choose(undefined);
+            update({
+              source: e.target.value === "All sources" ? null : e.target.value.toLowerCase(),
+              book: null,
+              passages: null,
+              show: null,
+              month: null,
+              panel: null,
+              calendar: null,
+              review: null,
+              shelf: null,
+              day: null,
+            });
           }}
         >
           <option value="All sources">All sources</option>
@@ -218,7 +240,6 @@ export function Journal({
                 key={filter + query}
                 books={timeline}
                 phone={phone}
-                resetBook={() => choose(undefined)}
                 suggest={suggest}
                 open={open}
                 manage={manage}
@@ -229,7 +250,7 @@ export function Journal({
           </div>
           {!statistics && preview && (
             <Detail
-              key={preview.id + String(!!selection)}
+              key={preview.id}
               book={preview}
               close={close}
               selected={!!selection}

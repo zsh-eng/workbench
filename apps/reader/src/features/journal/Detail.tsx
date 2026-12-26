@@ -1,3 +1,5 @@
+import { readerPath, bookSlug } from "@/lib/book-url";
+import { useViewParams } from "@/hooks/use-view-params";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -50,9 +52,15 @@ function RecordedTime({ book }: { book: Book }) {
 }
 
 function Passages({ book, day, close }: { book: Book; day: string | null; close: () => void }) {
-  const [filter, setFilter] = useState("All");
+  const { params, update } = useViewParams();
   const [limit, setLimit] = useState(25);
   const matching = book.marks.filter((m) => day === null || m.date === day);
+  const tabs = [
+    "All",
+    ...new Set(matching.map((m) => m.source)),
+    ...(matching.some((m) => m.note) ? ["Notes"] : []),
+  ];
+  const filter = tabs.find((tab) => tab.toLowerCase() === params.get("show")) ?? "All";
   const marks = matching.filter(
     (m) => filter === "All" || (filter === "Notes" ? m.note : m.source === filter),
   );
@@ -67,16 +75,12 @@ function Passages({ book, day, close }: { book: Book; day: string | null; close:
         {day !== null ? shortDate(day, true) : "Highlights & notes"} <small>{marks.length}</small>
       </h3>
       <div className="jr-tabs">
-        {[
-          "All",
-          ...new Set(matching.map((m) => m.source)),
-          ...(matching.some((m) => m.note) ? ["Notes"] : []),
-        ].map((f) => (
+        {tabs.map((f) => (
           <button
             key={f}
             aria-pressed={filter === f}
             onClick={() => {
-              setFilter(f);
+              update({ show: f === "All" ? null : f.toLowerCase() });
               setLimit(25);
             }}
           >
@@ -174,7 +178,15 @@ export function Detail({
   paged: boolean;
 }) {
   const lightbox = useImageLightbox();
-  const [day, setDay] = useState<string | null>();
+  const { params, update } = useViewParams();
+  const value = params.get("passages");
+  const filter = value === "undated" ? "" : value;
+  const day =
+    filter === "all"
+      ? null
+      : filter !== null && book.marks.some((m) => m.date === filter)
+        ? filter
+        : undefined;
   const aside = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const highlights = book.marks.filter((m) => m.kind === "highlight");
@@ -189,10 +201,13 @@ export function Detail({
       window.scrollTo(0, 0);
     }
     if (document.activeElement instanceof HTMLElement) trigger.current = document.activeElement;
-    setDay(date);
+    update({
+      book: bookSlug(book.id, book.title),
+      passages: date === null ? "all" : date || "undated",
+    });
   }
   function back() {
-    setDay(undefined);
+    update({ passages: null, show: null });
     requestAnimationFrame(() => {
       if (paged) window.scrollTo(0, returnTop.current);
       trigger.current?.focus({ preventScroll: true });
@@ -239,7 +254,7 @@ export function Detail({
             <Link
               onClick={() => enterReadingFullscreen()}
               className="jr-read"
-              to={"/reader/" + encodeURIComponent(book.readerId)}
+              to={readerPath(book.readerId, book.title)}
             >
               <BookOpen size={15} />
               Open in Reader

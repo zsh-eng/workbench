@@ -1,3 +1,5 @@
+import { readerPath } from "@/lib/book-url";
+import { useViewParams } from "@/hooks/use-view-params";
 import { Miniature } from "@/components/Miniature";
 import { Icons } from "../journal/Parts";
 import { journalStatsInput, type JournalStatsProps } from "./history";
@@ -22,7 +24,12 @@ import { format } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { adjacentPeriods, type ReadingSessionScale } from "./session-ranges";
+import {
+  adjacentPeriods,
+  periodFromParam,
+  periodParam,
+  type ReadingSessionScale,
+} from "./session-ranges";
 import { useSessionsSource } from "./sample-sessions";
 import { placeLongestDayNote, type NoteLayout } from "./longest-day-note";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
@@ -126,9 +133,20 @@ export function ReadingSessions(props: JournalStatsProps) {
     () => new Date(Math.max(openedAt, records.readAt)),
     [openedAt, records.readAt],
   );
-  const [scale, setScale] = useState<ReadingSessionScale>("month");
-  const [ranges, setRanges] = useState(INITIAL_RANGES);
-  const range = ranges[scale];
+  const { params, update } = useViewParams();
+  const range = useMemo(() => periodFromParam(params.get("period"), now), [params, now]);
+  const scale: ReadingSessionScale =
+    range.kind === "all"
+      ? "all"
+      : range.kind === "calendar-month"
+        ? "month"
+        : range.kind === "calendar-year"
+          ? "year"
+          : range.days === 365
+            ? "year"
+            : range.days === 7
+              ? "week"
+              : "month";
   const books = query.data?.books;
   const overview = useMemo(
     () =>
@@ -144,7 +162,8 @@ export function ReadingSessions(props: JournalStatsProps) {
   );
   const recorded =
     overview.firstRecordedAt !== null || !!history?.times.length || !!history?.undatedFinishes.size;
-  const [selection, selectDay] = useState<string>();
+  const selection = params.get("day");
+  const selectDay = (day?: string) => update({ day });
   const activeDay = overview.timeBuckets.find((b) => b.activeMs > 0 && b.key === selection);
   // Recent is capped at fourteen visits. Resolve tapped days from all visits.
   const dayVisits = useMemo(
@@ -159,8 +178,7 @@ export function ReadingSessions(props: JournalStatsProps) {
 
   const { earlier, later } = adjacentPeriods(range, now, overview.firstRecordedAt);
   const step = (next?: ReadingSessionRange) => {
-    selectDay(undefined);
-    if (next) setRanges((current) => ({ ...current, [scale]: next }));
+    if (next) update({ period: periodParam(next), day: null });
   };
 
   const booksById = useMemo(() => new Map((books ?? []).map((book) => [book.id, book])), [books]);
@@ -194,7 +212,7 @@ export function ReadingSessions(props: JournalStatsProps) {
       bookTitle: book.title,
       source: "library",
     });
-    void navigate(`/reader/${book.id}`);
+    void navigate(readerPath(book.id, book.title));
   };
 
   return (
@@ -231,8 +249,7 @@ export function ReadingSessions(props: JournalStatsProps) {
                     type="button"
                     aria-pressed={active}
                     onClick={() => {
-                      selectDay(undefined);
-                      setScale(option.value);
+                      if (!active) step(INITIAL_RANGES[option.value]);
                     }}
                     className={cn(
                       "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
