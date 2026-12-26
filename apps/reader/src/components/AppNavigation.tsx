@@ -34,12 +34,12 @@ export function PlaceNav({ current }: { current: AppPlace }) {
             className={cn(
               APP_TITLE_TYPE,
               "text-[clamp(13px,9cqw,22px)] rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
-              active
-                ? "text-foreground underline [text-decoration-color:var(--yellow-line)] decoration-[0.065em] underline-offset-[0.26em] [text-decoration-skip-ink:none]"
-                : "text-muted-foreground/70 hover:text-foreground",
+              active ? "text-foreground" : "text-muted-foreground/70 hover:text-foreground",
             )}
           >
-            {label}
+            {/* The band is on the word, so the focus ring keeps the link's
+                own corners; its offset clears the band. */}
+            <span className={cn(active && "highlighter-underline")}>{label}</span>
           </Link>
         );
       })}
