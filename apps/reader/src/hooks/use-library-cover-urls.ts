@@ -282,6 +282,7 @@ export function useLibraryCoverUrls(
       if (cancelled) return;
 
       setCoverUrls((current) => {
+        if (entries.every((entry) => !entry || current.get(entry[0]) === entry[1])) return current;
         const next = new Map(current);
         for (const entry of entries) {
           if (entry) next.set(...entry);

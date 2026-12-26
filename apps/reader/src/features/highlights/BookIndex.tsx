@@ -6,7 +6,7 @@ import type { AnnotationColor } from "@/lib/highlight-constants";
 import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 const VIEWS = [
   { value: "books", label: "Books", mark: "book" },
@@ -131,12 +131,15 @@ export function BookPreview({
   requestCover: (book: Book) => void;
   onSelect: () => void;
 }) {
-  const [element, setElement] = useState<HTMLButtonElement | null>(null);
-  useCoverRequest(element, "importedCover" in book ? undefined : book, coverUrl, requestCover);
+  const coverRef = useCoverRequest(
+    "importedCover" in book ? undefined : book,
+    coverUrl,
+    requestCover,
+  );
   return (
     <li className="group/row">
       <button
-        ref={setElement}
+        ref={coverRef}
         type="button"
         data-book={book.id}
         onClick={onSelect}

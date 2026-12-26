@@ -25,8 +25,7 @@ const BOOK_DETAIL_GC_TIME_MS = 30 * 60 * 1000;
 interface PrefetchReaderBookOptions {
   /**
    * Build the decorated chapter artifacts after the cheaper body/checkpoint/
-   * highlight queries are warm. This is intentionally opt-in for bulk prefetches
-   * because parsing every chapter of several books can be CPU-heavy.
+   * highlight queries are warm. Automatic resume prefetch skips this step.
    */
   includeArtifacts?: boolean;
   artifactLimit?: number;
@@ -42,10 +41,6 @@ export async function prefetchReaderBook(
   const includeArtifacts = options.includeArtifacts ?? true;
   const publisherBookStylingEnabled = options.publisherBookStylingEnabled ?? false;
   const matchPublisherBodyTextSize = options.matchPublisherBodyTextSize ?? false;
-  const chapterEntries = buildChapterEntries(book);
-
-  if (chapterEntries.length === 0) return;
-
   let preparedBook: Book;
   try {
     preparedBook = await ensureEpubPreparationReady(queryClient, book);
@@ -54,6 +49,9 @@ export async function prefetchReaderBook(
     return;
   }
 
+  // A freshly synced row can still carry a shortened reading order.
+  const chapterEntries = buildChapterEntries(preparedBook);
+  if (chapterEntries.length === 0) return;
   const bodyQuery = readerBodyCacheQueryOptions({
     bookId: book.id,
     sourceFileId: book.sourceFileId,
@@ -128,12 +126,4 @@ export async function prefetchReaderBook(
       }),
     );
   }
-}
-
-export async function prefetchReaderBooks(
-  queryClient: QueryClient,
-  books: readonly Book[],
-  options: PrefetchReaderBookOptions = {},
-): Promise<void> {
-  await Promise.all(books.map((book) => prefetchReaderBook(queryClient, book, options)));
 }

@@ -41,7 +41,7 @@ import {
   OctagonX,
   Trash2,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
@@ -71,24 +71,26 @@ export const COVER_SHADOW = "shadow-[0_1px_2px_rgb(0_0_0/0.1),0_10px_22px_-14px_
 
 /** Loads a cover once its book nears the screen. */
 export function useCoverRequest(
-  element: HTMLElement | null,
   book: Book | undefined,
   coverUrl: string | undefined,
   onCoverRequest: (book: Book) => void,
 ) {
-  useEffect(() => {
-    if (coverUrl || !book?.cover || !element) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        onCoverRequest(book);
-        observer.disconnect();
-      },
-      { rootMargin: "400px 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [book, coverUrl, element, onCoverRequest]);
+  return useCallback(
+    (element: HTMLElement | null) => {
+      if (coverUrl || !book?.cover || !element) return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          onCoverRequest(book);
+          observer.disconnect();
+        },
+        { rootMargin: "400px 0px" },
+      );
+      observer.observe(element);
+      return () => observer.disconnect();
+    },
+    [book, coverUrl, onCoverRequest],
+  );
 }
 
 interface BookCoverProps {
@@ -216,7 +218,8 @@ export function Hairline({ value, className }: { value: number; className?: stri
 function useBookActions(book: Book, status: ReadingStatus | null, onRate: () => void) {
   const { toast, dismiss } = useToast();
   const setStatus = useSetReadingStatus(book.id);
-  const [removeOpen, setRemoveOpen] = useState(false);
+  // Mount the dialog on its first use and keep it for the exit transition.
+  const [removeOpen, setRemoveOpen] = useState<boolean>();
   // The mutation owns the optimistic value until refreshed queries take over.
   // No status yet reads as "Want to read", as the filters and labels have it.
   const displayStatus = (setStatus.isPending ? setStatus.variables! : status) ?? "want-to-read";
@@ -333,6 +336,16 @@ function useBookLiftMenu(
   return useLiftMenu({ label: `Actions for ${book.title}`, items, plate });
 }
 
+// Touch uses the lift menu. Avoid mounting a second, hidden menu for
+// every cover, but respond if the primary input changes.
+const hover = typeof window !== "undefined" && window.matchMedia?.("(hover: hover)");
+function subscribeHover(notify: () => void) {
+  if (!hover) return () => {};
+  hover.addEventListener("change", notify);
+  return () => hover.removeEventListener("change", notify);
+}
+const canHover = () => !hover || hover.matches;
+
 /**
  * A book's actions: open, download (for a book that is not on this
  * device), reading status, and remove. Pointer devices show
@@ -358,64 +371,69 @@ function BookActions({
   className?: string;
 }) {
   const { displayStatus, pending, changeStatus, removeOpen, setRemoveOpen } = actions;
+  const pointer = useSyncExternalStore(subscribeHover, canHover, canHover);
 
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={onOpenChange}>
-        <DropdownMenuTrigger
-          aria-label={`Actions for ${book.title}`}
-          className={cn(
-            "grid size-7 place-items-center rounded-full outline-none transition-opacity duration-150 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:opacity-100 [@media(hover:none)]:hidden",
-            "opacity-0 group-hover:opacity-100",
-            className,
-          )}
-        >
-          <MoreHorizontal className="size-3.5" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem
-            render={<Link to={readerPath(book.id, book.title)} />}
-            onFocus={preloadReader}
-            onClick={() => {
-              enterReadingFullscreen();
-              beginReaderTrace({
-                bookId: book.id,
-                bookTitle: book.title,
-                source: "library-menu",
-              });
-            }}
+      {(pointer || open) && (
+        <DropdownMenu open={open} onOpenChange={onOpenChange}>
+          <DropdownMenuTrigger
+            aria-label={`Actions for ${book.title}`}
+            className={cn(
+              "grid size-7 place-items-center rounded-full outline-none transition-opacity duration-150 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:opacity-100 [@media(hover:none)]:hidden",
+              "opacity-0 group-hover:opacity-100",
+              className,
+            )}
           >
-            {displayStatus === "reading" ? "Continue reading" : "Open"}
-          </DropdownMenuItem>
-          {!onDevice && <DownloadForOfflineItem book={book} />}
-          <DropdownMenuSeparator />
-          <DropdownMenuRadioGroup
-            value={displayStatus}
-            onValueChange={(value) => changeStatus(value as ReadingStatus)}
-          >
-            {READING_STATUS_OPTIONS.map((option) => (
-              <DropdownMenuRadioItem key={option.value} value={option.value} disabled={pending}>
-                {option.label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={actions.onRate}>
-            <Star />
-            {book.rating ? "Edit rating…" : "Rate book…"}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => setRemoveOpen(true)}>
-            <Trash2 />
-            Remove book…
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <RemoveBookDialog
-        open={removeOpen}
-        onOpenChange={setRemoveOpen}
-        bookTitle={book.title}
-        onConfirm={() => onRemove(book.id)}
-      />
+            <MoreHorizontal className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem
+              render={<Link to={readerPath(book.id, book.title)} />}
+              onFocus={preloadReader}
+              onClick={() => {
+                enterReadingFullscreen();
+                beginReaderTrace({
+                  bookId: book.id,
+                  bookTitle: book.title,
+                  source: "library-menu",
+                });
+              }}
+            >
+              {displayStatus === "reading" ? "Continue reading" : "Open"}
+            </DropdownMenuItem>
+            {!onDevice && <DownloadForOfflineItem book={book} />}
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              value={displayStatus}
+              onValueChange={(value) => changeStatus(value as ReadingStatus)}
+            >
+              {READING_STATUS_OPTIONS.map((option) => (
+                <DropdownMenuRadioItem key={option.value} value={option.value} disabled={pending}>
+                  {option.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={actions.onRate}>
+              <Star />
+              {book.rating ? "Edit rating…" : "Rate book…"}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => setRemoveOpen(true)}>
+              <Trash2 />
+              Remove book…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {removeOpen !== undefined && (
+        <RemoveBookDialog
+          open={removeOpen}
+          onOpenChange={setRemoveOpen}
+          bookTitle={book.title}
+          onConfirm={() => onRemove(book.id)}
+        />
+      )}
     </>
   );
 }
@@ -426,7 +444,6 @@ function BookLink({
   source,
   onPrefetch,
   onContextMenu,
-  linkRef,
   className,
   children,
 }: {
@@ -434,13 +451,11 @@ function BookLink({
   source: string;
   onPrefetch: (book: Book) => void;
   onContextMenu?: () => void;
-  linkRef?: (element: HTMLAnchorElement | null) => void;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <Link
-      ref={linkRef}
       to={readerPath(book.id, book.title)}
       aria-label={`Open ${book.title}`}
       // A long press lifts the book; it does not pick the link up.
@@ -503,11 +518,10 @@ export function ShelfBook({
   onRate,
   onRemove,
 }: LibraryBookProps & { progress: number }) {
-  const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const actions = useBookActions(book, status, onRate);
   const lift = useBookLiftMenu(book, actions, { onDevice });
-  useCoverRequest(element, book, coverUrl, onCoverRequest);
+  const coverRef = useCoverRequest(book, coverUrl, onCoverRequest);
   return (
     <div ref={lift} className="group relative w-[92px] shrink-0 md:w-[300px]">
       <BookLink
@@ -515,10 +529,9 @@ export function ShelfBook({
         source="library-shelf"
         onPrefetch={onPrefetch}
         onContextMenu={() => setMenuOpen(true)}
-        linkRef={setElement}
         className="flex flex-col rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 md:flex-row md:items-end md:gap-4"
       >
-        <span data-lift-preview="" className="block shrink-0">
+        <span ref={coverRef} data-lift-preview="" className="block shrink-0">
           <BookCover
             book={book}
             coverUrl={coverUrl}
@@ -574,11 +587,10 @@ export function BookTile({
   onRate,
   onRemove,
 }: LibraryBookProps) {
-  const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const actions = useBookActions(book, status, onRate);
   const lift = useBookLiftMenu(book, actions, { onDevice });
-  useCoverRequest(element, book, coverUrl, onCoverRequest);
+  const coverRef = useCoverRequest(book, coverUrl, onCoverRequest);
   return (
     <li ref={lift} className="group relative min-w-0">
       <BookLink
@@ -586,10 +598,9 @@ export function BookTile({
         source="library-card"
         onPrefetch={onPrefetch}
         onContextMenu={() => setMenuOpen(true)}
-        linkRef={setElement}
         className="block"
       >
-        <span data-lift-preview="" className="block">
+        <span ref={coverRef} data-lift-preview="" className="block">
           <BookCover
             book={book}
             coverUrl={coverUrl}
@@ -637,12 +648,11 @@ export function BookRow({
   onRate,
   onRemove,
 }: LibraryBookProps & { lastRead: number | undefined }) {
-  const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const actions = useBookActions(book, status, onRate);
   // The row has no surface of its own, so it lifts on a card.
   const lift = useBookLiftMenu(book, actions, { onDevice, plate: true });
-  useCoverRequest(element, book, coverUrl, onCoverRequest);
+  const coverRef = useCoverRequest(book, coverUrl, onCoverRequest);
   return (
     <li
       ref={lift}
@@ -653,7 +663,6 @@ export function BookRow({
         source="library-row"
         onPrefetch={onPrefetch}
         onContextMenu={() => setMenuOpen(true)}
-        linkRef={setElement}
         className="flex min-w-0 flex-1 items-center gap-3 focus-visible:underline"
       >
         <BookCover
@@ -662,7 +671,7 @@ export function BookRow({
           compact
           className="h-9 w-6 shrink-0 rounded-[2px] shadow-[0_1px_2px_rgb(0_0_0/0.14)]"
         />
-        <span className="min-w-0 truncate">
+        <span ref={coverRef} className="min-w-0 truncate">
           <span className="font-serif text-[16px]">{book.title}</span>
           <span className="text-[12.5px] text-muted-foreground"> · {book.author}</span>
         </span>

@@ -317,13 +317,12 @@ function dayLabel(day: number): string {
   });
 }
 
+const thisYear = new Intl.DateTimeFormat([], { day: "numeric", month: "short" });
+const otherYear = new Intl.DateTimeFormat([], { day: "numeric", month: "short", year: "numeric" });
 function shortDate(timestamp: number): string {
-  const date = new Date(timestamp);
-  return date.toLocaleDateString([], {
-    day: "numeric",
-    month: "short",
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  });
+  return (
+    new Date(timestamp).getFullYear() === new Date().getFullYear() ? thisYear : otherYear
+  ).format(timestamp);
 }
 
 export function Highlights() {
@@ -865,8 +864,11 @@ function BookAside({
   onCoverRequest: (book: Book) => void;
   onOpenBook?: () => void;
 }) {
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  useCoverRequest(element, "importedCover" in book ? undefined : book, coverUrl, onCoverRequest);
+  const coverRef = useCoverRequest(
+    "importedCover" in book ? undefined : book,
+    coverUrl,
+    onCoverRequest,
+  );
   const notes = entries.filter((entry) => entry.kind === "note").length;
   const highlights = entries.length - notes;
   const counts = [
@@ -876,7 +878,7 @@ function BookAside({
     .filter(Boolean)
     .join(" · ");
   return (
-    <aside ref={setElement} className="mb-3 flex gap-3.5 md:mb-0 md:block">
+    <aside ref={coverRef} className="mb-3 flex gap-3.5 md:mb-0 md:block">
       {onOpenBook ? (
         <button
           type="button"

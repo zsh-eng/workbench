@@ -23,10 +23,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  prefetchReaderBook,
-  prefetchReaderBooks,
-} from "@/features/reader/data/reader-cache/prefetch";
+import { prefetchReaderBook } from "@/features/reader/data/reader-cache/prefetch";
+import { ensureEpubPreparationReady } from "@/hooks/use-epub-processor";
 import { preloadReader } from "@/features/reader/load-reader";
 import { Home } from "@/features/home/Home";
 import { EmptyLibrary } from "./EmptyLibrary";
@@ -340,13 +338,9 @@ function LibraryPage({
     if (displayReady) return whenIdle(preloadReader);
   }, [displayReady]);
 
-  // The books you are reading open at once: those whose EPUB is on this
-  // device are prepared now. A new device has none of them, and downloading
-  // them all at once held back the covers for many seconds. So they download
-  // one at a time, the book read last first, once the restore has ended and
-  // no other download, such as a cover's, is under way. The next starts when
-  // the last one settles. Each is tried once while the Library is open, so a
-  // failed download does not repeat at once.
+  // Warm the most recent book for instant resume. Other Reading books
+  // still download and expand for offline use, one at a time. Don't parse
+  // every chapter into memory until there's intent to open that book.
   const restoring = useSyncStatus(syncService.controller, (status) => status.restoring);
   const downloading = useSyncExternalStore(
     files.subscribe,
@@ -364,18 +358,17 @@ function LibraryPage({
     [settings.matchPublisherBodyTextSize, settings.publisherBookStylingEnabled],
   );
   const continueReading = data?.categorized.continueReading;
+  const latest = continueReading?.[0];
   useEffect(() => {
-    const books = continueReading ?? [];
+    if (!latest || !displayReady) return;
     let cancelled = false;
-    void readingBooksOnDevice(books).then((local) => {
-      if (cancelled) return;
-      const prepared = books.filter((_, index) => local[index]);
-      if (prepared.length > 0) void prefetchReaderBooks(queryClient, prepared, prefetchOptions);
+    void files.hasLocal(latest.sourceFileId).then((local) => {
+      if (local && !cancelled) void prefetchReaderBook(queryClient, latest, prefetchOptions);
     });
     return () => {
       cancelled = true;
     };
-  }, [continueReading, prefetchOptions, queryClient]);
+  }, [latest, displayReady, prefetchOptions, queryClient]);
   useEffect(() => {
     if (restoring || downloading || downloadingBook.current) return;
     const books = continueReading ?? [];
@@ -388,7 +381,13 @@ function LibraryPage({
       if (!next) return;
       triedDownloads.current.add(next.id);
       downloadingBook.current = true;
-      void prefetchReaderBooks(queryClient, [next], prefetchOptions).finally(() => {
+      const download =
+        next === books[0]
+          ? prefetchReaderBook(queryClient, next, prefetchOptions)
+          : ensureEpubPreparationReady(queryClient, next).catch(() => {
+              // As with hover, opening the book owns error and retry UI.
+            });
+      void download.finally(() => {
         downloadingBook.current = false;
         setDownloadsSettled((count) => count + 1);
       });

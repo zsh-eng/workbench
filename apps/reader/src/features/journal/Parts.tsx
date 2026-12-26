@@ -56,9 +56,7 @@ export function shortDate(date: string, year = false) {
     : "Undated";
 }
 
+const monthYear = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
 export function monthName(key: string) {
-  return new Date(key + "-01T12:00").toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-  });
+  return monthYear.format(new Date(key + "-01T12:00"));
 }

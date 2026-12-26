@@ -713,7 +713,6 @@ html:has(.jr-page) {
   position: relative;
   flex: 1;
   scrollbar-width: none;
-  overflow-anchor: none;
   padding-bottom: 0;
 }
 .jr-stream section:last-child {
@@ -739,6 +738,17 @@ html:has(.jr-page) {
   gap: 14px;
   width: 100%;
   padding: 19px 0;
+}
+/* Keep the complete month index and native scrolling. Lay out text near
+   the viewport and remember each measured height on the return trip. */
+@media (max-width: 767px) {
+  .jr button.jr-row {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 70px;
+  }
+  .jr button.jr-row:has(.jr-excerpt) {
+    contain-intrinsic-block-size: auto 145px;
+  }
 }
 .jr-row + .jr-row {
   border-top: 1px solid var(--border);
