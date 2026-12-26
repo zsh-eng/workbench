@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { expect, SAMPLE_EPUB_PATH, test, waitForSheetToRest } from "./helpers/fixtures";
@@ -206,7 +207,7 @@ test.describe("Library lift menu", () => {
     await client.detach();
 
     await bookLink(page).tap();
-    await expect(page).toHaveURL(new RegExp(`/reader/${localBook.id}`));
+    await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
   });
 
   test("an action answers with a toast as the menu starts to close", async ({
@@ -354,7 +355,7 @@ test.describe("Library lift menu", () => {
   test("Open leaves for the reader", async ({ page, localBook }) => {
     const opened = await openMenu(page);
     await opened.getByRole("menuitem", { name: "Open" }).tap();
-    await expect(page).toHaveURL(new RegExp(`/reader/${localBook.id}`));
+    await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
     await expect(page.locator("[data-lift-menu]")).toHaveCount(0);
   });
 

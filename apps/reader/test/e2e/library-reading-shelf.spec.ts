@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import {
   currentPages,
@@ -89,15 +90,25 @@ test("the Reading shelf puts the book you read last first", async ({ page, local
     shelf
       .getByRole("link", { name: /^Open / })
       .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  await expect.poll(order).toEqual([`/reader/${localBook.id}`, `/reader/${secondId}`]);
+  await expect
+    .poll(order)
+    .toEqual([
+      readerPath(localBook.id, "Alice's Adventures in Wonderland"),
+      readerPath(secondId, "Second local book"),
+    ]);
 
   await shelf.getByRole("link", { name: "Open Second local book", exact: true }).click();
-  await expect(page).toHaveURL(`/reader/${secondId}`);
+  await expect(page).toHaveURL(readerPath(secondId, "Second local book"));
   await waitForReaderReady(page);
   await page.mouse.move(200, 10);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await expect(page).toHaveURL("/");
-  await expect.poll(order).toEqual([`/reader/${secondId}`, `/reader/${localBook.id}`]);
+  await expect
+    .poll(order)
+    .toEqual([
+      readerPath(secondId, "Second local book"),
+      readerPath(localBook.id, "Alice's Adventures in Wonderland"),
+    ]);
 });
 
 test("the Reading shelf shows how far through the book's pages you are", async ({
@@ -204,7 +215,7 @@ test("books being read that are not on this device download one at a time, each 
   const shelf = page.getByRole("region", { name: "Reading", exact: true });
   await expect(shelf.getByRole("link", { name: /^Open / }).first()).toHaveAttribute(
     "href",
-    `/reader/${secondId}`,
+    readerPath(secondId, "Second local book"),
   );
   // Nothing marks a download that does not start: watch for a moment.
   await page.waitForTimeout(500);

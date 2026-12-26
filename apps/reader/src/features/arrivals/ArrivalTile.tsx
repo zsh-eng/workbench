@@ -1,3 +1,4 @@
+import { readerPath } from "@/lib/book-url";
 import { COVER_SHADOW } from "@/features/library/LibraryBooks";
 import { describeImportError } from "@/lib/book-import-errors";
 import type { Book } from "@/lib/db";
@@ -162,7 +163,7 @@ function ArrivalPlaceTile({ arrival }: { arrival: Arrival }) {
     return (
       <li className="relative min-w-0" data-arrival-tile={stage}>
         <Link
-          to={`/reader/${arrival.existingBookId}`}
+          to={readerPath(arrival.existingBookId, title)}
           onClick={enterReadingFullscreen}
           aria-label={`${title} is already in your library. Open it`}
           className="block rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring"

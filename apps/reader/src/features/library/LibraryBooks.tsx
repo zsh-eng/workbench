@@ -1,3 +1,4 @@
+import { readerPath } from "@/lib/book-url";
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
 import { RatingMark } from "@/components/BookRating";
 import { READING_STATUS_LABELS, READING_STATUS_OPTIONS } from "@/components/BookStatusSheet";
@@ -301,7 +302,7 @@ function useBookLiftMenu(
           bookTitle: book.title,
           source: "library-lift-menu",
         });
-        void navigate(`/reader/${book.id}`);
+        void navigate(readerPath(book.id, book.title));
       },
     },
     ...(onDevice ? [] : [download]),
@@ -373,7 +374,7 @@ function BookActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuItem
-            render={<Link to={`/reader/${book.id}`} />}
+            render={<Link to={readerPath(book.id, book.title)} />}
             onFocus={preloadReader}
             onClick={() => {
               enterReadingFullscreen();
@@ -440,7 +441,7 @@ function BookLink({
   return (
     <Link
       ref={linkRef}
-      to={`/reader/${book.id}`}
+      to={readerPath(book.id, book.title)}
       aria-label={`Open ${book.title}`}
       // A long press lifts the book; it does not pick the link up.
       draggable={false}

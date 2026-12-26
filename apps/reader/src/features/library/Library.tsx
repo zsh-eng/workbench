@@ -1,3 +1,4 @@
+import { readerPath } from "@/lib/book-url";
 import { useAppShellReady } from "@/components/AppShell";
 import { RatingStars } from "@/components/BookRating";
 import { DetentSheet } from "@/components/ui/detent-sheet";
@@ -414,7 +415,7 @@ function LibraryPage({
       bookTitle: first.title,
       source: "library-search",
     });
-    void navigate(`/reader/${first.id}`);
+    void navigate(readerPath(first.id, first.title));
   };
 
   // Arriving books hold their places where they will stay: newest first,

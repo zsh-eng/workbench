@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers/fixtures";
 
@@ -153,6 +154,6 @@ test("the Library opens a book from a living cover", async ({ page, localBook })
   const cover = libraryCover(page);
   await expect(cover).toHaveAttribute("data-living", "ready", READY);
   await page.getByRole("link", { name: /^Open Alice/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/reader/${localBook.id}$`));
+  await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
   await expect(page.locator("[data-reader-page-content]").first()).toBeVisible();
 });

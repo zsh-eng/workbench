@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import {
   currentPages,
@@ -351,7 +352,7 @@ test.describe("Full screen while reading, installed on Android", () => {
       .getByRole("link", { name: /^Open / })
       .first()
       .click();
-    await expect(page).toHaveURL(new RegExp(`/reader/${localBook.id}`));
+    await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
     await waitForReaderReady(page);
     await expect.poll(() => isFullscreen(page)).toBe(true);
     const url = page.url();
@@ -414,7 +415,7 @@ test.describe("Full screen while reading, installed on Android", () => {
       .getByRole("link", { name: /^Open / })
       .first()
       .click();
-    await expect(page).toHaveURL(new RegExp(`/reader/${id}`));
+    await expect(page).toHaveURL(readerPath(id, "Alice's Adventures in Wonderland"));
     await waitForReaderReady(page);
     await expect.poll(() => isFullscreen(page)).toBe(true);
   };
@@ -498,7 +499,7 @@ test.describe("Full screen while reading, installed on Android", () => {
       .getByRole("link", { name: /^Open / })
       .first()
       .click();
-    await expect(page).toHaveURL(new RegExp(`/reader/${localBook.id}`));
+    await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
     await waitForReaderReady(page);
     expect(await isFullscreen(page)).toBe(false);
     expect(errors).toEqual([]);

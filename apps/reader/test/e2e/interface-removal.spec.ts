@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import {
   test,
   expect,
@@ -77,7 +78,7 @@ for (const mobile of [false, true]) {
       const arrival = await waitForArrival(page, { timeout: 10000 });
       expect(await history()).toEqual({ sessions: [], checkpoints: [] });
       await arrival.getByRole("button", { name: "Read now" }).click();
-      await expect(page).toHaveURL(new RegExp("/reader/" + localBook.id));
+      await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
       await waitForReaderReady(page);
       await expect(page.locator("[data-reader-current-page]").first()).toHaveAttribute(
         "data-reader-current-page",

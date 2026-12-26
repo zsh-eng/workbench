@@ -1,3 +1,4 @@
+import { readerPath } from "@/lib/book-url";
 import { countOutcomes, importSummary, ImportProblems, type ImportOutcome } from "./ImportOutcomes";
 import { ArrivalNotice, ArrivalNoticeKeeper } from "@/features/arrivals/ArrivalNotice";
 import {
@@ -196,7 +197,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
                     label: "Open book",
                     onClick: () => {
                       enterReadingFullscreen();
-                      void navigate(`/reader/${bookToOpen.id}`);
+                      void navigate(readerPath(bookToOpen.id, bookToOpen.title));
                     },
                   },
                 }
@@ -254,7 +255,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
                 bookTitle: title,
                 source: compact ? "arrival-sheet" : "arrival-notice",
               });
-              void navigate(`/reader/${bookId}`);
+              void navigate(readerPath(bookId, title));
             },
             onChooseFile: openFilePicker,
             // A sheet or notice closing late leaves a newer book's open.

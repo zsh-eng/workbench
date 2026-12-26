@@ -1,3 +1,4 @@
+import { readerBookId } from "@/lib/book-url";
 import { JournalPage } from "@/features/journal/JournalPage";
 import { MotionConfig } from "motion/react";
 import { lazy, Suspense, use, type ComponentType, type ReactNode } from "react";
@@ -21,7 +22,7 @@ import { ReaderSettingsProvider } from "@/hooks/use-reader-settings";
 import { SyncProvider } from "@/hooks/use-sync";
 import { useFileUploads } from "@/hooks/use-file-uploads";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from "react-router-dom";
 
 import { getLabRuntime, registerLabDrain } from "@/features/sync-lab/runtime";
 
@@ -42,7 +43,12 @@ function lazyPage<Name extends string>(
  */
 function ReaderRoute() {
   const { Reader } = use(loadReader());
-  return <Reader />;
+  const { bookId: segment } = useParams<"bookId">();
+  const bookId = readerBookId(segment!);
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const target = params.get("highlight") ?? location.state?.adoptedHighlight ?? null;
+  return <Reader key={JSON.stringify([bookId, target])} bookId={bookId} />;
 }
 
 // Debug pages stay out of the bundle that every visit loads.

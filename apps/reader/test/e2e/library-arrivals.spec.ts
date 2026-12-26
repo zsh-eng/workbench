@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import type { Locator, Page } from "@playwright/test";
 import { holdJacket } from "./kit/slow-arrival";
 import { epubVariant } from "./helpers/epub-variants";
@@ -471,7 +472,7 @@ test("the same book again shows the copy you have in the sheet", async ({ page, 
   await expect(page.getByRole("heading", { name: "Book already added" })).toHaveCount(0);
   await waitForSheetToRest(await waitForSheet(page, "Already in your library", READY));
   await sheet.getByRole("button", { name: "Read now" }).click();
-  await expect(page).toHaveURL(`/reader/${localBook.id}`);
+  await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
   await waitForReaderReady(page);
 });
 
@@ -700,7 +701,7 @@ test.describe("on a wide window", () => {
     // The grid holds no place for a book that is not coming.
     await expect(page.locator("[data-arrival-tile]")).toHaveCount(0);
     await notice.getByRole("button", { name: "Read now" }).click();
-    await expect(page).toHaveURL(`/reader/${localBook.id}`);
+    await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
     await waitForReaderReady(page);
   });
 

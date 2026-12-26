@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import { test, expect, openLocalBook } from "./helpers/fixtures";
 
 test("focused Reader controls stay available after the pointer leaves", async ({
@@ -47,7 +48,7 @@ test("library supports skip navigation and keyboard book opening", async ({ page
   const book = page.getByRole("link", { name: /Open Alice/ });
   await book.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/reader/${localBook.id}`));
+  await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
 });
 
 test("reading progress supports native keyboard navigation", async ({ page, localBook }) => {

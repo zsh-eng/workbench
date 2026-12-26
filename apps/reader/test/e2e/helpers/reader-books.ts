@@ -1,3 +1,4 @@
+import { readerBookId } from "../../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import {
   arrivalTitle,
@@ -31,7 +32,9 @@ export async function importAndOpenEpub(
   await arrival.getByRole("button", { name: "Read now", exact: true }).click();
   await page.waitForURL(/\/reader\/[^/?#]+/, { timeout: 60_000 });
   await waitForReaderReady(page);
-  return decodeURIComponent(new URL(page.url()).pathname.split("/reader/")[1]!.split("/")[0]!);
+  return readerBookId(
+    decodeURIComponent(new URL(page.url()).pathname.split("/reader/")[1]!.split("/")[0]!),
+  );
 }
 
 /**

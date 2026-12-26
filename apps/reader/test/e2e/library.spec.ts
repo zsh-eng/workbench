@@ -1,3 +1,4 @@
+import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { readFile } from "node:fs/promises";
@@ -135,7 +136,7 @@ test.describe("Library", () => {
     await expect(searchInput).toHaveValue("won");
     await expect(bookHeading).toBeVisible();
     await searchInput.press("Enter");
-    await expect(page).toHaveURL(`/reader/${localBook.id}`);
+    await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
   });
 });
 
@@ -163,7 +164,7 @@ test("a book's Read now waits for durable preparation, and the sheet opens nothi
   expect(prepared.markerSource).toBe(prepared.source);
   expect(prepared.entries).toBeGreaterThan(0);
   await sheet.getByRole("button", { name: "Read now", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/reader/${prepared.id}$`));
+  await expect(page).toHaveURL(readerPath(prepared.id, "Alice's Adventures in Wonderland"));
   await waitForReaderReady(page);
 });
 
@@ -418,7 +419,7 @@ for (const phone of [false, true])
       // A phone has no pointer to rest over a book and prefetch it.
       if (phone) await original.tap();
       else await original.click();
-      await expect(page).toHaveURL(`/reader/${localBook.id}`);
+      await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
       await waitForReaderReady(page);
       if (phone) {
         // A center tap on the illustrated cover opens its lightbox.
