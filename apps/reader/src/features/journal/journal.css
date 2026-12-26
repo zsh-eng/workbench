@@ -746,6 +746,12 @@ html:has(.jr-page) {
     content-visibility: auto;
     contain-intrinsic-block-size: auto 70px;
   }
+  .jr button.jr-row[data-landing] {
+    content-visibility: visible;
+  }
+  .jr button.jr-row[data-landing] > * {
+    overflow-anchor: none;
+  }
   .jr button.jr-row:has(.jr-excerpt) {
     contain-intrinsic-block-size: auto 145px;
   }

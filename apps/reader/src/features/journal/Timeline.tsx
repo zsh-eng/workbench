@@ -12,6 +12,16 @@ import type { Book, Source } from "./snapshot";
 
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 
+// Resolve the destination's real height before scrolling. Otherwise the
+// browser can anchor on the following row while it lays out the excerpt.
+function alignMonth(node: HTMLDivElement, index: number) {
+  const row = node.children[index]?.querySelector<HTMLButtonElement>(".jr-row");
+  if (!row) return;
+  node.querySelector("[data-landing]")?.removeAttribute("data-landing");
+  row.dataset.landing = "";
+  node.scrollTop = row.offsetTop;
+}
+
 // The month follows the first visible section. Freeze the jackets while
 // flinging, so intermediate months never queue a succession of animations.
 function useMonth(months: Month[], phone: boolean) {
@@ -32,9 +42,7 @@ function useMonth(months: Month[], phone: boolean) {
       update({ month: at ? months[at]?.key : null });
   });
   const restore = useEffectEvent((node: HTMLDivElement) => {
-    if (index > 0)
-      node.scrollTop =
-        node.children[index]?.querySelector<HTMLButtonElement>(".jr-row")?.offsetTop ?? 0;
+    if (index > 0) alignMonth(node, index);
   });
   useLayoutEffect(() => {
     const node = list.current;
@@ -89,11 +97,7 @@ function useMonth(months: Month[], phone: boolean) {
   }, [months, phone]);
   function jump(i: number) {
     const node = list.current;
-    const section = node?.children[i] as HTMLElement | undefined;
-    if (phone && node && section) {
-      node.scrollTop =
-        section.querySelector<HTMLButtonElement>(".jr-row")?.offsetTop ?? section.offsetTop;
-    }
+    if (phone && node) alignMonth(node, i);
     if (phone) setVisible(months[i].key);
     update(
       {

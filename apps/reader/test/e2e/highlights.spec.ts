@@ -13,6 +13,7 @@ test("a long list renders near the view and returns to its place from a book", a
   page,
   localBook,
 }) => {
+  await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.evaluate(async (bookId) => {
     const path = "/src/lib/db.ts";
@@ -97,6 +98,12 @@ test("a long list renders near the view and returns to its place from a book", a
   await page.getByRole("button", { name: before.name, exact: true }).click();
   await expect(page).toHaveURL(/\/reader\/[^/]+\?highlight=long-\d+$/);
   await waitForReaderReady(page);
+  // Wait until the outgoing list has actually dropped its query observer.
+  await expect(
+    page.getByRole("heading", { name: "Highlights", exact: true, includeHidden: true }),
+  ).toHaveCount(0);
+  // Outlast the default five-minute lifetime of an inactive query.
+  await page.clock.fastForward(6 * 60_000);
   await page.goBack();
   await expect(page).toHaveURL("/highlights");
   const returned = page.getByRole("button", { name: before.name, exact: true });

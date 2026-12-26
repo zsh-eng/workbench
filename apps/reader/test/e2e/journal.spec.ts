@@ -547,3 +547,50 @@ test("print loans and Readest marks stay distinct across views", async ({ page, 
   await expect(page.getByRole("article")).toContainText("Ocean");
   await expect(page.getByRole("article")).toContainText("Tides");
 });
+
+test("older months and deep highlight rows stay reachable across tab switches", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  const tab = (name: string) => page.getByRole("link", { name, exact: true }).tap();
+  await tab("Journal");
+  await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+  const books = Array.from({ length: 38 }, (_, i) => {
+    const date = new Date(Date.UTC(2019, i, 8)).toISOString().slice(0, 10);
+    return {
+      id: "book-" + i,
+      title: "Volume " + i,
+      author: "Writer",
+      cover: null,
+      libby: [],
+      kindle: {
+        days: [],
+        sent: [],
+        marks: [{ date, text: "A line from volume " + i, note: "", location: null }],
+      },
+    };
+  });
+  await page.getByLabel("Import history").setInputFiles({
+    name: "history.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, books })),
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await tab("Highlights");
+  await expect(page.locator("[data-book]")).toHaveCount(38);
+  const deep = page.locator("[data-book]").nth(32);
+  await deep.scrollIntoViewIfNeeded();
+  const y = await deep.evaluate((el) => el.getBoundingClientRect().top);
+  await deep.tap();
+  await expect(page).toHaveURL(/book=volume-/);
+  await page.goBack();
+  await expect(deep).toBeFocused();
+  expect(await deep.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(y, 0);
+  await tab("Journal");
+  await page.getByRole("button", { name: /^Calendar,/ }).tap();
+  await page.getByLabel("Month", { exact: true }).selectOption({ label: "January 2019" });
+  await page.getByRole("button", { name: "View January 2019 in Journal" }).tap();
+  await expect(page.getByRole("button", { name: "Calendar, January 2019" })).toBeVisible();
+  await expect(page.locator(".jr-row").last()).toBeInViewport();
+});

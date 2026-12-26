@@ -11,7 +11,6 @@ test.beforeEach(async ({ page }) => {
   await seedHighlightBooks(page);
   await page.reload();
   await page.getByRole("link", { name: "Highlights", exact: true }).tap();
-  // Both headers contain Search while the Library fades out.
   await expect(page.getByRole("heading", { name: "Highlights", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Search", exact: true })).toHaveCount(1);
 });
