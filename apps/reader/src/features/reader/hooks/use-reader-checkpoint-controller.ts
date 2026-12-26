@@ -16,12 +16,17 @@ import {
   shouldFlushCheckpointImmediately,
   shouldTrackCheckpointIntent,
 } from "./reader-checkpoint-controller";
+import { movement, type OpeningHandoff } from "../handoff";
 import { readerLocationFromSpread, type ReaderLocation } from "../reader-location";
 
 interface UseReaderCheckpointControllerOptions {
   /** Read from here commits even if the last spread was a relayout. */
   saveInitialPosition?: boolean;
   bookId?: string;
+  anchor?: import("@/lib/pagination-v2").ContentAnchor;
+  sourceFileId?: string;
+  opening?: OpeningHandoff;
+  openedMovement?: number;
   dateAdded?: number;
   spread: ResolvedSpread | null;
   /** Scroll mode's location; it replaces the spread while set. */
@@ -48,12 +53,17 @@ interface UseReaderCheckpointControllerOptions {
 export function useReaderCheckpointController({
   saveInitialPosition = false,
   bookId,
+  anchor,
+  sourceFileId,
+  opening,
+  openedMovement,
   dateAdded,
   spread,
   location: scrollLocation = null,
   isFullyPaginated,
 }: UseReaderCheckpointControllerOptions): void {
   const queryClient = useQueryClient();
+  const inherited = useRef<number | undefined>(undefined);
   const latestSnapshotRef = useRef<ReaderCheckpointSnapshot | null>(null);
   const lastRequestedRef = useRef<{
     key: string;
@@ -85,13 +95,14 @@ export function useReaderCheckpointController({
               // Cancellation takes effect synchronously. Publish before yielding so a
               // Reader opened in the same turn can capture the latest requested save.
               void queryClient.cancelQueries({ queryKey, exact: true });
-              queryClient.setQueryData<ReaderCheckpointData>(queryKey, {
+              queryClient.setQueryData<ReaderCheckpointData>(queryKey, (old) => ({
+                ...old,
                 checkpoint: {
                   ...nextCheckpoint,
                   id: createReadingCheckpointId(nextCheckpoint.bookId, deviceId),
                   deviceId,
                 },
-              });
+              }));
             },
             onSuccess: (id, saved) => {
               // Discard an optimistic exit save rejected by a book removal.
@@ -130,17 +141,21 @@ export function useReaderCheckpointController({
       const lastRequested = lastRequestedRef.current;
       if (lastRequested?.key === key && (!options.force || lastRequested.pending)) return;
 
+      const now = Date.now();
       const checkpoint = {
         bookId: snapshot.bookId,
+        ...(snapshot.anchor ? { anchor: snapshot.anchor } : {}),
+        ...(sourceFileId ? { sourceFileId } : {}),
         currentSpineIndex: snapshot.currentSpineIndex,
         scrollProgress: snapshot.scrollProgress,
         ...(snapshot.bookProgress !== undefined ? { bookProgress: snapshot.bookProgress } : {}),
-        lastRead: Date.now(),
+        lastRead: now,
+        ...(inherited.current !== undefined ? { movedAt: Math.min(now, inherited.current) } : {}),
       };
       lastRequestedRef.current = { key, checkpoint, pending: true };
       saveCheckpoint(checkpoint);
     },
-    [saveCheckpoint],
+    [saveCheckpoint, sourceFileId],
   );
 
   useEffect(() => {
@@ -149,7 +164,7 @@ export function useReaderCheckpointController({
   }, [bookId]);
 
   useEffect(() => {
-    const location = scrollLocation ?? readerLocationFromSpread(spread);
+    const location = scrollLocation ?? readerLocationFromSpread(spread, anchor);
     if (!bookId || !location || !shouldTrackCheckpointIntent(location.intent)) {
       return;
     }
@@ -160,6 +175,21 @@ export function useReaderCheckpointController({
       isFullyPaginated,
     );
     if (!checkpoint) return;
+    // Passive restores and tab hides must not send a new move back to the source.
+    if (!latestSnapshotRef.current)
+      inherited.current = opening
+        ? movement(opening.remote)
+        : !saveInitialPosition && !shouldFlushCheckpointImmediately(location.intent)
+          ? openedMovement || undefined
+          : undefined;
+    else if (
+      shouldFlushCheckpointImmediately(location.intent) &&
+      (location.intent.kind !== "jump" ||
+        location.intent.source !== "handoff" ||
+        latestSnapshotRef.current.currentSpineIndex !== checkpoint.currentSpineIndex ||
+        latestSnapshotRef.current.localPageIndex !== checkpoint.localPageIndex)
+    )
+      inherited.current = undefined;
     latestSnapshotRef.current = checkpoint;
 
     if (
@@ -168,7 +198,17 @@ export function useReaderCheckpointController({
     ) {
       flushLatest();
     }
-  }, [bookId, spread, scrollLocation, isFullyPaginated, flushLatest, saveInitialPosition]);
+  }, [
+    bookId,
+    opening,
+    openedMovement,
+    spread,
+    anchor,
+    scrollLocation,
+    isFullyPaginated,
+    flushLatest,
+    saveInitialPosition,
+  ]);
 
   useEffect(() => {
     if (!bookId) return;

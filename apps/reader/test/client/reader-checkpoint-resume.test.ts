@@ -348,3 +348,43 @@ it("does not trigger extra Reader renders when checkpoint writes settle on page 
   expect(renders).toBe(rendersAfterOpen + 1);
   expect(view.result.current?.chapterIndex).toBe(0);
 });
+
+it("keeps the move time of a handoff through an idle close and recognizes short turns in long chapters", async () => {
+  const remote = {
+    bookId,
+    id: "phone-place",
+    deviceId: "phone",
+    lastRead: 150,
+    movedAt: 100,
+    currentSpineIndex: 2,
+    scrollProgress: 1,
+  };
+  const view = renderHook(
+    ({ page }: { page: number }) =>
+      useReaderCheckpointController({
+        bookId,
+        opening: { remote },
+        isFullyPaginated: true,
+        spread:
+          page === 1
+            ? { ...spread(1), intent: { kind: "jump", source: "handoff" } }
+            : spread(page, false, 401),
+        anchor: { chapterIndex: 2, blockId: "p-" + page, type: "block" },
+      }),
+    { wrapper, initialProps: { page: 1 } },
+  );
+  const read = () => database.getCurrentDeviceReadingCheckpoint(bookId);
+  await waitFor(async () => expect(await read()).toMatchObject({ movedAt: 100 }));
+  await act(() => window.dispatchEvent(new Event("pagehide")));
+  view.rerender({ page: 2 });
+  await waitFor(async () => expect((await read())!.movedAt).toBeGreaterThan(150));
+  const movedAt = (await read())!.movedAt;
+  await database.upsertCurrentDeviceReadingCheckpoint({
+    bookId,
+    lastRead: movedAt! + 5000,
+    anchor: { chapterIndex: 2, blockId: "p-2", type: "block" },
+    currentSpineIndex: 2,
+    scrollProgress: 3,
+  });
+  expect((await read())!.movedAt).toBe(movedAt);
+});

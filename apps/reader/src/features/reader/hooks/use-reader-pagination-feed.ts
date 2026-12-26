@@ -15,6 +15,7 @@ interface UseReaderPaginationFeedOptions {
   subscribe: (listener: ReaderChapterArtifactSubscriber) => () => void;
   initialLocation: ReaderInitialLocation | null;
   enabled?: boolean;
+  previousPlace?: import("../jump-history").ReaderJumpHistory["pendingOrigin"];
 }
 
 /**
@@ -33,6 +34,7 @@ export function useReaderPaginationFeed({
   getChapterBlocks,
   subscribe,
   initialLocation,
+  previousPlace,
   enabled = true,
 }: UseReaderPaginationFeedOptions): void {
   const { addChapter, init, updateChapter, sessionGeneration } = pagination;
@@ -70,16 +72,19 @@ export function useReaderPaginationFeed({
       if (!firstChapterBlocks) return false;
 
       init({
+        previousPlace,
         totalChapters: chapterEntries.length,
         initialChapterIndex: initialLocation.chapterIndex,
         initialChapterProgress: initialLocation.chapterProgress,
         initialAnchor: initialLocation.anchor,
         initialHighlightId: initialLocation.highlightId,
-        intent: initialLocation.highlightId
-          ? { kind: "jump", source: "highlight" }
-          : initialLocation.isRestore
-            ? { kind: "restore" }
-            : { kind: "replace" },
+        intent: initialLocation.handoff
+          ? { kind: "jump", source: "handoff" }
+          : initialLocation.highlightId
+            ? { kind: "jump", source: "highlight" }
+            : initialLocation.isRestore
+              ? { kind: "restore" }
+              : { kind: "replace" },
         firstChapterBlocks,
       });
 
@@ -112,6 +117,7 @@ export function useReaderPaginationFeed({
     enabled,
     getChapterBlocks,
     initialLocation,
+    previousPlace,
     init,
     sessionGeneration,
     subscribe,

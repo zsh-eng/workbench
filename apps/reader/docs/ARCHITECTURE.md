@@ -163,6 +163,15 @@ book even after a rename, without a network request. Old ID links still work.
 The Journal and Highlights resolve shorter title slugs against available rows.
 Do not put imported source identifiers, search terms, quotes or notes in links.
 
+Reader compares the last movement of each device when opening a book. It
+captures the available local rows once. A newer place in the same edition
+opens at its content anchor, with chapter percentage as the fallback. A
+passive resume inherits the source movement time so a background save cannot
+bounce the other device back. A later sync can offer Continue. It never
+repositions an open book. Keep the prior place in local jump history after
+Undo expires. Count committed turns and settled scroll distance for the
+return ribbon. Preview and layout events leave it alone.
+
 From Highlights, copying a passage has no navigation or progress effects.
 An explicit `?highlight=` link is a temporary visit. Resolve only a matching
 highlight in that book. Page turns, scrolling, reload, page hide and exit

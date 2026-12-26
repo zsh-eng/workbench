@@ -38,7 +38,7 @@ import { useResumeFullscreenOnTap } from "./hooks/use-resume-fullscreen-on-tap";
 import { useReaderAnnotations } from "./hooks/use-reader-annotations";
 import { useReaderChromeState } from "./hooks/use-reader-chrome-state";
 import { useReaderDisplayReadiness } from "./hooks/use-reader-display-readiness";
-import { useReaderHandoffPrompt } from "./hooks/use-reader-handoff-prompt";
+import { useReadingPlaces, ReturnRibbon, SavedDevicePlace } from "./ReadingPlaces";
 import {
   DisplayReadyCommitProbe,
   useReaderPerformanceTraceLifecycle,
@@ -327,16 +327,12 @@ export function Reader({ bookId }: { bookId: string }) {
   });
   const searchActiveIndex = search.state.activeIndex;
 
-  const { prompt: handoffPrompt } = useReaderHandoffPrompt({
-    bookId,
-    // The handoff target needs the complete chapter-to-page map. Starting this
-    // optional storage query earlier only makes it compete with startup work.
-    enabled: !visiting && settledPaintReady && sessionState.pagination.status === "ready",
-    chapterStartPages: sessionState.navigation.chapterStartPages,
-    totalPages: sessionState.navigation.totalPages,
-    currentPage: sessionState.navigation.currentPage,
-    pagesShown: resolvedSpreadColumns,
-    onJumpToPage: sessionActions.jumpToHandoffPage,
+  const places = useReadingPlaces({
+    state: sessionState,
+    actions: sessionActions,
+    locate: sessionResources.locateAnchors,
+    enabled: !visiting && settledPaintReady,
+    scrolling: !!scrollLocation,
   });
   useReaderPerformanceTraceLifecycle({
     bookId,
@@ -358,7 +354,7 @@ export function Reader({ bookId }: { bookId: string }) {
     bookId: visiting ? undefined : bookId,
     inlineReceipt: isMobile,
     surface:
-      !handoffPrompt &&
+      !places.visible &&
       searchActiveIndex === null &&
       !chromeState.activeReaderSheet &&
       !scrollMode.selectionVisit &&
@@ -431,7 +427,7 @@ export function Reader({ bookId }: { bookId: string }) {
 
   const book = sessionState.book;
   const showLoadingChrome = !displayReady && !jacket;
-  const incomingJacket = statusPrompt && !handoffPrompt ? jacket : undefined;
+  const incomingJacket = statusPrompt && !places.visible ? jacket : undefined;
   const currentChapterEntry =
     sessionState.chapters.entries[
       sessionState.navigation.displayChapterIndex ?? sessionState.navigation.currentChapterIndex
@@ -698,6 +694,25 @@ export function Reader({ bookId }: { bookId: string }) {
                 </ChapterImageStage>
               </DeferredEpubImageProvider>
 
+              <ReturnRibbon
+                key={sessionState.trail.jumps}
+                ribbon={places.ribbon}
+                covered={
+                  !settledPaintReady ||
+                  visiting ||
+                  chromeVisible ||
+                  places.visible ||
+                  places.preview ||
+                  !!statusPrompt?.onUndo ||
+                  searchActiveIndex !== null ||
+                  isReaderInteractionSuppressed ||
+                  mobileAnnotationVisible ||
+                  !!chromeState.activeReaderSheet ||
+                  annotationState.kind === "active" ||
+                  noteComposerPresent ||
+                  !!activeHighlightData
+                }
+              />
               <ReaderHeader
                 accessory={
                   !isReaderInteractionSuppressed &&
@@ -735,7 +750,7 @@ export function Reader({ bookId }: { bookId: string }) {
                     )
                   ) : (
                     !isMobile &&
-                    !handoffPrompt &&
+                    !places.visible &&
                     statusPrompt &&
                     !statusPrompt.onUndo && (
                       <ReaderChromeAccessory
@@ -833,14 +848,15 @@ export function Reader({ bookId }: { bookId: string }) {
                   searchActiveIndex === null &&
                   !isReaderInteractionSuppressed &&
                   !(isMobile && annotationState.kind === "active") &&
-                  (handoffPrompt ? (
-                    <ReaderChromeAccessory
-                      kind="handoff"
-                      placement="foot"
-                      prompt={handoffPrompt}
-                      currentPage={sessionState.navigation.currentPage}
-                    />
-                  ) : statusPrompt && (isMobile || statusPrompt.onUndo) ? (
+                  !places.visible &&
+                  (places.available &&
+                  chromeVisible &&
+                  sessionState.historyPresentation.expanded &&
+                  !places.preview ? (
+                    <SavedDevicePlace place={places.available} />
+                  ) : statusPrompt &&
+                    (isMobile || statusPrompt.onUndo) &&
+                    (chromeVisible || !places.ribbon || statusPrompt.onUndo) ? (
                     <ReadingPrompt
                       jacket={incomingJacket}
                       key={`${book.id}:${statusPrompt.targetStatus}`}

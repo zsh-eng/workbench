@@ -92,7 +92,8 @@ describe("database query invalidation", () => {
     });
 
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["checkpoint", "checkpoints", "library"]);
+      expect(invalidatedQueries()).toEqual(["checkpoints", "library"]);
+      expect(queryClient.getQueryState(QUERY_KEYS.checkpoint)).toBeUndefined();
     });
     expect(queryClient.getQueryData(QUERY_KEYS.body)).toBe(body);
     expect(await db._sync_outbox.count()).toBe(1);

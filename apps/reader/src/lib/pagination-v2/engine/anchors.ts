@@ -117,6 +117,13 @@ function getBlockPagesIndex(pages: Page[]): Map<string, number[]> {
   return index;
 }
 
+/** A missing block falls back to the start of a chapter for ordinary
+ * navigation. A checkpoint can use its chapter percentage instead. */
+export function hasAnchorBlock(pagesByChapter: (Page[] | null)[], anchor: ContentAnchor) {
+  const pages = pagesByChapter[anchor.chapterIndex];
+  return !!pages && getBlockPagesIndex(pages).has(anchor.blockId);
+}
+
 export function resolveAnchorToPage(
   pagesByChapter: (Page[] | null)[],
   anchor: ContentAnchor,

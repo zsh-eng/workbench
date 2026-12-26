@@ -4,6 +4,7 @@ import type { ContentAnchor, SpreadIntent } from "@/lib/pagination-v2";
 import { EMPTY_READER_HISTORY, historyIntent, ReaderJumpHistoryController } from "../jump-history";
 import { loadReaderJumpHistory, saveReaderJumpHistory } from "../data/jump-history-storage";
 
+import { advanceTrail, quietTrail } from "../return-trail";
 import { QUIET_HISTORY, updateHistoryPresentation } from "../history-presentation";
 
 /** A book-scoped controller. Worker results update it directly, before React
@@ -42,7 +43,7 @@ export function useReaderJumpHistory(
       }
     }
     const listeners = new Set<() => void>();
-    let snapshot = { history: initial, presentation: QUIET_HISTORY };
+    let snapshot = { history: initial, presentation: QUIET_HISTORY, trail: quietTrail };
     const notify = () => listeners.forEach((listener) => listener());
     return {
       getSnapshot: () => snapshot,
@@ -60,6 +61,7 @@ export function useReaderJumpHistory(
         notify();
       },
       controller,
+      pendingOrigin: initial.pendingOrigin,
       initialAnchor: controller.getSnapshot().entries[controller.getSnapshot().cursor]?.anchor,
       subscribe(listener: () => void) {
         listeners.add(listener);
@@ -67,10 +69,24 @@ export function useReaderJumpHistory(
           listeners.delete(listener);
         };
       },
-      record(anchor: ContentAnchor, intent: SpreadIntent, exact = false) {
+      restoreOrigin(anchor: ContentAnchor) {
+        if (initial.entries.length && !initial.pendingOrigin) return;
+        const history = controller.prependOrigin(anchor);
+        if (history === snapshot.history) return;
+        snapshot = { ...snapshot, history };
+        persist();
+        notify();
+      },
+      record(
+        anchor: ContentAnchor,
+        intent: SpreadIntent,
+        exact = false,
+        steps = 1,
+        pendingOrigin?: typeof initial.pendingOrigin,
+      ) {
         if (!bookId || !sourceFileId) return;
         const previous = controller.getSnapshot();
-        const next = controller.record(anchor, intent, exact);
+        const next = controller.record(anchor, intent, exact, pendingOrigin);
         const presentation = updateHistoryPresentation(
           snapshot.presentation,
           previous,
@@ -78,7 +94,11 @@ export function useReaderJumpHistory(
           intent,
         );
         if (next === previous && presentation === snapshot.presentation) return;
-        snapshot = { history: next, presentation };
+        snapshot = {
+          history: next,
+          presentation,
+          trail: advanceTrail(snapshot.trail, previous, next, intent, steps),
+        };
         if (next !== previous) persist();
         notify();
       },
@@ -136,13 +156,16 @@ export function useReaderJumpHistory(
   );
   return {
     state: snapshot.history,
+    trail: snapshot.trail,
     presentation: snapshot.presentation,
     setExpanded: owner.setExpanded,
     select,
     preview,
     restore,
     initialAnchor: owner.initialAnchor,
+    pendingOrigin: owner.pendingOrigin,
     record: owner.record,
+    restoreOrigin: owner.restoreOrigin,
     endGroup: owner.controller.endGroup,
     go,
   };

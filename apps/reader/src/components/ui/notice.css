@@ -1,0 +1,78 @@
+/* More specific than the shared dark defaults, also in split CSS builds. */
+html:root body [data-react-aria-top-layer] .lift-toast {
+  --lift-toast-accent: var(--notice-action);
+  --lift-toast-warning: #ff9991;
+  background: var(--notice-surface);
+  color: var(--notice-text);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    inset 0 0 0 1px var(--notice-outline),
+    0 4px 14px #0002;
+  width: fit-content;
+  max-width: min(420px, 100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  min-height: 44px;
+  padding: 8px 17px;
+  border-radius: 28px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html:root body [data-react-aria-top-layer] .lift-toast[data-mark] {
+  padding-left: 42px;
+}
+:root .lift-toast .lift-toast-mark {
+  width: 42px;
+  padding-left: 2px;
+}
+html:root body [data-react-aria-top-layer] .lift-toast:has(.lift-toast-action) {
+  width: auto;
+  min-height: 52px;
+}
+html:root body [data-react-aria-top-layer] .lift-toast[data-mark]:has(.lift-toast-action) {
+  padding-left: 50px;
+}
+:root .lift-toast:has(.lift-toast-action) .lift-toast-mark {
+  width: 50px;
+}
+:root .lift-toast .lift-toast-action {
+  margin: -8px -17px -8px 3px;
+  padding: 0 19px 0 13px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 62px;
+}
+:root .lift-toast-mark .wb-countdown {
+  width: 28px;
+  height: 28px;
+}
+html:root body [data-react-aria-top-layer] .lift-toast[data-mark]:has(.handoff-device) {
+  padding-left: 57px;
+  min-height: 54px;
+}
+:root .lift-toast .lift-toast-mark:has(.handoff-device) {
+  width: 57px;
+  padding-left: 1px;
+}
+:root .lift-toast-words {
+  text-wrap: balance;
+}
+@media (max-width: 365px) {
+  html:root body [data-react-aria-top-layer] .lift-toast[data-mark]:has(.handoff-device) {
+    padding-left: 48px;
+  }
+  :root .lift-toast .lift-toast-mark:has(.handoff-device) {
+    width: 48px;
+  }
+  :root .lift-toast-words {
+    font-size: 12px;
+  }
+  :root .lift-toast .lift-toast-action {
+    padding-inline: 6px 15px;
+    font-size: 12.5px;
+    min-width: 51px;
+  }
+}

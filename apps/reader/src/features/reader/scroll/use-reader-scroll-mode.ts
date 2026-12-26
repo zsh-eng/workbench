@@ -220,6 +220,9 @@ export function useReaderScrollMode({
   const scrollContentRef = useRef<HTMLDivElement>(null);
   const handledSpreadRef = useRef<ResolvedSpread | null>(null);
   const restoredRef = useRef(false);
+  // A navigation through the paged engine is a deliberate move even
+  // though the scroll stage reaches its destination programmatically.
+  const pendingMove = useRef<{ chapterIndex: number; intent: SpreadIntent } | null>(null);
   const generationRef = useRef(0);
   const lastSettledRef = useRef<ScrollPosition | null>(null);
   // The exact scroll line lives separately from the jump trail. Transfer
@@ -402,6 +405,7 @@ export function useReaderScrollMode({
     if (phase.kind !== "opening") return;
     if (column?.chapterIndex !== phase.chapterIndex) return;
     handledSpreadRef.current = spread;
+    pendingMove.current = null;
     lastSettledRef.current = null;
     generationRef.current += 1;
     setPhase({
@@ -508,6 +512,7 @@ export function useReaderScrollMode({
     const anchor = spreadWindow?.anchor ?? null;
     const page = targetPage(spread, anchor);
     if (!page) return;
+    pendingMove.current = { chapterIndex: page.chapterIndex, intent: spread.intent };
     const pageIndex = page.currentPageInChapter - 1;
     // Settled against the column once it is the target chapter's. A visit
     // that scroll mode recorded is a line, even on a page's own anchor.
@@ -535,7 +540,7 @@ export function useReaderScrollMode({
   }, [column, phase, spread, spreadWindow]);
 
   const toLocation = useCallback(
-    (next: ScrollPosition, intent: SpreadIntent): ReaderLocation | null => {
+    (next: ScrollPosition, intent: SpreadIntent, pagesMoved?: number): ReaderLocation | null => {
       if (!stageColumn) return null;
       const firstPage = chapterStartPages[stageColumn.chapterIndex];
       const fallbackPage = getLeadingVisiblePage(spread);
@@ -550,6 +555,7 @@ export function useReaderScrollMode({
         currentPage,
         totalPages: Math.max(totalPages, currentPage),
         anchor: next.topAnchor,
+        pagesMoved,
         intent,
       };
     },
@@ -576,6 +582,11 @@ export function useReaderScrollMode({
     (next: ScrollPosition, cause: "user" | "program") => {
       if (phase.kind !== "on") return;
       setPosition(next);
+      const jump =
+        pendingMove.current?.chapterIndex === phase.chapterIndex
+          ? pendingMove.current.intent
+          : undefined;
+      if (jump) pendingMove.current = null;
       const previous = lastSettledRef.current;
       lastSettledRef.current = next;
       // Only the reader's own scrolling is a reading move. Opening, jumps
@@ -591,7 +602,11 @@ export function useReaderScrollMode({
         saveScrollPlace(bookId, next.topAnchor);
       }
       onLocationChange(
-        toLocation(next, moved ? { kind: "linear", direction } : { kind: "replace" }),
+        toLocation(
+          next,
+          jump ?? (moved ? { kind: "linear", direction } : { kind: "replace" }),
+          previous ? Math.abs(previous.pageIndex - next.pageIndex) : 0,
+        ),
       );
     },
     [bookId, temporary, onLocationChange, phase, toLocation],

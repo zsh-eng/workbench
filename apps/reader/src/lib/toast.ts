@@ -14,11 +14,11 @@ export interface ToastExtras {
   action?: { label: string; onClick: () => void };
 }
 
-const DEFAULT_MS = 4000;
+const DEFAULT_MS = 3000;
 
 function show(
   message: ReactNode,
-  { id, description, duration = DEFAULT_MS, action }: ToastExtras = {},
+  { id, description, duration, action }: ToastExtras = {},
   icon?: LucideIcon,
   tone: "default" | "error" = "default",
 ): LiftToast {
@@ -28,7 +28,7 @@ function show(
     message: description ?? message,
     icon,
     tone,
-    duration,
+    duration: duration ?? (action || tone === "error" ? 8000 : DEFAULT_MS),
     action: action && { label: action.label, onSelect: action.onClick },
   });
 }

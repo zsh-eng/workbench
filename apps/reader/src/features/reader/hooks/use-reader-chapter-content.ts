@@ -1,3 +1,5 @@
+import { getOrCreateDeviceId } from "@/lib/device";
+import { openingHandoff, checkpointAnchor, movement, validCheckpoint } from "../handoff";
 import { useBookHighlightsQuery } from "@/hooks/use-highlights-query";
 import type { Book } from "@/lib/db";
 import type { ChapterCanonicalText, ContentAnchor } from "@/lib/pagination-v2";
@@ -71,10 +73,39 @@ export function useReaderChapterContent({
   const checkpointQuery = useReaderCheckpointQuery(bookId, {
     freezeAfterSuccess: true,
   });
+  const saved = checkpointQuery.data?.checkpoint;
+  const local =
+    saved && bookId && validCheckpoint(saved, bookId, chapterEntries.length, sourceFileId)
+      ? saved
+      : undefined;
+  const handoff = useMemo(
+    () =>
+      bookId && !highlightId && checkpointQuery.data?.places
+        ? openingHandoff(
+            bookId,
+            chapterEntries.length,
+            sourceFileId,
+            checkpointQuery.data.places,
+            getOrCreateDeviceId(),
+            local,
+            resumeAnchor,
+          )
+        : undefined,
+    [
+      bookId,
+      highlightId,
+      chapterEntries.length,
+      sourceFileId,
+      checkpointQuery.data,
+      local,
+      resumeAnchor,
+    ],
+  );
   const initialLocation = useSessionInitialReaderLocation({
     bookId,
     totalChapters: chapterEntries.length,
-    checkpoint: checkpointQuery.data?.checkpoint,
+    checkpoint: local,
+    openedMovement: handoff ? movement(handoff.remote) : local ? movement(local) : 0,
     checkpointReady:
       checkpointQuery.isSuccess && (highlightId === undefined || highlightsQuery.isSuccess),
     requestedLocation:
@@ -84,13 +115,29 @@ export function useReaderChapterContent({
             highlightId: target.id,
             isRestore: false,
           }
-        : resumeAnchor && resumeAnchor.chapterIndex < chapterEntries.length
+        : handoff
           ? {
-              chapterIndex: resumeAnchor.chapterIndex,
-              anchor: resumeAnchor,
+              chapterIndex: handoff.remote.currentSpineIndex,
+              chapterProgress: handoff.remote.scrollProgress,
+              anchor: checkpointAnchor(handoff.remote),
+              handoff,
               isRestore: true,
             }
-          : undefined,
+          : resumeAnchor && resumeAnchor.chapterIndex < chapterEntries.length
+            ? {
+                chapterIndex: resumeAnchor.chapterIndex,
+                anchor: resumeAnchor,
+                chapterProgress: local?.scrollProgress,
+                isRestore: true,
+              }
+            : local?.anchor
+              ? {
+                  anchor: checkpointAnchor(local),
+                  chapterIndex: local.currentSpineIndex,
+                  chapterProgress: local.scrollProgress,
+                  isRestore: true,
+                }
+              : undefined,
   });
 
   const bodyCacheQuery = useReaderBodyCacheQuery({

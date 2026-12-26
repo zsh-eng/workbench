@@ -145,7 +145,7 @@ describe("reader checkpoint snapshot derivation", () => {
         },
         true,
       ),
-    ).toEqual(createReaderCheckpointSnapshot("book-1", spread, true));
+    ).toEqual({ ...createReaderCheckpointSnapshot("book-1", spread, true), anchor });
     expect(readerLocationFromSpread(spread, anchor)?.anchor).toBe(anchor);
   });
 
@@ -337,5 +337,23 @@ describe("useReaderCheckpointController", () => {
     await flushReactWork();
 
     expect(mockedUpsert).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("syncs the selected chapter when it begins on the right of a spread", () => {
+  const left = makeSpread({ chapterIndex: 1, intent: { kind: "jump", source: "chapter" } });
+  const right = makeSpread({ chapterIndex: 2, intent: left.intent });
+  const slot = right.slots[0];
+  if (slot.kind !== "page") throw Error("missing page");
+  const spread = {
+    ...left,
+    slots: [...left.slots, { ...slot, slotIndex: 1, page: { ...slot.page, currentPage: 2 } }],
+  };
+  const anchor = { type: "block" as const, chapterIndex: 2, blockId: "chapter-two" };
+  expect(readerLocationFromSpread(spread)?.chapterIndex).toBe(1);
+  expect(readerLocationFromSpread(spread, anchor)).toMatchObject({
+    chapterIndex: 2,
+    anchor,
+    currentPage: 2,
   });
 });

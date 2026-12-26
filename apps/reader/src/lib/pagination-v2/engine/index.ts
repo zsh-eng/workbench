@@ -29,6 +29,7 @@ import type {
 } from "../types";
 import { DEFAULT_SPREAD_CONFIG } from "../types";
 import {
+  hasAnchorBlock,
   pickAnchorForPage,
   readTableAnchor,
   resolveAnchorToGlobalPage,
@@ -126,6 +127,7 @@ export class PaginationEngine {
 
   private totalChapters = 0;
   private initialChapterIndex = 0;
+  private previousPlace?: import("../protocol").InitCommand["previousPlace"];
 
   private blocksByChapter: (Block[] | null)[] = [];
   private preparedByChapter: (PreparedBlock[] | null)[] = [];
@@ -178,6 +180,7 @@ export class PaginationEngine {
     switch (cmd.type) {
       case "init":
         return this.runOneStepWork(intent, () => {
+          this.previousPlace = cmd.previousPlace;
           this.init(
             intent,
             cmd.totalChapters,
@@ -225,14 +228,15 @@ export class PaginationEngine {
       case "locateAnchors":
         return this.runOneStepWork(intent, () => {
           const pages = Object.fromEntries(
-            cmd.anchors.map(({ id, anchor }) => [
-              id,
-              resolveAnchorToGlobalPage(
-                this.pagesByChapter,
-                this.chapterPageOffsets,
-                this.readAnchor(anchor),
-              ),
-            ]),
+            cmd.anchors.map(({ id, anchor }) => {
+              const target = this.readAnchor(anchor);
+              return [
+                id,
+                cmd.scope === "places" && !hasAnchorBlock(this.pagesByChapter, target)
+                  ? null
+                  : resolveAnchorToGlobalPage(this.pagesByChapter, this.chapterPageOffsets, target),
+              ];
+            }),
           );
           this.emit({
             type: "anchorsLocated",
@@ -368,10 +372,17 @@ export class PaginationEngine {
     }
     if (initialAnchor) initialAnchor = this.readAnchor(initialAnchor);
     if (initialAnchor) {
-      const resolved = resolveAnchorToPage(this.pagesByChapter, initialAnchor);
+      const resolved = hasAnchorBlock(this.pagesByChapter, initialAnchor);
       this.anchor = resolved
         ? initialAnchor
-        : pickAnchorForPage(this.pagesByChapter, this.initialChapterIndex, 0);
+        : pickAnchorForPage(
+            this.pagesByChapter,
+            this.initialChapterIndex,
+            resolveInitialChapterPageIndex(
+              this.pagesByChapter[this.initialChapterIndex]?.length ?? 0,
+              initialChapterProgress,
+            ),
+          );
     } else {
       const initialChapterPages = this.pagesByChapter[this.initialChapterIndex] ?? [];
       const initialPageIndex = resolveInitialChapterPageIndex(
@@ -403,6 +414,7 @@ export class PaginationEngine {
     if (this.totalChapters === 1) {
       this.emit({
         type: "ready",
+        previousAnchor: this.takePreviousAnchor(),
         intent,
         spread,
         anchor: this.anchor,
@@ -451,6 +463,7 @@ export class PaginationEngine {
 
       this.emit({
         type: "ready",
+        previousAnchor: this.takePreviousAnchor(),
         intent,
         spread: spreadWindow.current,
         anchor: this.anchor,
@@ -822,6 +835,19 @@ export class PaginationEngine {
     });
   }
 
+  private takePreviousAnchor() {
+    const place = this.previousPlace;
+    if (!place) return;
+    const pages = this.pagesByChapter[place.chapterIndex];
+    if (!pages?.length) return;
+    this.previousPlace = undefined;
+    return pickAnchorForPage(
+      this.pagesByChapter,
+      place.chapterIndex,
+      resolveInitialChapterPageIndex(pages.length, place.progress),
+    );
+  }
+
   private emitReady(intent: SpreadIntent): void {
     const spreadWindow = this.buildResolvedSpreadWindow(intent);
     if (!spreadWindow) return;
@@ -829,6 +855,7 @@ export class PaginationEngine {
 
     this.emit({
       type: "ready",
+      previousAnchor: this.takePreviousAnchor(),
       intent,
       spread: spreadWindow.current,
       anchor: this.anchor,

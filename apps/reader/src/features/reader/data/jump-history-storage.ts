@@ -10,7 +10,7 @@ export const READER_HISTORY_STORAGE_KEY = "reader-jump-history-v1" + SHARED_STOR
 const MAX_BOOK_HISTORIES = 50;
 const index = z.number().int().nonnegative();
 const anchorBase = { chapterIndex: index, blockId: z.string().min(1) };
-const anchor = z.discriminatedUnion("type", [
+export const contentAnchorSchema = z.discriminatedUnion("type", [
   z.object({ ...anchorBase, type: z.literal("block") }),
   z.object({
     ...anchorBase,
@@ -38,12 +38,15 @@ const historySchema = z
             "internal-link",
             "scrubber",
           ]),
-          anchor,
+          anchor: contentAnchorSchema,
           exact: z.literal(true).optional(),
         }),
       )
       .max(READER_HISTORY_LIMIT),
     cursor: z.number().int(),
+    pendingOrigin: z
+      .object({ chapterIndex: index, progress: z.number().min(0).max(100) })
+      .optional(),
   })
   .refine(({ entries, cursor }) =>
     entries.length === 0 ? cursor === -1 : cursor >= 0 && cursor < entries.length,

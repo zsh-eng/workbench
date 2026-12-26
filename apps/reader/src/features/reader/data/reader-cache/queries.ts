@@ -1,9 +1,6 @@
+import { getOrCreateDeviceId } from "@/lib/device";
 import { readerCheckpointKeys } from "./checkpoint-keys";
-import {
-  getCurrentDeviceReadingCheckpoint,
-  getReadingCheckpointsForBook,
-  type ReadingCheckpoint,
-} from "@/lib/db";
+import { getReadingCheckpointsForBook, type ReadingCheckpoint } from "@/lib/db";
 import type { FileId } from "@/lib/files";
 import { withReaderTraceSpan } from "@/lib/reader-performance-trace";
 import type { Highlight } from "@/types/highlight";
@@ -122,6 +119,7 @@ export function getReaderChapterArtifactSignature(options: {
 
 export interface ReaderCheckpointData {
   checkpoint: ReadingCheckpoint | undefined;
+  places?: ReadingCheckpoint[];
 }
 
 export interface ReaderCheckpointsData {
@@ -172,11 +170,13 @@ export function readerCheckpointQueryOptions(bookId: string | undefined) {
   return queryOptions({
     networkMode: "always", // Local storage and CPU work must not wait for reconnect.
     queryKey: readerCheckpointKeys.currentDevice(bookId ?? ""),
-    queryFn: async (): Promise<ReaderCheckpointData> => ({
-      checkpoint: await withReaderTraceSpan("reading-checkpoint-read", "storage", () =>
-        getCurrentDeviceReadingCheckpoint(bookId!),
-      ),
-    }),
+    queryFn: async (): Promise<ReaderCheckpointData> => {
+      const deviceId = getOrCreateDeviceId();
+      const places = await withReaderTraceSpan("reading-checkpoint-read", "storage", () =>
+        getReadingCheckpointsForBook(bookId!),
+      );
+      return { places, checkpoint: places.find((p) => p.deviceId === deviceId) };
+    },
     enabled: !!bookId,
     staleTime: Infinity,
     gcTime: Infinity,
