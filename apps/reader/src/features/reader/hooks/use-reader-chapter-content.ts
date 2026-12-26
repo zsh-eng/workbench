@@ -18,14 +18,9 @@ import {
 import type { ChapterEntry } from "../types";
 import { useSessionInitialReaderLocation } from "./use-session-initial-reader-location";
 
-export interface ReaderHighlightTarget {
-  spineItemId: string;
-  highlightId: string;
-}
-
 interface UseReaderChapterContentOptions {
   resumeAnchor?: ContentAnchor;
-  highlightTarget?: ReaderHighlightTarget;
+  highlightId?: string;
   bookId?: string;
   book: Book | null;
   publisherBookStylingEnabled: boolean;
@@ -57,7 +52,7 @@ interface UseReaderChapterContentResult {
 export function useReaderChapterContent({
   bookId,
   book,
-  highlightTarget: target,
+  highlightId,
   resumeAnchor,
   publisherBookStylingEnabled,
   matchPublisherBodyTextSize,
@@ -65,6 +60,11 @@ export function useReaderChapterContent({
   const chapterEntries = useMemo(() => buildChapterEntries(book), [book]);
   const sourceFileId = book?.sourceFileId;
 
+  const highlightsQuery = useBookHighlightsQuery(bookId);
+  const bookHighlights = highlightsQuery.data ?? [];
+  // Resolve the chapter inside this book. An expired link, or an ID from a
+  // different book, must never open an arbitrary chapter.
+  const target = highlightId ? bookHighlights.find((h) => h.id === highlightId) : undefined;
   const targetChapterIndex = target
     ? chapterEntries.findIndex((entry) => entry.spineItemId === target.spineItemId)
     : -1;
@@ -75,12 +75,13 @@ export function useReaderChapterContent({
     bookId,
     totalChapters: chapterEntries.length,
     checkpoint: checkpointQuery.data?.checkpoint,
-    checkpointReady: checkpointQuery.isSuccess,
+    checkpointReady:
+      checkpointQuery.isSuccess && (highlightId === undefined || highlightsQuery.isSuccess),
     requestedLocation:
       target && targetChapterIndex >= 0
         ? {
             chapterIndex: targetChapterIndex,
-            highlightId: target.highlightId,
+            highlightId: target.id,
             isRestore: false,
           }
         : resumeAnchor && resumeAnchor.chapterIndex < chapterEntries.length
@@ -99,8 +100,6 @@ export function useReaderChapterContent({
     publisherBookStylingEnabled,
     matchPublisherBodyTextSize,
   });
-  const highlightsQuery = useBookHighlightsQuery(bookId);
-  const bookHighlights = highlightsQuery.data ?? [];
 
   const artifactsLoader = useReaderChapterArtifactsLoader({
     bookId,

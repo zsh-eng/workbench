@@ -8,7 +8,7 @@ import { useDeviceClass } from "@workbench/elements/size-class";
 import { useToast } from "@/hooks/use-toast";
 import { IncomingJacketContext } from "./volume/arrival";
 import { useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { isInteractiveTapTarget } from "./hooks/use-touch-spread-tap-nav";
 import { highlightNoteTarget } from "./note-locations";
 import type { NoteTarget } from "@/types/note";
@@ -61,13 +61,32 @@ import { isReadingFontId } from "@/lib/reading-fonts";
 import { useReaderScrollMode } from "./scroll/use-reader-scroll-mode";
 import { useReaderSheetRequest } from "./hooks/use-reader-sheet-request";
 
-export function Reader() {
+export function Reader({ bookId }: { bookId: string }) {
   const debugEnabled = useDebugEnabled();
-  const { bookId } = useParams<{ bookId: string }>();
   const incoming = useContext(IncomingJacketContext);
   const jacket = incoming?.bookId === bookId ? incoming : undefined;
   const navigate = useNavigate();
+  const route = useLocation();
   const [searchParams] = useSearchParams();
+  // Freeze the opening intent for this mount. During a crossfade the router
+  // can already point elsewhere, but this visit must still leave no writes.
+  const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? undefined);
+  const visiting = highlightId !== undefined;
+  const fromHighlights = visiting && route.state?.fromHighlights === true;
+  function readFromHere() {
+    const params = new URLSearchParams(searchParams);
+    params.delete("highlight");
+    setHighlightId(undefined);
+    // Preserve the live pagination session as the URL becomes a normal
+    // reading link. A reload will open at the newly committed position.
+    void navigate(
+      { pathname: route.pathname, search: params.toString(), hash: route.hash },
+      {
+        replace: true,
+        state: { adoptedHighlight: highlightId },
+      },
+    );
+  }
   // `?font=` lays the book out in a reading font without saving it, for
   // checks and tests; Debug mode only.
   const fontParam = searchParams.get("font");
@@ -165,6 +184,7 @@ export function Reader() {
     actions: sessionActions,
   } = useReaderSession({
     bookId,
+    highlightId,
     viewport: stageViewport,
     spreadColumns: resolvedSpreadColumns,
     layoutReady: isReaderStageMeasured,
@@ -310,7 +330,7 @@ export function Reader() {
     bookId,
     // The handoff target needs the complete chapter-to-page map. Starting this
     // optional storage query earlier only makes it compete with startup work.
-    enabled: settledPaintReady && sessionState.pagination.status === "ready",
+    enabled: !visiting && settledPaintReady && sessionState.pagination.status === "ready",
     chapterStartPages: sessionState.navigation.chapterStartPages,
     totalPages: sessionState.navigation.totalPages,
     currentPage: sessionState.navigation.currentPage,
@@ -334,7 +354,7 @@ export function Reader() {
     resumeBackgroundLoad();
   }, [resumeBackgroundLoad, settledPaintReady]);
   const statusPrompt = useReaderStatusPrompt({
-    bookId,
+    bookId: visiting ? undefined : bookId,
     inlineReceipt: isMobile,
     surface:
       !handoffPrompt &&
@@ -701,6 +721,17 @@ export function Reader() {
                       onShowResults={() => chromeActions.openReaderSheet("search")}
                       onClose={search.exit}
                     />
+                  ) : visiting ? (
+                    chromeVisible &&
+                    sessionState.pagination.spread?.intent.kind !== "preview" && (
+                      <button
+                        type="button"
+                        onClick={readFromHere}
+                        className="h-10 rounded-full bg-secondary px-4 text-[13px] font-medium text-foreground transition-colors hover:bg-muted md:h-9"
+                      >
+                        Read from here
+                      </button>
+                    )
                   ) : (
                     !isMobile &&
                     !handoffPrompt &&
@@ -718,7 +749,8 @@ export function Reader() {
                 chromeSurfaceProps={chromeSurfaceProps}
                 bookTitle={book.title}
                 isMobile={isMobile}
-                onBackToLibrary={() => navigate("/")}
+                backLabel={fromHighlights ? "Highlights" : "Library"}
+                onBackToLibrary={() => (fromHighlights ? navigate(-1) : navigate("/"))}
                 isMenuOpen={chromeState.activeReaderSheet !== null}
                 onOpenMenu={() => requestSheet("tools")}
                 toolsTriggerRef={toolsTriggerRef}

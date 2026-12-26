@@ -18,8 +18,7 @@ import { getReadingFont } from "@/lib/reading-fonts";
 import type { FontFamily, ReaderSettings } from "@/types/reader.types";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReaderLocation } from "../reader-location";
-import { useLocation, useNavigate } from "react-router-dom";
-import type { ReaderHighlightTarget } from "./use-reader-chapter-content";
+import { toast } from "@/lib/toast";
 import { retraceHighlight } from "../marker/retrace";
 import type { ChapterEntry } from "../types";
 import { resolveReaderEpubPreparation } from "./reader-epub-preparation";
@@ -31,6 +30,7 @@ import { useReaderJumpHistory } from "./use-reader-jump-history";
 import { useReaderPaginationFeed } from "./use-reader-pagination-feed";
 
 interface UseReaderCoreOptions {
+  highlightId?: string;
   bookId?: string;
   viewport: { width: number; height: number };
   spreadColumns: 1 | 2 | 3;
@@ -180,7 +180,13 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   const [opened, setOpened] = useState(() => book && { id: book.id, dateAdded: book.dateAdded });
   if (book && opened?.id !== book.id) setOpened({ id: book.id, dateAdded: book.dateAdded });
   const dateAdded = opened?.id === bookId ? opened?.dateAdded : undefined;
-  const jumpHistory = useReaderJumpHistory(book?.id ?? "", book?.sourceFileId ?? "", dateAdded);
+  const visiting = options.highlightId !== undefined;
+  const jumpHistory = useReaderJumpHistory(
+    book?.id ?? "",
+    book?.sourceFileId ?? "",
+    dateAdded,
+    visiting,
+  );
   // While scrolling, the scroll position owns history. The engine still
   // reports its own place after background layout; only its navigations
   // (contents, links, notes, history) count then.
@@ -205,24 +211,13 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     spreadConfig,
   });
 
-  const route = useLocation();
-  const navigate = useNavigate();
-  const highlightTarget = route.state?.scrollToHighlight as ReaderHighlightTarget | undefined;
-  // Consume the navigation only after a spread exists. The chapter session has
-  // captured its target by then; revisiting this history entry restores progress.
-  useEffect(() => {
-    if (!pagination.spread || !highlightTarget) return;
-    // A pen draws it on where the book opens.
-    retraceHighlight(highlightTarget.highlightId);
-    const { scrollToHighlight: _target, ...state } = route.state;
-    void navigate(
-      { pathname: route.pathname, search: route.search, hash: route.hash },
-      { replace: true, state },
-    );
-  }, [pagination.spread, highlightTarget, route, navigate]);
-
+  // A lookup owns neither a session nor a checkpoint. In particular there
+  // is nothing to flush when the page hides, even after linear navigation.
+  const readingBookId = visiting ? undefined : bookId;
+  const [openedAtHighlight] = useState(visiting);
   useReaderCheckpointController({
-    bookId,
+    bookId: readingBookId,
+    saveInitialPosition: openedAtHighlight,
     dateAdded,
     spread: pagination.spread,
     location: scrollLocation,
@@ -230,7 +225,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   });
 
   useReaderReadingSession({
-    bookId,
+    bookId: readingBookId,
     dateAdded,
     spread: pagination.spread,
     location: scrollLocation,
@@ -266,13 +261,20 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     resumeBackgroundLoad: resumeBackgroundChapterArtifacts,
     loadFailed: chapterLoadFailed,
   } = useReaderChapterContent({
-    highlightTarget,
+    highlightId: options.highlightId,
     resumeAnchor: jumpHistory.initialAnchor,
     bookId: epubPreparation.chapterContentBookId,
     book: epubPreparation.chapterContentBook,
     publisherBookStylingEnabled: settings.publisherBookStylingEnabled,
     matchPublisherBodyTextSize: settings.matchPublisherBodyTextSize,
   });
+
+  const hasSpread = !!pagination.spread;
+  useEffect(() => {
+    if (!hasSpread || !visiting) return;
+    if (initialLocation?.highlightId) retraceHighlight(initialLocation.highlightId);
+    else toast.error("Highlight unavailable", { id: "missing-highlight" });
+  }, [hasSpread, initialLocation, visiting]);
 
   useReaderPaginationFeed({
     pagination,

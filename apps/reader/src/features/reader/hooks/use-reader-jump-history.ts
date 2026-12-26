@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
 import type { ContentAnchor, SpreadIntent } from "@/lib/pagination-v2";
 import { EMPTY_READER_HISTORY, historyIntent, ReaderJumpHistoryController } from "../jump-history";
@@ -9,7 +9,13 @@ import { QUIET_HISTORY, updateHistoryPresentation } from "../history-presentatio
 /** A book-scoped controller. Worker results update it directly, before React
  * can batch renders, so intermediate confirmed jumps are not lost.
  */
-export function useReaderJumpHistory(bookId: string, sourceFileId: string, dateAdded?: number) {
+export function useReaderJumpHistory(
+  bookId: string,
+  sourceFileId: string,
+  dateAdded?: number,
+  temporary = false,
+) {
+  const [initiallyTemporary] = useState(temporary);
   const owner = useMemo(() => {
     let initial = EMPTY_READER_HISTORY;
     try {
@@ -18,11 +24,33 @@ export function useReaderJumpHistory(bookId: string, sourceFileId: string, dateA
       /* Storage can be unavailable; navigation still works in memory. */
     }
     const controller = new ReaderJumpHistoryController(initial);
+    // A highlight visit has a fully navigable trail in memory. Its cursor
+    // cannot become the next opening anchor without an explicit handover.
+    let privateTrail = initiallyTemporary;
+    function persist() {
+      if (privateTrail || !bookId || !sourceFileId) return;
+      try {
+        saveReaderJumpHistory(
+          getRuntimeStorage(),
+          bookId,
+          sourceFileId,
+          controller.getSnapshot(),
+          dateAdded,
+        );
+      } catch (error) {
+        console.warn("Could not save Reader jump history", error);
+      }
+    }
     const listeners = new Set<() => void>();
     let snapshot = { history: initial, presentation: QUIET_HISTORY };
     const notify = () => listeners.forEach((listener) => listener());
     return {
       getSnapshot: () => snapshot,
+      adopt() {
+        if (!privateTrail) return;
+        privateTrail = false;
+        if (snapshot.history !== initial) persist();
+      },
       setExpanded(expanded: boolean) {
         if (snapshot.presentation.expanded === expanded) return;
         snapshot = {
@@ -51,16 +79,14 @@ export function useReaderJumpHistory(bookId: string, sourceFileId: string, dateA
         );
         if (next === previous && presentation === snapshot.presentation) return;
         snapshot = { history: next, presentation };
-        if (next !== previous)
-          try {
-            saveReaderJumpHistory(getRuntimeStorage(), bookId, sourceFileId, next, dateAdded);
-          } catch (error) {
-            console.warn("Could not save Reader jump history", error);
-          }
+        if (next !== previous) persist();
         notify();
       },
     };
-  }, [bookId, sourceFileId, dateAdded]);
+  }, [bookId, sourceFileId, dateAdded, initiallyTemporary]);
+  useLayoutEffect(() => {
+    if (!temporary) owner.adopt();
+  }, [owner, temporary]);
   const snapshot = useSyncExternalStore(owner.subscribe, owner.getSnapshot);
   const select = useCallback(
     (

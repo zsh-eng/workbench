@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import { readerPath } from "../../src/lib/book-url";
 import { readFile } from "node:fs/promises";
 import {
   expect,
@@ -12,6 +14,19 @@ import {
 // A single column keeps this regression independent of the known two-column
 // checkpoint alignment issue.
 test.use({ viewport: { width: 800, height: 900 } });
+
+async function progress(page: Page) {
+  return page.evaluate(async () => {
+    const path = "/src/lib/sync-v2/db.ts";
+    const { syncV2Db: db } = await import(path);
+    return {
+      checkpoints: await db.readingCheckpoints.toArray(),
+      sessions: await db.readingSessions.toArray(),
+      status: await db.readingState.toArray(),
+      trail: localStorage.getItem("reader-jump-history-v1"),
+    };
+  });
+}
 
 const quote = "Twinkle, twinkle, little bat!";
 
@@ -79,9 +94,18 @@ for (const remoteOnly of [false, true]) {
         });
       });
     }
+    const bookUrl = readerPath(localBook.id, "Alice's Adventures in Wonderland");
+    const oldPages: string[] = [];
+    if (!remoteOnly) {
+      await page.goto(bookUrl);
+      await waitForReaderReady(page);
+      await nextSpread(page);
+      oldPages.push(...(await currentPages(page)));
+    }
     await page.goto("/highlights");
+    const before = await progress(page);
     await page.getByRole("button", { name: `Open at: ${quote}` }).click();
-    await expect(page).toHaveURL(`/reader/${localBook.id}`);
+    await expect(page).toHaveURL(bookUrl + "?highlight=opening-target");
     if (remoteOnly) {
       await expect.poll(() => requested).toBe(true);
       await expect(page.locator("[data-reader-page-content]")).toHaveCount(0);
@@ -93,7 +117,7 @@ for (const remoteOnly of [false, true]) {
         .locator('[data-reader-spread-layer="current"] [data-highlight-id="opening-target"]')
         .first(),
     ).toBeVisible();
-    expect(await page.evaluate(() => history.state.usr?.scrollToHighlight)).toBeUndefined();
+
     const localState = await page.evaluate(
       async ({ bookId, sourceFileId }) => {
         const path = "/src/lib/sync-v2/db.ts";
@@ -109,9 +133,35 @@ for (const remoteOnly of [false, true]) {
     expect(localState).toEqual({ hasBytes: true, sourceFileId });
     await nextSpread(page);
     const advanced = await currentPages(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    expect(await progress(page)).toEqual(before);
+    if (remoteOnly) {
+      await page.mouse.move(400, 4);
+      await page.getByRole("button", { name: "Read from here" }).click();
+      await expect(page).toHaveURL(bookUrl);
+      await expect.poll(async () => (await progress(page)).checkpoints.length).toBeGreaterThan(0);
+    } else {
+      await page.reload();
+      await waitForReaderReady(page);
+      await expect(
+        page
+          .locator('[data-reader-spread-layer="current"] [data-highlight-id="opening-target"]')
+          .first(),
+      ).toBeVisible();
+      await page.mouse.move(400, 4);
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
+      await expect(page).toHaveURL(/\/highlights/);
+      await expect(page.locator("[data-reader-header]")).toHaveCount(0);
+      expect(await progress(page)).toEqual(before);
+      await page.goto(bookUrl + "?highlight=missing");
+      await waitForReaderReady(page);
+      await expect.poll(() => currentPages(page)).toEqual(oldPages);
+      await nextSpread(page);
+    }
     await page.goto("/");
+    if (!remoteOnly) expect(await progress(page)).toEqual(before);
     await page.getByRole("heading", { name: SAMPLE_BOOK_TITLE }).click();
     await waitForReaderReady(page);
-    await expect.poll(() => currentPages(page)).toEqual(advanced);
+    await expect.poll(() => currentPages(page)).toEqual(remoteOnly ? advanced : oldPages);
   });
 }

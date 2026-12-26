@@ -19,6 +19,8 @@ import {
 import { readerLocationFromSpread, type ReaderLocation } from "../reader-location";
 
 interface UseReaderCheckpointControllerOptions {
+  /** Read from here commits even if the last spread was a relayout. */
+  saveInitialPosition?: boolean;
   bookId?: string;
   dateAdded?: number;
   spread: ResolvedSpread | null;
@@ -44,6 +46,7 @@ interface UseReaderCheckpointControllerOptions {
  * TanStack Query serializes durable writes for this device and book.
  */
 export function useReaderCheckpointController({
+  saveInitialPosition = false,
   bookId,
   dateAdded,
   spread,
@@ -159,10 +162,13 @@ export function useReaderCheckpointController({
     if (!checkpoint) return;
     latestSnapshotRef.current = checkpoint;
 
-    if (shouldFlushCheckpointImmediately(location.intent)) {
+    if (
+      (saveInitialPosition && !lastRequestedRef.current) ||
+      shouldFlushCheckpointImmediately(location.intent)
+    ) {
       flushLatest();
     }
-  }, [bookId, spread, scrollLocation, isFullyPaginated, flushLatest]);
+  }, [bookId, spread, scrollLocation, isFullyPaginated, flushLatest, saveInitialPosition]);
 
   useEffect(() => {
     if (!bookId) return;

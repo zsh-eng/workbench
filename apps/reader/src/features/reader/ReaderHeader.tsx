@@ -18,6 +18,7 @@ export interface ReaderHeaderProps {
   chromeSurfaceProps?: ReaderChromeSurfaceProps;
   bookTitle: string;
   isMobile: boolean;
+  backLabel?: "Library" | "Highlights";
   onBackToLibrary: () => void;
   isMenuOpen: boolean;
   onOpenMenu: () => void;
@@ -31,6 +32,7 @@ export function ReaderHeader({
   chromeSurfaceProps,
   bookTitle,
   isMobile,
+  backLabel = "Library",
   onBackToLibrary,
   isMenuOpen,
   onOpenMenu,
@@ -43,6 +45,7 @@ export function ReaderHeader({
         accessory={accessory}
         chromeSurfaceProps={chromeSurfaceProps}
         bookTitle={bookTitle}
+        backLabel={backLabel}
         onBackToLibrary={onBackToLibrary}
         isMenuOpen={isMenuOpen}
         onOpenMenu={onOpenMenu}
@@ -80,7 +83,7 @@ export function ReaderHeader({
                 variant="ghost"
                 size="icon-sm"
                 onClick={onBackToLibrary}
-                aria-label="Back to library"
+                aria-label={"Back to " + backLabel.toLowerCase()}
                 className={CHROME_BUTTON_CLASS_NAME}
               >
                 <ChevronLeft className="size-4" />

@@ -333,3 +333,58 @@ it("keeps notebook and history page lookups independent", () => {
     visit: 4,
   });
 });
+
+it("isolates arbitrary lookup trails until Read from here and never adopts previews", () => {
+  localStorage.removeItem(READER_HISTORY_STORAGE_KEY);
+  const open = (lookup: boolean) =>
+    renderHook(({ visiting }) => useReaderJumpHistory("book", "source", 123, visiting), {
+      initialProps: { visiting: lookup },
+    });
+  const anchor = (n: number) => ({ type: "block" as const, chapterIndex: 0, blockId: "page-" + n });
+  const saved = open(false);
+  act(() => saved.result.current.record(anchor(1), { kind: "restore" }));
+  saved.unmount();
+
+  const raw = () => localStorage.getItem(READER_HISTORY_STORAGE_KEY);
+  let seed = 719;
+  for (let visit = 0; visit < 10; visit++) {
+    const before = raw();
+    const reader = open(true);
+    act(() => {
+      const { record, go } = reader.result.current;
+      record(anchor(80), { kind: "jump", source: "highlight" });
+      // Reproducible mixed sequences, including grouping, branch truncation
+      // and the bounded trail. No amount of navigation signals an adoption.
+      for (let step = 0; step < 100; step++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const next = anchor(seed % 300);
+        switch (seed % 6) {
+          case 0:
+            record(next, { kind: "jump", source: "search" });
+            break;
+          case 1:
+            record(next, { kind: "preview", source: "scrubber" });
+            break;
+          case 2:
+            record(next, { kind: "replace" });
+            break;
+          case 3:
+            record(next, { kind: "linear", direction: "forward" }, true);
+            break;
+          default:
+            go(seed % 2 ? "back" : "forward", (a, { intent }) => record(a, intent));
+        }
+      }
+      record(anchor(400 + visit), { kind: "linear", direction: "forward" }, true);
+      record(anchor(999), { kind: "preview", source: "history" });
+    });
+    expect(raw()).toBe(before);
+    const adopt = visit % 2 === 1;
+    const expected = adopt ? anchor(400 + visit) : reader.result.current.initialAnchor;
+    if (adopt) reader.rerender({ visiting: false });
+    reader.unmount();
+    const reopened = open(false);
+    expect(reopened.result.current.initialAnchor).toEqual(expected);
+    reopened.unmount();
+  }
+});

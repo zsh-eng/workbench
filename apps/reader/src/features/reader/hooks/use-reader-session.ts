@@ -28,6 +28,7 @@ const EMPTY_HISTORY_PAGES: Record<string, number | null> = {};
 const EMPTY_SEARCH_LOCATIONS: Record<string, TextOffsetLocation | null> = {};
 
 export interface UseReaderSessionOptions {
+  highlightId?: string;
   bookId?: string;
   viewport: { width: number; height: number };
   spreadColumns: 1 | 2 | 3;

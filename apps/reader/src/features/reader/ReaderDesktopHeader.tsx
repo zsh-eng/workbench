@@ -17,6 +17,7 @@ export function ReaderDesktopHeader({
   accessory,
   chromeSurfaceProps,
   bookTitle,
+  backLabel = "Library",
   onBackToLibrary,
   isMenuOpen,
   onOpenMenu,
@@ -48,7 +49,7 @@ export function ReaderDesktopHeader({
             className="h-9 gap-1 rounded-xl pr-3 pl-2 text-[13px] font-normal text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground active:scale-95 motion-reduce:active:scale-100"
           >
             <ChevronLeft className="size-4" />
-            Library
+            {backLabel}
           </Button>
         }
         accessory={accessory}

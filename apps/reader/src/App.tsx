@@ -1,7 +1,7 @@
 import { readerBookId } from "@/lib/book-url";
 import { JournalPage } from "@/features/journal/JournalPage";
 import { MotionConfig } from "motion/react";
-import { lazy, Suspense, use, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
 import { AppRouter } from "@/features/sync-lab/AppLocation";
 import { Settings } from "@/features/settings/Settings";
 import { DebugGate } from "@/features/settings/DebugGate";
@@ -47,7 +47,11 @@ function ReaderRoute() {
   const bookId = readerBookId(segment!);
   const [params] = useSearchParams();
   const location = useLocation();
-  const target = params.get("highlight") ?? location.state?.adoptedHighlight ?? null;
+  const requested = params.get("highlight") ?? location.state?.adoptedHighlight ?? null;
+  // During exit the outgoing route still has this book's params but sees
+  // the next screen's location. Don't mount a normal reader for that fade.
+  const [target, setTarget] = useState(requested);
+  if (location.pathname.startsWith("/reader/") && target !== requested) setTarget(requested);
   return <Reader key={JSON.stringify([bookId, target])} bookId={bookId} />;
 }
 
