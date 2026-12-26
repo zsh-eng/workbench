@@ -1,3 +1,4 @@
+import { readerPath } from "@/lib/book-url";
 import { EpubImportProvider, useEpubImport } from "@/features/library/use-epub-import";
 import { BookImportError } from "@/lib/book-import-errors";
 import { DuplicateBookError } from "@/lib/book-service";
@@ -215,14 +216,16 @@ it("sums up a mixed batch and shows why each file was not added", async () => {
 });
 
 it("offers the one newly imported book when nothing failed", async () => {
-  mocks.add.mockResolvedValueOnce({ id: "new-book" } as Book).mockRejectedValueOnce(duplicate());
+  mocks.add
+    .mockResolvedValueOnce({ id: "new-book", title: "New Book" } as Book)
+    .mockRejectedValueOnce(duplicate());
   const { result } = setup();
   await act(() => result.current.importFiles(files));
   const notification = lastToast();
   expect(notification.message).toBe("1 added, 1 already in your library.");
   expect(notification.action.label).toBe("Open book");
   notification.action.onClick();
-  expect(mocks.navigate).toHaveBeenLastCalledWith("/reader/new-book");
+  expect(mocks.navigate).toHaveBeenLastCalledWith(readerPath("new-book", "New Book"));
 });
 
 it("keeps multiple successful imports in the Library without selecting a book", async () => {

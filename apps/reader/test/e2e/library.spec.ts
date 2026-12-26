@@ -432,3 +432,40 @@ for (const phone of [false, true])
       await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(before);
     });
   });
+
+test("Library links restore filters and view without rewriting preferences", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  await page.goto("/?filter=finished&layout=list&sort=title");
+  const shown = page.getByRole("group", { name: "Show" });
+  const all = shown.getByRole("button", { name: "All", exact: true });
+  const finished = shown.getByRole("button", { name: "Finished", exact: true });
+  await expect(finished).toHaveAttribute("aria-pressed", "true");
+  await all.click();
+  await expect(page).toHaveURL("/?layout=list&sort=title");
+  await page.reload();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  const menu = page.getByRole("button", { name: "Sort and layout", exact: true });
+  await menu.click();
+  for (const name of ["Title", "List"])
+    await expect(page.getByRole("menuitemradio", { name, exact: true })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  await page.keyboard.press("Escape");
+  await page.goto("/");
+  await menu.click();
+  for (const name of ["Date added", "Covers"])
+    await expect(page.getByRole("menuitemradio", { name, exact: true })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  await page.getByRole("menuitemradio", { name: "Author", exact: true }).click();
+  await expect(page).toHaveURL("/?sort=author");
+  await finished.click();
+  await expect(page).toHaveURL("/?sort=author&filter=finished");
+  await page.reload();
+  await expect(finished).toHaveAttribute("aria-pressed", "true");
+});

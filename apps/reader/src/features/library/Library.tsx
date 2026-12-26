@@ -63,6 +63,7 @@ import {
   useSyncExternalStore,
   type DragEvent,
 } from "react";
+import { useViewParams } from "@/hooks/use-view-params";
 import { useNavigate } from "react-router-dom";
 import { BookCover, BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
 import {
@@ -74,7 +75,6 @@ import {
   readViewPreferences,
   sortBooks,
   writeViewPreferences,
-  type LibraryFilter,
   type LibraryLayout,
   type LibrarySort,
   type LibraryViewPreferences,
@@ -95,6 +95,8 @@ import {
 } from "@/features/background-activity/LibraryActivity";
 import { useRestoreUnfinished } from "@/features/background-activity/LibraryRestoreIsland";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
+
+const filters = [...LIBRARY_FILTERS, ON_DEVICE_FILTER];
 
 // A new filter shows its books at once: the old list goes without a fade, so
 // the switch does not wait for it.
@@ -247,21 +249,33 @@ function LibraryPage({
   const debugEnabled = useDebugEnabled();
   const drop = useFileDrop(importFiles);
 
-  const [filter, setFilter] = useState<LibraryFilter | typeof ON_DEVICE_FILTER.value>("all");
+  const { params, update } = useViewParams();
+  const filter = filters.find((option) => option.value === params.get("filter"))?.value ?? "all";
+  const setFilter = (value: string) => update({ filter: value === "all" ? null : value });
   const onDevice = useBooksOnDevice(data?.books);
   const onDeviceIds = useOnDeviceFilter(onDevice, filter === ON_DEVICE_FILTER.value);
   const { ref: filterRef, more: moreFilters } = useMoreToTheRight();
-  const [view, setViewState] = useState(readViewPreferences);
+  // Opening a link should never change this device's saved Library defaults.
+  const [preferences, setPreferences] = useState(readViewPreferences);
+  const layout = params.get("layout");
+  const view = {
+    ...preferences,
+    sort:
+      LIBRARY_SORTS.find((option) => option.value === params.get("sort"))?.value ??
+      preferences.sort,
+    layout: layout === "list" || layout === "covers" ? layout : preferences.layout,
+  };
   const [rating, setRating] = useState<{ book: Book; open: boolean }>();
   const placeSearch = usePlaceSearch();
   const { terms } = placeSearch;
 
-  const setView = (next: Partial<LibraryViewPreferences>) =>
-    setViewState((current) => {
-      const updated = { ...current, ...next };
-      writeViewPreferences(updated);
-      return updated;
-    });
+  const setView = (next: Partial<LibraryViewPreferences>) => {
+    const updated = { ...preferences, ...next };
+    writeViewPreferences(updated);
+    setPreferences(updated);
+    if (next.layout) update({ layout: next.layout });
+    if (next.sort) update({ sort: next.sort });
+  };
 
   const { found, reading, shown } = useMemo(() => {
     if (!data) return { found: [], reading: [], shown: [] };
@@ -597,7 +611,7 @@ function LibraryPage({
                 data-more={moreFilters || undefined}
                 className="flex min-w-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] max-md:data-[more]:[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] md:gap-4"
               >
-                {[...LIBRARY_FILTERS, ON_DEVICE_FILTER].map((option) => {
+                {filters.map((option) => {
                   const active = option.value === filter;
                   return (
                     <button
