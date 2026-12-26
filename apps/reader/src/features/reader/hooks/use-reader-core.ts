@@ -62,6 +62,8 @@ interface UseReaderCoreResult {
   paginationConfig: PaginationConfig;
   pagination: ReturnType<typeof usePagination>;
   jumpHistory: ReturnType<typeof useReaderJumpHistory>;
+  opening?: import("../handoff").OpeningHandoff;
+  openedMovement?: number;
   sourceLoadWallClockMs: number | null;
   sourceLoadKind: "cache-hit" | "rebuilt" | null;
   currentPage: number;
@@ -187,6 +189,26 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     dateAdded,
     visiting,
   );
+  const {
+    chapterEntries,
+    bookHighlights,
+    initialLocation,
+    sourceLoadWallClockMs,
+    sourceLoadKind,
+    getChapterBlocks,
+    getChapterCanonicalText,
+    subscribe: subscribeToChapterArtifacts,
+    resumeBackgroundLoad: resumeBackgroundChapterArtifacts,
+    loadFailed: chapterLoadFailed,
+  } = useReaderChapterContent({
+    highlightId: options.highlightId,
+    resumeAnchor: jumpHistory.initialAnchor,
+    bookId: epubPreparation.chapterContentBookId,
+    book: epubPreparation.chapterContentBook,
+    publisherBookStylingEnabled: settings.publisherBookStylingEnabled,
+    matchPublisherBodyTextSize: settings.matchPublisherBodyTextSize,
+  });
+
   // While scrolling, the scroll position owns history. The engine still
   // reports its own place after background layout; only its navigations
   // (contents, links, notes, history) count then.
@@ -195,18 +217,30 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     scrollingRef.current = scrollLocation !== null;
   }, [scrollLocation]);
   const recordEngineLocation = jumpHistory.record;
+  const previous = initialLocation?.handoff?.previous;
+  const previousPlace = useMemo(() => {
+    if (jumpHistory.pendingOrigin) return jumpHistory.pendingOrigin;
+    const local = initialLocation?.handoff?.local;
+    return local && !previous
+      ? { chapterIndex: local.currentSpineIndex, progress: local.scrollProgress }
+      : undefined;
+  }, [jumpHistory.pendingOrigin, initialLocation, previous]);
+  const restoreOrigin = jumpHistory.restoreOrigin;
   const onLocationResolved = useCallback(
     (anchor: ContentAnchor, intent: SpreadIntent) => {
       if (scrollingRef.current && intent.kind !== "jump" && intent.kind !== "history") {
         return;
       }
-      recordEngineLocation(anchor, intent);
+      recordEngineLocation(anchor, intent, false, 1, previousPlace);
+      if (previous && !previousPlace && intent.kind === "jump" && intent.source === "handoff")
+        restoreOrigin(previous);
     },
-    [recordEngineLocation],
+    [recordEngineLocation, previous, previousPlace, restoreOrigin],
   );
   const pagination = usePagination({
     sessionKey: book ? `${book.id}:${book.sourceFileId}` : bookId,
     onLocationResolved,
+    onPreviousAnchor: restoreOrigin,
     paginationConfig,
     spreadConfig,
   });
@@ -217,7 +251,11 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   const [openedAtHighlight] = useState(visiting);
   useReaderCheckpointController({
     bookId: readingBookId,
+    anchor: pagination.spreadWindow?.anchor,
+    sourceFileId: book?.sourceFileId,
     saveInitialPosition: openedAtHighlight,
+    openedMovement: initialLocation?.openedMovement,
+    opening: initialLocation?.handoff,
     dateAdded,
     spread: pagination.spread,
     location: scrollLocation,
@@ -240,33 +278,18 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
       return;
     }
     // The line at the top of the view, exactly; never read as a page.
-    recordHistory(scrollLocation.anchor, scrollLocation.intent, true);
+    recordHistory(
+      scrollLocation.anchor,
+      scrollLocation.intent,
+      true,
+      scrollLocation.pagesMoved ?? 0,
+    );
   }, [recordHistory, scrollLocation]);
 
   usePaginationKeyboardNav({
     onPrevSpread: pagination.prevSpread,
     onNextSpread: pagination.nextSpread,
     enabled: !scrollLocation,
-  });
-
-  const {
-    chapterEntries,
-    bookHighlights,
-    initialLocation,
-    sourceLoadWallClockMs,
-    sourceLoadKind,
-    getChapterBlocks,
-    getChapterCanonicalText,
-    subscribe: subscribeToChapterArtifacts,
-    resumeBackgroundLoad: resumeBackgroundChapterArtifacts,
-    loadFailed: chapterLoadFailed,
-  } = useReaderChapterContent({
-    highlightId: options.highlightId,
-    resumeAnchor: jumpHistory.initialAnchor,
-    bookId: epubPreparation.chapterContentBookId,
-    book: epubPreparation.chapterContentBook,
-    publisherBookStylingEnabled: settings.publisherBookStylingEnabled,
-    matchPublisherBodyTextSize: settings.matchPublisherBodyTextSize,
   });
 
   const hasSpread = !!pagination.spread;
@@ -283,6 +306,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     getChapterBlocks,
     subscribe: subscribeToChapterArtifacts,
     initialLocation,
+    previousPlace,
     enabled: layoutReady,
   });
 
@@ -337,6 +361,8 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     paginationConfig,
     pagination,
     jumpHistory,
+    openedMovement: initialLocation?.openedMovement,
+    opening: initialLocation?.handoff,
     sourceLoadWallClockMs,
     sourceLoadKind,
     currentPage,

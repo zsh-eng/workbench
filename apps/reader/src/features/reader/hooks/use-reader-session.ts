@@ -77,6 +77,7 @@ export interface ReaderSessionNavigationState {
 export interface ReaderSessionPaginationState {
   anchorPages: Record<string, number | null>;
   historyAnchorPages: Record<string, number | null>;
+  placePages: Record<string, number | null>;
   /** Pages of the notebook's highlights, located in their own scope. */
   highlightAnchorPages: Record<string, number | null>;
   /** Where search matches sit, by match id, once located. */
@@ -91,6 +92,9 @@ export interface ReaderSessionPaginationState {
 }
 
 export interface ReaderSessionState {
+  trail: import("../return-trail").ReturnTrail;
+  opening?: import("../handoff").OpeningHandoff;
+  openedMovement?: number;
   historyPresentation: ReturnType<typeof useReaderCore>["jumpHistory"]["presentation"];
   jumpHistory: ReturnType<typeof useReaderCore>["jumpHistory"]["state"];
   status: ReaderSessionStatus;
@@ -205,6 +209,9 @@ export function useReaderSession(options: UseReaderSessionOptions): UseReaderSes
 
     return {
       status,
+      trail: core.jumpHistory.trail,
+      openedMovement: core.openedMovement,
+      opening: core.opening,
       jumpHistory: core.jumpHistory.state,
       historyPresentation: core.jumpHistory.presentation,
       book: core.book,
@@ -215,6 +222,7 @@ export function useReaderSession(options: UseReaderSessionOptions): UseReaderSes
       },
       pagination: {
         anchorPages: core.pagination.anchorPages,
+        placePages: core.pagination.anchorPagesByScope.places ?? EMPTY_HISTORY_PAGES,
         historyAnchorPages: core.pagination.anchorPagesByScope.history ?? EMPTY_HISTORY_PAGES,
         highlightAnchorPages:
           core.pagination.anchorPagesByScope["notebook-highlights"] ?? EMPTY_HISTORY_PAGES,
@@ -241,6 +249,9 @@ export function useReaderSession(options: UseReaderSessionOptions): UseReaderSes
       },
     };
   }, [
+    core.jumpHistory.trail,
+    core.openedMovement,
+    core.opening,
     core.jumpHistory.state,
     core.jumpHistory.presentation,
     core.pagination.anchorPagesByScope,

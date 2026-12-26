@@ -177,6 +177,7 @@ export interface UsePaginationResult {
     initialChapterProgress?: number;
     initialAnchor?: ContentAnchor;
     initialHighlightId?: string;
+    previousPlace?: import("./protocol").InitCommand["previousPlace"];
     intent?: SpreadIntent;
     firstChapterBlocks: Block[];
   }) => void;
@@ -191,6 +192,7 @@ export interface UsePaginationResult {
 export interface UsePaginationOptions {
   /** Reacquire the worker session when its book or source changes. */
   sessionKey?: string;
+  onPreviousAnchor?: (anchor: ContentAnchor) => void;
   onLocationResolved?: (anchor: ContentAnchor, intent: SpreadIntent) => void;
   paginationConfig: PaginationConfig;
   spreadConfig?: SpreadConfig;
@@ -303,6 +305,8 @@ export function usePagination(options: UsePaginationOptions): UsePaginationResul
 
     if (event.type === "partialReady" || event.type === "ready" || event.type === "pageContent") {
       options.onLocationResolved?.(event.anchor, event.intent);
+      if (event.type === "ready" && event.previousAnchor)
+        options.onPreviousAnchor?.(event.previousAnchor);
     }
 
     switch (event.type) {
@@ -561,6 +565,7 @@ export function usePagination(options: UsePaginationOptions): UsePaginationResul
       initialChapterProgress?: number;
       initialAnchor?: ContentAnchor;
       initialHighlightId?: string;
+      previousPlace?: import("./protocol").InitCommand["previousPlace"];
       intent?: SpreadIntent;
       firstChapterBlocks: Block[];
     }) => {
@@ -608,6 +613,7 @@ export function usePagination(options: UsePaginationOptions): UsePaginationResul
         initialChapterProgress: opts.initialChapterProgress,
         initialAnchor: opts.initialAnchor,
         initialHighlightId: opts.initialHighlightId,
+        previousPlace: opts.previousPlace,
         firstChapterBlocks: opts.firstChapterBlocks,
       });
     },

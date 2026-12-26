@@ -544,3 +544,25 @@
   --ba-island-surface: color-mix(in oklab, var(--secondary), var(--foreground) 20%);
   --ba-island-detail: color-mix(in oklab, currentColor 80%, transparent);
 }
+
+/* Temporary notices keep neutral ink across reading papers. */
+:root {
+  --notice-surface: #111112;
+  --notice-text: #fafafa;
+  --notice-action: #ffe16a;
+  --notice-outline: transparent;
+  --notice-device-light: 1;
+}
+:root:is(.dark, .flexoki-dark) {
+  --notice-surface: #29292b;
+  --notice-text: #f3f3f4;
+  --notice-outline: #434346;
+  --notice-device-light: 1.55;
+}
+:root.night {
+  --notice-surface: #1e1e20;
+  --notice-text: #cdcdcf;
+  --notice-action: #dfc268;
+  --notice-outline: #39393d;
+  --notice-device-light: 1.39;
+}

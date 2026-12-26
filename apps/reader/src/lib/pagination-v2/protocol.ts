@@ -25,6 +25,8 @@ export interface InitCommand {
   initialChapterProgress?: number;
   initialAnchor?: ContentAnchor;
   initialHighlightId?: string;
+  /** Resolve a legacy percentage into a Back destination when its chapter is ready. */
+  previousPlace?: { chapterIndex: number; progress: number };
   // First chapter's blocks are included so the engine is immediately live.
   firstChapterBlocks: Block[];
 }
@@ -196,6 +198,7 @@ export interface PartialReadyEvent extends PaginationEventMetadata, SpreadWindow
 
 export interface ReadyEvent extends PaginationEventMetadata, SpreadWindowEventMetadata {
   type: "ready";
+  previousAnchor?: ContentAnchor;
   epoch: number;
   chapterDiagnostics: PaginationChapterDiagnostics[];
   workerTiming?: WorkerTiming;

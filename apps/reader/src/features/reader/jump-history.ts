@@ -1,3 +1,5 @@
+import { sameReaderAnchor } from "@/lib/reader-anchor";
+export { sameReaderAnchor };
 import type { ContentAnchor, SpreadIntent } from "@/lib/pagination-v2";
 
 export const READER_HISTORY_LIMIT = 30;
@@ -13,6 +15,8 @@ export interface ReaderVisit {
   exact?: true;
 }
 export interface ReaderJumpHistory {
+  /** Until the worker has paginated this older, percentage-only place. */
+  pendingOrigin?: { chapterIndex: number; progress: number };
   entries: ReaderVisit[];
   cursor: number;
 }
@@ -20,18 +24,6 @@ export const EMPTY_READER_HISTORY: ReaderJumpHistory = {
   entries: [],
   cursor: -1,
 };
-
-export function sameReaderAnchor(a: ContentAnchor, b: ContentAnchor): boolean {
-  if (a.type !== b.type || a.chapterIndex !== b.chapterIndex || a.blockId !== b.blockId)
-    return false;
-  return (
-    a.type === "block" ||
-    (b.type === "text" &&
-      a.offset.itemIndex === b.offset.itemIndex &&
-      a.offset.segmentIndex === b.offset.segmentIndex &&
-      a.offset.graphemeIndex === b.offset.graphemeIndex)
-  );
-}
 
 function visit(kind: ReaderVisitKind, anchor: ContentAnchor, exact: boolean): ReaderVisit {
   return exact ? { kind, anchor, exact: true } : { kind, anchor };
@@ -66,6 +58,22 @@ export class ReaderJumpHistoryController {
     this.mergeKind = null;
   };
 
+  /** Restore the pre-handoff place if the local trail was evicted. */
+  prependOrigin(anchor: ContentAnchor): ReaderJumpHistory {
+    const { entries, cursor } = this.state;
+    if (
+      !anchor.blockId ||
+      entries.length >= READER_HISTORY_LIMIT ||
+      entries[0]?.kind !== "handoff" ||
+      sameReaderAnchor(entries[0].anchor, anchor)
+    ) {
+      if (this.state.pendingOrigin) this.state = { entries, cursor };
+      return this.state;
+    }
+    this.state = { entries: [visit("normal", anchor, false), ...entries], cursor: cursor + 1 };
+    return this.state;
+  }
+
   getReturnTarget(direction: "back" | "forward") {
     const targetIndex = this.state.cursor + (direction === "back" ? -1 : 1);
     const entry = this.state.entries[targetIndex];
@@ -76,7 +84,12 @@ export class ReaderJumpHistoryController {
     };
   }
 
-  record = (anchor: ContentAnchor, intent: SpreadIntent, exact = false): ReaderJumpHistory => {
+  record = (
+    anchor: ContentAnchor,
+    intent: SpreadIntent,
+    exact = false,
+    pendingOrigin?: ReaderJumpHistory["pendingOrigin"],
+  ): ReaderJumpHistory => {
     if (intent.kind === "preview") return this.state;
 
     if (intent.kind === "history") {
@@ -92,7 +105,11 @@ export class ReaderJumpHistoryController {
     const current = this.state.entries[this.state.cursor];
     if (!current) {
       const kind = intent.kind === "jump" ? intent.source : "normal";
-      this.state = { entries: [visit(kind, anchor, exact)], cursor: 0 };
+      this.state = {
+        entries: [visit(kind, anchor, exact)],
+        cursor: 0,
+        ...(pendingOrigin && kind === "handoff" ? { pendingOrigin } : {}),
+      };
       this.mergeKind = kind;
       return this.state;
     }
@@ -115,7 +132,13 @@ export class ReaderJumpHistoryController {
     else entries.push(visit(kind, anchor, exact));
 
     const bounded = entries.slice(-READER_HISTORY_LIMIT);
-    this.state = { entries: bounded, cursor: bounded.length - 1 };
+    this.state = {
+      entries: bounded,
+      cursor: bounded.length - 1,
+      ...(this.state.pendingOrigin && bounded[0] === this.state.entries[0]
+        ? { pendingOrigin: this.state.pendingOrigin }
+        : {}),
+    };
     this.mergeKind = kind;
     return this.state;
   };

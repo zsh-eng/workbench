@@ -65,6 +65,8 @@ export interface ReaderDecoratedChapterArtifact {
 }
 
 export interface ReaderInitialLocation {
+  handoff?: import("../handoff").OpeningHandoff;
+  openedMovement?: number;
   anchor?: ContentAnchor;
   highlightId?: string;
   chapterIndex: number;

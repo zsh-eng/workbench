@@ -10,7 +10,10 @@ test.use({
 });
 
 const toast = (page: Page) => page.locator(".lift-toast");
-const show = (page: Page, state: string) => page.goto(`/design/frame/feedback?state=${state}`);
+async function show(page: Page, state: string) {
+  await page.goto(`/design/frame/feedback?state=${state}`);
+  await expect(page.getByRole("button", { name: "Show again" })).toBeVisible({ timeout: 15000 });
+}
 
 test("an action closes its toast", async ({ page }) => {
   await show(page, "finished");
@@ -39,9 +42,11 @@ test("a second line sits under a bold first, beside the action", async ({ page }
   expect(action!.height).toBeCloseTo(box!.height, 0);
 });
 
-test("a tap on the toast sends it away", async ({ page }) => {
+test("the body is inert and a passive toast stays compact", async ({ page }) => {
   await show(page, "error");
   await expect(toast(page)).toHaveText("Could not copy the text.");
   await toast(page).tap();
-  await expect(toast(page)).toHaveCount(0);
+  await expect(toast(page)).toBeVisible();
+  expect((await toast(page).boundingBox())!.width).toBeLessThan(350);
+  await expect(toast(page)).toHaveCount(0, { timeout: 11000 });
 });

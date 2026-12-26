@@ -1,4 +1,6 @@
 /** Per-device resume locations and Library last-read ordering. */
+import { sameReaderAnchor } from "@/lib/reader-anchor";
+import type { ContentAnchor } from "@/lib/pagination-v2";
 import { getOrCreateDeviceId } from "@/lib/device";
 import { db, isNotDeleted } from "./database";
 
@@ -14,6 +16,9 @@ export interface ReadingCheckpoint {
    * checkpoint saved before that, or by an older client, does not have it.
    */
   bookProgress?: number;
+  /** A stable passage, independent of page count and font. Older devices send only progress. */
+  anchor?: ContentAnchor;
+  sourceFileId?: string;
   lastRead: number; // Timestamp when this checkpoint was last updated
   /**
    * When the place last moved. The Reader saves its place again whenever a
@@ -29,9 +34,10 @@ export interface ReadingCheckpoint {
 const SAME_PLACE_PERCENT = 0.5;
 
 function samePlace(
-  a: Pick<ReadingCheckpoint, "currentSpineIndex" | "scrollProgress">,
-  b: Pick<ReadingCheckpoint, "currentSpineIndex" | "scrollProgress">,
+  a: Pick<ReadingCheckpoint, "currentSpineIndex" | "scrollProgress" | "anchor">,
+  b: Pick<ReadingCheckpoint, "currentSpineIndex" | "scrollProgress" | "anchor">,
 ): boolean {
+  if (a.anchor && b.anchor) return sameReaderAnchor(a.anchor, b.anchor);
   return (
     a.currentSpineIndex === b.currentSpineIndex &&
     Math.abs(a.scrollProgress - b.scrollProgress) < SAME_PLACE_PERCENT
@@ -91,7 +97,7 @@ export async function getLatestReadingCheckpoints(): Promise<Map<string, Reading
 }
 
 export async function upsertReadingCheckpoint(
-  checkpoint: Omit<ReadingCheckpoint, "id" | "movedAt">,
+  checkpoint: Omit<ReadingCheckpoint, "id">,
   expectedDateAdded?: number,
 ): Promise<string | undefined> {
   const id = createReadingCheckpointId(checkpoint.bookId, checkpoint.deviceId);
@@ -112,7 +118,8 @@ export async function upsertReadingCheckpoint(
       isNotDeleted(saved) &&
       samePlace(saved, { ...checkpoint, scrollProgress });
     // A place saved before `movedAt` moved at its last save, or before.
-    const movedAt = stayed ? (saved.movedAt ?? saved.lastRead) : checkpoint.lastRead;
+    const movedAt =
+      checkpoint.movedAt ?? (stayed ? (saved.movedAt ?? saved.lastRead) : checkpoint.lastRead);
     await db.readingCheckpoints.put({
       ...checkpoint,
       id,
@@ -128,7 +135,7 @@ export async function upsertReadingCheckpoint(
 }
 
 export async function upsertCurrentDeviceReadingCheckpoint(
-  checkpoint: Omit<ReadingCheckpoint, "id" | "deviceId" | "movedAt">,
+  checkpoint: Omit<ReadingCheckpoint, "id" | "deviceId">,
   expectedDateAdded?: number,
 ): Promise<string | undefined> {
   return upsertReadingCheckpoint(

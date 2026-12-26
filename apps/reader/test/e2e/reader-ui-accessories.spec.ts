@@ -154,6 +154,25 @@ for (const mobile of [false, true]) {
       // Another device's place arrives by sync, which needs an account.
       signedIn: true,
     });
+    test("a newer place already on disk resumes once and Undo returns to this device", async ({
+      page,
+      localBook,
+    }) => {
+      await nameTestTablet(page);
+      await saveTabletPlace(page, localBook.id, {
+        currentSpineIndex: 4,
+        scrollProgress: 50,
+        lastRead: Date.now() - 1000,
+      });
+      await openLocalBook(page, localBook.id);
+      const bar = page.locator(".lift-toast");
+      await expect(bar).toContainText("Resumed from your tablet");
+      await expect(bar.locator(".handoff-device img")).toBeVisible();
+      expect((await currentPages(page))[0]).not.toBe("1");
+      await bar.getByRole("button", { name: "Undo" }).click();
+      await expect.poll(async () => (await currentPages(page))[0]).toBe("1");
+      await expect(bar).toHaveCount(0);
+    });
     test("continue reading jumps to the other device's position", async ({ page, localBook }) => {
       await nameTestTablet(page);
       await openLocalBook(page, localBook.id);
@@ -162,19 +181,11 @@ for (const mobile of [false, true]) {
         scrollProgress: 50,
         lastRead: Date.now() + 1000,
       });
-      // The prompt sits above the footer on every size.
-      const accessory = page.locator("[data-reader-foot-prompt]");
-      const action = accessory.getByRole("button", {
-        name: /Continue at p\. .* from your Test tablet/,
-      });
-      await expect(action).toBeVisible();
+      const bar = page.locator(".lift-toast");
+      const action = bar.getByRole("button", { name: "Continue" });
+      await expect(bar).toContainText(/Page \d+ on your tablet/);
       const before = await currentPages(page);
-      if (!mobile) {
-        await expect(action.locator("[data-reader-jump-direction]")).toHaveAttribute(
-          "data-reader-jump-direction",
-          "forward",
-        );
-      }
+      expect(before[0]).toBe("1");
       await action.click();
       await expect.poll(() => currentPages(page)).not.toEqual(before);
       await expect(action).toHaveCount(0);
@@ -185,10 +196,7 @@ for (const mobile of [false, true]) {
         scrollProgress: 0,
         lastRead: Date.now() + 2000,
       });
-      await expect(action.locator("[data-reader-jump-direction]")).toHaveAttribute(
-        "data-reader-jump-direction",
-        "backward",
-      );
+      await expect(bar).toContainText("Page 1 on your tablet");
       await action.click();
       await expect.poll(async () => (await currentPages(page))[0]).toBe("1");
       await expect(action).toHaveCount(0);
@@ -214,11 +222,10 @@ test.describe("desktop handoff prompt under a pointer", () => {
       scrollProgress: 50,
       lastRead: Date.now() + 1000,
     });
-    const action = page.locator("[data-reader-foot-prompt]").getByRole("button", {
-      name: /Continue at p\. \d+ from your Test tablet/,
-    });
-    await expect(action).toBeVisible();
-    const target = (await action.textContent())!.match(/p\. (\d+)/)![1];
+    const bar = page.locator(".lift-toast");
+    const action = bar.getByRole("button", { name: "Continue" });
+    await expect(bar).toContainText(/Page \d+ on your tablet/);
+    const target = (await bar.textContent())!.match(/Page (\d+)/)![1];
     const header = page.locator('[data-reader-header="desktop"]');
     const before = await restingBox(action);
     // Every frame from here to the click, so a move that settles back counts.
@@ -254,8 +261,7 @@ test.describe("desktop handoff prompt under a pointer", () => {
     };
     await page.mouse.move(aim.x, aim.y, { steps: 16 });
     expectSameBox(await restingBox(action), before);
-    await expect(header).toHaveCSS("opacity", "0");
-    expectSameBox(await restingBox(action), before);
+
     const { tops, lefts } = await frames.evaluate((sampler) => sampler.stop());
     expect(tops.length).toBeGreaterThan(10);
     for (const values of [tops, lefts])

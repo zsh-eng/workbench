@@ -9,6 +9,7 @@ export const CHECKPOINT_FLUSH_INTERVAL_MS = 5000;
 
 export interface ReaderCheckpointSnapshot {
   bookId: string;
+  anchor?: ReaderLocation["anchor"];
   currentSpineIndex: number;
   localPageIndex: number;
   totalPagesInChapter: number;
@@ -35,6 +36,7 @@ export function createReaderCheckpointSnapshotFromLocation(
 
   return {
     bookId,
+    ...(location.anchor?.chapterIndex === location.chapterIndex ? { anchor: location.anchor } : {}),
     currentSpineIndex: location.chapterIndex,
     localPageIndex: location.pageIndexInChapter,
     totalPagesInChapter: location.totalPagesInChapter,
@@ -70,5 +72,6 @@ export function getReaderCheckpointSnapshotKey(snapshot: ReaderCheckpointSnapsho
     snapshot.localPageIndex,
     snapshot.totalPagesInChapter,
     snapshot.bookProgress,
+    snapshot.anchor,
   ]);
 }

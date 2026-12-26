@@ -124,7 +124,9 @@ function areCheckpointsEqual(
       left.scrollProgress !== right.scrollProgress ||
       left.bookProgress !== right.bookProgress ||
       left.lastRead !== right.lastRead ||
-      left.movedAt !== right.movedAt
+      left.sourceFileId !== right.sourceFileId ||
+      left.movedAt !== right.movedAt ||
+      JSON.stringify(left.anchor) !== JSON.stringify(right.anchor)
     ) {
       return false;
     }

@@ -35,11 +35,14 @@ export function subscribeToQueryInvalidation(
     // Reader captures its opening position once. After a book changes in
     // another tab or through sync, a stale value can win that race before
     // refetch. Keep active readers and expensive chapter artifacts intact.
-    if (stores.includes("books")) {
+    if (stores.includes("books") || stores.includes("readingCheckpoints")) {
       queryClient.removeQueries({
         type: "inactive",
         predicate: ({ queryKey: key }) =>
-          (key[0] === "books" && key.length === 2 && key[1] !== "list") ||
+          (stores.includes("books") &&
+            key[0] === "books" &&
+            key.length === 2 &&
+            key[1] !== "list") ||
           (key[0] === "readingCheckpoint" && key[1] === "currentDevice"),
       });
     }

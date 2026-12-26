@@ -1,3 +1,4 @@
+import { movement, newestRemote, validCheckpoint } from "../handoff";
 import { useSyncDeviceNames } from "@/features/sync-history/device-names";
 import type { ReadingCheckpoint } from "@/lib/db";
 import { getOrCreateDeviceId } from "@/lib/device";
@@ -23,6 +24,8 @@ export interface UseReaderHandoffPromptOptions {
   bookId?: string;
   enabled?: boolean;
   currentDeviceId?: string;
+  sourceFileId?: string;
+  openedMovement?: number;
   /**
    * Stable session start timestamp. Passing this from the caller keeps the
    * handoff baseline tied to reader-open time instead of hook render timing.
@@ -40,6 +43,7 @@ export interface UseReaderHandoffPromptResult {
   promptState: ReaderHandoffPromptState;
   prompt: ReaderHandoffPrompt | undefined;
   dismissPrompt: () => void;
+  latest: ReadingCheckpoint | null;
 }
 
 function useStableSessionStartedAt(explicitStartedAt: number | undefined) {
@@ -59,38 +63,11 @@ function clampPercentage(value: number): number {
   return Math.max(0, Math.min(100, value));
 }
 
-function isCheckpointForRemoteDevice(
-  checkpoint: ReadingCheckpoint,
-  currentDeviceId: string,
-): boolean {
-  return checkpoint.deviceId !== currentDeviceId;
-}
-
-function compareCheckpoints(a: ReadingCheckpoint, b: ReadingCheckpoint): number {
-  if (a.lastRead !== b.lastRead) return a.lastRead - b.lastRead;
-
-  const deviceCompare = a.deviceId.localeCompare(b.deviceId);
-  if (deviceCompare !== 0) return deviceCompare;
-  return a.id.localeCompare(b.id);
-}
-
 export function getLatestRemoteReadingCheckpoint(
   checkpoints: readonly ReadingCheckpoint[],
   currentDeviceId: string,
 ): ReadingCheckpoint | null {
-  let latestCheckpoint: ReadingCheckpoint | null = null;
-
-  for (const checkpoint of checkpoints) {
-    if (!isCheckpointForRemoteDevice(checkpoint, currentDeviceId)) {
-      continue;
-    }
-
-    if (latestCheckpoint === null || compareCheckpoints(checkpoint, latestCheckpoint) > 0) {
-      latestCheckpoint = checkpoint;
-    }
-  }
-
-  return latestCheckpoint;
+  return newestRemote(checkpoints, currentDeviceId) ?? null;
 }
 
 export function captureReaderHandoffSessionStart(options: {
@@ -123,7 +100,7 @@ export function getLatestUnreadRemoteReadingCheckpoint(
 
   if (
     sessionStart.currentDeviceCheckpoint !== null &&
-    compareCheckpoints(latestRemoteCheckpoint, sessionStart.currentDeviceCheckpoint) <= 0
+    movement(latestRemoteCheckpoint) <= movement(sessionStart.currentDeviceCheckpoint)
   ) {
     return null;
   }
@@ -133,21 +110,12 @@ export function getLatestUnreadRemoteReadingCheckpoint(
 
 function shouldShowPrompt(
   checkpoint: ReadingCheckpoint | null,
-  dismissedCheckpointVersion: string | null,
+  dismissedCheckpointVersion: number | null,
 ): boolean {
   if (checkpoint === null) return false;
   if (dismissedCheckpointVersion === null) return true;
 
-  return getCheckpointVersion(checkpoint) !== dismissedCheckpointVersion;
-}
-
-function getCheckpointVersion(checkpoint: ReadingCheckpoint): string {
-  return JSON.stringify([
-    checkpoint.id,
-    checkpoint.lastRead,
-    checkpoint.currentSpineIndex,
-    checkpoint.scrollProgress,
-  ]);
+  return movement(checkpoint) > dismissedCheckpointVersion;
 }
 
 /**
@@ -189,6 +157,8 @@ export function resolveHandoffCheckpointPage(
 export function useReaderHandoffPrompt({
   bookId,
   enabled = true,
+  sourceFileId,
+  openedMovement,
   currentDeviceId: explicitCurrentDeviceId,
   sessionStartedAt: explicitSessionStartedAt,
   chapterStartPages,
@@ -200,7 +170,7 @@ export function useReaderHandoffPrompt({
   const currentDeviceId = useCurrentDeviceId(explicitCurrentDeviceId);
   const sessionStartedAt = useStableSessionStartedAt(explicitSessionStartedAt);
   const [sessionStart, setSessionStart] = useState<ReaderHandoffSessionStart | null>(null);
-  const [dismissedCheckpointVersion, setDismissedCheckpointVersion] = useState<string | null>(null);
+  const [dismissedCheckpointVersion, setDismissedCheckpointVersion] = useState<number | null>(null);
   // Once sessionStart has captured the current device's initial checkpoint,
   // filter out the current device in the query selector so local page turns
   // (which write to db.readingCheckpoints and trigger IndexedDB invalidation) do
@@ -208,10 +178,20 @@ export function useReaderHandoffPrompt({
   const checkpointsQuery = useReaderCheckpointsQuery(bookId, enabled, {
     excludeDeviceId: sessionStart !== null ? currentDeviceId : null,
   });
-  const checkpoints = enabled
+  const all = enabled
     ? (checkpointsQuery.data?.checkpoints ?? EMPTY_READING_CHECKPOINTS)
     : EMPTY_READING_CHECKPOINTS;
 
+  const checkpoints = useMemo(
+    () =>
+      bookId
+        ? all.filter((c) =>
+            validCheckpoint(c, bookId, chapterStartPages?.length ?? Infinity, sourceFileId),
+          )
+        : [],
+    [bookId, all, chapterStartPages?.length, sourceFileId],
+  );
+  const latest = getLatestRemoteReadingCheckpoint(checkpoints, currentDeviceId);
   const [session, setSession] = useState({ bookId, currentDeviceId, sessionStartedAt });
   if (
     bookId !== session.bookId ||
@@ -241,8 +221,15 @@ export function useReaderHandoffPrompt({
   const latestUnreadCheckpoint = useMemo(() => {
     if (sessionStart === null) return null;
 
-    return getLatestUnreadRemoteReadingCheckpoint(checkpoints, sessionStart);
-  }, [checkpoints, sessionStart]);
+    // The opening snapshot predates any local turns while pagination was running.
+    const candidate =
+      openedMovement === undefined
+        ? getLatestUnreadRemoteReadingCheckpoint(checkpoints, sessionStart)
+        : getLatestRemoteReadingCheckpoint(checkpoints, sessionStart.currentDeviceId);
+    return candidate && openedMovement !== undefined && movement(candidate) <= openedMovement
+      ? null
+      : candidate;
+  }, [checkpoints, sessionStart, openedMovement]);
 
   const promptState = useMemo<ReaderHandoffPromptState>(
     () => ({
@@ -255,7 +242,7 @@ export function useReaderHandoffPrompt({
   const dismissPrompt = useCallback(() => {
     if (latestUnreadCheckpoint === null) return;
 
-    setDismissedCheckpointVersion(getCheckpointVersion(latestUnreadCheckpoint));
+    setDismissedCheckpointVersion((prev) => Math.max(prev ?? 0, movement(latestUnreadCheckpoint)));
   }, [latestUnreadCheckpoint]);
 
   const handoffTargetPage = useMemo(() => {
@@ -285,9 +272,9 @@ export function useReaderHandoffPrompt({
   // Named as Activity names it. The server is asked only once there is a
   // device to name; until then the remembered names serve.
   const names = useSyncDeviceNames({
-    enabled: latestUnreadCheckpoint !== null,
+    enabled: latestUnreadCheckpoint !== null || (openedMovement !== undefined && latest !== null),
   });
-  const sourceDeviceId = latestUnreadCheckpoint?.deviceId ?? null;
+  const sourceDeviceId = latest?.deviceId ?? null;
   const source = useMemo(() => {
     const { words, type } = names.pill(sourceDeviceId);
     return { words, type };
@@ -315,6 +302,8 @@ export function useReaderHandoffPrompt({
   }, [alreadyThere, dismissPrompt, handoffTargetPage, onJumpToPage, promptState, source]);
 
   return {
+    latest,
+
     promptState,
     prompt,
     dismissPrompt,

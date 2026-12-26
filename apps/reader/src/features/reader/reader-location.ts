@@ -26,6 +26,8 @@ export interface ReaderLocation {
   anchor: ContentAnchor | null;
   /** Why the location changed; previews are not saved. */
   intent: SpreadIntent;
+  /** Distance since the last settled scroll position. */
+  pagesMoved?: number;
 }
 
 type ResolvedPageSlot = Extract<ResolvedSpread["slots"][number], { kind: "page" }>;
@@ -38,7 +40,15 @@ export function readerLocationFromSpread(
   spread: ResolvedSpread | null,
   anchor: ContentAnchor | null = null,
 ): ReaderLocation | null {
-  const page = getLeadingVisiblePage(spread);
+  // A Contents jump can place the first page of the next chapter on
+  // the right. Keep its passage with that chapter when syncing.
+  const target =
+    anchor &&
+    spread?.slots.find(
+      (slot): slot is ResolvedPageSlot =>
+        slot.kind === "page" && slot.page.chapterIndex === anchor.chapterIndex,
+    );
+  const page = target?.page ?? getLeadingVisiblePage(spread);
   if (!spread || !page) return null;
   return {
     chapterIndex: page.chapterIndex,

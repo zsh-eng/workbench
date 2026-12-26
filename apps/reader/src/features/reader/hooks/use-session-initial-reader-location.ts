@@ -10,6 +10,7 @@ interface UseSessionInitialReaderLocationOptions {
   totalChapters: number;
   checkpoint: ReadingCheckpoint | undefined;
   checkpointReady: boolean;
+  openedMovement?: number;
   requestedLocation?: ReaderInitialLocation;
 }
 
@@ -31,6 +32,7 @@ export function useSessionInitialReaderLocation({
   totalChapters,
   checkpoint,
   checkpointReady,
+  openedMovement,
   requestedLocation,
 }: UseSessionInitialReaderLocationOptions): ReaderInitialLocation | null {
   const [capturedLocation, setCapturedLocation] = useState<CapturedInitialLocation | null>(null);
@@ -47,7 +49,10 @@ export function useSessionInitialReaderLocation({
   const nextCapturedLocation = {
     bookId,
     totalChapters,
-    location: requestedLocation ?? resolveInitialReaderLocation(checkpoint, totalChapters),
+    location: {
+      ...(requestedLocation ?? resolveInitialReaderLocation(checkpoint, totalChapters)),
+      ...(openedMovement === undefined ? {} : { openedMovement }),
+    },
   };
   // This immutable per-book capture lets a warm checkpoint feed pagination in
   // the same render. Later checkpoint refetches cannot restart the Reader.
