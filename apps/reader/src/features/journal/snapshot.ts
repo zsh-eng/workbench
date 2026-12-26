@@ -2,13 +2,21 @@ import { bookReadingVisits } from "@/lib/reading-session-stats";
 import type { ImportedHistory, journalRecords } from "@/data/journal";
 import type { ReadingStatus } from "@/types/reading-state";
 
-export const sources = ["Reader", "Libby", "Kindle", "Goodreads"] as const;
+export const sources = ["Reader", "Libby", "Kindle", "Play Books", "Goodreads"] as const;
 export type Source = (typeof sources)[number];
+export type ImportedSource = Exclude<Source, "Goodreads" | "Reader">;
+export const sourceKey = (source: string) => source.toLowerCase().replaceAll(" ", "-");
+export function playLocation(mark: { page?: number; edition?: string }) {
+  return [mark.edition, mark.page ? "p. " + mark.page : ""].filter(Boolean).join(" · ");
+}
 type External = ImportedHistory["books"][number];
 type Records = Awaited<ReturnType<typeof journalRecords>>;
 export type Mark = External["libby"][number]["marks"][number] & {
   source: Source;
   reference?: boolean;
+  modifiedAt?: number;
+  edition?: string;
+  page?: number;
 };
 type Event = {
   source: Source;
@@ -37,9 +45,10 @@ export interface Book {
   status: string;
   marks: Mark[];
   libbyTimes: { ms: number; days: string[] }[];
-  time: Record<Exclude<Source, "Goodreads">, number>;
+  time: Record<Exclude<Source, "Goodreads" | "Play Books">, number>;
   events: Event[];
   kindle?: Pick<NonNullable<External["kindle"]>, "timers" | "lookups">;
+  playTitles?: string[];
   libby?: External["libby"];
 }
 const status: Record<ReadingStatus, string> = {
@@ -93,7 +102,7 @@ function blank(id: string, title: string, author: string): Book {
     finish: "",
     last: "",
     active: [],
-    days: { Reader: [], Libby: [], Kindle: [], Goodreads: [] },
+    days: { Reader: [], Libby: [], Kindle: [], "Play Books": [], Goodreads: [] },
     sources: [],
     status: "On shelf",
     marks: [],
@@ -127,6 +136,13 @@ function externalBook(row: External, cutoff?: string) {
       finish: finished,
     });
     if (b.finish) b.days.Goodreads.push(b.finish);
+  }
+  if (row.playBooks) {
+    b.sources.push("Play Books");
+    b.playTitles = row.playBooks.titles;
+    for (const m of row.playBooks.marks) {
+      b.marks.push({ ...m, source: "Play Books", chapter: playLocation(m), color: "" });
+    }
   }
   if (row.kindle) {
     const { sent, days, marks } = row.kindle;
@@ -218,6 +234,7 @@ function externalBook(row: External, cutoff?: string) {
   }
   if (
     row.libby.length &&
+    !row.playBooks?.marks.length &&
     !row.kindle?.marks.length &&
     !row.kindle?.days.length &&
     !row.kindle?.timers?.length &&
@@ -366,7 +383,14 @@ export function timelineFor(book: Book, source: Source): Book {
   return {
     ...book,
     active: [...new Set(book.days[source])].sort(),
-    days: { Reader: [], Kindle: [], Libby: [], Goodreads: [], [source]: book.days[source] },
+    days: {
+      Reader: [],
+      Kindle: [],
+      Libby: [],
+      "Play Books": [],
+      Goodreads: [],
+      [source]: book.days[source],
+    },
     review: source === "Goodreads" ? book.review : "",
     marks: book.marks.filter((m) => m.source === source),
     events: book.events.filter((e) => e.source === source),

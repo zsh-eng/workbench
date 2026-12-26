@@ -7,7 +7,7 @@ import { useImageLightbox } from "@workbench/elements/lightbox";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 import { Cover, Icons, Rating, shortDate } from "./Parts";
 import { ReadingEvidence } from "./ReadingEvidence";
-import { duration, sources, type Book, type Mark } from "./snapshot";
+import { duration, sources, sourceKey, type Book, type Mark } from "./snapshot";
 
 function exact(ms: number) {
   const seconds = Math.round(ms / 1000);
@@ -60,7 +60,7 @@ function Passages({ book, day, close }: { book: Book; day: string | null; close:
     ...new Set(matching.map((m) => m.source)),
     ...(matching.some((m) => m.note) ? ["Notes"] : []),
   ];
-  const filter = tabs.find((tab) => tab.toLowerCase() === params.get("show")) ?? "All";
+  const filter = tabs.find((tab) => sourceKey(tab) === params.get("show")) ?? "All";
   const marks = matching.filter(
     (m) => filter === "All" || (filter === "Notes" ? m.note : m.source === filter),
   );
@@ -80,7 +80,7 @@ function Passages({ book, day, close }: { book: Book; day: string | null; close:
             key={f}
             aria-pressed={filter === f}
             onClick={() => {
-              update({ show: f === "All" ? null : f.toLowerCase() });
+              update({ show: f === "All" ? null : sourceKey(f) });
               setLimit(25);
             }}
           >
@@ -93,7 +93,11 @@ function Passages({ book, day, close }: { book: Book; day: string | null; close:
           {m.text && <blockquote>{m.text}</blockquote>}
           {m.note && <p>{m.note}</p>}
           {m.kind === "bookmark" && <span>Bookmark</span>}
-          <small>
+          <small
+            title={
+              m.modifiedAt ? "Last modified " + new Date(m.modifiedAt).toLocaleString() : undefined
+            }
+          >
             <Icons list={[m.source]} />
             {[m.source, shortDate(m.date, true), m.chapter, m.reference ? "Reference only" : ""]
               .filter(Boolean)

@@ -15,3 +15,24 @@ test("Rejects duplicates and third-party cover URLs without exposing private dat
     );
   }
 });
+
+test("Play Books library and mark precision survive seed preparation", () => {
+  const mark = {
+    date: "2021-03-14",
+    text: "words",
+    kind: "highlight",
+    page: 18,
+    modifiedAt: 1615723200000,
+    note: "thought",
+  };
+  const playBooks = { titles: ["The book"], marks: [mark] };
+  const input = {
+    version: 1,
+    books: [
+      { ...book, recalledFinish: undefined, playBooks: { ...playBooks, rawAccount: "private" } },
+    ],
+  };
+  const { bytes, summary } = prepareHistory(JSON.stringify(input));
+  expect(summary.playBooks).toBe(1);
+  expect(JSON.parse(bytes.toString()).books[0].playBooks).toEqual(playBooks);
+});

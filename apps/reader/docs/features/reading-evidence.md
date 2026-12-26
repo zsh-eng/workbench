@@ -1,4 +1,4 @@
-# Reconstructing reading history from Kindle and Libby
+# Reconstructing reading history from Kindle, Libby and Google Play Books
 
 Use this guide when building or auditing a private import. These are observations
 about particular export formats. Device firmware, app version, locale and account
@@ -19,6 +19,66 @@ copy locally. No external parser, upload or account token is needed for these st
 Retain a private source manifest. Give each event its source, edition, event type,
 original clock and precision, raw position and units, and any inferred bounds and
 method. Store work matches separately. Leave ambiguous editions unlinked.
+
+## Google Play Books
+
+The [Play Books app](https://play.google.com/store/apps/details?id=com.google.android.apps.books)
+is the source of the local icon. Keep Google Books web previews, Play Store app
+usage and Play Books annotations distinct.
+
+1. **Inventory.** Retain the original Takeout ZIPs with hashes. Copy just
+   `Google Play Books/` metadata, `My Activity/Google Play Books/` and snapshots
+   of the associated Drive notes into a separate private archive. The complete
+   ZIP can contain unrelated account activity. Inspect file signatures, since a
+   file named PDF can contain an EPUB ZIP. Identify metadata by the HTML header,
+   volume ID and title. Retain volumes with zero marks as holdings.
+2. **Parse.** In each HTML report, distinguish My notes from My bookmarks.
+   Read `.book-text`, `.annotation-text` and `.last-modified-date` within each
+   `.annotation`. Decode HTML entities and parse the export locale and time zone.
+   Keep the original civil day alongside the edit instant in epoch milliseconds.
+   A bookmark's surrounding text is context, never a selected quotation.
+3. **Restore passages.** If note syncing was enabled, export each Play Books
+   notes document from Drive to text. Snapshot all copies before editing anything.
+   Use the dated rows and page cells, excluding document headers, sync dates and
+   chapter labels. Match within a volume by day, kind and normalized text. Allow
+   a prefix for an ellipsized snippet. Separate attached notes before replacing
+   truncated text. Consume matches once. Check repeated prefixes and multiple
+   same-day bookmarks manually. Keep day precision where the time assignment
+   is ambiguous, and include distinct Drive-only rows after checking stale copies.
+4. **Resolve works.** Verify author, title and edition before linking to an
+   existing work ID. Inspect the OPF, title page and document section headings
+   for mislabeled uploads and omnibus volumes. Preserve original titles as
+   aliases and keep page scales separate with an edition label. Save a private
+   match table. Use embedded cover thumbnails for new works. Keep raw account
+   metadata and book binaries out of the seed.
+5. **Project and verify.** The [v1 schema](../../../../packages/reader-history/index.ts)
+   accepts `playBooks: { titles, marks }`. Each mark has `date`, `kind`, `text`
+   and `note`, with optional `modifiedAt`, `page` and `edition`. Empty marks
+   add a shelf entry only. Check that existing works and other sources are
+   unchanged, all volumes are represented, no marks are lost or counted twice,
+   and the canonical file round-trips through `prepareHistory`. Preview with
+   `bun run wb command reader.history /path/to/history.json --json` from the root.
+   The seed command refuses to replace a different account snapshot. Deploy
+   compatible readers before using an expanded snapshot. Bump the cached
+   projection in `src/data/journal.ts` when adding sources so clients reparse
+   files previously stripped or rejected.
+
+### Timing limits
+
+Mark dates support days with activity. Page ranges describe only marked pages.
+An edit may happen after reading, and a long interval can include pauses, sleep
+or a return visit. Never turn those gaps into sessions, pace or finishes. For a
+private sensitivity check, sort unambiguous edit instants across all works,
+compare adjacent forward-moving marks within the same edition and day, and
+vary the maximum gap. Keep those elapsed intervals out of recorded time.
+
+The [Books API](https://www.googleapis.com/discovery/v1/apis/books/v1/rest)
+describes a current position with an update time. Neither the observed Takeout
+format nor that field supplies a page-turn history. Check My Activity separately.
+[Play History](https://support.google.com/googleplay/answer/16693200?hl=en)
+may record time in an app. Even when available this includes browsing and
+does not identify a book. Calibre bookmarks inside an uploaded EPUB can predate
+the upload. They do not establish activity in Play Books.
 
 ## Libby
 

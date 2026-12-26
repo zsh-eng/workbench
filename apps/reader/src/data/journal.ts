@@ -9,6 +9,9 @@ export { historyFile, type ImportedHistory };
 // Keep the original local import separate. Never publish it implicitly on login.
 export const accountHistory = !!syncProfile?.userId;
 type Snapshot = ImportedHistory & { fileId?: string };
+// A previous client may have stripped a new source or rejected the entire
+// file. Re-read the same verified bytes once when the projection changes.
+const projection = 2;
 let lastHistory: Snapshot | null | undefined;
 export function cachedHistory() {
   return lastHistory;
@@ -40,7 +43,7 @@ async function cacheAccount(snapshot: Snapshot | null) {
     if (snapshot?.fileId) {
       const { fileId, ...history } = snapshot;
       await tx.journalImports.put({ id: "account", history, fileId });
-      await tx.journalImports.put({ id: "revision", fileId });
+      await tx.journalImports.put({ id: "revision", fileId, projection });
     } else {
       await tx.journalImports.delete("account");
       await tx.journalImports.delete("revision");
@@ -50,7 +53,9 @@ async function cacheAccount(snapshot: Snapshot | null) {
 }
 export async function invalidHistoryId() {
   const revision = await db.journalImports.get("revision");
-  return revision?.id === "revision" && revision.invalid ? revision.fileId : null;
+  return revision?.id === "revision" && revision.projection === projection && revision.invalid
+    ? revision.fileId
+    : null;
 }
 
 export function refreshHistory() {
@@ -60,7 +65,7 @@ export function refreshHistory() {
       files: { id: string; mediaType: string; fileSize: number }[];
     };
     if (!Array.isArray(files) || files.length > 1) throw Error("Invalid history catalogue");
-    const current = (await db.journalImports.get("revision"))?.fileId;
+    const current = await db.journalImports.get("revision");
     const file = files[0];
     if (!file) {
       if (current) await cacheAccount(null);
@@ -69,7 +74,12 @@ export function refreshHistory() {
     if (file.mediaType !== HISTORY_TYPE || file.fileSize > HISTORY_BYTES)
       throw Error("Unexpected history file");
     const fileId = parseFileId(file.id);
-    if (current === fileId) return;
+    if (
+      current?.id === "revision" &&
+      current.fileId === fileId &&
+      current.projection === projection
+    )
+      return;
     const blob = await (await api("/" + fileId)).blob();
     if (blob.size !== file.fileSize || (await computeFileId(blob)) !== fileId)
       throw Error("Incomplete history");
@@ -82,7 +92,7 @@ export function refreshHistory() {
     } catch (e) {
       if (!(e instanceof SyntaxError || (e instanceof Error && e.name === "ZodError"))) throw e;
       syncProfile?.signal.throwIfAborted();
-      await db.journalImports.put({ id: "revision", fileId, invalid: true });
+      await db.journalImports.put({ id: "revision", fileId, projection, invalid: true });
       return;
     }
     await cacheAccount({ ...history, fileId });

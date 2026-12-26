@@ -75,9 +75,15 @@ function HistorySettings({
         {!removing && !invalidId && (
           <div className="space-y-3">
             {history &&
-              (["Libby", "Goodreads", "Kindle"] as const).map((s) => {
+              (["Libby", "Goodreads", "Kindle", "Play Books"] as const).map((s) => {
                 const n = history?.books.filter((b) =>
-                  s === "Goodreads" ? b.goodreads : s === "Kindle" ? b.kindle : b.libby.length,
+                  s === "Goodreads"
+                    ? b.goodreads
+                    : s === "Kindle"
+                      ? b.kindle
+                      : s === "Play Books"
+                        ? b.playBooks
+                        : b.libby.length,
                 ).length;
                 return (
                   <div key={s} className="flex items-center gap-3 text-sm">

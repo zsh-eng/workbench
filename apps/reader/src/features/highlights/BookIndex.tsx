@@ -1,3 +1,4 @@
+import type { ImportedSource } from "@/features/journal/snapshot";
 import { PrinterMark } from "@/components/PrinterMark";
 import { BookCover, useCoverRequest } from "@/features/library/LibraryBooks";
 import type { Book } from "@/lib/db";
@@ -68,7 +69,7 @@ export function HighlightViews({
 
 type Preview = {
   createdAt: number | null;
-  imported?: "Libby" | "Kindle";
+  imported?: ImportedSource;
   passage: string | null;
   note: string | null;
   color: AnnotationColor | null;

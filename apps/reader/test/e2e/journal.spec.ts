@@ -407,3 +407,49 @@ test.describe("desktop Journal", () => {
     await expect(page.locator("dl dd")).toHaveText(["45 min", "1", "1", "0"]);
   });
 });
+
+test("Play Books shows dated pages and keeps bookmarks outside Highlights", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  const sources = page.getByLabel("Sources", { exact: true });
+  await sources.selectOption("manage");
+  const playBooks = {
+    titles: ["Coast"],
+    marks: [
+      { kind: "highlight", date: "2021-03-14", text: "Looking out to sea", note: "Salt", page: 6 },
+      { kind: "bookmark", date: "2021-03-17", text: "", note: "", page: 21 },
+    ],
+  };
+  await page.getByLabel("Import history").setInputFiles({
+    name: "History.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 1,
+        books: [
+          { id: "play", title: "Coast", author: "Writer", libby: [], cover: null, playBooks },
+        ],
+      }),
+    ),
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await sources.selectOption("Play Books");
+  await expect(page).toHaveURL(/source=play-books/);
+  await page.reload();
+  await expect(sources).toHaveValue("Play Books");
+  await page.locator(".jr-stream").getByText("Coast", { exact: true }).first().click();
+  const plot = page.getByRole("region", { name: "Play Books page positions" });
+  await expect(plot).toContainText("p. 21");
+  await plot.getByLabel("Earlier marked day").click();
+  await expect(plot).toContainText("p. 6");
+  await page.goto("/reading-sessions?source=play-books&period=all");
+  await expect(page.getByText("Days with marks")).toBeVisible();
+  await page.getByRole("link", { name: "Highlights", exact: true }).click();
+  await page.getByLabel("Passage source").selectOption("Play Books");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Looking out to sea");
+  await expect(page.getByRole("article")).toContainText("Salt");
+});

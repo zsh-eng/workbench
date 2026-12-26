@@ -428,3 +428,53 @@ it("navigates earlier than twelve months and can return after filtering", () => 
     year: 2023,
   });
 });
+
+it("keeps Play Books holdings separate from dated marks, finishes and timed visits", async () => {
+  const row = { id: "p", title: "Drift", author: "Writer", libby: [], cover: null };
+  const mark = {
+    kind: "highlight",
+    text: "A passage",
+    note: "A note",
+    date: "2021-03-14",
+    page: 16,
+    modifiedAt: 1615723200000,
+  };
+  const playBooks = {
+    titles: ["Drift"],
+    marks: [mark, { kind: "bookmark", text: "", note: "", date: "2021-03-14", page: 18 }],
+  };
+  await replaceHistory(
+    file([
+      { ...row, playBooks },
+      { ...row, id: "q", title: "Quiet", playBooks: { titles: ["Quiet"], marks: [] } },
+    ]),
+  );
+  const works = await load();
+  expect(works.find((b) => b.title === "Quiet")).toMatchObject({
+    sources: ["Play Books"],
+    active: [],
+    status: "On shelf",
+  });
+  const book = works.find((b) => b.title === "Drift")!;
+  expect(timelineFor(book, "Play Books").active).toEqual(["2021-03-14"]);
+  expect(timelineFor(book, "Reader").active).toEqual([]);
+  expect(book.marks[0]).toMatchObject({
+    ...mark,
+    source: "Play Books",
+    chapter: "p. 16",
+    color: "",
+  });
+  const records = await journalRecords();
+  const { native, history } = journalStatsInput({
+    records,
+    works,
+    filtered: true,
+    source: "Play Books",
+  });
+  expect(
+    buildReadingSessionsOverview({ ...native, history, range: { kind: "all" }, now: Date.now() }),
+  ).toMatchObject({ activeDays: 1, totalActiveMs: 0, finishedBookCount: 0, sessionCount: 0 });
+  expect(
+    journalStatsInput({ records, works, filtered: true, source: "Kindle" }).history.days.size,
+  ).toBe(0);
+});

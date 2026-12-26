@@ -53,6 +53,25 @@ const kindle = z
       new Set(k.days.map((d) => d.date)).size === k.days.length,
   );
 
+// Play Books exports library holdings and annotation edits, including
+// day-only Drive notes. Neither an upload nor a mark is a reading timer.
+const playBooks = z.object({
+  titles: z.array(z.string().min(1)).min(1),
+  marks: z.array(
+    z
+      .object({
+        date: day,
+        modifiedAt: z.number().int().positive().max(8640000000000000).optional(),
+        page: z.number().int().positive().optional(),
+        edition: z.string().min(1).optional(),
+        kind: z.enum(["highlight", "bookmark"]),
+        text: z.string(),
+        note: z.string(),
+      })
+      .refine((m) => m.kind === "bookmark" || !!m.text.trim()),
+  ),
+});
+
 const work = z
   .object({
     id: z.string().min(1),
@@ -74,8 +93,9 @@ const work = z
       .optional(),
     libby: z.array(edition),
     kindle: kindle.optional(),
+    playBooks: playBooks.optional(),
   })
-  .refine((b) => b.goodreads || b.libby.length || b.kindle || b.recalledFinish);
+  .refine((b) => b.goodreads || b.libby.length || b.kindle || b.playBooks || b.recalledFinish);
 
 export const historyFile = z
   .object({

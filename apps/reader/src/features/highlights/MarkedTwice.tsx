@@ -1,9 +1,10 @@
+import type { ImportedSource } from "@/features/journal/snapshot";
 import { useMemo } from "react";
 
 type Selection = {
   book: { id: string; title: string; author: string };
   id: string;
-  imported?: "Libby" | "Kindle";
+  imported?: ImportedSource;
   passage: string | null;
   note: string | null;
   chapter: string;

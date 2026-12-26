@@ -10,7 +10,7 @@ import { JournalViews } from "./JournalViews";
 import { Cover, Icons, Rating } from "./Parts";
 import { Detail } from "./Detail";
 import { Timeline } from "./Timeline";
-import { sources, shelfName, timelineFor, type Book } from "./snapshot";
+import { sources, sourceKey, shelfName, timelineFor, type Book } from "./snapshot";
 import "./journal.css";
 
 function Shelf({
@@ -123,7 +123,7 @@ export function Journal({
     (s) => s === "Reader" || books.some((b) => b.sources.includes(s)),
   );
   const shared = books.some((b) => b.sources.length >= 3);
-  const source = available.find((s) => s.toLowerCase() === filter);
+  const source = available.find((s) => sourceKey(s) === filter);
   const group = shared && filter === "shared";
   const query = text.trim().toLowerCase();
   const matches = useMemo(
@@ -133,7 +133,10 @@ export function Journal({
           (b) =>
             (!source || b.sources.includes(source)) &&
             (!group || b.sources.length >= 3) &&
-            (!query || [b.title, b.author, b.review].some((s) => s.toLowerCase().includes(query))),
+            (!query ||
+              [b.title, b.author, b.review, ...(b.playTitles ?? [])].some((s) =>
+                s.toLowerCase().includes(query),
+              )),
         )
         .sort((a, b) => b.last.localeCompare(a.last) || a.title.localeCompare(b.title)),
     [books, query, source, group],
@@ -200,7 +203,7 @@ export function Journal({
           onChange={(e) => {
             if (e.target.value === "manage") return manage();
             update({
-              source: e.target.value === "All sources" ? null : e.target.value.toLowerCase(),
+              source: e.target.value === "All sources" ? null : sourceKey(e.target.value),
               book: null,
               passages: null,
               show: null,

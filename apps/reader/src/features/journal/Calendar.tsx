@@ -88,7 +88,8 @@ export function Calendar({ months, start, open, jump, close, suggest }: Props) {
               ({ book: { days } }) =>
                 days.Libby.includes(date) ||
                 days.Reader.includes(date) ||
-                days.Kindle.includes(date),
+                days.Kindle.includes(date) ||
+                days["Play Books"].includes(date),
             );
             const cover = read?.book.cover;
             return (

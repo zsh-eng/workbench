@@ -252,7 +252,7 @@ export class EPUBReaderSyncV2DB extends IndexedRecords {
   get journalImports() {
     return this.table<
       | { id: "history" | "account"; history: ImportedHistory; fileId?: string }
-      | { id: "revision"; fileId: string; invalid?: true; history?: never }
+      | { id: "revision"; fileId: string; projection?: number; invalid?: true; history?: never }
     >("journalImports");
   }
   get books() {

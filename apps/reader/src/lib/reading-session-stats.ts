@@ -78,6 +78,8 @@ export interface HistoricalTime {
 export interface ReadingSessionsOverview {
   /** Start of recorded history, independent of the selected period. */
   firstRecordedAt: number | null;
+  firstDay: string;
+  lastDay: string;
   imported: HistoricalTime[];
   unchartedMs: number;
   finishedIds: string[];
@@ -86,6 +88,7 @@ export interface ReadingSessionsOverview {
   sessionCount: number;
   finishedBookCount: number;
   activeDays: number;
+  hasImportedDays: boolean;
   averageSessionMs: number;
   timeBuckets: ReadingTimeBucket[];
   bookSummaries: ReadingBookSummary[];
@@ -263,7 +266,12 @@ export function buildReadingSessionsOverview({
   const firstDay = localDay(from),
     lastDay = localDay(to);
   const days = new Set(summary.sessions.map((s) => localDay(s.startedAt)));
-  for (const day of history?.days ?? []) if (day >= firstDay && day <= lastDay) days.add(day);
+  let hasImportedDays = false;
+  for (const day of history?.days ?? []) {
+    if (day < firstDay || day > lastDay) continue;
+    days.add(day);
+    hasImportedDays = true;
+  }
 
   const bookTimes = new Map<string, ReadingBookSummary>();
   function timeFor(bookId: string) {
@@ -333,6 +341,8 @@ export function buildReadingSessionsOverview({
   const finishedIds = [...finishedBooks];
   return {
     firstRecordedAt,
+    firstDay,
+    lastDay,
     totalActiveMs,
     sessionCount,
     imported,
@@ -341,6 +351,7 @@ export function buildReadingSessionsOverview({
     goodreadsCount: goodreads.size,
     finishedBookCount: finishedBooks.size,
     activeDays: days.size,
+    hasImportedDays,
     averageSessionMs: sessionCount === 0 ? 0 : summary.activeMs / sessionCount,
     timeBuckets,
     bookSummaries: [...bookTimes.values()].sort(

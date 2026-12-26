@@ -49,6 +49,9 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
           timestamp: new Date(b.goodreadsDate + "T00:00").getTime(),
         });
     }
+    if (includes("Play Books")) {
+      for (const date of b.days["Play Books"]) days.add(date);
+    }
     if (includes("Libby")) {
       for (const date of b.days.Libby) days.add(date);
       for (const total of b.libbyTimes) {

@@ -1,13 +1,14 @@
+import type { ImportedSource } from "@/features/journal/snapshot";
 import { useViewParams } from "@/hooks/use-view-params";
 import { readerPath, bookSlug } from "@/lib/book-url";
 import { copyText as writeClipboard } from "@/lib/clipboard";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-constants";
 import { Miniature } from "@/components/Miniature";
 import { MarkedTwice } from "./MarkedTwice";
-import kindleIcon from "@/features/journal/kindle.png";
+import { icons } from "@/features/journal/icons";
 import { cachedHistory, importedHistory } from "@/data/journal";
-import { matchEditions } from "@/features/journal/snapshot";
-import libbyIcon from "@/features/journal/libby.png";
+import { matchEditions, playLocation, sourceKey } from "@/features/journal/snapshot";
+
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { InkStrokes } from "@/components/InkStrokes";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
@@ -49,7 +50,8 @@ import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 type Kind = "all" | "highlights" | "notes";
 
 interface Entry {
-  imported?: "Libby" | "Kindle";
+  imported?: ImportedSource;
+  aliases?: string[];
   id: string;
   book: PassageBook;
   kind: "highlight" | "note";
@@ -162,6 +164,24 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
           author: work.author,
           importedCover: work.cover,
         };
+        work.playBooks?.marks.forEach((m, i) => {
+          if (m.kind === "bookmark") return;
+          entries.push({
+            book,
+            imported: "Play Books",
+            aliases: work.playBooks?.titles,
+            id: "play-books:" + work.id + ":" + i,
+            kind: m.note ? "note" : "highlight",
+            passage: m.text,
+            note: m.note || null,
+            chapter: ["Play Books", playLocation(m)].filter(Boolean).join(" · "),
+            color: null,
+            createdAt: new Date(m.date + "T12:00").getTime(),
+            spineIndex: Number.MAX_SAFE_INTEGER,
+            offset: m.page ?? i,
+            target: null,
+          });
+        });
         work.kindle?.marks.forEach((m, i) => {
           entries.push({
             book,
@@ -295,8 +315,8 @@ export function Highlights() {
   const { params, update } = useViewParams();
   const location = useLocation();
   const origin =
-    ["Reader", "Kindle", "Libby", "Marked twice"].find(
-      (s) => s.toLowerCase().replace(" ", "-") === params.get("source"),
+    ["Reader", "Kindle", "Libby", "Play Books", "Marked twice"].find(
+      (s) => sourceKey(s) === params.get("source"),
     ) ?? "All";
   const slug = params.get("book");
   // Imported identifiers may contain private filenames. Resolve a title slug
@@ -372,7 +392,7 @@ function HighlightPage({
 
   const origins = useMemo(
     () =>
-      (["Reader", "Kindle", "Libby"] as const).filter((o) =>
+      (["Reader", "Kindle", "Libby", "Play Books"] as const).filter((o) =>
         all?.some((e) => (e.imported ?? "Reader") === o),
       ),
     [all],
@@ -437,7 +457,7 @@ function HighlightPage({
         return false;
       if (!words.length) return true;
       const haystack = fold(
-        `${entry.passage ?? ""} ${entry.note ?? ""} ${entry.book.title} ${entry.book.author}`,
+        `${entry.passage ?? ""} ${entry.note ?? ""} ${entry.book.title} ${entry.book.author} ${entry.aliases?.join(" ") ?? ""}`,
       );
       return words.every((word) => haystack.includes(word));
     });
@@ -540,7 +560,7 @@ function HighlightPage({
       copyText={[
         entry.passage && `“${entry.passage}”`,
         entry.note,
-        `${entry.book.title}, ${entry.book.author}`,
+        `${entry.book.title}, ${entry.book.author} ${entry.aliases?.join(" ") ?? ""}`,
       ]
         .filter(Boolean)
         .join("\n\n")}
@@ -584,9 +604,7 @@ function HighlightPage({
                   <img
                     key={o}
                     alt={o}
-                    src={
-                      o === "Reader" ? "/pwa-64x64.png" : o === "Kindle" ? kindleIcon : libbyIcon
-                    }
+                    src={icons[o]}
                     className={cn("size-5 rounded-md ring-1 ring-background", i > 0 && "-ml-1.5")}
                   />
                 ))}
@@ -596,10 +614,7 @@ function HighlightPage({
                 value={origin}
                 onChange={(e) => {
                   update({
-                    source:
-                      e.target.value === "All"
-                        ? null
-                        : e.target.value.toLowerCase().replace(" ", "-"),
+                    source: e.target.value === "All" ? null : sourceKey(e.target.value),
                     kind: null,
                     colors: null,
                   });

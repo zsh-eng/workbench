@@ -160,6 +160,19 @@ export function ReadingSessions(props: JournalStatsProps) {
       }),
     [now, range, query.data, history],
   );
+  const play = useMemo(() => {
+    if (source !== "Play Books") return null;
+    const marks = works.flatMap((b) =>
+      b.marks.filter(
+        (m) => m.source === source && m.date >= overview.firstDay && m.date <= overview.lastDay,
+      ),
+    );
+    return {
+      highlights: marks.filter((m) => m.kind === "highlight").length,
+      notes: marks.filter((m) => m.note).length,
+      bookmarks: marks.filter((m) => m.kind === "bookmark").length,
+    };
+  }, [works, source, overview.firstDay, overview.lastDay]);
   const recorded =
     overview.firstRecordedAt !== null || !!history?.times.length || !!history?.undatedFinishes.size;
   const selection = params.get("day");
@@ -182,8 +195,8 @@ export function ReadingSessions(props: JournalStatsProps) {
   };
 
   const booksById = useMemo(() => new Map((books ?? []).map((book) => [book.id, book])), [books]);
-  const onlyFinishes = !!overview.goodreadsCount && !overview.totalActiveMs;
-  const historical = !overview.sessionCount && (onlyFinishes || overview.imported.length > 0);
+  const untimed = !overview.totalActiveMs && !!(overview.goodreadsCount || overview.activeDays);
+  const historical = !overview.sessionCount && (untimed || overview.imported.length > 0);
   const originsById = useMemo(() => {
     const origins = new Map<string, Set<"Libby" | "Kindle">>();
     for (const t of overview.imported) {
@@ -296,38 +309,49 @@ export function ReadingSessions(props: JournalStatsProps) {
           </div>
 
           <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 md:mt-12 md:grid-cols-4">
-            <Total
-              label="Reading time"
-              value={onlyFinishes ? "—" : formatReadingDuration(overview.totalActiveMs)}
-            />
-            <Total
-              label={
-                overview.imported.length
-                  ? "Days with activity"
-                  : overview.activeDays === 1
-                    ? "Day read"
-                    : "Days read"
-              }
-              value={onlyFinishes && !overview.activeDays ? "—" : String(overview.activeDays)}
-            />
-            <Total
-              label={
-                historical
-                  ? "Books with time"
-                  : overview.imported.length
-                    ? "Typical Reader visit"
-                    : "Typical visit"
-              }
-              value={
-                historical
-                  ? String(overview.bookSummaries.length)
-                  : formatReadingDuration(overview.averageSessionMs)
-              }
-            />
-            <Total
-              label={overview.finishedBookCount === 1 ? "Book finished" : "Books finished"}
-              value={String(overview.finishedBookCount)}
-            />
+            {play ? (
+              <>
+                <Total label="Days with marks" value={String(overview.activeDays)} />
+                <Total label="Highlights" value={String(play.highlights)} />
+                <Total label="Notes" value={String(play.notes)} />
+                <Total label="Bookmarks" value={String(play.bookmarks)} />
+              </>
+            ) : (
+              <>
+                <Total
+                  label="Reading time"
+                  value={untimed ? "—" : formatReadingDuration(overview.totalActiveMs)}
+                />
+                <Total
+                  label={
+                    overview.imported.length || overview.hasImportedDays
+                      ? "Days with activity"
+                      : overview.activeDays === 1
+                        ? "Day read"
+                        : "Days read"
+                  }
+                  value={untimed && !overview.activeDays ? "—" : String(overview.activeDays)}
+                />
+                <Total
+                  label={
+                    historical
+                      ? "Books with time"
+                      : overview.imported.length
+                        ? "Typical Reader visit"
+                        : "Typical visit"
+                  }
+                  value={
+                    historical
+                      ? String(overview.bookSummaries.length)
+                      : formatReadingDuration(overview.averageSessionMs)
+                  }
+                />
+                <Total
+                  label={overview.finishedBookCount === 1 ? "Book finished" : "Books finished"}
+                  value={String(overview.finishedBookCount)}
+                />
+              </>
+            )}
           </dl>
 
           <div className="mt-5 min-h-5">
@@ -335,12 +359,14 @@ export function ReadingSessions(props: JournalStatsProps) {
           </div>
           {/* A week's and a month's bars are days (getBucketDefinitions
                 in lib/reading-session-stats.ts). */}
-          <TimeChart
-            selectedDay={activeDay?.key}
-            onDay={(key) => selectDay(key === selection ? undefined : key)}
-            buckets={overview.timeBuckets}
-            days={scale === "week" || scale === "month"}
-          />
+          {!play && !untimed && (
+            <TimeChart
+              selectedDay={activeDay?.key}
+              onDay={(key) => selectDay(key === selection ? undefined : key)}
+              buckets={overview.timeBuckets}
+              days={scale === "week" || scale === "month"}
+            />
+          )}
 
           <div className="mt-3 min-h-4 text-xs text-muted-foreground">
             {overview.unchartedMs > 0 && (
@@ -400,7 +426,9 @@ export function ReadingSessions(props: JournalStatsProps) {
           <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-12 md:mt-9 md:grid-cols-[minmax(0,1fr)_min(37%,22rem)] lg:gap-x-16">
             {overview.totalActiveMs === 0 ? (
               <p className="text-[14px] text-muted-foreground">
-                No reading time recorded in this period.
+                {play
+                  ? "Play Books exports marks without reading time."
+                  : "No reading time recorded in this period."}
               </p>
             ) : (
               <section aria-labelledby="sessions-books">

@@ -1,10 +1,15 @@
-import libbyIcon from "./libby.png";
+import { icons } from "./icons";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import kindleIcon from "./kindle.png";
 import { duration, type Book } from "./snapshot";
 
-type Edition = NonNullable<Book["libby"]>[number];
+type PositionSeries = {
+  source: "Libby" | "Play Books";
+  edition?: string;
+  format: "ebook" | "audiobook" | "page";
+  marks: { date: string; position?: number }[];
+};
 const format = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -16,10 +21,10 @@ const percent = new Intl.NumberFormat("en-GB", {
   maximumFractionDigits: 1,
 });
 
-function MarkPositions({ edition }: { edition: Edition }) {
+function MarkPositions({ source, format: unit, marks, edition }: PositionSeries) {
   const [selected, setSelected] = useState<string>();
   const groups = new Map<string, number[]>();
-  for (const m of edition.marks) {
+  for (const m of marks) {
     if (m.position === undefined) continue;
     const points = groups.get(m.date) ?? [];
     points.push(m.position);
@@ -30,19 +35,31 @@ function MarkPositions({ edition }: { edition: Edition }) {
   const index = selected && groups.has(selected) ? days.indexOf(selected) : days.length - 1;
   const date = days[index];
   const positions = groups.get(date)!;
-  const low = percent.format(Math.min(...positions));
-  const high = percent.format(Math.max(...positions));
+  const pages = unit === "page";
+  const render = pages ? String : percent.format;
+  const low = render(Math.min(...positions));
+  const high = render(Math.max(...positions));
+  // Pages are scaled to the observed range, never a completion percentage.
+  const bounds = pages ? [...groups.values()].flat() : [0, 1];
+  const min = Math.min(...bounds);
+  const spanY = Math.max(...bounds) - min;
+  const y = (p: number) => (spanY ? (p - min) / spanY : 0.5);
   const first = Date.parse(days[0]);
   const span = Date.parse(days[days.length - 1]) - first;
   const x = (day: string) => (span ? (Date.parse(day) - first) / span : 0.5);
-  const value = format.format(Date.parse(date)) + " · " + (low === high ? low : low + "–" + high);
+  const value =
+    format.format(Date.parse(date)) +
+    " · " +
+    (pages ? (low === high ? "p. " : "pp. ") : "") +
+    (low === high ? low : low + "–" + high);
   return (
-    <section className="jr-positions" aria-label={"Libby " + edition.format + " positions"}>
+    <section className="jr-positions" aria-label={source + " " + unit + " positions"}>
       <div className="jr-position-head">
         <div>
           <small>
-            <img className="mr-1 inline-block size-4 rounded" src={libbyIcon} alt="" /> Libby ·{" "}
-            {edition.format === "ebook" ? "Ebook" : "Audiobook"} marks
+            <img className="mr-1 inline-block size-4 rounded" src={icons[source]} alt="" /> {source}{" "}
+            · {pages ? "Marked pages" : unit === "ebook" ? "Ebook marks" : "Audiobook marks"}
+            {edition && " · " + edition}
           </small>
           <div aria-live="polite">{value}</div>
         </div>
@@ -106,7 +123,7 @@ function MarkPositions({ edition }: { edition: Edition }) {
                 data-current={date === day}
               >
                 {groups.get(day)!.map((p, i) => (
-                  <i key={i} style={{ bottom: p * 100 + "%" }} />
+                  <i key={i} style={{ bottom: y(p) * 100 + "%" }} />
                 ))}
               </div>
             ))}
@@ -122,6 +139,14 @@ function MarkPositions({ edition }: { edition: Edition }) {
 }
 
 export function ReadingEvidence({ book }: { book: Book }) {
+  const pages = new Map<string, PositionSeries["marks"]>();
+  for (const m of book.marks) {
+    if (m.source !== "Play Books" || m.page === undefined) continue;
+    const edition = m.edition ?? "";
+    const series = pages.get(edition) ?? [];
+    series.push({ date: m.date, position: m.page });
+    pages.set(edition, series);
+  }
   const { timers = [], lookups } = book.kindle ?? {};
   return (
     <>
@@ -150,8 +175,17 @@ export function ReadingEvidence({ book }: { book: Book }) {
           {lookups.toLocaleString()} Kindle dictionary {lookups === 1 ? "lookup" : "lookups"}
         </small>
       )}
+      {[...pages].map(([edition, marks]) => (
+        <MarkPositions
+          key={"play-" + edition}
+          source="Play Books"
+          format="page"
+          marks={marks}
+          edition={edition}
+        />
+      ))}
       {book.libby?.map((edition, i) => (
-        <MarkPositions key={i} edition={edition} />
+        <MarkPositions key={i} source="Libby" format={edition.format} marks={edition.marks} />
       ))}
     </>
   );

@@ -26,6 +26,7 @@ export function prepareHistory(text: string) {
       bytes: bytes.length,
       books: books.length,
       goodreads: books.filter((b) => b.goodreads).length,
+      playBooks: books.filter((b) => b.playBooks).length,
       kindle: books.filter((b) => b.kindle).length,
       libby: books.filter((b) => b.libby.length).length,
       covers: books.filter((b) => b.cover).length,
