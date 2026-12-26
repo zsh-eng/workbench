@@ -7,6 +7,8 @@ See [Architecture and performance principles](docs/ARCHITECTURE.md) for the
 current design decisions and validation approach, and [ROADMAP.md](ROADMAP.md)
 for upcoming work.
 
+See [Kindle and Libby reading history](docs/features/reading-evidence.md) for extraction, matching and limits on reconstructed activity.
+
 ## Commands
 
 | Command                  | What it does                                                                                 |
