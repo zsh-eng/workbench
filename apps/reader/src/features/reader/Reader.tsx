@@ -214,6 +214,7 @@ export function Reader({ bookId }: { bookId: string }) {
   const selectionHandedOver = useRef<() => void>(() => {});
   const scrollMode = useReaderScrollMode({
     bookId,
+    temporary: visiting,
     layoutEnabled: true,
     touch: chromeInteractionMode === "touch",
     ready: displayReady,

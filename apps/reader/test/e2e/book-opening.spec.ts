@@ -24,6 +24,7 @@ async function progress(page: Page) {
       sessions: await db.readingSessions.toArray(),
       status: await db.readingState.toArray(),
       trail: localStorage.getItem("reader-jump-history-v1"),
+      scroll: localStorage.getItem("reader-scroll-place-v1"),
     };
   });
 }
@@ -136,19 +137,23 @@ for (const remoteOnly of [false, true]) {
     await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
     expect(await progress(page)).toEqual(before);
     if (remoteOnly) {
-      await page.mouse.move(400, 4);
+      await page.locator('[data-reader-chrome-rail="top"]').hover();
       await page.getByRole("button", { name: "Read from here" }).click();
       await expect(page).toHaveURL(bookUrl);
       await expect.poll(async () => (await progress(page)).checkpoints.length).toBeGreaterThan(0);
     } else {
+      await page.evaluate(() => localStorage.setItem("reader-reading-mode-v1", "scroll"));
       await page.reload();
-      await waitForReaderReady(page);
-      await expect(
-        page
-          .locator('[data-reader-spread-layer="current"] [data-highlight-id="opening-target"]')
-          .first(),
-      ).toBeVisible();
-      await page.mouse.move(400, 4);
+      const stage = page.locator('[data-reader-scroll-stage="settled"]');
+      await expect(stage.locator('[data-highlight-id="opening-target"]').first()).toBeInViewport();
+      const start = await stage.evaluate((el) => el.scrollTop);
+      await stage.evaluate((el) => el.scrollBy({ top: 500 }));
+      await expect.poll(() => stage.evaluate((el) => el.scrollTop)).toBeGreaterThan(start);
+      // The stage waits for 180 ms of quiet before publishing a scroll place.
+      await page.waitForTimeout(300);
+      expect(await progress(page)).toEqual(before);
+      await page.evaluate(() => localStorage.setItem("reader-reading-mode-v1", "pages"));
+      await page.locator('[data-reader-chrome-rail="top"]').hover();
       await page.getByRole("button", { name: "Highlights", exact: true }).click();
       await expect(page).toHaveURL(/\/highlights/);
       await expect(page.locator("[data-reader-header]")).toHaveCount(0);

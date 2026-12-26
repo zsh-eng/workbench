@@ -6,6 +6,7 @@ import {
   openLocalBook,
   openReaderTool,
   test,
+  turnPastCover,
   waitForReaderReady,
   waitForSheet,
   waitForSheetToRest,
@@ -254,6 +255,9 @@ test.describe("on a phone", () => {
 
   test("search opens from Reader tools and steps from the page", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
+    await turnPastCover(page);
+    // The spread may paint one frame before it accepts touch input.
+    await expect(page.locator("[data-reader-ready]")).toBeVisible();
     await page.touchscreen.tap(195, 350);
     const sheet = await openReaderTool(page, /Search book/, "Search book");
     await expect(searchField(page)).toBeFocused();

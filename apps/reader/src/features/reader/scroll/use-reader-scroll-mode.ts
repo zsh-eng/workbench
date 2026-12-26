@@ -111,6 +111,7 @@ type ScrollPhase =
     };
 
 interface UseReaderScrollModeOptions {
+  temporary?: boolean;
   bookId: string | undefined;
   /**
    * Scroll as a reading layout: the settings switch, the saved choice and
@@ -193,6 +194,7 @@ function targetPage(
  */
 export function useReaderScrollMode({
   bookId,
+  temporary = false,
   layoutEnabled,
   touch,
   ready,
@@ -220,6 +222,16 @@ export function useReaderScrollMode({
   const restoredRef = useRef(false);
   const generationRef = useRef(0);
   const lastSettledRef = useRef<ScrollPosition | null>(null);
+  // The exact scroll line lives separately from the jump trail. Transfer
+  // both together only when a lookup is explicitly adopted.
+  const wasTemporary = useRef(temporary);
+  useEffect(() => {
+    if (wasTemporary.current && !temporary && bookId && phase.kind === "on" && !phase.excursion) {
+      const anchor = lastSettledRef.current?.topAnchor;
+      if (anchor) saveScrollPlace(bookId, anchor);
+    }
+    wasTemporary.current = temporary;
+  }, [temporary, bookId, phase]);
   const windowing = useMemo(
     () => new URLSearchParams(window.location.search).get("scrollWindow") !== "off",
     [],
@@ -575,14 +587,14 @@ export function useReaderScrollMode({
           !sameReaderAnchor(previous.topAnchor, next.topAnchor));
       const direction = previous && previous.pageIndex > next.pageIndex ? "backward" : "forward";
       // A visit returns to pages, so it leaves no place to reopen at.
-      if (moved && bookId && next.topAnchor && !phase.excursion) {
+      if (moved && !temporary && bookId && next.topAnchor && !phase.excursion) {
         saveScrollPlace(bookId, next.topAnchor);
       }
       onLocationChange(
         toLocation(next, moved ? { kind: "linear", direction } : { kind: "replace" }),
       );
     },
-    [bookId, onLocationChange, phase, toLocation],
+    [bookId, temporary, onLocationChange, phase, toLocation],
   );
 
   const onEntered = useCallback(() => {
