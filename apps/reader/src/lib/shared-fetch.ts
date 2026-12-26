@@ -13,8 +13,18 @@ import { getOrCreateSyncClientState, readerSyncStateStore } from "./sync-v2/clie
  */
 let client: ReturnType<typeof createNamespacedHttpClient> | undefined;
 
-export function readerApiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (!SHARED_API_ORIGIN) return fetch(input, init);
+export function readerApiFetch(
+  input: RequestInfo | URL,
+  init: RequestInit & { timeoutMs?: number } = {},
+): Promise<Response> {
+  if (!SHARED_API_ORIGIN) {
+    const { timeoutMs, ...options } = init;
+    if (timeoutMs !== undefined) {
+      const timeout = AbortSignal.timeout(timeoutMs);
+      options.signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+    }
+    return fetch(input, options);
+  }
   if (syncProfile?.userId === null) return Promise.resolve(new Response(null, { status: 401 }));
   getOrCreateSyncClientState(getOrCreateDeviceId());
   const url = new URL(

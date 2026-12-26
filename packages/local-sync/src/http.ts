@@ -55,11 +55,11 @@ export function createNamespacedHttpClient(options: {
   const origin = new URL(options.origin).origin;
   const base = `${origin}/api/apps/${encodeURIComponent(options.namespace)}`;
   const send = options.fetch ?? globalThis.fetch.bind(globalThis);
-  const signal = (other?: AbortSignal | null) =>
+  const signal = (other?: AbortSignal | null, timeoutMs = 30_000) =>
     AbortSignal.any([
       ...(options.signal ? [options.signal] : []),
       ...(other ? [other] : []),
-      AbortSignal.timeout(30_000),
+      AbortSignal.timeout(timeoutMs),
     ]);
   function currentState() {
     const state = options.stateStore.read();
@@ -122,7 +122,12 @@ export function createNamespacedHttpClient(options: {
     return asking;
   }
   /** A request and the scope it sent, which the response carried back. */
-  async function scopedRequest(path: string, init: RequestInit, refresh: boolean) {
+  async function scopedRequest(
+    path: string,
+    init: RequestInit,
+    refresh: boolean,
+    timeoutMs?: number,
+  ) {
     options.signal?.throwIfAborted();
     const initial = currentState();
     const scope = refresh ? await getScope() : await knownScope();
@@ -136,7 +141,7 @@ export function createNamespacedHttpClient(options: {
       ...init,
       headers,
       credentials: "include",
-      signal: signal(init.signal),
+      signal: signal(init.signal, timeoutMs),
     });
     options.signal?.throwIfAborted();
     checkSyncIdentity(expected, options.stateStore.read());
@@ -145,8 +150,14 @@ export function createNamespacedHttpClient(options: {
       throw new SyncScopeError("Sync response scope changed");
     return { response, expected };
   }
-  async function request(path: string, init: RequestInit = {}, refresh = true) {
-    return (await scopedRequest(path, init, refresh)).response;
+  // A large file may take longer than a record sync. Keep both cancellation
+  // signals and the normal scope lookup deadline even for a longer transfer.
+  async function request(
+    path: string,
+    { timeoutMs, ...init }: RequestInit & { timeoutMs?: number } = {},
+    refresh = true,
+  ) {
+    return (await scopedRequest(path, init, refresh, timeoutMs)).response;
   }
   /** A server without the prefix filter refused it; do not ask again. */
   let prefixRefused = false;

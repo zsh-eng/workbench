@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { IndexedRecords } from "@zsh-eng/local-sync/indexed";
-import { expect, it, onTestFinished } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   createNamespacedHttpClient,
   createSyncClientState,
@@ -362,3 +362,34 @@ for (let i = 0; i < runs; i++) {
     }
   }, 30000);
 }
+
+it("allows a longer file transfer without changing scope or later request deadlines", async () => {
+  const a = replica(host(), "transfer");
+  const account = new AbortController();
+  const signals: AbortSignal[] = [];
+  const scope = { origin: ORIGIN, userId: "user", namespace: "library", epoch: "one" };
+  const http = createNamespacedHttpClient({
+    origin: ORIGIN,
+    namespace: "library",
+    stateStore: a.store,
+    signal: account.signal,
+    fetch: async (_, init) => {
+      signals.push(init!.signal!);
+      return Response.json(scope, { headers: { "X-Sync-Scope": JSON.stringify(scope) } });
+    },
+  });
+  const deadline = vi.spyOn(AbortSignal, "timeout");
+  try {
+    const caller = new AbortController();
+    await http.request("/files/large", { timeoutMs: 120_000, signal: caller.signal });
+    await http.request("/files/small", {}, false);
+    expect(deadline.mock.calls).toEqual([[30_000], [120_000], [30_000]]);
+    caller.abort();
+    expect(signals[1]!.aborted).toBe(true);
+    expect(signals[2]!.aborted).toBe(false);
+    account.abort();
+    expect(signals[2]!.aborted).toBe(true);
+  } finally {
+    deadline.mockRestore();
+  }
+});

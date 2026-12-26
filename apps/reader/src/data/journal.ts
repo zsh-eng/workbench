@@ -18,6 +18,20 @@ export function cachedHistory() {
 }
 
 export async function importedHistory(): Promise<Snapshot | null> {
+  // The account snapshot and revision commit together. Revalidate with the
+  // small row on every visit, including after changes made in another tab.
+  // Device-only imports have no revision, so always read those from storage.
+  const cached = lastHistory;
+  if (accountHistory && cached?.fileId) {
+    const revision = await db.journalImports.get("revision");
+    if (
+      revision?.id === "revision" &&
+      !revision.invalid &&
+      revision.projection === projection &&
+      revision.fileId === cached.fileId
+    )
+      return cached;
+  }
   const remote = accountHistory && (await db.journalImports.get("account"));
   if (remote && remote.history) return (lastHistory = { ...remote.history, fileId: remote.fileId });
   return (lastHistory = (await db.journalImports.get("history"))?.history ?? null);
@@ -32,7 +46,7 @@ function exclusive(work: () => Promise<void>) {
 async function api(path: string, init?: RequestInit) {
   const response = await readerApiFetch("/api/files" + path, {
     ...init,
-    signal: AbortSignal.timeout(120000),
+    timeoutMs: 120_000,
   });
   if (!response.ok) throw Error("History request failed (" + response.status + ")");
   return response;
