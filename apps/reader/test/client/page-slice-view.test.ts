@@ -122,6 +122,7 @@ describe("PageSliceView", () => {
               font: '400 12px "Inter", sans-serif',
               leadingGap: 0,
               inlineRole: "note-ref",
+              noteBrackets: { left: 6, right: 6 },
               link: { href: "#note-12" },
               isCode: false,
               anchorStart: {
@@ -152,7 +153,7 @@ describe("PageSliceView", () => {
     expect(markup).toContain('href="#note-12"');
     expect(markup).toContain(`${CONTENT_ANCHOR_START_ATTR}="1:0:0"`);
     expect(markup).toContain(`${CONTENT_ANCHOR_END_ATTR}="1:1:0"`);
-    expect(markup).toContain(">12<");
+    expect(markup).toContain('<span data-note-open="" data-note-close="">12</span>');
   });
 
   it("keeps fragment anchor metadata when text is wrapped in highlight marks", () => {

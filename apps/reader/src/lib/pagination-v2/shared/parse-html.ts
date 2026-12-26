@@ -444,6 +444,16 @@ function extractInlineNode(
   if (tag === "em" || tag === "i") next.italic = true;
   if (tag === "a") {
     next.link = readLinkHref(node);
+    // EPUBs use both <sup><a> and <a><sup>, or label a note directly.
+    if (
+      next.link &&
+      !isExternalHref(next.link.href) &&
+      (next.inlineRole === "superscript" ||
+        node.getAttribute("epub:type")?.split(/\s+/).includes("noteref") ||
+        node.getAttribute("role") === "doc-noteref")
+    ) {
+      next.inlineRole = "note-ref";
+    }
   }
   if (tag === "sup") {
     next.inlineRole = next.link && !isExternalHref(next.link.href) ? "note-ref" : "superscript";

@@ -53,6 +53,20 @@ describe("parseChapterHtml link and target extraction", () => {
     });
   });
 
+  it("recognizes superscript and semantic note links without restyling external links", () => {
+    const [block] = parseChapterHtml(
+      `<p><sup><a href="#a">1</a></sup><a epub:type="foo noteref" href="#b">*</a><a role="doc-noteref" href="#c">[3]</a><sup><a href="https://example.org">4</a></sup></p>`,
+    );
+    expect(block).toMatchObject({
+      runs: [
+        { text: "1", inlineRole: "note-ref" },
+        { text: "*", inlineRole: "note-ref" },
+        { text: "[3]", inlineRole: "note-ref" },
+        { text: "4", inlineRole: "superscript" },
+      ],
+    });
+  });
+
   it("preserves block target ids from id, xml:id, and name", () => {
     const blocks = parseChapterHtml(`
       <p id="p-1">alpha</p>

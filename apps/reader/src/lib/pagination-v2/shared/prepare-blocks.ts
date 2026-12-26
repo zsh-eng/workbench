@@ -4,7 +4,7 @@ import {
   type PreparedTextWithSegments,
 } from "@chenglou/pretext";
 import { clearMeasureCache, measureCollapsedSpaceWidth } from "./measure";
-import { getInlineChromeWidthPx, SUPERSCRIPT_FONT_SCALE } from "./inline-presentation";
+import { prepareNoteBrackets, SUPERSCRIPT_FONT_SCALE } from "./inline-presentation";
 import { CODE_CHROME_PX, getBlockFontScale, isHeadingTag } from "./spacing";
 import type {
   Block,
@@ -146,7 +146,9 @@ function resolveFont(
         : "";
 
   return {
-    font: `${style}${weight} ${Math.round(sizePx * 100) / 100}px ${family}`,
+    // Keep the digits of a reference in one face even when the book
+    // changes weight or emphasis halfway through the number.
+    font: `${style}${run.inlineRole === "note-ref" ? 400 : weight} ${Math.round(sizePx * 100) / 100}px ${family}`,
     fontScale: scale,
   };
 }
@@ -160,6 +162,7 @@ function prepareTextBlock(
   const isPreformatted = block.tag === "pre";
   let pendingGap = 0;
   let containsNewlines = isPreformatted;
+  let hasNotes = false;
 
   for (const run of block.runs) {
     const carryGap = pendingGap;
@@ -184,6 +187,7 @@ function prepareTextBlock(
     const cached = getPreparedText(preparedText, font, whiteSpace);
     if (!cached) continue;
 
+    if (run.inlineRole === "note-ref") hasNotes = true;
     items.push({
       kind: "text",
       font,
@@ -194,9 +198,7 @@ function prepareTextBlock(
       isCode: run.isCode,
       highlightMarks:
         run.highlightMarks && run.highlightMarks.length > 0 ? [...run.highlightMarks] : undefined,
-      chromeWidth: run.isCode
-        ? CODE_CHROME_PX
-        : getInlineChromeWidthPx(run.inlineRole, font, cached.fullWidth),
+      chromeWidth: run.isCode ? CODE_CHROME_PX : 0,
       prepared: cached.prepared,
       rawText: preparedText,
       fullText: cached.fullText,
@@ -206,6 +208,7 @@ function prepareTextBlock(
     });
   }
 
+  if (hasNotes) prepareNoteBrackets(items);
   if (items.length === 0 && (!block.targetIds || block.targetIds.length === 0)) {
     return null;
   }

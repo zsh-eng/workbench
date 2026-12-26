@@ -259,41 +259,50 @@
 }
 
 .reader-note-ref {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding-block: 2px;
-  vertical-align: baseline;
-  color: inherit;
+  position: relative;
+  color: color-mix(in srgb, var(--foreground) 85%, var(--background));
   text-decoration: none;
+  white-space: nowrap;
 }
 
-.reader-note-ref-badge {
-  display: inline-flex;
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  padding-inline: 0.18rem;
-  border: 1px solid var(--border);
-  border-radius: 0.78rem;
-  background: var(--background);
-  color: var(--muted-foreground);
-  box-shadow: 0.18rem 0.18rem 0 0 var(--secondary);
-  font-weight: inherit;
-  line-height: 1;
-  transition:
-    color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+/* A generous target without changing the line box or the text of a quote. */
+.reader-note-ref::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 24px);
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+
+[data-note-open]::before,
+[data-note-close]::after {
+  position: absolute;
+  top: 0;
+  opacity: 0.65;
+}
+
+[data-note-open]::before {
+  content: "[";
+  left: 0.08em;
+}
+
+[data-note-close]::after {
+  content: "]";
+  right: 0.08em;
+}
+
+.reader-note-ref:active,
+.reader-note-ref:focus-visible {
+  color: var(--foreground);
+  background: var(--yellow-secondary);
 }
 
 @media (hover: hover) {
-  .reader-note-ref:hover .reader-note-ref-badge {
-    background: var(--secondary);
+  .reader-note-ref:hover {
     color: var(--foreground);
-    box-shadow: 0.22rem 0.22rem 0 0 var(--accent);
+    background: var(--yellow-secondary);
   }
 }
 
@@ -458,10 +467,6 @@ mark {
 .reader-inline-link-cluster:focus-within .reader-inline-link {
   color: var(--foreground);
   text-decoration-color: var(--foreground);
-}
-.reader-note-ref:focus-visible .reader-note-ref-badge {
-  background: var(--secondary);
-  color: var(--foreground);
 }
 
 /* Paper grain under the text (Debug; see features/reader/paper). The tile

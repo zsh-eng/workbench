@@ -190,8 +190,23 @@ function layoutTextLinesGreedy(
         break lineLoop;
       }
 
+      // Keep a short note with the word it annotates. Only reconsider the
+      // last line of the preceding run, and never split the number to fill a gap.
+      const next = words[groupIndex + 1]?.item;
+      const noteWidth =
+        next?.inlineRole === "note-ref" && !next.leadingGap ? next.fullWidth + next.chromeWidth : 0;
+      const wholeWidth = reservedWidth + item.fullWidth;
+      if (
+        hasContent &&
+        atItemStart &&
+        item.inlineRole === "note-ref" &&
+        wholeWidth > remainingWidth
+      ) {
+        break lineLoop;
+      }
+
       // Whole-item fast path: no line stepping needed when the entire item fits.
-      if (atItemStart && reservedWidth + item.fullWidth <= remainingWidth) {
+      if (atItemStart && wholeWidth + noteWidth <= remainingWidth) {
         const wholeText = item.prepared.kinds.includes("soft-hyphen")
           ? getPreparedTextBetween(item.prepared, LINE_START_CURSOR, item.endCursor)
           : item.fullText;
@@ -216,7 +231,24 @@ function layoutTextLinesGreedy(
       }
 
       const availableWidth = Math.max(1, remainingWidth - reservedWidth);
-      const range = layoutNextLineRange(item.prepared, segCursor, availableWidth);
+      let range = layoutNextLineRange(item.prepared, segCursor, availableWidth);
+      if (
+        noteWidth &&
+        range &&
+        range.width + noteWidth > availableWidth &&
+        cursorsMatch(range.end, item.endCursor)
+      ) {
+        const shorter = layoutNextLineRange(
+          item.prepared,
+          segCursor,
+          Math.max(1, availableWidth - noteWidth),
+        );
+        if (shorter && shorter.end.graphemeIndex === 0) {
+          range = shorter;
+        } else if (hasContent && atItemStart && wholeWidth - gapBefore + noteWidth <= layoutWidth) {
+          break lineLoop;
+        }
+      }
       if (
         !range ||
         (segCursor.segmentIndex === range.end.segmentIndex &&
@@ -328,8 +360,10 @@ function canJoinWord(previous: PreparedInlineItem, next: PreparedInlineItem): bo
   return (
     next.leadingGap === 0 &&
     next.font === previous.font &&
-    previous.chromeWidth === 0 &&
-    next.chromeWidth === 0 &&
+    ((previous.chromeWidth === 0 && next.chromeWidth === 0) ||
+      (previous.inlineRole === "note-ref" &&
+        next.inlineRole === "note-ref" &&
+        previous.link?.href === next.link?.href)) &&
     isPreparedAsNormalText(previous) &&
     isPreparedAsNormalText(next) &&
     segmentsSpellText(previous) &&
@@ -371,7 +405,9 @@ function groupItemsIntoWords(items: PreparedInlineItem[]): ItemGroup[] {
     const first = items[itemIndices[0]!]!;
     const textStarts: number[] = [];
     let text = "";
+    let chromeWidth = 0;
     for (const itemIndex of itemIndices) {
+      chromeWidth += items[itemIndex]!.chromeWidth;
       textStarts.push(text.length);
       text += items[itemIndex]!.rawText;
     }
@@ -385,6 +421,12 @@ function groupItemsIntoWords(items: PreparedInlineItem[]): ItemGroup[] {
       {
         item: {
           ...first,
+          // In <sup>[<a>12</a>]</sup> the first item is the publisher's
+          // opening bracket. Keep the combined label together on one line.
+          inlineRole: itemIndices.some((index) => items[index]!.inlineRole === "note-ref")
+            ? "note-ref"
+            : first.inlineRole,
+          chromeWidth,
           highlightMarks: undefined,
           targetIds: undefined,
           prepared,
@@ -476,6 +518,7 @@ function createItemFragment(
     font: item.font,
     leadingGap,
     inlineRole: item.inlineRole,
+    ...(item.noteBrackets ? { noteBrackets: item.noteBrackets } : {}),
     link: item.link,
     isCode: item.isCode,
     highlightMarks: projectHighlightMarks(item.highlightMarks, {
@@ -583,7 +626,13 @@ function layoutTextLinesPreWrap(items: PreparedInlineItem[], safeWidth: number):
       const leadingGap = fragments.length === 0 ? 0 : item.leadingGap;
       const reservedWidth = leadingGap + item.chromeWidth;
 
-      if (fragments.length > 0 && reservedWidth >= remainingWidth) {
+      if (
+        fragments.length > 0 &&
+        (reservedWidth >= remainingWidth ||
+          (!textCursor &&
+            item.inlineRole === "note-ref" &&
+            reservedWidth + item.fullWidth > remainingWidth))
+      ) {
         break lineLoop;
       }
 

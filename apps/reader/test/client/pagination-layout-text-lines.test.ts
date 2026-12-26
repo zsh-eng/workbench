@@ -1,6 +1,11 @@
 import type { PageLine } from "@/lib/pagination-v2/shared/types";
 import type { Block, FontConfig, PreparedInlineItem, TextCursorOffset } from "@/lib/pagination-v2";
-import { layoutPreWrapLines, layoutTextLines, prepareBlocks } from "@/lib/pagination-v2";
+import {
+  layoutPreWrapLines,
+  layoutTextLines,
+  parseChapterHtml,
+  prepareBlocks,
+} from "@/lib/pagination-v2";
 import type { HyphenPoints } from "@/lib/pagination-v2/shared/hyphenation";
 import { measureCollapsedSpaceWidth, measureTextWidth } from "@/lib/pagination-v2/shared/measure";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
@@ -241,7 +246,7 @@ describe("layoutPreWrapLines cursor offsets", () => {
     expect(renderedLines).toEqual(["alpha\u200B ", "beta"]);
   });
 
-  it("reserves extra width for note-ref hit areas while keeping plain superscripts lightweight", () => {
+  it("reserves bracket width for note refs while keeping plain superscripts lightweight", () => {
     const blocks: Block[] = [
       {
         type: "text",
@@ -286,6 +291,93 @@ describe("layoutPreWrapLines cursor offsets", () => {
     const fragments = lines.flatMap((line) => line.fragments);
     expect(fragments.find((fragment) => fragment.text === "12")?.inlineRole).toBe("note-ref");
     expect(fragments.find((fragment) => fragment.text === "2")?.inlineRole).toBe("superscript");
+  });
+
+  it("carries the last word and its entire reference to the next line without changing the source", () => {
+    const run = { kind: "text", bold: false, italic: false, isCode: false } as const;
+    const [block] = prepareBlocks(
+      [
+        {
+          type: "text",
+          id: "refs",
+          tag: "p",
+          runs: [
+            { ...run, text: "Look across the sea." },
+            { ...run, text: "12", inlineRole: "note-ref", link: { href: "#note" } },
+          ],
+        },
+      ],
+      BASE_FONT_CONFIG,
+    );
+    if (block?.type !== "text") throw new Error("Expected a text block");
+    const [text, note] = block.items;
+    const width = text!.fullWidth + note!.chromeWidth + note!.fullWidth - 10;
+    for (const textAlign of ["left", "justify-knuth-plass"] as const) {
+      const { lines } = layoutTextLines(block.items, width, { textAlign });
+      expect(lines).toHaveLength(2);
+      expect(lines[1]!.fragments.map((f) => f.text).join("")).toMatch(/sea\.12$/);
+      expect(lines[1]!.fragments.at(-1)).toMatchObject({ text: "12", inlineRole: "note-ref" });
+    }
+  });
+
+  it("draws one pair of brackets even across highlight or publisher boundaries", () => {
+    function noteItems(html: string) {
+      const [block] = prepareBlocks(
+        parseChapterHtml(`<p><sup>${html}</sup></p>`),
+        BASE_FONT_CONFIG,
+      );
+      if (block?.type !== "text") throw new Error("Expected text");
+      return block.items;
+    }
+    const plain = noteItems('<a href="#n">12</a>');
+    const marked = noteItems('<a href="#n">1<mark data-highlight-id="abc">2</mark></a>');
+    const width = plain[0]!.chromeWidth;
+    expect(marked.map((i) => i.chromeWidth)).toEqual([width / 2, width / 2]);
+    const fragments = layoutTextLines(marked, 100).lines[0]!.fragments;
+    expect(fragments).toMatchObject([
+      { text: "1", noteBrackets: { left: width / 2, right: 0 } },
+      { text: "2", noteBrackets: { left: 0, right: width / 2 }, highlightMarks: [{ id: "abc" }] },
+    ]);
+    for (const html of ['[<a href="#n">12</a>]', '<a href="#n">[12]</a>']) {
+      expect(noteItems(html).every((i) => i.chromeWidth === 0)).toBe(true);
+    }
+  });
+
+  it("keeps supplied superscript brackets and styled digits with the reference", () => {
+    for (const [html, label] of [
+      ['[<a href="#n">12</a>]', "[12]"],
+      ['<a href="#n">1<b>2</b></a>', "12"],
+    ] as const) {
+      const [block] = prepareBlocks(
+        parseChapterHtml(`<p>Look across the sea.<sup>${html}</sup> Now</p>`),
+        BASE_FONT_CONFIG,
+      );
+      if (block?.type !== "text") throw new Error("Expected text");
+      for (let width = 145; width <= 220; width++) {
+        const { lines } = layoutTextLines(block.items, width);
+        expect(
+          lines.some((l) =>
+            l.fragments
+              .map((f) => f.text)
+              .join("")
+              .includes(label),
+          ),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("does not split a note number in paragraphs with hard breaks", () => {
+    const [block] = prepareBlocks(
+      parseChapterHtml('<p>Look across the sea.<sup><a href="#n">123</a></sup><br/>Now</p>'),
+      BASE_FONT_CONFIG,
+    );
+    if (block?.type !== "text") throw new Error("Expected text");
+    for (let width = 175; width < 210; width++) {
+      const lines = layoutPreWrapLines(block.items, width);
+      const notes = lines.flatMap((l) => l.fragments).filter((f) => f.inlineRole === "note-ref");
+      expect(notes.map((f) => f.text)).toEqual(["123"]);
+    }
   });
 
   it("preserves item boundaries for run-owned targets in pre-wrap layout", () => {

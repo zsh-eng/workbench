@@ -5,11 +5,7 @@ import {
   CONTENT_ANCHOR_START_ATTR,
   serializeTextCursorOffset,
 } from "@/lib/pagination-v2/content-anchor-dom";
-import {
-  getInlineRaisePx,
-  getNoteRefMetrics,
-} from "@/lib/pagination-v2/shared/inline-presentation";
-import { measureTextWidth } from "@/lib/pagination-v2/shared/measure";
+import { getInlineRaisePx } from "@/lib/pagination-v2/shared/inline-presentation";
 import { cn } from "@/lib/utils";
 import {
   EPUB_HIGHLIGHT_END_ATTRIBUTE,
@@ -28,10 +24,6 @@ interface PageSliceViewProps {
   slice: PageSlice;
   sliceIndex: number;
   baseFontSize: number;
-}
-
-function NoteRefBadge({ children }: { children: ReactNode }) {
-  return <span className="reader-note-ref-badge">{children}</span>;
 }
 
 function isClusteredLinkFragment(fragment: PageFragment): boolean {
@@ -348,59 +340,44 @@ function renderInlineFragment(
   const content = wrapInHighlightMarks(fragment.text, fragment.highlightMarks, flushEdges);
   const anchorData = getFragmentAnchorData(fragment);
   const isSuperscript = fragment.inlineRole === "superscript";
-  const isNoteRef = fragment.inlineRole === "note-ref";
-  const raisePx = isSuperscript ? getInlineRaisePx(fragment.inlineRole, fragment.font) : 0;
-  const noteRefMetrics = isNoteRef
-    ? getNoteRefMetrics(fragment.font, measureTextWidth(fragment.text, fragment.font))
-    : null;
+  const note = fragment.noteBrackets;
+  const inlineStyle =
+    isSuperscript || note
+      ? {
+          ...style,
+          display: "inline-block",
+          lineHeight: 1,
+          transform: `translateY(-${getInlineRaisePx(fragment.inlineRole, fragment.font)}px)`,
+          paddingLeft: note?.left,
+          paddingRight: note?.right,
+        }
+      : style;
 
   if (fragment.link) {
-    const linkStyle =
-      isSuperscript || noteRefMetrics
-        ? {
-            ...style,
-            ...(isSuperscript
-              ? {
-                  display: "inline-block",
-                  lineHeight: 1,
-                  transform: `translateY(-${raisePx}px)`,
-                }
-              : {}),
-            ...(noteRefMetrics
-              ? {
-                  boxSizing: "border-box" as const,
-                  minWidth: `${noteRefMetrics.totalWidthPx}px`,
-                  height: `${noteRefMetrics.heightPx}px`,
-                  lineHeight: 1,
-                  transform: `translateY(-${noteRefMetrics.raisePx}px)`,
-                }
-              : {}),
-          }
-        : style;
     return (
       <a
         key={key}
         href={fragment.link.href}
-        style={linkStyle}
+        style={inlineStyle}
         className={className}
         {...anchorData}
       >
-        {noteRefMetrics ? <NoteRefBadge>{content}</NoteRefBadge> : content}
+        {note && (note.left || note.right) ? (
+          <span
+            data-note-open={note.left ? "" : undefined}
+            data-note-close={note.right ? "" : undefined}
+          >
+            {content}
+          </span>
+        ) : (
+          content
+        )}
       </a>
     );
   }
 
-  const spanStyle = isSuperscript
-    ? {
-        ...style,
-        display: "inline-block",
-        lineHeight: 1,
-        transform: `translateY(-${raisePx}px)`,
-      }
-    : style;
-
   return (
-    <span key={key} style={spanStyle} className={className} {...anchorData}>
+    <span key={key} style={inlineStyle} className={className} {...anchorData}>
       {content}
     </span>
   );

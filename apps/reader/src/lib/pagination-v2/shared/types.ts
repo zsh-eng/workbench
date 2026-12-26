@@ -217,10 +217,17 @@ export interface BookPageBreakHints {
   breakInside?: "avoid";
 }
 
+/** Space reserved for generated brackets, in pixels. Zero leaves that edge bare. */
+export interface NoteBrackets {
+  left: number;
+  right: number;
+}
+
 export interface PreparedTextItem {
   kind: "text";
   font: string;
   fontScale: number;
+  noteBrackets?: NoteBrackets;
   inlineRole?: InlineRole;
   link?: LinkRef;
   targetIds?: string[];
@@ -319,6 +326,7 @@ export interface PageFragment {
   text: string;
   font: string;
   leadingGap: number;
+  noteBrackets?: NoteBrackets;
   inlineRole?: InlineRole;
   link?: LinkRef;
   isCode: boolean;
