@@ -1,8 +1,10 @@
+import { showPhoneChrome } from "./helpers/reader-books";
 import { test } from "./helpers/profile-test";
 import {
   nextSpread,
   expect,
   waitForArrival,
+  waitForReaderReady,
   chooseFirstBook,
   SAMPLE_EPUB_PATH,
 } from "./helpers/fixtures";
@@ -463,10 +465,8 @@ test("a collection keeps its separate works and reviews a repeated phrase in its
   await page.getByRole("link", { name: "Open at: poppy" }).click();
   await expect(page).toHaveURL(/highlight=/);
   const back = page.getByRole("button", { name: "Back to journal" });
-  await expect(back).toBeAttached();
-  if (!(await page.locator('[data-reader-header="mobile"][data-reader-bar-shown]').count())) {
-    await page.touchscreen.tap(195, 422);
-  }
+  await waitForReaderReady(page);
+  await showPhoneChrome(page);
   await back.click();
   await expect(page.getByRole("link", { name: "Open at: poppy" })).toBeVisible();
 });
