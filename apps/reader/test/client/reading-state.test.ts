@@ -76,10 +76,28 @@ describe("Reading State", () => {
       expect(statuses.size).toBe(0);
     });
 
+    it("matches the individual book when two statuses have the same timestamp", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+      try {
+        await setReadingStatus("book-1", "reading");
+        await setReadingStatus("book-1", "finished");
+      } finally {
+        clock.mockRestore();
+      }
+      const statuses = await getAllReadingStatuses();
+      expect(statuses.get("book-1")).toBe(await getReadingStatus("book-1"));
+    });
+
     it("should return latest status for each book", async () => {
-      await setReadingStatus("book-1", "reading");
-      await setReadingStatus("book-2", "finished");
-      await setReadingStatus("book-1", "finished");
+      const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+      try {
+        await setReadingStatus("book-1", "reading");
+        await setReadingStatus("book-2", "finished");
+        clock.mockReturnValue(2000);
+        await setReadingStatus("book-1", "finished");
+      } finally {
+        clock.mockRestore();
+      }
 
       const statuses = await getAllReadingStatuses();
 

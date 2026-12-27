@@ -71,7 +71,9 @@ export async function getAllReadingStatuses(): Promise<Map<string, ReadingState[
   const latestByBook = new Map<string, StoredReadingState>();
   for (const entry of allEntries) {
     const existing = latestByBook.get(entry.bookId);
-    if (!existing || entry.timestamp > existing.timestamp) {
+    // IndexedDB scans the table in primary-key order. On a tie, keep
+    // the last key, matching latestEntry's reverse index cursor.
+    if (!existing || entry.timestamp >= existing.timestamp) {
       latestByBook.set(entry.bookId, entry);
     }
   }
