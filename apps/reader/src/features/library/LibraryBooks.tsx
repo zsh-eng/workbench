@@ -1,3 +1,4 @@
+import { cacheEarlyImage } from "@/lib/cache-early-image";
 import { APP_CONTENT_TOP } from "@/components/app-header-styles";
 import { readerPath } from "@/lib/book-url";
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
@@ -176,6 +177,9 @@ function StillBookCover({
           />
         )}
         <img
+          ref={
+            import.meta.env.PROD && coverUrl.startsWith("/assets/") ? cacheEarlyImage : undefined
+          }
           src={coverUrl}
           // Retire the underlying canvas after the fade. Each obscured
           // placeholder can otherwise retain two composited layers.

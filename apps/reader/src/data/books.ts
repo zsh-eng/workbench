@@ -186,8 +186,8 @@ function jsonBytes(value: unknown): number {
 }
 
 export async function deleteBook(id: string): Promise<void> {
-  const book = await db.books.get(id);
-  if (!book || book.isDeleted) return;
+  const original = await db.books.get(id);
+  if (!original || original.isDeleted) return;
 
   await db.transaction(
     "rw",
@@ -208,6 +208,15 @@ export async function deleteBook(id: string): Promise<void> {
       db.fileUploadOperations,
     ],
     async (db) => {
+      // Cover repair may have committed while this deletion waited for the lock.
+      const book = await db.books.get(id);
+      if (
+        !book ||
+        book.isDeleted ||
+        book.dateAdded !== original.dateAdded ||
+        book.sourceFileId !== original.sourceFileId
+      )
+        return;
       await db.books.delete(id);
       await db.readingCheckpoints.deleteByIndex("bookId", id);
       await db.readingSessions.deleteByIndex("bookId", id);

@@ -13,6 +13,13 @@ export interface CreatedBookCover {
   height: number;
 }
 
+export class BookCoverEncodeError extends Error {
+  constructor(cause: unknown) {
+    super("Cover encoding is unavailable", { cause });
+    this.name = "BookCoverEncodeError";
+  }
+}
+
 export class BookCoverDecodeError extends Error {
   constructor(cause: unknown) {
     super("Could not decode the EPUB cover", { cause });
@@ -36,10 +43,11 @@ export async function createBookCover(sourceBlob: Blob): Promise<CreatedBookCove
     const height = Math.max(1, Math.round((image.height / image.width) * width));
     const coverCanvas = drawResizedImage(image, width, height);
     const blurHash = createBlurHash(image);
-    const blob = await encodeWebp(coverCanvas);
-
-    if (blob.type !== "image/webp") {
-      throw new Error(`WebP encoder returned unexpected type: ${blob.type}`);
+    const blob = await encodeWebp(coverCanvas).catch((error) => {
+      throw new BookCoverEncodeError(error);
+    });
+    if (!blob.size || blob.type !== "image/webp") {
+      throw new BookCoverEncodeError("Invalid WebP output");
     }
 
     return { blob, blurHash, width, height };
@@ -92,13 +100,31 @@ async function encodeWebp(canvas: HTMLCanvasElement): Promise<Blob> {
   const nativeBlob = await encodeNativeWebp(canvas);
   if (nativeBlob?.type === "image/webp") return nativeBlob;
 
-  const imageData = getCanvasContext(canvas).getImageData(0, 0, canvas.width, canvas.height);
-  const { default: encodeWebpWithWasm } = await import("@jsquash/webp/encode.js");
-  const buffer = await encodeWebpWithWasm(imageData, {
-    quality: BOOK_COVER_WEBP_QUALITY * 100,
-    method: 6,
+  const image = getCanvasContext(canvas).getImageData(0, 0, canvas.width, canvas.height);
+  const worker = new Worker(new URL("./cover-encode.worker.ts", import.meta.url), {
+    type: "module",
   });
-  return new Blob([buffer], { type: "image/webp" });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await new Promise<Blob>((resolve, reject) => {
+      const fail = () => reject(new Error("WebP worker unavailable"));
+      // A stalled download must not hold up importing the EPUB indefinitely.
+      timer = setTimeout(fail, 6000);
+      worker.onerror = (event) => {
+        event.preventDefault();
+        fail();
+      };
+      worker.onmessageerror = fail;
+      worker.onmessage = ({ data }: MessageEvent<ArrayBuffer | null>) => {
+        if (!data?.byteLength) return fail();
+        resolve(new Blob([data], { type: "image/webp" }));
+      };
+      worker.postMessage({ image, quality: BOOK_COVER_WEBP_QUALITY * 100 }, [image.data.buffer]);
+    });
+  } finally {
+    clearTimeout(timer);
+    worker.terminate();
+  }
 }
 
 async function encodeNativeWebp(canvas: HTMLCanvasElement): Promise<Blob | null> {

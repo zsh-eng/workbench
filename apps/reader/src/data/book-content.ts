@@ -29,6 +29,8 @@ export interface BookMaterialization {
   sourceFileId: FileId;
   recipeVersion: number;
   completedAt: number;
+  /** An expanded image awaiting the optional WebP encoder. Never synced. */
+  deferredCoverPath?: string;
 }
 
 /**
@@ -168,6 +170,7 @@ export async function replaceBookMaterialization(
     book: Book;
     bookFiles: BookFile[];
     recipeVersion: number;
+    deferredCoverPath?: string;
     writeBook: boolean;
   },
   connection = db,
@@ -191,6 +194,7 @@ export async function replaceBookMaterialization(
       bookId: book.id,
       sourceFileId: book.sourceFileId,
       recipeVersion,
+      ...(options.deferredCoverPath && { deferredCoverPath: options.deferredCoverPath }),
       completedAt: Date.now(),
     });
   });

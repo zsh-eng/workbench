@@ -1,9 +1,36 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, relative, resolve, sep } from "node:path";
 import { updateSummary, type Asset } from "./manifest.ts";
 
+interface AssetPolicy {
+  runtime: readonly RegExp[];
+  excluded: readonly RegExp[];
+}
+
+/** Apply the worker's same-origin path rules to the actual output, including
+ * public/ files and formats that Workbox's glob patterns do not select. */
+export function assertAssetCoverage(
+  paths: string[],
+  entries: readonly Pick<Asset, "url">[],
+  policy: AssetPolicy,
+) {
+  const cached = new Set(entries.map((entry) => entry.url));
+  const rules = [...policy.runtime, ...policy.excluded];
+  const missing = paths.filter(
+    (path) =>
+      !cached.has(path) &&
+      !/^(?:sw\.js|sw-precache\.json)$/.test(path) &&
+      !rules.some((pattern) => pattern.test("/" + path)),
+  );
+  if (missing.length)
+    throw new Error(
+      "Missing offline asset policy. Precache, cache on first use or explicitly exclude each file.\n" +
+        missing.sort().join("\n"),
+    );
+}
+
 /** Capture the previous local manifest before Vite clears the output. */
-export function precacheReport() {
+export function precacheReport(policy: AssetPolicy) {
   let output: string;
   let previous: Asset[] | undefined;
   return {
@@ -28,6 +55,11 @@ export function precacheReport() {
         size,
       }));
       mkdirSync(dirname(output), { recursive: true });
+      const root = dirname(output);
+      const paths = readdirSync(root, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => relative(root, resolve(entry.parentPath, entry.name)).split(sep).join("/"));
+      assertAssetCoverage(paths, files, policy);
       writeFileSync(output, JSON.stringify(files));
       console.log(
         `Precache: ${files.length} files. ` +

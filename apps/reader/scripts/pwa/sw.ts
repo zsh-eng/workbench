@@ -4,6 +4,8 @@ import { ExpirationPlugin } from "workbox-expiration";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 
+import { runtimeAssets, deviceArt, illustrations } from "./assets";
+
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: PrecacheEntry[];
 };
@@ -12,7 +14,7 @@ precacheApp(self.__WB_MANIFEST, {
   // Design frames need the frame-ancestors policy from public/_headers.
   denylist: [/^\/api\//, /^\/design\/frame\//],
   assets: {
-    pattern: /^\/assets\/.+\.(js|css|woff2|wasm)$/,
+    pattern: runtimeAssets,
     cacheName: "reader-assets",
     maxEntries: 400,
   },
@@ -20,17 +22,21 @@ precacheApp(self.__WB_MANIFEST, {
 
 // Keep the device strips and stills on demand, with their own eviction
 // budget so browsing previews cannot displace code or fonts.
-registerRoute(
-  ({ sameOrigin, url }) =>
-    sameOrigin && /^\/assets\/[a-z]+-(?:light|dark)-\d+-[\w-]+\.webp$/.test(url.pathname),
-  new CacheFirst({
-    cacheName: "reader-device-art",
-    plugins: [
-      new ExpirationPlugin({ maxEntries: 100, purgeOnQuotaError: true }),
-      new CacheableResponsePlugin({ statuses: [200] }),
-    ],
-  }),
-);
+for (const [pattern, cacheName, maxEntries] of [
+  [deviceArt, "reader-device-art", 100],
+  [illustrations, "reader-illustrations", 24],
+] as const) {
+  registerRoute(
+    ({ sameOrigin, url }) => sameOrigin && pattern.test(url.pathname),
+    new CacheFirst({
+      cacheName,
+      plugins: [
+        new ExpirationPlugin({ maxEntries, purgeOnQuotaError: true }),
+        new CacheableResponsePlugin({ statuses: [200] }),
+      ],
+    }),
+  );
+}
 
 for (const [origin, name, maxEntries] of [
   ["https://fonts.googleapis.com", "stylesheets", 10],

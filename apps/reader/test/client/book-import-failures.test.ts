@@ -1,7 +1,18 @@
-import { BookRemovedError, prepareNewBook } from "@/lib/book-preparation";
+import { createElement, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook } from "@testing-library/react";
+import { useLocalBookPreparationRepair } from "@/hooks/use-local-book-preparation-repair";
+import * as preparation from "@/lib/book-preparation";
+import * as covers from "@/lib/book-cover";
+import {
+  BookRemovedError,
+  prepareBook,
+  prepareNewBook,
+  repairDeferredCover,
+} from "@/lib/book-preparation";
 import { parseEPUB } from "@/lib/epub-parser";
 import { addBookFromFile } from "@/lib/book-service";
-import { encodeSyncKey } from "@zsh-eng/local-sync";
+import { encodeSyncKey, MAX_SYNC_VALUE_BYTES } from "@zsh-eng/local-sync";
 import {
   db,
   deleteBook,
@@ -282,6 +293,142 @@ describe("EPUB import and recovery", () => {
     );
     expect(await getBook(first.id)).toBeUndefined();
     expect(await stored()).toMatchObject({ books: 1, bookFiles: 0, materializations: 0, files: 0 });
+  });
+
+  it("replays deferred cover repairs across interruptions, edits and replacement books", async () => {
+    files.pauseUploads();
+    const encode = vi.spyOn(covers, "createBookCover");
+    const unavailable = new covers.BookCoverEncodeError("offline");
+    const online = vi.spyOn(navigator, "onLine", "get");
+    const file = good();
+    let seed = 0x2cc91;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+    for (let i = 0; i < 48; i++) {
+      online.mockReturnValue(false);
+      encode.mockRejectedValueOnce(unavailable);
+      const book = await addBookFromFile(file, { dateAdded: i * 10 + 1 });
+      const ready = await prepareBook(book);
+      expect(ready.materialized).toBe(false);
+      expect(ready.deferredCoverPath).toBe("OEBPS/cover.png");
+      expect(book.cover).toBeNull();
+      const repair = () => repairDeferredCover(book, ready.deferredCoverPath!);
+      expect(await repair()).toBe(false);
+      online.mockReturnValue(true);
+      const failures = random() % 4;
+      for (let j = 0; j < failures; j++) {
+        encode.mockRejectedValueOnce(unavailable);
+        expect(await repair()).toBe(false);
+      }
+      const original = encode.getMockImplementation() ?? covers.createBookCover;
+      // Pause after reading the source, outside any transaction.
+      const started = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      encode.mockImplementationOnce(async (blob) => {
+        started.resolve();
+        await resume.promise;
+        return original(blob);
+      });
+      const work = repair();
+      await started.promise;
+      const action = (random() >>> 16) % 4;
+      if (action === 0) await setBookRating(book.id, 4);
+      if (action === 1) expect(await repair()).toBe(true);
+      if (action >= 2) await deleteBook(book.id);
+      if (action === 3) await addBookFromFile(file, { dateAdded: i * 10 + 2 });
+      resume.resolve();
+      expect(await work).toBe(action === 0);
+      const saved = await getBook(book.id);
+      if (action === 2) {
+        expect(saved).toBeUndefined();
+        expect(await db.files.count()).toBe(0);
+      } else {
+        expect(saved?.cover?.blurHash).toBeTruthy();
+        expect(saved?.dateAdded).toBe(book.dateAdded + Number(action === 3));
+        if (action === 0) expect(saved?.rating).toBe(4);
+        expect((await db.bookMaterializations.get(book.id))?.deferredCoverPath).toBeUndefined();
+        expect(await db.files.count()).toBe(2);
+        await deleteBook(book.id);
+      }
+    }
+  }, 30_000);
+
+  it("finishes an offline library scan, then repairs only when reconnected", async () => {
+    files.pauseUploads();
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const encode = vi
+      .spyOn(covers, "createBookCover")
+      .mockRejectedValueOnce(new covers.BookCoverEncodeError("offline"));
+    const book = await addBookFromFile(good());
+    const client = new QueryClient();
+    const idle: IdleRequestCallback[] = [];
+    vi.stubGlobal("requestIdleCallback", (run: IdleRequestCallback) => idle.push(run));
+    vi.stubGlobal("cancelIdleCallback", () => {});
+    const books = [book];
+    const hook = renderHook(() => useLocalBookPreparationRepair(books, true), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client }, children),
+    });
+    try {
+      // Run the first repair to completion offline, before any online event.
+      const attempt = vi.spyOn(preparation, "repairDeferredCover");
+      idle.shift()!({} as IdleDeadline);
+      await vi.waitFor(() => expect(attempt).toHaveBeenCalledTimes(1));
+      await expect(attempt.mock.results[0]!.value).resolves.toBe(false);
+      expect(encode).toHaveBeenCalledTimes(1);
+      expect(idle).toHaveLength(0);
+      online.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+      expect(idle).toHaveLength(1);
+      idle.shift()!({} as IdleDeadline);
+      await vi.waitFor(async () => expect((await getBook(book.id))?.cover).toBeTruthy());
+      expect(encode).toHaveBeenCalledTimes(2);
+    } finally {
+      hook.unmount();
+      client.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("compacts a near-limit sync row after attaching a deferred cover", async () => {
+    files.pauseUploads();
+    vi.spyOn(covers, "createBookCover").mockRejectedValueOnce(
+      new covers.BookCoverEncodeError("offline"),
+    );
+    const book = await addBookFromFile(good());
+    const row = (await db.books.get(book.id))!;
+    const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+    row.toc = [{ label: "", href: "chapter.xhtml" }];
+    row.toc[0]!.label = "x".repeat(MAX_SYNC_VALUE_BYTES - bytes(row) - 4);
+    await db.books.put(row);
+    expect(await repairDeferredCover(book, "OEBPS/cover.png")).toBe(true);
+    const saved = await db.books.get(book.id);
+    expect(saved?.cover).toBeTruthy();
+    expect(bytes(saved)).toBeLessThanOrEqual(MAX_SYNC_VALUE_BYTES);
+  });
+
+  it("rolls back the file and retry marker together on interrupted repair", async () => {
+    files.pauseUploads();
+    vi.spyOn(covers, "createBookCover").mockRejectedValueOnce(
+      new covers.BookCoverEncodeError("offline"),
+    );
+    const book = await addBookFromFile(good());
+    const before = await stored();
+    const put = IDBObjectStore.prototype.put;
+    const failure = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      row,
+      key,
+    ) {
+      if (this.name === "bookMaterializations") {
+        failure.mockRestore();
+        throw new DOMException("interrupted", "AbortError");
+      }
+      return put.call(this, row, key);
+    });
+    await expect(repairDeferredCover(book, "OEBPS/cover.png")).rejects.toThrow();
+    expect(await stored()).toEqual(before);
+    expect((await prepareBook(book)).deferredCoverPath).toBe("OEBPS/cover.png");
+    expect(await repairDeferredCover(book, "OEBPS/cover.png")).toBe(true);
   });
 
   it("runs out of storage while writing the book", async () => {

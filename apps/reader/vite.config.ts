@@ -7,6 +7,7 @@ import { defineConfig, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
 import { readerBackupApi } from "./scripts/local-data/backup-api";
 import { livingCoversDev } from "./scripts/living-covers/dev-plugin";
+import { runtimeAssets, deviceArt, illustrations } from "./scripts/pwa/assets";
 import { readerPrecache } from "./scripts/pwa/precache";
 
 const precache = readerPrecache({
@@ -34,7 +35,17 @@ const precache = readerPrecache({
   precacheHyphenation: /^assets\/hyphen-patterns-en-/,
 });
 
-const report = precacheReport();
+const report = precacheReport({
+  runtime: [runtimeAssets, deviceArt, illustrations],
+  excluded: [
+    // Living covers manage their editable maps in reader-living-covers-v1.
+    /^\/assets\/(?:depth|materials|life)-[\w-]+\.webp$/,
+    // Legacy font fallback, install previews and hosting metadata.
+    /^\/assets\/[^/]+\.woff$/,
+    /^\/(?:launch|screenshots)\/[^/]+\.(?:png|jpg)$/,
+    /^\/(?:\.assetsignore|_headers|icon\.png|icon\.svg|vite\.svg)$/,
+  ],
+});
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => ({
@@ -91,6 +102,8 @@ export default defineConfig(({ command, mode }) => ({
         globPatterns: [
           "**/*.{js,css,html,woff2}",
           "assets/{folio-*,cloth,imprint}-*.webp",
+          "assets/readest-*.jpg",
+          "pwa-64x64.png",
           // The installed app's own files: its web manifest and the icons
           // that browsers and the install sheet show. Other sizes stay out,
           // and so do the launch screens and store screenshots: iOS fetches
@@ -101,7 +114,7 @@ export default defineConfig(({ command, mode }) => ({
         manifestTransforms: [precache.manifestTransform, report.transform],
 
         globIgnores: [
-          "**/assets/encode-*.js",
+          "**/assets/cover-encode.worker-*.js",
           "**/assets/webp_enc*.js",
           "**/assets/webp_enc*.wasm",
         ],

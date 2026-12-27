@@ -7,6 +7,7 @@ export interface ParsedEPUB {
   book: Book;
   files: BookFile[];
   coverBlob?: Blob;
+  coverImagePath?: string;
 }
 
 export interface ParsedEPUBMetadata {
@@ -48,7 +49,12 @@ export async function parseEPUB(file: Blob, options: ParseEPUBOptions): Promise<
   const { manifest, spine, toc } = structure;
   const metadata = extractMetadata(opfDoc);
 
-  const { coverBlob } = await extractCoverInfo(opfDoc, manifest, unzipped, createBlob);
+  const { coverBlob, coverImagePath } = await extractCoverInfo(
+    opfDoc,
+    manifest,
+    unzipped,
+    createBlob,
+  );
 
   // Generate unique ID
   const bookId = options.bookId ?? generateId();
@@ -105,6 +111,7 @@ export async function parseEPUB(file: Blob, options: ParseEPUBOptions): Promise<
     book,
     files: bookFiles,
     coverBlob,
+    coverImagePath,
   };
 }
 
