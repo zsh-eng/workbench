@@ -19,12 +19,12 @@ describe("library cover motion", () => {
     expect(coverPointer(rect, { x: 175, y: 212.5 })).toEqual({ x: 0, y: 0 });
   });
 
-  it("skips fast passes, lifts before opening and closes before settling", () => {
+  it("lifts immediately on fast passes but waits to open and closes before settling", () => {
     const state = createCoverMotion();
     const point = { x: 0.8, y: -0.2 };
     stepCover(state, point, "quiet", 40);
-    expect(state.lift).toBe(0);
-    expect(stepCover(state, null, "quiet", 16)).toBe(false);
+    expect(state.lift).toBeGreaterThan(0);
+    expect(stepCover(state, null, "quiet", 16)).toBe(true);
     for (let i = 0; i < 5; i++) stepCover(state, point, "quiet", 16);
     expect(state.lift).toBeGreaterThan(0);
     expect(state.open).toBe(0);
@@ -106,7 +106,8 @@ it("bounds queued frames across re-entry, pointer cancellation, motion changes a
     return book;
   });
   const frames = new Map<number, FrameRequestCallback>();
-  let time = 0;
+  let time = performance.now();
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => time);
   let id = 0;
   const advance = (ticks: number) => {
     for (let i = 0; i < ticks; i++) {
@@ -155,11 +156,25 @@ it("bounds queued frames across re-entry, pointer cancellation, motion changes a
     release?.();
     advance(80);
     expect(shelf.querySelector("[data-tilting]")).toBeNull();
+    const lift = () => covers.map((node) => Number(node.style.getPropertyValue("--lift")));
+    for (const cover of covers) move(cover);
+    advance(1);
+    expect(lift().map((value) => value > 0)).toEqual([true, false, false, false]);
+    advance(18);
+    const falling = lift();
+    for (const cover of covers.toReversed()) move(cover);
+    advance(8);
+    // Both intermediate jackets rise again before touching down.
+    expect(lift()[1]).toBeGreaterThan(falling[1]!);
+    expect(lift()[2]).toBeGreaterThan(falling[2]!);
+    shelf.dispatchEvent(new PointerEvent("pointercancel"));
+    const seen = new Set<number>();
     for (const index of [1, 0, 2, 1, 3, 0]) {
+      seen.add(index);
       move(covers[index]);
       advance(8);
-      expect(frames.size).toBeLessThanOrEqual(2);
-      expect(shelf.querySelectorAll("[data-tilting]").length).toBeLessThanOrEqual(2);
+      expect(frames.size).toBe(1);
+      expect(shelf.querySelectorAll("[data-tilting]")).toHaveLength(seen.size);
     }
     shelf.dispatchEvent(new PointerEvent("pointercancel"));
     expect(frames.size).toBe(0);
@@ -179,6 +194,7 @@ it("bounds queued frames across re-entry, pointer cancellation, motion changes a
     expect(shelf.querySelector("[data-tilting]")).toBeNull();
   } finally {
     dispose?.();
+    clock.mockRestore();
     vi.unstubAllGlobals();
     shelf.remove();
   }

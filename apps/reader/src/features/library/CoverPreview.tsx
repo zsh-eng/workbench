@@ -24,26 +24,61 @@ export function CoverPreview({
   const mount = useCallback(
     (popup: HTMLDivElement | null) => {
       if (!popup) return;
-      const origin = source.current
-        ?.querySelector("[data-preview-source]")
-        ?.getBoundingClientRect();
-      const target = popup.querySelector("[data-jacket]")?.getBoundingClientRect();
-      if (origin?.width && target?.width) {
-        const x = origin.left + origin.width / 2 - target.left - target.width / 2;
-        const y = origin.top + origin.height / 2 - target.top - target.height / 2;
-        popup.style.setProperty(
-          "--from-cover",
-          "translate(" + x + "px," + y + "px) scale(" + origin.width / target.width + ")",
-        );
-      }
-      return installCoverHover(popup);
+      const origin = source.current?.querySelector<HTMLElement>("[data-preview-source]");
+      const slot = popup.querySelector<HTMLElement>(".cover-slot");
+      const dispose = installCoverHover(popup);
+      if (!origin || !slot) return dispose;
+
+      // Measure a stationary box so even an interrupted zoom can reverse
+      // without snapping to the centre. Rotation can move both endpoints.
+      const measure = () => {
+        const from = origin.getBoundingClientRect();
+        const to = slot.getBoundingClientRect();
+        const visible =
+          from.width &&
+          from.height &&
+          to.width &&
+          to.height &&
+          from.right > 0 &&
+          from.bottom > 0 &&
+          from.left < innerWidth &&
+          from.top < innerHeight;
+        origin.toggleAttribute("data-cover-origin", Boolean(visible));
+        if (!visible) {
+          slot.style.removeProperty("--from-cover");
+          return;
+        }
+        const x = from.left + from.width / 2 - to.left - to.width / 2;
+        const y = from.top + from.height / 2 - to.top - to.height / 2;
+        const scale = Math.min(from.width / to.width, from.height / to.height);
+        slot.style.setProperty("--from-cover", `translate3d(${x}px,${y}px,0) scale(${scale})`);
+      };
+      measure();
+      // The first mount can arrive already open. Commit the measured start
+      // before allowing the CSS transition to run in either direction.
+      popup.setAttribute("data-launching", "");
+      const frame = requestAnimationFrame(() => {
+        measure();
+        void slot.offsetWidth;
+        popup.removeAttribute("data-launching");
+      });
+      const observer = new ResizeObserver(measure);
+      observer.observe(origin);
+      observer.observe(popup);
+      observer.observe(slot);
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        origin.removeAttribute("data-cover-origin");
+        dispose?.();
+      };
     },
     [source],
   );
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/75 transition-opacity duration-300 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none" />
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/75 transition-opacity duration-[280ms] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
           ref={mount}
           data-cover-preview=""
@@ -60,7 +95,9 @@ export function CoverPreview({
           >
             <X size={19} />
           </Dialog.Close>
-          <div className="cover-flight w-[min(72vw,41dvh,400px)]">{children}</div>
+          <div className="cover-slot w-[min(72vw,41dvh,400px)]">
+            <div className="cover-flight">{children}</div>
+          </div>
           <Link
             to={readerPath(book.id, book.title)}
             className="flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-medium text-black"

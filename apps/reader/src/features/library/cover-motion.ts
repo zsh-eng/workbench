@@ -19,8 +19,7 @@ export function insideCover(rect: DOMRect, point: Point, margin: number) {
   );
 }
 
-// A short pass across a shelf shouldn't open every book. Once lifting,
-// let the jacket turn faster than the heavier pages, especially on exit.
+// Lift on first contact. Only the hinge waits for a longer look.
 export function createCoverMotion() {
   return { x: 0, y: 0, lift: 0, open: 0, dwell: 0 };
 }
@@ -36,12 +35,12 @@ export function stepCover(
   const dt = Math.max(0, Math.min(48, elapsed));
   const ease = (tau: number) => 1 - Math.exp(-dt / tau);
   state.dwell = target ? Math.min(100, state.dwell + dt) : 0;
-  const lift = target && (state.dwell > 50 || state.lift > 0.12) ? 1 : 0;
+  const lift = target ? 1 : 0;
   const open = lift && state.dwell > 96 ? 1 : 0;
   const follow = ease(target ? (mode === "hinge" ? 106 : 96) : 116);
   state.x += ((target?.x ?? 0) - state.x) * follow;
   state.y += ((target?.y ?? 0) - state.y) * follow;
-  state.lift += (lift - state.lift) * ease(lift ? 145 : 165);
+  state.lift += (lift - state.lift) * ease(lift ? 145 : 115);
   state.open += (open - state.open) * ease(open ? 103 : 87);
   if (!target) return state.lift > 0.002 || state.open > 0.002;
   return (

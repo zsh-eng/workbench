@@ -215,6 +215,77 @@ test("rating a book from the desktop menu survives cover prefetch and does not f
   ).toBeNull();
 });
 
+async function fillLibrary(page: Page, id: string) {
+  await page.evaluate(async (id) => {
+    const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
+    const book = (await db.books.get(id))!;
+    await db.books.bulkPut(
+      Array.from({ length: 30 }, (_, index) => ({
+        ...book,
+        id: `${id}-shelf-${index}`,
+        sourceFileId: `xxh64:${index.toString(16).padStart(16, "0")}` as typeof book.sourceFileId,
+        title: `Shelf copy ${index + 1}`,
+        dateAdded: book.dateAdded + index + 1,
+      })),
+    );
+  }, id);
+}
+
+test("a fast sweep lifts each cover and a stationary pointer follows the scrolling grid", async ({
+  page,
+  localBook,
+}) => {
+  await fillLibrary(page, localBook.id);
+  const covers = page.locator('[data-cover-item="tile"] [data-jacket]');
+  await expect(covers).toHaveCount(31);
+  const boxes = await covers.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON()),
+  );
+  const row = boxes.filter((box) => box.top === boxes[0].top);
+  expect(row.length).toBeGreaterThan(3);
+  const first = row[0];
+  const x = first.left + first.width / 2;
+  const y = first.top + first.height / 2;
+  const last = row[row.length - 1];
+  // Just two samples in the margin. Even books without a pointermove
+  // of their own should rise as the pointer crosses them.
+  await page.mouse.move(x, first.top - 5);
+  await page.mouse.move(last.left + last.width / 2, first.top - 5);
+  await expect
+    .poll(
+      () =>
+        covers.evaluateAll(
+          (items, count) =>
+            items
+              .slice(0, count)
+              .map((node) => Number((node as HTMLElement).style.getPropertyValue("--lift")) > 0),
+          row.length,
+        ),
+      { intervals: [16, 32] },
+    )
+    .toEqual(row.map(() => true));
+  const gap = (first.right + row[1].left) / 2;
+  const lifted = (i: number) =>
+    expect
+      .poll(() =>
+        covers
+          .nth(i)
+          .evaluate((node) => Number((node as HTMLElement).style.getPropertyValue("--lift"))),
+      )
+      .toBeGreaterThan(0.85);
+  await page.mouse.move(gap - 1, y);
+  await lifted(0);
+  await page.mouse.move(gap + 1, y);
+  await lifted(1);
+  await page.evaluate(() => window.scrollBy(0, 30));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await lifted(1);
+  await page.evaluate((d) => window.scrollTo(0, d), boxes[row.length].top - first.top);
+  await lifted(row.length + 1);
+  await page.mouse.move(1, 1);
+  await expect(page.locator("[data-tilting]")).toHaveCount(0);
+});
+
 test("a right-clicked book menu stays open when the pointer crosses and leaves it", async ({
   page,
   localBook: _book,
@@ -259,15 +330,32 @@ test("a cover lifts from its margin, previews from the menu or Space, and respec
   const box = (await cover.boundingBox())!;
   await page.mouse.move(box.x - 5, box.y + 50);
   await expect(cover).toHaveAttribute("data-tilting", "");
+  await page.evaluate(() => {
+    const flights: string[] = [];
+    document.addEventListener("transitionrun", (e) => {
+      if (
+        e.propertyName !== "transform" ||
+        !(e.target instanceof Element) ||
+        !e.target.matches(".cover-flight")
+      )
+        return;
+      flights.push(e.target.closest("[data-ending-style]") ? "return" : "open");
+      document.body.dataset.flights = flights.join(",");
+    });
+  });
   await cover.click({ button: "right" });
   await page.getByRole("menuitem", { name: /Preview cover/ }).click();
   await expect(preview).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-flights", "open");
+  await expect(page.locator("[data-cover-origin]")).toHaveCSS("opacity", "0");
   const hinge = preview.locator('[data-jacket="hinge"]');
   await hinge.hover();
   await expect(hinge).toHaveAttribute("data-tilting", "");
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
   await expect(link).toBeFocused();
+  await expect(page.locator("body")).toHaveAttribute("data-flights", "open,return");
+  await expect(link.locator("[data-preview-source]")).toHaveCSS("opacity", "1");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await link.press("Space");
@@ -505,20 +593,7 @@ for (const phone of [false, true])
       localBook,
     }) => {
       // Newer copies sort first, so the original book sits below the fold.
-      await page.evaluate(async (id) => {
-        const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
-        const book = (await db.books.get(id))!;
-        await db.books.bulkPut(
-          Array.from({ length: 30 }, (_, index) => ({
-            ...book,
-            id: `${id}-shelf-${index}`,
-            sourceFileId:
-              `xxh64:${index.toString(16).padStart(16, "0")}` as typeof book.sourceFileId,
-            title: `Shelf copy ${index + 1}`,
-            dateAdded: book.dateAdded + index + 1,
-          })),
-        );
-      }, localBook.id);
+      await fillLibrary(page, localBook.id);
       const original = page.getByRole("link", { name: /^Open Alice/ });
       await original.scrollIntoViewIfNeeded();
       const before = await page.evaluate(() => Math.round(window.scrollY));

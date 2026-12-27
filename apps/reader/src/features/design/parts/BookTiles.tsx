@@ -117,6 +117,39 @@ export function CoversTile() {
   const preview = view === "preview";
   const arriving = view === "arriving";
   const surface = useRef<HTMLDivElement>(null);
+  const flight = useRef<{ link: HTMLElement; from: DOMRect } | null>(null);
+  function changeView(next: typeof view, index = chosen) {
+    if (next === view) return;
+    const link = surface.current?.querySelector<HTMLElement>(
+      preview ? "a" : `a:nth-child(${index + 1})`,
+    );
+    if (
+      link &&
+      next !== "arriving" &&
+      !arriving &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      flight.current = { link, from: link.getBoundingClientRect() };
+    }
+    choose(index);
+    setView(next);
+  }
+  useLayoutEffect(() => {
+    const pending = flight.current;
+    if (!pending) return;
+    flight.current = null;
+    const { link, from } = pending;
+    const to = link.getBoundingClientRect();
+    if (!to.width) return;
+    const x = from.left + from.width / 2 - to.left - to.width / 2;
+    const y = from.top + from.height / 2 - to.top - to.height / 2;
+    const transform = `translate3d(${x}px,${y}px,0) scale(${from.width / to.width})`;
+    const animation = link.animate([{ transform }, { transform: "none" }], {
+      duration: 280,
+      easing: "cubic-bezier(.2,.75,.22,1)",
+    });
+    return () => animation.cancel();
+  }, [view, chosen]);
   // Rebind the current jacket without unmounting the focused link.
   useLayoutEffect(() => installCoverHover(surface.current), [view, chosen]);
   return (
@@ -132,7 +165,7 @@ export function CoversTile() {
           value={view}
           options={VIEWS}
           onChange={(id) => {
-            setView(id);
+            changeView(id);
             if (id === "arriving") replay(nonce + 1);
           }}
         />
@@ -141,19 +174,19 @@ export function CoversTile() {
         ref={surface}
         data-cover-preview={preview ? "" : undefined}
         className={cn(
-          "flex flex-1 items-center justify-center gap-[5%]",
+          "flex flex-1 items-center justify-center gap-[5%] [container-type:inline-size]",
           preview ? "min-h-[300px]" : "min-h-[160px]",
         )}
       >
         {BOOKS.map(({ book, coverUrl }, index) => {
           if (preview && index !== chosen) return null;
           const closeOrOpen = () => {
-            choose(index);
-            setView(preview ? "library" : "preview");
+            changeView(preview ? "library" : "preview", index);
           };
           return (
             <a
               key={book.id}
+              data-cover-item={preview ? undefined : "sample"}
               href={coverUrl}
               role="button"
               aria-label={preview ? "Return to covers" : "Preview " + book.title}

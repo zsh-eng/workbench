@@ -1,5 +1,5 @@
-/* The static link owns layout and clicks. A small margin outside it on
-   pointer devices starts the effect without stealing taps from the caption. */
+/* The static link owns layout and clicks. Each book owns half the gap
+   on either side for hover, without enlarging the link or prefetch area. */
 [data-jacket] {
   position: relative;
   display: block;
@@ -19,21 +19,22 @@
 @media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
   [data-cover-item]::before {
     content: "";
-    box-sizing: content-box;
     position: absolute;
-    top: -6px;
-    left: -6px;
-    width: 100%;
-    aspect-ratio: 2/3;
-    padding: 6px;
+    inset: -1.25rem -0.625rem;
   }
   [data-cover-item="shelf"]::before {
-    width: 92px;
+    inset: -6px -0.5rem;
   }
   @media (width >= 48rem) {
-    [data-cover-item="shelf"]::before {
-      width: 84px;
+    [data-cover-item="tile"]::before {
+      inset-inline: -1rem;
     }
+    [data-cover-item="shelf"]::before {
+      inset-inline: -1.5rem;
+    }
+  }
+  [data-cover-item="sample"]::before {
+    inset: -6px -2.5cqw;
   }
   [data-cover-item] > a {
     position: relative;
@@ -110,20 +111,38 @@
   );
 }
 
+/* The jacket travels on its own. Keep it opaque and hide its original
+   until the dialog has finished returning it, as in the image lightbox. */
+[data-cover-origin] {
+  opacity: 0;
+}
 @media (prefers-reduced-motion: no-preference) {
-  [data-cover-preview] {
-    transition: opacity 0.3s ease;
+  [data-cover-preview][data-launching] > :is(button, a),
+  [data-cover-preview][data-launching] .cover-flight {
+    transition: none;
   }
-  [data-cover-preview]:is([data-starting-style], [data-ending-style]) {
+  [data-cover-preview][data-ending-style] {
+    visibility: hidden;
+    transition: visibility 280ms;
+  }
+  [data-cover-preview] > :is(button, a) {
+    transition: opacity 150ms ease;
+  }
+  [data-cover-preview]:is([data-launching], [data-starting-style], [data-ending-style])
+    > :is(button, a) {
     opacity: 0;
   }
   .cover-flight {
-    transition: transform 0.43s cubic-bezier(0.2, 0.83, 0.23, 1);
+    transition: transform 280ms cubic-bezier(0.2, 0.75, 0.22, 1);
   }
-  [data-cover-preview]:is([data-starting-style], [data-ending-style]) .cover-flight {
+  [data-cover-preview]:is([data-launching], [data-starting-style], [data-ending-style])
+    .cover-flight {
     transform: var(--from-cover, none);
   }
-  [data-cover-preview][data-ending-style] .cover-flight {
-    transition: transform 0.3s cubic-bezier(0.45, 0, 0.15, 1);
+  [data-cover-preview][data-ending-style] [data-tilting] > :first-child,
+  [data-cover-preview][data-ending-style] [data-tilting]::before,
+  [data-cover-preview][data-ending-style] [data-tilting]::after {
+    transition: transform 240ms ease;
+    transform: none;
   }
 }
