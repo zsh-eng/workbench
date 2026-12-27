@@ -347,30 +347,33 @@ test("study week supports taps, scrubbing, keyboard dismissal and week navigatio
   }
 }, 30000);
 
-test("review side selector follows taps, keyboard and grading", async () => {
+test("review dots align with the menu and follow taps, keyboard and grading", async () => {
   const page = await phone();
   try {
     await page.goto(origin + "/debug/elements/frame/review");
-    const answer = page.getByRole("button", { name: "Answer", exact: true });
-    const question = page.getByRole("button", {
-      name: "Question",
-      exact: true,
-    });
+    const sides = page.getByRole("group", { name: "Card side" });
+    const question = sides.getByRole("button", { name: "Question" });
+    const answer = sides.getByRole("button", { name: "Answer" });
+    const selected = (name: string) => sides.getByRole("button", { name, pressed: true });
+    await selected("Question").waitFor();
+    const menu = await page.getByRole("button", { name: "Card actions" }).boundingBox();
+    for (const button of [question, answer]) {
+      const target = await button.boundingBox();
+      const dot = await button.locator("span").boundingBox();
+      expect(target!.width).toBeGreaterThanOrEqual(44);
+      expect(target!.height).toBeGreaterThanOrEqual(44);
+      expect(dot!.width).toBe(8);
+      expect(dot!.y + dot!.height / 2).toBe(menu!.y + menu!.height / 2);
+    }
     await answer.tap();
-    await page
-      .locator('[aria-label="Card side"] button[aria-pressed=true]')
-      .filter({ hasText: "Answer" })
-      .waitFor({ timeout: 4000 });
+    await selected("Answer").waitFor({ timeout: 4000 });
     await question.tap();
     expect(await question.getAttribute("aria-pressed")).toBe("true");
     await question.blur();
     await page.keyboard.press("Space");
     expect(await answer.getAttribute("aria-pressed")).toBe("true");
     await page.keyboard.press("3");
-    await page
-      .locator('[aria-label="Card side"] button[aria-pressed=true]')
-      .filter({ hasText: "Question" })
-      .waitFor({ timeout: 4000 });
+    await selected("Question").waitFor({ timeout: 4000 });
   } finally {
     await page.context().close();
   }

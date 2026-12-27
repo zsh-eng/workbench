@@ -1,36 +1,29 @@
 import FlashcardContent from "@/components/flashcard-content";
 import { Carousel, CarouselApi, CarouselContent, CarouselItem } from "@/components/ui/carousel";
 import { CardWithMetadata } from "@/lib/types";
-import { cn, isEventTargetInput } from "@/lib/utils";
+import { isEventTargetInput } from "@/lib/utils";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 const FLIP_CARD_KEY = " ";
 
-function Sides({ api, current }: { api: CarouselApi; current: number }) {
+function SideDots({ api, current }: { api: CarouselApi; current: number }) {
   return (
-    <div
-      className="relative flex rounded-full bg-muted-foreground/10 p-1"
-      aria-label="Card side"
-      role="group"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-background shadow-sm motion-safe:transition-transform motion-safe:duration-200",
-          current === 2 && "translate-x-full",
-        )}
-      />
+    <div className="flex" aria-label="Card side" role="group">
       {["Question", "Answer"].map((label, i) => (
         <button
           key={label}
           type="button"
-          aria-pressed={current === i + 1}
-          className="relative h-9 w-24 rounded-full text-sm font-medium text-muted-foreground aria-pressed:text-foreground active:scale-95 motion-safe:transition"
+          aria-label={label}
+          aria-pressed={current === i}
+          className="group flex h-12 w-11 cursor-pointer items-center px-0.5 outline-none first:justify-end"
           onClick={() =>
             api?.scrollTo(i, window.matchMedia("(prefers-reduced-motion: reduce)").matches)
           }
         >
-          {label}
+          <span
+            aria-hidden
+            className="size-2 rounded-full bg-muted-foreground/30 group-aria-pressed:bg-primary group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background motion-safe:transition-colors"
+          />
         </button>
       ))}
     </div>
@@ -49,7 +42,7 @@ export default function MobileReviewCarousel({ card }: { card: CardWithMetadata 
     },
     [api],
   );
-  const current = useSyncExternalStore(subscribe, () => (api?.selectedScrollSnap() ?? 0) + 1);
+  const current = useSyncExternalStore(subscribe, () => api?.selectedScrollSnap() ?? 0);
 
   useEffect(
     function resetCarousel() {
@@ -91,9 +84,9 @@ export default function MobileReviewCarousel({ card }: { card: CardWithMetadata 
   );
 
   return (
-    <div className="flex flex-col items-center gap-2 w-full pt-12 min-[404px]:pt-4">
-      <Sides api={api} current={current} />
-      <Carousel className="w-full max-w-md pt-3" setApi={setApi}>
+    <div className="flex w-full flex-col items-center">
+      <SideDots api={api} current={current} />
+      <Carousel className="w-full max-w-md" setApi={setApi}>
         <CarouselContent>
           <CarouselItem>
             <div className="p-1">
