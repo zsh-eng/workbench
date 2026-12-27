@@ -153,7 +153,7 @@ function Example({ layout, situation }: { layout: Layout; situation: Situation }
       title={SAMPLE_BOOK_TITLE}
       prompt={prompt}
       onLibrary={prompt.onDismiss}
-      rating={<RatingControl compact rating={rating} onRate={setRating} />}
+      rating={<RatingControl layout="prompt" rating={rating} onRate={setRating} />}
     >
       {decision(layout, prompt)}
     </ReadingPrompt>

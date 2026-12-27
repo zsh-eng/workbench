@@ -1,8 +1,5 @@
 import { RemoveBookDialog } from "@/components/RemoveBookDialog";
-import {
-  ReadingStatusChangeMessage,
-  READING_STATUS_TOAST_ID,
-} from "@/components/ReadingStatusChangeMessage";
+import { RatingStars } from "@/components/BookRating";
 import { BookStatusPanel, BookStatusSheet } from "@/components/BookStatusSheet";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { useReadingStatus } from "@/hooks/use-reading-status";
@@ -41,27 +38,11 @@ export function ReaderBookActionsSheet({
   const handleSelectStatus = (nextStatus: ReadingStatus) => {
     if (nextStatus === (displayStatus ?? "want-to-read") || isUpdating) return;
 
-    const previousStatus = displayStatus;
-    void setStatusAsync(nextStatus)
-      .then(() => {
-        toast({
-          id: READING_STATUS_TOAST_ID,
-          duration: nextStatus === "finished" ? 8000 : undefined,
-          message: (
-            <ReadingStatusChangeMessage
-              bookId={book.id}
-              previousStatus={previousStatus}
-              status={nextStatus}
-            />
-          ),
-        });
-      })
-      .catch(() => {
-        toast({
-          message: "Couldn’t change reading status.",
-          variant: "destructive",
-        });
-      });
+    // The sheet stays open with the selected status checked. A second
+    // confirmation here would cover the controls at its bottom edge.
+    void setStatusAsync(nextStatus).catch(() => {
+      toast({ message: "Couldn’t change reading status.", variant: "destructive" });
+    });
   };
 
   const handleRemove = (): boolean => {
@@ -86,6 +67,7 @@ export function ReaderBookActionsSheet({
         bookTitle={book.title}
         bookAuthor={book.author}
         coverUrl={coverUrl}
+        rating={<RatingStars bookId={book.id} layout="status" />}
         status={displayStatus}
         isUpdating={isLoading || isUpdating}
         onBack={onBack}

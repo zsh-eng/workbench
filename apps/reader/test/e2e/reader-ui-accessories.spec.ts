@@ -108,6 +108,20 @@ test.describe("mobile Reader accessories", () => {
         ),
       )
       .toBe(true);
+    const finished = status.getByRole("button", { name: "Finished", exact: true });
+    await finished.tap();
+    await expect(finished).toHaveAttribute("aria-pressed", "true");
+    await expect(finished).toBeEnabled();
+    const four = status.getByRole("button", { name: "4 stars" });
+    const before = (await four.boundingBox())!;
+    await four.tap();
+    await expect(four).toHaveAttribute("aria-pressed", "true");
+    expect((await four.boundingBox())!.y).toBeCloseTo(before.y, 0);
+    await status.getByRole("button", { name: "Clear rating" }).tap();
+    await expect(four).toHaveAttribute("aria-pressed", "false");
+    await expect(finished).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".lift-toast")).toHaveCount(0);
+    await status.getByRole("button", { name: "Remove book…" }).tap({ trial: true });
   });
 });
 

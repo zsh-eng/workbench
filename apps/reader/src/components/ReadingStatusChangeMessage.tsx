@@ -18,7 +18,7 @@ export function ReadingStatusChangeMessage({
     return (
       <>
         <strong>Finished</strong>
-        {bookId && <RatingStars bookId={bookId} compact />}
+        {bookId && <RatingStars bookId={bookId} layout="prompt" />}
       </>
     );
   }

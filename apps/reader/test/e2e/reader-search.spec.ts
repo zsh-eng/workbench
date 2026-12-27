@@ -283,11 +283,19 @@ test.describe("on a phone", () => {
     await expect(back).toBeInViewport();
     await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
 
+    // Keep the arrow under the same fingertip across a digit boundary.
+    const next = stepper.getByRole("button", { name: "Next result" });
+    await next.tap();
+    await expect(stepper).toContainText("9 of");
+    const before = (await next.boundingBox())!;
+    await next.tap();
+    await expect(stepper).toContainText("10 of");
+    expect((await next.boundingBox())!.x).toBeCloseTo(before.x, 0);
     // The count brings the results back, with this book's query.
     await stepper.getByRole("button", { name: /Show all results/ }).tap();
     await waitForSheet(page, "Search book");
     await expect(searchField(page)).toHaveValue("Dinah");
-    await expect(results(page).nth(7)).toHaveAttribute("aria-current", "true");
+    await expect(results(page).nth(9)).toHaveAttribute("aria-current", "true");
     await page.keyboard.press("Escape");
     await expect(searchField(page)).toHaveCount(0);
 

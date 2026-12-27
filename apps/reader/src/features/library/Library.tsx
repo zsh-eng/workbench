@@ -109,15 +109,28 @@ const FADE = {
  * True while a row scrolls sideways and has more to its right. The row's
  * edge fades only then, so a row that fits shows each label in full.
  */
-function useMoreToTheRight() {
+function useLibraryFilters(filter: string) {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
     if (!row) return;
     const update = () => setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
-    update();
+    // Reveal a restored or newly selected filter, leaving room for the
+    // 20px fade. Never pull the row back while browsing other filters.
+    const reveal = () => {
+      const selected = row.querySelector('[aria-pressed="true"]');
+      if (selected) {
+        const bounds = row.getBoundingClientRect();
+        const active = selected.getBoundingClientRect();
+        if (active.left < bounds.left) row.scrollBy(active.left - bounds.left, 0);
+        else if (active.right > bounds.right - 20)
+          row.scrollBy(active.right - bounds.right + 20, 0);
+      }
+      update();
+    };
+    reveal();
     // Labels can widen when fonts load, so watch them as well as the row.
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(reveal);
     observer.observe(row);
     for (const child of row.children) observer.observe(child);
     row.addEventListener("scroll", update, { passive: true });
@@ -125,7 +138,7 @@ function useMoreToTheRight() {
       observer.disconnect();
       row.removeEventListener("scroll", update);
     };
-  }, [row]);
+  }, [row, filter]);
   return { ref: setRow, more };
 }
 
@@ -253,7 +266,7 @@ function LibraryPage({
   const setFilter = (value: string) => update({ filter: value === "all" ? null : value });
   const onDevice = useBooksOnDevice(data?.books);
   const onDeviceIds = useOnDeviceFilter(onDevice, filter === ON_DEVICE_FILTER.value);
-  const { ref: filterRef, more: moreFilters } = useMoreToTheRight();
+  const { ref: filterRef, more: moreFilters } = useLibraryFilters(filter);
   // Opening a link should never change this device's saved Library defaults.
   const [preferences, setPreferences] = useState(readViewPreferences);
   const layout = params.get("layout");

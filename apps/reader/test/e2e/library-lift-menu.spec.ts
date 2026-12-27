@@ -78,6 +78,8 @@ test.describe("Library lift menu", () => {
       lift: false,
       hold: 60,
     });
+    await expect(tray.getByText("Not for me")).toBeVisible();
+    expect(await read()).toBeNull();
     await move({ x: end.x + end.width / 2, y: end.y + end.height / 2 });
     await expect(tray.getByText("A favourite")).toBeVisible();
     expect(await read()).toBeNull();
@@ -102,6 +104,34 @@ test.describe("Library lift menu", () => {
     await expect(tray).toBeHidden();
     await expect(cover(page)).toBeVisible();
     expect(await read()).toBeNull();
+  });
+
+  test("a cancelled rating restores the score and leaves keyboard controls usable", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const four = tray.getByRole("button", { name: "4 stars" });
+    await four.tap();
+    await expect(four).toHaveAttribute("aria-pressed", "true");
+    const two = tray.getByRole("button", { name: "2 stars" });
+    const box = (await two.boundingBox())!;
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    await expect(tray.getByText("It was okay")).toBeVisible();
+    await client.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await client.detach();
+    await expect(tray.getByText("I loved it")).toBeVisible();
+    await expect(four).toHaveAttribute("aria-pressed", "true");
+    await two.press("Space");
+    await expect(two).toHaveAttribute("aria-pressed", "true");
+    expect(await two.locator(".rating-star").evaluate((el) => el.getAnimations().length)).toBe(0);
   });
 
   test("a status tap over a second row of covers stays in the Library", async ({ page }) => {

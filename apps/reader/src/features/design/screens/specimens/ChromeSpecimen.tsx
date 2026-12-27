@@ -137,7 +137,7 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
               title={SAMPLE_BOOK_TITLE}
               prompt={prompt}
               onLibrary={dismiss}
-              rating={<RatingControl compact rating={rating} onRate={setRating} />}
+              rating={<RatingControl layout="prompt" rating={rating} onRate={setRating} />}
             />
           )
         }

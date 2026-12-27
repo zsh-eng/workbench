@@ -15,6 +15,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { motion } from "motion/react";
 
 export interface ReadingStatusOption {
@@ -51,6 +52,7 @@ interface BookStatusSheetProps {
   bookTitle: string;
   bookAuthor: string;
   coverUrl: string | undefined;
+  rating?: ReactNode;
   status: ReadingStatus | null;
   isUpdating: boolean;
   onBack: () => void;
@@ -101,6 +103,7 @@ export function BookStatusSheet({
   bookTitle,
   bookAuthor,
   coverUrl,
+  rating,
   status,
   isUpdating,
   onBack,
@@ -137,6 +140,7 @@ export function BookStatusSheet({
         bookTitle={bookTitle}
         bookAuthor={bookAuthor}
         coverUrl={coverUrl}
+        rating={rating}
         status={status}
         isUpdating={isUpdating}
         onSelectStatus={onSelectStatus}
@@ -151,6 +155,7 @@ export function BookStatusPanel({
   bookTitle,
   bookAuthor,
   coverUrl,
+  rating,
   status,
   isUpdating,
   onSelectStatus,
@@ -161,11 +166,12 @@ export function BookStatusPanel({
   const bookSummary = (
     <>
       <CircularBookCover coverUrl={coverUrl} className="size-20 shrink-0" />
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="break-words text-balance font-serif text-xl font-medium tracking-[-0.01em] text-foreground">
           {bookTitle}
         </p>
         <p className="mt-1 break-words text-sm text-muted-foreground">{bookAuthor}</p>
+        {rating}
       </div>
     </>
   );
@@ -177,7 +183,9 @@ export function BookStatusPanel({
         paddingBottom: `calc(1rem + env(safe-area-inset-bottom))`,
       }}
     >
-      <div className="mb-5 flex min-w-0 items-center gap-4 px-2 py-1">{bookSummary}</div>
+      <div className={cn("flex min-w-0 items-center gap-4 px-2 py-1", rating ? "mb-2" : "mb-5")}>
+        {bookSummary}
+      </div>
 
       <div className="flex flex-col gap-2">
         {READING_STATUS_OPTIONS.map((option) => {
