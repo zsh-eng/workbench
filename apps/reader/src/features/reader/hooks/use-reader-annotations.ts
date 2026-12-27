@@ -20,7 +20,15 @@ import {
   type HighlightInteractionManager,
 } from "@zsh-eng/text-highlighter";
 import { useSelectionAction } from "@zsh-eng/text-highlighter/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffectEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { ChapterEntry } from "../types";
 import {
   READER_TOUCH_TAP_HANDLED_EVENT,
@@ -76,6 +84,7 @@ interface UseReaderAnnotationsOptions {
   fontConfig: FontConfig;
   publisherBookStylingEnabled: boolean;
   highlights: Highlight[];
+  onEarlierClick?: (id: string, position: { x: number; y: number }) => void;
   onCreateHighlight: (highlight: Highlight) => void;
 }
 
@@ -302,9 +311,13 @@ export function useReaderAnnotations({
   fontConfig,
   publisherBookStylingEnabled,
   highlights,
+  onEarlierClick,
   onCreateHighlight,
 }: UseReaderAnnotationsOptions): UseReaderAnnotationsResult {
   const [state, setState] = useState<ReaderAnnotationState>({ kind: "idle" });
+  const earlierClick = useEffectEvent((id: string, position: { x: number; y: number }) =>
+    onEarlierClick?.(id, position),
+  );
   const highlightManagerRef = useRef<HighlightInteractionManager | null>(null);
   const suppressSelectionUntilRef = useRef(0);
   /** The last press was a finger or a pen: the system's own menu sits
@@ -385,6 +398,11 @@ export function useReaderAnnotations({
       activeClass: EPUB_HIGHLIGHT_ACTIVE_CLASS,
       onHighlightClick: (id, position) => {
         clearDomSelection();
+        if (id.startsWith("earlier-")) {
+          setState({ kind: "idle" });
+          earlierClick(id, position);
+          return;
+        }
         setState((previousState) => {
           if (previousState.kind === "active" && previousState.highlight.id === id) {
             return { kind: "idle" };

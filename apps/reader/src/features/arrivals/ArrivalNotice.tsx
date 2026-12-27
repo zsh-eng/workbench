@@ -1,3 +1,4 @@
+import { EarlierTools } from "../earlier/Earlier";
 import { Button } from "@/components/ui/button";
 import { CopyDetailsButton } from "@/features/library/ImportOutcomes";
 import { COVER_SHADOW } from "@/features/library/LibraryBooks";
@@ -303,6 +304,9 @@ function NoticeWords({
       >
         {line}
       </p>
+      {!failure && (
+        <EarlierTools arrival bookId={arrival.bookId ?? arrival.existingBookId ?? undefined} />
+      )}
     </div>
   );
 }

@@ -1,0 +1,439 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Eye, EyeOff, ChevronRight, Link2Off } from "lucide-react";
+import { InkStrokes } from "@/components/InkStrokes";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useCompactWindow } from "@/hooks/use-compact-window";
+import { icons } from "../journal/icons";
+import type { Highlight } from "@/types/highlight";
+import type { Mark, Passage } from "./match";
+import { choosePosition, updateEdition, useEdition, type Edition } from "./store";
+import { useProjection } from "./projection";
+import "./earlier.css";
+
+export function Sources({ marks }: { marks: Mark[] }) {
+  return (
+    <span className="inline-flex shrink-0 items-center -space-x-1">
+      {Array.from(new Set(marks.map((m) => m.source))).map((source) => (
+        <img
+          key={source}
+          alt={source}
+          className="size-4 rounded-[4px] ring-1 ring-background"
+          src={icons[source]}
+        />
+      ))}
+    </span>
+  );
+}
+
+function Panel({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const compact = useCompactWindow();
+  const onOpenChange = (open: boolean) => {
+    if (!open) close();
+  };
+  const content = (
+    <div className="flex max-h-[68dvh] flex-col gap-3 overflow-y-auto py-2">{children}</div>
+  );
+  return compact ? (
+    <BottomSheet open onOpenChange={onOpenChange} title={title}>
+      <div className="px-5 pb-4">{content}</div>
+    </BottomSheet>
+  ) : (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogTitle>{title}</DialogTitle>
+        {content}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function Evidence({ passage, close }: { passage: Passage; close: () => void }) {
+  return (
+    <Panel
+      title={
+        passage.marks.length === 1
+          ? "Earlier highlight"
+          : passage.marks.length === 2
+            ? "Marked twice"
+            : "Marked " + passage.marks.length + " times"
+      }
+      close={close}
+    >
+      <blockquote className="font-serif text-xl leading-snug text-pretty">
+        {passage.highlight.selectedText}
+      </blockquote>
+      {passage.marks.map((m) => (
+        <div key={m.id} className="space-y-2 border-t pt-3">
+          <div className="flex items-center gap-2 text-sm">
+            <Sources marks={[m]} />
+            {m.source}
+            <span className="ml-auto text-xs text-muted-foreground">
+              {m.date &&
+                new Date(m.date + "T12:00").toLocaleDateString(undefined, {
+                  year: "numeric",
+                  month: "short",
+                  day: "numeric",
+                })}
+            </span>
+          </div>
+          {m.note && (
+            <p className="border-l-2 pl-3 text-sm whitespace-pre-wrap text-muted-foreground">
+              {m.note}
+            </p>
+          )}
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
+function Manage({ edition, close }: { edition: Edition; close: () => void }) {
+  const [selected, setSelected] = useState<string>();
+  const [confirm, setConfirm] = useState(false);
+  const options = [...edition.review, ...edition.confirmed];
+  const review = options.find((r) => r.mark.id === selected);
+  if (review)
+    return (
+      <Panel title="Which passage?" close={close}>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Sources marks={[review.mark]} />
+          {review.mark.source}
+          {review.mark.date && " · " + review.mark.date}
+        </div>
+        {review.choices.map(({ highlight: h, before, after }) => (
+          <button
+            key={h.id}
+            className="rounded-xl bg-secondary p-3 text-left font-serif text-lg"
+            onClick={() => {
+              choosePosition(edition, review.mark.id, h.id);
+              setSelected(undefined);
+            }}
+          >
+            {before}
+            <mark className="bg-yellow-secondary text-foreground">{h.selectedText}</mark>
+            {after}
+          </button>
+        ))}
+        <button
+          className="min-h-11 text-sm"
+          onClick={() => {
+            choosePosition(edition, review.mark.id, "");
+            setSelected(undefined);
+          }}
+        >
+          Leave unmatched
+        </button>
+      </Panel>
+    );
+  if (confirm)
+    return (
+      <Panel title="Unlink this edition?" close={close}>
+        <p className="text-sm text-muted-foreground">
+          Earlier highlights stay in Highlights and Journal. Your Reader marks stay in this copy.
+        </p>
+        <button
+          className="min-h-11 rounded-full bg-foreground text-background"
+          onClick={() => {
+            updateEdition(edition, { separate: true });
+            close();
+          }}
+        >
+          Unlink edition
+        </button>
+      </Panel>
+    );
+  return (
+    <Panel title="Earlier highlights" close={close}>
+      {edition.separate ? (
+        <button
+          className="min-h-11"
+          onClick={() => {
+            updateEdition(edition, { separate: false });
+            close();
+          }}
+        >
+          Link this edition
+        </button>
+      ) : (
+        <>
+          <div className="flex items-center gap-2 text-sm">
+            <Sources
+              marks={[
+                ...edition.passages.flatMap((p) => p.marks),
+                ...edition.review.map((r) => r.mark),
+              ]}
+            />
+            {found(edition)}
+          </div>
+          <button
+            className="flex min-h-11 items-center gap-3 border-t text-sm"
+            onClick={() => {
+              updateEdition(edition, { hidden: !edition.hidden });
+              close();
+            }}
+          >
+            {edition.hidden ? <Eye size={18} /> : <EyeOff size={18} />}
+            {edition.hidden ? "Show earlier highlights" : "Hide earlier highlights"}
+          </button>
+          {options.map((item) => {
+            const { mark } = item;
+            return (
+              <button
+                className="flex min-h-11 items-center gap-2 border-t text-left text-sm"
+                key={mark.id}
+                onClick={() => setSelected(mark.id)}
+              >
+                <Sources marks={[mark]} />
+                <span className="min-w-0 flex-1 truncate">{mark.text}</span>
+                {edition.confirmed.includes(item) ? "Change match" : "Choose match"}{" "}
+                <ChevronRight size={14} />
+              </button>
+            );
+          })}
+          <button
+            className="flex min-h-11 items-center gap-3 border-t text-sm text-muted-foreground"
+            onClick={() => setConfirm(true)}
+          >
+            <Link2Off size={17} />
+            Unlink this edition
+          </button>
+        </>
+      )}
+    </Panel>
+  );
+}
+function found(e: Edition) {
+  if (!e.passages.length) return "Review earlier highlights";
+  return e.passages.length + " highlight" + (e.passages.length === 1 ? "" : "s") + " found";
+}
+
+export function EarlierTools({ bookId, arrival = false }: { bookId?: string; arrival?: boolean }) {
+  const edition = useEdition(bookId);
+  const [open, setOpen] = useState(false);
+  if (!edition || (arrival && edition.separate)) return null;
+  return (
+    <>
+      {arrival ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="mt-1 inline-flex max-w-full items-center gap-1.5 truncate text-xs font-medium text-muted-foreground"
+        >
+          <Sources
+            marks={[
+              ...edition.passages.flatMap((p) => p.marks),
+              ...edition.review.map((r) => r.mark),
+            ]}
+          />
+          {found(edition)} <ChevronRight size={13} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          data-earlier-tools=""
+          aria-label="Earlier highlights"
+          title="Earlier highlights"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary"
+          onClick={() => setOpen(true)}
+        >
+          {edition.hidden || edition.separate ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
+      )}
+      {open && <Manage key={edition.key} edition={edition} close={() => setOpen(false)} />}
+    </>
+  );
+}
+
+const HistoryContext = createContext<ReadonlyMap<string, Passage> | null>(null);
+export function EarlierProvider({
+  bookId,
+  file,
+  native,
+  visit,
+  children,
+}: {
+  bookId: string;
+  file?: string;
+  native: Highlight[];
+  visit?: string;
+  children: ReactNode;
+}) {
+  const edition = useEdition(bookId);
+  const { visible } = useProjection(edition?.file === file ? edition : undefined, native, visit);
+  return (
+    <HistoryContext.Provider value={visible}>
+      <div className="h-full">{children}</div>
+    </HistoryContext.Provider>
+  );
+}
+
+// Anchor outside the selectable lines. Coordinates are relative to the page
+// (or virtual scroll row), so turns and scrolling move the two together.
+export function EarlierMargin({ content }: { content: unknown }) {
+  const visible = useContext(HistoryContext);
+  return visible?.size ? <Margin visible={visible} content={content} /> : null;
+}
+function Margin({ visible, content }: { visible: ReadonlyMap<string, Passage>; content: unknown }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [points, setPoints] = useState<{ ids: string[]; top: number }[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  useLayoutEffect(() => {
+    const container = ref.current!.parentElement!;
+    const measure = () => {
+      const first = new Map<string, number>();
+      const rect = container.getBoundingClientRect();
+      for (const mark of container.querySelectorAll<HTMLElement>("mark[data-highlight-id]")) {
+        const id = mark.dataset.highlightId;
+        if (!id || !visible.has(id) || first.has(id)) continue;
+        const r = mark.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        first.set(id, r.top - rect.top + r.height / 2);
+      }
+      const sorted = Array.from(first, ([id, top]) => ({ id, top })).sort((a, b) => a.top - b.top);
+      const buttons: { ids: string[]; top: number }[] = [];
+      for (const { id, top } of sorted) {
+        const last = buttons.at(-1);
+        if (last && top - last.top < 30) last.ids.push(id);
+        else buttons.push({ ids: [id], top });
+      }
+      setPoints(buttons);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [visible, content]);
+  const selectedPassages = selected.flatMap((id) => visible.get(id) ?? []);
+  return (
+    <div ref={ref} className="earlier-margin" data-reader-control="">
+      {points.map(({ ids, top }) => {
+        const marks = ids.flatMap((id) => visible.get(id)?.marks ?? []);
+        if (!marks.length) return null;
+        return (
+          <button
+            key={ids[0]}
+            type="button"
+            aria-label={
+              "Highlight history from " +
+              Array.from(new Set(marks.map((m) => m.source))).join(" and ")
+            }
+            style={{ top }}
+            onClick={(event) => {
+              event.stopPropagation();
+              setSelected(ids);
+            }}
+          >
+            <Sources marks={marks} />
+          </button>
+        );
+      })}
+      {selectedPassages.length === 1 && (
+        <Evidence passage={selectedPassages[0]!} close={() => setSelected([])} />
+      )}
+      {selectedPassages.length > 1 && (
+        <Panel title="Earlier highlights" close={() => setSelected([])}>
+          {selected.map((id) => {
+            const p = visible.get(id);
+            return (
+              p && (
+                <button
+                  key={id}
+                  onClick={() => setSelected([id])}
+                  className="flex items-center gap-3 border-b py-3 text-left"
+                >
+                  <Sources marks={p.marks} />
+                  <span className="line-clamp-3 flex-1 font-serif text-lg">
+                    {p.highlight.selectedText}
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              )
+            );
+          })}
+        </Panel>
+      )}
+    </div>
+  );
+}
+export type InkTarget = { id: string; x: number; y: number };
+export function EarlierLayer({
+  bookId,
+  file,
+  visit,
+  native,
+  ink,
+  setInk,
+  create,
+}: {
+  bookId: string;
+  file?: string;
+  visit?: string;
+  native: Highlight[];
+  ink: InkTarget | null;
+  setInk: (target: InkTarget | null) => void;
+  create: (h: Highlight) => void;
+}) {
+  const edition = useEdition(bookId);
+  const ref = useRef<HTMLDivElement>(null);
+  const { visible } = useProjection(edition?.file === file ? edition : undefined, native, visit);
+  const passage = ink ? visible.get(ink.id) : undefined;
+  useEffect(() => {
+    if (!ink) return;
+    const close = () => setInk(null);
+    const outside = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    const keyboard = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", keyboard);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", keyboard);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [ink, setInk]);
+  if (!ink || !passage) return null;
+  return (
+    <div
+      ref={ref}
+      data-selection-tools=""
+      className="fixed z-50 flex -translate-x-1/2 rounded-2xl border bg-popover px-2 py-1 shadow-lg"
+      style={{
+        left: Math.max(106, Math.min(innerWidth - 106, ink.x)),
+        top: ink.y < 125 ? ink.y + 8 : ink.y - 98,
+      }}
+    >
+      <InkStrokes
+        label="Highlight again"
+        isChosen={() => false}
+        nameOf={(color) => "Highlight in " + color}
+        targetClassName="size-11"
+        onChoose={(color) => {
+          setInk(null);
+          create({ ...passage.highlight, id: crypto.randomUUID(), color, createdAt: Date.now() });
+        }}
+      />
+    </div>
+  );
+}

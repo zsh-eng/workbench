@@ -1,3 +1,4 @@
+import { EarlierTools } from "../earlier/Earlier";
 import { useQueryClient } from "@tanstack/react-query";
 import { preloadReader } from "@/features/reader/load-reader";
 import { warmPaginationWorker } from "@/lib/pagination-v2/worker/pagination-worker-service";
@@ -391,6 +392,9 @@ function SheetBook({
             {chapters}
           </span>
         </p>
+      )}
+      {!failure && (
+        <EarlierTools arrival bookId={arrival.bookId ?? arrival.existingBookId ?? undefined} />
       )}
     </div>
   );

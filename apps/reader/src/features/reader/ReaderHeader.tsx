@@ -14,6 +14,7 @@ const CHROME_BUTTON_CLASS_NAME =
 
 export interface ReaderHeaderProps {
   chromeVisible: boolean;
+  earlierTools?: ReactNode;
   accessory?: ReactNode;
   chromeSurfaceProps?: ReaderChromeSurfaceProps;
   bookTitle: string;
@@ -27,6 +28,7 @@ export interface ReaderHeaderProps {
 }
 
 export function ReaderHeader({
+  earlierTools,
   chromeVisible,
   accessory,
   chromeSurfaceProps,
@@ -41,6 +43,7 @@ export function ReaderHeader({
   if (!isMobile) {
     return (
       <ReaderDesktopHeader
+        earlierTools={earlierTools}
         chromeVisible={chromeVisible}
         accessory={accessory}
         chromeSurfaceProps={chromeSurfaceProps}
@@ -75,9 +78,9 @@ export function ReaderHeader({
           className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-border/70"
           aria-hidden="true"
         />
-        <div className="relative z-10 mx-auto grid h-14 max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-3 sm:px-4">
+        <div className="relative z-10 mx-auto grid h-14 max-w-7xl grid-cols-[1fr_auto_1fr] has-[[data-earlier-tools]]:grid-cols-[minmax(72px,1fr)_minmax(0,auto)_minmax(72px,1fr)] items-center px-3 sm:px-4">
           {/* Zone 1 — Left: mobile reader navigation or desktop sidebar space. */}
-          <div className="flex items-center">
+          <div className="flex items-center gap-2">
             {isMobile && (
               <Button
                 variant="ghost"
@@ -89,6 +92,7 @@ export function ReaderHeader({
                 <ChevronLeft className="size-4" />
               </Button>
             )}
+            {earlierTools}
           </div>
 
           {/* Zone 2 — Center: Book title, under the prompt while one shows */}

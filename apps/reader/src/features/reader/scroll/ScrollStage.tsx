@@ -1,3 +1,4 @@
+import { EarlierMargin } from "../../earlier/Earlier";
 import type { ChapterColumnLayout, ContentAnchor } from "@/lib/pagination-v2";
 import { cn } from "@/lib/utils";
 import {
@@ -291,6 +292,7 @@ const ScrollRowView = memo(function ScrollRowView({
         height: row.height,
       }}
     >
+      <EarlierMargin content={row.slice} />
       <PageSliceView slice={row.slice} sliceIndex={index} baseFontSize={baseFontSize} />
     </div>
   );

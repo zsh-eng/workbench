@@ -1,3 +1,4 @@
+import { EarlierLayer, EarlierProvider, EarlierTools, type InkTarget } from "../earlier/Earlier";
 import { useDebugEnabled } from "@/lib/debug-preference";
 import { HighlightToolbarContainer } from "@/features/reader/shared/HighlightToolbarContainer";
 import { useInputBehavior } from "@/features/reader/hooks/use-input-behavior";
@@ -70,6 +71,7 @@ export function Reader({ bookId }: { bookId: string }) {
   const [searchParams] = useSearchParams();
   // Freeze the opening intent for this mount. During a crossfade the router
   // can already point elsewhere, but this visit must still leave no writes.
+  const [earlierInk, setEarlierInk] = useState<InkTarget | null>(null);
   const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? undefined);
   const visiting = highlightId !== undefined;
   const fromHighlights = visiting && route.state?.fromHighlights === true;
@@ -281,6 +283,7 @@ export function Reader({ bookId }: { bookId: string }) {
       sessionState.pagination.paginationConfig.publisherBookStylingEnabled ?? false,
     chapterAccess: sessionResources.chapterAccess,
     highlights: sessionState.highlights,
+    onEarlierClick: (id, position) => setEarlierInk({ id, ...position }),
     onCreateHighlight: sessionActions.createHighlight,
   });
 
@@ -492,13 +495,29 @@ export function Reader({ bookId }: { bookId: string }) {
       className="relative h-dvh overflow-clip overscroll-none bg-background"
     >
       {displayReady && (
+        <EarlierLayer
+          bookId={bookId}
+          file={sessionState.book?.sourceFileId}
+          visit={highlightId}
+          native={sessionState.highlights}
+          ink={earlierInk}
+          setInk={setEarlierInk}
+          create={sessionActions.createHighlight}
+        />
+      )}
+      {displayReady && (
         <DisplayReadyCommitProbe
           key={bookId}
           paginationStatus={sessionState.pagination.status}
           readerStatus={sessionState.status}
         />
       )}
-      <div className="h-full">
+      <EarlierProvider
+        bookId={bookId}
+        file={book.sourceFileId}
+        native={sessionState.highlights}
+        visit={highlightId}
+      >
         <ReaderController
           onNextPage={() => {
             if (!pageTurnerRef.current?.("next")) sessionActions.nextSpread();
@@ -714,6 +733,7 @@ export function Reader({ bookId }: { bookId: string }) {
                 }
               />
               <ReaderHeader
+                earlierTools={<EarlierTools bookId={bookId} />}
                 accessory={
                   !isReaderInteractionSuppressed &&
                   !mobileAnnotationVisible &&
@@ -1107,7 +1127,7 @@ export function Reader({ bookId }: { bookId: string }) {
             </div>
           )}
         </ReaderController>
-      </div>
+      </EarlierProvider>
     </div>
   );
 }
