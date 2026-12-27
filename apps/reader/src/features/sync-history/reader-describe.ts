@@ -174,6 +174,13 @@ export function describeReaderRecord(
           ...container,
         };
       case "readingSettings":
+        if (ref.key && decode(ref.key)?.[1].startsWith("match-v1:"))
+          return {
+            kind: "highlight-match",
+            one: "highlight match",
+            other: "highlight matches",
+            verb: "changed",
+          };
         return {
           kind: "settings",
           one: "reading settings",

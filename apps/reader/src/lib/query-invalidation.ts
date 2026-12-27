@@ -10,7 +10,7 @@ const TABLE_QUERY_KEYS = {
   readingCheckpoints: [["readingCheckpoint"], ["readingCheckpoints"], ["books", "list"]],
   readingSessions: [["journalRecords"], ["readingSessions"]],
   highlights: [["journalRecords"], ["annotationIndex"], ["highlights"]],
-  // The current Reader settings use localStorage, not this legacy sync table.
+  // EarlierIndex subscribes to passage choices directly. No query owns them.
   readingSettings: [],
   readingState: [
     ["journalRecords"],

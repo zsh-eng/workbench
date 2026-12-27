@@ -62,8 +62,25 @@ unique passage for automatic placement. Subtitle or author variants need two
 non-overlapping witnesses. Exact metadata with weaker evidence can be reviewed.
 The matcher compares whole words in canonical chapter text and returns original
 UTF-16 offsets. A long quote can omit a bracketed footnote reference. A short
-or repeated quote needs a unique, named chapter or a manual choice. Missing
-quotes and phrases with more than 16 occurrences stay in history.
+or repeated quote needs a unique named chapter, corroborated Play Books
+location or manual choice. Review shows at most 16 options per mark.
+Unplaced marks remain available in the original history.
+
+For collections, top-level contents entries must identify individual works
+by title and author and begin on distinct, ordered spine items. Each volume
+gets a separate search and page origin. A metadata-only link to the collection
+does not prevent matching its component works. The Journal keeps their
+identities and dates separate even when the links open the same EPUB.
+
+Play Books positions are estimates. Approximate each spine item's length in
+2,000-character pages and calibrate against unique text on at least four
+other source pages spanning ten pages. Keep editions separate. Reject
+conflicting chapter offsets and out-of-order anchors. A clipped final word
+or attached reference number needs location support. Five independently
+supported pages can establish a match for a volume with only short marks.
+The review sheet lets the reader skip, confirm, change or remove a position.
+Store the mark ordinal within the hashed source revision, never the display
+order of unresolved rows.
 
 The display layer groups marks on the same range. Journal keeps each source
 event. Imported ink has no synced annotation, timer or progress of its own.
@@ -71,8 +88,16 @@ Explicitly choosing ink creates a normal Reader highlight. Removing that
 highlight reveals the earlier ink. An explicit visit may temporarily reveal
 one hidden passage without moving the reading checkpoint. Visibility and
 unlinking are device preferences scoped by profile, work and EPUB file.
-Confirmed positions additionally require the same match revision. The
-original history is never rewritten.
+Confirmations for account history sync through one `readingSettings` record
+per mark. Older clients already understand this table and read only its
+`default` row. A match row carries an opaque revision, mark ordinal and
+position. A cleared position is an explicit value so older local choices
+cannot restore it. Each device verifies the position against its own EPUB.
+Older local matches can be copied explicitly from Earlier highlights.
+Copies have lower priority than direct choices, even if a stale device
+uploads a copy later. Numeric keys restore earlier review options only.
+Device-only imports keep their choices local. Neither confirming nor clearing
+a position rewrites the original history or creates a Reader highlight.
 
 ### Reading history
 

@@ -1,9 +1,10 @@
+import { showPhoneChrome } from "./helpers/reader-books";
 import { test } from "./helpers/profile-test";
 import {
-  currentPages,
   nextSpread,
   expect,
   waitForArrival,
+  waitForReaderReady,
   chooseFirstBook,
   SAMPLE_EPUB_PATH,
 } from "./helpers/fixtures";
@@ -172,10 +173,23 @@ test("the imported passage uses the phone toolbar without changing pages or over
   await mark.tap();
   const bar = page.locator('[data-notes-island="tools"]');
   await expect(bar).toBeVisible();
-  const before = await currentPages(page);
+  // A jump can render before the preceding chapters are counted. Compare
+  // the actual visible page, since the global number can settle mid-tap.
+  const visiblePage = () =>
+    page
+      .locator('[data-reader-spread-layer="current"] [data-reader-page-content]')
+      .evaluateAll((pages) =>
+        pages.map((p) => [
+          p.closest("[data-reader-chapter-index]")?.getAttribute("data-reader-chapter-index"),
+          p.textContent,
+          p.querySelector("mark")?.getAttribute("data-highlight-id"),
+        ]),
+      );
+  const before = await visiblePage();
+  expect(before[0]?.[1]).toContain("Alice was beginning");
   await page.touchscreen.tap(370, 391);
   await expect(bar).toHaveCount(0);
-  expect(await currentPages(page)).toEqual(before);
+  expect(await visiblePage()).toEqual(before);
   await mark.tap();
   await bar.getByRole("button", { name: "Add note" }).tap();
   const input = page.getByRole("textbox", { name: "Write a note" });
@@ -330,4 +344,129 @@ test.describe("source colour with a pointer", () => {
     await expect(page.getByRole("button", { name: "Highlight with green" })).toBeVisible();
     await expect(page.locator('[data-notes-island="tools"]')).toHaveCount(0);
   });
+});
+
+test("a collection keeps its separate works and reviews a repeated phrase in its own volume", async ({
+  page,
+}) => {
+  const { epubVariant } = await import("./helpers/epub-variants");
+  const file = (n: number) => "4269428405154643194_11-h-" + n + ".htm.xhtml";
+  const works = ["First Garden", "Second Garden"];
+  const quotes = [
+    "The afternoon sky went dark before the evening visitors had arrived",
+    "She wrote a letter every day until the winter came",
+  ];
+  const story = (i: number) => (source: string) =>
+    source.replace(
+      /<body[^>]*>[\s\S]*?<\/body>/,
+      "<body><h1>" +
+        works[i] +
+        "</h1><p>It was nearly noon. " +
+        quotes.join(". ") +
+        ".</p><p>By the stream is a poppy.</p><p>Over the hill is a poppy.</p></body>",
+    );
+  const epub = epubVariant({
+    name: "gardens",
+    title: "Collected Gardens",
+    author: "June Brown",
+    documents: {
+      "OEBPS/toc.ncx": (s) =>
+        s.replace(
+          /<navMap>[\s\S]*?<\/navMap>/,
+          "<navMap>" +
+            works
+              .map(
+                (t, i) =>
+                  '<navPoint id="v' +
+                  i +
+                  '"><navLabel><text>' +
+                  t +
+                  '</text></navLabel><content src="' +
+                  file(i) +
+                  '"/></navPoint>',
+              )
+              .join("") +
+            "</navMap>",
+        ),
+      "OEBPS/toc.xhtml": (s) =>
+        s.replace(
+          /<ol>[\s\S]*?<\/ol>/,
+          "<ol>" +
+            works.map((t, i) => '<li><a href="' + file(i) + '">' + t + "</a></li>").join("") +
+            "</ol>",
+        ),
+      ["OEBPS/" + file(0)]: story(0),
+      ["OEBPS/" + file(1)]: story(1),
+    },
+  });
+  await page.goto("/journal");
+  await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+  await page.getByLabel("Import history").setInputFiles({
+    name: "gardens.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 1,
+        books: works.map((title, i) => ({
+          title,
+          id: "volume" + i,
+          author: "June Brown",
+          cover: null,
+          libby: [],
+          playBooks: {
+            titles: [title],
+            marks: [...quotes, "poppy"].map((text) => ({
+              kind: "highlight",
+              note: "",
+              text,
+              page: 12 + i,
+              date: "2024-03-05",
+            })),
+          },
+        })),
+      }),
+    ),
+  });
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    chooseFirstBook(page).click(),
+  ]);
+  await chooser.setFiles(epub);
+  const arrival = await waitForArrival(page);
+  await expect(arrival).toContainText("4 passages matched · 2 to review");
+  await arrival.getByText("4 passages matched · 2 to review").click();
+  const first = page.getByRole("button", { name: /poppy.*First Garden.*Review/ });
+  await first.click();
+  const sheet = page.getByRole("dialog", { name: "Choose a passage" });
+  await expect(sheet.locator("button:has(mark)")).toHaveCount(2);
+  await expect(sheet).toContainText("p. 12");
+  await sheet.getByText("Skip for now").click();
+  await first.click();
+  await sheet.locator("button:has(mark)").last().click();
+  await expect(page.getByText("5 passages matched · 1 to review").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.goto("/highlights?view=passages");
+  const rows = page.getByRole("article").filter({ hasText: "poppy" });
+  await expect(rows.getByRole("button", { name: "Review", exact: true })).toHaveCount(1);
+  await expect(rows.getByRole("button", { name: /Open at:/ })).toHaveCount(1);
+  await rows.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(sheet).toContainText("Second Garden");
+  await sheet.locator("button:has(mark)").first().click();
+  await expect(rows.getByRole("button", { name: /Open at:/ })).toHaveCount(2);
+  await page.reload();
+  await expect(rows.getByRole("button", { name: /Open at:/ })).toHaveCount(2);
+  await expect(rows.getByRole("button", { name: "Review", exact: true })).toHaveCount(0);
+
+  await page.goto("/journal?source=play-books");
+  await page.locator(".jr-stream").getByText("First Garden", { exact: true }).first().click();
+  await page.locator(".jr-all").click();
+  await page.getByRole("link", { name: "Open at: poppy" }).click();
+  await expect(page).toHaveURL(/highlight=/);
+  const back = page.getByRole("button", { name: "Back to journal" });
+  await waitForReaderReady(page);
+  await showPhoneChrome(page);
+  await back.click();
+  await expect(page.getByRole("link", { name: "Open at: poppy" })).toBeVisible();
 });

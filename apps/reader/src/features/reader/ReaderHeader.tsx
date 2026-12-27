@@ -19,7 +19,7 @@ export interface ReaderHeaderProps {
   chromeSurfaceProps?: ReaderChromeSurfaceProps;
   bookTitle: string;
   isMobile: boolean;
-  backLabel?: "Library" | "Highlights";
+  backLabel?: "Library" | "Highlights" | "Journal";
   onBackToLibrary: () => void;
   isMenuOpen: boolean;
   onOpenMenu: () => void;

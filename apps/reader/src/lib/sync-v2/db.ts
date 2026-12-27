@@ -12,6 +12,7 @@ import type {
 } from "@/data/book-content";
 import type { ReadingCheckpoint } from "@/data/reading-checkpoints";
 import type { ReadingSession } from "@/data/reading-sessions";
+import type { HighlightMatch } from "@/data/highlight-matches";
 import type { ReadingSettings } from "@/data/reading-settings";
 import { normalizeBookFileReferences } from "@/lib/book-file-references";
 import { fileIdFromContentHash } from "@/lib/files/file-id";
@@ -49,7 +50,7 @@ export type SyncV2Book = SyncV2DomainRow<Book>;
 export type SyncV2ReadingCheckpoint = SyncV2DomainRow<ReadingCheckpoint>;
 export type SyncV2ReadingSession = SyncV2DomainRow<ReadingSession>;
 export type SyncV2Highlight = SyncV2DomainRow<Highlight>;
-export type SyncV2ReadingSettings = SyncV2DomainRow<ReadingSettings>;
+export type SyncV2ReadingSettings = SyncV2DomainRow<ReadingSettings | HighlightMatch>;
 export type SyncV2ReadingState = SyncV2DomainRow<ReadingState>;
 export type SyncV2Note = SyncV2DomainRow<Note>;
 

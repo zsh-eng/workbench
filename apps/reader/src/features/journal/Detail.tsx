@@ -1,3 +1,5 @@
+import { useEarlierIndex } from "../earlier/store";
+import { ReviewHighlight } from "../earlier/Earlier";
 import { readerPath, bookSlug } from "@/lib/book-url";
 import { useViewParams } from "@/hooks/use-view-params";
 import { useEffect, useRef, useState } from "react";
@@ -54,6 +56,18 @@ function RecordedTime({ book }: { book: Book }) {
 function Passages({ book, day, close }: { book: Book; day: string | null; close: () => void }) {
   const { params, update } = useViewParams();
   const [limit, setLimit] = useState(25);
+  const { editions } = useEarlierIndex();
+  const links = new Map<string, { bookId: string; highlightId?: string } | null>();
+  function link(id: string, bookId: string, highlightId?: string) {
+    if (links.get(id)?.bookId === book.readerId && book.readerId) return;
+    links.set(id, links.has(id) && bookId !== book.readerId ? null : { bookId, highlightId });
+  }
+  for (const edition of editions.values()) {
+    if (edition.separate) continue;
+    for (const p of edition.passages)
+      for (const mark of p.marks) link(mark.id, edition.bookId, p.highlight.id);
+    for (const { mark } of edition.review) link(mark.id, edition.bookId);
+  }
   const matching = book.marks.filter((m) => day === null || m.date === day);
   const tabs = [
     "All",
@@ -88,23 +102,49 @@ function Passages({ book, day, close }: { book: Book; day: string | null; close:
           </button>
         ))}
       </div>
-      {marks.slice(0, limit).map((m, i) => (
-        <div className="jr-passage" key={i} data-ink={m.source === "Reader" ? m.color : undefined}>
-          {m.text && <blockquote>{m.text}</blockquote>}
-          {m.note && <p>{m.note}</p>}
-          {m.kind === "bookmark" && <span>Bookmark</span>}
-          <small
-            title={
-              m.modifiedAt ? "Last modified " + new Date(m.modifiedAt).toLocaleString() : undefined
-            }
+      {marks.slice(0, limit).map((m, i) => {
+        const target = m.importedId ? links.get(m.importedId) : undefined;
+        return (
+          <div
+            className="jr-passage"
+            key={i}
+            data-ink={m.source === "Reader" ? m.color : undefined}
           >
-            <Icons list={[m.source]} />
-            {[m.source, shortDate(m.date, true), m.chapter, m.reference ? "Reference only" : ""]
-              .filter(Boolean)
-              .join(" · ")}
-          </small>
-        </div>
-      ))}
+            {m.text && <blockquote>{m.text}</blockquote>}
+            {m.note && <p>{m.note}</p>}
+            {m.kind === "bookmark" && <span>Bookmark</span>}
+            <small
+              title={
+                m.modifiedAt
+                  ? "Last modified " + new Date(m.modifiedAt).toLocaleString()
+                  : undefined
+              }
+            >
+              <Icons list={[m.source]} />
+              {[m.source, shortDate(m.date, true), m.chapter, m.reference ? "Reference only" : ""]
+                .filter(Boolean)
+                .join(" · ")}
+              {target &&
+                (target.highlightId ? (
+                  <Link
+                    className="ml-auto shrink-0"
+                    aria-label={"Open at: " + m.text}
+                    to={
+                      readerPath(target.bookId, book.title) +
+                      "?highlight=" +
+                      encodeURIComponent(target.highlightId)
+                    }
+                    state={{ fromJournal: true }}
+                  >
+                    <BookOpen size={16} />
+                  </Link>
+                ) : (
+                  <ReviewHighlight bookId={target.bookId} markId={m.importedId!} />
+                ))}
+            </small>
+          </div>
+        );
+      })}
       {marks.length > limit && (
         <button className="jr-more" onClick={() => setLimit(limit + 25)}>
           Show more
