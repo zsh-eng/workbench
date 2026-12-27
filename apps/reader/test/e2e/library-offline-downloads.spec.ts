@@ -35,6 +35,10 @@ test("a book downloads for offline on its cover", async ({ page, localBook }) =>
   const cover = page.locator(`[data-cover-activity]`).first();
   await expect(cover).toHaveAttribute("data-cover-activity", "running");
   await expect.poll(() => requests).toBe(1);
+  const jacket = page.locator('[data-jacket="quiet"]').first();
+  await jacket.hover();
+  await page.waitForTimeout(200);
+  await expect(jacket).not.toHaveAttribute("data-tilting", "");
   const glyph = page.locator("[data-activity-glyph]");
   await expect(glyph).toHaveAttribute("data-activity-glyph", "progress");
   await glyph.click();

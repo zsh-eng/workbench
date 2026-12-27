@@ -1,0 +1,129 @@
+/* The static link owns layout and clicks. A small margin outside it on
+   pointer devices starts the effect without stealing taps from the caption. */
+[data-jacket] {
+  position: relative;
+  display: block;
+  border-radius: 3px;
+  --lens: 2400px;
+  --depth: clamp(7px, 1vw, 13px);
+}
+[data-jacket="hinge"] {
+  --lens: 5100px;
+  --depth: clamp(12px, 2.8vh, 25px);
+}
+/* A placeholder can disappear during a long press. Keep the gesture on
+   the stable jacket for the entire lifetime of the touch. */
+[data-jacket="quiet"] > * {
+  pointer-events: none;
+}
+@media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-cover-item]::before {
+    content: "";
+    box-sizing: content-box;
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    width: 100%;
+    aspect-ratio: 2/3;
+    padding: 6px;
+  }
+  [data-cover-item="shelf"]::before {
+    width: 92px;
+  }
+  @media (width >= 48rem) {
+    [data-cover-item="shelf"]::before {
+      width: 84px;
+    }
+  }
+  [data-cover-item] > a {
+    position: relative;
+  }
+}
+
+/* Project each face independently. WebKit can flatten nested 3D layers
+   on links. Keep the geometry out of the resting and touch layouts. */
+[data-tilting] {
+  z-index: 1;
+  --body: translateY(21%) perspective(var(--lens)) translateY(-21%) var(--pose);
+}
+[data-tilting]::before,
+[data-tilting]::after {
+  will-change: transform;
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
+[data-tilting]::before {
+  transform: var(--body) translateZ(calc(-1 * var(--depth)));
+  background: #403831;
+  box-shadow: 0 7px 16px -4px rgb(20 16 10 / 0.25);
+}
+[data-tilting]::after {
+  transform: var(--body) scale(0.985, 0.982);
+  background: linear-gradient(165deg, #806f59 40%, #ede4d4 98%);
+  box-shadow:
+    0 1px 0 #aea797,
+    0 2px 0 #e8decd;
+}
+[data-tilting] > * {
+  will-change: transform;
+  position: relative;
+  z-index: 1;
+  transform: var(--body) translateX(-50%) rotateY(var(--opening)) translateX(50%);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.22);
+}
+[data-tilting] > *::before,
+[data-tilting] > *::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+[data-tilting] > *::before {
+  inset: 0;
+  will-change: opacity;
+  opacity: var(--lift);
+  background: linear-gradient(
+    90deg,
+    #21180536,
+    #fff4 1%,
+    #fff1 2.2%,
+    #0002 3.6%,
+    #1c130e2b 4%,
+    #fff3 4.7%,
+    transparent 6.8%
+  );
+}
+[data-tilting] > *::after {
+  will-change: transform, opacity;
+  inset: -50%;
+  transform: var(--sheen);
+  opacity: var(--shine);
+  background: radial-gradient(
+    ellipse 50% 43%,
+    #fffbef,
+    #fff7df91 34%,
+    #d4e6fa29 64%,
+    transparent 93%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-cover-preview] {
+    transition: opacity 0.3s ease;
+  }
+  [data-cover-preview]:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+  .cover-flight {
+    transition: transform 0.43s cubic-bezier(0.2, 0.83, 0.23, 1);
+  }
+  [data-cover-preview]:is([data-starting-style], [data-ending-style]) .cover-flight {
+    transform: var(--from-cover, none);
+  }
+  [data-cover-preview][data-ending-style] .cover-flight {
+    transition: transform 0.3s cubic-bezier(0.45, 0, 0.15, 1);
+  }
+}

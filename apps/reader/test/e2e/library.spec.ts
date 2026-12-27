@@ -222,6 +222,66 @@ test("a right-clicked book menu stays open when the pointer crosses and leaves i
   await expect(book).toBeVisible();
 });
 
+test("a cover lifts from its margin, previews from the menu or Space, and respects reduced motion", async ({
+  page,
+  localBook: _book,
+}) => {
+  const link = page.getByRole("link", { name: /^Open Alice/ }).first();
+  const cover = link.locator('[data-jacket="quiet"]');
+  const preview = page.getByRole("dialog", { name: /^Cover of Alice/ });
+  await expect(cover).toBeVisible();
+  await expect(cover.locator("img")).toBeVisible();
+  await expect(cover.locator("canvas[data-blur-hash]")).toHaveCount(0);
+  const box = (await cover.boundingBox())!;
+  await page.mouse.move(box.x - 5, box.y + 50);
+  await expect(cover).toHaveAttribute("data-tilting", "");
+  await cover.click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Preview cover/ }).click();
+  await expect(preview).toBeVisible();
+  const hinge = preview.locator('[data-jacket="hinge"]');
+  await hinge.hover();
+  await expect(hinge).toHaveAttribute("data-tilting", "");
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(link).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await link.press("Space");
+  await expect(preview).toBeVisible();
+  await hinge.hover();
+  await page.mouse.click(8, 8);
+  await expect(preview).toBeHidden();
+  await cover.hover();
+  await expect(page.locator("[data-tilting]")).toHaveCount(0);
+  await expect(link).toBeFocused();
+});
+
+test("a narrow desktop shelf leaves room for ratings and actions below the cover", async ({
+  page,
+  localBook: _book,
+}) => {
+  await page.setViewportSize({ width: 520, height: 810 });
+  const actions = page.getByRole("button", { name: /^Actions for Alice/ });
+  await actions.click();
+  await page.getByRole("menuitemradio", { name: "Reading", exact: true }).click();
+  const shelf = page.getByRole("region", { name: "Reading" });
+  await expect(shelf).toBeVisible();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Rate book…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Your rating" });
+  await dialog.getByRole("button", { name: "5 stars" }).click();
+  await expect(dialog.getByRole("button", { name: "Clear rating" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const stars = shelf.getByRole("img", { name: /Rated 5/ });
+  await expect(stars).toBeVisible();
+  const button = (await actions.boundingBox())!;
+  const cover = (await shelf.locator("[data-jacket]").boundingBox())!;
+  const rating = (await stars.boundingBox())!;
+  expect(button.y).toBeGreaterThanOrEqual(cover.y + cover.height);
+  expect(rating.y).toBeGreaterThanOrEqual(button.y + button.height);
+});
+
 test("updates reading status and library placement while offline", async ({
   page,
   localBook,

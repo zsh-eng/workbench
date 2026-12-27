@@ -65,6 +65,7 @@ import {
 } from "react";
 import { useViewParams } from "@/hooks/use-view-params";
 import { useNavigate } from "react-router-dom";
+import { installCoverHover } from "./cover-hover";
 import { BookCover, BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
 import {
   LIBRARY_FILTERS,
@@ -543,6 +544,7 @@ function LibraryPage({
   return (
     <div
       className={cn("min-h-full bg-background", !displayReady && "invisible")}
+      ref={installCoverHover}
       aria-busy={!displayReady}
       aria-hidden={!displayReady}
       {...drop.target}

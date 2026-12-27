@@ -25,6 +25,19 @@ async function openMenu(page: Page) {
 }
 
 test.describe("Library lift menu", () => {
+  test("previewing a lifted cover waits for the menu to close and opens the book on request", async ({
+    page,
+    localBook,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Preview cover" }).tap();
+    const preview = page.getByRole("dialog", { name: /^Cover of Alice/ });
+    await expect(preview).toBeVisible();
+    await expect(menu(page)).toBeHidden();
+    await expect(page.locator("[data-tilting]")).toHaveCount(0);
+    await preview.getByRole("link", { name: "Open book" }).tap();
+    await expect(page).toHaveURL(readerPath(localBook.id, "Alice's Adventures in Wonderland"));
+  });
+
   test.describe("tablet", () => {
     test.use({
       viewport: { width: 820, height: 1180 },
@@ -162,7 +175,12 @@ test.describe("Library lift menu", () => {
   }) => {
     const opened = await openMenu(page);
     // The book is on this device, so the menu offers no download.
-    await expect(opened.getByRole("menuitem")).toHaveText(["Open", "Rate book…", "Remove book…"]);
+    await expect(opened.getByRole("menuitem")).toHaveText([
+      "Open",
+      "Preview cover",
+      "Rate book…",
+      "Remove book…",
+    ]);
     await expect(opened.getByRole("menuitemradio")).toHaveText([
       "Want to read",
       "Reading",
@@ -262,6 +280,7 @@ test.describe("Library lift menu", () => {
     const opened = await openMenu(page);
     await expect(opened.getByRole("menuitem")).toHaveText([
       "Open",
+      "Preview cover",
       "Download for offline",
       "Rate book…",
       "Remove book…",
@@ -276,6 +295,7 @@ test.describe("Library lift menu", () => {
       await expect(menu(page)).toBeHidden();
       await expect((await openMenu(page)).getByRole("menuitem")).toHaveText([
         "Open",
+        "Preview cover",
         "Rate book…",
         "Remove book…",
       ]);
@@ -310,8 +330,26 @@ test.describe("Library lift menu", () => {
     page,
     localBook: _book,
   }) => {
+    // Resolve the image under the pressing finger. Removing the original
+    // touch target would lose the drag and the eventual touchend.
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = ".cover-arrives { animation-duration: 30s !important }";
+        document.head.append(style);
+      });
+    });
+    await page.reload();
+    const placeholder = cover(page).locator("canvas[data-blur-hash]");
+    await expect(placeholder).toBeVisible();
+    const image = cover(page).locator("img.cover-arrives");
+    await expect(image).toBeVisible();
     const finger = await touchAndHold(page, cover(page), { lift: false });
     await expect(menu(page)).toBeVisible();
+    await image.evaluate((element) =>
+      element.getAnimations().forEach((animation) => animation.finish()),
+    );
+    await expect(placeholder).toHaveCount(0);
     await page.waitForTimeout(500);
     const start = (await cover(page).boundingBox())!;
     const row = (await menu(page).getByRole("menuitemradio", { name: "Finished" }).boundingBox())!;

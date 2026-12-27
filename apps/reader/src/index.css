@@ -566,3 +566,54 @@
   --notice-outline: #39393d;
   --notice-device-light: 1.39;
 }
+
+/* Book actions keep a neutral surface across the reading papers. */
+.neutral-menu,
+.lift-menu .lift-menu-panel {
+  --popover: #fff;
+  --popover-foreground: #151515;
+  --muted-foreground: #606064;
+  --accent: #f0f0f0;
+  --accent-foreground: #151515;
+  --destructive: #bf3833;
+  --border: #e6e6e6;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px #7773,
+    0 3px 7px #0001,
+    0 14px 34px -5px #0002;
+}
+:root:is(.dark, .flexoki-dark, .night) :is(.neutral-menu, .lift-menu-panel) {
+  --popover: var(--notice-surface);
+  --popover-foreground: var(--notice-text);
+  --muted-foreground: #bdbdc1;
+  --accent: #414143;
+  --accent-foreground: var(--notice-text);
+  --destructive: #ff9186;
+  --border: #444446;
+}
+.neutral-menu {
+  padding: 6px;
+  border: none;
+}
+.neutral-menu :is([role="menuitem"], [role="menuitemradio"]) {
+  min-height: 35px;
+  font-size: 13.5px;
+  font-weight: 500;
+  border-radius: 10px;
+}
+.neutral-menu [role="menuitem"] {
+  gap: 11px;
+  padding: 7px 11px;
+}
+.neutral-menu [role="menuitemradio"] {
+  padding-left: 38px;
+}
+.neutral-menu [role="menuitemradio"] > span:first-child {
+  left: 12px;
+}
+.neutral-menu [role="separator"] {
+  margin: 5px 7px;
+}

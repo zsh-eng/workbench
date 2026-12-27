@@ -26,18 +26,20 @@ function DropdownMenuTrigger({ ...props }: DropdownMenuPrimitive.Trigger.Props) 
 }
 
 function DropdownMenuContent({
+  anchor,
   className,
   align,
   side,
   sideOffset = 4,
   ...props
 }: DropdownMenuPrimitive.Popup.Props &
-  Pick<DropdownMenuPrimitive.Positioner.Props, "align" | "side" | "sideOffset">) {
+  Pick<DropdownMenuPrimitive.Positioner.Props, "align" | "side" | "sideOffset" | "anchor">) {
   return (
     <DropdownMenuPortal>
       <DropdownMenuPrimitive.Positioner
         data-slot="dropdown-menu-positioner"
         className="z-50"
+        anchor={anchor}
         align={align}
         side={side}
         sideOffset={sideOffset}
@@ -113,10 +115,11 @@ function DropdownMenuRadioGroup({ ...props }: DropdownMenuPrimitive.RadioGroup.P
 }
 
 function DropdownMenuRadioItem({
+  checkmark = false,
   className,
   children,
   ...props
-}: DropdownMenuPrimitive.RadioItem.Props) {
+}: DropdownMenuPrimitive.RadioItem.Props & { checkmark?: boolean }) {
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
@@ -128,7 +131,11 @@ function DropdownMenuRadioItem({
     >
       <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
         <DropdownMenuPrimitive.RadioItemIndicator>
-          <CircleIcon className="size-2 fill-current" />
+          {checkmark ? (
+            <CheckIcon className="size-4" />
+          ) : (
+            <CircleIcon className="size-2 fill-current" />
+          )}
         </DropdownMenuPrimitive.RadioItemIndicator>
       </span>
       {children}
