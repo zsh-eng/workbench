@@ -4,7 +4,6 @@ import {
   expect,
   openLocalBook,
   openReaderTools,
-  waitForSheet,
   chooseFirstBook,
   SAMPLE_EPUB_PATH,
   waitForArrival,
@@ -27,9 +26,7 @@ for (const mobile of [false, true]) {
       await nextSpread(page);
       if (mobile) {
         await page.touchscreen.tap(195, 350);
-        const tools = await openReaderTools(page);
-        await tools.getByRole("button", { name: /Reading status/ }).click();
-        await waitForSheet(page, "Reading status");
+        await openReaderTools(page);
       } else {
         await page.mouse.move(200, 10);
         await page.getByRole("button", { name: "Library", exact: true }).click();
@@ -38,8 +35,10 @@ for (const mobile of [false, true]) {
       const openConfirmation = async () => {
         if (!mobile) {
           await page.getByRole("heading", { name: /Alice/ }).click({ button: "right" });
-          await page.getByRole("menuitem", { name: "Remove book…" }).click();
-        } else await page.getByRole("button", { name: "Remove book…", exact: true }).click();
+        } else {
+          await page.getByRole("button", { name: /Reading status/ }).tap();
+        }
+        await page.getByRole("menuitem", { name: "Remove book…" }).click();
       };
       await openConfirmation();
       const dialog = page.getByRole("dialog", {

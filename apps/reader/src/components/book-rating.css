@@ -35,28 +35,38 @@
 }
 
 .rating-star {
-  grid-area: 1 / 1;
   display: block;
+  position: relative;
   aspect-ratio: 1;
-  background: url("../assets/rating-star.webp?inline") center / contain no-repeat;
-  filter: grayscale(1) drop-shadow(0 1px 1px #0003);
-  opacity: 0.35;
-  transform: scale(0.91);
+  transform: scale(0.92);
   pointer-events: none;
 }
-.rating-fraction,
-.rating-choice[data-lit] .rating-star {
+.rating-star::before,
+.rating-fill {
+  position: absolute;
+  inset: 0;
+  background: url("../assets/rating-star.webp?inline") center / contain no-repeat;
+}
+.rating-star::before {
+  content: "";
+  filter: grayscale(1) drop-shadow(0 1px 1px #0003);
+  opacity: 0.35;
+}
+.rating-fill {
   filter: drop-shadow(0 2px 1px #0002);
-  opacity: 1;
+}
+.rating-choice[data-lit] .rating-star {
   transform: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rating-choice[data-preview] .rating-star {
+  .rating-choice[data-preview] .rating-star,
+  .rating-choice:focus-visible .rating-star {
     transform: translateY(-2px) scale(1.05);
   }
-  [role="group"]:active > .rating-choice[data-preview] .rating-star {
-    transform: scale(0.91);
-    transition-duration: 70ms;
+  @media (hover: hover) and (pointer: fine) {
+    .rating-choice:hover:not(:active) .rating-star {
+      transform: translateY(-2px) scale(1.05);
+    }
   }
   /* Two tiny gold cubes lift off the final point on a new favourite. */
   .rating-choice[data-favourite] {
@@ -77,12 +87,13 @@
       color-mix(in srgb, var(--yellow-line) 68%, black) 120deg 240deg,
       color-mix(in srgb, var(--yellow-line) 55%, white) 240deg
     );
-    animation: rating-glint 520ms ease-out both;
+    /* Let the gold reach the fifth star before the glints lift off. */
+    animation: rating-glint 520ms ease-out 140ms both;
     --travel: 18px;
   }
   .rating-choice[data-favourite]::after {
     --travel: -12px;
-    animation-delay: 65ms;
+    animation-delay: 205ms;
     scale: 0.72;
   }
   @keyframes rating-glint {
@@ -97,9 +108,6 @@
     }
   }
   .rating-star {
-    transition:
-      transform 130ms ease-out,
-      opacity 90ms,
-      filter 90ms;
+    transition: transform 130ms ease-out;
   }
 }

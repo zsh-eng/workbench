@@ -1,6 +1,6 @@
 import { readerPath } from "@/lib/book-url";
 import { useAppShellReady } from "@/components/AppShell";
-import { RatingStars } from "@/components/BookRating";
+import { BookRatingPanel } from "./BookRatingPanel";
 import { DetentSheet } from "@/components/ui/detent-sheet";
 import { AddBookIcon } from "@/components/AddBookIcon";
 import {
@@ -66,7 +66,7 @@ import {
 import { useViewParams } from "@/hooks/use-view-params";
 import { useNavigate } from "react-router-dom";
 import { installCoverHover } from "./cover-hover";
-import { BookCover, BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
+import { BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
 import {
   LIBRARY_FILTERS,
   LIBRARY_SORTS,
@@ -708,23 +708,11 @@ function LibraryPage({
           isOpen={rating.open}
           onOpenChange={(open) => setRating({ ...rating, open })}
         >
-          <div
+          <BookRatingPanel
             key={rating.book.id}
-            className="flex shrink-0 flex-col items-center px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center"
-          >
-            <div className="rating-book">
-              <BookCover
-                book={rating.book}
-                coverUrl={coverUrls.get(rating.book.id)}
-                className="size-full rounded-[3px]"
-              />
-            </div>
-            <h3 className="mt-4 line-clamp-2 text-balance font-serif text-[22px] leading-[1.12]">
-              {rating.book.title}
-            </h3>
-            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{rating.book.author}</p>
-            <RatingStars bookId={rating.book.id} />
-          </div>
+            book={rating.book}
+            coverUrl={coverUrls.get(rating.book.id)}
+          />
         </DetentSheet>
       )}
       {drop.overlay}

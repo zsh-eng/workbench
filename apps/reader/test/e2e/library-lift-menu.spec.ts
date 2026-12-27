@@ -1,7 +1,15 @@
 import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { expect, SAMPLE_EPUB_PATH, test, waitForSheetToRest } from "./helpers/fixtures";
+import {
+  expect,
+  SAMPLE_EPUB_PATH,
+  test,
+  waitForSheetToRest,
+  openReaderTools,
+  waitForReaderReady,
+  turnPastCover,
+} from "./helpers/fixtures";
 import { removeLocalCopy, touchAndHold } from "./helpers/library-books";
 import { seedHighlightBooks } from "./kit/highlight-books";
 
@@ -106,6 +114,76 @@ test.describe("Library lift menu", () => {
     expect(await read()).toBeNull();
   });
 
+  test("rating changes sweep only crossed stars and keep the description above reset", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const stars = tray.getByRole("group", { name: "Your rating" });
+    // Capture start delays during the input event, independent of frame rate.
+    // React handles the press at the portal root before it bubbles to document.
+    await tray.evaluate((element) => {
+      document.addEventListener("pointerdown", () => {
+        const delays = Array.from(
+          element.querySelectorAll(".rating-fill"),
+          (face) =>
+            face
+              .getAnimations()
+              .find((anim) => anim.id === "rating-wave")
+              ?.effect?.getTiming().delay ?? null,
+        );
+        element.setAttribute("data-test-wave", JSON.stringify(delays));
+      });
+    });
+    const wave = async () =>
+      JSON.parse((await tray.getAttribute("data-test-wave"))!) as (number | null)[];
+    const at = async (score: number) => stars.getByRole("button", { name: score + " stars" }).tap();
+    await at(5);
+    const up = await wave();
+    expect(up[0]).toBe(0);
+    for (let i = 1; i < 5; i++) expect(up[i]).toBeGreaterThan(up[i - 1]!);
+    const label = (await tray.getByText("A favourite").boundingBox())!;
+    const clear = tray.getByRole("button", { name: "Clear rating" });
+    const row = (await stars.boundingBox())!;
+    expect(label.x + label.width / 2).toBeCloseTo(row.x + row.width / 2, 0);
+    expect((await clear.boundingBox())!.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
+    await at(2);
+    const down = await wave();
+    expect(down.slice(0, 2)).toEqual([null, null]);
+    expect(down[4]).toBe(0);
+    expect(down[3]).toBeGreaterThan(0);
+    expect(down[2]).toBeGreaterThan(down[3]!);
+    await clear.tap();
+    await expect(tray.getByText("How was it?")).toBeVisible();
+    expect((await stars.boundingBox())!.y).toBeCloseTo(row.y, 0);
+  });
+
+  test("the quick menu reflects a Library rating when the book opens", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await tray.getByRole("button", { name: "3 stars" }).tap();
+    await expect(tray.getByText("I liked it")).toBeVisible();
+    await tray.getByRole("button", { name: "Close" }).tap();
+    await expect(tray).toBeHidden();
+    await expect(page.getByRole("img", { name: "Rated 3 out of 5" }).first()).toBeVisible();
+    await bookLink(page).tap();
+    await waitForReaderReady(page);
+    await turnPastCover(page);
+    await page.touchscreen.tap(195, 350);
+    const tools = await openReaderTools(page);
+    await tools.getByRole("button", { name: /Reading status/ }).tap();
+    await page.getByRole("menuitem", { name: "Edit rating…" }).tap();
+    await expect(tray.getByRole("button", { name: "3 stars" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
   test("a cancelled rating restores the score and leaves keyboard controls usable", async ({
     page,
     localBook: _book,
@@ -131,7 +209,7 @@ test.describe("Library lift menu", () => {
     await expect(four).toHaveAttribute("aria-pressed", "true");
     await two.press("Space");
     await expect(two).toHaveAttribute("aria-pressed", "true");
-    expect(await two.locator(".rating-star").evaluate((el) => el.getAnimations().length)).toBe(0);
+    expect(await two.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   });
 
   test("a status tap over a second row of covers stays in the Library", async ({ page }) => {
@@ -203,12 +281,19 @@ test.describe("Library lift menu", () => {
     await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
     const tray = page.getByRole("dialog", { name: "Your rating" });
     await expect(tray.getByText("You rated it 4.25 on Goodreads")).toBeVisible();
-    await expect(tray.locator(".rating-fraction")).toHaveCSS("clip-path", "inset(0px 75% 0px 0px)");
+    await expect(tray.locator(".rating-fill").last()).toHaveCSS(
+      "clip-path",
+      "inset(0px 75% 0px 0px)",
+    );
     await tray.getByRole("button", { name: "3 stars" }).tap();
     await expect(tray.getByText("I liked it")).toBeVisible();
     await expect.poll(read).toEqual([3, null]);
     await tray.getByRole("button", { name: "Use Goodreads rating (4.25)" }).tap();
     await expect(tray.getByText("You rated it 4.25 on Goodreads")).toBeVisible();
+    await expect(tray.locator(".rating-fill").last()).toHaveCSS(
+      "clip-path",
+      "inset(0px 75% 0px 0px)",
+    );
     await tray.getByRole("button", { name: "Close" }).tap();
     await expect(imported).toBeVisible();
     await expect.poll(read).toEqual([null, null]);

@@ -2,7 +2,7 @@ import { ArrowRight, ChevronLeft, RotateCcw, X } from "lucide-react";
 import { lazy, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { RatingControl } from "@/components/BookRating";
-import { READING_STATUS_LABELS } from "@/components/BookStatusSheet";
+import { READING_STATUS_LABELS } from "@/components/reading-status";
 import type { BookRating } from "@/data/books";
 import {
   SAMPLE_BOOK_TITLE,

@@ -3,7 +3,7 @@ import { APP_CONTENT_TOP } from "@/components/app-header-styles";
 import { readerPath } from "@/lib/book-url";
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
 import { RatingMark } from "@/components/BookRating";
-import { READING_STATUS_LABELS, READING_STATUS_OPTIONS } from "@/components/BookStatusSheet";
+import { READING_STATUS_LABELS, READING_STATUS_OPTIONS } from "@/components/reading-status";
 import {
   ReadingStatusChangeMessage,
   READING_STATUS_TOAST_ID,

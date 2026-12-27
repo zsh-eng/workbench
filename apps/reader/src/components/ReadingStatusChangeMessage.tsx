@@ -1,4 +1,4 @@
-import { READING_STATUS_LABELS } from "./BookStatusSheet";
+import { READING_STATUS_LABELS } from "./reading-status";
 import { RatingStars } from "./BookRating";
 import type { ReadingStatus } from "@/types/reading-state";
 
