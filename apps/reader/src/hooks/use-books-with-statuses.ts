@@ -67,6 +67,7 @@ export function useBooksWithStatuses({ reuseRecent = false } = {}) {
       const finished: Book[] = [];
 
       for (const book of books) {
+        if (book.archived) continue;
         const status = statuses.get(book.id);
 
         if (status === "reading") {

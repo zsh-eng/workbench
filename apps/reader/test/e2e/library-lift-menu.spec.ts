@@ -238,6 +238,7 @@ test.describe("Library lift menu", () => {
       "Open",
       "Preview cover",
       "Rate book…",
+      "Archive",
       "Remove book…",
     ]);
     await expect(opened.getByRole("menuitemradio")).toHaveText([
@@ -334,6 +335,7 @@ test.describe("Library lift menu", () => {
       "Preview cover",
       "Download for offline",
       "Rate book…",
+      "Archive",
       "Remove book…",
     ]);
     await opened.getByRole("menuitem", { name: "Download for offline" }).tap();
@@ -348,6 +350,7 @@ test.describe("Library lift menu", () => {
         "Open",
         "Preview cover",
         "Rate book…",
+        "Archive",
         "Remove book…",
       ]);
     }).toPass({ timeout: 20_000 });
@@ -461,4 +464,15 @@ test.describe("Library lift menu", () => {
     ).toBeVisible();
     await expect(toast(page)).toHaveCount(1);
   });
+});
+
+test("Archive from the lift menu, then restore", async ({ page, localBook: _book }) => {
+  await (await openMenu(page)).getByRole("menuitem", { name: "Archive", exact: true }).tap();
+  await expect(bookLink(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Archive", exact: true }).tap();
+  await expect(bookLink(page)).toBeVisible();
+  await (await openMenu(page)).getByRole("menuitem", { name: "Move to Library" }).tap();
+  await expect(bookLink(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "All", exact: true }).tap();
+  await expect(bookLink(page)).toBeVisible();
 });

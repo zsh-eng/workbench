@@ -22,7 +22,10 @@ vi.mock("@/hooks/use-compact-window", () => ({
 vi.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ toast: mocks.toast, dismiss: mocks.dismiss }),
 }));
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => mocks.navigate,
+  useLocation: () => ({ pathname: "/", search: "" }),
+}));
 vi.mock("@/hooks/use-epub-processor", () => ({
   markEpubPreparationReady: vi.fn(),
 }));

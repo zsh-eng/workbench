@@ -25,7 +25,11 @@ export type ArrivalGridItem = { book: Book } | { arrivalKey: string };
  * moves when the next one lands. Elsewhere books simply appear as they
  * finish, and draw their arrival where they land.
  */
-export function useArrivalGrid(shown: readonly Book[], holdPlaces: boolean): ArrivalGridItem[] {
+export function useArrivalGrid(
+  shown: readonly Book[],
+  holdPlaces: boolean,
+  archived = false,
+): ArrivalGridItem[] {
   const places = useArrivalPlaces();
   return useMemo(() => {
     if (!holdPlaces || places.length === 0) return shown.map((book) => ({ book }));
@@ -33,7 +37,7 @@ export function useArrivalGrid(shown: readonly Book[], holdPlaces: boolean): Arr
     const placed = new Set<string>();
     const items: ArrivalGridItem[] = [];
     for (const place of places) {
-      if (place.inSheet) continue;
+      if (place.inSheet || place.archived !== archived) continue;
       const book =
         place.sourceFileId && !place.duplicate ? bySource.get(place.sourceFileId) : undefined;
       if (book) {
@@ -47,7 +51,7 @@ export function useArrivalGrid(shown: readonly Book[], holdPlaces: boolean): Arr
     }
     for (const book of shown) if (!placed.has(book.id)) items.push({ book });
     return items;
-  }, [places, holdPlaces, shown]);
+  }, [places, holdPlaces, shown, archived]);
 }
 
 /** Arrivals not on the shelf yet: an empty library waits for them. */

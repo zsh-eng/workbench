@@ -26,6 +26,7 @@ export type BookImportStep =
     };
 
 export interface AddBookOptions {
+  archived?: boolean;
   onStep?: (step: BookImportStep) => void;
   /** When the book counts as added; a batch sets it to keep its order. */
   dateAdded?: number;
@@ -65,6 +66,7 @@ export async function addBookFromFile(file: File, options: AddBookOptions = {}):
       bookId: previous?.id,
       fileName: file.name,
     });
+    if (options.archived) parsedEpub.book.archived = true;
     if (options.dateAdded !== undefined) parsedEpub.book.dateAdded = options.dateAdded;
 
     // Even two imports in the same millisecond need distinct identities.

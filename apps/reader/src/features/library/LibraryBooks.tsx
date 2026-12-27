@@ -1,5 +1,6 @@
 import { cacheEarlyImage } from "@/lib/cache-early-image";
 import { APP_CONTENT_TOP } from "@/components/app-header-styles";
+import { setBookArchived } from "@/data/books";
 import { readerPath } from "@/lib/book-url";
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
 import { RatingMark } from "@/components/BookRating";
@@ -35,6 +36,8 @@ import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNowStrict } from "date-fns";
 import {
+  Archive,
+  ArchiveRestore,
   BookOpenText,
   CircleCheck,
   CloudDownload,
@@ -307,7 +310,21 @@ function useBookActions(book: Book, status: ReadingStatus | null, onRate: () => 
     );
   };
 
+  const archiveAction = {
+    label: book.archived ? "Move to Library" : "Archive",
+    icon: book.archived ? ArchiveRestore : Archive,
+    onSelect: async () => {
+      try {
+        await setBookArchived(book.id, !book.archived);
+        toast({ message: book.archived ? "Moved to Library." : "Moved to Archive." });
+      } catch {
+        toast({ message: "Couldn’t move this book.", variant: "destructive" });
+      }
+    },
+  };
+
   return {
+    archiveAction,
     source,
     preview,
     setPreview,
@@ -385,6 +402,7 @@ function useBookLiftMenu(
       when: "leaving",
       onSelect: actions.onRate,
     },
+    { ...actions.archiveAction, when: "closed" },
     {
       label: "Remove book…",
       icon: Trash2,
@@ -510,6 +528,10 @@ function BookActions({
             <DropdownMenuItem onClick={actions.onRate}>
               <Star />
               {book.rating ? "Edit rating…" : "Rate book…"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={actions.archiveAction.onSelect}>
+              <actions.archiveAction.icon />
+              {actions.archiveAction.label}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => setRemoveOpen(true)}>
               <Trash2 />

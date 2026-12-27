@@ -1,3 +1,4 @@
+import { setBookArchived } from "@/data/books";
 import { MemorySyncServer } from "@/features/sync-lab/core/memory-server";
 import { buildChapterEntries } from "@/features/reader/data/chapter-content-pipeline";
 import { prepareBook } from "@/lib/book-preparation";
@@ -79,12 +80,13 @@ describe("a book whose table of contents is larger than a synced record", () => 
 
   it("imports, syncs within the protocol's limits, and opens with its whole contents on another device", async () => {
     const epub = largeEpub();
-    const book = await addBookFromFile(chosen(epub.bytes));
+    const book = await addBookFromFile(chosen(epub.bytes), { archived: true });
 
     // The importing device reads the contents from its EPUB.
     const imported = (await getBook(book.id))!;
     expect(tocEntries(imported.toc)).toBe(epub.tocEntries);
     expect(tocLabels(imported.toc).at(-1)).toBe(epub.lastTopic);
+    expect(imported.archived).toBe(true);
     await setBookRating(book.id, 4);
 
     // Every change it sends passes the server's own validation.
@@ -101,6 +103,7 @@ describe("a book whose table of contents is larger than a synced record", () => 
     const arrived = (await getBook(book.id))!;
     expect(arrived.title).toBe(LARGE_TECHNICAL_BOOK.title);
     expect(arrived.rating).toBe(4);
+    expect(arrived.archived).toBe(true);
     // Before its EPUB is here, the row lists every chapter.
     expect(arrived.spine).toHaveLength(epub.spineItems);
 
@@ -113,12 +116,14 @@ describe("a book whose table of contents is larger than a synced record", () => 
     expect(buildChapterEntries(opened)).toHaveLength(epub.spineItems);
     // Reading it here sends nothing back: the structure stays on the device.
     expect(await db._sync_outbox.count()).toBe(0);
+    await setBookArchived(book.id, false);
     await setBookRating(book.id, undefined);
     await sync();
     await startDevice();
     await sync();
     expect(await getBook(book.id)).toMatchObject({ title: arrived.title });
     expect((await getBook(book.id))!.rating).toBeUndefined();
+    expect((await getBook(book.id))!.archived).toBeUndefined();
   });
 
   it("leaves app versions that read the structure from the row a book they can open", async () => {

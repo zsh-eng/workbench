@@ -99,13 +99,16 @@ export function downloadBooks(books: readonly Book[]): void {
  * Add books from files as import jobs. Each file holds its place in the
  * Library at once; the outcomes settle in order.
  */
-export function importBooks(files: readonly File[]) {
-  const { batch, keys } = appArrivals.start(files.map((file) => file.name));
+export function importBooks(files: readonly File[], archived = false) {
+  const { batch, keys } = appArrivals.start(
+    files.map((file) => file.name),
+    archived,
+  );
   const startedAt = Date.now();
   files.forEach((file, order) =>
     activity.start(
       BOOK_IMPORT_KIND,
-      { key: keys[order]!, file, dateAdded: startedAt - order },
+      { key: keys[order]!, file, archived, dateAdded: startedAt - order },
       { id: keys[order]!, origin: "user" },
     ),
   );

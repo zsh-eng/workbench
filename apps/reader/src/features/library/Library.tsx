@@ -97,7 +97,12 @@ import {
 import { useRestoreUnfinished } from "@/features/background-activity/LibraryRestoreIsland";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
-const filters = [...LIBRARY_FILTERS, ON_DEVICE_FILTER];
+const filters = [
+  LIBRARY_FILTERS[0]!,
+  { value: "archive", label: "Archive" } as const,
+  ...LIBRARY_FILTERS.slice(1),
+  ON_DEVICE_FILTER,
+];
 
 const FADE = {
   initial: { opacity: 0 },
@@ -109,9 +114,17 @@ const FADE = {
  * True while a row scrolls sideways and has more to its right. The row's
  * edge fades only then, so a row that fits shows each label in full.
  */
-function useMoreToTheRight() {
+function useMoreToTheRight(active: string) {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [more, setMore] = useState(false);
+  useLayoutEffect(() => {
+    const selected = row?.querySelector<HTMLElement>('button[aria-pressed="true"]');
+    if (!row || !selected) return;
+    const box = row.getBoundingClientRect();
+    const label = selected.getBoundingClientRect();
+    if (label.right > box.right - 20) row.scrollBy(label.right - box.right + 20, 0);
+    else if (label.left < box.left) row.scrollBy(label.left - box.left, 0);
+  }, [row, active]);
   useLayoutEffect(() => {
     if (!row) return;
     const update = () => setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
@@ -214,8 +227,14 @@ export function Library() {
   const visitor =
     authStatus === "signed-out" ||
     (authStatus === "unknown" && !syncService.controller.signingIn());
+  const { params } = useViewParams();
   const showHome =
-    data !== undefined && data.books.length === 0 && arriving === 0 && !unfinished && visitor;
+    params.get("filter") !== "archive" &&
+    data !== undefined &&
+    data.books.length === 0 &&
+    arriving === 0 &&
+    !unfinished &&
+    visitor;
   if (!showHome) return <LibraryPage data={data} holdingBook={!!held} />;
   return (
     <div className="min-h-full bg-background" {...drop.target}>
@@ -250,10 +269,11 @@ function LibraryPage({
 
   const { params, update } = useViewParams();
   const filter = filters.find((option) => option.value === params.get("filter"))?.value ?? "all";
+  const archive = filter === "archive";
   const setFilter = (value: string) => update({ filter: value === "all" ? null : value });
   const onDevice = useBooksOnDevice(data?.books);
   const onDeviceIds = useOnDeviceFilter(onDevice, filter === ON_DEVICE_FILTER.value);
-  const { ref: filterRef, more: moreFilters } = useMoreToTheRight();
+  const { ref: filterRef, more: moreFilters } = useMoreToTheRight(filter);
   // Opening a link should never change this device's saved Library defaults.
   const [preferences, setPreferences] = useState(readViewPreferences);
   const layout = params.get("layout");
@@ -279,11 +299,16 @@ function LibraryPage({
   const { found, reading, shown } = useMemo(() => {
     if (!data) return { found: [], reading: [], shown: [] };
     const found = terms ? data.books.filter((book) => matchesSearch(book, terms)) : data.books;
-    const reading = found
+    if (filter === "archive") {
+      const archived = found.filter((book) => book.archived);
+      return { found, reading: [], shown: sortBooks(archived, view.sort, data.lastReadByBook) };
+    }
+    const active = found.filter((book) => !book.archived);
+    const reading = active
       .filter((book) => data.statuses.get(book.id) === "reading")
       .sort(compareBooksByLastReadDesc(data.lastReadByBook));
     const shown = sortBooks(
-      found.filter((book) =>
+      active.filter((book) =>
         filter === ON_DEVICE_FILTER.value
           ? data.statuses.get(book.id) !== "reading" && !!onDeviceIds?.has(book.id)
           : matchesFilter(data.statuses.get(book.id) ?? null, filter),
@@ -436,10 +461,11 @@ function LibraryPage({
   };
 
   // Arriving books hold their places where they will stay: newest first,
-  // among the books you want to read.
+  // on the shelf the import started on.
   const gridItems = useArrivalGrid(
     shown,
-    view.sort === "added" && (filter === "all" || filter === "want-to-read") && !terms,
+    view.sort === "added" && (filter === "all" || filter === "want-to-read" || archive) && !terms,
+    archive,
   );
   const arriving = usePendingArrivalCount();
   const noBooks = data !== undefined && data.books.length === 0 && arriving === 0;
@@ -447,21 +473,23 @@ function LibraryPage({
   // the library is not empty and asks for no files: also after a reload or
   // an offline start that left the restore unfinished.
   const unfinished = useRestoreUnfinished();
-  const libraryEmpty = noBooks && !unfinished;
+  const libraryEmpty = !archive && noBooks && !unfinished;
   const nothingFound = terms !== "" && found.length === 0;
   const showShelf = reading.length > 0;
   // A restore shows the Library's frame from the start: the filter row,
   // with the glyph that the island folds into on a phone, and quiet covers.
   const showRest =
-    (!noBooks || unfinished) && !nothingFound && (!terms || shown.length > 0 || filter !== "all");
+    (!noBooks || unfinished || archive) &&
+    !nothingFound &&
+    (!terms || shown.length > 0 || filter !== "all" || found.some((book) => book.archived));
 
   // The page's main action: an icon in a filled circle, the same size as the
   // other tools, so the row reads as one set beside the titles.
   const addBooks = (
     <button
       type="button"
-      aria-label="Add books"
-      title="Add books"
+      aria-label={archive ? "Add to Archive" : "Add books"}
+      title={archive ? "Add to Archive" : "Add books"}
       disabled={isProcessing}
       onClick={openFilePicker}
       className={cn(APP_HEADER_BUTTON, APP_HEADER_PRIMARY)}
@@ -653,11 +681,37 @@ function LibraryPage({
                 <RestoreCovers />
               ) : gridItems.length === 0 ? (
                 <p className="py-20 text-center text-[14px] text-muted-foreground">
-                  {terms
-                    ? "No books here match."
-                    : filter === ON_DEVICE_FILTER.value
-                      ? "No books on this device yet. Sort and layout → Download all for offline."
-                      : "No books here. Change a book’s status from its menu to file it here."}
+                  {terms ? (
+                    !archive && found.some((book) => book.archived) ? (
+                      <button
+                        type="button"
+                        className="text-foreground underline underline-offset-4"
+                        onClick={() => setFilter("archive")}
+                      >
+                        See matches in Archive
+                      </button>
+                    ) : (
+                      "No books here match."
+                    )
+                  ) : archive ? (
+                    "No archived books."
+                  ) : filter === ON_DEVICE_FILTER.value ? (
+                    "No books on this device yet. Sort and layout → Download all for offline."
+                  ) : filter === "all" ? (
+                    found.some((book) => book.archived) ? (
+                      <button
+                        type="button"
+                        className="text-foreground underline underline-offset-4"
+                        onClick={() => setFilter("archive")}
+                      >
+                        View Archive
+                      </button>
+                    ) : (
+                      "No books here."
+                    )
+                  ) : (
+                    "No books here. Change a book’s status from its menu to file it here."
+                  )}
                 </p>
               ) : view.layout === "covers" ? (
                 <ul

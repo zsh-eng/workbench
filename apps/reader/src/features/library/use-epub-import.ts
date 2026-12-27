@@ -30,7 +30,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 /** Every import says how it went in this one toast, changed in place. */
@@ -83,6 +83,9 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
   const compact = useCompactWindow();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const archive =
+    location.pathname === "/" && new URLSearchParams(location.search).get("filter") === "archive";
   const { toast, dismiss } = useToast();
 
   // Each book stands in its place on the shelf as soon as it is ready,
@@ -126,14 +129,15 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
 
       dismiss("book-removed");
       setIsProcessing(true);
-      const arrivals = importBooks(epubFiles);
+      const arrivals = importBooks(epubFiles, archive);
       // One file on its own arrives in a sheet or a notice; several fill
       // the grid, and a file that is not an EPUB is one of several, so the
       // toast says so.
       const single = allFiles.length === 1;
       if (compact && single) preloadArrivals();
       else preloadArrivingCover();
-      void navigate("/");
+      if (archive) void navigate("/?filter=archive", { replace: true });
+      else void navigate("/");
       if (single) {
         setSingleBook({ key: arrivals.keys[0]! });
       } else if (!compact) {
@@ -208,7 +212,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
         setIsProcessing(false);
       }
     },
-    [compact, dismiss, isProcessing, navigate, queryClient, toast],
+    [archive, compact, dismiss, isProcessing, navigate, queryClient, toast],
   );
 
   const openFilePicker = useCallback(() => {
