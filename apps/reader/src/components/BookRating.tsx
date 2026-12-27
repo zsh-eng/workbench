@@ -60,10 +60,12 @@ function starClip(score: number, value: number) {
 function useRatingWave() {
   const row = useRef<HTMLSpanElement>(null);
   const playing = useRef<Animation[]>([]);
+  const arrival = useRef<Animation | null>(null);
 
   function stop() {
     for (const animation of playing.current) animation.cancel();
     playing.current = [];
+    arrival.current = null;
   }
 
   function play(from: number, to: number) {
@@ -79,21 +81,19 @@ function useRatingWave() {
       const fill = star?.querySelector(".rating-fill");
       if (!star || !fill) continue;
       const timing = {
-        delay: Math.abs(score - first) * 38,
+        delay: Math.abs(score - first) * 28,
         easing: "ease-out",
         fill: "backwards",
       } as const;
       // Only the gold face moves across the paper. A partial Goodreads
       // star starts and ends at its exact fraction in either direction.
+      const sweep = fill.animate(
+        { clipPath: [start, end] },
+        { ...timing, id: "rating-wave", duration: 125 },
+      );
+      if (score === to) arrival.current = sweep;
       playing.current.push(
-        fill.animate(
-          { clipPath: [start, end] },
-          {
-            ...timing,
-            id: "rating-wave",
-            duration: 125,
-          },
-        ),
+        sweep,
         star.animate(
           filling
             ? [
@@ -112,7 +112,15 @@ function useRatingWave() {
     }
   }
 
-  return { row, play, stop };
+  // The sweep starts on press, the sparks on release. Give the flecks
+  // 40ms to emerge from the tip just as the gold reaches the chosen star.
+  function sparkDelay() {
+    const sweep = arrival.current;
+    if (!sweep) return 0;
+    return Math.max(0, (sweep.effect?.getTiming().delay ?? 0) - Number(sweep.currentTime) - 40);
+  }
+
+  return { row, play, stop, sparkDelay };
 }
 
 /** A tap is a normal button activation. Only a sideways drag takes over
@@ -125,7 +133,7 @@ function useRatingDrag(
   const wave = useRatingWave();
   const saved = rating ?? imported ?? 0;
   const [preview, setPreview] = useState<BookRating>();
-  const [spark, setSpark] = useState<{ score: BookRating; key: number }>();
+  const [spark, setSpark] = useState<{ score: BookRating; key: number; delay: number }>();
   const drag = useRef<{
     id: number;
     x: number;
@@ -139,7 +147,8 @@ function useRatingDrag(
   // Replay even when the same star is chosen again, without writing twice.
   // Neither a stored score nor the stars crossed while dragging start sparks.
   function choose(score: BookRating) {
-    setSpark((last) => ({ score, key: (last?.key ?? 0) + 1 }));
+    const delay = wave.sparkDelay();
+    setSpark((last) => ({ score, key: (last?.key ?? 0) + 1, delay }));
     if (score !== rating) onRate(score);
   }
 
@@ -301,15 +310,15 @@ export function RatingControl({
               className={cn("rating-star", compact ? "size-6" : "w-[82%] max-w-12")}
             >
               <span className="rating-fill" style={{ clipPath: starClip(score, shown) }} />
+              {drag.spark?.score === score && !error && (
+                <span
+                  key={drag.spark.key}
+                  className="rating-spark"
+                  style={{ animationDelay: `${drag.spark.delay}ms` }}
+                  data-compact={compact || undefined}
+                />
+              )}
             </span>
-            {drag.spark?.score === score && !error && (
-              <span
-                key={drag.spark.key}
-                aria-hidden
-                className="rating-spark"
-                data-compact={compact || undefined}
-              />
-            )}
           </button>
         ))}
       </span>

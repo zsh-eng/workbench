@@ -71,24 +71,25 @@
       transform: translateY(-2px) scale(1.05);
     }
   }
-  /* Let the wave arrive, then lift two flecks from the selected star. */
+  /* Both flecks leave the moving tip together as the star lifts. */
   .rating-spark {
     position: absolute;
-    top: 4px;
-    display: grid;
-    justify-items: center;
-    pointer-events: none;
+    display: block;
+    top: 0;
+    left: 50%;
+    width: 12px;
+    height: 14px;
+    translate: -50% -50%;
   }
   .rating-spark[data-compact] {
-    top: 10px;
-    scale: 0.72;
+    top: 3px;
+    scale: 0.65;
   }
   .rating-spark::before,
   .rating-spark::after {
     content: "";
     position: absolute;
-    width: 9px;
-    height: 10px;
+    inset: 0;
     clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
     background: conic-gradient(
       from 60deg,
@@ -96,23 +97,31 @@
       color-mix(in srgb, var(--yellow-line) 68%, black) 120deg 240deg,
       color-mix(in srgb, var(--yellow-line) 55%, white) 240deg
     );
-    animation: rating-glint 920ms ease-out 140ms both;
-    --travel: 18px;
+    animation: rating-glint 920ms both;
+    animation-delay: inherit;
+    --side: 1;
   }
   .rating-spark::after {
-    --travel: -12px;
-    animation-delay: 245ms;
-    scale: 0.72;
+    --side: -1;
   }
   @keyframes rating-glint {
     from {
-      transform: scale(0);
+      transform: translate(0, 5px) rotate(0deg) scale(0);
+      animation-timing-function: linear;
     }
-    42% {
-      transform: translate(var(--travel), -21px) rotate(25deg);
+    15% {
+      transform: translate(calc(var(--side) * 11px), -7px) rotate(calc(var(--side) * 18deg))
+        scale(0.85);
+      animation-timing-function: ease-out;
+    }
+    38% {
+      transform: translate(calc(var(--side) * 17px), -12px) rotate(calc(var(--side) * 40deg))
+        scale(1);
+      animation-timing-function: ease-in;
     }
     to {
-      transform: translate(calc(var(--travel) * 1.45), -15px) rotate(65deg) scale(0);
+      transform: translate(calc(var(--side) * 22px), -3px) rotate(calc(var(--side) * 85deg))
+        scale(0);
     }
   }
   .rating-star {

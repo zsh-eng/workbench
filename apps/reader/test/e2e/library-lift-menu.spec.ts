@@ -171,15 +171,58 @@ test.describe("Library lift menu", () => {
     await waitForSheetToRest(tray);
     const sparks = tray.locator(".rating-spark");
     await expect(sparks).toHaveCount(0);
-    for (const n of [1, 4, 2, 5, 3]) {
+    let previousRating = 0;
+    for (const n of [5, 1, 4, 2, 3]) {
       const star = tray.getByRole("button", { name: n === 1 ? "1 star" : n + " stars" });
-      await star.tap();
+      // Keyboard activation starts the wave and sparks in the same event,
+      // without any variable time spent holding a finger down.
+      if (n === 5) await star.press("Enter");
+      else await star.tap();
       await expect(sparks).toHaveCount(1);
       await expect(star.locator(".rating-spark")).toHaveCount(1);
-      const duration = await sparks.evaluate(
-        (el) => getComputedStyle(el, "::before").animationDuration,
-      );
-      expect(parseFloat(duration)).toBeGreaterThan(0.8);
+      // Seek the actual pseudo-elements. A centred container alone can hide
+      // a late or undersized fleck that pulls the burst to one side.
+      const burst = await sparks.evaluate((el) => {
+        const animations = el.getAnimations({ subtree: true });
+        const timings = animations.map((animation) => animation.effect!.getTiming());
+        const delay = timings[0]!.delay!;
+        const sample = (ms: number) => {
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = ms;
+          }
+          const star = el.closest(".rating-star")!.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return ["::before", "::after"].map((pseudo) => {
+            const style = getComputedStyle(el, pseudo);
+            const matrix = new DOMMatrix(style.transform);
+            return {
+              x: box.x + box.width / 2 - (star.x + star.width / 2) + matrix.m41,
+              width: parseFloat(style.width) * Math.hypot(matrix.a, matrix.b),
+            };
+          });
+        };
+        return {
+          timings,
+          rising: sample(delay + 100),
+          peak: sample(delay + 350),
+        };
+      });
+      expect(burst.timings).toHaveLength(2);
+      for (const timing of burst.timings) {
+        expect(timing.duration).toBeGreaterThan(800);
+        if (n === 5) expect(timing.delay).toBeGreaterThan(50);
+        expect(timing.delay).toBeLessThanOrEqual(n > previousRating ? 75 : 0);
+      }
+      previousRating = n;
+      for (const [a, b] of [burst.rising, burst.peak]) {
+        expect(a!.x).toBeCloseTo(-b!.x, 0);
+        expect(Math.abs(a!.x)).toBeGreaterThan(4);
+        expect(a!.width).toBeCloseTo(b!.width, 0);
+      }
+      expect(burst.rising[0]!.width).toBeGreaterThan(4);
+      expect(burst.rising[0]!.width).toBeLessThan(burst.peak[0]!.width);
+      expect(burst.peak[0]!.width).toBeGreaterThanOrEqual(11);
     }
     const previous = await sparks.elementHandle();
     await tray.getByRole("button", { name: "3 stars" }).press("Enter");
