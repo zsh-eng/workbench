@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { installCoverHover } from "../../src/features/library/cover-hover";
+import { holdMenuCover, installCoverHover } from "../../src/features/library/cover-hover";
 import {
   coverPointer,
   coverPose,
@@ -93,13 +93,16 @@ describe("library cover motion", () => {
 });
 it("bounds queued frames across re-entry, pointer cancellation, motion changes and unmount", () => {
   const shelf = document.createElement("div");
+  shelf.dataset.coverSurface = "";
   document.body.append(shelf);
   const covers = Array.from({ length: 4 }, () => {
     const book = document.createElement("span");
     book.dataset.jacket = "quiet";
     book.append(document.createElement("img"));
     book.getBoundingClientRect = () => rect;
-    shelf.append(book);
+    const link = document.createElement("a");
+    link.append(book);
+    shelf.append(link);
     return book;
   });
   const frames = new Map<number, FrameRequestCallback>();
@@ -137,6 +140,21 @@ it("bounds queued frames across re-entry, pointer cancellation, motion changes a
     advance(80);
     expect(frames.size).toBe(0);
     expect(covers[0].hasAttribute("data-tilting")).toBe(true);
+    const pose = covers[0].style.getPropertyValue("--pose");
+    covers[0].dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2 }));
+    expect(covers[0].style.getPropertyValue("--pose")).toBe(pose);
+    const release = holdMenuCover(covers[0].parentElement!, { x: 180, y: 220 });
+    shelf.dispatchEvent(new PointerEvent("pointerleave"));
+    for (const other of covers.slice(1)) {
+      move(other);
+      advance(80);
+      expect(other.hasAttribute("data-tilting")).toBe(false);
+      expect(covers[0].hasAttribute("data-tilting")).toBe(true);
+      expect(frames.size).toBe(0);
+    }
+    release?.();
+    advance(80);
+    expect(shelf.querySelector("[data-tilting]")).toBeNull();
     for (const index of [1, 0, 2, 1, 3, 0]) {
       move(covers[index]);
       advance(8);

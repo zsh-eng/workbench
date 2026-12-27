@@ -204,21 +204,29 @@ test("a right-clicked book menu stays open when the pointer crosses and leaves i
   localBook: _book,
 }) => {
   const book = page.getByRole("heading", { name: SAMPLE_BOOK_TITLE });
+  const cover = page.locator('[data-jacket="quiet"]').first();
   const menu = page.getByRole("menu");
   const item = menu.getByRole("menuitemradio", { name: "Reading", exact: true });
-  await book.click({ button: "right" });
+  await cover.hover({ position: { x: 18, y: 30 } });
+  await expect(cover).toHaveAttribute("data-tilting", "");
+  await page.mouse.down({ button: "right" });
+  await page.mouse.up({ button: "right" });
   await item.hover();
   await page.mouse.move(8, 8);
   // The menu fades out on close. Check after the hover and exit delays.
   await page.waitForTimeout(500);
   await expect(menu).toBeVisible();
+  await expect(cover).toHaveAttribute("data-tilting", "");
   await page.mouse.click(8, 8);
   await expect(menu).toBeHidden();
+  await expect(cover).not.toHaveAttribute("data-tilting", "");
 
   await book.click({ button: "right" });
   await expect(item).toBeVisible();
+  await expect(cover).toHaveAttribute("data-tilting", "");
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
+  await expect(cover).not.toHaveAttribute("data-tilting", "");
   await expect(book).toBeVisible();
 });
 

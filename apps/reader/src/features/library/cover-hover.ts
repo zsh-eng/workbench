@@ -76,6 +76,19 @@ function jacket(element: HTMLElement) {
   };
 }
 
+// The menu lives in a portal. Let its open state retain the same jacket
+// the pointer was already moving, even when the pointer leaves the shelf.
+type Hold = (cover: HTMLElement, point: Point) => (() => void) | undefined;
+const shelves = new WeakMap<Element, Hold>();
+
+export function holdMenuCover(link: HTMLElement, point: Point) {
+  const root = link.closest("[data-cover-surface]");
+  const cover = link.querySelector<HTMLElement>('[data-jacket="quiet"]');
+  if (!root || !cover || link.closest("[data-cover-item]")?.querySelector("[data-cover-activity]"))
+    return;
+  return shelves.get(root)?.(cover, point);
+}
+
 // One delegated pointer listener per surface. A static shelf has no animation
 // loop, geometry index or per-book pointer subscriptions.
 export function installCoverHover(root: HTMLElement | null) {
@@ -84,17 +97,32 @@ export function installCoverHover(root: HTMLElement | null) {
   type Jacket = ReturnType<typeof jacket>;
   let active: Jacket | undefined;
   let leaving: Jacket | undefined;
+  let held: Jacket | undefined;
   const preview = root.matches("[data-cover-preview]")
     ? root.querySelector<HTMLElement>("[data-jacket]")
     : null;
   function stop() {
     active?.clear();
     leaving?.clear();
-    active = leaving = undefined;
+    active = leaving = held = undefined;
+  }
+
+  function select(next: HTMLElement | null) {
+    if (next !== active?.element) {
+      const returning = next === leaving?.element ? leaving : undefined;
+      if (returning) leaving = undefined;
+      if (active) {
+        leaving?.clear();
+        leaving = active;
+        leaving.aim(null);
+      }
+      active = returning ?? (next ? jacket(next) : undefined);
+    }
+    return active;
   }
 
   function move(event: PointerEvent) {
-    if (event.pointerType === "touch" || !media.matches) return;
+    if (held || event.pointerType === "touch" || !media.matches) return;
     const from = event.target;
     if (!(from instanceof Element)) return;
     const point = { x: event.clientX, y: event.clientY };
@@ -116,31 +144,55 @@ export function installCoverHover(root: HTMLElement | null) {
       stop();
       return;
     }
-    if (next !== active?.element) {
-      const returning = next === leaving?.element ? leaving : undefined;
-      if (returning) leaving = undefined;
-      if (active) {
-        leaving?.clear();
-        leaving = active;
-        leaving.aim(null);
-      }
-      active = returning ?? (next ? jacket(next) : undefined);
-    }
-    active?.aim(point);
+    select(next)?.aim(point);
+  }
+
+  if (root.hasAttribute("data-cover-surface"))
+    shelves.set(root, (cover, point) => {
+      if (!media.matches) return;
+      const owner = select(cover);
+      if (!owner) return;
+      held = owner;
+      const rect = cover.getBoundingClientRect();
+      // A right-click on the caption lifts the cover at its neutral angle.
+      owner.aim(
+        insideCover(rect, point, 0)
+          ? point
+          : {
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+            },
+      );
+      return () => {
+        if (held !== owner) return;
+        held = undefined;
+        select(null);
+      };
+    });
+
+  function resetHover() {
+    if (!held) stop();
   }
 
   const abort = new AbortController();
   const { signal } = abort;
   root.addEventListener("pointermove", move, { passive: true, signal });
-  root.addEventListener("pointerleave", stop, { signal });
-  root.addEventListener("pointercancel", stop, { signal });
-  root.addEventListener("pointerdown", stop, { signal });
-  window.addEventListener("blur", stop, { signal });
-  window.addEventListener("resize", stop, { signal });
-  window.addEventListener("scroll", stop, { capture: true, passive: true, signal });
+  root.addEventListener("pointerleave", resetHover, { signal });
+  root.addEventListener("pointercancel", resetHover, { signal });
+  root.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.button !== 2 && !event.ctrlKey) resetHover();
+    },
+    { signal },
+  );
+  window.addEventListener("blur", resetHover, { signal });
+  window.addEventListener("resize", resetHover, { signal });
+  window.addEventListener("scroll", resetHover, { capture: true, passive: true, signal });
   media.addEventListener("change", stop, { signal });
   return () => {
     abort.abort();
+    shelves.delete(root);
     stop();
   };
 }

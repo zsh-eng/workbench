@@ -545,6 +545,7 @@ function LibraryPage({
     <div
       className={cn("min-h-full bg-background", !displayReady && "invisible")}
       ref={installCoverHover}
+      data-cover-surface=""
       aria-busy={!displayReady}
       aria-hidden={!displayReady}
       {...drop.target}

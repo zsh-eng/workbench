@@ -47,6 +47,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -56,6 +57,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 import { CoverPreview } from "./CoverPreview";
+import { holdMenuCover } from "./cover-hover";
 import type { CoverMode } from "./cover-motion";
 import "./library-covers.css";
 
@@ -260,6 +262,10 @@ function useBookActions(book: Book, status: ReadingStatus | null, onRate: () => 
     open: boolean;
     anchor?: { getBoundingClientRect: () => DOMRect };
   }>({ open: false });
+  useLayoutEffect(() => {
+    if (menu.open && menu.anchor && source.current)
+      return holdMenuCover(source.current, menu.anchor.getBoundingClientRect());
+  }, [menu]);
   const setStatus = useSetReadingStatus(book.id);
   // Mount the dialog on its first use and keep it for the exit transition.
   const [removeOpen, setRemoveOpen] = useState<boolean>();
