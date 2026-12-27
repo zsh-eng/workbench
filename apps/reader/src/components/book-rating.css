@@ -58,6 +58,9 @@
 .rating-choice[data-lit] .rating-star {
   transform: none;
 }
+.rating-spark {
+  display: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   .rating-choice[data-preview] .rating-star,
   .rating-choice:focus-visible .rating-star {
@@ -68,18 +71,24 @@
       transform: translateY(-2px) scale(1.05);
     }
   }
-  /* Two tiny gold cubes lift off the final point on a new favourite. */
-  .rating-choice[data-favourite] {
-    position: relative;
-  }
-  .rating-choice[data-favourite]::before,
-  .rating-choice[data-favourite]::after {
-    content: "";
+  /* Let the wave arrive, then lift two flecks from the selected star. */
+  .rating-spark {
     position: absolute;
     top: 4px;
+    display: grid;
+    justify-items: center;
+    pointer-events: none;
+  }
+  .rating-spark[data-compact] {
+    top: 10px;
+    scale: 0.72;
+  }
+  .rating-spark::before,
+  .rating-spark::after {
+    content: "";
+    position: absolute;
     width: 9px;
     height: 10px;
-    pointer-events: none;
     clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
     background: conic-gradient(
       from 60deg,
@@ -87,13 +96,12 @@
       color-mix(in srgb, var(--yellow-line) 68%, black) 120deg 240deg,
       color-mix(in srgb, var(--yellow-line) 55%, white) 240deg
     );
-    /* Let the gold reach the fifth star before the glints lift off. */
-    animation: rating-glint 520ms ease-out 140ms both;
+    animation: rating-glint 920ms ease-out 140ms both;
     --travel: 18px;
   }
-  .rating-choice[data-favourite]::after {
+  .rating-spark::after {
     --travel: -12px;
-    animation-delay: 205ms;
+    animation-delay: 245ms;
     scale: 0.72;
   }
   @keyframes rating-glint {

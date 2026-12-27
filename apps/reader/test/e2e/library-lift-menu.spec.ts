@@ -90,8 +90,10 @@ test.describe("Library lift menu", () => {
     expect(await read()).toBeNull();
     await move({ x: end.x + end.width / 2, y: end.y + end.height / 2 });
     await expect(tray.getByText("A favourite")).toBeVisible();
+    await expect(tray.locator(".rating-spark")).toHaveCount(0);
     expect(await read()).toBeNull();
     await move();
+    await expect(star("5 stars").locator(".rating-spark")).toHaveCount(1);
     await expect.poll(read).toBe(5);
     await waitForSheetToRest(tray);
     expect(await height()).toBeCloseTo(initial, 0);
@@ -158,6 +160,33 @@ test.describe("Library lift menu", () => {
     await clear.tap();
     await expect(tray.getByText("How was it?")).toBeVisible();
     expect((await stars.boundingBox())!.y).toBeCloseTo(row.y, 0);
+  });
+
+  test("each rating sparks once on the selected star, including a repeat", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const sparks = tray.locator(".rating-spark");
+    await expect(sparks).toHaveCount(0);
+    for (const n of [1, 4, 2, 5, 3]) {
+      const star = tray.getByRole("button", { name: n === 1 ? "1 star" : n + " stars" });
+      await star.tap();
+      await expect(sparks).toHaveCount(1);
+      await expect(star.locator(".rating-spark")).toHaveCount(1);
+      const duration = await sparks.evaluate(
+        (el) => getComputedStyle(el, "::before").animationDuration,
+      );
+      expect(parseFloat(duration)).toBeGreaterThan(0.8);
+    }
+    const previous = await sparks.elementHandle();
+    await tray.getByRole("button", { name: "3 stars" }).press("Enter");
+    await expect(sparks).toHaveCount(1);
+    expect(await previous!.evaluate((el) => el.isConnected)).toBe(false);
+    await tray.getByRole("button", { name: "Clear rating" }).tap();
+    await expect(sparks).toHaveCount(0);
   });
 
   test("the quick menu reflects a Library rating when the book opens", async ({
@@ -322,7 +351,9 @@ test.describe("Library lift menu", () => {
     await read();
     await context.setOffline(true);
     await (await openMenu(page)).getByRole("menuitemradio", { name: "Finished" }).tap();
-    await toast(page).getByRole("button", { name: "4 stars" }).tap();
+    const four = toast(page).getByRole("button", { name: "4 stars" });
+    await four.tap();
+    await expect(four.locator(".rating-spark")).toHaveCount(1);
     await expect.poll(read).toEqual({ status: "finished", rating: 4 });
     await context.setOffline(false);
     await page.reload();

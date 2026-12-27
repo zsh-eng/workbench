@@ -125,6 +125,7 @@ function useRatingDrag(
   const wave = useRatingWave();
   const saved = rating ?? imported ?? 0;
   const [preview, setPreview] = useState<BookRating>();
+  const [spark, setSpark] = useState<{ score: BookRating; key: number }>();
   const drag = useRef<{
     id: number;
     x: number;
@@ -135,10 +136,18 @@ function useRatingDrag(
   } | null>(null);
   const skipClick = useRef(false);
 
+  // Replay even when the same star is chosen again, without writing twice.
+  // Neither a stored score nor the stars crossed while dragging start sparks.
+  function choose(score: BookRating) {
+    setSpark((last) => ({ score, key: (last?.key ?? 0) + 1 }));
+    if (score !== rating) onRate(score);
+  }
+
   function start(e: PointerEvent<HTMLButtonElement>, score: BookRating) {
     if (!e.isPrimary || e.button !== 0) return;
     const { left, width } = e.currentTarget.parentElement!.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
+    setSpark(undefined);
     wave.play(saved, score);
     setPreview(score);
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left, width };
@@ -177,8 +186,10 @@ function useRatingDrag(
 
   return {
     preview,
+    spark,
     row: wave.row,
     clear() {
+      setSpark(undefined);
       wave.play(saved, imported ?? 0);
       onRate(undefined);
     },
@@ -191,13 +202,13 @@ function useRatingDrag(
         if (drag.current?.id !== e.pointerId) return;
         const end = track(e);
         cancel();
-        if (end && end !== rating) onRate(end);
+        if (end) choose(end);
       },
       onClick(e: MouseEvent<HTMLButtonElement>) {
         // The surrounding finish toast dismisses on a tap elsewhere.
         e.stopPropagation();
         if (!e.detail) wave.play(saved, score);
-        if ((!skipClick.current || !e.detail) && score !== rating) onRate(score);
+        if (!skipClick.current || !e.detail) choose(score);
         skipClick.current = false;
       },
     }),
@@ -237,7 +248,6 @@ export function RatingStars({
       rating={rating}
       imported={imported}
       onRate={save.mutate}
-      celebrate={save.isSuccess && save.variables === 5}
       error={save.isError}
     />
   );
@@ -248,14 +258,12 @@ export function RatingControl({
   imported,
   rating,
   onRate,
-  celebrate,
   error,
 }: {
   layout: RatingLayout;
   imported?: number;
   rating?: BookRating | null;
   onRate: (score: BookRating | undefined) => void;
-  celebrate?: boolean;
   error?: boolean;
 }) {
   const compact = layout !== "tray";
@@ -282,9 +290,8 @@ export function RatingControl({
             aria-pressed={(rating ?? imported) === score}
             data-lit={score <= shown ? "" : undefined}
             data-preview={score === drag.preview ? "" : undefined}
-            data-favourite={!compact && score === 5 && celebrate && rating === 5 ? "" : undefined}
             className={cn(
-              "rating-choice grid min-w-0 flex-1 cursor-pointer place-items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-current",
+              "rating-choice relative grid min-w-0 flex-1 cursor-pointer place-items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-current",
               compact ? "h-11" : "h-14",
             )}
             {...drag.button(score)}
@@ -295,6 +302,14 @@ export function RatingControl({
             >
               <span className="rating-fill" style={{ clipPath: starClip(score, shown) }} />
             </span>
+            {drag.spark?.score === score && !error && (
+              <span
+                key={drag.spark.key}
+                aria-hidden
+                className="rating-spark"
+                data-compact={compact || undefined}
+              />
+            )}
           </button>
         ))}
       </span>

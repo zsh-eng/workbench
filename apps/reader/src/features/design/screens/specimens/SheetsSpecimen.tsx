@@ -173,12 +173,7 @@ export function SheetsSpecimen({ state, nonce }: { state: string; nonce: number 
       case "rating":
         return (
           <BookRatingPanel book={SAMPLE_BOOK}>
-            <RatingControl
-              layout="tray"
-              rating={rating}
-              onRate={setRating}
-              celebrate={rating === 5}
-            />
+            <RatingControl layout="tray" rating={rating} onRate={setRating} />
           </BookRatingPanel>
         );
       case "notes":
