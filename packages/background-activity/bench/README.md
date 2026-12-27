@@ -22,7 +22,7 @@ gets its size. Vite PWA injects that entry separately. See
 
 The build writes `sw-precache.json` and compares it with the previous **local**
 build. The deploy command also runs a [read-only comparison](../../../scripts/pwa-update.ts)
-against the published manifest before Wrangler uploads. Run it separately
+against the published manifest before the Cloudflare CLI uploads. Run it separately
 from the repository root after building.
 
 ```sh
@@ -40,13 +40,13 @@ unknown until the first release that publishes it.
 
 Keep the old report outside the output directory before rebuilding. Use
 two builds with different precache entries. The same command works with
-`apps/spaced2/dist`. Run on Node 25 with Bun, OpenSSL and Playwright browsers.
+`apps/spaced2/.cloudflare/output/v1/workers/default/assets`. Use the pinned Node version with Bun, OpenSSL and Playwright browsers.
 
 ```sh
-cp apps/reader/dist/client/sw-precache.json /tmp/old-reader.json
+cp apps/reader/.cloudflare/output/v1/workers/default/assets/sw-precache.json /tmp/old-reader.json
 # Build the next revision with bun run heavy bun run build.
-bun run heavy bun run benchmark:updates /tmp/old-reader.json apps/reader/dist/client 3 > /tmp/reader.jsonl
-BROWSER=webkit bun run heavy bun run benchmark:updates /tmp/old-reader.json apps/reader/dist/client 3 > /tmp/reader-webkit.jsonl
+bun run heavy bun run benchmark:updates /tmp/old-reader.json apps/reader/.cloudflare/output/v1/workers/default/assets 3 > /tmp/reader.jsonl
+BROWSER=webkit bun run heavy bun run benchmark:updates /tmp/old-reader.json apps/reader/.cloudflare/output/v1/workers/default/assets 3 > /tmp/reader-webkit.jsonl
 ```
 
 Each JSON line records one installation from `registration.update()` to

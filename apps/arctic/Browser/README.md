@@ -42,7 +42,7 @@ This writes only to the local API. Checks:
   `wb arctic`.
 
 Deploy only with the owner's approval: `bun run deploy:arctic-browser`. It
-publishes `dist/` as the static Worker `arctic-web` (see `wrangler.jsonc`).
+publishes `dist/` as the static Worker `arctic-web` (see `cloudflare.config.ts`).
 `public/_headers` sets the content security policy. The build copies only the
 public assets listed in `vite.config.ts`. Keep local `public/seed/` data out of
 that list and the release directory.

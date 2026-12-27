@@ -1,6 +1,6 @@
 # Spaced deployment
 
-The [Spaced Worker](../wrangler.jsonc) serves `dist/` at `spaced2.zsheng.app`.
+The [Spaced Worker](../cloudflare.config.ts) serves the packaged client at `spaced2.zsheng.app`.
 The [shared API](../../sync-server/README.md) owns auth, sync and image storage
 for the `spaced` namespace at `api.zsheng.app`.
 
@@ -11,4 +11,4 @@ app will need to download.
 
 For an authorized production release, run `bun run heavy bun run deploy:spaced2`.
 This rebuilds Spaced, reports the update and publishes the Worker and static
-assets through Wrangler.
+assets with `cf deploy --prebuilt`. [Dry-run instructions](../../../README.md#cloudflare-tooling).

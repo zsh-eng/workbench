@@ -220,5 +220,5 @@ commit windows use the same files from the cache. The notes window adds about
 
 `dist/` is a complete static site. `bun run deploy` builds it and deploys it to
 https://med.zsheng.app as the `med-site` Worker. The Worker has static assets
-only (`wrangler.jsonc`), and `dist/_headers` sets a one-year cache for the
+only (`cloudflare.config.ts`), and `dist/_headers` sets a one-year cache for the
 hashed files.

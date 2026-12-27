@@ -127,7 +127,7 @@ bun --tsconfig-override apps/reader/tsconfig.app.json \
 python3 -m unittest discover -s apps/sync-server/scripts -p 'test_*.py' -v
 ```
 
-`backup-d1.py` runs each app's installed Wrangler version. It keeps command output
+`backup-d1.py` uses the sync server’s pinned Wrangler for both exports. It keeps command output
 private, imports the SQL locally, and checks integrity, foreign keys and hashes.
 It refuses an existing backup directory. A partial D1 export requires a new directory.
 

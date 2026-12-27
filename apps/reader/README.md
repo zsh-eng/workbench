@@ -27,7 +27,7 @@ skipped while its last successful build is newer than its sources;
 `FORCE=1` builds it anyway.
 
 After a production build, run the offline and update tests from this app.
-Set `READER_PREVIOUS_CLIENT` to a previous build's absolute `dist/client`
+Set `READER_PREVIOUS_CLIENT` to a previous build's absolute `.cloudflare/output/v1/workers/default/assets`
 path to check an upgrade with a local EPUB and pending changes. Without it,
 the test changes the current build's precache revision.
 
@@ -40,7 +40,7 @@ saves the server start (about 8 s a run). Start one in the background for
 each worktree, on its own port. The server runs without HMR: an edit
 reaches the next page load, and module URLs stay free of `?t=` stamps. The
 global setup fails if the server runs from another checkout, or started
-before its Vite config, `bun.lock`, `.dev.vars` or `wrangler.jsonc`
+before its Vite config, `bun.lock`, `.dev.vars` or `cloudflare.config.ts`
 changed; restart it then. It also rebuilds packages whose sources changed.
 CI always starts its own server. `test:e2e` runs in the machine-wide heavy
 lock (`scripts/heavy.sh`): at most two heavy jobs run at once, and the
@@ -107,16 +107,12 @@ its real parameters, with **Copy values**, **Reset to Reader's** and
 **Done**. See [Elements pages](../../docs/ELEMENTS.md#reader) for the rules
 that the products share.
 
-## Notes on Env
+## Worker and release
 
-`VITE_BETTER_AUTH_URL` should be defined in `.env.development` and `.env.production`.
-Other environment variables should be defined in `.dev.vars` or `wrangler.jsonc` (non-sensitive).
+The [Worker](cloudflare.config.ts) serves the packaged client. Authentication
+and sync run on the [shared API](../sync-server/README.md). Vite reads
+`VITE_SHARED_API_URL` at build time. Never put secrets in client variables.
 
-You should manually add these environment variables to the cloudflare dashboard for the production build.
-The only environment variable that's updated locally is the `VITE_BETTER_AUTH_URL` variable.
-
-## Notes on Dependencies
-
-Worker tests use the Cloudflare Vitest integration. The workspace lockfile
-defines the compatible tool versions.
-See [this link](https://developers.cloudflare.com/workers/testing/vitest-integration/write-your-first-test/).
+The build runs `cf workers types` before type-checking. Generated Worker
+types stay in `.cloudflare/types`, separate from the browser's DOM types.
+See [Cloudflare tooling](../../README.md#cloudflare-tooling) for dry runs.

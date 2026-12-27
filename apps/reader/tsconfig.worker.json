@@ -9,5 +9,5 @@
       "@server/*": ["./server/*"]
     }
   },
-  "include": ["./worker-configuration.d.ts", "./server"]
+  "include": ["./.cloudflare/types/index.d.ts", "./server"]
 }

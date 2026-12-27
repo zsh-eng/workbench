@@ -1,3 +1,4 @@
+import { cloudflare } from "@cloudflare/vite-plugin";
 import { precacheReport } from "@workbench/background-activity/precache-report";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -16,15 +17,16 @@ const report = precacheReport({
   ],
 });
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
   cacheDir: process.env.VITE_SHARED_API_URL ? "node_modules/.vite-shared" : undefined,
   // Scan the app and its lazy card renderer, not local optimizer reports.
   // Discovering maths or syntax highlighting mid-review reloads the page.
   optimizeDeps: {
     entries: ["index.html", "src/lib/markdown/{render,highlight}.ts"],
   },
-  server: { proxy: { "/api": "http://127.0.0.1:8791" } },
+  server: isPreview ? {} : { proxy: { "/api": "http://127.0.0.1:8791" } },
   plugins: [
+    ...(command === "build" || isPreview ? [cloudflare()] : []),
     react(),
     tailwindcss(),
     report.plugin,
@@ -106,63 +108,67 @@ export default defineConfig({
   // The Markdown worker (src/lib/markdown) loads KaTeX and the highlighter
   // as chunks of its own, only for a card that needs them.
   worker: { format: "es" },
-  build: {
-    target: "esnext",
-    rolldownOptions: {
-      output: {
-        // The entry names every route. Keep shared code out of it, so
-        // changing a single route cannot invalidate all the other screens.
-        codeSplitting: {
-          includeDependenciesRecursively: false,
-          groups: [
-            {
-              // React changes less often than the rest of the UI libraries.
-              name: "react",
-              priority: 10,
-              test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+  environments: {
+    client: {
+      build: {
+        target: "esnext",
+        rolldownOptions: {
+          output: {
+            // The entry names every route. Keep shared code out of it, so
+            // changing a single route cannot invalidate all the other screens.
+            codeSplitting: {
+              includeDependenciesRecursively: false,
+              groups: [
+                {
+                  // React changes less often than the rest of the UI libraries.
+                  name: "react",
+                  priority: 10,
+                  test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+                },
+                { name: "vendor", priority: 8, tags: ["$initial"], test: /node_modules[\\/]|^\0/ },
+                {
+                  // Keep chart dependencies independent of the app's data and UI.
+                  name: "charts",
+                  test: /node_modules\/recharts\//,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  // Keep changes to sync and update policy local to the shell,
+                  // Profile and Import. Review and the charts don't use them.
+                  name: "sync",
+                  priority: 5,
+                  tags: ["$initial"],
+                  test: /\/src\/(?:lib\/(?:sync\/(?:engine|server)|app-update|update-policy)|components\/(?:sync-status|nav\/spaced-icon|update-pill))\.tsx?$/,
+                },
+                {
+                  name: "review",
+                  priority: 5,
+                  tags: ["$initial"],
+                  test: /\/src\/(?:routes\/Review\.tsx|components\/review\/)/,
+                },
+                {
+                  // Both Review and the card tables open the same editor.
+                  // Only its small launcher belongs on the initial path.
+                  name: "editor",
+                  priority: 5,
+                  test: /\/edit-flashcard-responsive\.tsx$/,
+                },
+                {
+                  // Leave the lazy menu and sign-in imports beside the routes.
+                  // Their hashes must not flow into the shared sync and UI code.
+                  name: "shared",
+                  tags: ["$initial"],
+                  test: (id) =>
+                    /\/(?:src|packages)\//.test(id) &&
+                    !/\/(?:main|App|command-shortcut|session-expired-banner)\.tsx$/.test(id),
+                },
+                {
+                  name: "library",
+                  test: /\/src\/(?:routes\/(?:Decks?|AllCards|SuspendedCards|Saved)Route|components\/(?:cards-table|deck\/|search-bar|return-to-top))/,
+                },
+              ],
             },
-            { name: "vendor", priority: 8, tags: ["$initial"], test: /node_modules[\\/]|^\0/ },
-            {
-              // Keep chart dependencies independent of the app's data and UI.
-              name: "charts",
-              test: /node_modules\/recharts\//,
-              includeDependenciesRecursively: true,
-            },
-            {
-              // Keep changes to sync and update policy local to the shell,
-              // Profile and Import. Review and the charts don't use them.
-              name: "sync",
-              priority: 5,
-              tags: ["$initial"],
-              test: /\/src\/(?:lib\/(?:sync\/(?:engine|server)|app-update|update-policy)|components\/(?:sync-status|nav\/spaced-icon|update-pill))\.tsx?$/,
-            },
-            {
-              name: "review",
-              priority: 5,
-              tags: ["$initial"],
-              test: /\/src\/(?:routes\/Review\.tsx|components\/review\/)/,
-            },
-            {
-              // Both Review and the card tables open the same editor.
-              // Only its small launcher belongs on the initial path.
-              name: "editor",
-              priority: 5,
-              test: /\/edit-flashcard-responsive\.tsx$/,
-            },
-            {
-              // Leave the lazy menu and sign-in imports beside the routes.
-              // Their hashes must not flow into the shared sync and UI code.
-              name: "shared",
-              tags: ["$initial"],
-              test: (id) =>
-                /\/(?:src|packages)\//.test(id) &&
-                !/\/(?:main|App|command-shortcut|session-expired-banner)\.tsx$/.test(id),
-            },
-            {
-              name: "library",
-              test: /\/src\/(?:routes\/(?:Decks?|AllCards|SuspendedCards|Saved)Route|components\/(?:cards-table|deck\/|search-bar|return-to-top))/,
-            },
-          ],
+          },
         },
       },
     },
@@ -173,4 +179,4 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
-});
+}));

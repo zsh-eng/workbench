@@ -8,7 +8,7 @@
     "lint": "vp lint --config ../../../vite.config.ts .",
     "build:packages": "bun ../../../scripts/build-packages.ts",
     "preview": "vp preview",
-    "deploy": "bun run build && wrangler deploy",
+    "deploy": "bun run build && cf deploy dist",
     "test": "playwright test",
     "copies": "bun scripts/copies.ts",
     "upload": "bun scripts/upload.ts",
@@ -41,9 +41,9 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",
+    "cf": "catalog:",
     "typescript": "7.0.2",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
-    "wrangler": "4.135.0"
+    "vite-plus": "catalog:"
   }
 }

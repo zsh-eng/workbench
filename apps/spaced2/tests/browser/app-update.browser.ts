@@ -1,6 +1,7 @@
+import { getWorkerAssetsDir } from "@cloudflare/build-output-utils";
 // The app update waits for a safe moment, on the production service worker.
 // Run after `bun run build`: `bun run test:update`. The test serves a copy of
-// dist/ and publishes new versions into it, so the worker finds a real update.
+// the packaged client and publishes new versions into it, so the worker finds a real update.
 import { precacheKey, type PrecacheEntry } from "@workbench/background-activity/service-worker";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -53,7 +54,7 @@ function publishVersion(): string {
 }
 
 beforeAll(async () => {
-  const dist = path.resolve(import.meta.dir, "../../dist");
+  const dist = getWorkerAssetsDir(path.resolve(import.meta.dir, "../.."));
   if (!existsSync(path.join(dist, "sw.js"))) throw new Error("Build first: bun run build");
   root = mkdtempSync(path.join(tmpdir(), "spaced-update-"));
   cpSync(dist, root, { recursive: true });
