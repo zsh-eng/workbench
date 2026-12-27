@@ -237,6 +237,10 @@ test("Notices use sample devices, real actions and the Undo countdown", async ({
   const tile = page.getByRole("region", { name: "Notices" });
   const bar = page.locator(".lift-toast").filter({ has: page.locator("button") });
   await tile.getByRole("button", { name: "Next device" }).click();
+  await expect(tile.locator("[data-device-model=iphone] img")).toHaveJSProperty(
+    "naturalWidth",
+    320 * 36,
+  );
   await tile.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(bar).toContainText("Resumed from your iPhone");
   await bar.getByRole("button", { name: "Undo" }).click();

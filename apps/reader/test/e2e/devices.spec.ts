@@ -20,6 +20,7 @@ test("from Library only this device animates, with independent folds for older d
   await expect(current).toBeVisible();
   await expect(current).toHaveCSS("animation-name", "open-device");
   await expect(current).toHaveCSS("animation-iteration-count", "1");
+  await expect(current).toHaveJSProperty("naturalWidth", 192 * 36);
   const others = page.getByRole("region", { name: "Other devices" });
   await expect(others.getByRole("heading", { level: 3 })).toHaveText([
     "Mac",
@@ -29,6 +30,7 @@ test("from Library only this device animates, with independent folds for older d
   await expect(others.locator("[data-device-model] img:visible")).toHaveCount(3);
   for (const image of await others.locator("[data-device-model] img").all()) {
     await expect(image).toHaveCSS("animation-name", "none");
+    await expect(image).toHaveJSProperty("naturalWidth", 256);
   }
   const older = page.locator("summary").filter({ hasText: "Older devices" });
   const sessions = page.locator("summary").filter({ hasText: "Signed-in browsers" });
@@ -87,7 +89,10 @@ test("missing history, reduced motion and unavailable models keep this device us
   const image = page.locator("[data-device-model] img");
   await expect(image).toBeVisible();
   await expect(image).toHaveCSS("animation-name", "none");
-  await page.route("**/iphone-light.webp", (route) => route.abort());
+  await expect(image).toHaveJSProperty("naturalWidth", 256);
+  await page.route(/\/iphone-light-256\.webp/, (route) =>
+    route.request().resourceType() === "image" ? route.abort() : route.fallback(),
+  );
   await page.reload();
   await expect(image).toHaveJSProperty("complete", true);
   await expect(image).toHaveJSProperty("naturalWidth", 0);
@@ -112,4 +117,45 @@ test("offline shows saved devices and checks browser sessions again on reconnect
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(page.getByText("This browser")).toBeVisible();
   await expect(page.getByText(/Showing saved device activity/)).toHaveCount(0);
+});
+
+test.describe("high-density displays", () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 1280, height: 850 } });
+  test("requests only one matching image per device, including after switching to reduced motion", async ({
+    page,
+  }) => {
+    await deviceHistory(page);
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.resourceType() === "image" && path.includes("/reader/devices/"))
+        requests.push(path.split("/").at(-1)!);
+    });
+    await page.goto("/devices");
+    const current = page.locator("[data-device-model=iphone] img");
+    await expect(page.locator("[data-device-model] img:visible")).toHaveCount(4);
+    await expect(current).toHaveJSProperty("naturalWidth", 224 * 36);
+    expect([...requests].sort()).toEqual([
+      "ipad-light-256.webp",
+      "iphone-light-224.webp",
+      "macbook-light-256.webp",
+      "phone-light-256.webp",
+    ]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(current).toHaveJSProperty("naturalWidth", 256);
+    await expect(current).toHaveCSS("animation-name", "none");
+    expect(requests.slice(4)).toEqual(["iphone-light-256.webp"]);
+  });
+});
+
+test("an unavailable animation falls back to a complete still", async ({ page }) => {
+  await deviceHistory(page);
+  await page.route(/\/iphone-light-192\.webp/, (route) =>
+    route.request().resourceType() === "image" ? route.abort() : route.fallback(),
+  );
+  await page.goto("/devices");
+  const current = page.locator("[data-device-model=iphone] img");
+  await expect(current).toBeVisible();
+  await expect(current).toHaveJSProperty("naturalWidth", 256);
+  await expect(current).toHaveCSS("animation-name", "none");
 });

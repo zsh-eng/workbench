@@ -64,7 +64,7 @@ function DeviceRow({
         ) : (
           <DeviceModel
             kind={kind}
-            animate={current}
+            motion={current ? "current" : undefined}
             className={current ? "size-[60px] -mx-2" : "size-11"}
           />
         )}

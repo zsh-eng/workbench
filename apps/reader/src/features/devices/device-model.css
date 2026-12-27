@@ -6,12 +6,12 @@
 }
 [data-device-model] img {
   position: absolute;
-  left: 0;
+  /* Anchor the last frame. A still and a strip share the same frame height. */
+  right: 0;
   top: 0;
   max-width: none;
-  width: 3600%;
+  width: auto;
   height: 100%;
-  transform: translateX(-97.2222222222%);
   filter: brightness(var(--notice-device-light));
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -20,10 +20,10 @@
   }
   @keyframes open-device {
     from {
-      transform: translateX(0);
+      transform: translateX(97.2222222222%);
     }
     to {
-      transform: translateX(-97.2222222222%);
+      transform: translateX(0);
     }
   }
 }

@@ -8,7 +8,7 @@ function useDevice(id: string) {
   return handoffDevice(names.pill(id));
 }
 export function HandoffDevice({ id }: { id: string }) {
-  return <DeviceModel kind={useDevice(id)} className="handoff-device" animate />;
+  return <DeviceModel kind={useDevice(id)} className="handoff-device" motion="notice" />;
 }
 export function HandoffWords({ id, page }: { id: string; page?: number }) {
   const name = deviceWords[useDevice(id)];

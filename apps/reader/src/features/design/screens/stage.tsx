@@ -92,7 +92,7 @@ export function StageTile() {
             >
               <DeviceModel
                 kind={DEVICE_ART[id]}
-                animate={chosen}
+                motion={chosen ? "preview" : undefined}
                 className={cn(
                   "aspect-square max-w-full transition-opacity group-hover:opacity-100 motion-reduce:transition-none",
                   id === "phone" ? "w-[76px]" : id === "tablet" ? "w-[90px]" : "w-[106px]",

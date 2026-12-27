@@ -6,7 +6,7 @@ import { deviceWords } from "@/features/reader/handoff";
 export function showSamplePlace(kind: DeviceKind, page: number | undefined, jump: () => void) {
   const name = deviceWords[kind];
   return showLiftToast({
-    icon: () => <DeviceModel kind={kind} className="handoff-device" animate />,
+    icon: () => <DeviceModel kind={kind} className="handoff-device" motion="notice" />,
     message: page === undefined ? "Resumed from " + name : "Page " + page + " on " + name,
     duration: page === undefined ? 6000 : 10000,
     action: { label: page === undefined ? "Undo" : "Continue", onSelect: jump },

@@ -167,7 +167,9 @@ for (const mobile of [false, true]) {
       await openLocalBook(page, localBook.id);
       const bar = page.locator(".lift-toast");
       await expect(bar).toContainText("Resumed from your tablet");
-      await expect(bar.locator(".handoff-device img")).toBeVisible();
+      const artwork = bar.locator(".handoff-device img");
+      await expect(artwork).toBeVisible();
+      await expect(artwork).toHaveJSProperty("naturalWidth", 128 * 36);
       expect((await currentPages(page))[0]).not.toBe("1");
       await bar.getByRole("button", { name: "Undo" }).click();
       await expect.poll(async () => (await currentPages(page))[0]).toBe("1");

@@ -76,7 +76,7 @@ export function NoticesTile() {
             key={nonce}
             className="size-[min(124px,36vw)] [&_svg]:size-16"
             kind={kind}
-            animate
+            motion="preview"
           />
           <button
             type="button"
