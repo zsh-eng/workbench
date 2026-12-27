@@ -1,7 +1,7 @@
 import { waitForLibrary } from "./library";
 import { test, expect } from "@playwright/test";
 import { importSampleBook } from "../../reader/test/e2e/helpers/fixtures";
-const api = "http://localhost:8792";
+const api = `http://localhost:${process.env.SHARED_API_PORT ?? "8792"}`;
 test("Reader and Spaced share login and restore their own local data in a fresh browser", async ({
   browser,
   context,

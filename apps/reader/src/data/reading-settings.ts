@@ -17,7 +17,7 @@ export interface ReadingSettings {
 export async function getReadingSettings(): Promise<ReadingSettings> {
   const settings = await db.readingSettings.get("default");
 
-  if (settings && isNotDeleted(settings)) {
+  if (settings && "fontSize" in settings && isNotDeleted(settings)) {
     return settings;
   }
 
@@ -30,5 +30,5 @@ export async function getReadingSettings(): Promise<ReadingSettings> {
   };
 
   await db.readingSettings.add({ ...defaultSettings, isDeleted: false });
-  return (await db.readingSettings.get("default"))!;
+  return defaultSettings;
 }

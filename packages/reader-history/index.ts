@@ -64,6 +64,7 @@ const playBooks = z.object({
         modifiedAt: z.number().int().positive().max(8640000000000000).optional(),
         page: z.number().int().positive().optional(),
         edition: z.string().min(1).optional(),
+        pageBand: z.number().int().min(0).max(4).optional(),
         kind: z.enum(["highlight", "bookmark"]),
         text: z.string(),
         note: z.string(),

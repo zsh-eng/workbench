@@ -1,3 +1,4 @@
+import { getWorkerAssetsDir } from "@cloudflare/build-output-utils";
 import path from "node:path";
 
 /** Local production-asset server. Faults apply after the real PWA cache, including
@@ -10,11 +11,11 @@ import path from "node:path";
  * GET the control address for requests that actually reached the network.
  * Targets: all/auth/files/fonts/assets. Modes: pass/hold/delay/fail.
  * Delay takes delayMs. The app stays online; use browser offline mode separately.
- * This serves dist/client with a signed-out API fixture, not a live backend.
+ * This serves the packaged client with a signed-out API fixture, not a live backend.
  * Cross-origin requests bypass it; the build must use this origin for auth.
  */
 const port = Number(process.env.NETWORK_LAB_PORT ?? 5196);
-const root = path.resolve("dist/client");
+const root = getWorkerAssetsDir(process.cwd());
 const targets = {
   all: () => true,
   auth: (url: URL) => url.pathname.startsWith("/api/auth/"),

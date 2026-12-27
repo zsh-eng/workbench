@@ -45,6 +45,12 @@ usage and Play Books annotations distinct.
    truncated text. Consume matches once. Check repeated prefixes and multiple
    same-day bookmarks manually. Keep day precision where the time assignment
    is ambiguous, and include distinct Drive-only rows after checking stale copies.
+   For finer positions also preserve the document as HTML. In a verified
+   Play Books page link such as `GBS.PA123.w.0.0.0.3`, 123 is the source page
+   and the leading digit of the final component gives an approximate fifth
+   of the page (`pageBand`, 0–4) in the observed export. Verify the link
+   against the same volume, page and annotation text. Leave the band absent
+   for missing or unfamiliar links. Keep raw URLs out of the history file.
 4. **Resolve works.** Verify author, title and edition before linking to an
    existing work ID. Inspect the OPF, title page and document section headings
    for mislabeled uploads and omnibus volumes. Preserve original titles as

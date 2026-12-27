@@ -1,4 +1,10 @@
 import { Blob as NodeBlob } from "node:buffer";
+import {
+  confirmedPosition,
+  positionUpdate,
+  readMatches,
+  writeMatches,
+} from "@/data/highlight-matches";
 import { SyncLabController } from "@/features/sync-lab/core/controller";
 import { createLabScenario, type ScenarioKind } from "@/features/sync-lab/core/scenarios";
 import { createDemoSeed } from "@/features/sync-lab/core/seed";
@@ -167,6 +173,58 @@ async function setup(kind: ScenarioKind) {
 }
 
 describe("Sync Lab scenario recipes with real records and transport", () => {
+  it("syncs independent passage choices offline and propagates a correction and a removal", async () => {
+    vi.stubGlobal("Blob", NodeBlob);
+    const lab = new SyncLabController();
+    labs.push(lab);
+    await lab.setSeed(await createDemoSeed());
+    const a = await lab.spawn("metadata"),
+      b = await lab.spawn("metadata");
+    const phone = await attach(lab, a),
+      desktop = await attach(lab, b);
+    const history = "xxh64:0123456789abcdef";
+    const revision = "a".repeat(32);
+    const first = "earlier-1-10-12-" + revision;
+    const second = "earlier-2-20-22-" + revision;
+    const sync = async () => {
+      await lab.command(a, { type: "sync" });
+      await lab.command(b, { type: "sync" });
+      await lab.command(a, { type: "sync" });
+    };
+    await expect(writeMatches(phone.app, history, revision, { m2: first })).rejects.toThrow(
+      "history changed",
+    );
+    for (const { app } of [phone, desktop])
+      await app.journalImports.put({ id: "revision", fileId: history });
+    await writeMatches(phone.app, history, revision, { m2: first });
+    await writeMatches(desktop.app, history, revision, { m3: second });
+    expect(await phone.raw._sync_outbox.count()).toBe(1);
+    await sync();
+    for (const { app } of [phone, desktop]) {
+      expect((await readMatches(app)).get(revision)).toEqual({ m2: first, m3: second });
+    }
+    await writeMatches(desktop.app, history, revision, { m2: second });
+    await writeMatches(phone.app, history, revision, { m3: "" });
+    await sync();
+    // A third device copies an old local choice after an edit and a clear.
+    // Explicit m keys always win, regardless of arrival order.
+    await writeMatches(phone.app, history, revision, {
+      ...positionUpdate("m2", first, 0, first, true),
+      ...positionUpdate("m3", second, undefined, undefined, true),
+      ...positionUpdate("m4", second, 1, first, true),
+    });
+    await sync();
+    for (const { app } of [phone, desktop]) {
+      const positions = (await readMatches(app)).get(revision)!;
+      expect(confirmedPosition(positions, "m2")).toBe(second);
+      expect(confirmedPosition(positions, "m3")).toBe("");
+      expect(confirmedPosition(positions, "m4")).toBe(second);
+      expect(positions[1]).toBe(first);
+      expect((await readMatches(app)).has("b".repeat(32))).toBe(false);
+      expect(await app._sync_outbox.count()).toBe(0);
+    }
+  });
+
   it.each<ScenarioKind>(["offline-edit", "conflict", "deletion"])(
     "prepares %s without sending its pending edit, then converges",
     async (kind) => {

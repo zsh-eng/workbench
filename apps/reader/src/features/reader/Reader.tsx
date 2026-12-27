@@ -73,6 +73,7 @@ export function Reader({ bookId }: { bookId: string }) {
   // can already point elsewhere, but this visit must still leave no writes.
   const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? undefined);
   const visiting = highlightId !== undefined;
+  const fromJournal = visiting && route.state?.fromJournal === true;
   const fromHighlights = visiting && route.state?.fromHighlights === true;
   function readFromHere() {
     const params = new URLSearchParams(searchParams);
@@ -797,8 +798,10 @@ export function Reader({ bookId }: { bookId: string }) {
                 chromeSurfaceProps={chromeSurfaceProps}
                 bookTitle={book.title}
                 isMobile={isMobile}
-                backLabel={fromHighlights ? "Highlights" : "Library"}
-                onBackToLibrary={() => (fromHighlights ? navigate(-1) : navigate("/"))}
+                backLabel={fromJournal ? "Journal" : fromHighlights ? "Highlights" : "Library"}
+                onBackToLibrary={() =>
+                  fromJournal || fromHighlights ? navigate(-1) : navigate("/")
+                }
                 isMenuOpen={chromeState.activeReaderSheet !== null}
                 onOpenMenu={() => requestSheet("tools")}
                 toolsTriggerRef={toolsTriggerRef}

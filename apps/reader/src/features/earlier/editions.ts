@@ -6,7 +6,7 @@ type Book = { id: string; title: string; author: string };
 type Row = Book & { readerId?: string };
 type Editions = ReadonlyMap<
   string,
-  { workId: string; separate?: boolean; passages: readonly unknown[] }
+  { workId?: string; separate?: boolean; passages: readonly unknown[] }
 >;
 
 function identity(b: { title: string; author: string }) {
@@ -58,7 +58,8 @@ export function matchEditions<T extends Book, R extends Row>(
     const edition = editions?.get(book.id);
     if (edition?.separate) continue;
     const link = links.get(book.id);
-    const verified = edition?.passages.length ? byId.get(edition.workId) : undefined;
+    const verified =
+      edition?.workId && edition.passages.length ? byId.get(edition.workId) : undefined;
     const row = link ?? verified ?? (counts.get(key) === 1 ? candidates.get(key) : null);
     if (!row || (row.readerId && libraryIds.has(row.readerId) && !link)) continue;
     const priority = link ? 3 : verified ? 2 : 1;

@@ -8,7 +8,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Eye, EyeOff, ChevronRight, Link2Off, X } from "lucide-react";
+import {
+  CloudUpload,
+  Eye,
+  EyeOff,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Link2Off,
+  X,
+} from "lucide-react";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +26,14 @@ import { useCompactWindow } from "@/hooks/use-compact-window";
 import { icons } from "../journal/icons";
 import type { Highlight } from "@/types/highlight";
 import type { Mark, Passage } from "./match";
-import { choosePosition, updateEdition, useEdition, type Edition } from "./store";
+import {
+  localMatches,
+  syncLocalMatches,
+  choosePosition,
+  updateEdition,
+  useEdition,
+  type Edition,
+} from "./store";
 import { useProjection } from "./projection";
 import "./earlier.css";
 
@@ -64,7 +81,10 @@ function Panel({
     </Button>
   );
   const content = (
-    <div className="relative flex max-h-[65dvh] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain py-2 font-sans">
+    <div
+      key={title}
+      className="relative flex max-h-[65dvh] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain py-2 font-sans"
+    >
       {compact && hideTitle && <div className="absolute top-1 right-0">{closeButton}</div>}
       {children}
     </div>
@@ -137,6 +157,12 @@ export function Evidence({ passage, close }: { passage: Passage; close: () => vo
                     </time>
                   )}
                 </div>
+                {m.volume && (
+                  <p className="text-[13px] text-muted-foreground">
+                    {m.volume}
+                    {m.page && " · p. " + m.page}
+                  </p>
+                )}
                 {m.note && (
                   <p className="mt-1 text-[15px] leading-snug whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere]">
                     {m.note}
@@ -150,54 +176,96 @@ export function Evidence({ passage, close }: { passage: Passage; close: () => vo
   );
 }
 
-function Manage({ edition, close }: { edition: Edition; close: () => void }) {
-  const [selected, setSelected] = useState<string>();
+function Manage({
+  edition,
+  close,
+  initial,
+}: {
+  edition: Edition;
+  close: () => void;
+  initial?: string;
+}) {
+  const [selected, setSelected] = useState(initial);
   const [confirm, setConfirm] = useState(false);
+  const localCount = localMatches(edition).length;
   const options = [...edition.review, ...edition.confirmed];
   const review = options.find((r) => r.mark.id === selected);
-  if (review)
+  if (review) {
+    const { mark, choices } = review;
+    const confirmed = edition.confirmed.includes(review);
+    const back = () => (initial ? close() : setSelected(undefined));
+    const choose = (id: string) => {
+      void choosePosition(edition, mark.id, id).then(back, () =>
+        toast.error("Couldn’t save this match."),
+      );
+    };
     return (
-      <Panel
-        title={
-          review.choices.length === 1 ? "Is this the passage?" : "Which passage did you highlight?"
-        }
-        close={close}
-      >
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Sources marks={[review.mark]} />
-          {review.mark.source}
-          {review.mark.date && " · " + highlightDate(review.mark.date)}
+      <Panel title="Choose a passage" close={close}>
+        <div className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
+          {!initial && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-ml-1 shrink-0 rounded-full"
+              aria-label="Back to earlier highlights"
+              onClick={back}
+            >
+              <ChevronLeft size={16} />
+            </Button>
+          )}
+          <Sources marks={[mark]} />
+          <span className="min-w-0 flex-1 truncate">{mark.volume ?? mark.source}</span>
+          {mark.page ? (
+            <span className="shrink-0">p. {mark.page}</span>
+          ) : (
+            mark.date && highlightDate(mark.date)
+          )}
         </div>
-        {review.choices.map(({ highlight: h, before, after }) => (
-          <button
-            key={h.id}
-            className="rounded-xl bg-secondary p-3 text-left text-base leading-snug"
-            onClick={() => {
-              choosePosition(edition, review.mark.id, h.id);
-              setSelected(undefined);
-            }}
-          >
-            {before}
-            <mark className="bg-yellow-secondary text-foreground">{h.selectedText}</mark>
-            {after}
-            {review.choices.length === 1 && (
-              <span className="mt-3 block border-t pt-3 text-center font-sans text-sm font-medium">
-                {edition.confirmed.includes(review) ? "Keep match" : "Use this passage"}
-              </span>
-            )}
-          </button>
-        ))}
-        <button
-          className="min-h-11 text-sm"
-          onClick={() => {
-            choosePosition(edition, review.mark.id, "");
-            setSelected(undefined);
-          }}
+        {mark.note && <p className="text-sm text-muted-foreground">{mark.note}</p>}
+        <div className="flex flex-col gap-2">
+          {choices.map(({ highlight: h, before, after }, i) => {
+            const current =
+              confirmed &&
+              edition.passages.some(
+                (p) => p.highlight.id === h.id && p.marks.some((m) => m.id === mark.id),
+              );
+            return (
+              <button
+                key={h.id}
+                aria-pressed={current}
+                className="group rounded-2xl bg-secondary/70 px-4 py-3 text-left text-[15px] leading-relaxed [overflow-wrap:anywhere] hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-1 aria-pressed:ring-foreground/40"
+                onClick={() => choose(h.id)}
+              >
+                {choices.length > 1 && (
+                  <span className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+                    Passage {i + 1}
+                    {current && <Check size={15} />}
+                  </span>
+                )}
+                {before.length >= 60 ? "…" + before.replace(/^\S{1,18}\s+/, "") : before}
+                <mark className="rounded-sm bg-yellow-secondary text-foreground">
+                  {h.selectedText}
+                </mark>
+                {after.length >= 60 ? after.replace(/\s+\S{1,18}$/, "") + "…" : after}
+                {choices.length === 1 && (
+                  <span className="mt-3 block border-t pt-3 text-center text-sm font-medium">
+                    {confirmed ? "Keep match" : "Use this passage"}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <Button
+          variant="ghost"
+          className="min-h-11 rounded-full"
+          onClick={() => (confirmed ? choose("") : back())}
         >
-          {edition.confirmed.includes(review) ? "Remove match" : "Skip for now"}
-        </button>
+          {confirmed ? "Remove match" : "Skip for now"}
+        </Button>
       </Panel>
     );
+  }
   if (confirm)
     return (
       <Panel title="Unlink this edition?" close={close}>
@@ -251,22 +319,48 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
             {edition.hidden ? <Eye size={18} /> : <EyeOff size={18} />}
             {edition.hidden ? "Show earlier highlights" : "Hide earlier highlights"}
           </Button>
-          {options.map((item) => {
-            const { mark } = item;
-            return (
-              <Button
-                variant="ghost"
-                className="flex min-h-11 justify-start px-1 font-normal items-center gap-2 border-t text-left text-sm"
-                key={mark.id}
-                onClick={() => setSelected(mark.id)}
-              >
-                <Sources marks={[mark]} />
-                <span className="min-w-0 flex-1 truncate">{mark.text}</span>
-                {edition.confirmed.includes(item) ? "Change match" : "Review"}{" "}
-                <ChevronRight size={14} />
-              </Button>
-            );
-          })}
+          {localCount > 0 && (
+            <Button
+              variant="ghost"
+              className="flex min-h-11 justify-start px-1 font-normal items-center gap-3 border-t text-sm"
+              onClick={() =>
+                void syncLocalMatches(edition).catch(() =>
+                  toast.error("Couldn’t save these matches."),
+                )
+              }
+            >
+              <CloudUpload size={18} />
+              {localCount === 1 ? "Sync 1 local match" : "Sync " + localCount + " local matches"}
+            </Button>
+          )}
+          <div className="divide-y">
+            {options.map((item) => {
+              const { mark } = item;
+              return (
+                <Button
+                  variant="ghost"
+                  className="flex h-auto min-h-12 w-full justify-start gap-3 rounded-none px-1 py-2 text-left text-sm font-normal"
+                  key={mark.id}
+                  onClick={() => setSelected(mark.id)}
+                >
+                  <Sources marks={[mark]} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{mark.text}</span>
+                    {mark.volume && (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {mark.volume}
+                        {mark.page && " · p. " + mark.page}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {edition.confirmed.includes(item) ? "Change match" : "Review"}
+                  </span>
+                  <ChevronRight size={14} />
+                </Button>
+              );
+            })}
+          </div>
           <Button
             variant="ghost"
             className="flex min-h-11 justify-start px-1 font-normal items-center gap-3 border-t text-sm text-muted-foreground"
@@ -280,6 +374,27 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
     </Panel>
   );
 }
+export function ReviewHighlight({ bookId, markId }: { bookId: string; markId: string }) {
+  const edition = useEdition(bookId);
+  const [open, setOpen] = useState(false);
+  if (!edition || edition.separate) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="pointer-events-auto relative inline-flex min-h-9 items-center text-xs font-medium text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen(true)}
+      >
+        Review
+        <ChevronRight size={14} />
+      </button>
+      {open && (
+        <Manage key={edition.key} edition={edition} initial={markId} close={() => setOpen(false)} />
+      )}
+    </>
+  );
+}
+
 function matchSummary({ passages, review }: Edition) {
   const placed = passages.length;
   const pending = review.length;

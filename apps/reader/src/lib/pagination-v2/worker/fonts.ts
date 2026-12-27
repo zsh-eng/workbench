@@ -106,7 +106,7 @@ function loadBundledFamily(family: string, rules: readonly ParsedFontFaceRule[])
   if (existing) return existing;
 
   const load = (async () => {
-    const scope = globalThis as WorkerGlobalScope & { fonts?: FontFaceSet };
+    const scope = globalThis as { fonts?: FontFaceSet };
     const fontFaceSet = scope.fonts;
     if (!fontFaceSet || typeof FontFace === "undefined") return;
 

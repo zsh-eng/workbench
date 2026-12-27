@@ -37,5 +37,5 @@
       "react-dom/*": ["./node_modules/@types/react-dom/*"]
     }
   },
-  "include": ["src", "worker-configuration.d.ts"]
+  "include": ["src"]
 }

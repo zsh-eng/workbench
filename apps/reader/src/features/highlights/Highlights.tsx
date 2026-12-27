@@ -1,6 +1,6 @@
 import { useEarlierIndex } from "../earlier/store";
 import { sameRange, type Passage } from "../earlier/match";
-import { Sources, Evidence } from "../earlier/Earlier";
+import { Sources, Evidence, ReviewHighlight } from "../earlier/Earlier";
 import type { ImportedSource } from "@/features/journal/snapshot";
 import { useViewParams } from "@/hooks/use-view-params";
 import { readerPath, bookSlug } from "@/lib/book-url";
@@ -57,6 +57,7 @@ import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 type Kind = "all" | "highlights" | "notes";
 
 interface Entry {
+  reviewBookId?: string;
   earlier?: Passage;
   imported?: ImportedSource;
   aliases?: string[];
@@ -230,10 +231,13 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
         });
       }
     }
+    const pending = new Map<string, string | null>();
     const indexed = new Map<string, Map<string, Passage>>();
     const alternate = new Map<string, Passage | null>();
     for (const [bookId, edition] of editions) {
       if (edition.separate || edition.file !== booksById.get(bookId)?.sourceFileId) continue;
+      for (const { mark } of edition.review)
+        pending.set(mark.id, pending.has(mark.id) ? null : bookId);
       const map = new Map<string, Passage>();
       for (const passage of edition.passages) {
         for (const mark of passage.marks) {
@@ -249,7 +253,10 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
       const p =
         indexed.get(e.book.id)?.get(e.imported ? e.id : (e.target?.highlightId ?? e.id)) ??
         (e.imported ? alternate.get(e.id) : null);
-      if (!p) continue;
+      if (!p) {
+        if (e.imported) e.reviewBookId = pending.get(e.id) ?? undefined;
+        continue;
+      }
       e.earlier = p;
       if (e.imported) {
         const h = p.highlight;
@@ -647,6 +654,9 @@ function HighlightPage({
       ]
         .filter(Boolean)
         .join("\n\n")}
+      review={
+        entry.reviewBookId && <ReviewHighlight bookId={entry.reviewBookId} markId={entry.id} />
+      }
       earlier={entry.earlier}
       onOpen={entry.imported && !entry.target ? undefined : () => open(entry)}
     />
@@ -1002,6 +1012,7 @@ function BookAside({
  * the app's sans, with the highlight's colour as a rule beside them.
  */
 function EntryRow({
+  review,
   earlier,
   passage,
   note,
@@ -1018,6 +1029,7 @@ function EntryRow({
   terms: string;
   copyText: string;
   earlier?: Passage;
+  review?: React.ReactNode;
   onOpen?: () => void;
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -1072,6 +1084,7 @@ function EntryRow({
               <span role="status">{feedback}</span>
               {!feedback && meta}
             </p>
+            {review}
             {earlier && (
               <button
                 type="button"
