@@ -22,6 +22,7 @@ type External = ImportedHistory["books"][number];
 type Records = Awaited<ReturnType<typeof journalRecords>>;
 export type Mark = External["libby"][number]["marks"][number] & {
   source: Source;
+  importedId?: string;
   reference?: boolean;
   modifiedAt?: number;
   edition?: string;
@@ -153,8 +154,9 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
   }
   if (row.readest) {
     b.sources.push("Readest");
-    for (const m of row.readest.marks)
+    for (const [index, m] of row.readest.marks.entries())
       b.marks.push({
+        importedId: "readest:" + row.id + ":" + index,
         ...m,
         source: "Readest",
         color: "",
@@ -193,8 +195,14 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
   if (row.playBooks) {
     b.sources.push("Play Books");
     b.playTitles = row.playBooks.titles;
-    for (const m of row.playBooks.marks) {
-      b.marks.push({ ...m, source: "Play Books", chapter: playLocation(m), color: "" });
+    for (const [i, m] of row.playBooks.marks.entries()) {
+      b.marks.push({
+        ...m,
+        importedId: "play-books:" + row.id + ":" + i,
+        source: "Play Books",
+        chapter: playLocation(m),
+        color: "",
+      });
     }
   }
   if (row.kindle) {
@@ -223,8 +231,9 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
         extra: "",
       });
     }
-    for (const m of marks)
+    for (const [index, m] of marks.entries())
       b.marks.push({
+        importedId: "kindle:" + row.id + ":" + index,
         source: "Kindle",
         date: m.date ?? "",
         text: m.text,
@@ -241,7 +250,7 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
         extra: marks.some((m) => m.date) ? "" : "Dates unknown",
       });
   }
-  for (const l of row.libby) {
+  for (const [loanIndex, l] of row.libby.entries()) {
     const reference = (day: string) => !!cutoff && day >= cutoff;
     const lookup = l.activity === "look" || !!(l.started && reference(l.started));
     if (!lookup && l.activity === "read" && l.format === "ebook" && l.minutes) {
@@ -278,8 +287,9 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
       });
     if (!lookup && l.activity === "read" && ["On shelf", "Want to read"].includes(b.status))
       b.status = "Partly read";
-    for (const m of l.marks)
+    for (const [index, m] of l.marks.entries())
       b.marks.push({
+        importedId: "libby:" + row.id + ":" + loanIndex + ":" + index,
         ...m,
         source: "Libby",
         reference: lookup || reference(m.date),

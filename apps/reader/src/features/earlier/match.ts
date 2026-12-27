@@ -1,3 +1,4 @@
+import { playLocations, type Position } from "./play-position";
 import type { Book } from "@/data/books";
 import type { ImportedHistory } from "@workbench/reader-history";
 import type { Highlight } from "@/types/highlight";
@@ -11,6 +12,10 @@ export interface Mark {
   text: string;
   date: string | null;
   note: string;
+  volume?: string;
+  page?: number;
+  pageBand?: number;
+  edition?: string;
   chapter?: string;
   color?: HighlightColor;
 }
@@ -40,7 +45,7 @@ export function collectMarks(work: Work) {
   });
   return marks;
 }
-function clean(s: string) {
+export function clean(s: string) {
   return s
     .normalize("NFKD")
     .toLowerCase()
@@ -88,15 +93,17 @@ export interface Option {
 export interface Ambiguous {
   mark: Mark;
   choices: Option[];
+  choiceKey?: string;
+  legacyIndex?: number;
 }
 export interface Result {
-  workId: string;
+  workId?: string;
   file: string;
   bookId: string;
   passages: Passage[];
   review: Ambiguous[];
 }
-export type Chapter = { title: string; spineItemId: string; text: string };
+export type Chapter = { title: string; spineItemId: string; text: string; sourceLength?: number };
 const words = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;
 function fold(s: string) {
   return s.normalize("NFKC").toLowerCase().replaceAll("’", "'");
@@ -116,6 +123,7 @@ export function matcher(
   work: Work,
   required: number,
   marks = collectMarks(work),
+  usePages = true,
 ) {
   const queries = marks.map((mark) => {
     const tokens = (mark.text.match(words) ?? []).map(fold);
@@ -132,7 +140,7 @@ export function matcher(
       tokens,
       variants,
       short: tokens.length < 4 || tokens.join("").length < 18,
-      hits: [] as (Option & { chapter: string })[],
+      hits: [] as (Option & Position & { chapter: string })[],
       overflow: false,
     };
   });
@@ -145,7 +153,10 @@ export function matcher(
     byStart.set(first, group);
   }
   const chapterCounts = new Map<string, number>();
-  function scan({ title, spineItemId, text }: Chapter, index: number) {
+  let pageStart = 1;
+  function scan({ title, spineItemId, text, sourceLength = text.length }: Chapter, index: number) {
+    const base = pageStart;
+    pageStart += Math.max(1, Math.ceil(sourceLength / 2000));
     const label = clean(title);
     chapterCounts.set(label, (chapterCounts.get(label) ?? 0) + 1);
     const starts: number[] = [],
@@ -157,24 +168,44 @@ export function matcher(
       tokens.push(fold(m[0]));
     }
     for (let pos = 0; pos < tokens.length; pos++) {
-      const group = byStart.get(tokens[pos]!);
-      if (!group) continue;
-      for (const q of group) {
+      const word = tokens[pos]!;
+      const first = word.replace(/(\p{L})\d{1,3}$/u, "$1");
+      const group = byStart.get(word);
+      const refs = first !== word ? byStart.get(first) : undefined;
+      if (!group && !refs) continue;
+      for (const q of refs ? [...(group ?? []), ...refs] : group!) {
         if (q.overflow) continue;
+        const located = usePages && q.mark.source === "Play Books" && !!q.mark.page;
         const matched = q.variants.find((variant) =>
-          variant.every((v, i) => tokens[pos + i] === v),
+          variant.every((v, i) => {
+            const actual = tokens[pos + i];
+            if (v === actual) return true;
+            if (!located || i !== variant.length - 1 || !actual?.startsWith(v)) return false;
+            const suffix = actual.slice(v.length);
+            // Exported text can stop inside the final word or before a superscript.
+            return (
+              (/^\p{L}{4,}\d?$/u.test(v) && /^\d{1,3}$/.test(suffix)) ||
+              (/^\p{L}+$/u.test(actual) && variant.length >= 5 && variant.join("").length >= 24)
+            );
+          }),
         );
         if (!matched) continue;
-        if (q.hits.length === 16) {
+        if (q.hits.length >= (located ? 256 : 16)) {
           q.overflow = true;
           continue;
         }
-        const startOffset = starts[pos]!,
-          endOffset = ends[pos + matched.length - 1]!;
+        const last = pos + matched.length - 1;
+        const partial = matched.at(-1) !== tokens[last];
+        const startOffset = starts[pos]!;
+        const endOffset = partial ? starts[last]! + matched.at(-1)!.length : ends[last]!;
+        if (partial && fold(text.slice(starts[last], endOffset)) !== matched.at(-1)) continue;
         const before = text.slice(Math.max(0, startOffset - 60), startOffset),
           after = text.slice(endOffset, endOffset + 60);
         q.hits.push({
           chapter: title,
+          spine: index,
+          partial,
+          pageEstimate: base + ((startOffset / text.length) * sourceLength) / 2000,
           before,
           after,
           highlight: {
@@ -194,9 +225,17 @@ export function matcher(
     }
   }
   function result(): Result | null {
+    const locations = playLocations(usePages ? queries : []);
     const witnesses: Highlight[] = [];
     for (const q of queries) {
-      if (q.hits.length !== 1 || q.tokens.length < 8 || q.tokens.join("").length < 36) continue;
+      if (
+        locations.get(q)?.length === 0 ||
+        q.hits.length !== 1 ||
+        q.hits[0]!.partial ||
+        q.tokens.length < 8 ||
+        q.tokens.join("").length < 36
+      )
+        continue;
       const h = q.hits[0]!.highlight;
       if (
         witnesses.every(
@@ -210,16 +249,25 @@ export function matcher(
     }
     // Exact metadata without a long independent witness only earns a
     // suggestion. Never project a weak match until the reader confirms it.
-    if (required > 1 && witnesses.length < required) return null;
-    const suggestOnly = witnesses.length < required;
+
+    const supported = new Set(
+      queries
+        .filter((q) => locations.get(q)?.length === 1 && q.hits.length === 1 && !q.hits[0]!.partial)
+        .map((q) => q.mark.page),
+    );
+    const suggestOnly = witnesses.length < required && supported.size < 5;
+    if (required > 1 && suggestOnly) return null;
     const grouped = new Map<string, Passage>(),
       review: Ambiguous[] = [];
-    for (const { mark, hits, short, overflow } of queries) {
-      if (overflow || !hits.length) continue;
+    for (const q of queries) {
+      const { mark, short, overflow } = q;
+      const fitted = locations.get(q);
+      const hits = fitted ?? q.hits.filter((h) => !h.partial);
+      if (overflow || !hits.length || hits.length > 16) continue;
       const chapter = mark.chapter && clean(mark.chapter);
       const inChapter = chapter ? hits.filter((h) => clean(h.chapter) === chapter) : [];
       const chosen =
-        hits.length === 1 && !short
+        hits.length === 1 && (!short || fitted)
           ? hits[0]
           : inChapter.length === 1 &&
               chapter &&
@@ -246,4 +294,27 @@ export function matcher(
     };
   }
   return { scan, result };
+}
+
+// Numeric preference keys used to refer to the old review order. Both scans
+// share the same source marks. Preserve only the reader's explicit overrides,
+// even when a whole edition no longer passes the automatic placement checks.
+export function preserveChoices(
+  current: Result | undefined,
+  previous: Result,
+  saved: Record<string, string>,
+): Result {
+  const overrides = previous.review.flatMap((item, i) =>
+    item.choices.some((c) => c.highlight.id === saved[i]) ? [{ ...item, legacyIndex: i }] : [],
+  );
+  const marks = new Set(overrides.map((item) => item.mark));
+  return {
+    bookId: previous.bookId,
+    workId: previous.workId,
+    file: previous.file,
+    passages: (current?.passages ?? [])
+      .map((p) => ({ ...p, marks: p.marks.filter((m) => !marks.has(m)) }))
+      .filter((p) => p.marks.length),
+    review: [...(current?.review ?? []).filter((item) => !marks.has(item.mark)), ...overrides],
+  };
 }

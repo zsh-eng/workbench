@@ -3,8 +3,9 @@ import { subscribeChanges } from "@zsh-eng/local-sync/indexed";
 import { db } from "@/data/database";
 import { getAllBooks, type Book } from "@/data/books";
 import { importedHistory, type ImportedHistory } from "@/data/journal";
-import { candidate, collectMarks, type Passage, type Result } from "./match";
+import { type Passage, type Result } from "./match";
 
+import { volumes } from "./volumes";
 export interface Edition extends Result {
   key: string;
   preferenceKey: string;
@@ -51,9 +52,12 @@ function project(raw: Result, key: string, preferenceKey: string): Edition {
   const confirmed: Result["review"] = [];
 
   const passages: Passage[] = raw.passages.map((p) => ({ ...p, marks: [...p.marks] }));
-  const review = raw.review.filter((item, index) => {
+  const review = raw.review.filter((item) => {
     const { mark, choices } = item;
-    const chosen = choices.find((c) => c.highlight.id === decision.choices?.[index]);
+    const saved =
+      decision.choices?.[item.choiceKey!] ??
+      (item.legacyIndex === undefined ? undefined : decision.choices?.[item.legacyIndex]);
+    const chosen = choices.find((c) => c.highlight.id === saved);
     if (!chosen) return true;
     confirmed.push(item);
     const same = passages.find((p) => p.highlight.id === chosen.highlight.id);
@@ -92,8 +96,8 @@ export function updateEdition(edition: Edition, patch: Decision) {
   });
 }
 export function choosePosition(edition: Edition, markId: string, id: string) {
-  const index = rawResults.get(edition.key)?.review.findIndex((r) => r.mark.id === markId);
-  if (index === undefined || index < 0) return;
+  const index = rawResults.get(edition.key)?.review.find((r) => r.mark.id === markId)?.choiceKey;
+  if (!index) return;
   updateEdition(edition, {
     choices: { ...preference(edition.preferenceKey).choices, [index]: id },
   });
@@ -109,43 +113,63 @@ async function fingerprint(data: unknown) {
 }
 async function scan(books: Book[], history: ImportedHistory, signal: AbortSignal) {
   // Drop removed and replaced files before waiting for any full-text scans.
+  const prepared = await Promise.all(
+    books.map(async (book) => {
+      const parts = volumes(book, history.books).filter((v) => v.marks.length);
+      const first = parts[0];
+      if (!first) return null;
+      const identity = first.collected ? parts.map((v) => v.work.id) : first.work.id;
+      const revision = first.collected
+        ? parts.map((v) => [v.work.id, v.start, v.end, v.marks])
+        : first.marks;
+      const [hash, preferenceId] = await Promise.all([
+        fingerprint([book.sourceFileId, identity, revision, first.required]),
+        fingerprint([book.sourceFileId, identity]),
+      ]);
+      return {
+        book,
+        parts,
+        hash,
+        preferenceKey: "earlier:options:v1:" + db.name + ":" + preferenceId,
+        key: "earlier:v1:" + db.name + ":" + book.id + ":" + hash,
+      };
+    }),
+  );
+  signal.throwIfAborted();
   const retained = new Map<string, Edition>();
-  for (const book of books) {
-    const previous = snapshot.editions.get(book.id);
-    if (
-      previous &&
-      previous.file === book.sourceFileId &&
-      previous.workId === candidate(book, history.books)?.work.id
-    )
-      retained.set(book.id, previous);
+  for (const plan of prepared) {
+    if (!plan) continue;
+    const previous = snapshot.editions.get(plan.book.id);
+    if (previous?.key === plan.key) retained.set(plan.book.id, previous);
   }
   if (retained.size !== snapshot.editions.size) publish({ editions: retained, pending: true });
   const current = new Set<string>();
-  for (const book of books.sort((a, b) => b.dateAdded - a.dateAdded)) {
-    signal.throwIfAborted();
-    const link = candidate(book, history.books);
-    if (!link) continue;
-    const { work, required } = link;
-    const marks = collectMarks(work);
-    if (!marks.length) continue;
-    const [hash, preferenceId] = await Promise.all([
-      fingerprint([book.sourceFileId, work.id, marks, required]),
-      fingerprint([book.sourceFileId, work.id]),
-    ]);
-    const preferenceKey = "earlier:options:v1:" + db.name + ":" + preferenceId;
-    const key = "earlier:v1:" + db.name + ":" + book.id + ":" + hash;
+  for (const plan of prepared.sort((a, b) => (b?.book.dateAdded ?? 0) - (a?.book.dateAdded ?? 0))) {
+    if (!plan) continue;
+    const { book, parts, hash, preferenceKey, key } = plan;
     current.add(key);
     signal.throwIfAborted();
     let raw = rawResults.get(key);
     if (!raw) {
       try {
         const { indexBook } = await import("./index-book");
-        const result = await indexBook(book, work, marks, required, signal);
+        const decision = preference(preferenceKey);
+        const old = Object.entries(decision.choices ?? {}).filter(
+          ([k, id]) => /^\d+$/.test(k) && id.endsWith("-" + hash),
+        );
+        const legacy = old.length
+          ? Object.fromEntries(old.map(([k, id]) => [k, id.slice(0, -hash.length - 1)]))
+          : undefined;
+        const result = await indexBook(book, parts, signal, legacy);
         signal.throwIfAborted();
         if (!result || (!result.passages.length && !result.review.length)) continue;
         // Opaque, edition-scoped visit IDs. Never put a source ID or text in the URL.
         for (const p of result.passages) p.highlight.id += "-" + hash;
-        for (const r of result.review) for (const c of r.choices) c.highlight.id += "-" + hash;
+        const order = new Map(parts.flatMap((v) => v.marks).map((m, i) => [m.id, "m" + i]));
+        for (const r of result.review) {
+          r.choiceKey = order.get(r.mark.id)!;
+          for (const c of r.choices) c.highlight.id += "-" + hash;
+        }
         raw = result;
         rawResults.set(key, raw);
       } catch (error) {
