@@ -1,3 +1,5 @@
+import { useEdition, useMatching } from "@/features/earlier/store";
+import { useProjection } from "@/features/earlier/projection";
 import { getOrCreateDeviceId } from "@/lib/device";
 import { openingHandoff, checkpointAnchor, movement, validCheckpoint } from "../handoff";
 import { useBookHighlightsQuery } from "@/hooks/use-highlights-query";
@@ -64,9 +66,17 @@ export function useReaderChapterContent({
 
   const highlightsQuery = useBookHighlightsQuery(bookId);
   const bookHighlights = highlightsQuery.data ?? [];
+  const match = useEdition(bookId);
+  const edition = match?.file === sourceFileId ? match : undefined;
+  const { rendered, visible } = useProjection(edition, bookHighlights, highlightId);
+  const earlierVisit = !!highlightId?.startsWith("earlier-");
+  const matching = useMatching(earlierVisit && !edition);
   // Resolve the chapter inside this book. An expired link, or an ID from a
   // different book, must never open an arbitrary chapter.
-  const target = highlightId ? bookHighlights.find((h) => h.id === highlightId) : undefined;
+  const alias = earlierVisit
+    ? [...visible].find(([, p]) => p.highlight.id === highlightId)?.[0]
+    : undefined;
+  const target = highlightId ? rendered.find((h) => h.id === (alias ?? highlightId)) : undefined;
   const targetChapterIndex = target
     ? chapterEntries.findIndex((entry) => entry.spineItemId === target.spineItemId)
     : -1;
@@ -107,7 +117,9 @@ export function useReaderChapterContent({
     checkpoint: local,
     openedMovement: handoff ? movement(handoff.remote) : local ? movement(local) : 0,
     checkpointReady:
-      checkpointQuery.isSuccess && (highlightId === undefined || highlightsQuery.isSuccess),
+      checkpointQuery.isSuccess &&
+      !matching &&
+      (highlightId === undefined || highlightsQuery.isSuccess),
     requestedLocation:
       target && targetChapterIndex >= 0
         ? {
@@ -154,7 +166,7 @@ export function useReaderChapterContent({
     chapterEntries,
     baseContentByChapter: bodyCacheQuery.data?.baseContentByChapter,
     initialLocation,
-    highlights: bookHighlights,
+    highlights: rendered,
     enabled: highlightsQuery.isSuccess,
     publisherBookStylingEnabled,
     matchPublisherBodyTextSize,

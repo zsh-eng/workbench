@@ -101,6 +101,10 @@ export function HighlightToolbar({
     if (y === above && y < padding) y = below;
     else if (y === below && y + toolbarHeight > window.innerHeight - padding && above >= padding)
       y = above;
+
+    // A passage can fill a short window. Keep every action reachable even
+    // when the toolbar has to overlap the passage.
+    y = Math.max(padding, Math.min(y, window.innerHeight - toolbarHeight - padding));
   }
 
   const opensBelowSelection = y > position.y;

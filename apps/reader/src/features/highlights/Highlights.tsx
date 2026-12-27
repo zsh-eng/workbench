@@ -1,3 +1,6 @@
+import { useEarlierIndex } from "../earlier/store";
+import { sameRange, type Passage } from "../earlier/match";
+import { Sources, Evidence } from "../earlier/Earlier";
 import type { ImportedSource } from "@/features/journal/snapshot";
 import { useViewParams } from "@/hooks/use-view-params";
 import { readerPath, bookSlug } from "@/lib/book-url";
@@ -53,6 +56,7 @@ import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 type Kind = "all" | "highlights" | "notes";
 
 interface Entry {
+  earlier?: Passage;
   imported?: ImportedSource;
   aliases?: string[];
   id: string;
@@ -66,7 +70,7 @@ interface Entry {
   offset: number;
   createdAt: number | null;
   /** The highlight the Reader opens at, when there is one. */
-  target: { spineItemId: string; highlightId: string } | null;
+  target: { edition?: Book; spineItemId: string; highlightId: string } | null;
 }
 
 const KINDS: { value: Kind; label: string }[] = [
@@ -83,6 +87,7 @@ function fold(text: string): string {
 }
 
 function useEntries(books: Book[] | undefined): Entry[] | undefined {
+  const { editions } = useEarlierIndex();
   const history = useStoreQuery(["journalImports"], importedHistory, "", cachedHistory());
   const { data: annotations } = useQuery(annotationsQuery);
   return useMemo(() => {
@@ -142,7 +147,7 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
       });
     }
     if (history) {
-      const matched = matchEditions(books, history.books);
+      const matched = matchEditions(books, history.books, editions);
       for (const work of history.books) {
         const book = matched.get(work) ?? {
           id: "imported:" + work.id,
@@ -224,8 +229,74 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
         });
       }
     }
+    const indexed = new Map<string, Map<string, Passage>>();
+    const alternate = new Map<string, Passage | null>();
+    for (const [bookId, edition] of editions) {
+      if (edition.separate || edition.file !== booksById.get(bookId)?.sourceFileId) continue;
+      const map = new Map<string, Passage>();
+      for (const passage of edition.passages) {
+        for (const mark of passage.marks) {
+          map.set(mark.id, passage);
+          alternate.set(mark.id, alternate.has(mark.id) ? null : passage);
+        }
+        for (const h of annotations.highlights)
+          if (h.color !== "invisible" && sameRange(h, passage.highlight)) map.set(h.id, passage);
+      }
+      indexed.set(bookId, map);
+    }
+    for (const e of entries) {
+      const p =
+        indexed.get(e.book.id)?.get(e.imported ? e.id : (e.target?.highlightId ?? e.id)) ??
+        (e.imported ? alternate.get(e.id) : null);
+      if (!p) continue;
+      e.earlier = p;
+      if (e.imported) {
+        const h = p.highlight;
+        const edition = booksById.get(h.bookId)!;
+        e.target = { edition, spineItemId: h.spineItemId, highlightId: h.id };
+        e.spineIndex = place(edition, h.spineItemId).spineIndex;
+        e.offset = h.startOffset;
+      }
+    }
     return entries;
-  }, [annotations, books, history]);
+  }, [annotations, books, history, editions]);
+}
+
+// A passage is one row in the book. Keep individual encounters in
+// Recent, comparison and source filters, including their original dates.
+function groupPassages(entries: Entry[]) {
+  const rows: Entry[] = [];
+  const indices = new Map<Passage, number>();
+  for (const entry of entries) {
+    const key = entry.earlier?.highlight.bookId === entry.book.id ? entry.earlier : undefined;
+    if (!key) {
+      rows.push(entry);
+      continue;
+    }
+    const index = indices.get(key);
+    if (index === undefined) {
+      indices.set(key, rows.length);
+      rows.push(entry);
+      continue;
+    }
+    const previous = rows[index]!;
+    // Keep the visible note with its own source and date. The sheet and
+    // search expose the other encounters. Native ink still owns the range.
+    const newer = (entry.createdAt ?? -Infinity) > (previous.createdAt ?? -Infinity);
+    const showEntry = !!entry.note !== !!previous.note ? !!entry.note : newer;
+    const primary = showEntry ? entry : previous;
+    const native = !previous.imported ? previous : !entry.imported ? entry : undefined;
+    rows[index] = native
+      ? {
+          ...native,
+          kind: primary.kind,
+          note: primary.note,
+          chapter: primary.chapter,
+          createdAt: primary.createdAt,
+        }
+      : primary;
+  }
+  return rows;
 }
 
 interface BookGroup {
@@ -429,10 +500,7 @@ function HighlightPage({
   }
 
   const book = bookId ? available?.find((item) => item.id === bookId) : undefined;
-  const source = useMemo(
-    () => (bookId ? entries?.filter((item) => item.book.id === bookId) : entries),
-    [entries, bookId],
-  );
+
   const single = entries?.every((item) => item.book.id === entries[0]?.book.id);
   const view = params.get("view");
   const order: View = bookId
@@ -442,6 +510,12 @@ function HighlightPage({
       : view === "passages" || (single && !view)
         ? "passages"
         : "books";
+  const source = useMemo(() => {
+    const selected = bookId ? entries?.filter((item) => item.book.id === bookId) : entries;
+    return selected && order !== "recent" && origin === "All" && !colors.length && !terms
+      ? groupPassages(selected)
+      : selected;
+  }, [entries, bookId, order, origin, colors, terms]);
   const index = order === "books" && !terms;
   const { data: sessions, dataUpdatedAt } = useReadingSessionsQuery(!index);
   const readingTime = useMemo(() => {
@@ -535,15 +609,16 @@ function HighlightPage({
   });
 
   const open = (entry: Entry) => {
-    if (entry.imported) return;
+    if (entry.imported && !entry.target) return;
+    const targetBook = entry.target?.edition ?? entry.book;
     enterReadingFullscreen();
     beginReaderTrace({
-      bookId: entry.book.id,
-      bookTitle: entry.book.title,
+      bookId: targetBook.id,
+      bookTitle: targetBook.title,
       source: "highlight",
     });
     void navigate(
-      readerPath(entry.book.id, entry.book.title) +
+      readerPath(targetBook.id, targetBook.title) +
         (entry.target ? "?highlight=" + encodeURIComponent(entry.target.highlightId) : ""),
       entry.target ? { state: { fromHighlights: true } } : undefined,
     );
@@ -571,7 +646,8 @@ function HighlightPage({
       ]
         .filter(Boolean)
         .join("\n\n")}
-      onOpen={entry.imported ? undefined : () => open(entry)}
+      earlier={entry.earlier}
+      onOpen={entry.imported && !entry.target ? undefined : () => open(entry)}
     />
   );
 
@@ -637,7 +713,7 @@ function HighlightPage({
                     {origins.map((o) => (
                       <option key={o}>{o}</option>
                     ))}
-                    {origins.length > 1 && <option>Marked twice</option>}
+                    {origins.length > 1 && <option value="Marked twice">Compare highlights</option>}
                   </select>
                 </SourcePicker>
               )}
@@ -925,6 +1001,7 @@ function BookAside({
  * the app's sans, with the highlight's colour as a rule beside them.
  */
 function EntryRow({
+  earlier,
   passage,
   note,
   color,
@@ -939,8 +1016,10 @@ function EntryRow({
   meta: string;
   terms: string;
   copyText: string;
+  earlier?: Passage;
   onOpen?: () => void;
 }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [feedback, setFeedback] = useState("");
   useEffect(() => {
     if (!feedback) return;
@@ -966,7 +1045,8 @@ function EntryRow({
           className="mt-1 mb-6 w-[3px] shrink-0 self-stretch rounded-full"
           style={{ background: rule }}
         />
-        <div className="min-w-0 flex-1 pr-8">
+        {/* Reserve separate hit areas for Open and History on a one-line quote. */}
+        <div className={cn("min-w-0 flex-1 pr-8", earlier && "flex min-h-[62px] flex-col")}>
           {passage && (
             <p
               data-passage=""
@@ -986,12 +1066,25 @@ function EntryRow({
               <Marked text={note} terms={terms} />
             </p>
           )}
-          <p className="mt-1.5 truncate text-[12px] text-muted-foreground">
-            <span role="status">{feedback}</span>
-            {!feedback && meta}
-          </p>
+          <div className="mt-auto -mr-8 flex items-center gap-2 pt-1.5">
+            <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
+              <span role="status">{feedback}</span>
+              {!feedback && meta}
+            </p>
+            {earlier && (
+              <button
+                type="button"
+                aria-label="Highlight history"
+                className="earlier-history pointer-events-auto relative inline-flex min-w-9 justify-end rounded focus-visible:ring-2 focus-visible:ring-ring before:absolute before:-inset-y-2.5 before:inset-x-0"
+                onClick={() => setHistoryOpen(true)}
+              >
+                <Sources marks={earlier.marks} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
+      {earlier && historyOpen && <Evidence passage={earlier} close={() => setHistoryOpen(false)} />}
       {onOpen && (
         <button
           type="button"

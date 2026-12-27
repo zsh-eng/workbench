@@ -161,12 +161,12 @@ test("Kindle selections remain searchable without invented dates or Reader colou
   await expect(page.getByText("Undated", { exact: true })).toBeVisible();
   await expect(page.getByText("Follow the creek")).toBeVisible();
   await expect(page.getByLabel("Filter Reader colours")).toHaveCount(0);
-  await origin.selectOption("Marked twice");
+  await origin.selectOption({ label: "Compare highlights" });
   await expect(page.locator("article mark")).toHaveCount(2);
   await expect(page.getByRole("article")).toContainText("Follow the creek");
   await button("Search").click();
   await page.getByLabel("Search highlights").fill("unrelated");
-  await expect(page.getByText("No matching pairs.")).toBeVisible();
+  await expect(page.getByText("No highlights match your search.")).toBeVisible();
 });
 
 test("book details keep Kindle time separate and show only the observed Libby days", async ({

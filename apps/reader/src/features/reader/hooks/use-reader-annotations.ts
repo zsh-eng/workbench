@@ -20,7 +20,15 @@ import {
   type HighlightInteractionManager,
 } from "@zsh-eng/text-highlighter";
 import { useSelectionAction } from "@zsh-eng/text-highlighter/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffectEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { ChapterEntry } from "../types";
 import {
   READER_TOUCH_TAP_HANDLED_EVENT,
@@ -76,6 +84,7 @@ interface UseReaderAnnotationsOptions {
   fontConfig: FontConfig;
   publisherBookStylingEnabled: boolean;
   highlights: Highlight[];
+  onEarlierClick?: (id: string, position: { x: number; y: number; bottom?: number }) => void;
   onCreateHighlight: (highlight: Highlight) => void;
 }
 
@@ -248,7 +257,7 @@ function resolvePendingHighlightDraft(options: {
 }
 
 /** A saved highlight's copy text, from its chapter when that is loaded. */
-function resolveHighlightCopyText(
+export function resolveHighlightCopyText(
   highlight: Highlight,
   chapterEntries: ChapterEntry[],
   chapterAccess: ReaderSessionChapterAccess,
@@ -302,9 +311,14 @@ export function useReaderAnnotations({
   fontConfig,
   publisherBookStylingEnabled,
   highlights,
+  onEarlierClick,
   onCreateHighlight,
 }: UseReaderAnnotationsOptions): UseReaderAnnotationsResult {
   const [state, setState] = useState<ReaderAnnotationState>({ kind: "idle" });
+  const earlierClick = useEffectEvent(
+    (id: string, position: { x: number; y: number; bottom?: number }) =>
+      onEarlierClick?.(id, position),
+  );
   const highlightManagerRef = useRef<HighlightInteractionManager | null>(null);
   const suppressSelectionUntilRef = useRef(0);
   /** The last press was a finger or a pen: the system's own menu sits
@@ -385,6 +399,30 @@ export function useReaderAnnotations({
       activeClass: EPUB_HIGHLIGHT_ACTIVE_CLASS,
       onHighlightClick: (id, position) => {
         clearDomSelection();
+        if (id.startsWith("earlier-")) {
+          setState({ kind: "idle" });
+          // The shared desktop toolbar needs both edges of a wrapped passage.
+          const marks = container.querySelectorAll(
+            `mark[${EPUB_HIGHLIGHT_DATA_ATTRIBUTE}="${CSS.escape(id)}"]`,
+          );
+          const lines = Array.from(marks)
+            .flatMap((mark) => Array.from(mark.getClientRects()))
+            .filter(
+              (r) =>
+                r.width &&
+                r.height &&
+                r.right > 0 &&
+                r.left < innerWidth &&
+                r.bottom > 0 &&
+                r.top < innerHeight,
+            );
+          earlierClick(id, {
+            x: position.x,
+            y: Math.min(position.y, ...lines.map((r) => r.top)),
+            bottom: Math.max(position.y, ...lines.map((r) => r.bottom)),
+          });
+          return;
+        }
         setState((previousState) => {
           if (previousState.kind === "active" && previousState.highlight.id === id) {
             return { kind: "idle" };

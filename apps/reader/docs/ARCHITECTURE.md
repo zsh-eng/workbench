@@ -49,6 +49,33 @@ the outbox. Version 10 adds a profile-local `journalImports` store. Journal
 combines live Reader records with an optional Libby, Kindle and Goodreads file.
 Per-book Kindle timers and dictionary counts stay separate from dated sessions.
 
+### Earlier highlights
+
+Reader derives earlier highlights locally from the history snapshot and each
+available EPUB. The same background scan runs on startup, history changes,
+import and local book preparation. It never downloads an unopened book. A
+synced book gains positions when its files become available on this device.
+A partial scan cannot establish a unique match.
+
+Explicit book links win. Otherwise a unique title and author need one long,
+unique passage for automatic placement. Subtitle or author variants need two
+non-overlapping witnesses. Exact metadata with weaker evidence can be reviewed.
+The matcher compares whole words in canonical chapter text and returns original
+UTF-16 offsets. A long quote can omit a bracketed footnote reference. A short
+or repeated quote needs a unique, named chapter or a manual choice. Missing
+quotes and phrases with more than 16 occurrences stay in history.
+
+The display layer groups marks on the same range. Journal keeps each source
+event. Imported ink has no synced annotation, timer or progress of its own.
+Explicitly choosing ink creates a normal Reader highlight. Removing that
+highlight reveals the earlier ink. An explicit visit may temporarily reveal
+one hidden passage without moving the reading checkpoint. Visibility and
+unlinking are device preferences scoped by profile, work and EPUB file.
+Confirmed positions additionally require the same match revision. The
+original history is never rewritten.
+
+### Reading history
+
 Journal infers a reread from Finished → Reading in the synced status log.
 The menu and shelf keep the ordinary Reading status until the next change.
 Opening a finished book alone leaves its status and checkpoint intact.

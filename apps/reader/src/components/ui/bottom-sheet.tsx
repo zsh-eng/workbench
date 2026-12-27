@@ -8,6 +8,7 @@ type BottomSheetSnapPoint = number | string;
 export interface BottomSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenChangeComplete?: (open: boolean) => void;
   title: string;
   modal?: boolean | "trap-focus";
   header?: ReactNode;
@@ -30,6 +31,7 @@ export interface BottomSheetProps {
 export function BottomSheet({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   title,
   modal = true,
   header,
@@ -62,6 +64,7 @@ export function BottomSheet({
     <Drawer
       direction="bottom"
       open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       modal={modal}
       onOpenChange={(nextOpen, eventDetails) => {
         const isUpwardSwipeDismiss =

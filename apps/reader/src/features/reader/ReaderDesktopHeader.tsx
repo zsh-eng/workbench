@@ -13,6 +13,7 @@ type ReaderDesktopHeaderProps = Omit<ReaderHeaderProps, "isMobile">;
 
 /** Desktop controls fade in place. Mobile keeps its sliding header. */
 export function ReaderDesktopHeader({
+  earlierTools,
   chromeVisible,
   accessory,
   chromeSurfaceProps,
@@ -55,6 +56,7 @@ export function ReaderDesktopHeader({
         accessory={accessory}
         actions={
           <>
+            {earlierTools}
             <FullscreenButton className={CHROME_BUTTON_CLASS_NAME} />
             <Button
               ref={toolsTriggerRef}

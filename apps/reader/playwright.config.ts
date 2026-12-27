@@ -58,6 +58,7 @@ export default defineConfig({
         "devices.spec.ts",
         "reader-lightbox.spec.ts",
         "reader-places.spec.ts",
+        "earlier.spec.ts",
         "reader-footnotes.spec.ts",
       ],
       use: { ...devices["iPhone 13"] },

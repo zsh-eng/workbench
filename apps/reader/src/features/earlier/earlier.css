@@ -1,0 +1,72 @@
+.epub-highlight[data-highlight-id^="earlier-"][data-color="yellow"] {
+  --highlight-fill: color-mix(in srgb, var(--yellow-secondary) 42%, var(--background));
+  --highlight-band: color-mix(in srgb, var(--yellow-secondary) 60%, var(--background));
+}
+.epub-highlight[data-highlight-id^="earlier-"][data-color="magenta"] {
+  --highlight-fill: color-mix(in srgb, var(--magenta-secondary) 42%, var(--background));
+  --highlight-band: color-mix(in srgb, var(--magenta-secondary) 60%, var(--background));
+}
+.earlier-margin {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.earlier-margin button {
+  position: absolute;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.earlier-margin[data-side="left"] button {
+  right: 100%;
+}
+.earlier-margin[data-side="right"] button {
+  left: 100%;
+}
+.earlier-margin button img {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+/* Let the passage carry the colour. Show source colours on inspection. */
+.earlier-margin button img,
+.earlier-history img {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .earlier-margin button img,
+  .earlier-history img {
+    transition:
+      filter var(--source-fade, 220ms ease-in-out),
+      opacity var(--source-fade, 220ms ease-in-out);
+  }
+}
+.earlier-margin button:is([data-active], :focus-visible, :active) img,
+article:has(:focus-visible) .earlier-history img,
+.earlier-history:active img {
+  --source-fade: 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  filter: none;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .earlier-margin button:hover img,
+  article:hover .earlier-history img {
+    --source-fade: 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    filter: none;
+    opacity: 1;
+  }
+}
+
+.earlier-event:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: 30px auto 6px 12px;
+  width: 1px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}

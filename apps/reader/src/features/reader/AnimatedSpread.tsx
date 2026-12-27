@@ -1,3 +1,4 @@
+import { EarlierMargin } from "../earlier/Earlier";
 import type { PaginationConfig } from "@/lib/pagination-v2";
 import { getBodyLineHeight } from "@/lib/pagination-v2/shared/spacing";
 import type { ResolvedSpread, SpreadConfig } from "@/lib/pagination-v2/types";
@@ -140,6 +141,7 @@ export const SpreadView = memo(function SpreadView({
             );
           }
 
+          const rightPage = spreadConfig.columns === 2 && slot.slotIndex === 1;
           return (
             <div
               key={`page-${slot.slotIndex}-${getPageContentKey(slot.page)}`}
@@ -166,6 +168,11 @@ export const SpreadView = memo(function SpreadView({
                   />
                 ))}
               </div>
+              <EarlierMargin
+                content={slot.page}
+                side={rightPage ? "right" : "left"}
+                space={rightPage ? paddingRightPx : paddingLeftPx}
+              />
             </div>
           );
         })}

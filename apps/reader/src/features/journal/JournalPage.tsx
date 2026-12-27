@@ -1,3 +1,4 @@
+import { useEarlierIndex } from "../earlier/store";
 import { useMemo, useState } from "react";
 import { journalQuery } from "@/hooks/place-queries";
 import { useQuery } from "@tanstack/react-query";
@@ -185,9 +186,10 @@ export function JournalPage() {
   const invalidId = useStoreQuery(["journalImports"], invalidHistoryId);
   const error = isError || imports === failed;
   const history = imports === failed ? undefined : imports;
+  const { editions } = useEarlierIndex();
   const books = useMemo(
-    () => (records && history !== undefined ? journalBooks(records, history) : undefined),
-    [records, history],
+    () => (records && history !== undefined ? journalBooks(records, history, editions) : undefined),
+    [records, history, editions],
   );
   const { coverUrls } = useLibraryCoverUrls(records?.books ?? emptyBooks, {
     loadRemainingInBackground: true,

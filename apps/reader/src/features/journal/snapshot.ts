@@ -1,3 +1,4 @@
+import type { Edition } from "../earlier/store";
 import { bookReadingVisits } from "@/lib/reading-session-stats";
 import type { ImportedHistory, journalRecords } from "@/data/journal";
 import type { ReadingStatus } from "@/types/reading-state";
@@ -316,12 +317,14 @@ function identity(b: { title: string; author: string }) {
 export function matchEditions<T extends { id: string; title: string; author: string }>(
   library: T[],
   rows: External[],
+  editions?: ReadonlyMap<string, Edition>,
 ) {
   const result = new Map<External, T>();
+  const libraryIds = new Set(library.map((book) => book.id));
   const links = new Map<string, External>();
   const candidates = new Map<string, External | null>();
   for (const row of rows) {
-    if (row.readerId) links.set(row.readerId, row);
+    if (row.readerId && libraryIds.has(row.readerId)) links.set(row.readerId, row);
     else if (row.author.trim()) {
       const key = identity(row);
       candidates.set(key, candidates.has(key) ? null : row);
@@ -334,21 +337,35 @@ export function matchEditions<T extends { id: string; title: string; author: str
   }
   for (const book of library) {
     const key = identity(book);
-    const row = links.get(book.id) ?? (counts.get(key) === 1 ? candidates.get(key) : null);
-    if (row) result.set(row, book);
+    const verified = editions?.get(book.id);
+    if (verified?.separate) continue;
+    const row =
+      links.get(book.id) ??
+      (verified ? rows.find((w) => w.id === verified.workId) : undefined) ??
+      (counts.get(key) === 1 ? candidates.get(key) : null);
+    if (row && (!result.has(row) || row.readerId === book.id)) result.set(row, book);
   }
   return result;
 }
-export function journalBooks(records: Records, history: ImportedHistory | null): Book[] {
+export function journalBooks(
+  records: Records,
+  history: ImportedHistory | null,
+  editions?: ReadonlyMap<string, Edition>,
+): Book[] {
   const rows = history?.books ?? [];
   const books = rows.map((row) =>
     externalBook(row, history?.readerFrom, history?.goodreadsThrough),
   );
-  const matched = matchEditions(records.books, rows);
+  const matched = matchEditions(records.books, rows, editions);
   const native = new Map<string, Book>();
   rows.forEach((row, i) => {
     const reader = matched.get(row);
-    if (reader) native.set(reader.id, books[i]);
+    if (reader) {
+      native.set(reader.id, books[i]);
+      books[i].readerId = reader.id;
+    }
+    for (const edition of editions?.values() ?? [])
+      if (!edition.separate && edition.workId === row.id) native.set(edition.bookId, books[i]);
   });
   for (const r of records.books) {
     let b = native.get(r.id);
@@ -356,8 +373,8 @@ export function journalBooks(records: Records, history: ImportedHistory | null):
       b = blank("reader:" + r.id, r.title, r.author);
       books.push(b);
     }
-    b.readerId = r.id;
-    b.sources.unshift("Reader");
+    b.readerId ??= r.id;
+    if (!b.sources.includes("Reader")) b.sources.unshift("Reader");
     if (b.status === "Loan only")
       b.status = b.shelf ? (shelves.get(b.shelf) ?? "On shelf") : "On shelf";
     if (r.rating) b.stars = r.rating;

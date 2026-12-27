@@ -1,3 +1,4 @@
+import { EarlierIndex } from "@/features/earlier/store";
 import { readerBookId } from "@/lib/book-url";
 import { JournalPage } from "@/features/journal/JournalPage";
 import { MotionConfig } from "motion/react";
@@ -167,6 +168,7 @@ function App({ children }: { children?: ReactNode }) {
             <FileUploadInitializer>
               <AppRouter>
                 <EpubImportProvider>
+                  <EarlierIndex />
                   <Routes>
                     <Route element={<AppShell />}>
                       <Route index element={<Library />} />

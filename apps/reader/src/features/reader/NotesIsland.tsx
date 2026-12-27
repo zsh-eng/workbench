@@ -259,7 +259,7 @@ export function IslandTools({
     <div
       // A press here reads the selection for the action (useReaderAnnotations).
       data-selection-tools=""
-      className="flex h-[52px] items-center gap-3 pr-1.5 pl-4 whitespace-nowrap"
+      className="flex h-[52px] items-center gap-3 pr-1.5 pl-4 whitespace-nowrap max-[359px]:gap-2 max-[359px]:pl-2"
     >
       {tools}
       <span aria-hidden="true" className="h-5 w-px bg-border" />
@@ -274,7 +274,7 @@ export function IslandTools({
           aria-label={actionLabel === "Attach" ? "Attach to draft" : "Add note"}
           onPointerDown={(event) => event.preventDefault()}
           onClick={onNote}
-          className="flex h-10 items-center gap-1.5 rounded-full bg-secondary px-4 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex h-10 items-center gap-1.5 rounded-full bg-secondary px-4 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring max-[359px]:px-2"
         >
           <PencilLine className="size-4" aria-hidden="true" />
           {actionLabel}
