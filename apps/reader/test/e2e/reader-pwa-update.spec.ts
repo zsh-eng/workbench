@@ -1,7 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -140,6 +148,87 @@ async function checkForUpdate(page: Page) {
 
 const pageHas = (page: Page, label: string) =>
   page.evaluate((text) => document.documentElement.outerHTML.includes(text), label);
+
+for (const engine of ["chromium", "webkit"] as const) {
+  test(`device artwork survives an offline reopen in ${engine}`, async ({ playwright }) => {
+    const browser = await playwright[engine].launch();
+    const offline = root + "-offline";
+    try {
+      const context = await browser.newContext({ baseURL: origin, serviceWorkers: "allow" });
+      const page = await context.newPage();
+      // Simulate a direct visit to Design on the static test server. The preview
+      // can be visible before the first install finishes.
+      await page.route(origin + "/design", (route) =>
+        route.fulfill({ path: path.join(root, "index.html") }),
+      );
+      // Keep registration pending until the first preview has finished and
+      // the second one is in flight. Both requests bypass the installing worker.
+      await page.addInitScript(() => {
+        const worker = navigator.serviceWorker;
+        const register = worker.register.bind(worker);
+        const start = new Promise<void>((resolve) => {
+          window.addEventListener("start-install", () => resolve(), { once: true });
+        });
+        worker.register = async (...args) => {
+          await start;
+          return register(...args);
+        };
+      });
+      await page.goto("/design");
+      const tile = page.getByRole("region", { name: "Notices", exact: true });
+      const preview = tile.locator("[data-device-model=macbook] img");
+      await expect(preview).toBeVisible();
+      const first = await preview.evaluate((img: HTMLImageElement) => img.currentSrc);
+      await page.route(
+        "**/iphone-*-320-*.webp",
+        async (route) => {
+          await page.evaluate(() => window.dispatchEvent(new Event("start-install")));
+          await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await tile.getByRole("button", { name: "Next device" }).click();
+      const pending = tile.locator("[data-device-model=iphone] img");
+      await expect(pending).toBeVisible({ timeout: 30_000 });
+      const crossing = await pending.evaluate((img: HTMLImageElement) => img.currentSrc);
+      await tile.getByRole("button", { name: "Resume", exact: true }).click();
+      const notice = page.locator(".lift-toast [data-device-model=iphone] img");
+      await expect(notice).toBeVisible();
+      const second = await notice.evaluate((img: HTMLImageElement) => img.currentSrc);
+      expect(first).toContain("-320-");
+      expect(second).toContain("-128-");
+      const cacheEntries = () =>
+        page.evaluate(async () => {
+          const cache = await caches.open("reader-device-art");
+          return (await cache.keys()).map((request) => request.url).sort();
+        });
+      await expect.poll(cacheEntries).toEqual([first, crossing, second].sort());
+      await page.close();
+
+      // Removing the origin files also blocks worker fetches in WebKit.
+      renameSync(root, offline);
+      const fresh = await context.newPage();
+      await fresh.goto("/");
+      const decoded = await fresh.evaluate(
+        async (urls) =>
+          Promise.all(
+            urls.map(async (url) => {
+              const img = new Image();
+              img.src = url;
+              await img.decode();
+              return img.naturalWidth / img.naturalHeight;
+            }),
+          ),
+        [first, crossing, second],
+      );
+      expect(decoded).toEqual([36, 36, 36]);
+    } finally {
+      if (existsSync(offline)) renameSync(offline, root);
+      await browser.close();
+    }
+  });
+}
 
 // Supply an old production dist/client to exercise an actual release boundary.
 // The test also runs on a normal build with an isolated manifest revision.

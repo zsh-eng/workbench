@@ -18,6 +18,20 @@ precacheApp(self.__WB_MANIFEST, {
   },
 });
 
+// Keep the device strips and stills on demand, with their own eviction
+// budget so browsing previews cannot displace code or fonts.
+registerRoute(
+  ({ sameOrigin, url }) =>
+    sameOrigin && /^\/assets\/[a-z]+-(?:light|dark)-\d+-[\w-]+\.webp$/.test(url.pathname),
+  new CacheFirst({
+    cacheName: "reader-device-art",
+    plugins: [
+      new ExpirationPlugin({ maxEntries: 100, purgeOnQuotaError: true }),
+      new CacheableResponsePlugin({ statuses: [200] }),
+    ],
+  }),
+);
+
 for (const [origin, name, maxEntries] of [
   ["https://fonts.googleapis.com", "stylesheets", 10],
   ["https://fonts.gstatic.com", "webfonts", 30],

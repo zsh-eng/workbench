@@ -196,7 +196,9 @@ opens the Library and any downloaded book offline. That includes code that
 loads on first use but every reader can open, such as Account → Activity.
 Debug pages and labs, the public Design pages (`/design`), and fonts beyond
 the default faces, download on first use into a runtime cache
-(`scripts/pwa/sw.ts`). React and the bundler's helpers
+(`scripts/pwa/sw.ts`). Device animations and stills use a separate cache of
+up to 100 requested variants. Unseen devices have an offline outline fallback.
+React and the bundler's helpers
 live in their own chunk, so a release changes only the files whose code
 changed and the chunks that name them.
 

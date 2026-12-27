@@ -15,6 +15,24 @@ const urls = import.meta.glob<string>("../reader/devices/*.webp", {
   import: "default",
 });
 
+// On a first visit the worker can take control before or after the image
+// finishes. Observe the request at mount, then replay successful early loads
+// through the worker using the browser's HTTP cache.
+function cacheEarlyImage(image: HTMLImageElement | null) {
+  const worker = navigator.serviceWorker;
+  if (!image || !worker || worker.controller) return;
+  image.addEventListener(
+    "load",
+    () => {
+      const url = image.currentSrc;
+      const cache = () => void fetch(url, { cache: "force-cache" }).catch(() => {});
+      if (worker.controller) cache();
+      else worker.addEventListener("controllerchange", cache, { once: true });
+    },
+    { once: true },
+  );
+}
+
 export function DeviceGlyph({ kind }: { kind: DeviceKind }) {
   const Glyph =
     kind === "iphone" || kind === "phone"
@@ -75,6 +93,7 @@ export function DeviceModel({
         alt=""
         draggable={false}
         src={url}
+        ref={import.meta.env.PROD ? cacheEarlyImage : undefined}
         onLoad={() => setLoaded(url)}
         onError={() => {
           setLoaded("");
