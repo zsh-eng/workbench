@@ -243,6 +243,11 @@ test("Notices use sample devices, real actions and the Undo countdown", async ({
   );
   await tile.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(bar).toContainText("Resumed from your iPhone");
+  await expect(bar.locator("[data-device-model=iphone] img")).toBeVisible();
+  await expect(bar.locator("[data-device-model=iphone] img")).toHaveJSProperty(
+    "naturalWidth",
+    128 * 36,
+  );
   await bar.getByRole("button", { name: "Undo" }).click();
   await expect(tile).toContainText("p. 74");
   await tile.getByRole("button", { name: "Continue" }).click();

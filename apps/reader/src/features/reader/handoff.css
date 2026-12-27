@@ -1,16 +1,3 @@
-.handoff-device {
-  width: 41px;
-  height: 41px;
-}
-@media (max-width: 365px) {
-  .handoff-device {
-    width: 35px;
-    height: 35px;
-  }
-}
-.lift-toast[data-replaces] .handoff-device img:not([hidden]) {
-  animation-delay: 350ms;
-}
 .reader-return {
   position: absolute;
   bottom: calc(12px + env(safe-area-inset-bottom));

@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/lift-toast";
 import { checkpointAnchor, movement, version } from "./handoff";
 import { HandoffDevice, HandoffWords } from "./HandoffDevice";
+import "./handoff.css";
 import { sameReaderAnchor } from "./jump-history";
 import {
   resolveHandoffCheckpointPage,

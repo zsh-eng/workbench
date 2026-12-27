@@ -152,6 +152,10 @@ test("the stage changes the frames' paper, device and text size without a reload
   for (const frame of [library, window, phone]) await mark(frame.element);
 
   const stage = tile(page, "The stage");
+  const icon = (kind: string) => stage.locator(`[data-device-model="${kind}"] img`);
+  await expect(icon("iphone")).toHaveJSProperty("naturalWidth", 320 * 36);
+  await expect(icon("ipad")).toHaveJSProperty("naturalWidth", 256);
+  await expect(icon("macbook")).toHaveJSProperty("naturalWidth", 256);
   await stage.getByRole("button", { name: "Night", exact: true }).click();
   await expect(library.frame.locator("html")).toHaveClass(/\bnight\b/);
   await expect(window.frame.locator("html")).toHaveClass(/\bnight\b/);
@@ -161,6 +165,8 @@ test("the stage changes the frames' paper, device and text size without a reload
   await expect(page.locator("html")).not.toHaveClass(/\bnight\b/);
 
   await stage.getByRole("button", { name: "Tablet" }).click();
+  await expect(icon("iphone")).toHaveJSProperty("naturalWidth", 256);
+  await expect(icon("ipad")).toHaveJSProperty("naturalWidth", 320 * 36);
   await expect(library.element).toHaveCSS("width", "820px");
   await expect(library.frame.getByText("Walden").first()).toBeVisible();
 
@@ -323,7 +329,20 @@ test("Screens deletes a frame's database that a closed tab left", async ({ page 
   await expect.poll(names).not.toContain("design-frame-left-behind");
 });
 
+test("a handoff specimen sizes the device without the book reader", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/design/frame/chrome?state=handoff&data=sample");
+  const device = page.locator("[data-device-model=ipad]");
+  await expect(device.locator("img")).toBeVisible();
+  await expect(device).toHaveCSS("width", "35px");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(device).toHaveCSS("width", "41px");
+  await expect(device.locator("img")).toHaveCSS("height", "41px");
+});
+
 test("the Reader's states and specimens play in their frames", async ({ page }) => {
+  // Loading two sets of real frames can exceed the default 30s test budget.
+  test.slow();
   await page.goto("/design/screens");
   const window = frameIn(page, "The Reader", "in a window");
   await expect(window.frame.locator("[data-content-anchor-start]").first()).toBeVisible({
@@ -363,6 +382,11 @@ test("the Reader's states and specimens play in their frames", async ({ page }) 
   const handoff = readerStates.getByTitle(/^Newer position/).contentFrame();
   const go = handoff.getByRole("button", { name: "Continue", exact: true });
   await expect(go).toBeVisible({ timeout: 45_000 });
+  await expect(handoff.locator("[data-device-model=ipad] img")).toBeVisible();
+  await expect(handoff.locator("[data-device-model=ipad] img")).toHaveJSProperty(
+    "naturalWidth",
+    128 * 36,
+  );
   await go.click();
   await expect(go).toBeHidden();
   await readerStates.getByRole("button", { name: "Replay" }).click();

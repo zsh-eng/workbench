@@ -1,7 +1,6 @@
 import { DeviceModel } from "@/features/devices/DeviceModel";
 import { useSyncDeviceNames } from "@/features/sync-history/device-names";
 import { handoffDevice, deviceWords } from "./handoff";
-import "./handoff.css";
 
 function useDevice(id: string) {
   const names = useSyncDeviceNames({ enabled: false });
