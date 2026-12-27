@@ -1,3 +1,4 @@
+import { cacheEarlyImage } from "@/lib/cache-early-image";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { isNightPaper } from "@/lib/reader-papers";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
@@ -14,24 +15,6 @@ const urls = import.meta.glob<string>("../reader/devices/*.webp", {
   query: "?url&no-inline",
   import: "default",
 });
-
-// On a first visit the worker can take control before or after the image
-// finishes. Observe the request at mount, then replay successful early loads
-// through the worker using the browser's HTTP cache.
-function cacheEarlyImage(image: HTMLImageElement | null) {
-  const worker = navigator.serviceWorker;
-  if (!image || !worker || worker.controller) return;
-  image.addEventListener(
-    "load",
-    () => {
-      const url = image.currentSrc;
-      const cache = () => void fetch(url, { cache: "force-cache" }).catch(() => {});
-      if (worker.controller) cache();
-      else worker.addEventListener("controllerchange", cache, { once: true });
-    },
-    { once: true },
-  );
-}
 
 export function DeviceGlyph({ kind }: { kind: DeviceKind }) {
   const Glyph =

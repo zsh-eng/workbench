@@ -1,3 +1,4 @@
+import { cacheEarlyImage } from "@/lib/cache-early-image";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
@@ -155,6 +156,9 @@ export function LivingCover({
         )}
       >
         <img
+          ref={
+            import.meta.env.PROD && coverUrl.startsWith("/assets/") ? cacheEarlyImage : undefined
+          }
           src={coverUrl}
           alt=""
           draggable={false}

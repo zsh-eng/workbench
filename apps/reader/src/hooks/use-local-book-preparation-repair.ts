@@ -1,5 +1,6 @@
 import { bookKeys } from "@/hooks/use-book-loader";
-import { prepareBook } from "@/lib/book-preparation";
+import { subscribeRuntimeOnline } from "@/features/sync-lab/runtime";
+import { prepareBook, repairDeferredCover } from "@/lib/book-preparation";
 import type { Book } from "@/lib/db";
 import { files } from "@/lib/files";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,15 +20,24 @@ export function useLocalBookPreparationRepair(books: readonly Book[], enabled: b
     if (!enabled) return;
 
     let cancelled = false;
-    const cancelSchedule = scheduleBackgroundWork(() => {
-      void repairLocalBookPreparations(books, () => cancelled).then((bookChanged) => {
-        if (!cancelled && bookChanged) {
-          void queryClient.invalidateQueries({ queryKey: bookKeys.all });
-        }
+    const deferred = new Set<Book>();
+    const schedule = (subset: readonly Book[]) =>
+      scheduleBackgroundWork(() => {
+        void repairLocalBookPreparations(subset, () => cancelled, deferred).then((bookChanged) => {
+          if (!cancelled && bookChanged) {
+            void queryClient.invalidateQueries({ queryKey: bookKeys.all });
+          }
+        });
       });
-    });
 
+    let cancelSchedule = schedule(books);
+    const unsubscribe = subscribeRuntimeOnline((online) => {
+      if (!online || !deferred.size) return;
+      cancelSchedule();
+      cancelSchedule = schedule([...deferred]);
+    });
     return () => {
+      unsubscribe();
       cancelled = true;
       cancelSchedule();
     };
@@ -37,6 +47,7 @@ export function useLocalBookPreparationRepair(books: readonly Book[], enabled: b
 export async function repairLocalBookPreparations(
   books: readonly Book[],
   isCancelled: () => boolean = () => false,
+  deferred = new Set<Book>(),
 ): Promise<boolean> {
   let bookChanged = false;
 
@@ -47,6 +58,12 @@ export async function repairLocalBookPreparations(
     try {
       const result = await prepareBook(book);
       bookChanged ||= result.bookChanged;
+      if (result.deferredCoverPath && !isCancelled()) {
+        deferred.add(book);
+        const repaired = await repairDeferredCover(result.book, result.deferredCoverPath);
+        if (repaired) deferred.delete(book);
+        bookChanged ||= repaired;
+      }
     } catch (error) {
       console.error(`Could not prepare local book ${book.id}:`, error);
     }

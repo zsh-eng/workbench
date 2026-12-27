@@ -5,7 +5,16 @@ import path from "node:path";
 import { defineConfig } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
 
-const report = precacheReport();
+import { runtimeAssets } from "./scripts/pwa/assets";
+
+const report = precacheReport({
+  runtime: [runtimeAssets],
+  excluded: [
+    // Install previews, alternate install icons and Vite's unused logo.
+    /^\/screenshots\/[^/]+\.(?:png|jpe?g)$/,
+    /^\/(?:pwa-64x64\.png|maskable-icon-512x512\.png|vite\.svg)$/,
+  ],
+});
 
 export default defineConfig({
   cacheDir: process.env.VITE_SHARED_API_URL ? "node_modules/.vite-shared" : undefined,

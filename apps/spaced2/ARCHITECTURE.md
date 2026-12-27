@@ -90,7 +90,7 @@ the session; Undo restores the graded card. See `src/lib/review/session.ts`.
 
 The [shared Workbox installer](../../packages/background-activity/bench/README.md)
 precaches the files selected in `vite.config.ts`. The worker in
-`scripts/pwa/sw.ts` keeps KaTeX fonts and Elements on demand. A new version
+`scripts/pwa/sw.ts` keeps KaTeX fonts and Elements on demand. The build checks every output file against the install manifest, runtime routes and explicit exclusions in `vite.config.ts`. A new version
 downloads in the background and waits; `src/lib/app-update.ts` runs the
 shared `createAppUpdate` from `@workbench/background-activity` and decides
 when it takes over (`src/lib/update-policy.ts`): never while a card is on

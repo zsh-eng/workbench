@@ -1,5 +1,5 @@
 import { getRuntimeOnline } from "@/features/sync-lab/runtime";
-import { BookCoverDecodeError, createBookCover } from "@/lib/book-cover";
+import { BookCoverDecodeError, BookCoverEncodeError, createBookCover } from "@/lib/book-cover";
 import { DuplicateBookError } from "@/lib/book-import-errors";
 import {
   bookMaterializationTables,
@@ -11,6 +11,7 @@ import {
   putBookStructure,
   replaceBookMaterialization,
   withBookStructure,
+  syncedBookRow,
   type Book,
   type BookStructure,
 } from "@/lib/db";
@@ -25,6 +26,7 @@ export interface BookPreparationResult {
   /** The caller's Book is out of date: its cover or its structure differs. */
   bookChanged: boolean;
   materialized: boolean;
+  deferredCoverPath?: string;
 }
 
 const pendingPreparations = new Map<string, Promise<BookPreparationResult>>();
@@ -85,11 +87,12 @@ async function prepareBookOnce(book: Book, sourceBlob?: Blob): Promise<BookPrepa
   if (
     marker?.sourceFileId === book.sourceFileId &&
     marker.recipeVersion === BOOK_MATERIALIZATION_RECIPE_VERSION &&
-    coverIsComplete
+    (coverIsComplete || marker.deferredCoverPath)
   ) {
     if (structure?.sourceFileId === book.sourceFileId)
       return {
         book: withBookStructure(book, structure),
+        deferredCoverPath: marker.deferredCoverPath,
         bookChanged: false,
         materialized: false,
       };
@@ -103,6 +106,7 @@ async function prepareBookOnce(book: Book, sourceBlob?: Blob): Promise<BookPrepa
       });
       return {
         book: { ...book, ...expanded },
+        deferredCoverPath: marker.deferredCoverPath,
         bookChanged: !sameStructure(book, expanded),
         materialized: false,
       };
@@ -146,6 +150,7 @@ async function commitMaterialization(
   removedDateAdded?: number,
 ): Promise<BookPreparationResult> {
   const cover = await prepareCover(book, parsedEpub.coverBlob);
+  const deferredCoverPath = cover.deferred ? parsedEpub.coverImagePath : undefined;
   const writeBook = source !== null || !coversEqual(book.cover, cover.ref);
   const { manifest, spine, toc } = parsedEpub.book;
   const preparedBook: Book = {
@@ -195,6 +200,7 @@ async function commitMaterialization(
           book: preparedBook,
           bookFiles: parsedEpub.files,
           recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
+          deferredCoverPath,
           writeBook,
         },
         db,
@@ -204,6 +210,7 @@ async function commitMaterialization(
 
   return {
     book: preparedBook,
+    deferredCoverPath,
     bookChanged: writeBook || !sameStructure(book, preparedBook),
     materialized: true,
   };
@@ -228,7 +235,7 @@ function sameStructure(left: BookStructure, right: BookStructure): boolean {
 async function prepareCover(
   book: Book,
   sourceCover: Blob | undefined,
-): Promise<{ ref: Book["cover"]; file: IdentifiedFile | null }> {
+): Promise<{ ref: Book["cover"]; file: IdentifiedFile | null; deferred?: boolean }> {
   if (book.cover && book.cover.blurHash !== null) return { ref: book.cover, file: null };
   if (!sourceCover) return { ref: null, file: null };
 
@@ -236,6 +243,9 @@ async function prepareCover(
   try {
     createdCover = await createBookCover(sourceCover);
   } catch (error) {
+    if (error instanceof BookCoverEncodeError) {
+      return { ref: book.cover, file: null, deferred: true };
+    }
     if (!(error instanceof BookCoverDecodeError)) throw error;
     console.warn(`Ignoring invalid cover for book ${book.id}:`, error);
     return { ref: null, file: null };
@@ -244,6 +254,40 @@ async function prepareCover(
     mediaType: "image/webp",
   });
   return { ref: { fileId: file.id, blurHash: createdCover.blurHash }, file };
+}
+
+/** Finish an interrupted cover without re-parsing the book or delaying a read. */
+export async function repairDeferredCover(book: Book, path: string): Promise<boolean> {
+  if (!getRuntimeOnline() || book.cover?.blurHash) return false;
+  const image = await getBookFile(book.id, path);
+  if (!image) return false;
+  const { ref, file } = await prepareCover(book, image.content);
+  if (!ref || !file) return false;
+
+  return db.transaction(
+    "rw",
+    [db.books, db.bookMaterializations, db.files, db.fileUploadOperations],
+    async (db) => {
+      const marker = await db.bookMaterializations.get(book.id);
+      const current = await db.books.get(book.id);
+      // Another tab may have deleted, reimported or synced the book while encoding.
+      if (
+        !current ||
+        current.isDeleted ||
+        current.dateAdded !== book.dateAdded ||
+        current.sourceFileId !== book.sourceFileId ||
+        !coversEqual(current.cover, book.cover) ||
+        marker?.sourceFileId !== book.sourceFileId ||
+        marker.deferredCoverPath !== path
+      )
+        return false;
+      await files.store(file, db);
+      await db.books.put({ ...syncedBookRow({ ...current, cover: ref }), isDeleted: false });
+      delete marker.deferredCoverPath;
+      await db.bookMaterializations.put(marker);
+      return true;
+    },
+  );
 }
 
 function coversEqual(left: Book["cover"], right: Book["cover"]): boolean {

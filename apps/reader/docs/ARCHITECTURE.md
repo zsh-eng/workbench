@@ -230,8 +230,19 @@ Debug pages and labs, the public Design pages (`/design`), and fonts beyond
 the default faces, download on first use into a runtime cache
 (`scripts/pwa/sw.ts`). Device animations and stills use a separate cache of
 up to 100 requested variants. Unseen devices have an offline outline fallback.
-React and the bundler's helpers
-live in their own chunk, so a release changes only the files whose code
+Journal source icons install with the app. The optional illustrations and
+sample covers have a separate 24-entry cache. Both apps check the built
+files against the install manifest, runtime routes and explicit exclusions.
+
+A new EPUB can arrive offline even before WebKit has downloaded the WebP
+encoder. If native WebP is unavailable, a disposable worker tries the codec.
+If that fails, the import transaction records the expanded image path on
+the local materialization marker. The book opens with a typeset cover.
+Library retries the image in the background on a later visit or reconnect.
+The cover file, upload and reference commit together only if the same copy
+is still present. The marker never goes into sync.
+
+React and the bundler's helpers live in their own chunk, so a release changes only the files whose code
 changed and the chunks that name them.
 
 `scripts/pwa/precache.ts` selects the files. Reader and Spaced use the

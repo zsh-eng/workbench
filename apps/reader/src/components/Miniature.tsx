@@ -1,3 +1,4 @@
+import { cacheEarlyImage } from "@/lib/cache-early-image";
 import { useState, type ReactNode } from "react";
 import highlights from "@/assets/miniature-highlights.webp";
 import notes from "@/assets/miniature-notes.webp";
@@ -26,6 +27,7 @@ export function Miniature({
     <span className={`miniature ${className}`} aria-hidden data-miniature={subject}>
       <img
         alt=""
+        ref={import.meta.env.PROD ? cacheEarlyImage : undefined}
         src={sheets[subject]}
         draggable={false}
         onLoad={() => setState("ready")}

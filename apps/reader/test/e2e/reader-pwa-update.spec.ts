@@ -5,6 +5,7 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -204,12 +205,68 @@ for (const engine of ["chromium", "webkit"] as const) {
           return (await cache.keys()).map((request) => request.url).sort();
         });
       await expect.poll(cacheEntries).toEqual([first, crossing, second].sort());
+      const assets = readdirSync(path.join(root, "assets"));
+      const icons = [
+        "/pwa-64x64.png",
+        ...assets.filter((name) => /^readest-.*\.jpg$/.test(name)).map((name) => "/assets/" + name),
+      ];
+      expect(icons).toHaveLength(2);
+      const art = assets
+        .filter((name) =>
+          /^(miniature-|pride-and-prejudice-|the-time-machine-|cover-).*\.webp$/.test(name),
+        )
+        .map((name) => "/assets/" + name);
+      expect(art).toHaveLength(8);
+      // The real shelf loaded these before takeover. A later synthetic request
+      // would mask a missed controllerchange.
+      const samples = art.filter((src) => /pride-and-prejudice-|the-time-machine-/.test(src));
+      expect(samples).toHaveLength(2);
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            const cache = await caches.open("reader-illustrations");
+            return (await cache.keys()).map((r) => new URL(r.url).pathname);
+          }),
+        )
+        .toEqual(expect.arrayContaining(samples));
+      await page.evaluate(
+        async (urls) =>
+          Promise.all(
+            urls.map(async (src) => {
+              const img = new Image();
+              img.src = src;
+              await img.decode();
+            }),
+          ),
+        art,
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(async () =>
+            (await (await caches.open("reader-illustrations")).keys())
+              .map((r) => new URL(r.url).pathname)
+              .sort(),
+          ),
+        )
+        .toEqual(art.sort());
       await page.close();
 
       // Removing the origin files also blocks worker fetches in WebKit.
       renameSync(root, offline);
       const fresh = await context.newPage();
       await fresh.goto("/");
+      // The icons must work even when they were never displayed online.
+      await fresh.evaluate(
+        async (urls) =>
+          Promise.all(
+            urls.map(async (src) => {
+              const img = new Image();
+              img.src = src;
+              await img.decode();
+            }),
+          ),
+        [...icons, ...art],
+      );
       const decoded = await fresh.evaluate(
         async (urls) =>
           Promise.all(
@@ -226,6 +283,67 @@ for (const engine of ["chromium", "webkit"] as const) {
     } finally {
       if (existsSync(offline)) renameSync(offline, root);
       await browser.close();
+    }
+  });
+}
+
+for (const failure of ["worker", "wasm"] as const) {
+  test(`WebKit imports a covered EPUB without the optional ${failure} and repairs it on reconnect`, async ({
+    playwright,
+  }) => {
+    // WebKit needs a disk profile for IndexedDB blobs.
+    const context = await playwright.webkit.launchPersistentContext("", {
+      baseURL: origin,
+      serviceWorkers: "allow",
+    });
+    const assets = path.join(root, "assets");
+    const encoders = readdirSync(assets)
+      .filter((name) =>
+        failure === "worker"
+          ? /^cover-encode\.worker-.*\.js$/.test(name)
+          : /^webp_enc.*\.wasm$/.test(name),
+      )
+      .map((name) => path.join(assets, name));
+    expect(encoders.length).toBeGreaterThan(0);
+    try {
+      const page = await context.newPage();
+      await openControlled(page);
+      for (const file of encoders) renameSync(file, file + ".offline");
+      await importSampleBook(page);
+      const state = () =>
+        page.evaluate(async () => {
+          const info = (await indexedDB.databases()).find((d) =>
+            d.name?.startsWith("epub-reader-db-v2"),
+          )!;
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const req = indexedDB.open(info.name!);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          const rows = (store: string) =>
+            new Promise<unknown[]>((resolve, reject) => {
+              const req = db.transaction(store).objectStore(store).getAll();
+              req.onsuccess = () => resolve(req.result);
+              req.onerror = () => reject(req.error);
+            });
+          try {
+            const books = (await rows("books")) as { cover?: { fileId: string } }[];
+            const markers = (await rows("bookMaterializations")) as {
+              deferredCoverPath?: string;
+            }[];
+            return [books.length, !!books[0]?.cover?.fileId, !!markers[0]?.deferredCoverPath];
+          } finally {
+            db.close();
+          }
+        });
+      expect(await state()).toEqual([1, false, true]);
+      for (const file of encoders) renameSync(file + ".offline", file);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect.poll(state, { timeout: 15_000 }).toEqual([1, true, false]);
+    } finally {
+      for (const file of encoders)
+        if (existsSync(file + ".offline")) renameSync(file + ".offline", file);
+      await context.close();
     }
   });
 }
