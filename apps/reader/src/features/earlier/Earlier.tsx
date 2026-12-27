@@ -456,6 +456,9 @@ export function EarlierLayer({
     if (!ink || !palette || !reader) return;
 
     // A tap targets just one fragment. Leave room for every line under the palette.
+    const gap = 8;
+    const inset = palette.offsetWidth / 2 + gap;
+    palette.style.left = Math.max(inset, Math.min(innerWidth - inset, ink.x)) + "px";
     const box = palette.getBoundingClientRect();
     const marks = reader.querySelectorAll(`mark[data-highlight-id="${CSS.escape(ink.id)}"]`);
     const lines = Array.from(marks)
@@ -463,7 +466,6 @@ export function EarlierLayer({
       .filter(
         (r) => r.right > box.left && r.left < box.right && r.bottom > 0 && r.top < innerHeight,
       );
-    const gap = 8;
     const above = Math.min(ink.y, ...lines.map((r) => r.top)) - box.height - gap;
     const below = Math.max(ink.y, ...lines.map((r) => r.bottom)) + gap;
     const limit = innerHeight - box.height - gap;
@@ -497,24 +499,8 @@ export function EarlierLayer({
     <div
       ref={ref}
       data-selection-tools=""
-      className="fixed z-50 flex -translate-x-1/2 flex-col rounded-2xl border bg-popover px-2 py-1 shadow-lg"
-      style={{
-        left: Math.max(106, Math.min(innerWidth - 106, ink.x)),
-      }}
+      className="fixed z-50 flex w-max -translate-x-1/2 items-center rounded-full border bg-popover/95 px-1 py-[3px] shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_14%,transparent)] backdrop-blur-sm"
     >
-      <div className="flex items-center justify-between gap-1 pl-2 text-xs font-medium text-muted-foreground">
-        Highlight in Reader
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="rounded-full"
-          title="Highlight history"
-          aria-label="Highlight history"
-          onClick={() => setInk({ ...ink, history: true })}
-        >
-          <History />
-        </Button>
-      </div>
       <InkStrokes
         label="Highlight in Reader"
         isChosen={() => false}
@@ -525,6 +511,17 @@ export function EarlierLayer({
           create({ ...passage.highlight, id: crypto.randomUUID(), color, createdAt: Date.now() });
         }}
       />
+      <div className="mx-1 h-5 w-px bg-border" />
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 rounded-full text-muted-foreground"
+        title="Highlight history"
+        aria-label="Highlight history"
+        onClick={() => setInk({ ...ink, history: true })}
+      >
+        <History className="size-5" />
+      </Button>
     </div>
   );
 }

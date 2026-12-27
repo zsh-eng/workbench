@@ -110,11 +110,14 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await mark.tap();
   await expect(icon.locator("img")).toHaveCSS("filter", "none");
-  await expect(page.getByText("Highlight in Reader", { exact: true })).toBeVisible();
-  const palette = await page
-    .locator("[data-selection-tools]")
-    .filter({ hasText: "Highlight in Reader" })
-    .boundingBox();
+  const history = page.getByRole("button", { name: "Highlight history", exact: true });
+  const tools = page.locator("[data-selection-tools]").filter({ has: history });
+  await expect(tools).toBeVisible();
+  await expect(tools).toHaveText("");
+  const palette = await tools.boundingBox();
+  expect(palette!.x).toBeGreaterThanOrEqual(7);
+  expect(palette!.x + palette!.width).toBeLessThan(page.viewportSize()!.width);
+  expect(palette!.height).toBeLessThan(60);
   const lines = await page
     .locator('mark[data-highlight-id^="earlier-"]:visible')
     .evaluateAll((marks) =>
@@ -126,7 +129,7 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   for (const line of lines) {
     expect(line.bottom <= palette!.y || line.top >= palette!.y + palette!.height).toBe(true);
   }
-  await page.getByRole("button", { name: "Highlight history", exact: true }).tap();
+  await history.tap();
   await expect(page.getByRole("dialog", { name: "Highlight history" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -258,9 +261,18 @@ test.describe("source colour with a pointer", () => {
     await page.mouse.move(0, 0);
     await expect(icon).toHaveCSS("filter", "grayscale(1)");
     await page.keyboard.press("Tab");
+    const duration = () =>
+      icon.evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration));
     await button.focus();
     await expect(icon).toHaveCSS("filter", "none");
+    const reveal = await duration();
+    expect(reveal).toBeGreaterThan(0);
     await button.blur();
     await expect(icon).toHaveCSS("filter", "grayscale(1)");
+    expect(await duration()).toBeGreaterThan(reveal);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await button.focus();
+    await expect(icon).toHaveCSS("filter", "none");
+    expect(await duration()).toBe(0);
   });
 });
