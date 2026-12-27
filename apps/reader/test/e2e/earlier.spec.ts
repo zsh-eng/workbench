@@ -72,6 +72,8 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   await page.getByRole("link", { name: "Highlights", exact: true }).click();
   await page.getByRole("button", { name: "Passages", exact: true }).click();
   await expect(page.getByRole("button", { name: /Open at:/ })).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Libby");
+  await expect(page.getByRole("article").locator("[data-note]")).toHaveText("A note");
   await page
     .getByRole("button", { name: /Open at:/ })
     .first()

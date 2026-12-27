@@ -280,19 +280,21 @@ function groupPassages(entries: Entry[]) {
       continue;
     }
     const previous = rows[index]!;
-    const primary = previous.imported && !entry.imported ? entry : previous;
-    const note = Array.from(new Set([previous.note, entry.note].filter(Boolean))).join("\n");
-    rows[index] = {
-      ...primary,
-      kind: note ? "note" : "highlight",
-      note: note || null,
-      aliases: [
-        ...(previous.aliases ?? []),
-        ...(entry.aliases ?? []),
-        entry.passage ?? "",
-        previous.passage ?? "",
-      ],
-    };
+    // Keep the visible note with its own source and date. The sheet and
+    // search expose the other encounters. Native ink still owns the range.
+    const newer = (entry.createdAt ?? -Infinity) > (previous.createdAt ?? -Infinity);
+    const showEntry = !!entry.note !== !!previous.note ? !!entry.note : newer;
+    const primary = showEntry ? entry : previous;
+    const native = !previous.imported ? previous : !entry.imported ? entry : undefined;
+    rows[index] = native
+      ? {
+          ...native,
+          kind: primary.kind,
+          note: primary.note,
+          chapter: primary.chapter,
+          createdAt: primary.createdAt,
+        }
+      : primary;
   }
   return rows;
 }
@@ -510,10 +512,10 @@ function HighlightPage({
         : "books";
   const source = useMemo(() => {
     const selected = bookId ? entries?.filter((item) => item.book.id === bookId) : entries;
-    return selected && order !== "recent" && origin === "All" && !colors.length
+    return selected && order !== "recent" && origin === "All" && !colors.length && !terms
       ? groupPassages(selected)
       : selected;
-  }, [entries, bookId, order, origin, colors]);
+  }, [entries, bookId, order, origin, colors, terms]);
   const index = order === "books" && !terms;
   const { data: sessions, dataUpdatedAt } = useReadingSessionsQuery(!index);
   const readingTime = useMemo(() => {
