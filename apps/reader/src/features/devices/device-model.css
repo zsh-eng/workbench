@@ -1,0 +1,29 @@
+[data-device-model] {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  position: relative;
+}
+[data-device-model] img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  width: 3600%;
+  height: 100%;
+  transform: translateX(-97.2222222222%);
+  filter: brightness(var(--notice-device-light));
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-device-model][data-animate] img:not([hidden]) {
+    animation: open-device 880ms steps(35, end) 300ms backwards;
+  }
+  @keyframes open-device {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-97.2222222222%);
+    }
+  }
+}

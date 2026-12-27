@@ -55,6 +55,7 @@ export default defineConfig({
       name: "webkit-iphone",
       testMatch: [
         "selection-actions.spec.ts",
+        "devices.spec.ts",
         "reader-lightbox.spec.ts",
         "reader-places.spec.ts",
         "reader-footnotes.spec.ts",

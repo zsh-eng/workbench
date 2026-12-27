@@ -13,6 +13,7 @@ export interface SyncDevice {
   clientId: string;
   /** "iPhone", "Mac or iPad", or "" when its user agent says too little. */
   label: string;
+  browser: string;
   deviceType: DeviceType | null;
   lastActiveAt: string | null;
 }
@@ -26,7 +27,7 @@ export interface SyncDeviceNames extends DevicePillNamer {
   localId: string;
 }
 
-const CACHE_KEY = "reader-sync-device-names-v1" + SHARED_STORAGE_SUFFIX;
+const CACHE_KEY = "reader-sync-device-names-v2" + SHARED_STORAGE_SUFFIX;
 
 interface DeviceAgent {
   os?: string | null;
@@ -82,102 +83,96 @@ const deviceType = (value: unknown): DeviceType | null =>
  * Two devices with one name get their browsers: "iPhone (Chrome)". Two
  * that still match keep the name; the times beside them tell them apart.
  */
-function distinguish(
-  devices: { clientId: string; label: string; browser: string }[],
-): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const device of devices) {
-    const twins = devices.filter((other) => other.label && other.label === device.label);
-    const browsers = new Set(twins.map((twin) => twin.browser));
-    names.set(
-      device.clientId,
-      twins.length > 1 && browsers.size > 1 && device.browser
-        ? `${device.label} (${device.browser})`
-        : device.label,
-    );
+function distinguish(devices: readonly SyncDevice[]) {
+  const first = new Map<string, string>();
+  const multiple = new Set<string>();
+  for (const { label, browser } of devices) {
+    if (!first.has(label)) first.set(label, browser);
+    else if (first.get(label) !== browser) multiple.add(label);
   }
-  return names;
+  return devices.map((device) =>
+    device.label && device.browser && multiple.has(device.label)
+      ? { ...device, label: `${device.label} (${device.browser})` }
+      : device,
+  );
 }
 
-function readCache(): SyncDevice[] | undefined {
+type DeviceEntry = DeviceAgent & { clientId: string; lastActiveAt?: string | null };
+
+function normalize(device: DeviceEntry): SyncDevice {
+  return {
+    clientId: device.clientId,
+    label: deviceLabel(device),
+    browser:
+      device.browser && device.browser !== "Unknown" ? device.browser.replace(/^Mobile /, "") : "",
+    deviceType:
+      (!device.deviceName || serverGuess(device)) && macOrIPad(device)
+        ? null
+        : deviceType(device.deviceType),
+    lastActiveAt: device.lastActiveAt ?? null,
+  };
+}
+
+function readCache(key: string): SyncDevice[] | undefined {
   try {
-    const saved = localStorage.getItem(CACHE_KEY);
-    return saved ? (JSON.parse(saved) as SyncDevice[]) : undefined;
+    const saved = localStorage.getItem(key);
+    if (!saved) return;
+    const rows: SyncDevice[] = JSON.parse(saved);
+    if (
+      Array.isArray(rows) &&
+      rows.every(
+        (row) =>
+          typeof row?.clientId === "string" &&
+          typeof row.label === "string" &&
+          typeof row.browser === "string" &&
+          deviceType(row.deviceType) === row.deviceType &&
+          (row.lastActiveAt === null || typeof row.lastActiveAt === "string"),
+      )
+    )
+      return rows;
   } catch {
-    return undefined;
+    // A broken cache should not prevent a fresh request.
   }
 }
 
-function writeCache(devices: SyncDevice[]): void {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(devices));
-  } catch {
-    // A full or blocked store names devices only while online.
-  }
+/** Devices are keyed by sync client ID. A browser session has no such ID. */
+export function useSyncDevices(enabled = true) {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const userId = !isLoading && isAuthenticated && !getLabRuntime() ? user?.id : undefined;
+  const key = CACHE_KEY + ":" + userId;
+  return useQuery({
+    networkMode: "online",
+    queryKey: ["sync-devices", userId],
+    enabled: enabled && !!userId,
+    initialData: () => (userId ? readCache(key) : undefined),
+    initialDataUpdatedAt: 0,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<SyncDevice[]> => {
+      const response = await honoClient.api.devices.$get();
+      if (!response.ok) throw new Error("Could not load devices");
+      const { devices } = (await response.json()) as { devices: DeviceEntry[] };
+      const named = devices.map(normalize);
+      try {
+        localStorage.setItem(key, JSON.stringify(named));
+      } catch {
+        // A full or blocked store names devices only while online.
+      }
+      return named;
+    },
+  });
 }
 
-/**
- * Names for the devices that sync this account. Reader's Devices page lists
- * sign-in sessions, which carry no sync device ID; the server's device list
- * (`GET /api/devices`) is keyed by the `X-Device-ID` that records carry.
- * The names are remembered for offline use.
- */
 export function useSyncDeviceNames({
   enabled = true,
 }: {
   /** False keeps to the remembered names and asks the server for none. */
   enabled?: boolean;
 } = {}): SyncDeviceNames {
-  const { user, isAuthenticated, isLoading } = useAuth();
-  const userId = !isLoading && isAuthenticated ? user?.id : undefined;
-  const { data } = useQuery({
-    networkMode: "online",
-    queryKey: ["sync-devices", userId],
-    enabled: enabled && !!userId && !getLabRuntime(),
-    initialData: readCache,
-    initialDataUpdatedAt: 0,
-    staleTime: 5 * 60_000,
-    queryFn: async (): Promise<SyncDevice[]> => {
-      const response = await honoClient.api.devices.$get();
-      if (!response.ok) throw new Error("Could not load devices");
-      const { devices } = (await response.json()) as {
-        devices: {
-          clientId: string;
-          deviceName?: string | null;
-          browser?: string | null;
-          os?: string | null;
-          deviceType?: string | null;
-          lastActiveAt?: string | null;
-        }[];
-      };
-      const labels = distinguish(
-        devices.map((device) => ({
-          clientId: device.clientId,
-          label: deviceLabel(device),
-          browser:
-            device.browser && device.browser !== "Unknown"
-              ? device.browser.replace(/^Mobile /, "")
-              : "",
-        })),
-      );
-      const named = devices.map((device) => ({
-        clientId: device.clientId,
-        label: labels.get(device.clientId) ?? "",
-        // A Mac or an iPad: neither a computer's nor a tablet's icon.
-        deviceType:
-          (!device.deviceName || serverGuess(device)) && macOrIPad(device)
-            ? null
-            : deviceType(device.deviceType),
-        lastActiveAt: device.lastActiveAt ?? null,
-      }));
-      writeCache(named);
-      return named;
-    },
-  });
+  const { data } = useSyncDevices(enabled);
   return useMemo(() => {
     const localId = getOrCreateDeviceId();
     const here = deviceHere();
-    const devices = data ?? [];
+    const devices = distinguish(data ?? []);
     const byId = new Map(devices.map((device) => [device.clientId, device]));
     return {
       pill(deviceId) {

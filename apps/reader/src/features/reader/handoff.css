@@ -1,20 +1,6 @@
 .handoff-device {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
   width: 41px;
   height: 41px;
-  position: relative;
-}
-.handoff-device img {
-  position: absolute;
-  left: 0;
-  top: 0;
-  max-width: none;
-  width: 3600%;
-  height: 100%;
-  transform: translateX(-97.2222222222%);
-  filter: brightness(var(--notice-device-light));
 }
 @media (max-width: 365px) {
   .handoff-device {
@@ -22,21 +8,8 @@
     height: 35px;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .handoff-device img:not([hidden]) {
-    animation: open-device 880ms steps(35, end) 300ms backwards;
-  }
-  .lift-toast[data-replaces] .handoff-device img {
-    animation-delay: 350ms;
-  }
-  @keyframes open-device {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-97.2222222222%);
-    }
-  }
+.lift-toast[data-replaces] .handoff-device img:not([hidden]) {
+  animation-delay: 350ms;
 }
 .reader-return {
   position: absolute;

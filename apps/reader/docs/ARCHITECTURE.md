@@ -138,8 +138,10 @@ Library owns its page, grid cards, and import flow in `src/features/library`;
 the app shell can use that flow through its provider and hook. Keep shared book
 queries, cover loading, sorting, and reusable book UI outside the feature, and
 keep persistence in `src/data`. Highlights owns its grouped view, filtering,
-and virtual list, including imported Libby passages. Devices owns signed-in
-device management. Journal combines the timeline and books with Statistics.
+and virtual list, including imported Libby passages. Devices groups Reader clients by
+last contact, folding those inactive for more than 30 days. Signed-in browser
+sessions appear separately because they lack client IDs.
+Journal combines the timeline and books with Statistics.
 The existing `/reading-sessions` route supplies Statistics and its day view.
 Statistics combines dated Kindle activity with Reader visits. Libby book totals
 and any Kindle timer surplus count in the month or year shared by the evidence,

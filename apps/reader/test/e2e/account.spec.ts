@@ -1,12 +1,24 @@
 import { test, expect, openAccountMenu } from "./helpers/fixtures";
 
-test("signed-out Devices does not request account sessions", async ({ page }) => {
+test("signed-out Devices requests neither sessions nor device activity", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("reader-debug-enabled-v1", "true"));
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/auth/get-session", async (route) => {
+    await waiting;
+    await route.fallback();
+  });
   let requests = 0;
-  await page.route("**/api/sessions", async (route) => {
+  await page.route("**/api/{devices,sessions}", async (route) => {
     requests += 1;
     await route.fulfill({ json: { sessions: [] } });
   });
   await page.goto("/devices");
+  await expect(page.getByRole("status", { name: "Loading devices" })).toBeVisible();
+  await expect(page.locator("[data-sync-devices]")).toHaveCount(0);
+  release();
   await expect(page.getByRole("button", { name: "Open a book", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   expect(requests).toBe(0);

@@ -4,7 +4,7 @@ import { DATABASE_MODULE } from "./helpers/global-setup";
 import { REMOTE_DEVICE_ID, type MockApi } from "./helpers/mock-api";
 
 // Account → Activity shows this device's sync history, by book, to every
-// reader; Devices' list of syncing devices stays behind Debug. Two devices:
+// reader; device sync diagnostics stay behind Debug. Two devices:
 // this one, and an iPhone (the mock's other device) that adds highlights
 // and edits one after this device did. Sync keeps the newest edit, so
 // Activity says only what each device did.
@@ -140,7 +140,7 @@ async function openDevices(page: Page) {
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
 }
 
-test("without Debug, Account has Activity, and Devices lists no syncing devices", async ({
+test("without Debug, Account has Activity, and Devices hides sync diagnostics", async ({
   page,
   localBook: _localBook,
 }) => {

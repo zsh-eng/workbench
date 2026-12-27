@@ -68,7 +68,7 @@ export function SyncDevices() {
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-sm font-medium text-foreground">{row.name}</span>
-                  {row.lastActiveAt && (
+                  {row.lastActiveAt && Number.isFinite(Date.parse(row.lastActiveAt)) && (
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {formatDistanceToNow(new Date(row.lastActiveAt), {
                         addSuffix: true,
