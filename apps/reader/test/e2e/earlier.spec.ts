@@ -1,6 +1,5 @@
 import { test } from "./helpers/profile-test";
 import {
-  currentPages,
   nextSpread,
   expect,
   waitForArrival,
@@ -172,10 +171,23 @@ test("the imported passage uses the phone toolbar without changing pages or over
   await mark.tap();
   const bar = page.locator('[data-notes-island="tools"]');
   await expect(bar).toBeVisible();
-  const before = await currentPages(page);
+  // A jump can render before the preceding chapters are counted. Compare
+  // the actual visible page, since the global number can settle mid-tap.
+  const visiblePage = () =>
+    page
+      .locator('[data-reader-spread-layer="current"] [data-reader-page-content]')
+      .evaluateAll((pages) =>
+        pages.map((p) => [
+          p.closest("[data-reader-chapter-index]")?.getAttribute("data-reader-chapter-index"),
+          p.textContent,
+          p.querySelector("mark")?.getAttribute("data-highlight-id"),
+        ]),
+      );
+  const before = await visiblePage();
+  expect(before[0]?.[1]).toContain("Alice was beginning");
   await page.touchscreen.tap(370, 391);
   await expect(bar).toHaveCount(0);
-  expect(await currentPages(page)).toEqual(before);
+  expect(await visiblePage()).toEqual(before);
   await mark.tap();
   await bar.getByRole("button", { name: "Add note" }).tap();
   const input = page.getByRole("textbox", { name: "Write a note" });

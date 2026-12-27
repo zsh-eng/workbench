@@ -304,9 +304,23 @@ export function preserveChoices(
   previous: Result,
   saved: Record<string, string>,
 ): Result {
-  const overrides = previous.review.flatMap((item, i) =>
-    item.choices.some((c) => c.highlight.id === saved[i]) ? [{ ...item, legacyIndex: i }] : [],
-  );
+  const overrides = previous.review.flatMap((item, i) => {
+    if (!item.choices.some((c) => c.highlight.id === saved[i])) return [];
+    // A peer can have picked a page-supported option that wasn't available
+    // to the older matcher. Keep those options alongside the legacy ones.
+    const choices = [...item.choices];
+    const additional = current?.review.find((r) => r.mark === item.mark)?.choices ?? [];
+    for (const option of additional)
+      if (!choices.some((c) => c.highlight.id === option.highlight.id)) choices.push(option);
+    const auto = current?.passages.find((p) => p.marks.includes(item.mark))?.highlight;
+    if (auto && !choices.some((c) => c.highlight.id === auto.id))
+      choices.push({
+        highlight: { ...auto },
+        before: auto.textBefore ?? "",
+        after: auto.textAfter ?? "",
+      });
+    return [{ ...item, choices, legacyIndex: i }];
+  });
   const marks = new Set(overrides.map((item) => item.mark));
   return {
     bookId: previous.bookId,

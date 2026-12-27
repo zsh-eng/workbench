@@ -107,6 +107,13 @@ describe("collected editions", () => {
     );
     expect(migrated.passages).toEqual(old.passages);
     expect(migrated.review[0]?.legacyIndex).toBe(0);
+    const extra = { ...item.choices[0]!, highlight: { ...auto.highlight, id: "new-option" } };
+    const updated = preserveChoices(
+      { ...old, review: [{ mark: item.mark, choices: [extra] }] },
+      old,
+      choices,
+    );
+    expect(updated.review[0]?.choices).toEqual([...item.choices, extra]);
   });
   it("keeps the reference number outside the matched text", () => {
     expect(fit(play("garden", 9), "", "garden31")?.passages.at(-1)?.highlight.selectedText).toBe(
