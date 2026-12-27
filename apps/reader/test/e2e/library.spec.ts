@@ -1,3 +1,4 @@
+import { removeLocalCopy } from "./helpers/library-books";
 import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
@@ -172,6 +173,12 @@ test("rating a book from the desktop menu survives cover prefetch and does not f
   page,
   localBook,
 }) => {
+  const sourceFileId = await removeLocalCopy(page, localBook.id);
+  const bytes = await readFile(SAMPLE_EPUB_PATH);
+  await page.route(`**/api/files/${sourceFileId}`, (route) =>
+    route.fulfill({ body: bytes, contentType: "application/epub+zip" }),
+  );
+  await page.goto("/");
   const book = page.getByRole("heading", { name: SAMPLE_BOOK_TITLE });
   await book.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rate book…" }).click();
@@ -180,7 +187,16 @@ test("rating a book from the desktop menu survives cover prefetch and does not f
   await expect(dialog.getByRole("button", { name: "Clear rating" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  const prepared = () =>
+    page.evaluate(async (id) => {
+      const path = "/src/lib/sync-v2/db.ts";
+      const { syncV2Db: db } = await import(path);
+      return (await db.bookMaterializations.get(id))?.sourceFileId;
+    }, localBook.id);
+  await page.mouse.move(8, 8);
+  expect(await prepared()).toBeUndefined();
   await book.hover();
+  await expect.poll(prepared).toBe(sourceFileId);
   await book.click({ button: "right" });
   await expect(page.getByRole("menuitemradio", { name: "Want to read" })).toHaveAttribute(
     "aria-checked",

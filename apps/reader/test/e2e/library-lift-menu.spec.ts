@@ -2,7 +2,7 @@ import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { expect, SAMPLE_EPUB_PATH, test, waitForSheetToRest } from "./helpers/fixtures";
-import { touchAndHold } from "./helpers/library-books";
+import { removeLocalCopy, touchAndHold } from "./helpers/library-books";
 import { seedHighlightBooks } from "./kit/highlight-books";
 
 test.use({
@@ -260,15 +260,7 @@ test.describe("Library lift menu", () => {
   });
 
   test("a book that is only on the server offers its download", async ({ page, localBook }) => {
-    const sourceFileId = await page.evaluate(async (bookId) => {
-      const path = "/src/lib/sync-v2/db.ts";
-      const { syncV2Db: db } = await import(path);
-      const book = await db.books.get(bookId);
-      await db.files.delete(book.sourceFileId);
-      await db.bookFiles.deleteByIndex("bookId", bookId);
-      await db.bookMaterializations.delete(bookId);
-      return book.sourceFileId as string;
-    }, localBook.id);
+    const sourceFileId = await removeLocalCopy(page, localBook.id);
     const bytes = await readFile(SAMPLE_EPUB_PATH);
     let requests = 0;
     await page.route(`**/api/files/${sourceFileId}`, async (route) => {

@@ -3,6 +3,19 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 import { expect, SAMPLE_EPUB_PATH } from "./fixtures";
 
+export function removeLocalCopy(page: Page, id: string) {
+  return page.evaluate(async (bookId) => {
+    const path = "/src/lib/sync-v2/db.ts";
+    const { syncV2Db: db } = await import(path);
+    const book = await db.books.get(bookId);
+    if (!book) throw new Error("Missing fixture book");
+    await db.files.delete(book.sourceFileId);
+    await db.bookFiles.deleteByIndex("bookId", bookId);
+    await db.bookMaterializations.delete(bookId);
+    return book.sourceFileId as string;
+  }, id);
+}
+
 /** A book for a Library of several: the sample's text under another name. */
 export interface NamedBook {
   title: string;

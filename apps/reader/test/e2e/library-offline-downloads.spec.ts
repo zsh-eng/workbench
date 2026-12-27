@@ -1,20 +1,47 @@
 import { readFile } from "node:fs/promises";
+import { removeLocalCopy } from "./helpers/library-books";
 import { expect, test, SAMPLE_EPUB_PATH, waitForSheet } from "./helpers/fixtures";
 
 // Offline downloads: a book that is only on the server downloads from the
 // Library, on its cover, with the glyph and its sheet.
 test.use({ viewport: { width: 390, height: 844 } });
 
+test("crossing a cloud book or opening its menu does not prefetch it until the pointer rests", async ({
+  page,
+  localBook,
+}) => {
+  const sourceFileId = await removeLocalCopy(page, localBook.id);
+  const bytes = await readFile(SAMPLE_EPUB_PATH);
+  let requests = 0;
+  await page.route(`**/api/files/${sourceFileId}`, async (route) => {
+    requests++;
+    await route.fulfill({ body: bytes, contentType: "application/epub+zip" });
+  });
+  await page.goto("/");
+  const cover = page.locator('[data-jacket="quiet"]').first();
+  const center = await cover.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.move(8, 8);
+  await page.waitForTimeout(450);
+  expect(requests).toBe(0);
+
+  await cover.click({ button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.mouse.move(8, 8);
+  await page.waitForTimeout(450);
+  expect(requests).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await cover.hover();
+  await expect(cover).toHaveAttribute("data-tilting", "");
+  await expect.poll(() => requests).toBe(1);
+});
+
 test("a book downloads for offline on its cover", async ({ page, localBook }) => {
-  const sourceFileId = await page.evaluate(async (bookId) => {
-    const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
-    const book = await db.books.get(bookId);
-    if (!book) throw new Error("Missing fixture book");
-    await db.files.delete(book.sourceFileId);
-    await db.bookFiles.deleteByIndex("bookId", bookId);
-    await db.bookMaterializations.delete(bookId);
-    return book.sourceFileId;
-  }, localBook.id);
+  const sourceFileId = await removeLocalCopy(page, localBook.id);
 
   const bytes = await readFile(SAMPLE_EPUB_PATH);
   let release: () => void = () => {};

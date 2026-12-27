@@ -57,6 +57,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 import { CoverPreview } from "./CoverPreview";
+import { prefetchOnDwell } from "./book-prefetch";
 import { holdMenuCover } from "./cover-hover";
 import type { CoverMode } from "./cover-motion";
 import "./library-covers.css";
@@ -580,15 +581,21 @@ function BookLink({
         enterReadingFullscreen();
         beginReaderTrace({ bookId: book.id, bookTitle: book.title, source });
       }}
-      onFocusCapture={() => {
+      onFocusCapture={(event) => {
         preloadReader();
-        onPrefetch(book);
+        if (event.currentTarget.matches(":focus-visible")) onPrefetch(book);
       }}
       // A touch enters as it goes down: in time for the Reader's code, if
       // the Library has not loaded it yet, but not worth the book itself.
       onPointerEnter={(event) => {
         preloadReader();
-        if (event.pointerType !== "touch") onPrefetch(book);
+        if (
+          event.pointerType !== "touch" &&
+          !event.buttons &&
+          !actions.menu.open &&
+          !actions.preview
+        )
+          prefetchOnDwell(event.currentTarget, event, () => onPrefetch(book));
       }}
       onContextMenu={(event) => {
         if (!canHover()) return;
