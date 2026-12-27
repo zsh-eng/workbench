@@ -62,3 +62,19 @@ article:has(:focus-visible) .earlier-history img,
     opacity: 1;
   }
 }
+
+.earlier-quote {
+  background: linear-gradient(
+    transparent 55%,
+    color-mix(in srgb, var(--ink) 52%, transparent) 55% 91%,
+    transparent 91%
+  );
+  box-decoration-break: clone;
+}
+.earlier-event:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: 38px auto 6px 16px;
+  width: 1px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}

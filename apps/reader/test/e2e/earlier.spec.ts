@@ -1,5 +1,6 @@
 import { test } from "./helpers/profile-test";
 import {
+  currentPages,
   nextSpread,
   expect,
   waitForArrival,
@@ -111,11 +112,14 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   await mark.tap();
   await expect(icon.locator("img")).toHaveCSS("filter", "none");
   const history = page.getByRole("button", { name: "Highlight history", exact: true });
-  const tools = page.locator("[data-selection-tools]").filter({ has: history });
-  await expect(tools).toBeVisible();
-  await expect(tools).toHaveText("");
-  const palette = await tools.boundingBox();
-  expect(palette!.x).toBeGreaterThanOrEqual(7);
+  const tools = page.locator('[data-notes-island="tools"][data-notes-island-dock="bottom"]');
+  await expect(tools.getByRole("button", { name: "Add note" })).toBeVisible();
+  await expect(tools.getByRole("button", { name: "Copy text" })).toBeVisible();
+  await expect(tools.getByRole("button", { name: "Highlight history" })).toBeVisible();
+  const bar = tools.locator("[data-selection-tools]").first();
+  await expect.poll(async () => (await bar.boundingBox())?.y).toBeGreaterThan(740);
+  const palette = await bar.boundingBox();
+  expect(palette!.x).toBeGreaterThan(0);
   expect(palette!.x + palette!.width).toBeLessThan(page.viewportSize()!.width);
   expect(palette!.height).toBeLessThan(60);
   const lines = await page
@@ -137,7 +141,7 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   const source = icon.locator("img");
   await expect(source).toHaveCSS("filter", "none");
   const original = await source.elementHandle();
-  await page.getByRole("button", { name: "Highlight in green" }).tap();
+  await page.getByRole("button", { name: "Highlight with green" }).tap();
   await expect(page.locator('mark[data-color="green"]').first()).toBeVisible();
   await expect(mark).toHaveCount(0);
   await expect(source).toHaveCSS("filter", "grayscale(1)");
@@ -150,6 +154,46 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   await page.goto("/highlights?view=passages");
   await expect(page.getByRole("button", { name: "Highlight history", exact: true })).toHaveCount(1);
   await expect(page.getByRole("article")).toHaveCount(1);
+});
+test("the imported passage uses the phone toolbar without changing pages or overwriting notes", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  await addHistory(page);
+  await page.goto("/highlights?view=passages");
+  await page
+    .getByRole("button", { name: /Open at:/ })
+    .first()
+    .tap();
+  const mark = page.locator('mark[data-highlight-id^="earlier-"]:visible').first();
+  await mark.tap();
+  const bar = page.locator('[data-notes-island="tools"]');
+  await expect(bar).toBeVisible();
+  const before = await currentPages(page);
+  await page.touchscreen.tap(370, 391);
+  await expect(bar).toHaveCount(0);
+  expect(await currentPages(page)).toEqual(before);
+  await mark.tap();
+  await bar.getByRole("button", { name: "Add note" }).tap();
+  const input = page.getByRole("textbox", { name: "Write a note" });
+  await expect(input).toBeFocused();
+  await expect(page.getByTestId("note-quote")).toContainText("Alice was beginning");
+  await input.fill("My Reader note");
+  await page.getByRole("button", { name: "Save note", exact: true }).tap();
+  await expect(input).toBeHidden();
+  await page.reload();
+  await page.locator("mark[data-highlight-id]:visible").first().tap();
+  await expect(page.locator('[data-notes-island="note"]')).toContainText("My Reader note");
+  await page
+    .getByRole("button", { name: /Highlight history from Libby/ })
+    .first()
+    .tap();
+  const history = page.getByRole("dialog", { name: "Highlight history" });
+  await expect(history).toContainText("My first note");
+  await expect(history).toContainText("A note");
+  await history.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(history).toBeHidden();
 });
 test("finds earlier highlights on a new import", async ({ page }) => {
   await page.goto("/journal");
@@ -280,5 +324,8 @@ test.describe("source colour with a pointer", () => {
     await button.focus();
     await expect(icon).toHaveCSS("filter", "none");
     expect(await duration()).toBe(0);
+    await mark.click();
+    await expect(page.getByRole("button", { name: "Highlight in green" })).toBeVisible();
+    await expect(page.locator('[data-notes-island="tools"]')).toHaveCount(0);
   });
 });

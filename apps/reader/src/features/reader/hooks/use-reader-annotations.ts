@@ -257,7 +257,7 @@ function resolvePendingHighlightDraft(options: {
 }
 
 /** A saved highlight's copy text, from its chapter when that is loaded. */
-function resolveHighlightCopyText(
+export function resolveHighlightCopyText(
   highlight: Highlight,
   chapterEntries: ChapterEntry[],
   chapterAccess: ReaderSessionChapterAccess,

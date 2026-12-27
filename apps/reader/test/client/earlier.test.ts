@@ -86,6 +86,12 @@ describe("earlier highlights", () => {
     const native = { ...original, id: "mine", createdAt: 123 };
     const projected = projectHighlights(edition, [native]);
     expect(projected.rendered).toEqual([native]);
+    const note = { ...native, id: "f-note", color: "invisible" as const };
+    const withNote = projectHighlights(edition, [note]);
+    expect(withNote.rendered).toEqual([{ ...note, color: original.color }]);
+    expect(withNote.visible.get(note.id)?.highlight).toBe(original);
+    expect(projectHighlights({ ...edition, hidden: true }, [note]).rendered).toEqual([note]);
+    expect(note.color).toBe("invisible");
     expect(projected.visible.get("mine")?.highlight).toBe(original);
     expect(projectHighlights(edition, []).rendered).toEqual([original]);
     expect(projectHighlights({ ...edition, hidden: true }, [native]).visible.size).toBe(0);

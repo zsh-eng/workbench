@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Eye, EyeOff, ChevronRight, Link2Off, History } from "lucide-react";
+import { Eye, EyeOff, ChevronRight, Link2Off, History, X } from "lucide-react";
 import { InkStrokes } from "@/components/InkStrokes";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -46,20 +46,48 @@ function Panel({
   children: ReactNode;
 }) {
   const compact = useCompactWindow();
-  const onOpenChange = (open: boolean) => {
-    if (!open) close();
+  // Retain the passage until the sheet has finished leaving.
+  const [open, setOpen] = useState(true);
+  const onOpenChangeComplete = (shown: boolean) => {
+    if (!shown) close();
   };
   const content = (
-    <div className="flex max-h-[68dvh] flex-col gap-3 overflow-y-auto py-2">{children}</div>
+    <div className="flex max-h-[65dvh] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pt-3">
+      {children}
+    </div>
   );
+  const heading = "font-serif text-2xl leading-tight tracking-tight text-pretty";
   return compact ? (
-    <BottomSheet open onOpenChange={onOpenChange} title={title}>
-      <div className="px-5 pb-4">{content}</div>
+    <BottomSheet
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={onOpenChangeComplete}
+      title={title}
+      header={
+        <div className="flex min-h-11 items-center justify-between gap-3 pl-1">
+          <p className={heading} aria-hidden="true">
+            {title}
+          </p>
+          <Button
+            size="icon-sm"
+            variant="secondary"
+            aria-label="Close"
+            onClick={() => setOpen(false)}
+            className="relative shrink-0 rounded-full text-muted-foreground before:absolute before:-inset-1.5"
+          >
+            <X className="size-[18px]" strokeWidth={2.25} />
+          </Button>
+        </div>
+      }
+      contentClassName="outline-none duration-300 data-[ending-style]:duration-200"
+      bodyClassName="px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)]"
+    >
+      {content}
     </BottomSheet>
   ) : (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogTitle>{title}</DialogTitle>
+    <Dialog open={open} onOpenChange={setOpen} onOpenChangeComplete={onOpenChangeComplete}>
+      <DialogContent className="gap-1 rounded-[28px] p-6 sm:max-w-md sm:p-6">
+        <DialogTitle className={heading + " pr-8"}>{title}</DialogTitle>
         {content}
       </DialogContent>
     </Dialog>
@@ -77,25 +105,43 @@ function highlightDate(day: string) {
 export function Evidence({ passage, close }: { passage: Passage; close: () => void }) {
   return (
     <Panel title="Highlight history" close={close}>
-      <blockquote className="font-serif text-xl leading-snug text-pretty">
-        {passage.highlight.selectedText}
+      <blockquote className="pb-2 font-serif text-[22px] leading-[1.36] text-pretty [overflow-wrap:anywhere]">
+        <span
+          className="earlier-quote"
+          style={{ "--ink": `var(--${passage.highlight.color}-secondary)` } as React.CSSProperties}
+        >
+          {passage.highlight.selectedText}
+        </span>
       </blockquote>
-      {passage.marks.map((m) => (
-        <div key={m.id} className="space-y-2 border-t pt-3">
-          <div className="flex items-center gap-2 text-sm">
-            <Sources marks={[m]} />
-            {m.source}
-            <span className="ml-auto text-xs text-muted-foreground">
-              {m.date && highlightDate(m.date)}
-            </span>
-          </div>
-          {m.note && (
-            <p className="border-l-2 pl-3 text-sm whitespace-pre-wrap text-muted-foreground">
-              {m.note}
-            </p>
-          )}
-        </div>
-      ))}
+      <ol className="rounded-[22px] bg-secondary/70 p-4">
+        {[...passage.marks]
+          .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+          .map((m) => (
+            <li key={m.id} className="earlier-event relative flex gap-3 pb-5 last:pb-0">
+              <img
+                alt=""
+                decoding="sync"
+                src={icons[m.source]}
+                className="size-8 shrink-0 rounded-[9px] ring-1 ring-foreground/5"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2">
+                  <span className="text-[15px] font-semibold tracking-tight">{m.source}</span>
+                  {m.date && (
+                    <time dateTime={m.date} className="text-[13px] text-muted-foreground">
+                      {highlightDate(m.date)}
+                    </time>
+                  )}
+                </div>
+                {m.note && (
+                  <p className="mt-0.5 text-[15px] leading-snug whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere]">
+                    {m.note}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+      </ol>
     </Panel>
   );
 }
@@ -447,32 +493,73 @@ function Margin({
     </div>
   );
 }
-export type InkTarget = { id: string; x: number; y: number; history?: boolean };
-export function EarlierLayer({
-  bookId,
-  file,
-  visit,
-  native,
-  ink,
-  setInk,
-  create,
-}: {
-  bookId: string;
-  file?: string;
-  visit?: string;
-  native: Highlight[];
-  ink: InkTarget | null;
-  setInk: (target: InkTarget | null) => void;
-  create: (h: Highlight) => void;
-}) {
-  const edition = useEdition(bookId);
-  const ref = useRef<HTMLDivElement>(null);
+type InkTarget = { id: string; x: number; y: number; history?: boolean };
+
+export function useEarlierInk(
+  bookId: string,
+  file: string | undefined,
+  native: Highlight[],
+  visit: string | undefined,
+  create: (h: Highlight) => void,
+) {
+  const [ink, setInk] = useState<InkTarget | null>(null);
+  const edition = useEdition(ink ? bookId : undefined);
   const { visible } = useProjection(edition?.file === file ? edition : undefined, native, visit);
   const passage = ink ? visible.get(ink.id) : undefined;
+  useEffect(() => {
+    if (!ink || ink.history) return;
+    const close = () => setInk(null);
+    const outside = (e: PointerEvent) => {
+      if (!(e.target instanceof Element && e.target.closest("[data-selection-tools]"))) close();
+    };
+    const keyboard = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    // Let the reader handle a page-edge tap as a dismissal before clearing the
+    // target. Clearing it on pointerdown would turn the page on pointerup.
+    document.addEventListener("pointerup", outside);
+    document.addEventListener("pointercancel", outside);
+    document.addEventListener("keydown", keyboard);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerup", outside);
+      document.removeEventListener("pointercancel", outside);
+      document.removeEventListener("keydown", keyboard);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [ink, setInk]);
+
+  const target =
+    ink && passage
+      ? {
+          ink,
+          passage,
+          close: () => setInk(null),
+          showHistory: () => setInk({ ...ink, history: true }),
+          choose: (color: Highlight["color"]) => {
+            setInk(null);
+            create({ ...passage.highlight, id: crypto.randomUUID(), color, createdAt: Date.now() });
+          },
+        }
+      : null;
+  return {
+    target,
+    open: (id: string, position: { x: number; y: number }) => setInk({ id, ...position }),
+  };
+}
+
+export function EarlierPicker({
+  ink,
+  choose,
+  showHistory,
+}: NonNullable<ReturnType<typeof useEarlierInk>["target"]>) {
+  const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const palette = ref.current;
     const reader = palette?.closest("[data-reader-root]");
-    if (!ink || !palette || !reader) return;
+    if (!palette || !reader) return;
 
     // A tap targets just one fragment. Leave room for every line under the palette.
     const gap = 8;
@@ -491,29 +578,7 @@ export function EarlierLayer({
     const top =
       below <= limit ? below : above >= gap ? above : ink.y > innerHeight / 2 ? gap : limit;
     palette.style.top = top + "px";
-  }, [ink, passage]);
-  useEffect(() => {
-    if (!ink || ink.history) return;
-    const close = () => setInk(null);
-    const outside = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close();
-    };
-    const keyboard = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", keyboard);
-    document.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", keyboard);
-      document.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [ink, setInk]);
-  if (!ink || !passage) return null;
-  if (ink.history) return <Evidence passage={passage} close={() => setInk(null)} />;
+  }, [ink]);
   return (
     <div
       ref={ref}
@@ -525,10 +590,7 @@ export function EarlierLayer({
         isChosen={() => false}
         nameOf={(color) => "Highlight in " + color}
         targetClassName="size-11"
-        onChoose={(color) => {
-          setInk(null);
-          create({ ...passage.highlight, id: crypto.randomUUID(), color, createdAt: Date.now() });
-        }}
+        onChoose={choose}
       />
       <div className="mx-1 h-5 w-px bg-border" />
       <Button
@@ -537,7 +599,7 @@ export function EarlierLayer({
         className="size-11 rounded-full text-muted-foreground"
         title="Highlight history"
         aria-label="Highlight history"
-        onClick={() => setInk({ ...ink, history: true })}
+        onClick={showHistory}
       >
         <History className="size-5" />
       </Button>

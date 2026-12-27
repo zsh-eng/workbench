@@ -12,15 +12,25 @@ export function projectHighlights(
 ) {
   const visible = new Map<string, Edition["passages"][number]>();
   const overlays: Highlight[] = [];
+  let rendered = native;
   if (edition && !edition.separate) {
     for (const p of edition.passages) {
       if (edition.hidden && visit !== p.highlight.id) continue;
-      const existing = native.find((h) => h.color !== "invisible" && sameRange(p.highlight, h));
+      const existing =
+        native.find((h) => h.color !== "invisible" && sameRange(p.highlight, h)) ??
+        native.find((h) => sameRange(p.highlight, h));
       visible.set(existing?.id ?? p.highlight.id, p);
       if (!existing) overlays.push(p.highlight);
+      else if (existing.color === "invisible") {
+        // A note already owns this exact range. Paint the earlier ink on that
+        // anchor so taps open the note, without saving a new colour or nesting
+        // a second target whose tap priority would depend on UUID ordering.
+        if (rendered === native) rendered = [...native];
+        rendered[native.indexOf(existing)] = { ...existing, color: p.highlight.color };
+      }
     }
   }
-  return { visible, rendered: overlays.length ? [...overlays, ...native] : native };
+  return { visible, rendered: overlays.length ? [...overlays, ...rendered] : rendered };
 }
 
 // A direct visit can temporarily reveal one mark if the edition was hidden

@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { PencilLine, Trash2, Palette, X } from "lucide-react";
+import { History, PencilLine, Trash2, Palette, X } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AnnotationColor } from "@/lib/highlight-constants";
@@ -244,11 +244,13 @@ function IslandLayer({
  * and a saved highlight get the same tools, so each sits in one place. */
 export function IslandTools({
   tools,
+  onHistory,
   copyText,
   actionLabel,
   onNote,
 }: {
   tools: ReactNode;
+  onHistory?: () => void;
   /** The whole passage, from the chapter text, as Copy writes it. Read at
    * the tap, as a selection can change while the tools show. */
   copyText: () => string;
@@ -259,11 +261,25 @@ export function IslandTools({
     <div
       // A press here reads the selection for the action (useReaderAnnotations).
       data-selection-tools=""
-      className="flex h-[52px] items-center gap-3 pr-1.5 pl-4 whitespace-nowrap"
+      className={cn(
+        "flex h-[52px] items-center gap-3 pr-1.5 pl-4 whitespace-nowrap",
+        onHistory && "gap-2 pl-2 max-[359px]:gap-1 max-[359px]:pl-1",
+      )}
     >
       {tools}
       <span aria-hidden="true" className="h-5 w-px bg-border" />
-      <div className="-ml-1.5 flex items-center gap-1">
+      <div className={cn("-ml-1.5 flex items-center gap-1", onHistory && "ml-0 gap-0")}>
+        {onHistory && (
+          <button
+            type="button"
+            aria-label="Highlight history"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={onHistory}
+            className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <History className="size-[18px]" />
+          </button>
+        )}
         <CopyPassageButton
           text={copyText}
           className="text-muted-foreground"
@@ -274,10 +290,13 @@ export function IslandTools({
           aria-label={actionLabel === "Attach" ? "Attach to draft" : "Add note"}
           onPointerDown={(event) => event.preventDefault()}
           onClick={onNote}
-          className="flex h-10 items-center gap-1.5 rounded-full bg-secondary px-4 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(
+            "flex h-10 items-center gap-1.5 rounded-full bg-secondary px-4 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+            onHistory && "ml-1 max-[389px]:size-10 max-[389px]:justify-center max-[389px]:px-0",
+          )}
         >
           <PencilLine className="size-4" aria-hidden="true" />
-          {actionLabel}
+          <span className={onHistory ? "max-[389px]:hidden" : undefined}>{actionLabel}</span>
         </button>
       </div>
     </div>
