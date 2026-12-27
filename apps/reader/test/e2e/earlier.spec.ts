@@ -105,17 +105,19 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
     "filter",
     "none",
   );
+  const sheet = page.getByRole("dialog", { name: "Highlight history" });
+  await expect(sheet.getByText("Highlight history", { exact: true })).toHaveCount(1);
+  await expect(sheet.locator("blockquote")).toHaveCSS("font-size", "16px");
   await expect(page.getByText("My first note", { exact: true })).toBeVisible();
   await expect(page.getByText("A note", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await mark.tap();
   await expect(icon.locator("img")).toHaveCSS("filter", "none");
-  const history = page.getByRole("button", { name: "Highlight history", exact: true });
   const tools = page.locator('[data-notes-island="tools"][data-notes-island-dock="bottom"]');
   await expect(tools.getByRole("button", { name: "Add note" })).toBeVisible();
   await expect(tools.getByRole("button", { name: "Copy text" })).toBeVisible();
-  await expect(tools.getByRole("button", { name: "Highlight history" })).toBeVisible();
+  await expect(tools.getByRole("button", { name: "Highlight history" })).toHaveCount(0);
   const bar = tools.locator("[data-selection-tools]").first();
   await expect.poll(async () => (await bar.boundingBox())?.y).toBeGreaterThan(740);
   const palette = await bar.boundingBox();
@@ -133,7 +135,7 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   for (const line of lines) {
     expect(line.bottom <= palette!.y || line.top >= palette!.y + palette!.height).toBe(true);
   }
-  await history.tap();
+  await icon.tap();
   await expect(page.getByRole("dialog", { name: "Highlight history" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -325,7 +327,7 @@ test.describe("source colour with a pointer", () => {
     await expect(icon).toHaveCSS("filter", "none");
     expect(await duration()).toBe(0);
     await mark.click();
-    await expect(page.getByRole("button", { name: "Highlight in green" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Highlight with green" })).toBeVisible();
     await expect(page.locator('[data-notes-island="tools"]')).toHaveCount(0);
   });
 });

@@ -8,8 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Eye, EyeOff, ChevronRight, Link2Off, History, X } from "lucide-react";
-import { InkStrokes } from "@/components/InkStrokes";
+import { Eye, EyeOff, ChevronRight, Link2Off, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -38,10 +37,12 @@ export function Sources({ marks }: { marks: Mark[] }) {
 
 function Panel({
   title,
+  hideTitle = false,
   close,
   children,
 }: {
   title: string;
+  hideTitle?: boolean;
   close: () => void;
   children: ReactNode;
 }) {
@@ -51,32 +52,37 @@ function Panel({
   const onOpenChangeComplete = (shown: boolean) => {
     if (!shown) close();
   };
+  const closeButton = (
+    <Button
+      size="icon-sm"
+      variant="secondary"
+      aria-label="Close"
+      onClick={() => setOpen(false)}
+      className="relative shrink-0 rounded-full text-muted-foreground before:absolute before:-inset-1.5"
+    >
+      <X className="size-[18px]" strokeWidth={2.25} />
+    </Button>
+  );
   const content = (
-    <div className="flex max-h-[65dvh] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pt-3">
+    <div className="relative flex max-h-[65dvh] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain py-2 font-sans">
+      {compact && hideTitle && <div className="absolute top-1 right-0">{closeButton}</div>}
       {children}
     </div>
   );
-  const heading = "font-serif text-2xl leading-tight tracking-tight text-pretty";
+  const heading = "font-sans text-base leading-snug font-semibold text-pretty";
   return compact ? (
     <BottomSheet
       open={open}
       onOpenChange={setOpen}
       onOpenChangeComplete={onOpenChangeComplete}
       title={title}
+      showHeader={!hideTitle}
       header={
-        <div className="flex min-h-11 items-center justify-between gap-3 pl-1">
+        <div className="flex min-h-11 items-center justify-between gap-3 px-1">
           <p className={heading} aria-hidden="true">
             {title}
           </p>
-          <Button
-            size="icon-sm"
-            variant="secondary"
-            aria-label="Close"
-            onClick={() => setOpen(false)}
-            className="relative shrink-0 rounded-full text-muted-foreground before:absolute before:-inset-1.5"
-          >
-            <X className="size-[18px]" strokeWidth={2.25} />
-          </Button>
+          {closeButton}
         </div>
       }
       contentClassName="outline-none duration-300 data-[ending-style]:duration-200"
@@ -87,7 +93,7 @@ function Panel({
   ) : (
     <Dialog open={open} onOpenChange={setOpen} onOpenChangeComplete={onOpenChangeComplete}>
       <DialogContent className="gap-1 rounded-[28px] p-6 sm:max-w-md sm:p-6">
-        <DialogTitle className={heading + " pr-8"}>{title}</DialogTitle>
+        <DialogTitle className={hideTitle ? "sr-only" : heading + " pr-8"}>{title}</DialogTitle>
         {content}
       </DialogContent>
     </Dialog>
@@ -104,28 +110,26 @@ function highlightDate(day: string) {
 
 export function Evidence({ passage, close }: { passage: Passage; close: () => void }) {
   return (
-    <Panel title="Highlight history" close={close}>
-      <blockquote className="pb-2 font-serif text-[22px] leading-[1.36] text-pretty [overflow-wrap:anywhere]">
-        <span
-          className="earlier-quote"
-          style={{ "--ink": `var(--${passage.highlight.color}-secondary)` } as React.CSSProperties}
-        >
-          {passage.highlight.selectedText}
-        </span>
+    <Panel title="Highlight history" hideTitle close={close}>
+      <blockquote
+        className="mr-11 border-l-[3px] pl-3 text-base leading-[1.45] text-pretty [overflow-wrap:anywhere]"
+        style={{ borderColor: `var(--${passage.highlight.color}-secondary)` }}
+      >
+        {passage.highlight.selectedText}
       </blockquote>
-      <ol className="rounded-[22px] bg-secondary/70 p-4">
+      <ol className="mt-1">
         {[...passage.marks]
           .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
           .map((m) => (
-            <li key={m.id} className="earlier-event relative flex gap-3 pb-5 last:pb-0">
+            <li key={m.id} className="earlier-event relative flex gap-3 pb-4 last:pb-0">
               <img
                 alt=""
                 decoding="sync"
                 src={icons[m.source]}
-                className="size-8 shrink-0 rounded-[9px] ring-1 ring-foreground/5"
+                className="size-6 shrink-0 rounded-[6px] ring-1 ring-foreground/5"
               />
               <div className="min-w-0 flex-1">
-                <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2">
+                <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2">
                   <span className="text-[15px] font-semibold tracking-tight">{m.source}</span>
                   {m.date && (
                     <time dateTime={m.date} className="text-[13px] text-muted-foreground">
@@ -134,7 +138,7 @@ export function Evidence({ passage, close }: { passage: Passage; close: () => vo
                   )}
                 </div>
                 {m.note && (
-                  <p className="mt-0.5 text-[15px] leading-snug whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere]">
+                  <p className="mt-1 text-[15px] leading-snug whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere]">
                     {m.note}
                   </p>
                 )}
@@ -167,7 +171,7 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
         {review.choices.map(({ highlight: h, before, after }) => (
           <button
             key={h.id}
-            className="rounded-xl bg-secondary p-3 text-left font-serif text-lg"
+            className="rounded-xl bg-secondary p-3 text-left text-base leading-snug"
             onClick={() => {
               choosePosition(edition, review.mark.id, h.id);
               setSelected(undefined);
@@ -480,7 +484,7 @@ function Margin({
                   className="flex items-center gap-3 border-b py-3 text-left"
                 >
                   <Sources marks={p.marks} />
-                  <span className="line-clamp-3 flex-1 font-serif text-lg">
+                  <span className="line-clamp-3 flex-1 text-base leading-snug">
                     {p.highlight.selectedText}
                   </span>
                   <ChevronRight size={16} />
@@ -493,7 +497,7 @@ function Margin({
     </div>
   );
 }
-type InkTarget = { id: string; x: number; y: number; history?: boolean };
+type InkTarget = { id: string; x: number; y: number; bottom?: number };
 
 export function useEarlierInk(
   bookId: string,
@@ -507,7 +511,7 @@ export function useEarlierInk(
   const { visible } = useProjection(edition?.file === file ? edition : undefined, native, visit);
   const passage = ink ? visible.get(ink.id) : undefined;
   useEffect(() => {
-    if (!ink || ink.history) return;
+    if (!ink) return;
     const close = () => setInk(null);
     const outside = (e: PointerEvent) => {
       if (!(e.target instanceof Element && e.target.closest("[data-selection-tools]"))) close();
@@ -537,7 +541,6 @@ export function useEarlierInk(
           ink,
           passage,
           close: () => setInk(null),
-          showHistory: () => setInk({ ...ink, history: true }),
           choose: (color: Highlight["color"]) => {
             setInk(null);
             create({ ...passage.highlight, id: crypto.randomUUID(), color, createdAt: Date.now() });
@@ -546,63 +549,7 @@ export function useEarlierInk(
       : null;
   return {
     target,
-    open: (id: string, position: { x: number; y: number }) => setInk({ id, ...position }),
+    open: (id: string, position: { x: number; y: number; bottom?: number }) =>
+      setInk({ id, ...position }),
   };
-}
-
-export function EarlierPicker({
-  ink,
-  choose,
-  showHistory,
-}: NonNullable<ReturnType<typeof useEarlierInk>["target"]>) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const palette = ref.current;
-    const reader = palette?.closest("[data-reader-root]");
-    if (!palette || !reader) return;
-
-    // A tap targets just one fragment. Leave room for every line under the palette.
-    const gap = 8;
-    const inset = palette.offsetWidth / 2 + gap;
-    palette.style.left = Math.max(inset, Math.min(innerWidth - inset, ink.x)) + "px";
-    const box = palette.getBoundingClientRect();
-    const marks = reader.querySelectorAll(`mark[data-highlight-id="${CSS.escape(ink.id)}"]`);
-    const lines = Array.from(marks)
-      .flatMap((mark) => Array.from(mark.getClientRects()))
-      .filter(
-        (r) => r.right > box.left && r.left < box.right && r.bottom > 0 && r.top < innerHeight,
-      );
-    const above = Math.min(ink.y, ...lines.map((r) => r.top)) - box.height - gap;
-    const below = Math.max(ink.y, ...lines.map((r) => r.bottom)) + gap;
-    const limit = innerHeight - box.height - gap;
-    const top =
-      below <= limit ? below : above >= gap ? above : ink.y > innerHeight / 2 ? gap : limit;
-    palette.style.top = top + "px";
-  }, [ink]);
-  return (
-    <div
-      ref={ref}
-      data-selection-tools=""
-      className="fixed z-50 flex w-max -translate-x-1/2 items-center rounded-full border bg-popover/95 px-1 py-[3px] shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_14%,transparent)] backdrop-blur-sm"
-    >
-      <InkStrokes
-        label="Highlight in Reader"
-        isChosen={() => false}
-        nameOf={(color) => "Highlight in " + color}
-        targetClassName="size-11"
-        onChoose={choose}
-      />
-      <div className="mx-1 h-5 w-px bg-border" />
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-11 rounded-full text-muted-foreground"
-        title="Highlight history"
-        aria-label="Highlight history"
-        onClick={showHistory}
-      >
-        <History className="size-5" />
-      </Button>
-    </div>
-  );
 }

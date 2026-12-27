@@ -84,7 +84,7 @@ interface UseReaderAnnotationsOptions {
   fontConfig: FontConfig;
   publisherBookStylingEnabled: boolean;
   highlights: Highlight[];
-  onEarlierClick?: (id: string, position: { x: number; y: number }) => void;
+  onEarlierClick?: (id: string, position: { x: number; y: number; bottom?: number }) => void;
   onCreateHighlight: (highlight: Highlight) => void;
 }
 
@@ -315,8 +315,9 @@ export function useReaderAnnotations({
   onCreateHighlight,
 }: UseReaderAnnotationsOptions): UseReaderAnnotationsResult {
   const [state, setState] = useState<ReaderAnnotationState>({ kind: "idle" });
-  const earlierClick = useEffectEvent((id: string, position: { x: number; y: number }) =>
-    onEarlierClick?.(id, position),
+  const earlierClick = useEffectEvent(
+    (id: string, position: { x: number; y: number; bottom?: number }) =>
+      onEarlierClick?.(id, position),
   );
   const highlightManagerRef = useRef<HighlightInteractionManager | null>(null);
   const suppressSelectionUntilRef = useRef(0);
@@ -400,7 +401,26 @@ export function useReaderAnnotations({
         clearDomSelection();
         if (id.startsWith("earlier-")) {
           setState({ kind: "idle" });
-          earlierClick(id, position);
+          // The shared desktop toolbar needs both edges of a wrapped passage.
+          const marks = container.querySelectorAll(
+            `mark[${EPUB_HIGHLIGHT_DATA_ATTRIBUTE}="${CSS.escape(id)}"]`,
+          );
+          const lines = Array.from(marks)
+            .flatMap((mark) => Array.from(mark.getClientRects()))
+            .filter(
+              (r) =>
+                r.width &&
+                r.height &&
+                r.right > 0 &&
+                r.left < innerWidth &&
+                r.bottom > 0 &&
+                r.top < innerHeight,
+            );
+          earlierClick(id, {
+            x: position.x,
+            y: Math.min(position.y, ...lines.map((r) => r.top)),
+            bottom: Math.max(position.y, ...lines.map((r) => r.bottom)),
+          });
           return;
         }
         setState((previousState) => {

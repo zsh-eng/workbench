@@ -1,12 +1,5 @@
-import {
-  EarlierPicker,
-  EarlierProvider,
-  EarlierTools,
-  Evidence,
-  useEarlierInk,
-} from "../earlier/Earlier";
+import { EarlierProvider, EarlierTools, useEarlierInk } from "../earlier/Earlier";
 import { useDebugEnabled } from "@/lib/debug-preference";
-import { MobileHighlightBar } from "./shared/MobileHighlightBar";
 import { HighlightToolbarContainer } from "@/features/reader/shared/HighlightToolbarContainer";
 import { useInputBehavior } from "@/features/reader/hooks/use-input-behavior";
 import { useCompactWindow } from "@/hooks/use-compact-window";
@@ -451,11 +444,26 @@ export function Reader({ bookId }: { bookId: string }) {
   const isReaderInteractionSuppressed = chromeState.activeReaderSheet !== null || !displayReady;
   // A highlight or note from a selection cut by a page break can also
   // cover the rest of its sentence.
+  // An earlier passage is a preselected range. Use the same toolbar and
+  // actions as a fresh selection without writing through to the source.
+  const selectionPosition = earlier?.ink ?? creationPosition;
+  const selectionText = earlier
+    ? () =>
+        resolveHighlightCopyText(
+          earlier.passage.highlight,
+          sessionState.chapters.entries,
+          sessionResources.chapterAccess,
+        )
+    : readSelectionCopyText;
+  const dismissSelection = earlier?.close ?? closeCreation;
+  const showingSelection = !!earlier || (isCreatingHighlight && !scrollMode.handingOver);
   const highlightSelection = (color: AnnotationColor) => {
+    if (earlier) return earlier.choose(color);
     selectAcross.keep();
     return selectColor(color);
   };
   const captureSelectionTarget = () => {
+    if (earlier) return earlier.passage.highlight;
     selectAcross.keep();
     return captureSelectionNote();
   };
@@ -508,13 +516,6 @@ export function Reader({ bookId }: { bookId: string }) {
       data-reader-ready={displayReady ? bookId : undefined}
       className="relative h-dvh overflow-clip overscroll-none bg-background"
     >
-      {displayReady &&
-        earlier &&
-        (earlier.ink.history ? (
-          <Evidence passage={earlier.passage} close={earlier.close} />
-        ) : (
-          !isMobile && <EarlierPicker {...earlier} />
-        ))}
       {displayReady && (
         <DisplayReadyCommitProbe
           key={bookId}
@@ -548,9 +549,8 @@ export function Reader({ bookId }: { bookId: string }) {
             !(isMobile && (isCreatingHighlight || activeHighlightData || earlier))
               ? undefined
               : () => {
-                  earlier?.close();
                   closeNotes();
-                  closeCreation();
+                  dismissSelection();
                   clearActiveHighlight();
                 }
           }
@@ -924,65 +924,48 @@ export function Reader({ bookId }: { bookId: string }) {
                     key={bookId}
                     bookId={bookId}
                     mobileAnnotation={
-                      isMobile && earlier && !earlier.ink.history
+                      isMobile && (showingSelection || activeHighlightData)
                         ? {
-                            identity: earlier.ink,
-                            tools: <MobileHighlightBar onColorSelect={earlier.choose} />,
-                            copyText: () =>
-                              resolveHighlightCopyText(
-                                earlier.passage.highlight,
-                                sessionState.chapters.entries,
-                                sessionResources.chapterAccess,
-                              ),
-                            captureTarget: () =>
-                              highlightNoteTarget(earlier.passage.highlight, false),
-                            onHistory: earlier.showHistory,
-                            close: earlier.close,
+                            identity: earlier?.ink ?? annotationState,
+                            dock: earlier ? "bottom" : selectAcross.islandDock,
+                            highlightId: activeHighlightData?.id,
+                            copyText: activeHighlightData
+                              ? () => activeHighlightCopyText
+                              : selectionText,
+                            tools: (
+                              <HighlightToolbarContainer
+                                placement="island"
+                                bookId={bookId}
+                                highlights={sessionState.highlights}
+                                isCreatingHighlight={showingSelection}
+                                creationPosition={selectionPosition}
+                                creationCopyText={selectionText}
+                                onCreateColorSelect={(color) => {
+                                  const highlight = highlightSelection(color);
+                                  if (highlight && noteViewportHeight !== null)
+                                    setNoteQuote(highlightNoteTarget(highlight, true));
+                                }}
+                                onHighlightChange={(highlight) => {
+                                  if (noteViewportHeight !== null)
+                                    setNoteQuote(highlightNoteTarget(highlight, true));
+                                }}
+                                onCreateClose={dismissSelection}
+                                activeHighlight={activeHighlight}
+                                onEditClose={clearActiveHighlight}
+                              />
+                            ),
+                            captureTarget: () => {
+                              const highlight = activeHighlightData ?? captureSelectionTarget();
+                              return highlight
+                                ? highlightNoteTarget(highlight, Boolean(activeHighlightData))
+                                : null;
+                            },
+                            close: () => {
+                              dismissSelection();
+                              clearActiveHighlight();
+                            },
                           }
-                        : isMobile &&
-                            ((isCreatingHighlight && !scrollMode.handingOver) ||
-                              activeHighlightData)
-                          ? {
-                              identity: annotationState,
-                              dock: selectAcross.islandDock,
-                              highlightId: activeHighlightData?.id,
-                              copyText: activeHighlightData
-                                ? () => activeHighlightCopyText
-                                : readSelectionCopyText,
-                              tools: (
-                                <HighlightToolbarContainer
-                                  placement="island"
-                                  bookId={bookId}
-                                  highlights={sessionState.highlights}
-                                  isCreatingHighlight={isCreatingHighlight}
-                                  creationPosition={creationPosition}
-                                  creationCopyText={readSelectionCopyText}
-                                  onCreateColorSelect={(color) => {
-                                    const highlight = highlightSelection(color);
-                                    if (highlight && noteViewportHeight !== null)
-                                      setNoteQuote(highlightNoteTarget(highlight, true));
-                                  }}
-                                  onHighlightChange={(highlight) => {
-                                    if (noteViewportHeight !== null)
-                                      setNoteQuote(highlightNoteTarget(highlight, true));
-                                  }}
-                                  onCreateClose={closeCreation}
-                                  activeHighlight={activeHighlight}
-                                  onEditClose={clearActiveHighlight}
-                                />
-                              ),
-                              captureTarget: () => {
-                                const highlight = activeHighlightData ?? captureSelectionTarget();
-                                return highlight
-                                  ? highlightNoteTarget(highlight, Boolean(activeHighlightData))
-                                  : null;
-                              },
-                              close: () => {
-                                closeCreation();
-                                clearActiveHighlight();
-                              },
-                            }
-                          : undefined
+                        : undefined
                     }
                     highlights={sessionState.highlights}
                     onVisitHighlight={sessionActions.goToHighlight}
@@ -1119,12 +1102,12 @@ export function Reader({ bookId }: { bookId: string }) {
                       placement={isTablet ? "rail" : "floating"}
                       bookId={bookId}
                       highlights={sessionState.highlights}
-                      isCreatingHighlight={isCreatingHighlight && !scrollMode.handingOver}
-                      creationPosition={creationPosition}
-                      creationCopyText={readSelectionCopyText}
+                      isCreatingHighlight={showingSelection}
+                      creationPosition={selectionPosition}
+                      creationCopyText={selectionText}
                       activeHighlightCopyText={activeHighlightCopyText}
                       onCreateColorSelect={highlightSelection}
-                      onCreateClose={closeCreation}
+                      onCreateClose={dismissSelection}
                       activeHighlight={annotationState.kind === "active" ? activeHighlight : null}
                       onEditClose={clearActiveHighlight}
                       onCreateNoteSubmit={undefined}
@@ -1133,10 +1116,10 @@ export function Reader({ bookId }: { bookId: string }) {
                         if (!note) return;
                         setNoteQuote(highlightNoteTarget(note, false));
                         setCommentPosition({
-                          top: creationPosition.y,
+                          top: selectionPosition.y,
                           page: sessionState.navigation.currentPage,
                         });
-                        closeCreation();
+                        dismissSelection();
                         handleNotesActive(true);
                       }}
                       onAddHighlightNote={(highlight) => {

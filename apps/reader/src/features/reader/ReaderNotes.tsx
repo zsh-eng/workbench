@@ -150,7 +150,6 @@ export function ReaderNotes({
   mobileAnnotation?: {
     identity: object;
     tools: ReactNode;
-    onHistory?: () => void;
     /**
      * Where the tools sit. "top" leaves the bottom edge to something that
      * belongs there, as the phone's selection menu moves when it has no room.
@@ -1698,7 +1697,6 @@ export function ReaderNotes({
                   {islandState === "tools" && mobileAnnotation && (
                     <IslandTools
                       tools={mobileAnnotation.tools}
-                      onHistory={mobileAnnotation.onHistory}
                       copyText={mobileAnnotation.copyText}
                       actionLabel={composeHasText ? "Attach" : "Note"}
                       onNote={() => void noteOnPassage()}
