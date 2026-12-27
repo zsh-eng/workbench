@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -301,11 +302,20 @@ export function EarlierProvider({
 }) {
   const edition = useEdition(bookId);
   const { visible } = useProjection(edition?.file === file ? edition : undefined, native, visit);
+  // Reader ink can replace the imported mark while the previous page is
+  // still painted. Both DOM ids identify the same passage and margin control.
+  const passages = useMemo(() => {
+    const lookup = new Map(visible);
+    for (const passage of visible.values()) lookup.set(passage.highlight.id, passage);
+    return lookup;
+  }, [visible]);
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
   return (
-    <HistoryContext.Provider value={visible}>
-      <ActiveSources.Provider value={[activeId, hovered, focused]}>
+    <HistoryContext.Provider value={passages}>
+      <ActiveSources.Provider
+        value={[activeId, hovered, focused].map((id) => id && passages.get(id)?.highlight.id)}
+      >
         <div
           className="h-full"
           onPointerOver={(e) => {
@@ -343,20 +353,29 @@ function Margin({
 }: MarginProps & { visible: ReadonlyMap<string, Passage> }) {
   const ref = useRef<HTMLDivElement>(null);
   const active = useContext(ActiveSources);
+  // When removing Reader ink, an outgoing DOM fragment can briefly outlive
+  // its Reader id. Reuse its last match only while that passage is visible.
+  const anchors = useRef(new Map<string, string>());
   const [points, setPoints] = useState<{ ids: string[]; top: number }[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   useLayoutEffect(() => {
     const container = ref.current!.parentElement!;
     const measure = () => {
       const first = new Map<string, number>();
+      const next = new Map<string, string>();
       const rect = container.getBoundingClientRect();
       for (const mark of container.querySelectorAll<HTMLElement>("mark[data-highlight-id]")) {
-        const id = mark.dataset.highlightId;
-        if (!id || !visible.has(id) || first.has(id)) continue;
+        const markId = mark.dataset.highlightId;
+        if (!markId) continue;
+        const id = visible.get(markId)?.highlight.id ?? anchors.current.get(markId);
+        if (!id || !visible.has(id)) continue;
+        next.set(markId, id);
+        if (first.has(id)) continue;
         const r = mark.getBoundingClientRect();
         if (!r.width || !r.height) continue;
         first.set(id, r.top - rect.top + r.height / 2);
       }
+      anchors.current = next;
       const sorted = Array.from(first, ([id, top]) => ({ id, top })).sort((a, b) => a.top - b.top);
       const buttons: { ids: string[]; top: number }[] = [];
       for (const { id, top } of sorted) {

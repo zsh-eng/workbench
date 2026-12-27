@@ -134,9 +134,15 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await mark.tap();
+  const source = icon.locator("img");
+  await expect(source).toHaveCSS("filter", "none");
+  const original = await source.elementHandle();
   await page.getByRole("button", { name: "Highlight in green" }).tap();
   await expect(page.locator('mark[data-color="green"]').first()).toBeVisible();
   await expect(mark).toHaveCount(0);
+  await expect(source).toHaveCSS("filter", "grayscale(1)");
+  // A remounted image would flash blank and skip the fade.
+  expect(await source.evaluate((image, previous) => image === previous, original)).toBe(true);
   await expect(icon).toBeVisible();
   await page.reload();
   await expect(page.locator('mark[data-color="green"]').first()).toBeVisible();
