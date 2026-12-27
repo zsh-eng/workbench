@@ -23,6 +23,8 @@ export interface Book {
   fileSize: number;
   dateAdded: number;
   rating?: BookRating;
+  /** Shelf membership is independent of reading status and progress. */
+  archived?: boolean;
   metadata: Record<string, unknown>;
   manifest: ManifestItem[];
   spine: SpineItem[];
@@ -71,6 +73,17 @@ export async function setBookRating(id: string, rating: BookRating | undefined) 
     if (rating === undefined) delete book.rating;
     else book.rating = rating;
     await db.books.put({ ...syncedBookRow(book), isDeleted: false });
+  });
+}
+
+export async function setBookArchived(id: string, archived: boolean) {
+  await db.transaction("rw", db.books, async (tx) => {
+    const book = await tx.books.get(id);
+    if (!book || book.isDeleted) throw new Error("Book no longer available");
+    if (!!book.archived === archived) return;
+    if (archived) book.archived = true;
+    else delete book.archived;
+    await tx.books.put({ ...syncedBookRow(book), isDeleted: false });
   });
 }
 

@@ -677,3 +677,49 @@ test("a deliberate reread preserves the first finish in Journal", async ({ page,
   await page.getByRole("button", { name: "Statistics", exact: true }).click();
   await expect(page.getByText("1 reread", { exact: true })).toBeVisible();
 });
+
+test("Archive keeps a reading book off the shelf until restored", async ({
+  page,
+  localBook: _book,
+}) => {
+  const menu = page.getByRole("button", { name: /Actions for Alice/ });
+  const reading = page.getByRole("region", { name: "Reading", exact: true });
+  const archive = page.getByRole("button", { name: "Archive", exact: true });
+  await menu.click();
+  await page.getByRole("menuitemradio", { name: "Reading", exact: true }).click();
+  await expect(reading).toBeVisible();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  await expect(reading).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+  await archive.click();
+  await expect(menu).toBeVisible();
+  await page.reload();
+  await expect(archive).toHaveAttribute("aria-pressed", "true");
+  await expect(reading).toHaveCount(0);
+  await menu.click();
+  await expect(page.getByRole("menuitemradio", { name: "Reading", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.getByRole("menuitem", { name: "Move to Library" }).click();
+  await expect(menu).toHaveCount(0);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(reading).toBeVisible();
+});
+
+test("Archive imports land directly on that shelf and stay there on reload", async ({ page }) => {
+  await page.goto("/?filter=archive");
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Add to Archive" }).click(),
+  ]);
+  await picker.setFiles(SAMPLE_EPUB_PATH);
+  const title = page.getByRole("heading", { name: SAMPLE_BOOK_TITLE });
+  await expect(title).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(title).toBeVisible();
+});

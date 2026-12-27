@@ -22,6 +22,7 @@ import { JobError, type JobKind } from "@workbench/background-activity";
  * finished are in the database.
  */
 export interface ArrivalRecord {
+  archived?: boolean;
   /** The job's id. */
   key: string;
   batch: number;
@@ -48,6 +49,7 @@ export interface ArrivalRecord {
 }
 
 export interface BookImportInput {
+  archived?: boolean;
   key: string;
   file: File;
   /** When the book counts as added: a batch counts down, so it keeps its order. */
@@ -100,13 +102,14 @@ export class ArrivalRecords {
   getSnapshot = () => this.records;
 
   /** Hold a place for each file, in order. The newest batch comes first. */
-  start(names: readonly string[]): { batch: number; keys: string[] } {
+  start(names: readonly string[], archived = false): { batch: number; keys: string[] } {
     const batch = nextBatch++;
     const added = names.map((fileName, order): ArrivalRecord => ({
       key: `import:${batch}:${order}`,
       batch,
       order,
       fileName,
+      archived,
       sourceFileId: null,
       title: null,
       author: null,
@@ -276,6 +279,7 @@ export function bookImportKind(
       try {
         const book = await importBook(input.file, {
           dateAdded: input.dateAdded,
+          archived: input.archived,
           onStep: (step) => {
             records.found(input.key, step);
             progress({ phase: step.stage });

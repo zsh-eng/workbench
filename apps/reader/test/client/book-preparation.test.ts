@@ -1,3 +1,4 @@
+import { setBookArchived } from "@/data/books";
 import {
   BOOK_MATERIALIZATION_RECIPE_VERSION,
   BookRemovedError,
@@ -116,9 +117,11 @@ describe("prepareBook integration", () => {
       book.rating = 3;
       await db.books.put({ ...book, isDeleted: false });
       await setBookRating(book.id, rating);
+      await setBookArchived(book.id, true);
       const result = await prepareBook(book);
       expect(result.bookChanged).toBe(true);
       expect((await db.books.get(book.id))!.rating).toBe(rating);
+      expect((await db.books.get(book.id))!.archived).toBe(true);
     },
   );
 

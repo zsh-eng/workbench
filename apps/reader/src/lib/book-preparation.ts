@@ -174,6 +174,7 @@ async function commitMaterialization(
       if (!source) {
         const current = await assertBookInLibrary(book, db);
         preparedBook.rating = current.rating;
+        preparedBook.archived = current.archived;
       }
       // Another tab may have added the same file since the caller looked.
       const previous = source && (await lookupBookForImport(source.id, db));

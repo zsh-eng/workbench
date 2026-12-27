@@ -62,6 +62,7 @@ export interface ArrivalSource {
 
 /** An arrival's place in the grid, apart from how far it has come. */
 export interface ArrivalPlace {
+  archived: boolean;
   key: string;
   sourceFileId: ArrivalRecord["sourceFileId"];
   inSheet: boolean;
@@ -149,6 +150,7 @@ class ArrivalFeed {
     const places = arrivals.map((arrival): ArrivalPlace => ({
       key: arrival.key,
       sourceFileId: arrival.sourceFileId,
+      archived: !!arrival.archived,
       inSheet: arrival.sheet === "open",
       duplicate: arrival.progress.stage === "duplicate",
       settled: arrival.settled,
@@ -160,6 +162,7 @@ class ArrivalFeed {
           place.key,
           place.sourceFileId,
           place.inSheet,
+          place.archived,
           place.duplicate,
           place.settled,
           place.pending,
