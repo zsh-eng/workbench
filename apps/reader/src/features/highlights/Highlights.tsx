@@ -713,7 +713,7 @@ function HighlightPage({
                     {origins.map((o) => (
                       <option key={o}>{o}</option>
                     ))}
-                    {origins.length > 1 && <option>Marked twice</option>}
+                    {origins.length > 1 && <option value="Marked twice">Compare highlights</option>}
                   </select>
                 </SourcePicker>
               )}
@@ -1075,7 +1075,7 @@ function EntryRow({
               <button
                 type="button"
                 aria-label="Highlight history"
-                className="pointer-events-auto relative inline-flex min-w-9 justify-end rounded focus-visible:ring-2 focus-visible:ring-ring before:absolute before:-inset-y-2.5 before:inset-x-0"
+                className="earlier-history pointer-events-auto relative inline-flex min-w-9 justify-end rounded focus-visible:ring-2 focus-visible:ring-ring before:absolute before:-inset-y-2.5 before:inset-x-0"
                 onClick={() => setHistoryOpen(true)}
               >
                 <Sources marks={earlier.marks} />

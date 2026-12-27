@@ -97,9 +97,37 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   const icon = page.getByRole("button", { name: /Highlight history from Libby/ }).first();
   await expect(icon.locator("img")).toHaveCount(1);
   await expect(icon.locator("img")).toHaveAttribute("alt", "Libby");
+  await expect(icon.locator("img")).toHaveCSS("filter", "grayscale(1)");
   await icon.tap();
+  await expect(page.getByRole("dialog", { name: "Highlight history" })).toBeVisible();
+  await expect(page.locator(".earlier-margin button[data-active] img").first()).toHaveCSS(
+    "filter",
+    "none",
+  );
   await expect(page.getByText("My first note", { exact: true })).toBeVisible();
   await expect(page.getByText("A note", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await mark.tap();
+  await expect(icon.locator("img")).toHaveCSS("filter", "none");
+  await expect(page.getByText("Highlight in Reader", { exact: true })).toBeVisible();
+  const palette = await page
+    .locator("[data-selection-tools]")
+    .filter({ hasText: "Highlight in Reader" })
+    .boundingBox();
+  const lines = await page
+    .locator('mark[data-highlight-id^="earlier-"]:visible')
+    .evaluateAll((marks) =>
+      marks.flatMap((mark) =>
+        Array.from(mark.getClientRects(), (r) => ({ top: r.top, bottom: r.bottom })),
+      ),
+    );
+  expect(lines.length).toBeGreaterThan(1);
+  for (const line of lines) {
+    expect(line.bottom <= palette!.y || line.top >= palette!.y + palette!.height).toBe(true);
+  }
+  await page.getByRole("button", { name: "Highlight history", exact: true }).tap();
+  await expect(page.getByRole("dialog", { name: "Highlight history" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await mark.tap();
@@ -124,20 +152,20 @@ test("finds earlier highlights on a new import", async ({ page }) => {
   ]);
   await chooser.setFiles(SAMPLE_EPUB_PATH);
   const dialog = await waitForArrival(page);
-  await expect(dialog.getByText("1 highlight found")).toBeVisible();
-  await dialog.getByText("1 highlight found").click();
-  await page.getByRole("button", { name: /Choose match/ }).click();
+  await expect(dialog.getByText("1 passage matched · 1 to review")).toBeVisible();
+  await dialog.getByText("1 passage matched · 1 to review").click();
+  await page.getByRole("button", { name: /Review/ }).click();
   await page.locator("button:has(mark)").first().click();
   await expect(page.getByRole("button", { name: /Change match/ })).toBeVisible();
   await page.getByRole("button", { name: /Change match/ }).click();
-  await page.getByText("Leave unmatched", { exact: true }).click();
-  await expect(page.getByRole("button", { name: /Choose match/ })).toBeVisible();
+  await page.getByText("Remove match", { exact: true }).click();
+  await expect(page.getByRole("button", { name: /Review/ })).toBeVisible();
   await page.getByText("Hide earlier highlights", { exact: true }).click();
-  await dialog.getByText("1 highlight found").click();
+  await dialog.getByText("1 passage matched · 1 to review").click();
   await expect(page.getByText("Show earlier highlights", { exact: true })).toBeVisible();
   await page.getByText("Unlink this edition", { exact: true }).click();
   await page.getByText("Unlink edition", { exact: true }).click();
-  await expect(dialog.getByText("1 highlight found")).toHaveCount(0);
+  await expect(dialog.getByText("1 passage matched · 1 to review")).toHaveCount(0);
 });
 
 test("a spread puts earlier highlights on the two outside edges", async ({ page, localBook }) => {
@@ -195,4 +223,44 @@ test("a spread puts earlier highlights on the two outside edges", async ({ page,
   }
   await spread.locator('[data-reader-page-slot="1"] .earlier-margin button').first().tap();
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test.describe("source colour with a pointer", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1008, height: 640 } });
+  test("only the active passage reveals its sources", async ({ page, localBook }) => {
+    expect(localBook.id).toBeTruthy();
+    await addHistory(page, false, ["the trouble of getting up and picking the daisies"]);
+    await page.goto("/highlights?view=passages");
+    const row = page
+      .getByRole("article")
+      .filter({ hasText: /Alice was beginning/ })
+      .first();
+    const rowIcon = row.locator(".earlier-history img").first();
+    await expect(rowIcon).toHaveCSS("filter", "grayscale(1)");
+    await row.hover();
+    await expect(rowIcon).toHaveCSS("filter", "none");
+    await row.getByRole("button", { name: /Open at:/ }).click();
+    const spread = page.locator('[data-reader-spread-layer="current"]');
+    const button = spread.getByRole("button", { name: /Highlight history from Libby/ }).first();
+    const icon = button.locator("img").first();
+    const mark = spread.locator('mark[data-highlight-id^="earlier-"]').first();
+    await page.mouse.move(0, 0);
+    await expect(icon).toHaveCSS("filter", "grayscale(1)");
+    await mark.hover();
+    await expect(icon).toHaveCSS("filter", "none");
+    await expect(
+      spread
+        .getByRole("button", { name: /Highlight history from Kindle/ })
+        .first()
+        .locator("img")
+        .first(),
+    ).toHaveCSS("filter", "grayscale(1)");
+    await page.mouse.move(0, 0);
+    await expect(icon).toHaveCSS("filter", "grayscale(1)");
+    await page.keyboard.press("Tab");
+    await button.focus();
+    await expect(icon).toHaveCSS("filter", "none");
+    await button.blur();
+    await expect(icon).toHaveCSS("filter", "grayscale(1)");
+  });
 });

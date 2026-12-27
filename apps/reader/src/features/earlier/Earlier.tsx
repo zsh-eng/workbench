@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Eye, EyeOff, ChevronRight, Link2Off } from "lucide-react";
+import { Eye, EyeOff, ChevronRight, Link2Off, History } from "lucide-react";
 import { InkStrokes } from "@/components/InkStrokes";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -65,18 +65,17 @@ function Panel({
   );
 }
 
+function highlightDate(day: string) {
+  return new Date(day + "T12:00").toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export function Evidence({ passage, close }: { passage: Passage; close: () => void }) {
   return (
-    <Panel
-      title={
-        passage.marks.length === 1
-          ? "Earlier highlight"
-          : passage.marks.length === 2
-            ? "Marked twice"
-            : "Marked " + passage.marks.length + " times"
-      }
-      close={close}
-    >
+    <Panel title="Highlight history" close={close}>
       <blockquote className="font-serif text-xl leading-snug text-pretty">
         {passage.highlight.selectedText}
       </blockquote>
@@ -86,12 +85,7 @@ export function Evidence({ passage, close }: { passage: Passage; close: () => vo
             <Sources marks={[m]} />
             {m.source}
             <span className="ml-auto text-xs text-muted-foreground">
-              {m.date &&
-                new Date(m.date + "T12:00").toLocaleDateString(undefined, {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                })}
+              {m.date && highlightDate(m.date)}
             </span>
           </div>
           {m.note && (
@@ -112,11 +106,16 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
   const review = options.find((r) => r.mark.id === selected);
   if (review)
     return (
-      <Panel title="Which passage?" close={close}>
+      <Panel
+        title={
+          review.choices.length === 1 ? "Is this the passage?" : "Which passage did you highlight?"
+        }
+        close={close}
+      >
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Sources marks={[review.mark]} />
           {review.mark.source}
-          {review.mark.date && " · " + review.mark.date}
+          {review.mark.date && " · " + highlightDate(review.mark.date)}
         </div>
         {review.choices.map(({ highlight: h, before, after }) => (
           <button
@@ -130,6 +129,11 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
             {before}
             <mark className="bg-yellow-secondary text-foreground">{h.selectedText}</mark>
             {after}
+            {review.choices.length === 1 && (
+              <span className="mt-3 block border-t pt-3 text-center font-sans text-sm font-medium">
+                {edition.confirmed.includes(review) ? "Keep match" : "Use this passage"}
+              </span>
+            )}
           </button>
         ))}
         <button
@@ -139,7 +143,7 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
             setSelected(undefined);
           }}
         >
-          Leave unmatched
+          {edition.confirmed.includes(review) ? "Remove match" : "Skip for now"}
         </button>
       </Panel>
     );
@@ -147,7 +151,7 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
     return (
       <Panel title="Unlink this edition?" close={close}>
         <p className="text-sm text-muted-foreground">
-          Earlier highlights stay in Highlights and Journal. Your Reader marks stay in this copy.
+          This book will appear separately in your Journal. All your highlights will be kept.
         </p>
         <Button
           size="lg"
@@ -183,7 +187,7 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
                 ...edition.review.map((r) => r.mark),
               ]}
             />
-            {found(edition)}
+            {matchSummary(edition)}
           </div>
           <Button
             variant="ghost"
@@ -207,7 +211,7 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
               >
                 <Sources marks={[mark]} />
                 <span className="min-w-0 flex-1 truncate">{mark.text}</span>
-                {edition.confirmed.includes(item) ? "Change match" : "Choose match"}{" "}
+                {edition.confirmed.includes(item) ? "Change match" : "Review"}{" "}
                 <ChevronRight size={14} />
               </Button>
             );
@@ -225,9 +229,12 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
     </Panel>
   );
 }
-function found(e: Edition) {
-  if (!e.passages.length) return "Review earlier highlights";
-  return e.passages.length + " highlight" + (e.passages.length === 1 ? "" : "s") + " found";
+function matchSummary({ passages, review }: Edition) {
+  const placed = passages.length;
+  const pending = review.length;
+  if (!placed) return pending === 1 ? "1 highlight to review" : pending + " highlights to review";
+  const summary = placed === 1 ? "1 passage matched" : placed + " passages matched";
+  return pending ? summary + " · " + pending + " to review" : summary;
 }
 
 export function EarlierTools({ bookId, arrival = false }: { bookId?: string; arrival?: boolean }) {
@@ -248,7 +255,7 @@ export function EarlierTools({ bookId, arrival = false }: { bookId?: string; arr
               ...edition.review.map((r) => r.mark),
             ]}
           />
-          {found(edition)} <ChevronRight size={13} />
+          {matchSummary(edition)} <ChevronRight size={13} />
         </button>
       ) : (
         <Button
@@ -269,25 +276,50 @@ export function EarlierTools({ bookId, arrival = false }: { bookId?: string; arr
   );
 }
 
+const ActiveSources = createContext<readonly (string | undefined)[]>([]);
+function passageId(target: EventTarget | null) {
+  return target instanceof Element
+    ? target.closest<HTMLElement>("mark[data-highlight-id]")?.dataset.highlightId
+    : undefined;
+}
+
 const HistoryContext = createContext<ReadonlyMap<string, Passage> | null>(null);
 export function EarlierProvider({
   bookId,
   file,
   native,
   visit,
+  activeId,
   children,
 }: {
   bookId: string;
   file?: string;
   native: Highlight[];
   visit?: string;
+  activeId?: string;
   children: ReactNode;
 }) {
   const edition = useEdition(bookId);
   const { visible } = useProjection(edition?.file === file ? edition : undefined, native, visit);
+  const [hovered, setHovered] = useState<string>();
+  const [focused, setFocused] = useState<string>();
   return (
     <HistoryContext.Provider value={visible}>
-      <div className="h-full">{children}</div>
+      <ActiveSources.Provider value={[activeId, hovered, focused]}>
+        <div
+          className="h-full"
+          onPointerOver={(e) => {
+            if (visible.size && e.pointerType !== "touch") setHovered(passageId(e.target));
+          }}
+          onPointerOut={(e) => {
+            if (hovered) setHovered(passageId(e.relatedTarget));
+          }}
+          onFocus={(e) => setFocused(passageId(e.target))}
+          onBlur={() => setFocused(undefined)}
+        >
+          {children}
+        </div>
+      </ActiveSources.Provider>
     </HistoryContext.Provider>
   );
 }
@@ -310,6 +342,7 @@ function Margin({
   space,
 }: MarginProps & { visible: ReadonlyMap<string, Passage> }) {
   const ref = useRef<HTMLDivElement>(null);
+  const active = useContext(ActiveSources);
   const [points, setPoints] = useState<{ ids: string[]; top: number }[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   useLayoutEffect(() => {
@@ -352,6 +385,9 @@ function Margin({
         return (
           <button
             key={ids[0]}
+            data-active={
+              ids.some((id) => active.includes(id) || selected.includes(id)) ? "" : undefined
+            }
             type="button"
             aria-label={"Highlight history from " + sources.join(" and ")}
             style={{ top, width: Math.min(space, compact ? 32 : Math.max(32, fullWidth)) }}
@@ -392,7 +428,7 @@ function Margin({
     </div>
   );
 }
-export type InkTarget = { id: string; x: number; y: number };
+export type InkTarget = { id: string; x: number; y: number; history?: boolean };
 export function EarlierLayer({
   bookId,
   file,
@@ -414,8 +450,29 @@ export function EarlierLayer({
   const ref = useRef<HTMLDivElement>(null);
   const { visible } = useProjection(edition?.file === file ? edition : undefined, native, visit);
   const passage = ink ? visible.get(ink.id) : undefined;
+  useLayoutEffect(() => {
+    const palette = ref.current;
+    const reader = palette?.closest("[data-reader-root]");
+    if (!ink || !palette || !reader) return;
+
+    // A tap targets just one fragment. Leave room for every line under the palette.
+    const box = palette.getBoundingClientRect();
+    const marks = reader.querySelectorAll(`mark[data-highlight-id="${CSS.escape(ink.id)}"]`);
+    const lines = Array.from(marks)
+      .flatMap((mark) => Array.from(mark.getClientRects()))
+      .filter(
+        (r) => r.right > box.left && r.left < box.right && r.bottom > 0 && r.top < innerHeight,
+      );
+    const gap = 8;
+    const above = Math.min(ink.y, ...lines.map((r) => r.top)) - box.height - gap;
+    const below = Math.max(ink.y, ...lines.map((r) => r.bottom)) + gap;
+    const limit = innerHeight - box.height - gap;
+    const top =
+      below <= limit ? below : above >= gap ? above : ink.y > innerHeight / 2 ? gap : limit;
+    palette.style.top = top + "px";
+  }, [ink, passage]);
   useEffect(() => {
-    if (!ink) return;
+    if (!ink || ink.history) return;
     const close = () => setInk(null);
     const outside = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) close();
@@ -435,18 +492,31 @@ export function EarlierLayer({
     };
   }, [ink, setInk]);
   if (!ink || !passage) return null;
+  if (ink.history) return <Evidence passage={passage} close={() => setInk(null)} />;
   return (
     <div
       ref={ref}
       data-selection-tools=""
-      className="fixed z-50 flex -translate-x-1/2 rounded-2xl border bg-popover px-2 py-1 shadow-lg"
+      className="fixed z-50 flex -translate-x-1/2 flex-col rounded-2xl border bg-popover px-2 py-1 shadow-lg"
       style={{
         left: Math.max(106, Math.min(innerWidth - 106, ink.x)),
-        top: ink.y < 125 ? ink.y + 8 : ink.y - 98,
       }}
     >
+      <div className="flex items-center justify-between gap-1 pl-2 text-xs font-medium text-muted-foreground">
+        Highlight in Reader
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="rounded-full"
+          title="Highlight history"
+          aria-label="Highlight history"
+          onClick={() => setInk({ ...ink, history: true })}
+        >
+          <History />
+        </Button>
+      </div>
       <InkStrokes
-        label="Highlight again"
+        label="Highlight in Reader"
         isChosen={() => false}
         nameOf={(color) => "Highlight in " + color}
         targetClassName="size-11"

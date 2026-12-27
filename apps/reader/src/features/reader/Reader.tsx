@@ -513,6 +513,7 @@ export function Reader({ bookId }: { bookId: string }) {
         />
       )}
       <EarlierProvider
+        activeId={earlierInk?.id ?? activeHighlightData?.id}
         bookId={bookId}
         file={book.sourceFileId}
         native={sessionState.highlights}

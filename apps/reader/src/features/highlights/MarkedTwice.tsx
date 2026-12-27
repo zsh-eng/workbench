@@ -69,7 +69,7 @@ function Excerpt({ segment }: { segment: Segment }) {
   const date =
     e.createdAt === null
       ? "Undated"
-      : new Date(e.createdAt).toLocaleDateString("en-GB", {
+      : new Date(e.createdAt).toLocaleDateString(undefined, {
           day: "numeric",
           month: "short",
           year: "numeric",
@@ -109,16 +109,14 @@ export function MarkedTwice({ entries, terms }: { entries: Selection[]; terms: s
     return words.every((w) => haystack.includes(w));
   });
   return (
-    <section className="mt-6 max-w-4xl" aria-label="Marked twice">
-      <h2 className="font-serif text-2xl">Marked twice</h2>
+    <section className="mt-6 max-w-4xl" aria-label="Compare highlights">
+      <h2 className="font-serif text-2xl">Compare highlights</h2>
       <p className="mt-1 text-sm text-muted-foreground" role="status">
         {visible.length
-          ? visible.length +
-            (visible.length === 1 ? " pair" : " pairs") +
-            " · Shared words are shaded."
+          ? "Shading shows where your highlights overlap."
           : terms
-            ? "No matching pairs."
-            : "Passages you highlight across sources will appear here."}
+            ? "No highlights match your search."
+            : "When you highlight the same passage in different apps, you’ll see both versions here."}
       </p>
       {visible.map(({ left, right }, i) => {
         const b = left.entry.book;
