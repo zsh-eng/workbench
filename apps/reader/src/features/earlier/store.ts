@@ -1,3 +1,4 @@
+import { ratingIndex } from "./editions";
 import { useEffect, useSyncExternalStore } from "react";
 import { subscribeChanges } from "@zsh-eng/local-sync/indexed";
 import { db } from "@/data/database";
@@ -13,8 +14,13 @@ export interface Edition extends Result {
   separate: boolean;
 }
 type Decision = { hidden?: boolean; separate?: boolean; choices?: Record<string, string> };
-type Snapshot = { editions: ReadonlyMap<string, Edition>; pending: boolean };
-let snapshot: Snapshot = { editions: new Map(), pending: true };
+type Snapshot = {
+  matchRatings?: ReturnType<typeof ratingIndex>;
+  ratings: ReadonlyMap<string, number>;
+  editions: ReadonlyMap<string, Edition>;
+  pending: boolean;
+};
+let snapshot: Snapshot = { ratings: new Map(), editions: new Map(), pending: true };
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
@@ -25,6 +31,13 @@ const subscribe = (fn: () => void) => {
 function publish(next: Snapshot) {
   snapshot = next;
   for (const fn of listeners) fn();
+}
+export function useGoodreadsRating(id: string) {
+  return useSyncExternalStore(
+    subscribe,
+    () => snapshot.ratings.get(id),
+    () => undefined,
+  );
 }
 export function useEarlierIndex() {
   return useSyncExternalStore(subscribe, () => snapshot);
@@ -83,12 +96,14 @@ export function updateEdition(edition: Edition, patch: Decision) {
   } catch {
     /* Session only when storage is unavailable. */
   }
+  const editions = new Map(snapshot.editions).set(
+    edition.bookId,
+    project(raw, edition.key, edition.preferenceKey),
+  );
   publish({
     ...snapshot,
-    editions: new Map(snapshot.editions).set(
-      edition.bookId,
-      project(raw, edition.key, edition.preferenceKey),
-    ),
+    editions,
+    ratings: snapshot.matchRatings?.(editions) ?? snapshot.ratings,
   });
 }
 export function choosePosition(edition: Edition, markId: string, id: string) {
@@ -119,7 +134,8 @@ async function scan(books: Book[], history: ImportedHistory, signal: AbortSignal
     )
       retained.set(book.id, previous);
   }
-  if (retained.size !== snapshot.editions.size) publish({ editions: retained, pending: true });
+  if (retained.size !== snapshot.editions.size)
+    publish({ ...snapshot, editions: retained, pending: true });
   const current = new Set<string>();
   for (const book of books.sort((a, b) => b.dateAdded - a.dateAdded)) {
     signal.throwIfAborted();
@@ -157,12 +173,18 @@ async function scan(books: Book[], history: ImportedHistory, signal: AbortSignal
     if (snapshot.editions.get(book.id)?.key !== key) {
       const editions = new Map(snapshot.editions);
       editions.set(book.id, project(raw, key, preferenceKey));
-      publish({ editions, pending: true });
+      publish({ ...snapshot, editions, pending: true });
     }
   }
   signal.throwIfAborted();
   for (const key of rawResults.keys()) if (!current.has(key)) rawResults.delete(key);
-  publish({ ...snapshot, pending: false });
+  const matchRatings = ratingIndex(books, history.books);
+  publish({
+    ...snapshot,
+    matchRatings,
+    ratings: matchRatings(snapshot.editions),
+    pending: false,
+  });
 }
 export function EarlierIndex() {
   useEffect(() => {
@@ -173,7 +195,7 @@ export function EarlierIndex() {
       clearTimeout(timer);
       if (reset) {
         rawResults.clear();
-        publish({ editions: new Map(), pending: true });
+        publish({ ratings: new Map(), editions: new Map(), pending: true });
       }
       const signal = (controller = new AbortController()).signal;
       timer = window.setTimeout(() => {
@@ -181,7 +203,7 @@ export function EarlierIndex() {
           const history = await importedHistory();
           signal.throwIfAborted();
           if (!history) {
-            publish({ editions: new Map(), pending: false });
+            publish({ ratings: new Map(), editions: new Map(), pending: false });
             return;
           }
           const books = await getAllBooks();

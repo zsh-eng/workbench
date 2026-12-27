@@ -10,7 +10,8 @@ import { Miniature } from "@/components/Miniature";
 import { MarkedTwice } from "./MarkedTwice";
 import { SourcePicker } from "@/features/journal/SourcePicker";
 import { cachedHistory, importedHistory } from "@/data/journal";
-import { matchEditions, playLocation, sourceKey } from "@/features/journal/snapshot";
+import { matchEditions } from "@/features/earlier/editions";
+import { playLocation, sourceKey } from "@/features/journal/snapshot";
 
 import { APP_CONTENT_TOP, APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { InkStrokes } from "@/components/InkStrokes";

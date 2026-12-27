@@ -684,7 +684,7 @@ export function ShelfBook({
           <span className="mt-1.5 block font-numeric text-[11.5px] text-muted-foreground tabular-nums">
             {Math.round(progress * 100)}%{" "}
             <span className="max-md:[@media(hover:hover)]:block max-md:[@media(hover:hover)]:not-empty:mt-1.5">
-              <RatingMark rating={book.rating} />
+              <RatingMark bookId={book.id} rating={book.rating} />
             </span>
           </span>
         </span>
@@ -747,7 +747,7 @@ export function BookTile({
           {book.title}
         </h3>
         <span className="block truncate text-[12px] text-muted-foreground">{book.author}</span>
-        <RatingMark rating={book.rating} />
+        <RatingMark bookId={book.id} rating={book.rating} />
       </BookLink>
       <LibraryCoverActivity
         bookId={book.id}
@@ -807,7 +807,7 @@ export function BookRow({
           <span className="font-serif text-[16px]">{book.title}</span>
           <span className="text-[12.5px] text-muted-foreground"> · {book.author}</span>
         </span>
-        <RatingMark rating={book.rating} />
+        <RatingMark bookId={book.id} rating={book.rating} />
       </BookLink>
       <LibraryCoverActivity bookId={book.id} compact className="top-[10px] left-0 h-9 w-6" />
       <span className="w-28 text-[12.5px] text-muted-foreground max-md:hidden">

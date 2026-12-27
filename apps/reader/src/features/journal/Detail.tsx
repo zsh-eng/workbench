@@ -241,7 +241,7 @@ export function Detail({
             <h2>{book.title}</h2>
             <p>{book.author}</p>
             {book.context && <small>{book.context}</small>}
-            <Rating book={book} />
+            <Rating book={book} label />
           </div>
         </div>
         {lightbox.viewer}

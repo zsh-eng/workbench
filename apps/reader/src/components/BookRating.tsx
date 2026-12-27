@@ -1,3 +1,5 @@
+import { useGoodreadsRating } from "@/features/earlier/store";
+import goodreadsIcon from "@/features/journal/goodreads.png";
 import { bookKeys } from "@/hooks/use-book-loader";
 import { getBookRating, setBookRating, type BookRating } from "@/data/books";
 import { cn } from "@/lib/utils";
@@ -8,7 +10,23 @@ import "./book-rating.css";
 
 const scores = [1, 2, 3, 4, 5] as const;
 
-export function RatingMark({ rating }: { rating?: BookRating }) {
+export function RatingMark({ bookId, rating }: { bookId: string; rating?: BookRating }) {
+  const imported = useGoodreadsRating(bookId);
+  if (!rating && imported) {
+    const label = `Your Goodreads rating: ${imported} out of 5`;
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        title={label}
+        className="inline-flex shrink-0 items-center gap-1 align-middle text-xs text-muted-foreground tabular-nums"
+      >
+        <Star className="size-3" fill="currentColor" aria-hidden />
+        {imported}
+        <img src={goodreadsIcon} alt="" className="size-3.5 rounded-[3px] grayscale opacity-75" />
+      </span>
+    );
+  }
   if (!rating) return null;
   return (
     <span
@@ -107,6 +125,7 @@ function useRatingDrag(onRate: (score: BookRating) => void) {
 
 /** The finish notification and the Library edit the same local book. */
 export function RatingStars({ bookId, compact = false }: { bookId: string; compact?: boolean }) {
+  const imported = useGoodreadsRating(bookId);
   const { data: stored } = useQuery({
     queryKey: [...bookKeys.detail(bookId), "rating"],
     queryFn: () => getBookRating(bookId),
@@ -121,6 +140,7 @@ export function RatingStars({ bookId, compact = false }: { bookId: string; compa
     <RatingControl
       compact={compact}
       rating={rating}
+      imported={imported}
       onRate={save.mutate}
       celebrate={save.isSuccess && save.variables === 5}
       error={save.isError}
@@ -130,12 +150,14 @@ export function RatingStars({ bookId, compact = false }: { bookId: string; compa
 
 export function RatingControl({
   compact,
+  imported,
   rating,
   onRate,
   celebrate,
   error,
 }: {
   compact: boolean;
+  imported?: number;
   rating?: BookRating | null;
   onRate: (score: BookRating | undefined) => void;
   celebrate?: boolean;
@@ -144,12 +166,13 @@ export function RatingControl({
   const drag = useRatingDrag((score) => {
     if (score !== rating) onRate(score);
   });
-  const shown = drag.preview ?? rating ?? 0;
+  const fromGoodreads = !rating && !!imported && !drag.preview;
+  const shown = drag.preview ?? rating ?? imported ?? 0;
   return (
     <span className={compact ? "block" : "mt-4 block w-full max-w-76"}>
       <span
         role="group"
-        aria-label="Your rating"
+        aria-label={fromGoodreads ? `Your Goodreads rating: ${imported} out of 5` : "Your rating"}
         className={cn("flex touch-none select-none", compact && "-mb-1.5 -ml-2 max-w-52")}
       >
         {scores.map((score) => (
@@ -157,7 +180,7 @@ export function RatingControl({
             key={score}
             type="button"
             aria-label={score === 1 ? "1 star" : `${score} stars`}
-            aria-pressed={rating === score}
+            aria-pressed={(rating ?? imported) === score}
             data-lit={score <= shown ? "" : undefined}
             data-preview={score === drag.preview ? "" : undefined}
             data-favourite={!compact && score === 5 && celebrate && rating === 5 ? "" : undefined}
@@ -171,14 +194,27 @@ export function RatingControl({
               aria-hidden
               className={cn("rating-star", compact ? "size-6" : "w-[82%] max-w-12")}
             />
+            {shown > score - 1 && shown < score && (
+              <span
+                aria-hidden
+                className={cn(
+                  "rating-star rating-fraction",
+                  compact ? "size-6" : "w-[82%] max-w-12",
+                )}
+                style={{ clipPath: `inset(0 ${100 * (score - shown)}% 0 0)` }}
+              />
+            )}
           </button>
         ))}
       </span>
+      {compact && fromGoodreads && (
+        <span className="block text-xs opacity-75">{shown} on Goodreads</span>
+      )}
       {!compact && (
         <>
           <span className="mt-2 block text-sm font-medium" aria-live="polite">
             <span key={shown} className="rating-words inline-block">
-              {descriptions[shown]}
+              {fromGoodreads ? `You rated it ${shown} on Goodreads` : descriptions[shown]}
             </span>
           </span>
           {rating && (
@@ -187,7 +223,7 @@ export function RatingControl({
               className="rating-words mx-auto mt-3 block min-h-11 rounded-full bg-secondary px-5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-muted"
               onClick={() => onRate(undefined)}
             >
-              Clear rating
+              {imported ? `Use Goodreads rating (${imported})` : "Clear rating"}
             </button>
           )}
         </>

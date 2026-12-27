@@ -106,7 +106,7 @@ export function Reviews({ books, open, close, suggest }: Props) {
               <Cover book={b} />
               <h2>{b.title}</h2>
               <small>{b.author}</small>
-              <Rating book={b} />
+              <Rating book={b} review />
               <span className="jr-review-quote">{b.review}</span>
               <span className="jr-view">
                 View book <ChevronRight size={15} />

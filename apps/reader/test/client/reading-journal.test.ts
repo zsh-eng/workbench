@@ -1,3 +1,4 @@
+import { ratingIndex } from "@/features/earlier/editions";
 import { adjacentPeriods } from "@/features/reading-sessions/session-ranges";
 import { journalStatsInput } from "@/features/reading-sessions/history";
 import {
@@ -99,6 +100,89 @@ it("joins by reviewed ID, scopes active dates, and keeps shelf membership after 
   await db.books.update("native", { isDeleted: true });
   expect((await load())[0].sources).toEqual(["Libby", "Goodreads"]);
 });
+it("keeps the original Goodreads score when Reader overrides it and never invents a finish", async () => {
+  await addBook();
+  await replaceHistory(file([{ ...work, goodreads: { ...work.goodreads, shelf: "read" } }]));
+  const rows = (await importedHistory())!.books;
+  const library = await db.books.toArray();
+  expect(ratingIndex(library, rows)(new Map()).get("native")).toBe(3.75);
+  await db.books.update("native", { rating: 4 });
+  const [book] = await load();
+  expect(book.stars).toBe(4);
+  expect(timelineFor(book, "Reader").stars).toBe(4);
+  expect(timelineFor(book, "Goodreads").stars).toBe(3.75);
+  expect(await db.readingState.count()).toBe(0);
+  expect((await db.books.get("native"))?.rating).toBe(4);
+  await removeHistory();
+  expect((await load())[0].stars).toBe(4);
+});
+
+it("keeps a suggested edition’s score out of the imported work timeline", async () => {
+  await addBook();
+  await db.books.update("native", { rating: 2 });
+  await replaceHistory(file([{ ...work, readerId: undefined }]));
+  const suggestion = { bookId: "native", workId: work.id, passages: [], separate: false };
+  const books = journalBooks(
+    await journalRecords(),
+    await importedHistory(),
+    new Map([["native", suggestion]]),
+  );
+  expect(books).toHaveLength(2);
+  expect(books.find((b) => b.readerId === "native")?.stars).toBe(2);
+  expect(books.find((b) => b.sources.includes("Goodreads"))?.stars).toBe(3.75);
+});
+
+it("does not put a score on an ambiguous edition, or confuse no rating with zero stars", async () => {
+  await replaceHistory(file([work]));
+  const rows = (await importedHistory())!.books;
+  const copy = { title: work.title, author: work.author, id: "copy" };
+  const second = { ...copy, id: "second" };
+  const verified = { workId: work.id, passages: [{}], separate: false };
+  const suggestion = { ...verified, passages: [] };
+  for (const library of [
+    [copy, second],
+    [second, copy],
+  ]) {
+    const match = ratingIndex(library, rows);
+    expect(match(new Map()).size).toBe(0);
+    expect(
+      match(
+        new Map([
+          ["copy", suggestion],
+          ["second", verified],
+        ]),
+      ),
+    ).toEqual(new Map([["second", 3.75]]));
+    expect(
+      match(
+        new Map([
+          ["copy", verified],
+          ["second", verified],
+        ]),
+      ).size,
+    ).toBe(0);
+    expect(
+      match(
+        new Map([
+          ["copy", { ...verified, separate: true }],
+          ["second", verified],
+        ]),
+      ),
+    ).toEqual(new Map([["second", 3.75]]));
+  }
+  expect(
+    ratingIndex([copy], [{ ...rows[0], goodreads: { ...work.goodreads, rating: 0 } }])(new Map())
+      .size,
+  ).toBe(0);
+  const duplicate = { ...rows[0], id: "another", readerId: undefined, goodreads: undefined };
+  expect(ratingIndex([copy], [...rows, duplicate])(new Map()).size).toBe(0);
+  for (const fields of [{ author: "Unknown Author" }, { title: "?" }]) {
+    expect(ratingIndex([{ ...copy, ...fields }], [{ ...rows[0], ...fields }])(new Map()).size).toBe(
+      0,
+    );
+  }
+});
+
 it("keeps a later lookup searchable without recording a read or overwriting a custom shelf", async () => {
   await replaceHistory(
     file([

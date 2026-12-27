@@ -1,3 +1,4 @@
+import { matchEditions } from "../earlier/editions";
 import type { Edition } from "../earlier/store";
 import { bookReadingVisits } from "@/lib/reading-session-stats";
 import type { ImportedHistory, journalRecords } from "@/data/journal";
@@ -49,6 +50,8 @@ export interface Book {
   goodreadsThrough?: string;
   reads: number;
   stars: number | null;
+  goodreadsRating?: number;
+  readerRating?: number;
   shelf?: string;
   recalledFinish?: boolean;
   finish: string;
@@ -167,7 +170,8 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
   }
   if (g) {
     b.sources.push("Goodreads");
-    b.stars = g.rating;
+    b.stars = g.rating || null;
+    b.goodreadsRating = g.rating || undefined;
     b.review = g.review;
     b.goodreadsDate = g.dateRead ?? "";
     b.goodreadsThrough = goodreadsThrough;
@@ -304,53 +308,10 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
   return b;
 }
 
-function identity(b: { title: string; author: string }) {
-  const clean = (value: string) =>
-    value
-      .normalize("NFKD")
-      .toLowerCase()
-      .replace(/[^\p{Letter}\p{Number}]/gu, "");
-  return clean(b.title) + "|" + clean(b.author);
-}
-// Keep this identical for the journal and the highlights index. Explicit
-// links win. Never choose one of several matching editions.
-export function matchEditions<T extends { id: string; title: string; author: string }>(
-  library: T[],
-  rows: External[],
-  editions?: ReadonlyMap<string, Edition>,
-) {
-  const result = new Map<External, T>();
-  const libraryIds = new Set(library.map((book) => book.id));
-  const links = new Map<string, External>();
-  const candidates = new Map<string, External | null>();
-  for (const row of rows) {
-    if (row.readerId && libraryIds.has(row.readerId)) links.set(row.readerId, row);
-    else if (row.author.trim()) {
-      const key = identity(row);
-      candidates.set(key, candidates.has(key) ? null : row);
-    }
-  }
-  const counts = new Map<string, number>();
-  for (const book of library) {
-    const key = identity(book);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  for (const book of library) {
-    const key = identity(book);
-    const verified = editions?.get(book.id);
-    if (verified?.separate) continue;
-    const row =
-      links.get(book.id) ??
-      (verified ? rows.find((w) => w.id === verified.workId) : undefined) ??
-      (counts.get(key) === 1 ? candidates.get(key) : null);
-    if (row && (!result.has(row) || row.readerId === book.id)) result.set(row, book);
-  }
-  return result;
-}
 export function journalBooks(
   records: Records,
   history: ImportedHistory | null,
-  editions?: ReadonlyMap<string, Edition>,
+  editions?: ReadonlyMap<string, Pick<Edition, "bookId" | "workId" | "passages" | "separate">>,
 ): Book[] {
   const rows = history?.books ?? [];
   const books = rows.map((row) =>
@@ -364,8 +325,11 @@ export function journalBooks(
       native.set(reader.id, books[i]);
       books[i].readerId = reader.id;
     }
+    // Combine confirmed copies in the work timeline. A suggestion alone
+    // must not move an unrelated Reader score or status onto this work.
     for (const edition of editions?.values() ?? [])
-      if (!edition.separate && edition.workId === row.id) native.set(edition.bookId, books[i]);
+      if (!edition.separate && edition.passages.length && edition.workId === row.id)
+        native.set(edition.bookId, books[i]);
   });
   for (const r of records.books) {
     let b = native.get(r.id);
@@ -377,7 +341,10 @@ export function journalBooks(
     if (!b.sources.includes("Reader")) b.sources.unshift("Reader");
     if (b.status === "Loan only")
       b.status = b.shelf ? (shelves.get(b.shelf) ?? "On shelf") : "On shelf";
-    if (r.rating) b.stars = r.rating;
+    if (r.rating) {
+      b.readerRating = r.rating;
+      b.stars = r.rating;
+    }
     native.set(r.id, b);
   }
   // A new Reading transition after Finished is deliberate. Opening the book
@@ -534,6 +501,13 @@ export function timelineFor(book: Book, source: Source): Book {
       [source]: dates,
     },
     review: source === "Goodreads" ? book.review : "",
+    stars:
+      source === "Goodreads"
+        ? (book.goodreadsRating ?? null)
+        : source === "Reader"
+          ? (book.readerRating ?? null)
+          : null,
+    readerRating: source === "Reader" ? book.readerRating : undefined,
     marks: book.marks.filter((m) => m.source === source),
     events: book.events.filter((e) => e.source === source).map((e) => (e.finish ? { ...e } : e)),
   };
