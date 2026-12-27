@@ -83,8 +83,12 @@ test.describe("Library lift menu", () => {
     expect(await read()).toBeNull();
     await move();
     await expect.poll(read).toBe(5);
-    await expect.poll(height).toBeGreaterThan(initial + 40);
     await waitForSheetToRest(tray);
+    expect(await height()).toBeCloseTo(initial, 0);
+    // A correction at the original third star must not hit Clear rating.
+    const first = (await star("1 star").boundingBox())!;
+    await page.touchscreen.tap((first.x + end.x + end.width) / 2, end.y + end.height / 2);
+    await expect.poll(read).toBe(3);
     await star("Clear rating").tap();
     await expect.poll(read).toBeNull();
     await expect.poll(height).toBeLessThan(initial + 2);

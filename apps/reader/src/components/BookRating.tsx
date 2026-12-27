@@ -211,8 +211,10 @@ export function RatingControl({
         <span className="block text-xs opacity-75">{shown} on Goodreads</span>
       )}
       {!compact && (
-        <>
-          <span className="mt-2 block text-sm font-medium" aria-live="polite">
+        // Keep every star under the finger after the first tap. Inserting
+        // another row below would move the sheet and its hit targets.
+        <span className="flex min-h-11 items-center justify-center gap-1 text-sm font-medium">
+          <span aria-live="polite">
             <span key={shown} className="rating-words inline-block">
               {fromGoodreads ? `You rated it ${shown} on Goodreads` : descriptions[shown]}
             </span>
@@ -220,13 +222,13 @@ export function RatingControl({
           {rating && (
             <button
               type="button"
-              className="rating-words mx-auto mt-3 block min-h-11 rounded-full bg-secondary px-5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-muted"
+              className="rating-words min-h-11 rounded-xl px-2 text-[13px] text-muted-foreground underline decoration-current/40 underline-offset-4 hover:text-foreground"
               onClick={() => onRate(undefined)}
             >
               {imported ? `Use Goodreads rating (${imported})` : "Clear rating"}
             </button>
           )}
-        </>
+        </span>
       )}
       {error && (
         <span role="alert" className="block text-sm">

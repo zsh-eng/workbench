@@ -161,7 +161,7 @@ export function ActivityGlyph({
       </AnimatePresence>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-50">
-          <Popover.Popup className="w-[340px] origin-(--transform-origin) rounded-2xl border bg-popover p-3 text-popover-foreground shadow-md transition-[opacity,transform] duration-150 ease-out outline-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 motion-reduce:transition-none">
+          <Popover.Popup className="w-[340px] origin-(--transform-origin) reader-popover rounded-[18px] p-3 text-popover-foreground transition-[opacity,transform] duration-150 ease-out outline-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 motion-reduce:transition-none">
             <Popover.Title className="mb-2 px-1 text-[13px] font-medium">Activity</Popover.Title>
             <ActivitySheetBody />
           </Popover.Popup>

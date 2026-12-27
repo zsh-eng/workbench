@@ -16,8 +16,7 @@ import { useCopyFeedback } from "@/hooks/use-copy-feedback";
  * The rail: one frosted pill, 44 px across, centred in a landscape
  * tablet's 48 px outer margin so it stays off the ends of the lines.
  */
-const RAIL =
-  "top-1/2 items-center rounded-full border border-border/70 bg-background/80 p-[5px] shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_16%,transparent)] backdrop-blur-xl";
+const RAIL = "top-1/2 items-center reader-tool rounded-full border border-transparent p-[5px]";
 /** A rail's circle: still big for a thumb. */
 const RAIL_BUTTON = "size-8";
 
@@ -223,8 +222,8 @@ export function HighlightToolbar({
         rail
           ? RAIL
           : isBareDesktopPicker
-            ? "rounded-full border border-border bg-popover/95 px-3 py-[3px] shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_14%,transparent)] backdrop-blur-sm"
-            : "rounded-2xl border border-border bg-background p-2 shadow-xl",
+            ? "reader-tool rounded-full border border-transparent px-3 py-[3px]"
+            : "reader-popover rounded-2xl border border-transparent p-2",
       )}
       transition={MOTION.enter}
       {...motionProps}

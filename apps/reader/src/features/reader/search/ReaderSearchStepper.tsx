@@ -42,7 +42,7 @@ export function ReaderSearchStepper({
         className={cn(
           "flex items-center gap-0.5 border",
           floating
-            ? "h-10 rounded-full border-border/80 bg-background p-1 shadow-lg"
+            ? "reader-tool h-10 rounded-full border-transparent p-1"
             : "h-9 rounded-xl border-transparent bg-secondary/70 p-0.5",
         )}
       >

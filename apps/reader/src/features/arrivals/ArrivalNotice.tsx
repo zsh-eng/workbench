@@ -171,7 +171,7 @@ export function ArrivalNotice({
         close(true);
       }}
       className={cn(
-        "fixed right-4 bottom-5 z-40 w-[min(27rem,calc(100%_-_2rem))] rounded-xl border border-border/80 bg-background p-2 shadow-lg",
+        "fixed right-4 bottom-5 z-40 w-[min(27rem,calc(100%_-_2rem))] reader-popover rounded-[18px] p-2",
         // On the right edge of the Library's frame (APP_PAGE_FRAME).
         "md:right-[max(3rem,calc((100%_-_1160px)/2_+_3rem))]",
       )}

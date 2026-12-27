@@ -567,8 +567,58 @@
   --notice-device-light: 1.39;
 }
 
-/* Book actions keep a neutral surface across the reading papers. */
-.neutral-menu,
+/* Raised controls use dark shadows on every paper. Only small tools
+   sample the page behind them. Menus keep the book out of the fill. */
+:root,
+.light,
+.flexoki-light {
+  --surface-fill: #fff;
+  --surface-rim: #24190017;
+  --surface-contact: #130c0012;
+  --surface-shadow: #170d0024;
+  --surface-dim: #1d110037;
+}
+.flexoki-light {
+  --surface-fill: #fffef8;
+}
+.dark,
+.night,
+.flexoki-dark {
+  --surface-fill: #262628;
+  --surface-rim: #ffffff21;
+  --surface-contact: #0004;
+  --surface-shadow: #0007;
+  --surface-dim: #0007;
+}
+.flexoki-dark {
+  --surface-fill: #262523;
+}
+.night {
+  --surface-fill: #1b1b1c;
+}
+
+.reader-menu,
+.lift-menu .lift-menu-panel,
+.reader-popover,
+.reader-tool {
+  background: var(--surface-fill);
+  box-shadow:
+    0 0 0 1px var(--surface-rim),
+    0 2px 4px -1px var(--surface-contact),
+    0 12px 32px -8px var(--surface-shadow);
+}
+.reader-tool {
+  background: color-mix(in srgb, var(--surface-fill) 94%, transparent);
+  backdrop-filter: blur(12px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .reader-tool {
+    background: var(--surface-fill);
+    backdrop-filter: none;
+  }
+}
+
+.reader-menu,
 .lift-menu .lift-menu-panel {
   --popover: #fff;
   --popover-foreground: #151515;
@@ -579,13 +629,9 @@
   --border: #e6e6e6;
   background: var(--popover);
   color: var(--popover-foreground);
-  border-radius: 16px;
-  box-shadow:
-    0 0 0 1px #7773,
-    0 3px 7px #0001,
-    0 14px 34px -5px #0002;
+  border-radius: 18px;
 }
-:root:is(.dark, .flexoki-dark, .night) :is(.neutral-menu, .lift-menu-panel) {
+:root:is(.dark, .flexoki-dark, .night) :is(.reader-menu, .lift-menu-panel) {
   --popover: var(--notice-surface);
   --popover-foreground: var(--notice-text);
   --muted-foreground: #bdbdc1;
@@ -594,9 +640,38 @@
   --destructive: #ff9186;
   --border: #444446;
 }
+.reader-menu
+  :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]) {
+  border-radius: 10px;
+}
+
+/* Keep the shared sheet's geometry, stacked-sheet shading and drag
+   transforms. Its backdrop belongs to the bottom sheet of the stack. */
+.reader-panel,
+.detent-sheet-overlay[data-sheet-layout] .detent-sheet-recede::before {
+  background: var(--surface-fill);
+  border-color: var(--surface-rim);
+  box-shadow: 0 5px 24px -6px var(--surface-shadow);
+}
+/* Dark paper's secondary color is almost identical to a raised sheet.
+   Keep buttons and selected rows distinct from their new background. */
+:is(.dark, .flexoki-dark, .night) :is(.reader-panel, .detent-sheet-recede, .reader-popover) {
+  --secondary: color-mix(in srgb, var(--surface-fill), white 14%);
+  --muted: color-mix(in srgb, var(--surface-fill), white 9%);
+  --accent: var(--secondary);
+}
+:root .detent-sheet-overlay[data-stack-base] .detent-sheet-backdrop,
+.reader-scrim {
+  background: var(--surface-dim);
+}
+@media (forced-colors: active) {
+  :is(.reader-menu, .reader-popover, .reader-tool, .reader-panel, .lift-menu-panel) {
+    outline: 1px solid CanvasText;
+  }
+}
+
 .neutral-menu {
   padding: 6px;
-  border: none;
 }
 .neutral-menu :is([role="menuitem"], [role="menuitemradio"]) {
   min-height: 35px;
