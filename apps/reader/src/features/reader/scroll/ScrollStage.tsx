@@ -264,6 +264,7 @@ export function pullResistance(distance: number): number {
 }
 
 interface ScrollRowViewProps {
+  margin: number;
   row: ScrollRow;
   index: number;
   top: number;
@@ -273,6 +274,7 @@ interface ScrollRowViewProps {
 }
 
 const ScrollRowView = memo(function ScrollRowView({
+  margin,
   row,
   index,
   top,
@@ -292,7 +294,7 @@ const ScrollRowView = memo(function ScrollRowView({
         height: row.height,
       }}
     >
-      <EarlierMargin content={row.slice} />
+      <EarlierMargin content={row.slice} space={margin} />
       <PageSliceView slice={row.slice} sliceIndex={index} baseFontSize={baseFontSize} />
     </div>
   );
@@ -1251,6 +1253,7 @@ export function ScrollStage({
               const index = range.start + offset;
               return (
                 <ScrollRowView
+                  margin={paddingLeftPx}
                   key={row.key}
                   row={row}
                   index={index}

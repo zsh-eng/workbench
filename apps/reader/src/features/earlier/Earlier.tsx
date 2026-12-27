@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Eye, EyeOff, ChevronRight, Link2Off } from "lucide-react";
 import { InkStrokes } from "@/components/InkStrokes";
+import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useCompactWindow } from "@/hooks/use-compact-window";
@@ -21,7 +22,7 @@ import "./earlier.css";
 
 export function Sources({ marks }: { marks: Mark[] }) {
   return (
-    <span className="inline-flex shrink-0 items-center -space-x-1">
+    <span className="inline-flex shrink-0 items-center gap-1">
       {Array.from(new Set(marks.map((m) => m.source))).map((source) => (
         <img
           key={source}
@@ -148,21 +149,23 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
         <p className="text-sm text-muted-foreground">
           Earlier highlights stay in Highlights and Journal. Your Reader marks stay in this copy.
         </p>
-        <button
-          className="min-h-11 rounded-full bg-foreground text-background"
+        <Button
+          size="lg"
+          className="min-h-11 rounded-full"
           onClick={() => {
             updateEdition(edition, { separate: true });
             close();
           }}
         >
           Unlink edition
-        </button>
+        </Button>
       </Panel>
     );
   return (
     <Panel title="Earlier highlights" close={close}>
       {edition.separate ? (
-        <button
+        <Button
+          variant="ghost"
           className="min-h-11"
           onClick={() => {
             updateEdition(edition, { separate: false });
@@ -170,7 +173,7 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
           }}
         >
           Link this edition
-        </button>
+        </Button>
       ) : (
         <>
           <div className="flex items-center gap-2 text-sm">
@@ -182,8 +185,9 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
             />
             {found(edition)}
           </div>
-          <button
-            className="flex min-h-11 items-center gap-3 border-t text-sm"
+          <Button
+            variant="ghost"
+            className="flex min-h-11 justify-start px-1 font-normal items-center gap-3 border-t text-sm"
             onClick={() => {
               updateEdition(edition, { hidden: !edition.hidden });
               close();
@@ -191,12 +195,13 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
           >
             {edition.hidden ? <Eye size={18} /> : <EyeOff size={18} />}
             {edition.hidden ? "Show earlier highlights" : "Hide earlier highlights"}
-          </button>
+          </Button>
           {options.map((item) => {
             const { mark } = item;
             return (
-              <button
-                className="flex min-h-11 items-center gap-2 border-t text-left text-sm"
+              <Button
+                variant="ghost"
+                className="flex min-h-11 justify-start px-1 font-normal items-center gap-2 border-t text-left text-sm"
                 key={mark.id}
                 onClick={() => setSelected(mark.id)}
               >
@@ -204,16 +209,17 @@ function Manage({ edition, close }: { edition: Edition; close: () => void }) {
                 <span className="min-w-0 flex-1 truncate">{mark.text}</span>
                 {edition.confirmed.includes(item) ? "Change match" : "Choose match"}{" "}
                 <ChevronRight size={14} />
-              </button>
+              </Button>
             );
           })}
-          <button
-            className="flex min-h-11 items-center gap-3 border-t text-sm text-muted-foreground"
+          <Button
+            variant="ghost"
+            className="flex min-h-11 justify-start px-1 font-normal items-center gap-3 border-t text-sm text-muted-foreground"
             onClick={() => setConfirm(true)}
           >
             <Link2Off size={17} />
             Unlink this edition
-          </button>
+          </Button>
         </>
       )}
     </Panel>
@@ -245,16 +251,18 @@ export function EarlierTools({ bookId, arrival = false }: { bookId?: string; arr
           {found(edition)} <ChevronRight size={13} />
         </button>
       ) : (
-        <button
+        <Button
+          variant="ghost"
+          size="icon-sm"
           type="button"
           data-earlier-tools=""
           aria-label="Earlier highlights"
           title="Earlier highlights"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary"
+          className="relative rounded-full text-muted-foreground before:absolute before:-inset-1.5 before:rounded-full hover:bg-secondary"
           onClick={() => setOpen(true)}
         >
           {edition.hidden || edition.separate ? <EyeOff size={17} /> : <Eye size={17} />}
-        </button>
+        </Button>
       )}
       {open && <Manage key={edition.key} edition={edition} close={() => setOpen(false)} />}
     </>
@@ -286,11 +294,21 @@ export function EarlierProvider({
 
 // Anchor outside the selectable lines. Coordinates are relative to the page
 // (or virtual scroll row), so turns and scrolling move the two together.
-export function EarlierMargin({ content }: { content: unknown }) {
-  const visible = useContext(HistoryContext);
-  return visible?.size ? <Margin visible={visible} content={content} /> : null;
+interface MarginProps {
+  content: unknown;
+  side?: "left" | "right";
+  space: number;
 }
-function Margin({ visible, content }: { visible: ReadonlyMap<string, Passage>; content: unknown }) {
+export function EarlierMargin(props: MarginProps) {
+  const visible = useContext(HistoryContext);
+  return visible?.size ? <Margin visible={visible} {...props} /> : null;
+}
+function Margin({
+  visible,
+  content,
+  side = "left",
+  space,
+}: MarginProps & { visible: ReadonlyMap<string, Passage> }) {
   const ref = useRef<HTMLDivElement>(null);
   const [points, setPoints] = useState<{ ids: string[]; top: number }[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -321,25 +339,28 @@ function Margin({ visible, content }: { visible: ReadonlyMap<string, Passage>; c
   }, [visible, content]);
   const selectedPassages = selected.flatMap((id) => visible.get(id) ?? []);
   return (
-    <div ref={ref} className="earlier-margin" data-reader-control="">
+    <div ref={ref} className="earlier-margin" data-side={side} data-reader-control="">
       {points.map(({ ids, top }) => {
         const marks = ids.flatMap((id) => visible.get(id)?.marks ?? []);
         if (!marks.length) return null;
+        // Keep the full history reachable from one target. In tight margins
+        // show the most recent source instead of stacking or clipping icons.
+        const sources = Array.from(new Set(marks.map((m) => m.source)));
+        const fullWidth = sources.length * 14 + (sources.length - 1) * 4 + 12;
+        const compact = space < fullWidth;
+        const latest = marks.reduce((a, b) => ((b.date ?? "") > (a.date ?? "") ? b : a));
         return (
           <button
             key={ids[0]}
             type="button"
-            aria-label={
-              "Highlight history from " +
-              Array.from(new Set(marks.map((m) => m.source))).join(" and ")
-            }
-            style={{ top }}
+            aria-label={"Highlight history from " + sources.join(" and ")}
+            style={{ top, width: Math.min(space, compact ? 32 : Math.max(32, fullWidth)) }}
             onClick={(event) => {
               event.stopPropagation();
               setSelected(ids);
             }}
           >
-            <Sources marks={marks} />
+            <Sources marks={compact ? [latest] : marks} />
           </button>
         );
       })}

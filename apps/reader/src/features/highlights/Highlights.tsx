@@ -1029,12 +1029,7 @@ function EntryRow({
   const rule = passageInk(color);
   const summary = passage ?? note ?? "";
   return (
-    <article
-      className={cn(
-        "group relative -mx-3 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-foreground/[0.025]",
-        earlier && "min-h-[86px]",
-      )}
-    >
+    <article className="group relative -mx-3 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-foreground/[0.025]">
       <button
         type="button"
         aria-label="Copy"
@@ -1050,7 +1045,8 @@ function EntryRow({
           className="mt-1 mb-6 w-[3px] shrink-0 self-stretch rounded-full"
           style={{ background: rule }}
         />
-        <div className="min-w-0 flex-1 pr-8">
+        {/* Reserve separate hit areas for Open and History on a one-line quote. */}
+        <div className={cn("min-w-0 flex-1 pr-8", earlier && "flex min-h-[62px] flex-col")}>
           {passage && (
             <p
               data-passage=""
@@ -1070,22 +1066,24 @@ function EntryRow({
               <Marked text={note} terms={terms} />
             </p>
           )}
-          <p className="mt-1.5 truncate text-[12px] text-muted-foreground">
-            <span role="status">{feedback}</span>
-            {!feedback && meta}
-          </p>
+          <div className="mt-auto -mr-8 flex items-center gap-2 pt-1.5">
+            <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
+              <span role="status">{feedback}</span>
+              {!feedback && meta}
+            </p>
+            {earlier && (
+              <button
+                type="button"
+                aria-label="Highlight history"
+                className="pointer-events-auto relative inline-flex min-w-9 justify-end rounded focus-visible:ring-2 focus-visible:ring-ring before:absolute before:-inset-y-2.5 before:inset-x-0"
+                onClick={() => setHistoryOpen(true)}
+              >
+                <Sources marks={earlier.marks} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
-      {earlier && (
-        <button
-          type="button"
-          aria-label="Highlight history"
-          className="absolute right-0 bottom-1 grid min-h-9 min-w-11 place-items-center"
-          onClick={() => setHistoryOpen(true)}
-        >
-          <Sources marks={earlier.marks} />
-        </button>
-      )}
       {earlier && historyOpen && <Evidence passage={earlier} close={() => setHistoryOpen(false)} />}
       {onOpen && (
         <button

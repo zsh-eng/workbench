@@ -141,6 +141,7 @@ export const SpreadView = memo(function SpreadView({
             );
           }
 
+          const rightPage = spreadConfig.columns === 2 && slot.slotIndex === 1;
           return (
             <div
               key={`page-${slot.slotIndex}-${getPageContentKey(slot.page)}`}
@@ -167,7 +168,11 @@ export const SpreadView = memo(function SpreadView({
                   />
                 ))}
               </div>
-              <EarlierMargin content={slot.page} />
+              <EarlierMargin
+                content={slot.page}
+                side={rightPage ? "right" : "left"}
+                space={rightPage ? paddingRightPx : paddingLeftPx}
+              />
             </div>
           );
         })}

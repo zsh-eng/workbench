@@ -14,8 +14,6 @@
 }
 .earlier-margin button {
   position: absolute;
-  right: 100%;
-  width: clamp(26px, 7vw, 36px);
   height: 30px;
   display: grid;
   place-items: center;
@@ -23,15 +21,14 @@
   pointer-events: auto;
   cursor: pointer;
 }
-.earlier-margin button span {
-  flex-direction: column;
+.earlier-margin[data-side="left"] button {
+  right: 100%;
+}
+.earlier-margin[data-side="right"] button {
+  left: 100%;
 }
 .earlier-margin button img {
   width: 14px;
   height: 14px;
   margin: 0;
-}
-.earlier-margin button img + img {
-  margin-top: -4px;
-  margin-left: 2px;
 }

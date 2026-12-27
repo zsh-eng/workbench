@@ -1,8 +1,14 @@
 import { test } from "./helpers/profile-test";
-import { expect, waitForArrival, chooseFirstBook, SAMPLE_EPUB_PATH } from "./helpers/fixtures";
+import {
+  nextSpread,
+  expect,
+  waitForArrival,
+  chooseFirstBook,
+  SAMPLE_EPUB_PATH,
+} from "./helpers/fixtures";
 import type { Page } from "@playwright/test";
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-async function addHistory(page: Page, extra = false) {
+async function addHistory(page: Page, extra = false, quotes: string[] = []) {
   await page.getByRole("link", { name: "Journal", exact: true }).click();
   await page.getByLabel("Sources", { exact: true }).selectOption("manage");
   const history = {
@@ -24,6 +30,7 @@ async function addHistory(page: Page, extra = false) {
           days: [],
           sent: [],
           marks: [
+            ...quotes.map((text) => ({ text, note: "", location: null, date: "2022-03-21" })),
             {
               date: "2021-01-01",
               location: 12,
@@ -73,6 +80,13 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   await page.getByRole("button", { name: "Passages", exact: true }).click();
   await expect(page.getByRole("button", { name: /Open at:/ })).toHaveCount(1);
   await expect(page.getByRole("article")).toContainText("Libby");
+  const icons = page.getByRole("button", { name: "Highlight history", exact: true }).locator("img");
+  await expect(icons).toHaveCount(2);
+  const [a, b] = await icons.evaluateAll((els) =>
+    els.map((el) => el.getBoundingClientRect().toJSON()),
+  );
+  expect(a.right).toBeLessThan(b.left);
+  expect(a.top).toBe(b.top);
   await expect(page.getByRole("article").locator("[data-note]")).toHaveText("A note");
   await page
     .getByRole("button", { name: /Open at:/ })
@@ -81,6 +95,8 @@ test("matches an existing book and keeps earlier ink independent", async ({ page
   const mark = page.locator('mark[data-highlight-id^="earlier-"]:visible').first();
   await expect(mark).toBeVisible();
   const icon = page.getByRole("button", { name: /Highlight history from Libby/ }).first();
+  await expect(icon.locator("img")).toHaveCount(1);
+  await expect(icon.locator("img")).toHaveAttribute("alt", "Libby");
   await icon.tap();
   await expect(page.getByText("My first note", { exact: true })).toBeVisible();
   await expect(page.getByText("A note", { exact: true })).toBeVisible();
@@ -122,4 +138,61 @@ test("finds earlier highlights on a new import", async ({ page }) => {
   await page.getByText("Unlink this edition", { exact: true }).click();
   await page.getByText("Unlink edition", { exact: true }).click();
   await expect(dialog.getByText("1 highlight found")).toHaveCount(0);
+});
+
+test("a spread puts earlier highlights on the two outside edges", async ({ page, localBook }) => {
+  expect(localBook.id).toBeTruthy();
+  await page.setViewportSize({ width: 1008, height: 640 });
+  await addHistory(page, false, [
+    "in another moment down went Alice after it",
+    "she had plenty of time as she went down",
+    "she took down a jar from one of the shelves",
+    "how brave they'll all think me at home",
+    "I must be getting somewhere near the centre of the earth",
+    "she was rather glad there was no one listening",
+    "but it was too dark to see anything",
+    "I hope they'll remember her saucer of milk",
+    "she soon made out that she was in a long low hall",
+    "there were doors all round the hall",
+    "there was a little three-legged table",
+    "the loveliest garden you ever saw",
+  ]);
+  await page.goto("/highlights?view=passages");
+  const short = page.getByRole("article").filter({ hasText: /in another moment down went Alice/i });
+  const history = short.getByRole("button", { name: "Highlight history" });
+  await expect(history).toBeVisible();
+  const openBox = (await short.getByRole("button", { name: /Open at:/ }).boundingBox())!;
+  const historyBox = (await history.boundingBox())!;
+  expect(historyBox.y - 10).toBeGreaterThanOrEqual(openBox.y + openBox.height);
+  await history.tap();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: /Open at: Alice was beginning/ })
+    .first()
+    .click();
+  const spread = page.locator('[data-reader-spread-layer="current"]');
+  const buttons = spread.locator(".earlier-margin button");
+  await expect(buttons.first()).toBeVisible();
+  for (
+    let i = 0;
+    i < 3 &&
+    (await spread.locator("[data-reader-page-slot]:has(.earlier-margin button)").count()) < 2;
+    i++
+  )
+    await nextSpread(page);
+  for (const side of [0, 1]) {
+    const slot = spread.locator('[data-reader-page-slot="' + side + '"]');
+    const button = slot.locator(".earlier-margin button").first();
+    await expect(button).toBeVisible();
+    const rect = (await slot.boundingBox())!;
+    const marker = (await button.boundingBox())!;
+    expect(marker.x).toBeGreaterThanOrEqual(-1);
+    expect(marker.x + marker.width).toBeLessThanOrEqual(1009);
+    if (side === 0) expect(marker.x + marker.width).toBeLessThanOrEqual(rect.x + 1);
+    else expect(marker.x).toBeGreaterThanOrEqual(rect.x + rect.width - 1);
+  }
+  await spread.locator('[data-reader-page-slot="1"] .earlier-margin button').first().tap();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
