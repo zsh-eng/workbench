@@ -88,8 +88,16 @@ Explicitly choosing ink creates a normal Reader highlight. Removing that
 highlight reveals the earlier ink. An explicit visit may temporarily reveal
 one hidden passage without moving the reading checkpoint. Visibility and
 unlinking are device preferences scoped by profile, work and EPUB file.
-Confirmed positions additionally require the same match revision. The
-original history is never rewritten.
+Confirmations for account history sync through one `readingSettings` record
+per mark. Older clients already understand this table and read only its
+`default` row. A match row carries an opaque revision, mark ordinal and
+position. A cleared position is an explicit value so older local choices
+cannot restore it. Each device verifies the position against its own EPUB.
+Older local matches can be copied explicitly from Earlier highlights.
+Copies have lower priority than direct choices, even if a stale device
+uploads a copy later. Numeric keys restore earlier review options only.
+Device-only imports keep their choices local. Neither confirming nor clearing
+a position rewrites the original history or creates a Reader highlight.
 
 ### Reading history
 

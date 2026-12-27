@@ -78,6 +78,7 @@ describe("earlier highlights", () => {
       ...scan([mark(quote)])!,
       key: "k",
       preferenceKey: "p",
+      scope: { revision: "test", positions: {} },
       hidden: false,
       separate: false,
       confirmed: [],

@@ -8,7 +8,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Eye, EyeOff, Check, ChevronLeft, ChevronRight, Link2Off, X } from "lucide-react";
+import {
+  CloudUpload,
+  Eye,
+  EyeOff,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Link2Off,
+  X,
+} from "lucide-react";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +26,14 @@ import { useCompactWindow } from "@/hooks/use-compact-window";
 import { icons } from "../journal/icons";
 import type { Highlight } from "@/types/highlight";
 import type { Mark, Passage } from "./match";
-import { choosePosition, updateEdition, useEdition, type Edition } from "./store";
+import {
+  localMatches,
+  syncLocalMatches,
+  choosePosition,
+  updateEdition,
+  useEdition,
+  type Edition,
+} from "./store";
 import { useProjection } from "./projection";
 import "./earlier.css";
 
@@ -170,6 +187,7 @@ function Manage({
 }) {
   const [selected, setSelected] = useState(initial);
   const [confirm, setConfirm] = useState(false);
+  const localCount = localMatches(edition).length;
   const options = [...edition.review, ...edition.confirmed];
   const review = options.find((r) => r.mark.id === selected);
   if (review) {
@@ -177,8 +195,9 @@ function Manage({
     const confirmed = edition.confirmed.includes(review);
     const back = () => (initial ? close() : setSelected(undefined));
     const choose = (id: string) => {
-      choosePosition(edition, mark.id, id);
-      back();
+      void choosePosition(edition, mark.id, id).then(back, () =>
+        toast.error("Couldn’t save this match."),
+      );
     };
     return (
       <Panel title="Choose a passage" close={close}>
@@ -300,6 +319,20 @@ function Manage({
             {edition.hidden ? <Eye size={18} /> : <EyeOff size={18} />}
             {edition.hidden ? "Show earlier highlights" : "Hide earlier highlights"}
           </Button>
+          {localCount > 0 && (
+            <Button
+              variant="ghost"
+              className="flex min-h-11 justify-start px-1 font-normal items-center gap-3 border-t text-sm"
+              onClick={() =>
+                void syncLocalMatches(edition).catch(() =>
+                  toast.error("Couldn’t save these matches."),
+                )
+              }
+            >
+              <CloudUpload size={18} />
+              {localCount === 1 ? "Sync 1 local match" : "Sync " + localCount + " local matches"}
+            </Button>
+          )}
           <div className="divide-y">
             {options.map((item) => {
               const { mark } = item;
