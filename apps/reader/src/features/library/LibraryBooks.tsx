@@ -377,7 +377,18 @@ function BookActions({
   return (
     <>
       {(pointer || open) && (
-        <DropdownMenu open={open} onOpenChange={onOpenChange}>
+        <DropdownMenu
+          open={open}
+          onOpenChange={(next, details) => {
+            // A right-click opens from the book, outside the menu button.
+            // Crossing or leaving the popup isn't a request to dismiss it.
+            if (!next && details.reason === "trigger-hover") {
+              details.cancel();
+              return;
+            }
+            onOpenChange(next);
+          }}
+        >
           <DropdownMenuTrigger
             aria-label={`Actions for ${book.title}`}
             className={cn(
