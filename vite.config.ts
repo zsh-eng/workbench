@@ -14,7 +14,6 @@ export default defineConfig({
       "**/*.local/**",
       "apps/spaced2/docs/*_RESULTS.json",
       "apps/med/**",
-      "apps/reader/worker-configuration.d.ts",
       "apps/reader/diagnostics/**",
       "**/dist/**",
     ],

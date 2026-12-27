@@ -1,3 +1,4 @@
+import { getWorkerAssetsDir } from "@cloudflare/build-output-utils";
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -22,7 +23,7 @@ import {
 } from "./helpers/fixtures";
 
 // Run after bun run build, with playwright.pwa.config.ts. The test serves a
-// copy of dist/client on its own port and publishes new versions into it, so
+// copy of the packaged client on its own port and publishes new versions into it, so
 // the service worker finds a real update.
 const port = Number(process.env.E2E_PORT ?? 5195) + 1;
 const origin = `http://127.0.0.1:${port}`;
@@ -106,7 +107,7 @@ test.use({
 
 test.beforeAll(async () => {
   root = mkdtempSync(path.join(tmpdir(), "reader-pwa-update-"));
-  cpSync(path.resolve("dist/client"), root, { recursive: true });
+  cpSync(getWorkerAssetsDir(process.cwd()), root, { recursive: true });
   server = spawn(
     "python3",
     [
@@ -348,7 +349,7 @@ for (const failure of ["worker", "wasm"] as const) {
   });
 }
 
-// Supply an old production dist/client to exercise an actual release boundary.
+// Supply an old production client to exercise an actual release boundary.
 // The test also runs on a normal build with an isolated manifest revision.
 test("an offline library and its unsent book survive replacement of the worker", async ({
   page,
@@ -407,7 +408,7 @@ test("an offline library and its unsent book survive replacement of the worker",
   // The previous client could switch during the first five seconds even after input.
   await page.waitForFunction(() => performance.now() > 5500);
   expect(original.stores[2]!.length).toBeGreaterThan(0);
-  cpSync(path.resolve("dist/client"), root, { recursive: true });
+  cpSync(getWorkerAssetsDir(process.cwd()), root, { recursive: true });
   // Change only the HTML marker. Keep every real chunk URL intact for the offline open.
   const label = publishVersion(false, false);
   await checkForUpdate(page);

@@ -1,28 +1,17 @@
 /// <reference types="bun-types" />
 /** Read-only, resource-wide Cloudflare statistics. No query text or user identifiers. */
-import { unstable_readConfig } from "wrangler";
+import { production } from "../cloudflare.config";
 
-const config = "wrangler.production.jsonc";
-const resources: {
-  d1_databases: { binding: string; database_id?: string; database_name?: string }[];
-  r2_buckets: { binding: string; bucket_name?: string }[];
-} = unstable_readConfig({ config });
-const database = resources.d1_databases.find((db) => db.binding === "DATABASE");
-const bucket = resources.r2_buckets.find((r2) => r2.binding === "FILES");
-if (!database?.database_id || !database.database_name || !bucket?.bucket_name)
-  throw new Error("Missing sync bindings");
+const { DATABASE: database, FILES: bucket } = production.worker.env;
 
 async function wrangler<T>(...args: string[]): Promise<T> {
-  const command = Bun.spawn(
-    ["bun", "x", "--no-install", "wrangler", ...args, "-c", config, "--json"],
-    {
-      // Wrangler also writes command output to a debug log by default.
-      // Keep the auth response in the pipe only.
-      env: { ...process.env, WRANGLER_WRITE_LOGS: "false" },
-      stdout: "pipe",
-      stderr: "ignore",
-    },
-  );
+  const command = Bun.spawn(["bun", "x", "--no-install", "wrangler", ...args, "--json"], {
+    // Wrangler also writes command output to a debug log by default.
+    // Keep the auth response in the pipe only.
+    env: { ...process.env, WRANGLER_WRITE_LOGS: "false" },
+    stdout: "pipe",
+    stderr: "ignore",
+  });
   const body = await new Response(command.stdout).text();
   if (await command.exited) throw new Error("Check Wrangler login and access to the sync account");
   try {
@@ -73,8 +62,8 @@ const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
     query,
     variables: {
       account: account.id,
-      database: database.database_id,
-      bucket: bucket.bucket_name,
+      database: database.id,
+      bucket: bucket.name,
       start: start.toISOString(),
       end: now.toISOString(),
     },
@@ -95,7 +84,7 @@ const [snapshot] = await wrangler<
 >(
   "d1",
   "execute",
-  database.database_name,
+  database.name,
   "--remote",
   "--command",
   `SELECT

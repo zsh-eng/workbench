@@ -83,8 +83,12 @@ test.describe("Library lift menu", () => {
     expect(await read()).toBeNull();
     await move();
     await expect.poll(read).toBe(5);
-    await expect.poll(height).toBeGreaterThan(initial + 40);
     await waitForSheetToRest(tray);
+    expect(await height()).toBeCloseTo(initial, 0);
+    // A correction at the original third star must not hit Clear rating.
+    const first = (await star("1 star").boundingBox())!;
+    await page.touchscreen.tap((first.x + end.x + end.width) / 2, end.y + end.height / 2);
+    await expect.poll(read).toBe(3);
     await star("Clear rating").tap();
     await expect.poll(read).toBeNull();
     await expect.poll(height).toBeLessThan(initial + 2);
@@ -129,6 +133,61 @@ test.describe("Library lift menu", () => {
     await tray.getByRole("button", { name: "4 stars" }).tap();
     await tray.getByRole("button", { name: "Close" }).tap();
     await expect(other.getByRole("img", { name: "Rated 4 out of 5" })).toBeVisible();
+  });
+
+  test("Goodreads keeps its exact score until Reader overrides it, without changing status", async ({
+    page,
+    localBook,
+  }) => {
+    await page.getByRole("link", { name: "Journal", exact: true }).click();
+    await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+    const work = {
+      id: "example",
+      readerId: localBook.id,
+      title: "Alice",
+      author: "Lewis Carroll",
+      libby: [],
+      cover: null,
+      goodreads: { shelf: "read", rating: 4.25, review: "", dateRead: null },
+    };
+    await page.getByLabel("Import history").setInputFiles({
+      name: "History.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ version: 1, books: [work] })),
+    });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    const imported = page.getByRole("img", { name: "Your Goodreads rating: 4.25 out of 5" });
+    await expect(imported).toBeVisible();
+    await page.reload();
+    await expect(imported).toBeVisible();
+    // Load Vite's dev modules before cutting the network.
+    const read = () =>
+      page.evaluate(async (id) => {
+        const path = "/src/lib/db.ts";
+        const { getBook, getReadingStatus } = await import(path);
+        return [(await getBook(id)).rating ?? null, await getReadingStatus(id)];
+      }, localBook.id);
+    expect(await read()).toEqual([null, null]);
+    await page.context().setOffline(true);
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await expect(tray.getByText("You rated it 4.25 on Goodreads")).toBeVisible();
+    await expect(tray.locator(".rating-fraction")).toHaveCSS("clip-path", "inset(0px 75% 0px 0px)");
+    await tray.getByRole("button", { name: "3 stars" }).tap();
+    await expect(tray.getByText("I liked it")).toBeVisible();
+    await expect.poll(read).toEqual([3, null]);
+    await tray.getByRole("button", { name: "Use Goodreads rating (4.25)" }).tap();
+    await expect(tray.getByText("You rated it 4.25 on Goodreads")).toBeVisible();
+    await tray.getByRole("button", { name: "Close" }).tap();
+    await expect(imported).toBeVisible();
+    await expect.poll(read).toEqual([null, null]);
+    await page.context().setOffline(false);
+    await page.evaluate(async () => {
+      const path = "/src/data/journal.ts";
+      await (await import(path)).removeHistory();
+    });
+    await expect(imported).toHaveCount(0);
   });
 
   test("rating a finished book works offline and survives a reload, edit and clear", async ({

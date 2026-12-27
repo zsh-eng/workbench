@@ -112,7 +112,7 @@ export function ReaderChromeAccessory(props: ReaderChromeAccessoryProps) {
         className={cn(
           "flex items-center gap-0.5 border",
           floating
-            ? "h-10 rounded-full border-border/80 bg-background p-1 shadow-lg"
+            ? "reader-tool h-10 rounded-full border-transparent p-1"
             : cn("h-9 rounded-xl p-0.5", surfaces[appearance]),
         )}
       >
@@ -170,7 +170,7 @@ export function ReaderChromeAccessory(props: ReaderChromeAccessoryProps) {
           id={errorId}
           role="alert"
           className={cn(
-            "absolute top-full mt-2 w-64 rounded-xl border border-border bg-background p-3 text-xs text-foreground",
+            "absolute top-full mt-2 w-64 reader-popover rounded-xl p-3 text-xs text-foreground",
             floating ? "left-1/2 -translate-x-1/2" : "right-0",
           )}
         >

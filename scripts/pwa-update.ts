@@ -1,12 +1,19 @@
-// Run from the owning app after its build, before Wrangler uploads anything.
+// Run from the owning app after its build, before cf uploads anything.
 // Deployments compare with the current site even after repeated local builds.
+import { readBuildOutput } from "@cloudflare/build-output-utils";
 import { resolve } from "node:path";
 import { updateSummary } from "../packages/background-activity/src/manifest";
 
-const local = await Bun.file(resolve(process.argv[2], "sw-precache.json")).json();
+const { workers } = await readBuildOutput(process.cwd());
+const { config, assetsDir } = workers.default;
+if (!assetsDir) throw new Error("Missing Worker assets");
+const local = await Bun.file(resolve(assetsDir, "sw-precache.json")).json();
+const route = config.triggers?.find((trigger) => trigger.type === "fetch");
+const domain = config.domains?.[0];
+const host =
+  (typeof domain === "string" ? domain : domain?.hostname) ?? route?.pattern.split("/")[0];
+if (!host) throw new Error("Missing public Worker hostname");
 try {
-  const config = require(resolve("wrangler.jsonc"));
-  const host = config.routes[0].pattern.split("/")[0];
   const response = await fetch(`https://${host}/sw-precache.json`, {
     cache: "no-store",
     signal: AbortSignal.timeout(10000),

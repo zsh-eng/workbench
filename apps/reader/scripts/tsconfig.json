@@ -5,10 +5,5 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": [
-    "./**/*.ts",
-    "./**/*.tsx",
-    "../src/features/reader/diagnostics/ReaderDiagnostics.tsx",
-    "../worker-configuration.d.ts"
-  ]
+  "include": ["./**/*.ts", "./**/*.tsx", "../src/features/reader/diagnostics/ReaderDiagnostics.tsx"]
 }

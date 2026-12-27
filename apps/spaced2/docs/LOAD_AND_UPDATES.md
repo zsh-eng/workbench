@@ -28,7 +28,7 @@ These samples do not measure account restore, a physical phone or installation.
 ## Updates
 
 For each row, rebuild after changing one string in the indicated file.
-Compare URL and revision in `dist/sw-precache.json` against the unedited
+Compare URL and revision in `.cloudflare/output/v1/workers/default/assets/sw-precache.json` against the unedited
 build. Sum the changed files individually compressed with Node's
 `gzipSync`. This models an intact previous cache and excludes the worker.
 

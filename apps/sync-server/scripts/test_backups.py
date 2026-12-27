@@ -28,6 +28,7 @@ class BackupTest(unittest.TestCase):
             base = Path(tmp) / 'backup'
 
             def export(command, **kwargs):
+                self.assertEqual(kwargs["cwd"], Path(d1.__file__).resolve().parent.parent)
                 destination = Path(command[command.index('--output') + 1])
                 destination.write_text("CREATE TABLE example(id INTEGER PRIMARY KEY); INSERT INTO example VALUES(1);")
                 return type('Result', (), {'returncode': 0})()

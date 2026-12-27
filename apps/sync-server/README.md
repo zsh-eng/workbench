@@ -168,7 +168,7 @@ have independent budgets.
 
 ### Scheduled file cleanup
 
-The [Cloudflare Cron Trigger](wrangler.production.jsonc) runs
+The [Cloudflare Cron Trigger](cloudflare.config.ts) runs
 [cleanup](src/cleanup.ts) daily at 03:17 UTC. There is no HTTP cleanup route.
 [Migration 0007](migrations/0007_file_cleanup.sql) starts in `audit` mode.
 Read the aggregate counts in the Worker log under `sync file cleanup`.
@@ -247,7 +247,9 @@ check shared sign-in, separate restore, EPUB/image downloads, an offline Spaced
 edit followed by sync, and repeated file deletion.
 
 `wrangler.jsonc` contains local resource IDs and a development secret. Production
-uses `wrangler.production.jsonc` and secrets stored on the Worker. Deploy with
+uses `cloudflare.config.ts` and secrets stored on the Worker. The build selects the
+explicit `release` mode, packages the Worker and runs a dry run with resource
+provisioning disabled. D1 migrations remain separate. Deploy with
 `bun run deploy:sync` from the workspace root. Deploy the Reader and Spaced
 frontends separately with their owning app commands.
 

@@ -122,7 +122,12 @@ repeat downloads. These entries stay outside the sync table map, EPUB library
 and book upload queue. A history file
 can supply an inclusive Reader start date. Later Libby visits and marks stay
 available for reference without adding activity days. Goodreads shelf names
-remain independent of Reader status. The Reader Worker (`server/index.ts`) serves static
+remain independent of Reader status. The Library shows a matched Goodreads
+score as a personal rating with its source. A Reader rating takes precedence.
+Clearing it reveals the imported score again. Only explicit Reader ratings
+are written to the book record.
+
+The Reader Worker (`server/index.ts`) serves static
 assets only; legacy Reader sync, file, auth, and Arctic routes have been retired.
 See the [migration evidence](../../sync-server/MIGRATION.md).
 

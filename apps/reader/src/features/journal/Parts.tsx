@@ -37,11 +37,25 @@ export function Icons({ list }: { list: readonly Source[] }) {
   );
 }
 
-export function Rating({ book }: { book: Book }) {
-  return book.stars ? (
-    <span className="jr-rating" aria-label={book.stars + " out of 5 stars"}>
-      {book.stars}
+export function Rating({
+  book,
+  review = false,
+  label = false,
+}: {
+  book: Book;
+  review?: boolean;
+  label?: boolean;
+}) {
+  const score = review ? book.goodreadsRating : book.stars;
+  const imported = review || !book.readerRating;
+  const text = `Your ${imported ? "Goodreads" : "Reader"} rating: ${score} out of 5 stars`;
+  return score ? (
+    <span className="jr-rating" role="img" aria-label={text} title={text}>
+      {score}
       <Star size={13} fill="currentColor" />
+      {(label || review) && imported && (
+        <span className="ml-1 text-xs font-normal text-muted-foreground">on Goodreads</span>
+      )}
     </span>
   ) : null;
 }

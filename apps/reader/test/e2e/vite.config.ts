@@ -20,7 +20,9 @@ const marker: Plugin = {
       const { root, configFileDependencies } = server.config;
       const changed = [
         ...configFileDependencies,
-        ...["../../bun.lock", ".dev.vars", "wrangler.jsonc"].map((file) => resolve(root, file)),
+        ...["../../bun.lock", ".dev.vars", "cloudflare.config.ts"].map((file) =>
+          resolve(root, file),
+        ),
       ].filter((file) => existsSync(file) && statSync(file).mtimeMs > started);
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify({ root, changed }));

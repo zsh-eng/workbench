@@ -120,26 +120,8 @@ const VIRTUALIZE_THRESHOLD = 300;
 const MAX_TEXTAREA_HEIGHT = 120;
 const FALLBACK_KEYBOARD_HEIGHT = 302;
 
-/**
- * Telegram-iOS Liquid Glass surface tokens: ultra-low outer shadow opacity
- * paired with a crisp inner specular rim highlight so floating controls lift
- * cleanly over scrolling cards without heavy borders or muddy drop shadows.
- */
-const GLASS_SURFACE =
-  "bg-background/80 backdrop-blur-2xl backdrop-saturate-150 " +
-  "shadow-[inset_0_0.5px_0_rgba(255,255,255,0.92),inset_0_0_0_0.5px_rgba(255,255,255,0.48),0_0_0_0.5px_rgba(16,15,15,0.065),0_4px_24px_rgba(16,15,15,0.045),0_1px_2px_rgba(16,15,15,0.025)] " +
-  "dark:bg-[color-mix(in_srgb,color-mix(in_srgb,var(--card)_84%,white_16%)_84%,transparent)] dark:backdrop-saturate-150 " +
-  "dark:shadow-[inset_0_0.5px_0_rgba(255,255,255,0.22),inset_0_0_0_0.5px_rgba(255,255,255,0.12),0_0_0_0.5px_rgba(0,0,0,0.5),0_6px_28px_rgba(0,0,0,0.32)]";
-
-const GLASS_POPOVER =
-  "bg-background/92 backdrop-blur-2xl backdrop-saturate-150 " +
-  "shadow-[inset_0_0.5px_0_rgba(255,255,255,0.95),0_0_0_0.5px_rgba(16,15,15,0.075),0_12px_36px_-8px_rgba(16,15,15,0.12),0_2px_6px_rgba(16,15,15,0.04)] " +
-  "dark:bg-[color-mix(in_srgb,color-mix(in_srgb,var(--card)_86%,white_14%)_92%,transparent)] " +
-  "dark:shadow-[inset_0_0.5px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(255,255,255,0.1),0_0_0_0.5px_rgba(0,0,0,0.55),0_16px_40px_-8px_rgba(0,0,0,0.52)]";
-
-/** Floating sticky header pill (backdrop-blur over scrolling cards). */
 const PILL_CLASS =
-  "rounded-full bg-background/94 px-3 py-[3px] text-[11px] font-medium tracking-[0.01em] text-muted-foreground backdrop-blur-xl shadow-[inset_0_0.5px_0_rgba(255,255,255,0.9),0_0_0_0.5px_rgba(16,15,15,0.065),0_2px_10px_rgba(16,15,15,0.05)] dark:bg-[color-mix(in_srgb,var(--card)_86%,white_14%)]/94 dark:shadow-[inset_0_0.5px_0_rgba(255,255,255,0.18),0_2px_12px_rgba(0,0,0,0.34)]";
+  "reader-tool rounded-full px-3 py-[3px] text-[11px] font-medium tracking-[0.01em] text-muted-foreground";
 
 /** Inline section pill inside the scroll stream (no backdrop-filter -> 0 GPU readback passes while flicking). */
 const INLINE_PILL_CLASS =
@@ -700,7 +682,7 @@ export function MobileStreamNotebook({
     }
   }, [mounted, useVirtual, order, totalVirtualHeight]);
 
-  // Derive floating Reply / Edit glass bar purely from durable draft/edit state.
+  // Derive floating Reply / Edit bar purely from durable draft/edit state.
   const isEditing = Boolean(editingId);
   const hasReplyTarget = Boolean(
     !isEditing &&
@@ -1600,7 +1582,7 @@ export function MobileStreamNotebook({
               paddingTop: "calc(env(safe-area-inset-top, 0px) + 8px)",
             }}
           >
-            {/* Left: 40×40 circular glass Back button */}
+            {/* Left: 40×40 circular Back button */}
             <button
               type="button"
               data-notebook-back
@@ -1608,13 +1590,13 @@ export function MobileStreamNotebook({
               onClick={onClose}
               className={cn(
                 "pointer-events-auto inline-flex size-10 items-center justify-center rounded-full text-foreground transition-transform active:scale-92",
-                GLASS_SURFACE,
+                "reader-tool",
               )}
             >
               <ChevronLeft className="size-[21px] -translate-x-[1px] stroke-[2.1]" />
             </button>
 
-            {/* Center: Floating glass title capsule */}
+            {/* Center: Floating title capsule */}
             <button
               type="button"
               data-toggle-menu-title
@@ -1625,7 +1607,7 @@ export function MobileStreamNotebook({
               }}
               className={cn(
                 "pointer-events-auto flex h-10 flex-col items-center justify-center rounded-full px-4 transition-transform active:scale-96",
-                GLASS_SURFACE,
+                "reader-tool",
               )}
             >
               <span className="text-[14px] font-semibold leading-[1.15] tracking-[-0.015em] text-foreground">
@@ -1636,7 +1618,7 @@ export function MobileStreamNotebook({
               </span>
             </button>
 
-            {/* Right: 40×40 circular glass Filter / Order button */}
+            {/* Right: 40×40 circular Filter / Order button */}
             <button
               type="button"
               data-toggle-filters
@@ -1649,7 +1631,7 @@ export function MobileStreamNotebook({
               }}
               className={cn(
                 "pointer-events-auto relative inline-flex size-10 items-center justify-center rounded-full text-foreground transition-transform active:scale-92",
-                GLASS_SURFACE,
+                "reader-tool",
               )}
             >
               <SlidersHorizontal className="size-[16.5px] stroke-[1.9]" />
@@ -1662,7 +1644,7 @@ export function MobileStreamNotebook({
             </button>
           </header>
 
-          {/* Floating Liquid-Glass View & Filter Popover */}
+          {/* Floating View & Filter Popover */}
           <AnimatePresence>
             {menuOpen && (
               <motion.div
@@ -1677,7 +1659,7 @@ export function MobileStreamNotebook({
                 style={{ top: "calc(env(safe-area-inset-top, 0px) + 56px)" }}
                 className={cn(
                   "absolute right-3 z-40 w-[248px] origin-top-right rounded-[22px] p-3",
-                  GLASS_POPOVER,
+                  "reader-menu",
                 )}
               >
                 {/* Sort Order */}
@@ -1821,7 +1803,7 @@ export function MobileStreamNotebook({
               paddingBottom: "max(env(safe-area-inset-bottom, 0px), 14px)",
             }}
           >
-            {/* Detached floating Reply / Edit glass bar: pure GPU transform+opacity
+            {/* Detached floating Reply / Edit bar: pure GPU transform+opacity
                 so opening/closing never reflows the focused <textarea> or jumps iOS caret */}
             <AnimatePresence initial={false}>
               {bannerInfo && (
@@ -1846,7 +1828,7 @@ export function MobileStreamNotebook({
                     style={{ "--reply-ink": bannerInfo.accent } as CSSProperties}
                     className={cn(
                       "pointer-events-auto mx-auto flex max-w-[460px] items-center gap-2 rounded-[16px] py-2 pl-3 pr-2",
-                      GLASS_SURFACE,
+                      "reader-tool",
                     )}
                   >
                     <span
@@ -1905,7 +1887,7 @@ export function MobileStreamNotebook({
               {...composerDragHandlers}
               className={cn(
                 "pointer-events-auto mx-auto max-w-[460px] overflow-hidden rounded-[20px] transition-shadow",
-                GLASS_SURFACE,
+                "reader-tool",
               )}
             >
               {/* Multiline 40px..140px capsule row: Enter inserts newline (Telegram mobile); Cmd/Ctrl+Enter sends */}
@@ -2071,7 +2053,7 @@ export function MobileStreamNotebook({
                 onClick={(event) => event.stopPropagation()}
                 className={cn(
                   "fixed w-[192px] overflow-hidden rounded-[16px] p-1.5",
-                  GLASS_POPOVER,
+                  "reader-menu",
                 )}
               >
                 {(contextMenu.entry.highlight || contextMenu.entry.location.page > 0) && (
@@ -2142,7 +2124,7 @@ export function MobileStreamNotebook({
   );
 }
 
-/** Isolated Scroll-to-Bottom glass button so toggling visibility never re-renders the stream. */
+/** Isolated Scroll-to-Bottom button so toggling visibility never re-renders the stream. */
 const ScrollToBottomButton = memo(function ScrollToBottomButton({
   enabled,
   composerHeight,
@@ -2184,7 +2166,7 @@ const ScrollToBottomButton = memo(function ScrollToBottomButton({
           }}
           className={cn(
             "absolute right-3 z-30 inline-flex size-10 items-center justify-center rounded-full text-foreground will-change-transform",
-            GLASS_SURFACE,
+            "reader-tool",
           )}
         >
           <ArrowDown className="size-[18px] stroke-[2]" />

@@ -168,7 +168,7 @@ export function ActivityHistory({
         <Popover.Positioner anchor={anchor} align="end" sideOffset={6} className="z-50">
           <Popover.Popup
             finalFocus={anchor}
-            className="max-h-[min(78vh,720px)] w-[380px] origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-2xl border bg-popover px-4 pt-5 pb-2 text-popover-foreground shadow-md transition-[opacity,transform] duration-150 ease-out outline-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 motion-reduce:transition-none"
+            className="max-h-[min(78vh,720px)] w-[380px] origin-(--transform-origin) overflow-y-auto overscroll-contain reader-popover rounded-[18px] px-4 pt-5 pb-2 text-popover-foreground transition-[opacity,transform] duration-150 ease-out outline-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 motion-reduce:transition-none"
           >
             <div className="mb-1 flex items-baseline justify-between gap-3 px-1">
               <Popover.Title className="font-serif text-[26px] leading-none font-normal text-foreground">

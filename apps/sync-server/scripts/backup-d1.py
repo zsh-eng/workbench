@@ -32,7 +32,7 @@ def main():
             result = subprocess.run(
                 ['bun', 'x', '--no-install', 'wrangler', 'd1', 'export', database,
                  '--remote', '--output', str(folder / 'source.sql'), '--skip-confirmation'],
-                cwd=root / 'apps' / app, stdout=log, stderr=subprocess.STDOUT,
+                cwd=root / 'apps' / 'sync-server', stdout=log, stderr=subprocess.STDOUT,
             )
         if result.returncode:
             raise SystemExit('D1 export failed; inspect the private export.log')
