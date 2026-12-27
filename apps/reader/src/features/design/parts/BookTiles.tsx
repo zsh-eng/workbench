@@ -1,51 +1,19 @@
 import type { Arrival } from "@/features/arrivals/arrival-store";
 import { LIBRARY_ARRIVAL_LOOK } from "@/features/arrivals/arrival-store";
-import { EmptyLibrary } from "@/features/library/EmptyLibrary";
+import { installCoverHover } from "@/features/library/cover-hover";
 import { BookCover, COVER_SHADOW } from "@/features/library/LibraryBooks";
-import { ReaderChromeAccessory } from "@/features/reader/ReaderChromeAccessory";
+import { SAMPLE_LIBRARY } from "../sample-library";
 import { cn } from "@/lib/utils";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Switch, Tile, TileHead } from "../bento";
-import { useFitScale } from "../fit";
-import { ALICE, MIDDLEMARCH, WALDEN, WALDEN_PAGES } from "./sample";
+
+import { WALDEN } from "./sample";
 
 const ArrivingCover = lazy(() =>
   import("@/features/arrivals/ArrivingCover").then((module) => ({
     default: module.ArrivingCover,
   })),
 );
-
-/**
- * The Reader's prompt to go on where another device stopped: the phone was
- * further on. Its buttons do nothing here.
- */
-export function PromptTile() {
-  const [dismissed, setDismissed] = useState(0);
-  return (
-    <Tile place={[7, 3, 17, 1]} label="Prompt" className="grid min-h-[120px] place-items-center">
-      <ReaderChromeAccessory
-        // Dismissed, it comes back, as the next newer position would.
-        key={dismissed}
-        kind="handoff"
-        placement="top"
-        currentPage={WALDEN_PAGES.current}
-        prompt={{
-          source: { words: "your phone", type: "mobile" },
-          targetPage: 291,
-          onJump: () => {},
-          onDismiss: () => setDismissed((count) => count + 1),
-        }}
-      />
-    </Tile>
-  );
-}
-
-/** Each cover's place in the fan, on a stage 380 px wide. */
-const FAN = [
-  { sample: MIDDLEMARCH, left: 52, top: 12, turn: -8 },
-  { sample: WALDEN, left: 216, top: 16, turn: 8 },
-  { sample: ALICE, left: 134, top: 0, turn: 0 },
-] as const;
 
 /** A typeset cover as the PNG an EPUB would hold, for the arrival to draw. */
 async function coverBlob(url: string): Promise<Blob | null> {
@@ -132,82 +100,114 @@ function ArrivingWalden({ nonce }: { nonce: number }) {
   );
 }
 
-/**
- * Covers: the Library's own, set, or Walden arriving as an import brings
- * it, in the Library's look. Choose Arriving again to watch it again.
- */
+const BOOKS = ["pride", "walden", "time-machine"].map((name) =>
+  SAMPLE_LIBRARY.find(({ book }) => book.id === "elements-" + name)!,
+);
+
+const VIEWS = [
+  { id: "library", label: "Library" },
+  { id: "preview", label: "Preview" },
+  { id: "arriving", label: "Arrival" },
+] as const;
+
 export function CoversTile() {
-  const [view, setView] = useState<"set" | "arriving">("set");
-  const [nonce, setNonce] = useState(0);
-  const [stageRef, scale] = useFitScale<HTMLDivElement>(380, 0, 1);
+  const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("library");
+  const [chosen, choose] = useState(0);
+  const [nonce, replay] = useState(0);
+  const preview = view === "preview";
+  const arriving = view === "arriving";
+  const surface = useRef<HTMLDivElement>(null);
+  // Rebind the current jacket without unmounting the focused link.
+  useLayoutEffect(() => installCoverHover(surface.current), [view, chosen]);
   return (
     <Tile
-      place={[7, 3, 18, 2]}
+      place={[1, 8, 4, 4]}
       label="Covers"
-      className="flex min-h-[248px] flex-col gap-3 p-6 md:p-7"
+      wide
+      className="flex flex-col gap-6 p-6 md:p-7 @container"
     >
       <TileHead label="Covers">
         <Switch
           label="Covers"
           value={view}
-          options={[
-            { id: "set", label: "Set" },
-            { id: "arriving", label: "Arriving" },
-          ]}
-          onChange={(next) => {
-            setView(next);
-            setNonce((count) => count + 1);
+          options={VIEWS}
+          onChange={(id) => {
+            setView(id);
+            if (id === "arriving") replay(nonce + 1);
           }}
         />
       </TileHead>
-      <div ref={stageRef} className="relative min-h-[180px] flex-1">
-        <ul
-          className="absolute top-0 left-1/2 h-[190px] w-[380px] origin-top"
-          style={{ transform: `translateX(-50%) scale(${scale || 1})` }}
-        >
-          {FAN.map(({ sample, left, top, turn }) => (
-            <li
-              key={sample.book.id}
-              className={cn(
-                "absolute h-[168px] w-[112px] overflow-hidden rounded-[4px]",
-                COVER_SHADOW,
-              )}
-              style={{
-                left,
-                top,
-                rotate: `${turn}deg`,
-                zIndex: sample === ALICE ? 2 : 1,
+      <div
+        ref={surface}
+        data-cover-preview={preview ? "" : undefined}
+        className={cn(
+          "flex flex-1 items-center justify-center gap-[5%]",
+          preview ? "min-h-[300px]" : "min-h-[160px]",
+        )}
+      >
+        {BOOKS.map(({ book, coverUrl }, index) => {
+          if (preview && index !== chosen) return null;
+          const closeOrOpen = () => {
+            choose(index);
+            setView(preview ? "library" : "preview");
+          };
+          return (
+            <a
+              key={book.id}
+              href={coverUrl}
+              role="button"
+              aria-label={preview ? "Return to covers" : "Preview " + book.title}
+              onClick={(e) => {
+                e.preventDefault();
+                closeOrOpen();
               }}
-            >
-              {view === "arriving" && sample === WALDEN ? (
-                <ArrivingWalden nonce={nonce} />
-              ) : (
-                <BookCover book={sample.book} coverUrl={sample.coverUrl} className="size-full" />
+              onKeyDown={(e) => {
+                if (e.key === " " || (preview && e.key === "Escape")) {
+                  e.preventDefault();
+                  if (!e.repeat) closeOrOpen();
+                }
+              }}
+              className={cn(
+                "relative block aspect-[2/3] rounded-[3px] outline-offset-8 focus-visible:outline-2 focus-visible:outline-ring",
+                preview
+                  ? "w-[min(65%,240px)] cursor-zoom-out"
+                  : "w-[min(28%,210px)] cursor-zoom-in",
               )}
-            </li>
-          ))}
-        </ul>
+            >
+              {arriving && book.id === WALDEN.book.id ? (
+                <span className={cn("block size-full overflow-hidden rounded-[3px]", COVER_SHADOW)}>
+                  <ArrivingWalden nonce={nonce} />
+                </span>
+              ) : (
+                <BookCover
+                  motion={preview ? "hinge" : "quiet"}
+                  book={book}
+                  coverUrl={coverUrl}
+                  className={cn("size-full", COVER_SHADOW)}
+                />
+              )}
+            </a>
+          );
+        })}
       </div>
-    </Tile>
-  );
-}
-
-/** The empty Library, on dark paper in any paper. */
-export function EmptyPageTile() {
-  return (
-    <Tile
-      place={[10, 3, 17, 3]}
-      label="An empty page, on dark paper"
-      tone="dark"
-      // The rule keeps its edge on a dark page, where its paper is the page's.
-      className="flex min-h-[392px] flex-col justify-between p-6 ring-1 ring-border ring-inset md:p-7"
-    >
-      <TileHead label="An empty page, on dark paper" />
-      <EmptyLibrary
-        onChooseFiles={() => {}}
-        className="py-6 md:py-6 [&>p:first-of-type]:md:text-[28px]"
-      />
-      <span className="h-3.5" />
+      {preview ? (
+        <Switch
+          label="Preview book"
+          value={BOOKS[chosen]!.book.id}
+          options={BOOKS.map(({ book }) => ({
+            id: book.id,
+            label: book.author!.split(" ").at(-1)!,
+          }))}
+          onChange={(id) => choose(BOOKS.findIndex(({ book }) => book.id === id))}
+          className="justify-center"
+        />
+      ) : (
+        <p className="text-center text-[13px] text-muted-foreground">
+          {arriving
+            ? "Choose Arrival again to replay the import."
+            : "Select a cover for a closer look."}
+        </p>
+      )}
     </Tile>
   );
 }

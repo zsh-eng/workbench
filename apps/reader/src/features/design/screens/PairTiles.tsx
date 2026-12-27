@@ -48,12 +48,11 @@ export function ReaderTile() {
         />
         <div className="col-start-1 row-start-2 mt-8 flex flex-col gap-1.5 xl:max-w-[58%]">
           <p className="font-serif text-2xl leading-[1.2] italic">
-            One page, on each device and each paper
+            The same passage, day and night
           </p>
           <p className="text-sm leading-[1.45] text-muted-foreground">
-            The window and the phone open the same book at the same page. The phone takes the other
-            paper of the pair, so each mark shows by day and by night. Both follow the stage’s text
-            size.
+            Compare the highlights on light and dark paper. Adjust the text size above to see how
+            the lines break on each screen.
           </p>
         </div>
       </div>

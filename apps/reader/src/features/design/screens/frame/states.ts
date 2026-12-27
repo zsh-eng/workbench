@@ -104,7 +104,34 @@ async function arrive(request: StateRequest) {
 
 async function library(request: StateRequest) {
   const { state, signal, tools } = request;
+  const overlay = document.querySelector('[role="menu"],[data-cover-preview]');
+  if (overlay) {
+    press("Escape", overlay);
+    await waitFor(() => (overlay.isConnected ? null : document.body), signal);
+  }
+  if (signal.cancelled) return;
   await search(state === "search" ? "time" : state === "no-match" ? "Tolstoy" : null, signal);
+  if (state === "menu" || state === "preview") {
+    const link = await waitFor(
+      () =>
+        document.querySelector<HTMLAnchorElement>('[data-cover-item] a[aria-keyshortcuts="Space"]'),
+      signal,
+    );
+    if (!link || signal.cancelled) return;
+    if (state === "preview") press(" ", link);
+    else {
+      const rect = link.getBoundingClientRect();
+      link.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: rect.left + 40,
+          clientY: rect.top + 56,
+        }),
+      );
+    }
+  }
   if (state === "arrived" || state === "adding") await arrive(request);
   if (state === "not-a-book") void tools.importFiles([notABook()]);
   if (state === "no-room")
@@ -288,20 +315,6 @@ async function reader(request: StateRequest) {
   }
 }
 
-/** Highlights in every ink, or in one. */
-async function highlights(request: StateRequest) {
-  const { state, signal } = request;
-  if (state === "empty") return;
-  const inks = await waitFor(
-    () => document.querySelector('[aria-label="Filter by colour"]'),
-    signal,
-  );
-  if (!inks) return;
-  for (const chosen of inks.querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]'))
-    chosen.click();
-  if (state === "one-ink") await pressButton("Yellow highlights", signal);
-}
-
 const SETTINGS_SECTIONS: Record<string, string> = {
   paper: "Paper",
   type: "Type",
@@ -336,8 +349,7 @@ export async function putInState(request: StateRequest): Promise<void> {
       return library(request);
     case "reader":
       return reader(request);
-    case "highlights":
-      return highlights(request);
+
     case "settings":
       return settings(request);
     case "account":
@@ -345,6 +357,7 @@ export async function putInState(request: StateRequest): Promise<void> {
     case "arrival":
       return arrive(request);
     case "home":
+    case "highlights":
     case "sessions":
       return;
   }

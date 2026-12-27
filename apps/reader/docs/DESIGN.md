@@ -13,7 +13,24 @@ the Paper choices in its Appearance sheets set it. It reads the visitor's
 library and remembered account only for Screens' **Yours** (below). Its
 code loads only on `/design`; the home page and the Reader do not load it.
 
+## Parts
+
+The covers use the Library’s pointer lighting and the preview’s hinge. Select a
+cover or press Space for a closer look. Escape returns to the shelf. Arrival
+replays the import of _Walden_.
+
+The illustrated page has a sample endnote. Follow its bracketed number and
+take the ribbon back. The page ruler also accepts dragging and arrow keys.
+The Notices tile plays Reader’s toasts on request. Device names, page changes
+and Undo belong to the example, with no account or book lookup.
+
 ## Screens
+
+Library shows the cover preview and, with a pointer, the context menu.
+Highlights switches between Books, Passages and Recent. Journal switches
+between Timeline, Statistics and Books. The Journal frame keeps
+the original `sessions` address for existing links. The Reader strip’s
+Replay button restarts its prompts and notices.
 
 Each tile of the bento shows one or more frames. A frame is an `iframe` at
 `/design/frame/<frame>?state=…&paper=…&data=…&size=…` that runs the whole
@@ -37,7 +54,7 @@ The stage tile sets what every frame follows:
 
 - **Device**: phone (390 × 844), tablet (820 × 1180) or desktop
   (1280 × 800). The device sets the size of the frames that stand alone:
-  Library, Highlights and Sessions. The tiles that compare devices (the
+  Library, Highlights and Journal. The tiles that compare devices (the
   Reader, Home, A book arrives) and the tiles that show a window's corner
   (Account, Settings) keep their own. The strip keeps short phones, so that
   each state stays legible at its size.

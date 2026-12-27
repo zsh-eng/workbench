@@ -61,8 +61,8 @@ export function Design({ page }: { page: "parts" | "screens" }) {
 function DesignBar({ page }: { page: "parts" | "screens" }) {
   const { appearanceMode, setAppearanceMode } = useReaderSettings();
   return (
-    <header className="mx-auto flex h-[84px] max-w-[1760px] items-center justify-between gap-4 px-4 md:px-6 xl:px-[54px]">
-      <div className="flex min-w-0 items-center gap-[26px]">
+    <header className="mx-auto flex h-[84px] max-w-[1760px] items-center justify-between gap-1 px-3 sm:gap-4 md:px-6 xl:px-[54px]">
+      <div className="flex min-w-0 items-center gap-3 sm:gap-[26px]">
         <Link
           to="/"
           className="-my-2 flex items-center gap-[7px] rounded-sm py-2 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -71,7 +71,7 @@ function DesignBar({ page }: { page: "parts" | "screens" }) {
           Reader
         </Link>
         <nav aria-label="Design pages">
-          <ul className="flex items-center gap-5 font-serif text-2xl leading-[1.2]">
+          <ul className="flex items-center gap-3 font-serif text-[21px] sm:gap-5 sm:text-2xl leading-[1.2]">
             {PAGES.map((link) => (
               <li key={link.id}>
                 <NavLink
@@ -103,7 +103,7 @@ function DesignBar({ page }: { page: "parts" | "screens" }) {
               aria-label={mode.label}
               title={mode.label}
               onClick={() => setAppearanceMode(mode.value)}
-              className="grid size-9 cursor-pointer place-items-center rounded-md text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="grid size-8 sm:size-9 cursor-pointer place-items-center rounded-md text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <PenMark
                 mark={MODE_MARKS[mode.value]}

@@ -119,7 +119,7 @@ export function TypeTile() {
   const others = READING_FONTS.filter((font) => font.id !== "lora");
   return (
     <Tile
-      place={[1, 7, 11, 3]}
+      place={[1, 7, 15, 3]}
       label="Type"
       wide
       // The letters take what the faces leave of the tile's width.
@@ -226,7 +226,7 @@ export function MarksTile() {
   const [band, setBand] = useState(true);
   return (
     <Tile
-      place={[8, 5, 11, 3]}
+      place={[8, 5, 15, 3]}
       label="Pen marks"
       className="flex min-h-[392px] flex-col p-6 md:p-7"
     >

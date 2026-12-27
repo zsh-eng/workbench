@@ -79,16 +79,16 @@ export function HeroTile() {
           <span className="font-serif text-[25px] leading-none tracking-[-0.01em]">Reader</span>
         </div>
         <p className="text-right text-[10.5px] leading-3.5 tracking-[0.14em] text-muted-foreground uppercase max-sm:hidden">
-          The parts, on sample data
+          Design for reading
         </p>
       </div>
-      <h1 className="px-1.5 pb-3.5 font-serif text-[clamp(84px,20.6cqw,228px)] leading-[0.86] font-normal tracking-[-0.035em]">
+      <h1 className="px-1.5 pb-3.5 font-serif text-[min(20.6cqw,228px)] leading-[0.86] font-normal tracking-[-0.035em]">
         <DrawnWord>Elements</DrawnWord>
       </h1>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
-        <p className="max-w-[520px] text-[16px] leading-[1.45] text-muted-foreground">
-          The book is printed. The reader marks it. What Reader provides is ruled; what a person
-          marks is drawn by hand.
+        <p className="max-w-[430px] text-[16px] leading-[1.45] text-muted-foreground">
+          Open a cover, follow a footnote, or try a different pen. Everything here uses sample
+          books.
         </p>
         <PenMark mark="word" strokeWidth={3} className="w-[132px] shrink-0 self-end" />
       </div>

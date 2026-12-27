@@ -1,3 +1,4 @@
+import { DeviceModel } from "@/features/devices/DeviceModel";
 import { InkChoices, SettingsGroup, SettingsRow } from "@/components/appearance/settings-layout";
 import { TextSizeRow } from "@/components/appearance/ReadingControls";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
@@ -55,18 +56,7 @@ export function useStage(): Stage {
   return stage;
 }
 
-/**
- * Each device as an outline at its own proportions, in CSS px: the chosen
- * one is filled with the highlighter. Desktop stands on a foot.
- */
-const DEVICE_OUTLINES: Record<
-  DeviceId,
-  { width: number; height: number; radius: number; foot: boolean }
-> = {
-  phone: { width: 40, height: 78, radius: 9, foot: false },
-  tablet: { width: 86, height: 112, radius: 10, foot: false },
-  desktop: { width: 152, height: 96, radius: 8, foot: true },
-};
+const DEVICE_ART = { phone: "iphone", tablet: "ipad", desktop: "macbook" } as const;
 
 const DATA_CHOICES = [
   { value: "sample", label: "Sample" },
@@ -88,10 +78,9 @@ export function StageTile() {
       <div
         role="group"
         aria-label="Device"
-        className="flex items-end justify-center gap-5 [--outline:0.72] sm:gap-11 sm:[--outline:1] xl:gap-5 xl:[--outline:0.8] 2xl:gap-11 2xl:[--outline:1]"
+        className="mx-auto grid w-full max-w-[426px] grid-cols-3 items-end gap-1"
       >
         {(Object.keys(DEVICES) as DeviceId[]).map((id) => {
-          const outline = DEVICE_OUTLINES[id];
           const chosen = stage.device === id;
           return (
             <button
@@ -99,34 +88,22 @@ export function StageTile() {
               type="button"
               aria-pressed={chosen}
               onClick={() => stage.setDevice(id)}
-              className="group flex cursor-pointer flex-col items-center gap-3 rounded-md px-1 pt-1 pb-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group flex cursor-pointer flex-col items-center gap-1.5 rounded-md pb-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <span aria-hidden="true" className="flex flex-col items-center">
-                <span
-                  className={cn(
-                    "block border-[1.5px] transition-colors duration-150",
-                    chosen
-                      ? "border-foreground bg-(--highlighter-band)"
-                      : "border-foreground/25 group-hover:border-foreground/45",
-                  )}
-                  style={{
-                    width: `calc(${outline.width}px * var(--outline))`,
-                    height: `calc(${outline.height}px * var(--outline))`,
-                    borderRadius: outline.radius,
-                  }}
-                />
-                {outline.foot && (
-                  <>
-                    <span className="block h-[9px] w-[1.5px] bg-foreground/25" />
-                    <span className="block h-[1.5px] w-11 bg-foreground/25" />
-                  </>
+              <DeviceModel
+                kind={DEVICE_ART[id]}
+                animate={chosen}
+                className={cn(
+                  "aspect-square max-w-full transition-opacity group-hover:opacity-100 motion-reduce:transition-none",
+                  id === "phone" ? "w-[76px]" : id === "tablet" ? "w-[90px]" : "w-[106px]",
+                  !chosen && "opacity-70",
                 )}
-              </span>
+              />
               <span
                 className={cn(
                   "text-[13px] leading-none",
                   chosen
-                    ? "font-medium text-foreground"
+                    ? "highlighter-underline font-medium text-foreground"
                     : "text-muted-foreground group-hover:text-foreground",
                 )}
               >

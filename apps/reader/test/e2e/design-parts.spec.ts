@@ -8,7 +8,7 @@ import { expect, test } from "./helpers/fixtures";
 const TILES = [
   "Elements",
   "The pen",
-  "The app, live",
+  "Reading",
   "Inks",
   "Paper",
   "Greys",
@@ -21,9 +21,8 @@ const TILES = [
   "Page ruler",
   "Numbers",
   "Sheets",
-  "Prompt",
+  "Notices",
   "Covers",
-  "An empty page, on dark paper",
 ];
 
 test.use({
@@ -177,12 +176,82 @@ test("Parts takes the board's 12 columns wide and one column on a phone", async 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(columns).toBe(1);
-  // Nothing scrolls sideways, and the head and the pen come first.
+  // Nothing scrolls sideways, and the covers and the open page come first.
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
   const order = await hero.evaluate((tile) =>
     [...tile.parentElement!.children].slice(0, 3).map((child) => child.getAttribute("aria-label")),
   );
-  expect(order).toEqual(["Elements", "The pen", "The app, live"]);
+  expect(order).toEqual(["Elements", "Covers", "Reading"]);
+});
+
+test("covers use Library motion and open a hinged preview on the board", async ({ page }) => {
+  await page.goto("/design");
+  const covers = page.getByRole("region", { name: "Covers", exact: true });
+  const jacket = covers.locator('[data-jacket="quiet"]').first();
+  await covers.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await jacket.hover();
+  await expect(jacket).toHaveAttribute("data-tilting", "");
+  await jacket.click();
+  const preview = covers.locator('[data-jacket="hinge"]');
+  await preview.hover({ position: { x: 45, y: 78 } });
+  await expect(preview).toHaveAttribute("data-tilting", "");
+  await covers.getByRole("button", { name: "Wells" }).click();
+  await expect(preview.locator("img")).toHaveAttribute("src", /time-machine/);
+  await preview.click();
+  await expect(covers.locator('[data-jacket="quiet"]')).toHaveCount(3);
+  const cover = covers.getByRole("button", { name: "Preview Walden" });
+  await cover.press("Space");
+  await expect(covers.getByRole("button", { name: "Return to covers" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(cover).toBeFocused();
+  await covers.getByRole("button", { name: "Arrival" }).click();
+  await expect(covers.getByRole("button", { name: "Arrival" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page).toHaveURL(/\/design$/);
+});
+
+test("the Walden note and the page ruler return to the sample place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/design");
+  const phone = page.getByRole("group", { name: "Reader, on a phone" });
+  await phone.getByRole("button", { name: "Read endnote 1" }).click();
+  await expect(phone.getByText(/Homer’s/)).toBeVisible();
+  await expect(phone.getByRole("button", { name: "Return to page 74" })).toBeFocused();
+  await phone.getByRole("button", { name: "Return to page 74" }).click();
+  await expect(phone.getByRole("button", { name: "Read endnote 1" })).toBeFocused();
+  const ruler = page.getByRole("region", { name: "Page ruler" });
+  await ruler.getByRole("button", { name: "Return to page 74" }).click();
+  await expect(ruler.getByRole("slider")).toHaveValue("74");
+  await expect(ruler.locator(".reader-return")).toHaveAttribute("data-side", "right");
+  await ruler.getByRole("slider").press("ArrowRight");
+  await expect(ruler.getByRole("slider")).toHaveValue("75");
+  await expect(ruler.locator(".reader-return")).toHaveAttribute("data-side", "left");
+});
+
+test("Notices use sample devices, real actions and the Undo countdown", async ({ page }) => {
+  await page.goto("/design");
+  const tile = page.getByRole("region", { name: "Notices" });
+  const bar = page.locator(".lift-toast").filter({ has: page.locator("button") });
+  await tile.getByRole("button", { name: "Next device" }).click();
+  await tile.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(bar).toContainText("Resumed from your iPhone");
+  await bar.getByRole("button", { name: "Undo" }).click();
+  await expect(tile).toContainText("p. 74");
+  await tile.getByRole("button", { name: "Continue" }).click();
+  await bar.getByRole("button", { name: "Continue" }).click();
+  await expect(tile).toContainText("p. 138");
+  await tile.getByRole("button", { name: "Note deleted" }).click();
+  await expect(bar.locator(".wb-countdown")).toBeVisible();
+  await bar.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".lift-toast").filter({ hasText: "Restored" })).toBeVisible();
+  await tile.getByRole("button", { name: "Offline" }).click();
+  await expect(
+    page.locator(".lift-toast").filter({ hasText: "Reader is ready offline." }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Screens", exact: true }).click();
+  await expect(page.locator(".lift-toast")).toHaveCount(0);
 });

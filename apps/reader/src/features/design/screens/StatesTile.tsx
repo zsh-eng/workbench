@@ -1,3 +1,4 @@
+import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Switch, Tile, TileHead } from "../bento";
 import type { ScreenId, SpecimenId } from "./frames";
@@ -94,31 +95,31 @@ const SETS = {
         frame: "chrome",
         state: "handoff",
         name: "Newer position",
-        note: "Read further elsewhere",
+        note: "Continue from your iPad",
       },
       {
         frame: "chrome",
         state: "error",
         name: "Save error",
-        note: "A place not kept",
+        note: "Status not saved",
       },
       {
         frame: "feedback",
         state: "status",
         name: "Status saved",
-        note: "A choice, confirmed",
+        note: "Added to Reading",
       },
       {
         frame: "feedback",
         state: "undo",
         name: "Undo",
-        note: "A change taken back",
+        note: "A deleted note",
       },
       {
         frame: "feedback",
         state: "finished",
         name: "Finished",
-        note: "A book done",
+        note: "Marked as finished",
       },
     ],
   },
@@ -136,14 +137,15 @@ const MINI_SIZE = { width: 390, height: 534 };
 export function StatesTile() {
   const [set, setSet] = useState<SetId>("library");
   const { label, minis } = SETS[set];
+  const [nonce, setNonce] = useState(0);
   return (
     <Tile
       place={[1, 12, 21, 3]}
-      label={`Every state of the ${label}`}
+      label={`${label} states`}
       wide
       className="flex flex-col gap-[22px] p-6 md:p-7"
     >
-      <TileHead label={`Every state of the ${label}`}>
+      <TileHead label={`${label} states`}>
         <Switch
           label="States"
           value={set}
@@ -153,6 +155,15 @@ export function StatesTile() {
           }))}
           onChange={setSet}
         />
+        {set === "reader" && (
+          <button
+            type="button"
+            className="-my-3 flex cursor-pointer items-center gap-1.5 py-3 text-[12.5px] text-muted-foreground hover:text-foreground"
+            onClick={() => setNonce(nonce + 1)}
+          >
+            <RotateCcw size={13} /> Replay
+          </button>
+        )}
       </TileHead>
       <ol className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-4 xl:min-h-0 xl:flex-1 xl:grid-cols-8 xl:grid-rows-[minmax(0,auto)] xl:content-center xl:gap-5">
         {minis.map((mini) => (
@@ -166,7 +177,7 @@ export function StatesTile() {
                 too tall for the tile makes each phone smaller. */}
             <ScreenFrame
               frame={mini.frame}
-              state={{ id: mini.state, nonce: 0 }}
+              state={{ id: mini.state, nonce }}
               device="phone"
               size={MINI_SIZE}
               title={`${mini.name}: ${mini.note}`}

@@ -1,4 +1,5 @@
 import { SAMPLE_LIBRARY } from "@/features/design/sample-library";
+import { ReturnRibbon } from "@/features/reader/ReadingPlaces";
 import { FooterPageIndicator } from "@/features/reader/footer/FooterPageIndicator";
 import { FooterScrubberCanvas } from "@/features/reader/footer/FooterScrubberCanvas";
 import { TimeChart, Total } from "@/features/reading-sessions/ReadingSessions";
@@ -13,7 +14,7 @@ import { SPRINGS, springCurve } from "@workbench/elements/spring";
 import { PEN_MOTION } from "@zsh-eng/text-highlighter/pen";
 import { useMemo, useState } from "react";
 import { Caption, Switch, Tile, TileHead } from "../bento";
-import { WALDEN_PAGES, WALDEN_START_PAGES } from "./sample";
+import { WALDEN_CHAPTERS, WALDEN_PAGES, WALDEN_START_PAGES } from "./sample";
 
 /** The curves' box: x from 4 to 136, progress from 106 (none) to 14 (all). */
 const X0 = 4;
@@ -70,12 +71,12 @@ const CURVES = (() => {
 export function MotionTile() {
   return (
     <Tile
-      place={[5, 4, 14, 2]}
+      place={[5, 4, 18, 3]}
       label="Motion"
-      className="flex min-h-[248px] flex-col justify-between gap-4 px-6 pt-6 pb-5 md:px-7 md:pt-7"
+      className="flex min-h-[320px] flex-col gap-4 px-6 pt-6 pb-5 md:px-7 md:pt-7"
     >
       <TileHead label="Motion" />
-      <ul className="grid grid-cols-3 gap-4 md:gap-[22px]">
+      <ul className="grid flex-1 grid-cols-3 items-center gap-4 md:gap-[22px]">
         {CURVES.map((curve) => (
           <li key={curve.name} className="flex min-w-0 flex-col gap-2">
             <svg
@@ -122,25 +123,46 @@ export function MotionTile() {
   );
 }
 
-/** The Reader's page ruler, read-only, at the sample's page. */
+/** Keep just the previous jump, so the ribbon works in either direction. */
 export function PageRulerTile() {
+  const [{ page, previous }, setPlace] = useState({ page: 123, previous: WALDEN_PAGES.current });
+  const [preview, setPreview] = useState<number>();
+  const current = preview ?? page;
+  const jump = (next: number) => {
+    setPreview(undefined);
+    if (next !== page) setPlace({ page: next, previous: page });
+  };
+  const chapter = WALDEN_START_PAGES.filter((start) => start <= current).length - 1;
   return (
     <Tile
-      place={[5, 4, 16, 1]}
+      place={[9, 4, 21, 3]}
       label="Page ruler"
-      className="flex min-h-[120px] flex-col justify-center px-6 md:px-[34px]"
+      tone="dark"
+      className="flex min-h-[392px] flex-col p-6 ring-1 ring-border ring-inset md:p-7"
     >
-      <FooterScrubberCanvas
-        currentPage={WALDEN_PAGES.current}
-        totalPages={WALDEN_PAGES.total}
-        chapterStartPages={WALDEN_START_PAGES}
-        onScrubCommit={() => {}}
-        readOnly
-      />
-      <FooterPageIndicator
-        currentPage={WALDEN_PAGES.current}
-        totalPages={WALDEN_PAGES.total}
-        testId="design-page-indicator"
+      <TileHead label="Page ruler" />
+      <div className="flex flex-1 flex-col justify-center pb-14">
+        <p className="mb-2 text-center text-xs text-muted-foreground">Chapter {chapter + 1}</p>
+        <p className="mb-6 flex h-20 items-center justify-center text-center font-serif text-[31px] leading-tight">
+          {WALDEN_CHAPTERS[chapter]?.title}
+        </p>
+        <FooterScrubberCanvas
+          currentPage={current}
+          totalPages={WALDEN_PAGES.total}
+          chapterStartPages={WALDEN_START_PAGES}
+          onScrubPreview={setPreview}
+          onScrubCommit={jump}
+        />
+        <FooterPageIndicator
+          currentPage={current}
+          totalPages={WALDEN_PAGES.total}
+          testId="design-page-indicator"
+        />
+      </div>
+      <ReturnRibbon
+        key={previous}
+        covered={preview !== undefined}
+        ribbon={{ page: previous, left: previous < page, run: () => jump(previous) }}
       />
     </Tile>
   );
@@ -155,7 +177,7 @@ const RANGES: Record<Scale, ReadingSessionRange> = {
 };
 
 /**
- * Numbers: the Sessions page's total and chart, on a made-up year of
+ * Numbers: the Journal’s Statistics total and chart, on a made-up year of
  * reading. A week's and a month's bars are days, and the longest is named.
  */
 export function NumbersTile() {
@@ -173,7 +195,7 @@ export function NumbersTile() {
   );
   return (
     <Tile
-      place={[9, 4, 14, 3]}
+      place={[9, 4, 18, 3]}
       label="Numbers"
       className="flex min-h-[392px] flex-col justify-between gap-2 px-6 pt-6 pb-5 md:px-7 md:pt-7"
     >

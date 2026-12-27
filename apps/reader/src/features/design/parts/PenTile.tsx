@@ -141,7 +141,7 @@ export function PenTile() {
   const tune = useTune();
   return (
     <Tile
-      place={[1, 8, 4, 4]}
+      place={[1, 8, 8, 4]}
       label="The pen"
       wide
       className="@container flex flex-col gap-[22px] p-5 md:px-7 md:pt-7 md:pb-[22px]"
@@ -160,19 +160,19 @@ export function PenTile() {
             style={{ "--count": view === "mark" ? 3 : 4 } as never}
           >
             {specimensOf(view).map((specimen) => (
-              <figure key={specimen.key} className="flex min-h-0 min-w-0 flex-col gap-3">
+              <figure key={specimen.key} className="flex min-h-0 min-w-0 flex-col gap-3 @container">
                 <PenText
                   nib={specimen.nib}
                   mark={specimen.mark}
-                  className="h-[230px] min-h-0 overflow-hidden rounded-[20px] bg-background pt-6 pl-5 text-[40px] leading-[64px] whitespace-nowrap md:h-[300px] md:text-[48px] md:leading-[80px] xl:h-auto xl:flex-1 xl:pt-[52px] xl:pl-6 xl:text-[min(60px,5.73cqw)] xl:leading-[1.63]"
+                  className="grid h-[200px] min-h-0 place-items-center overflow-hidden rounded-[20px] bg-background text-center text-[min(24cqw,44px)] md:text-[min(24cqw,60px)] leading-[1.42] whitespace-nowrap md:h-[272px] xl:h-auto xl:flex-1"
                   style={{ fontFamily: LORA }}
                 >
                   <span aria-hidden="true">
-                    treasured
+                    the
                     <br />
-                    <Marked ink={specimen.ink}>wealth</Marked> of
+                    <Marked ink={specimen.ink}>best</Marked>
                     <br />
-                    the world
+                    books
                   </span>
                 </PenText>
                 <figcaption>

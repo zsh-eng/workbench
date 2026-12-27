@@ -15,10 +15,10 @@ const TILES = [
   "Home, for a new reader",
   "Account",
   "Highlights",
-  "Sessions",
+  "Journal",
   "Settings",
   "A book arrives",
-  "Every state of the Library",
+  "Library states",
 ];
 
 test.use({
@@ -129,6 +129,13 @@ test("a tile's switch changes its frame in place", async ({ page }) => {
   await tile(page, "Library").getByRole("button", { name: "Search", exact: true }).click();
   await expect(frame.locator('input[type="search"]')).toHaveValue("time");
   await expect(frame.getByText("The Time Machine").first()).toBeVisible();
+  const controls = tile(page, "Library");
+  await controls.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(frame.getByRole("menuitem", { name: /Preview cover/ })).toBeVisible();
+  await controls.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(frame.locator('[data-jacket="hinge"]')).toBeVisible();
+  await controls.getByRole("button", { name: "Shelf", exact: true }).click();
+  await expect(frame.locator("[data-cover-preview]")).toHaveCount(0);
   expect(await kept(element), "the frame did not reload").toBe(true);
 });
 
@@ -202,12 +209,13 @@ test("Sample leaves this device's library as it was, and Yours shows it", async 
   const storage = () => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
   const stored = await storage();
   // A state that adds a book adds it to the frame's database alone.
-  await tile(page, "Every state of the Library").scrollIntoViewIfNeeded();
+  await tile(page, "Library states").scrollIntoViewIfNeeded();
   await expect(
-    tile(page, "Every state of the Library")
+    tile(page, "Library states")
       .getByTitle(/^Arrived/)
       .contentFrame()
-      .getByText("In your library"),
+      .getByRole("status")
+      .filter({ hasText: "In your library" }),
   ).toBeVisible({ timeout: 45_000 });
   expect(await visitor()).toEqual(before);
 
@@ -329,7 +337,7 @@ test("the Reader's states and specimens play in their frames", async ({ page }) 
 
   // The strip's Reader set: the Reader's specimens, each in its own frame.
   // The Library set's frames go, and their databases with them.
-  const strip = tile(page, "Every state of the Library");
+  const strip = tile(page, "Library states");
   await strip.scrollIntoViewIfNeeded();
   const shelf = strip.getByTitle(/^A shelf/);
   await expect(shelf.contentFrame().getByText("Walden").first()).toBeVisible({
@@ -351,12 +359,14 @@ test("the Reader's states and specimens play in their frames", async ({ page }) 
   await strip.getByRole("button", { name: "Reader", exact: true }).click();
   await expect.poll(databases).not.toContain(database);
   release();
-  await expect(
-    tile(page, "Every state of the Reader")
-      .getByTitle(/^Newer position/)
-      .contentFrame()
-      .getByRole("button", { name: /^Continue at p\. 86 from your iPad/ }),
-  ).toBeVisible({ timeout: 45_000 });
+  const readerStates = tile(page, "Reader states");
+  const handoff = readerStates.getByTitle(/^Newer position/).contentFrame();
+  const go = handoff.getByRole("button", { name: "Continue", exact: true });
+  await expect(go).toBeVisible({ timeout: 45_000 });
+  await go.click();
+  await expect(go).toBeHidden();
+  await readerStates.getByRole("button", { name: "Replay" }).click();
+  await expect(go).toBeVisible();
 
   // With Empty, the Library is empty, and the Reader opens the sample's book.
   await tile(page, "The stage").getByRole("button", { name: "Empty", exact: true }).click();
@@ -385,7 +395,7 @@ test("frames far from the view unload and delete their databases, then reload on
   expect(await frameDatabases(page)).toContain(database);
 
   // Scroll to the bottom of the stacked page so Library moves far past the view.
-  await tile(page, "Every state of the Library").scrollIntoViewIfNeeded();
+  await tile(page, "Library states").scrollIntoViewIfNeeded();
   await expect(library.element).toHaveCount(0, { timeout: 15_000 });
   await expect.poll(() => frameDatabases(page)).not.toContain(database);
 
@@ -394,4 +404,28 @@ test("frames far from the view unload and delete their databases, then reload on
   await expect(library.frame.getByText("Walden").first()).toBeVisible({
     timeout: 30_000,
   });
+});
+
+test("Highlights and Journal switch views without reloading their frames", async ({ page }) => {
+  await page.goto("/design/screens");
+  for (const [section, initial, choices] of [
+    ["Journal", "Timeline", ["Books", "Statistics", "Timeline"]],
+    ["Highlights", "Books", ["Passages", "Recent", "Books"]],
+  ] as const) {
+    const panel = tile(page, section);
+    await panel.scrollIntoViewIfNeeded();
+    const { element, frame } = frameIn(page, section);
+    const views = frame.getByRole("group", { name: section + " view" });
+    await expect(views.getByRole("button", { name: initial })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+      { timeout: 30_000 },
+    );
+    await mark(element);
+    for (const name of choices) {
+      await panel.getByRole("button", { name, exact: true }).click();
+      await expect(views.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    }
+    expect(await kept(element)).toBe(true);
+  }
 });

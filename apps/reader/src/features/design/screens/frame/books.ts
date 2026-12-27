@@ -16,7 +16,7 @@ export interface SampleText {
 export const WALDEN_READING = {
   title: "Reading",
   paragraphs: [
-    `${WALDEN_PAGE.marked}${WALDEN_PAGE.before}${WALDEN_PAGE.blue}${WALDEN_PAGE.after}`,
+    `${WALDEN_PAGE.marked}${WALDEN_PAGE.before}${WALDEN_PAGE.marbles}${WALDEN_PAGE.blue}${WALDEN_PAGE.after}${WALDEN_PAGE.rest}`,
     WALDEN_PAGE.next,
     "To read well, that is, to read true books in a true spirit, is a noble exercise, and one that will task the reader more than any exercise which the customs of the day esteem.",
     "How many a man has dated a new era in his life from the reading of a book.",

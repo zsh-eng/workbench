@@ -64,6 +64,8 @@ export const SCREENS = {
       "shelf",
       "search",
       "one-book",
+      "menu",
+      "preview",
       "empty",
       "adding",
       "arrived",
@@ -79,16 +81,31 @@ export const SCREENS = {
   },
   home: { route: "/", states: ["new-reader"] },
   account: { route: "/", states: ["signed-in", "signed-out"] },
-  highlights: { route: "/highlights", states: ["all", "one-ink", "empty"] },
+  highlights: {
+    route: "/highlights",
+    states: ["all", "one-ink", "empty", "books", "passages", "recent"],
+  },
   sessions: {
     route: "/reading-sessions",
-    states: ["month", "first-week", "empty"],
+    states: ["month", "first-week", "empty", "timeline", "books"],
   },
   settings: { route: "/settings", states: ["paper", "type", "page"] },
   arrival: { route: "/", states: ["arrive"] },
 } as const;
 
 export type ScreenId = keyof typeof SCREENS;
+/** Preserve existing /frame/sessions links while exposing all three Journal views. */
+export function screenRoute(screen: ScreenId, state: string, book: string | null) {
+  if (screen === "highlights") {
+    if (state === "books" || state === "passages" || state === "recent")
+      return "/highlights?view=" + state;
+    if (state === "one-ink") return "/highlights?view=passages&colors=yellow";
+  }
+  if (screen === "sessions" && state === "timeline") return "/journal";
+  if (screen === "sessions" && state === "books") return "/journal?view=books";
+  return SCREENS[screen].route.replace(":book", book ?? "elements-walden");
+}
+
 export type ScreenState<Screen extends ScreenId> = (typeof SCREENS)[Screen]["states"][number];
 
 /** The specimens a frame can show alone: parts of the Reader on a still page. */

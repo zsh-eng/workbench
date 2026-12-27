@@ -4,7 +4,7 @@ import { activity, startBackgroundActivity } from "@/lib/background-activity";
 import { useFrameSelection } from "@workbench/elements/frames";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { SCREENS, type FrameStage, type FrameStageMessage, type ScreenId } from "../frames";
+import { screenRoute, type FrameStage, type FrameStageMessage, type ScreenId } from "../frames";
 import type { FrameStart } from "./boot";
 import { loadFrameBooks } from "./load";
 import { putInState, type FrameTools } from "./states";
@@ -110,10 +110,7 @@ function ScreenDriver({
         start.readerBookId = books.readerBookId;
         start.online.set(!(screen === "library" && state === "offline"));
         // Each state starts at the screen's own address.
-        void navigate(
-          SCREENS[screen].route.replace(":book", books.readerBookId ?? "elements-walden"),
-          { replace: true },
-        );
+        void navigate(screenRoute(screen, state, books.readerBookId), { replace: true });
       }
       await putInState({
         screen,

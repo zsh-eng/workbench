@@ -1,3 +1,4 @@
+import { showSamplePlace } from "../../sample-place";
 import { RatingControl } from "@/components/BookRating";
 import type { BookRating } from "@/data/books";
 import { ReadingPrompt } from "@/features/reader/ReadingPrompt";
@@ -51,6 +52,7 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
   // A new state, or the same one again, brings the prompt back.
   if (replay.state !== state || replay.nonce !== nonce) {
     setReplay({ state, nonce });
+    setPage(17);
     setDismissed(false);
     setRating(undefined);
     setConfirmed(false);
@@ -81,22 +83,11 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
     state === "finish",
   );
   const dismiss = () => setDismissed(true);
-  const handoff = !dismissed && state === "handoff" && (
-    <ReaderChromeAccessory
-      kind="handoff"
-      placement="foot"
-      currentPage={page}
-      prompt={{
-        source: { words: "your iPad", type: "tablet" },
-        targetPage: 86,
-        onJump: () => {
-          setPage(86);
-          dismiss();
-        },
-        onDismiss: dismiss,
-      }}
-    />
-  );
+  useEffect(() => {
+    if (state !== "handoff") return;
+    const notice = showSamplePlace("ipad", 86, () => setPage(86));
+    return notice.dismiss;
+  }, [state, nonce]);
   const prompt = !dismissed &&
     state !== "none" &&
     state !== "handoff" &&
@@ -139,8 +130,8 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
         onPrevChapter={() => setPage(CHAPTER_START_PAGES[Math.max(0, chapter - 1)])}
         onOpenContents={() => {}}
         prompt={
-          handoff ||
-          (isMobile && prompt && (
+          isMobile &&
+          prompt && (
             <ReadingPrompt
               key={nonce}
               title={SAMPLE_BOOK_TITLE}
@@ -148,7 +139,7 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
               onLibrary={dismiss}
               rating={<RatingControl compact rating={rating} onRate={setRating} />}
             />
-          ))
+          )
         }
         noteAccessory={
           isMobile && (

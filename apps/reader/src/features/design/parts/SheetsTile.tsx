@@ -41,13 +41,18 @@ export function SheetsTile() {
           : PLACES.back;
   return (
     <Tile
-      place={[1, 6, 17, 3]}
+      place={[1, 8, 21, 3]}
       label="Sheets"
-      wide
       className="flex min-h-[392px] flex-col gap-4 p-6 md:p-7"
     >
       <TileHead label="Sheets">
-        <Switch label="Sheet in front" value={chosen} options={SHEET_PAGES} onChange={setChosen} />
+        <Switch
+          className="max-[380px]:gap-2 max-[380px]:text-[12px]"
+          label="Sheet in front"
+          value={chosen}
+          options={SHEET_PAGES}
+          onChange={setChosen}
+        />
       </TileHead>
       <div
         ref={stageRef}

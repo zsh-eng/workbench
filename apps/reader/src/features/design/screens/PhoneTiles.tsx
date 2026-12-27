@@ -40,12 +40,17 @@ const LIBRARY_STATES = [
   { id: "shelf", label: "Shelf" },
   { id: "search", label: "Search" },
   { id: "one-book", label: "One book" },
+  { id: "menu", label: "Menu" },
+  { id: "preview", label: "Preview" },
   { id: "empty", label: "Empty" },
 ] as const;
 
 /** The Library: a shelf of sample books, searched, down to one, or none. */
 export function LibraryTile() {
   const [state, choose] = useFrameState("shelf");
+  // Like the Library, a touch device uses a long press instead of the pointer menu.
+  const pointer = window.matchMedia("(hover: hover)").matches;
+  const choices = LIBRARY_STATES.filter((option) => option.id !== "menu" || pointer);
   return (
     <Tile
       place={[1, 4, 4, 7]}
@@ -59,9 +64,9 @@ export function LibraryTile() {
       <Switch
         label="Library"
         value={state.id}
-        options={LIBRARY_STATES}
+        options={choices}
         onChange={choose}
-        className="justify-center"
+        className="flex-wrap justify-center gap-y-4"
       />
     </Tile>
   );
@@ -101,7 +106,7 @@ function RunOffTile({
   );
 }
 
-/** Highlights: every passage kept, in each ink or one; or none yet. */
+/** The three views of Highlights. */
 export function HighlightsTile() {
   return (
     <RunOffTile
@@ -110,26 +115,26 @@ export function HighlightsTile() {
       frame="highlights"
       title="Highlights"
       states={[
-        { id: "all", label: "All" },
-        { id: "one-ink", label: "One ink" },
-        { id: "empty", label: "Empty" },
+        { id: "books", label: "Books" },
+        { id: "passages", label: "Passages" },
+        { id: "recent", label: "Recent" },
       ]}
     />
   );
 }
 
-/** Sessions: a month of reading, a first week, or none. */
-export function SessionsTile() {
+/** The three views of the Journal, using the same books and reading history. */
+export function JournalTile() {
   return (
     <RunOffTile
       place={[5, 4, 15, 6]}
-      label="Sessions"
+      label="Journal"
       frame="sessions"
-      title="Reading sessions"
+      title="Journal"
       states={[
-        { id: "month", label: "A full month" },
-        { id: "first-week", label: "First week" },
-        { id: "empty", label: "Empty" },
+        { id: "timeline", label: "Timeline" },
+        { id: "month", label: "Statistics" },
+        { id: "books", label: "Books" },
       ]}
     />
   );

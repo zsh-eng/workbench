@@ -4,7 +4,7 @@ import { Bento, Tile } from "../bento";
 import { DrawnWord } from "../parts/HeroTile";
 import { AccountTile, ArrivalTile, SettingsTile } from "./CornerTiles";
 import { HomeTile, ReaderTile } from "./PairTiles";
-import { HighlightsTile, LibraryTile, SessionsTile } from "./PhoneTiles";
+import { HighlightsTile, LibraryTile, JournalTile } from "./PhoneTiles";
 import { StageProvider, StageTile } from "./stage";
 import { StatesTile } from "./StatesTile";
 import { sweepDatabases } from "./frame/sweep";
@@ -31,7 +31,7 @@ export function ScreensPage() {
         <HomeTile />
         <AccountTile />
         <HighlightsTile />
-        <SessionsTile />
+        <JournalTile />
         <SettingsTile />
         <ArrivalTile />
         <StatesTile />
@@ -55,16 +55,16 @@ function HeroTile() {
           <span className="font-serif text-[25px] leading-none tracking-[-0.01em]">Reader</span>
         </div>
         <p className="text-right text-[10.5px] leading-3.5 tracking-[0.14em] text-muted-foreground uppercase max-sm:hidden">
-          The app, in frames, on sample data
+          Reader in use
         </p>
       </div>
-      <h1 className="px-1.5 pb-3.5 font-serif text-[clamp(84px,19.4cqw,214px)] leading-[0.86] font-normal tracking-[-0.035em]">
+      <h1 className="px-1.5 pb-3.5 font-serif text-[min(21cqw,214px)] leading-[0.86] font-normal tracking-[-0.035em]">
         <DrawnWord>Screens</DrawnWord>
       </h1>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
         <p className="max-w-[520px] text-[16px] leading-[1.45] text-muted-foreground">
-          Each frame runs the app itself, on books made for this page. Set the device, the paper and
-          the data on the stage, and the frames follow.
+          Try Reader on a phone, tablet or desktop. Change the paper or text size to compare the
+          same book across screens.
         </p>
         <p className="flex shrink-0 items-center gap-3 self-end">
           <span className="font-serif text-[19px] leading-[1.1] whitespace-nowrap italic">

@@ -23,7 +23,7 @@ const named = (ink: HighlightColor) => `${ink[0]!.toUpperCase()}${ink.slice(1)}`
 export function InksTile() {
   return (
     <Tile
-      place={[1, 5, 8, 3]}
+      place={[1, 5, 12, 3]}
       label="Inks"
       tone="bare"
       className="grid min-h-[300px] grid-cols-[1.5fr_1fr_1fr_1fr]"
@@ -31,7 +31,7 @@ export function InksTile() {
       {HIGHLIGHT_COLORS.map(({ name }, index) => (
         <div key={name} className="flex min-w-0 flex-col">
           <div
-            className="light flex flex-1 flex-col justify-between px-4 py-5 text-foreground md:px-[22px] md:py-[26px]"
+            className="light flex flex-1 flex-col justify-between px-2 py-5 text-foreground sm:px-4 xl:px-[22px] md:py-[26px]"
             style={{ background: `var(--${name}-secondary)` }}
           >
             {index === 0 ? (
@@ -91,7 +91,7 @@ export function PaperTile() {
   const front: readonly ReaderTheme[] = papers === "day" ? DAY_PAPERS : NIGHT_PAPERS;
   const [stageRef, scale] = useFitScale<HTMLDivElement>(480, 176, 1);
   return (
-    <Tile place={[6, 4, 8, 2]} label="Paper" className="flex flex-col gap-4 p-6 md:p-7">
+    <Tile place={[6, 4, 12, 2]} label="Paper" className="flex flex-col gap-4 p-6 md:p-7">
       <TileHead label="Paper">
         <Switch
           label="Papers"
@@ -252,7 +252,7 @@ export function GreysTile() {
   const translucent = greys.some((grey) => grey.opacity);
   return (
     <Tile
-      place={[6, 4, 10, 1]}
+      place={[6, 4, 14, 1]}
       label="Greys"
       className="@container min-h-[120px] ring-1 ring-border ring-inset"
     >
@@ -300,7 +300,7 @@ export function LightDarkTile() {
   const { appearanceMode } = useReaderSettings();
   return (
     <Tile
-      place={[10, 3, 8, 2]}
+      place={[10, 3, 12, 2]}
       label="Light, dark, system"
       className="flex min-h-[248px] flex-col justify-between p-6 md:p-7"
     >
@@ -331,8 +331,9 @@ export function LightDarkTile() {
 export function SignatureTile() {
   return (
     <Tile
-      place={[10, 3, 10, 1]}
+      place={[10, 3, 14, 1]}
       label="Signature"
+      wide
       tone="bare"
       className="grid min-h-[120px] place-items-center"
       style={{

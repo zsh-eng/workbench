@@ -71,11 +71,12 @@ export const WALDEN_BOOK: Book = {
  */
 export const WALDEN_PAGE = {
   marked: "The symbol of an ancient man’s thought becomes a modern man’s speech.",
-  before:
-    " Two thousand summers have imparted to the monuments of Grecian literature, as to her marbles, only a ",
+  before: " Two thousand summers have imparted to the monuments of Grecian literature",
+  marbles: ", as to her marbles, only a ",
   blue: "maturer golden and autumnal tint,",
   after:
-    " for they have carried their own serene and celestial atmosphere into all lands to protect them against the corrosion of time. Books are the treasured wealth of the world and the fit inheritance of generations and nations. Books, the oldest and the best, stand naturally and rightfully on the shelves of every cottage. They have no cause of their own to plead, but while they enlighten and sustain the reader his common sense will not refuse them.",
+    " for they have carried their own serene and celestial atmosphere into all lands to protect them against the corrosion of time. Books are the treasured wealth of the world and the fit inheritance of generations and nations.",
+  rest: " Books, the oldest and the best, stand naturally and rightfully on the shelves of every cottage. They have no cause of their own to plead, but while they enlighten and sustain the reader his common sense will not refuse them.",
   next: "The works of the great poets have never yet been read by mankind, for only great poets can read them. They have only been read as the multitude read the stars, at most astrologically, not astronomically.",
 };
 

@@ -37,7 +37,7 @@ function stayHere(event: MouseEvent) {
 
 function Row({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-[60px] items-center justify-between gap-4 border-b border-border last:border-b-0 [&>*]:min-w-0">
+    <div className="flex min-h-[60px] items-center justify-between gap-x-2 gap-y-1 max-[380px]:flex-wrap max-[380px]:py-2 border-b border-border last:border-b-0 [&>*]:min-w-0">
       {children}
     </div>
   );
@@ -74,9 +74,9 @@ export function ControlsTile() {
 
   return (
     <Tile
-      place={[1, 4, 14, 3]}
+      place={[1, 4, 18, 3]}
       label="Controls"
-      className="flex min-h-[392px] flex-col justify-between gap-3 px-6 pt-6 pb-2 md:px-7 md:pt-7 md:pb-3.5"
+      className="flex min-h-[392px] flex-col justify-between gap-3 px-4 pt-6 pb-2 sm:px-6 md:px-5 xl:px-7 md:pt-7 md:pb-3.5"
     >
       <TileHead label="Controls">
         <Switch
