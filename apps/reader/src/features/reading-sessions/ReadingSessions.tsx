@@ -22,7 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   adjacentPeriods,
@@ -381,6 +381,7 @@ export function ReadingSessions(props: JournalStatsProps) {
                 in lib/reading-session-stats.ts). */}
           {!annotations && !untimed && (
             <TimeChart
+              key={periodParam(range)}
               selectedDay={activeDay?.key}
               onDay={(key) => selectDay(key === selection ? undefined : key)}
               buckets={overview.timeBuckets}
@@ -579,6 +580,27 @@ export function TimeChart({
   buckets: ReadingTimeBucket[];
   days: boolean;
 }) {
+  // Day selection also opens the visit list and lives in the URL. Larger
+  // buckets only pin their label, local to the current period.
+  const [pinned, setPinned] = useState<string>();
+  const [preview, setPreview] = useState<string>();
+  const selectDay = days ? onDay : undefined;
+  const selected = selectDay ? selectedDay : pinned;
+  const [dismissedDay, setDismissedDay] = useState<string>();
+  const shown = preview ?? (selected === dismissedDay ? undefined : selected);
+  useEffect(() => {
+    if (!shown) return;
+    // The label can remain pinned after focus moves away. Dismissing it
+    // leaves the day's visits and their address intact.
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setPreview(undefined);
+      setPinned(undefined);
+      setDismissedDay(selectedDay);
+    }
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [shown, selectedDay]);
   const most = Math.max(0, ...buckets.map((bucket) => bucket.activeMs));
   const max = Math.max(most, 1);
   const labelEvery = buckets.length > 14 ? Math.ceil(buckets.length / 6) : 1;
@@ -613,22 +635,32 @@ export function TimeChart({
             <li key={bucket.key} className="group flex h-full items-end">
               {bucket.activeMs > 0 && (
                 <span className="relative flex h-full w-full items-end">
-                  {days && onDay && (
-                    <button
-                      type="button"
-                      aria-label={"Visits on " + bucket.label}
-                      aria-pressed={bucket.key === selectedDay}
-                      onClick={() => onDay(bucket.key)}
-                      className="absolute inset-0 cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  )}
+                  <button
+                    type="button"
+                    aria-label={selectDay ? "Visits on " + bucket.label : bucket.label}
+                    aria-description={formatReadingDuration(bucket.activeMs)}
+                    aria-pressed={bucket.key === selected}
+                    onClick={() => {
+                      setDismissedDay(undefined);
+                      if (selectDay) selectDay(bucket.key);
+                      else setPinned(selected === bucket.key ? undefined : bucket.key);
+                    }}
+                    onPointerEnter={(event) => {
+                      if (event.pointerType === "mouse") setPreview(bucket.key);
+                    }}
+                    onPointerLeave={() => setPreview(undefined)}
+                    onFocus={(event) => {
+                      if (event.currentTarget.matches(":focus-visible")) setPreview(bucket.key);
+                    }}
+                    onBlur={() => setPreview(undefined)}
+                    className="absolute inset-y-0 -inset-x-[1.5px] cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring md:-inset-x-0.5"
+                  />
                   <span
-                    tabIndex={days && onDay ? undefined : 0}
                     role="img"
                     aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
                     className={cn(
                       "pointer-events-none block w-full outline-none transition-colors duration-150",
-                      selectedDay === bucket.key && "ring-1 ring-foreground",
+                      selected === bucket.key && "ring-1 ring-foreground",
                       index === longest
                         ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
                         : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
@@ -639,9 +671,10 @@ export function TimeChart({
                   />
                 </span>
               )}
-              {bucket.activeMs > 0 && (
+              {bucket.activeMs > 0 && bucket.key === shown && (
                 <span
-                  className="pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-10 hidden whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background group-focus-within:block group-hover:block"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-10 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background"
                   // The chart's width is 100cqw and the label's own is 100%.
                   style={{
                     translate: `clamp(0px, ${(index + 0.5) / buckets.length} * 100cqw - 50%, 100cqw - 100%)`,
@@ -668,7 +701,8 @@ export function TimeChart({
               <br />
               <span>longest day</span>
             </span>
-            {note && (
+            {/* A raised hand or caption shares the duration label's space. */}
+            {note && (!shown || (!note.turned && note.words.top >= 0)) && (
               <>
                 <PrinterMark mark="pointer" className="absolute" style={note.hand} />
                 <span
