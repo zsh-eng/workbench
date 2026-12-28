@@ -68,9 +68,14 @@ export function openingHandoff(
   deviceId: string,
   local?: ReadingCheckpoint,
   previous?: ContentAnchor,
+  ignoredHandoff?: string,
 ): OpeningHandoff | undefined {
   const remote = newestRemote(
-    places.filter((p) => validCheckpoint(p, bookId, count, file)),
+    places.filter(
+      (p) =>
+        validCheckpoint(p, bookId, count, file) &&
+        (!ignoredHandoff || version(p) !== ignoredHandoff),
+    ),
     deviceId,
   );
   if (!remote || (local && movement(remote) <= movement(local))) return;

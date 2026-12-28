@@ -1,4 +1,4 @@
-import { movement, newestRemote, validCheckpoint } from "../handoff";
+import { movement, newestRemote, validCheckpoint, version } from "../handoff";
 import { useSyncDeviceNames } from "@/features/sync-history/device-names";
 import type { ReadingCheckpoint } from "@/lib/db";
 import { getOrCreateDeviceId } from "@/lib/device";
@@ -25,6 +25,7 @@ export interface UseReaderHandoffPromptOptions {
   enabled?: boolean;
   currentDeviceId?: string;
   sourceFileId?: string;
+  ignoredHandoff?: string;
   openedMovement?: number;
   /**
    * Stable session start timestamp. Passing this from the caller keeps the
@@ -158,6 +159,7 @@ export function useReaderHandoffPrompt({
   bookId,
   enabled = true,
   sourceFileId,
+  ignoredHandoff,
   openedMovement,
   currentDeviceId: explicitCurrentDeviceId,
   sessionStartedAt: explicitSessionStartedAt,
@@ -185,11 +187,13 @@ export function useReaderHandoffPrompt({
   const checkpoints = useMemo(
     () =>
       bookId
-        ? all.filter((c) =>
-            validCheckpoint(c, bookId, chapterStartPages?.length ?? Infinity, sourceFileId),
+        ? all.filter(
+            (c) =>
+              validCheckpoint(c, bookId, chapterStartPages?.length ?? Infinity, sourceFileId) &&
+              (!ignoredHandoff || version(c) !== ignoredHandoff),
           )
         : [],
-    [bookId, all, chapterStartPages?.length, sourceFileId],
+    [bookId, all, chapterStartPages?.length, sourceFileId, ignoredHandoff],
   );
   const latest = getLatestRemoteReadingCheckpoint(checkpoints, currentDeviceId);
   const [session, setSession] = useState({ bookId, currentDeviceId, sessionStartedAt });

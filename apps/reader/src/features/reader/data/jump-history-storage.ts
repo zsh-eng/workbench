@@ -44,6 +44,7 @@ const historySchema = z
       )
       .max(READER_HISTORY_LIMIT),
     cursor: z.number().int(),
+    ignoredHandoff: z.string().optional(),
     pendingOrigin: z
       .object({ chapterIndex: index, progress: z.number().min(0).max(100) })
       .optional(),
@@ -61,6 +62,7 @@ const recordsSchema = z
     }),
   )
   .max(MAX_BOOK_HISTORIES);
+type SavedHistory = ReaderJumpHistory & { ignoredHandoff?: string };
 type HistoryStorage = Pick<Storage, "getItem" | "setItem">;
 
 function readRecords(storage: HistoryStorage) {
@@ -79,7 +81,7 @@ export function loadReaderJumpHistory(
   bookId: string,
   sourceFileId: string,
   dateAdded?: number,
-): ReaderJumpHistory {
+): SavedHistory {
   // An unversioned trail cannot prove which copy it belongs to. Fall
   // back to the durable checkpoint for those older Reader versions.
   return (
@@ -99,7 +101,7 @@ export function saveReaderJumpHistory(
   storage: HistoryStorage,
   bookId: string,
   sourceFileId: string,
-  history: ReaderJumpHistory,
+  history: SavedHistory,
   dateAdded?: number,
 ): void {
   const saved = readRecords(storage);

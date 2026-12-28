@@ -202,6 +202,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     loadFailed: chapterLoadFailed,
   } = useReaderChapterContent({
     highlightId: options.highlightId,
+    ignoredHandoff: jumpHistory.ignoredHandoff,
     resumeAnchor: jumpHistory.initialAnchor,
     bookId: epubPreparation.chapterContentBookId,
     book: epubPreparation.chapterContentBook,

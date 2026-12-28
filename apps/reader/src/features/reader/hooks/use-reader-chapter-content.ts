@@ -23,6 +23,7 @@ import type { ChapterEntry } from "../types";
 import { useSessionInitialReaderLocation } from "./use-session-initial-reader-location";
 
 interface UseReaderChapterContentOptions {
+  ignoredHandoff?: string;
   resumeAnchor?: ContentAnchor;
   highlightId?: string;
   bookId?: string;
@@ -57,6 +58,7 @@ export function useReaderChapterContent({
   bookId,
   book,
   highlightId,
+  ignoredHandoff,
   resumeAnchor,
   publisherBookStylingEnabled,
   matchPublisherBodyTextSize,
@@ -99,6 +101,7 @@ export function useReaderChapterContent({
             getOrCreateDeviceId(),
             local,
             resumeAnchor,
+            ignoredHandoff,
           )
         : undefined,
     [
@@ -109,6 +112,7 @@ export function useReaderChapterContent({
       checkpointQuery.data,
       local,
       resumeAnchor,
+      ignoredHandoff,
     ],
   );
   const initialLocation = useSessionInitialReaderLocation({

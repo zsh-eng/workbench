@@ -18,7 +18,7 @@ export function useReaderJumpHistory(
 ) {
   const [initiallyTemporary] = useState(temporary);
   const owner = useMemo(() => {
-    let initial = EMPTY_READER_HISTORY;
+    let initial: ReturnType<typeof loadReaderJumpHistory> = EMPTY_READER_HISTORY;
     try {
       initial = loadReaderJumpHistory(getRuntimeStorage(), bookId, sourceFileId, dateAdded);
     } catch {
@@ -28,6 +28,7 @@ export function useReaderJumpHistory(
     // A highlight visit has a fully navigable trail in memory. Its cursor
     // cannot become the next opening anchor without an explicit handover.
     let privateTrail = initiallyTemporary;
+    let ignoredHandoff = initial.ignoredHandoff;
     function persist() {
       if (privateTrail || !bookId || !sourceFileId) return;
       try {
@@ -35,7 +36,7 @@ export function useReaderJumpHistory(
           getRuntimeStorage(),
           bookId,
           sourceFileId,
-          controller.getSnapshot(),
+          { ...controller.getSnapshot(), ignoredHandoff },
           dateAdded,
         );
       } catch (error) {
@@ -61,6 +62,11 @@ export function useReaderJumpHistory(
         notify();
       },
       controller,
+      ignoredHandoff,
+      ignoreHandoff(version: string) {
+        ignoredHandoff = version;
+        persist();
+      },
       pendingOrigin: initial.pendingOrigin,
       initialAnchor: controller.getSnapshot().entries[controller.getSnapshot().cursor]?.anchor,
       subscribe(listener: () => void) {
@@ -163,6 +169,8 @@ export function useReaderJumpHistory(
     preview,
     restore,
     initialAnchor: owner.initialAnchor,
+    ignoredHandoff: owner.ignoredHandoff,
+    ignoreHandoff: owner.ignoreHandoff,
     pendingOrigin: owner.pendingOrigin,
     record: owner.record,
     restoreOrigin: owner.restoreOrigin,

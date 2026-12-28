@@ -79,6 +79,7 @@ export function useReadingPlaces({ state, actions, locate, enabled, scrolling }:
     bookId: book?.id,
     sourceFileId: book?.sourceFileId,
     enabled: ready,
+    ignoredHandoff: state.ignoredHandoff,
     openedMovement: state.openedMovement,
     chapterStartPages,
     totalPages,
@@ -174,7 +175,13 @@ export function useReadingPlaces({ state, actions, locate, enabled, scrolling }:
         ? {
             id: "opened:" + version(opening.remote),
             device: opening.remote.deviceId,
-            run: () => go(previous ? from : undefined, origin),
+            run: () => {
+              // Undo is a real local move. If the source clock is ahead,
+              // remember only this remote move instead of advancing our clock.
+              if (movement(opening.remote) > Date.now())
+                actions.ignoreHandoff(version(opening.remote));
+              go(previous ? from : undefined, origin);
+            },
           }
         : undefined;
   useOffer(offer, trail.turns, trail.jumps, visible);

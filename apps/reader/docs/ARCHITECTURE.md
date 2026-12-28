@@ -232,7 +232,9 @@ A late offer uses the same threshold across the fully paginated book.
 A passive resume inherits the source movement time so a background save cannot
 bounce the other device back. A later sync can offer Continue. It never
 repositions an open book. Keep the prior place in local jump history after
-Undo expires. Count committed turns and settled scroll distance for the
+Undo expires. If the source clock is ahead, Undo remembers that device and
+movement in the same local history so reopening skips that exact update
+without changing sync timestamps. Count committed turns and settled scroll distance for the
 return ribbon. Preview and layout events leave it alone.
 
 From Highlights, copying a passage has no navigation or progress effects.

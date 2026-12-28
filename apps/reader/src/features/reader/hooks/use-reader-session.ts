@@ -94,6 +94,7 @@ export interface ReaderSessionPaginationState {
 export interface ReaderSessionState {
   trail: import("../return-trail").ReturnTrail;
   opening?: import("../handoff").OpeningHandoff;
+  ignoredHandoff?: string;
   openedMovement?: number;
   historyPresentation: ReturnType<typeof useReaderCore>["jumpHistory"]["presentation"];
   jumpHistory: ReturnType<typeof useReaderCore>["jumpHistory"]["state"];
@@ -113,6 +114,7 @@ export interface ReaderSessionResources {
 }
 
 export interface ReaderSessionActions {
+  ignoreHandoff: (version: string) => void;
   selectHistoryVisit: (index: number) => void;
   /** Shows a visit while the trail is scrubbed, without taking it. */
   previewHistoryVisit: (index: number) => void;
@@ -210,6 +212,7 @@ export function useReaderSession(options: UseReaderSessionOptions): UseReaderSes
     return {
       status,
       trail: core.jumpHistory.trail,
+      ignoredHandoff: core.jumpHistory.ignoredHandoff,
       openedMovement: core.openedMovement,
       opening: core.opening,
       jumpHistory: core.jumpHistory.state,
@@ -250,6 +253,7 @@ export function useReaderSession(options: UseReaderSessionOptions): UseReaderSes
     };
   }, [
     core.jumpHistory.trail,
+    core.jumpHistory.ignoredHandoff,
     core.openedMovement,
     core.opening,
     core.jumpHistory.state,
@@ -293,6 +297,7 @@ export function useReaderSession(options: UseReaderSessionOptions): UseReaderSes
   const goToAnchor = core.pagination.goToAnchor;
   const actions = useMemo<ReaderSessionActions>(
     () => ({
+      ignoreHandoff: core.jumpHistory.ignoreHandoff,
       selectHistoryVisit: (index) => core.jumpHistory.select(index, goToAnchor),
       previewHistoryVisit: (index) => core.jumpHistory.preview(index, goToAnchor),
       restoreHistoryVisit: () => core.jumpHistory.restore(goToAnchor),

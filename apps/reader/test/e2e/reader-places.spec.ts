@@ -290,3 +290,62 @@ test("a newer place one turn away stays quiet on arrival, reopen and the next tu
   await nextSpread(page);
   await expect(notice).toHaveCount(0);
 });
+
+test("Undo survives a faster source clock but still allows the next move", async ({
+  page,
+  localBook,
+}) => {
+  const bookId = localBook.id;
+  const future = Date.now() + 60_000;
+  await page.evaluate(async (bookId) => {
+    const path = "/src/lib/db.ts";
+    const { upsertCurrentDeviceReadingCheckpoint } = await import(path);
+    await upsertCurrentDeviceReadingCheckpoint({
+      bookId,
+      currentSpineIndex: 4,
+      scrollProgress: 10,
+      lastRead: Date.now() - 20_000,
+    });
+  }, bookId);
+  const remote = (chapter: number, at: number) =>
+    page.evaluate(
+      async ({ bookId, chapter, at }) => {
+        const path = "/src/lib/db.ts";
+        const { upsertReadingCheckpoint } = await import(path);
+        await upsertReadingCheckpoint({
+          bookId,
+          deviceId: "remote-test-device",
+          currentSpineIndex: chapter,
+          scrollProgress: 30,
+          lastRead: at,
+          movedAt: at,
+        });
+      },
+      { bookId, chapter, at },
+    );
+  await remote(7, future);
+  await openLocalBook(page, bookId);
+  const toast = page.locator(".lift-toast");
+  await toast.getByRole("button", { name: "Undo" }).tap();
+  await expect
+    .poll(() =>
+      page.evaluate(async (bookId) => {
+        const path = "/src/lib/db.ts";
+        const { getCurrentDeviceReadingCheckpoint } = await import(path);
+        const saved = await getCurrentDeviceReadingCheckpoint(bookId);
+        return saved?.currentSpineIndex === 4 && saved.movedAt <= Date.now();
+      }, bookId),
+    )
+    .toBe(true);
+  const passage = page
+    .locator('[data-reader-spread-layer="current"] [data-reader-page-content]')
+    .first();
+  const origin = await passage.innerText();
+  await page.reload();
+  await waitForReaderReady(page);
+  await expect(passage).toHaveText(origin, { useInnerText: true });
+  await expect(toast).toHaveCount(0);
+  await remote(8, future + 1);
+  await expect(toast.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(passage).toHaveText(origin, { useInnerText: true });
+});
