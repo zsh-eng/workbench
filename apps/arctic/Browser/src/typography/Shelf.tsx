@@ -71,6 +71,24 @@ export type Entry = Sample & {
 type Item = Entry &
   Decision & { site: string; remaining: number; progress: number };
 
+function shelfDetail(article: Item, fetching: boolean) {
+  let detail;
+  if (article.status !== "saved") {
+    detail = article.status === "archived" ? "Archived" : views[article.status].title;
+  } else if (article.words) {
+    detail = article.remaining + " min" + (article.progress ? " left" : "");
+  } else if (fetching) {
+    detail = "Fetching…";
+  } else {
+    return null;
+  }
+  return (
+    <>
+      <span>·</span> <span>{detail}</span>
+    </>
+  );
+}
+
 function loadOrder(key: string, seed: string[]): string[] {
   try {
     const ids = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -1360,16 +1378,7 @@ export function Shelf({
                           />
                         )}
                         <span className="shelf-domain">{a.site}</span>{" "}
-                        <span>·</span>{" "}
-                        {a.status === "saved"
-                          ? !a.words
-                            ? reserved.has(a.id)
-                              ? <span>Fetching…</span>
-                              : "Link"
-                            : a.remaining + " min" + (a.progress ? " left" : "")
-                          : a.status === "archived"
-                            ? "Archived"
-                            : views[a.status].title}
+                        {shelfDetail(a, reserved.has(a.id))}
                         {searching &&
                           a.tags.some((t) => !filters.includes(t)) && (
                             <span className="matched-tags">

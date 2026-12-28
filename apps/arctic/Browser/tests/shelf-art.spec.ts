@@ -134,8 +134,9 @@ test("reduced motion keeps a static title and a failed preview clears the reserv
   const row = page.locator(".shelf-row");
   await expect(row).toHaveAttribute("data-fetching", "true");
   await expect(row.locator("strong")).toHaveCSS("animation-name", "none");
+  await expect(row.locator("small")).toHaveText("example.com · Fetching…");
   await route.abort("internetdisconnected");
-  await expect(row.locator("small")).toContainText("Link");
+  await expect(row.locator("small")).toHaveText("example.com");
   await expect(row).not.toHaveAttribute("data-fetching");
   await expect(row.locator(".shelf-favicon, .shelf-thumb")).toHaveCount(0);
   await expect(row.locator("strong")).toHaveText("A quiet shore");
