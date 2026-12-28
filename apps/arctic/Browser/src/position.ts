@@ -1,7 +1,7 @@
 import {
   afterScrollInput,
   capturePlace,
-  restorePlace,
+  resumePlace,
   type Position,
 } from "./place";
 import { useLayoutEffect, useRef } from "react";
@@ -85,7 +85,6 @@ export function useReadingPosition(
       (initial.current.startOver || initial.current.passage
         ? 0
         : progress(id, saved));
-    restorePlace(share, saved);
     let last: number | null = initial.current.passage ? null : window.scrollY;
     const cancel =
       last === null
@@ -93,15 +92,9 @@ export function useReadingPosition(
             last = window.scrollY;
           })
         : undefined;
-    let mounted = true;
-    if (share && document.fonts.status === "loading") {
-      const initialY = last;
-      void document.fonts.ready.then(() => {
-        if (!mounted || window.scrollY !== initialY) return;
-        restorePlace(share, saved);
-        last = window.scrollY;
-      });
-    }
+    const stop = resumePlace(share, saved, () => {
+      if (last !== null) last = window.scrollY;
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
       clearTimeout(timer);
@@ -127,7 +120,7 @@ export function useReadingPosition(
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pagehide", save);
     return () => {
-      mounted = false;
+      stop?.();
       cancel?.();
       if (timer) save();
       window.removeEventListener("scroll", onScroll);

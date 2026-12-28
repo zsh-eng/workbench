@@ -30,7 +30,7 @@ import { useReadingBar } from "../useReadingBar";
 import {
   afterScrollInput,
   capturePlace,
-  restorePlace,
+  resumePlace,
   type Position,
 } from "../place";
 import { useArticleGallery } from "../ArticleGallery";
@@ -575,7 +575,7 @@ function Page({
     if (!entry?.save || !body) return;
     const persist = entry.save;
     const saved = entry.resume ?? entry.place;
-    let mounted = true;
+    let stop: (() => void) | undefined;
     let last: number | null = entry.passage ? null : window.scrollY;
     const cancel =
       last === null
@@ -584,18 +584,9 @@ function Page({
           })
         : undefined;
     if (saved && (entry.resume || (!entry.passage && saved.progress > 0.02))) {
-      restorePlace(saved.progress, saved);
-      if (last !== null) last = window.scrollY;
-      // A direct reopen can lay out prose or code with fallback fonts.
-      // Recheck the anchor once, only if the reader hasn't moved on.
-      if (document.fonts.status === "loading") {
-        const initialY = last;
-        void document.fonts.ready.then(() => {
-          if (!mounted || window.scrollY !== initialY) return;
-          restorePlace(saved.progress, saved);
-          last = window.scrollY;
-        });
-      }
+      stop = resumePlace(saved.progress, saved, () => {
+        if (last !== null) last = window.scrollY;
+      });
     }
     const save = () => {
       if (
@@ -609,7 +600,7 @@ function Page({
     };
     window.addEventListener("pagehide", save);
     return () => {
-      mounted = false;
+      stop?.();
       cancel?.();
       window.removeEventListener("pagehide", save);
       save();

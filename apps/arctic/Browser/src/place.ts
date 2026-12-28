@@ -41,6 +41,81 @@ export function restorePlace(share: number, saved?: Position) {
   window.scrollTo({ top: y, behavior: "instant" });
 }
 
+// Keep the opening checkpoint only until the reader takes over. The
+// account shelf and the local study both restore before lazy images arrive.
+export function resumePlace(
+  share: number,
+  saved: Position | undefined,
+  restored: () => void,
+) {
+  if (!share) return;
+  const prose = document.querySelector(".study-sheet .prose");
+  // Browsers reserve explicit width/height ratios. Provide a temporary
+  // one only for older figures. The CSS leaves inline icons alone.
+  const pending =
+    prose?.querySelectorAll<HTMLImageElement>("img:not([width][height])") ?? [];
+  for (const image of pending) {
+    if (!image.naturalWidth && !image.style.aspectRatio)
+      image.classList.add("pending-figure");
+  }
+  const restore = () => {
+    restorePlace(share, saved);
+    restored();
+    return window.scrollY;
+  };
+  let y = restore();
+  let frame = 0;
+  let active = true;
+  const stop = afterScrollInput(() => {
+    active = false;
+  });
+  const finished = new Set<HTMLImageElement>();
+  const flush = () => {
+    frame = 0;
+    if (window.scrollY !== y) active = false;
+    // Release every box and adjust the scroll in one frame. Clearing
+    // even one in the load event can paint an intermediate jump.
+    for (const image of finished) {
+      image.classList.remove("pending-figure");
+      image.classList.toggle("failed-figure", !image.naturalWidth);
+    }
+    finished.clear();
+    if (!active) return;
+    y = restore();
+    window.dispatchEvent(new Event("arctic:reanchor"));
+  };
+  const settle = () => {
+    if (!frame && (active || finished.size))
+      frame = requestAnimationFrame(flush);
+  };
+  const done = ({ target, type }: Event) => {
+    if (!(target instanceof HTMLImageElement)) return;
+    finished.add(target);
+    // On failure WebKit discards aspect-ratio immediately and renders
+    // the alt text in a square. Collapse that box in the error event.
+    if (type === "error") {
+      cancelAnimationFrame(frame);
+      flush();
+    } else settle();
+  };
+  prose?.addEventListener("load", done, true);
+  prose?.addEventListener("error", done, true);
+  // Synced tracking mounts in a child before the parent marks full-width
+  // figures. Recheck after typesetting even if all fonts are cached.
+  if (prose?.querySelector("img")) settle();
+  if (document.fonts.status === "loading")
+    void document.fonts.ready.then(settle);
+  return () => {
+    active = false;
+    stop();
+    cancelAnimationFrame(frame);
+    finished.clear();
+    prose?.removeEventListener("load", done, true);
+    prose?.removeEventListener("error", done, true);
+    for (const image of pending) image.classList.remove("pending-figure");
+  };
+}
+
 export function capturePlace(): Position {
   const last = window.scrollY;
   const nodes = blocks();

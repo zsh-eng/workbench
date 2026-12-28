@@ -356,6 +356,14 @@
   text-align: var(--alignment);
   hyphens: manual;
 }
+.study-sheet
+  .prose
+  :is([data-figure] img, .prose > img, .prose > article > img).pending-figure {
+  aspect-ratio: 3 / 2;
+}
+.study-sheet .prose img.failed-figure {
+  height: 1.5em;
+}
 .study-sheet .prose p {
   margin: 0 0 var(--para);
 }
@@ -438,6 +446,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* The global 0.01ms transition otherwise holds the original width for
+     one frame when typesetting expands a figure to the page edges. */
+  .study-sheet .prose img {
+    transition-property: none;
+  }
   .study-menu,
   .study-bar button,
   .study-menu button {

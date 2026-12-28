@@ -66,11 +66,17 @@ export function useReadingBar<T extends HTMLElement>(
       anchor = window.scrollY;
       element.removeAttribute("data-hidden");
     };
+    // Restoring a saved line after an image decodes isn't a reversal.
+    const rebase = () => {
+      anchor = window.scrollY;
+    };
     update();
+    window.addEventListener("arctic:reanchor", rebase);
     window.addEventListener("click", reveal);
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {
+      window.removeEventListener("arctic:reanchor", rebase);
       window.removeEventListener("click", reveal);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
