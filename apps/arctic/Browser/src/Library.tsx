@@ -915,7 +915,7 @@ function magazineCells(
   columns: number,
   lead: boolean,
   /** Links whose picture is on its way count as pictures (src/links.ts). */
-  reserved: ReadonlySet<string>,
+  reserved: Pick<ReadonlySet<string>, "has">,
 ) {
   const pictured = (article: Article | undefined) =>
     !!article && (!!article.image || reserved.has(article.id));

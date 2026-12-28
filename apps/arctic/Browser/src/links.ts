@@ -101,12 +101,14 @@ export async function saveLink(
  * (`ArticleCard` in apps/arctic/Sources/LibraryCards.swift), so an arriving
  * picture does not push the cards below.
  */
-let reserved: ReadonlySet<string> = new Set();
+// An icon belongs to this tab's in-flight save only. A preview can supply
+// it before the cover finishes decoding, without an extra article edit.
+type Reservation = { session: Session; favicon?: string };
+let reserved: ReadonlyMap<string, Reservation> = new Map();
 const listeners = new Set<() => void>();
-function reserve(id: string, on: boolean) {
-  if (reserved.has(id) === on) return;
-  const next = new Set(reserved);
-  if (on) next.add(id);
+function reserve(id: string, value?: Reservation) {
+  const next = new Map(reserved);
+  if (value) next.set(id, value);
   else next.delete(id);
   reserved = next;
   for (const listener of listeners) listener();
@@ -183,12 +185,19 @@ export async function saveWithPreview(
   // A new link, or one from History: not one already saved.
   const wanted = !existing?.saved;
   // From the first render of its card, so nothing moves when it arrives.
-  if (wanted && !existing?.image) reserve(id, true);
+  let pending: Reservation | undefined;
+  if (wanted && !existing?.image) {
+    pending = { session };
+    reserve(id, pending);
+  }
+  const release = () => {
+    if (pending && reserved.get(id) === pending) reserve(id);
+  };
   let result: Saved = { kind: "invalid" };
   try {
     result = await listMotion(() => saveLink(session, input, known));
   } finally {
-    if (result.kind !== "saved" || !wanted) reserve(id, false);
+    if (result.kind !== "saved") release();
   }
   if (result.kind !== "saved" || !wanted) return result;
   // Its text follows from the same page (fetch-text.ts).
@@ -197,6 +206,10 @@ export async function saveWithPreview(
     let edit: Fields | undefined;
     try {
       const preview = await fetchPreview(url);
+      if (preview?.faviconURL && pending && reserved.get(id) === pending) {
+        pending = { session, favicon: preview.faviconURL };
+        reserve(id, pending);
+      }
       if (preview?.imageURL) await decoded(preview.imageURL, 4000);
       // A preview the phone wrote meanwhile arrives first, so its fields
       // count as set (the edit applies to the record this browser has).
@@ -206,8 +219,8 @@ export async function saveWithPreview(
       // Undo may have removed the link while the page loaded.
       await listMotion(async () => {
         if (edit) await session.arctic.edit(`article/${id}`, edit).catch(() => {});
-        reserve(id, false);
-      }).catch(() => reserve(id, false));
+        release();
+      }).catch(release);
     }
     if (edit) session.syncSoon();
   })();

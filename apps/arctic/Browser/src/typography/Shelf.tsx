@@ -14,7 +14,7 @@ import type { LiftMenuItem } from "@workbench/elements/lift-menu";
 import { typing } from "../Palette";
 import { useReservedPictures } from "../links";
 import { ShelfPaste } from "../AddLink";
-import { ShelfArt, ContinueStrip } from "./ShelfArt";
+import { ShelfArt, ContinueStrip, ShelfFavicon } from "./ShelfArt";
 import { useQueueDrag } from "./useQueueDrag";
 import { groupHighlights } from "../groupHighlights";
 import type { Annotation } from "../annotations";
@@ -1350,21 +1350,14 @@ export function Shelf({
                             fill="currentColor"
                           />
                         )}
-                        {illustrated && a.favicon && (
-                          <img
-                            className="shelf-favicon"
-                            key={a.favicon}
-                            alt=""
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            src={a.favicon}
-                            onError={(event) => {
-                              event.currentTarget.hidden = true;
-                            }}
+                        {illustrated && (a.favicon || reserved.has(a.id)) && (
+                          <ShelfFavicon
+                            url={a.url}
+                            src={a.favicon ?? (reserved.get(a.id)?.session === account?.session
+                              ? reserved.get(a.id)?.favicon
+                              : undefined)}
+                            pending={reserved.has(a.id)}
                           />
-                        )}
-                        {illustrated && !a.favicon && reserved.has(a.id) && (
-                          <span className="shelf-favicon" aria-hidden />
                         )}
                         <span className="shelf-domain">{a.site}</span>{" "}
                         <span>·</span>{" "}

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { article, phone, signUp } from "./phone";
+import { article, identity, phone, signUp } from "./phone";
 import { publisher } from "./publisher";
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
@@ -54,6 +54,62 @@ test("Paste saves on the shelf before the publisher answers, without opening a f
     await expect(paste).toBeVisible();
     await expect(row).toHaveCount(0);
   } finally {
+    await site.close();
+  }
+});
+
+test("a known origin and then the preview provide an icon before a slow cover", async ({
+  page,
+  context,
+}) => {
+  const site = await publisher();
+  const remote = phone(context.request);
+  const prior = article(site.origin + "/previous", { title: "Earlier story" });
+  const metadata = prior.records[0]!;
+  metadata.value = JSON.stringify({
+    ...JSON.parse(metadata.value),
+    faviconURL: site.origin + "/icon.svg?prior",
+  });
+  let answer!: () => void;
+  let release!: () => void;
+  const preview = new Promise<void>((resolve) => { answer = resolve; });
+  const cover = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    await remote.push(prior.records);
+    await page.route("**/api/arctic/preview", async (route) => {
+      await preview;
+      await route.continue();
+    });
+    await page.route("**/cover.svg", async (route) => {
+      await cover;
+      await route.continue();
+    });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/shelf");
+    const rows = page.locator(".shelf-row");
+    await rows.locator("img.shelf-favicon").evaluate((img: HTMLImageElement) => img.decode());
+    await page.evaluate((url) => navigator.clipboard.writeText(url), site.story);
+    await page.getByRole("button", { name: "Paste", exact: true }).tap();
+    await expect(rows).toHaveCount(2);
+    const saved = rows.first();
+    await expect(saved.locator("canvas[data-reused]")).toBeVisible();
+    expect(site.hits.filter((path) => path === "/icon.svg")).toHaveLength(1);
+    answer();
+    const icon = saved.locator("img.shelf-favicon");
+    await expect(icon).toHaveAttribute("src", site.origin + "/icon.svg");
+    await icon.evaluate((img: HTMLImageElement) => img.decode());
+    const key = "article/" + identity(site.story);
+    await expect.poll(async () => (await remote.records()).get(key)?.value).toBeTruthy();
+    expect((await remote.records()).get(key)!.value).not.toContain("faviconURL");
+    await expect(saved.locator("strong")).toHaveText("How sea ice keeps time");
+    await expect(saved.locator(".shelf-thumb")).toHaveAttribute("data-pending", "");
+    release();
+    await expect(saved.locator(".shelf-thumb img[data-loaded]")).toBeVisible();
+    await expect(saved.locator("strong")).toHaveText("The quiet clock of sea ice");
+    await expect.poll(async () => (await remote.records()).get(key)?.value).toContain("faviconURL");
+  } finally {
+    answer();
+    release();
     await site.close();
   }
 });

@@ -3,6 +3,50 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Cover } from "../Cover";
 import "./shelf-art.css";
 
+// Until the publisher identifies its icon, borrow pixels only from a
+// loaded shelf image for this exact origin. No guesses or extra requests.
+export function ShelfFavicon({
+  url,
+  src,
+  pending,
+}: {
+  url: string;
+  src?: string;
+  pending: boolean;
+}) {
+  const placeholder = useRef<HTMLCanvasElement>(null);
+  const origin = new URL(url).origin;
+  useLayoutEffect(() => {
+    const canvas = placeholder.current;
+    if (!canvas) return;
+    const images = canvas.closest(".shelf-main")?.querySelectorAll<HTMLImageElement>(
+      "img.shelf-favicon[data-origin]",
+    );
+    for (const image of images ?? []) {
+      if (image.dataset.origin !== origin || !image.complete || !image.naturalWidth) continue;
+      canvas.getContext("2d")?.drawImage(image, 0, 0, 42, 42);
+      canvas.dataset.reused = "";
+      break;
+    }
+  }, [origin, src]);
+  if (!src)
+    return <canvas ref={placeholder} width={42} height={42} className="shelf-favicon" aria-hidden />;
+  return (
+    <img
+      key={src}
+      className="shelf-favicon"
+      data-origin={pending ? undefined : origin}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      src={src}
+      onError={(event) => {
+        event.currentTarget.hidden = true;
+      }}
+    />
+  );
+}
+
 export function ShelfArt({
   src,
   large = false,

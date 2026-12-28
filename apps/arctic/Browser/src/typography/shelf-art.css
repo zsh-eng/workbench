@@ -106,10 +106,10 @@
 }
 /* The icon and status have their final space from the first frame. */
 .shelf-row[data-fetching] small > .shelf-domain ~ span:not(.matched-tags),
-.shelf-row[data-fetching] .shelf-favicon:not(img) {
+.shelf-row[data-fetching] canvas.shelf-favicon:not([data-reused]) {
   animation: shelf-status 120ms ease-out 300ms backwards;
 }
-.shelf-row[data-fetching] .shelf-favicon:not(img) {
+.shelf-row[data-fetching] canvas.shelf-favicon:not([data-reused]) {
   background: var(--wash);
 }
 @keyframes shelf-status {
