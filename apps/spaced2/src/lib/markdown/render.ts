@@ -162,6 +162,25 @@ export async function renderCardMarkdown(text: string, base: string): Promise<Re
     node.children.forEach((child, childIndex) => {
       if (child.type === "element") visit(child, node, childIndex);
     });
+    // Only a picture on its own gets a frame. Keep images in prose, links,
+    // lists and tables inline, including small symbols beside an equation.
+    const only = node.children[0];
+    if (
+      parent.type === "root" &&
+      node.tagName === "p" &&
+      node.children.length === 1 &&
+      only?.type === "element" &&
+      only.tagName === "img" &&
+      only.properties.dataCacheSrc
+    ) {
+      node.tagName = "button";
+      node.properties = {
+        type: "button",
+        className: ["card-image"],
+        disabled: true,
+        ariaLabel: "Loading image",
+      };
+    }
   }
   tree.children.forEach((child, index) => {
     if (child.type === "element") visit(child, tree, index);

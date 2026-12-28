@@ -44,7 +44,11 @@ const FLOW = [
 /** A signed-out phone (or desktop) page with these cards due, on Review. */
 async function reviewWith(
   cards: { front: string; back: string }[],
-  { width = 390, dark = false } = {},
+  {
+    width = 390,
+    dark = false,
+    image,
+  }: { width?: number; dark?: boolean; image?: () => Promise<string | null> } = {},
 ): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width, height: 844 },
@@ -53,6 +57,11 @@ async function reviewWith(
     hasTouch: width < 600,
   });
   await context.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
+  if (image)
+    await context.route("**/moon.svg", async (route) => {
+      const body = await image();
+      await route.fulfill(body ? { contentType: "image/svg+xml", body } : { status: 503 });
+    });
   const page = await context.newPage();
   await page.goto(`${origin}/profile`);
   await page.evaluate(async (cards) => {
@@ -264,3 +273,59 @@ test("Answer and Undo have separate touch targets after a grade at 320px", async
     await page.context().close();
   }
 }, 30000);
+
+test("a standalone image keeps the question in place through failure, retry and zoom", async () => {
+  const gate = Promise.withResolvers<void>();
+  let requests = 0;
+  const page = await reviewWith(
+    [{ front: "Which phase?\n\n![Moon](/moon.svg)\n\nCheck the lit edge.", back: "Crescent" }],
+    {
+      image: async () => {
+        requests++;
+        await gate.promise;
+        return requests < 3
+          ? null
+          : '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="3000"><rect width="1000" height="3000" fill="navy"/></svg>';
+      },
+    },
+  );
+  const button = page.locator("main button.card-image").first();
+  const positions = () =>
+    page
+      .locator("main article")
+      .first()
+      .evaluate((article) =>
+        [...article.querySelectorAll("p")].map((p) => Math.round(p.getBoundingClientRect().top)),
+      );
+  try {
+    await button.waitFor();
+    const cold = await positions();
+    expect(cold).toHaveLength(2);
+    gate.resolve();
+    const retry = page.getByRole("button", { name: "Retry image: Moon" });
+    await retry.waitFor();
+    expect(await positions()).toEqual(cold);
+    await retry.tap();
+    await retry.waitFor();
+    expect(requests).toBe(2);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLImageElement>("main button.card-image img")?.naturalHeight ===
+        3000,
+    );
+    expect(await positions()).toEqual(cold);
+    expect(requests).toBe(3);
+    await button.tap();
+    const viewer = page.getByRole("dialog", { name: "Moon" });
+    await viewer.waitFor();
+    await viewer.getByRole("button", { name: "Zoom in" }).tap();
+    for (const key of ["1", "2", "3", "4", "Escape"]) await page.keyboard.press(key);
+    await viewer.waitFor({ state: "detached" });
+    expect(await positions()).toEqual(cold);
+    expect(requests).toBe(3);
+  } finally {
+    gate.resolve();
+    await page.context().close();
+  }
+}, 60_000);

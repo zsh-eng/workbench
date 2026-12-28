@@ -83,3 +83,18 @@ test("footnotes keep GitHub's markup, numbered", async () => {
     '<li id="user-content-fn-1">\n<p>The note. <a href="#user-content-fnref-1" data-footnote-backref="" aria-label="Back to reference 1" class="data-footnote-backref">↩</a></p>\n</li>',
   );
 });
+
+test("only a standalone cached image becomes a picture button", async () => {
+  const image = "![orbit](orbit.png)";
+  const alone = await html(image);
+  expect(alone).toContain('class="card-image"');
+  expect(alone).toContain('data-cache-src="https://spaced.zsheng.app/orbit.png"');
+  for (const other of [
+    `$x$ ${image}`,
+    `${image} in orbit`,
+    `[${image}](https://example.org)`,
+    `- ${image}`,
+  ]) {
+    expect(await html(other)).not.toContain("<button");
+  }
+});

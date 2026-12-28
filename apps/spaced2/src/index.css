@@ -163,6 +163,38 @@
   (lib/markdown). Code blocks fill the card's height instead of scrolling on
   their own, so that a short card with a long block stays readable.
 */
+.card-markdown > .card-image {
+  display: flex;
+  flex: none;
+  width: 100%;
+  height: clamp(12rem, 30dvh, 15rem);
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  cursor: zoom-in;
+}
+.card-markdown > .card-image:only-child {
+  height: 100%;
+}
+.card-markdown > .card-image img {
+  max-height: 100%;
+  margin: 0;
+  object-fit: contain;
+}
+.card-markdown > .card-image:has(img:not([src])) {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  cursor: default;
+}
+.card-markdown > .card-image img:not([src]) {
+  display: none;
+}
+.card-markdown > .card-image:enabled:has(img:not([src]))::after {
+  content: "Retry image";
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 0.875rem;
+}
 .card-markdown :where(code) {
   white-space: pre-wrap;
 }

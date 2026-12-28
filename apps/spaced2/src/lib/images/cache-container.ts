@@ -4,6 +4,7 @@ export function cacheImagesInContainer(
   container: HTMLElement,
   acquire = getCachedImage,
   release = revokeImage,
+  onOpen?: (image: HTMLImageElement) => void,
 ) {
   type Reference = { source: string; objectURL?: string; active: boolean };
   const references = new Map<HTMLImageElement, Reference>();
@@ -44,6 +45,11 @@ export function cacheImagesInContainer(
     if (previous) remove(image);
     if (!/^https?:/.test(source)) return;
     const reference: Reference = { source, active: true };
+    const button = image.closest<HTMLButtonElement>("button.card-image");
+    if (button) {
+      button.disabled = true;
+      button.setAttribute("aria-label", "Loading image");
+    }
     references.set(image, reference);
     image.setAttribute("data-is-cached-src", reference.source);
     void acquire(reference.source, image.alt).then(
@@ -60,9 +66,23 @@ export function cacheImagesInContainer(
         }
         reference.objectURL = objectURL;
         image.src = objectURL;
+        if (button) {
+          button.disabled = false;
+          button.setAttribute(
+            "aria-label",
+            image.alt ? `Enlarge image: ${image.alt}` : "Enlarge image",
+          );
+        }
       },
       (error) => {
         if (references.get(image) === reference) {
+          if (button) {
+            button.disabled = false;
+            button.setAttribute(
+              "aria-label",
+              image.alt ? `Retry image: ${image.alt}` : "Retry image",
+            );
+          }
           references.delete(image);
           image.removeAttribute("data-is-cached-src");
         }
@@ -87,10 +107,26 @@ export function cacheImagesInContainer(
     attributes: true,
     attributeFilter: ["src", "data-cache-src"],
   });
+  function activate(event: MouseEvent) {
+    if (!(event.target instanceof Element)) return;
+    const image = event.target.closest("button.card-image")?.querySelector("img");
+    if (!image) return;
+    if (references.get(image)?.objectURL) onOpen?.(image);
+    else add(image);
+  }
+  function retry() {
+    container
+      .querySelectorAll<HTMLImageElement>("button.card-image:enabled img:not([src])")
+      .forEach(add);
+  }
+  container.addEventListener("click", activate);
+  window.addEventListener("online", retry);
   imagesIn(container).forEach(add);
   return () => {
     disposed = true;
     observer.disconnect();
+    container.removeEventListener("click", activate);
+    window.removeEventListener("online", retry);
     [...references.keys()].forEach(remove);
   };
 }
