@@ -83,7 +83,6 @@ export function resumePlace(
   const restore = () => {
     restorePlace(share, saved);
     restored();
-    window.dispatchEvent(new Event("arctic:reanchor"));
     return window.scrollY;
   };
   let y = restore();
@@ -105,6 +104,9 @@ export function resumePlace(
     finished.clear();
     if (!active) return;
     y = restore();
+    // The first jump hides reading controls. Later image and font
+    // corrections must not count as a change in scroll direction.
+    window.dispatchEvent(new Event("arctic:reanchor"));
   };
   const settle = () => {
     if (!frame && (active || finished.size))

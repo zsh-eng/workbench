@@ -78,6 +78,7 @@ test("different paragraphs at the same percentage offer Undo, which survives reo
     skew: 60_000,
   });
   await at(28);
+  await expect(page.locator(".study-bar")).toHaveCSS("opacity", "0");
   await page.waitForTimeout(800);
   expect(await localValue()).toBe(previous.value);
   await undo.click();
