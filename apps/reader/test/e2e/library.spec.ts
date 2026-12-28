@@ -349,8 +349,27 @@ test("a cover lifts from its margin, previews from the menu or Space, and respec
   await expect(page.locator("body")).toHaveAttribute("data-flights", "open");
   await expect(page.locator("[data-cover-origin]")).toHaveCSS("opacity", "0");
   const hinge = preview.locator('[data-jacket="hinge"]');
+  const spineVisible = () =>
+    hinge
+      .locator(":scope > *")
+      .first()
+      .evaluate((face) => {
+        const style = getComputedStyle(face, "::before");
+        return (
+          style.content !== "none" &&
+          style.backgroundImage.includes("linear-gradient") &&
+          style.opacity === "1"
+        );
+      });
+  await page.mouse.move(8, 8);
+  await expect(hinge).not.toHaveAttribute("data-tilting", "");
+  expect(await spineVisible()).toBe(true);
   await hinge.hover();
   await expect(hinge).toHaveAttribute("data-tilting", "");
+  expect(await spineVisible()).toBe(true);
+  await page.mouse.move(8, 8);
+  await expect(hinge).not.toHaveAttribute("data-tilting", "");
+  expect(await spineVisible()).toBe(true);
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
   await expect(link).toBeFocused();
@@ -361,6 +380,7 @@ test("a cover lifts from its margin, previews from the menu or Space, and respec
   await link.press("Space");
   await expect(preview).toBeVisible();
   await hinge.hover();
+  expect(await spineVisible()).toBe(true);
   await page.mouse.click(8, 8);
   await expect(preview).toBeHidden();
   await cover.hover();

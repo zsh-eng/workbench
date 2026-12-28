@@ -56,6 +56,20 @@ describe("library cover motion", () => {
     expect(replay("quiet", 60).hinge).toBeLessThan(replay("hinge", 60).hinge);
   });
 
+  it("keeps the enlarged cover close to the library tilt throughout the sweep", () => {
+    for (const x of [-1, 0, 1]) {
+      for (const y of [-1, 0, 1]) {
+        const state = { x, y, lift: 1, open: 1, dwell: 100 };
+        const tile = coverPose(state, "quiet");
+        const preview = coverPose(state, "hinge");
+        for (const axis of ["pitch", "yaw", "roll", "hinge"] as const) {
+          expect(Math.abs(preview[axis] - tile[axis])).toBeLessThan(2);
+        }
+        expect(preview.hinge).toBeLessThan(16);
+      }
+    }
+  });
+
   it("stays bounded through seeded reversals, stalls and re-entry and always returns to rest", () => {
     for (let seed = 1; seed <= 256; seed++) {
       let value = seed;

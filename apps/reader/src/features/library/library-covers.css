@@ -9,7 +9,7 @@
 }
 [data-jacket="hinge"] {
   --lens: 5100px;
-  --depth: clamp(12px, 2.8vh, 25px);
+  --depth: clamp(10px, 2vh, 18px);
 }
 /* A placeholder can disappear during a long press. Keep the gesture on
    the stable jacket for the entire lifetime of the touch. */
@@ -75,6 +75,7 @@
   transform: var(--body) translateX(-50%) rotateY(var(--opening)) translateX(50%);
   box-shadow: 0 1px 1px rgb(0 0 0 / 0.22);
 }
+[data-jacket="hinge"] > *::before,
 [data-tilting] > *::before,
 [data-tilting] > *::after {
   content: "";
@@ -82,9 +83,11 @@
   pointer-events: none;
   z-index: 1;
 }
+/* The enlarged jacket stays bound when the pointer leaves. On the shelf
+   the spine still fades with the lift, keeping resting tiles flat. */
+[data-jacket="hinge"] > *::before,
 [data-tilting] > *::before {
   inset: 0;
-  will-change: opacity;
   opacity: var(--lift);
   background: linear-gradient(
     90deg,
@@ -96,6 +99,9 @@
     #fff3 4.7%,
     transparent 6.8%
   );
+}
+[data-jacket="hinge"] > *::before {
+  opacity: 1;
 }
 [data-tilting] > *::after {
   will-change: transform, opacity;

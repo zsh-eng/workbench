@@ -82,15 +82,17 @@ function softLight(pitch: number, yaw: number, roll: number, hinge: number) {
 
 export function coverPose({ x, y, lift, open }: CoverMotion, mode: CoverMode) {
   const preview = mode === "hinge";
-  const strength = preview ? 1 : 0.69;
-  const gain = preview ? 1.72 : 1.48;
+  // A larger jacket already travels farther on screen. Keep its angles
+  // close to the shelf so the cover stays in front of the page block.
+  const strength = preview ? 0.75 : 0.69;
+  const gain = 1.48;
   const turn = lift * strength;
   const pitch = (19.5 - 2.65 * y * gain) * turn;
   const yaw = (22 + 3.75 * x * gain) * turn;
   const roll = (-5.7 - (0.8 * x + 0.55 * y) * gain) * turn;
   const hinge = (20 - 0.8 * x) * strength * open;
-  const left = -3 * turn + (preview ? x * lift * 2.85 : 0);
-  const top = -0.85 * turn + lift * (preview ? 1.55 * y - 0.8 : -0.69);
+  const left = -3 * turn + (preview ? x * lift * 1.5 : 0);
+  const top = -0.85 * turn + lift * (preview ? 1.1 * y - 0.75 : -0.69);
   const light = softLight(pitch, yaw, roll, hinge);
   return {
     pitch,
