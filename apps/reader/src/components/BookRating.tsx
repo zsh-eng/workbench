@@ -3,6 +3,7 @@ import goodreadsIcon from "@/features/journal/goodreads.png";
 import { bookKeys } from "@/hooks/use-book-loader";
 import { getBookRating, setBookRating, type BookRating } from "@/data/books";
 import { cn } from "@/lib/utils";
+import { PRESS } from "@/lib/motion";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useState, useRef, type PointerEvent, type MouseEvent } from "react";
@@ -57,19 +58,52 @@ function starClip(score: number, value: number) {
 
 /** Stagger only the changed stars. A later gesture can take over without
  * waiting for a timer, and rendering a stored rating never starts a wave. */
-function useRatingWave() {
+function useRatingWave(compact: boolean) {
+  const { scale, down, release } = compact ? PRESS.compact : PRESS.icon;
   const row = useRef<HTMLSpanElement>(null);
   const playing = useRef<Animation[]>([]);
   const arrival = useRef<Animation | null>(null);
+  const held = useRef<{
+    score: BookRating;
+    star: Element;
+    animation: Animation;
+    start: string;
+    end: string;
+  } | null>(null);
 
-  function stop() {
+  function stopSweep() {
     for (const animation of playing.current) animation.cancel();
     playing.current = [];
     arrival.current = null;
   }
 
-  function play(from: number, to: number) {
-    stop();
+  function stop() {
+    stopSweep();
+    held.current?.animation.cancel();
+    held.current = null;
+  }
+
+  function press(score: BookRating) {
+    if (held.current?.score === score) return;
+    held.current?.animation.cancel();
+    held.current = null;
+    const button = row.current?.children[score - 1];
+    const star = button?.querySelector(".rating-star");
+    if (!button || !star || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const start = getComputedStyle(star).transform;
+    const end = `scale(${scale * (button.hasAttribute("data-lit") ? 1 : 0.92)})`;
+    const animation = star.animate(
+      { transform: [start, end] },
+      {
+        ...down,
+        id: "rating-press",
+        fill: "forwards",
+      },
+    );
+    held.current = { score, star, animation, start, end };
+  }
+
+  function sweepStars(from: number, to: number) {
     if (from === to || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const filling = to > from;
     const first = filling ? Math.floor(from) + 1 : Math.ceil(from);
@@ -91,9 +125,12 @@ function useRatingWave() {
         { clipPath: [start, end] },
         { ...timing, id: "rating-wave", duration: 125 },
       );
-      if (score === to) arrival.current = sweep;
+      playing.current.push(sweep);
+      if (score === held.current?.score) {
+        arrival.current = sweep;
+        continue;
+      }
       playing.current.push(
-        sweep,
         star.animate(
           filling
             ? [
@@ -112,15 +149,59 @@ function useRatingWave() {
     }
   }
 
-  // The sweep starts on press, the sparks on release. Give the flecks
-  // 40ms to emerge from the tip just as the gold reaches the chosen star.
-  function sparkDelay() {
+  // Continue from the press frame. Even a tap shorter than a frame gets
+  // the dip, while a held star can lift immediately. Never delay the write.
+  function lift(score: BookRating) {
+    press(score);
+    const active = held.current;
+    if (!active) return 0;
+    const { star, animation, start, end } = active;
+    const elapsed = Math.min(down.duration, Number(animation.currentTime));
+    animation.cancel();
+    held.current = null;
+    const peak = down.duration + 90;
+    const duration = peak + release.duration;
+    playing.current.push(
+      star.animate(
+        [
+          { transform: start, easing: down.easing },
+          {
+            transform: end,
+            offset: down.duration / duration,
+            easing: "cubic-bezier(0.2, 0, 0.25, 1)",
+          },
+          {
+            transform: "translateY(-2px) scale(1.1)",
+            offset: peak / duration,
+            easing: release.easing,
+          },
+          {},
+        ],
+        { id: "rating-lift", duration, delay: -elapsed },
+      ),
+    );
     const sweep = arrival.current;
-    if (!sweep) return 0;
-    return Math.max(0, (sweep.effect?.getTiming().delay ?? 0) - Number(sweep.currentTime) - 40);
+    const untilGold = (sweep?.effect?.getTiming().delay ?? 0) - Number(sweep?.currentTime ?? 0);
+    // Start the flecks 40ms before both the lift and the fill are under way.
+    return Math.max(0, Math.max(down.duration - elapsed, untilGold) - 40);
   }
 
-  return { row, play, stop, sparkDelay };
+  return {
+    row,
+    stop,
+    stopSweep,
+    press,
+    lift,
+    begin(from: number, score: BookRating) {
+      stop();
+      press(score);
+      sweepStars(from, score);
+    },
+    reset(from: number, to: number) {
+      stop();
+      sweepStars(from, to);
+    },
+  };
 }
 
 /** A tap is a normal button activation. Only a sideways drag takes over
@@ -129,8 +210,9 @@ function useRatingDrag(
   rating: BookRating | null | undefined,
   imported: number | undefined,
   onRate: (score: BookRating | undefined) => void,
+  compact: boolean,
 ) {
-  const wave = useRatingWave();
+  const wave = useRatingWave(compact);
   const saved = rating ?? imported ?? 0;
   const [preview, setPreview] = useState<BookRating>();
   const [spark, setSpark] = useState<{ score: BookRating; key: number; delay: number }>();
@@ -147,7 +229,7 @@ function useRatingDrag(
   // Replay even when the same star is chosen again, without writing twice.
   // Neither a stored score nor the stars crossed while dragging start sparks.
   function choose(score: BookRating) {
-    const delay = wave.sparkDelay();
+    const delay = wave.lift(score);
     setSpark((last) => ({ score, key: (last?.key ?? 0) + 1, delay }));
     if (score !== rating) onRate(score);
   }
@@ -157,7 +239,7 @@ function useRatingDrag(
     const { left, width } = e.currentTarget.parentElement!.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
     setSpark(undefined);
-    wave.play(saved, score);
+    wave.begin(saved, score);
     setPreview(score);
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left, width };
     skipClick.current = false;
@@ -169,14 +251,19 @@ function useRatingDrag(
     const dx = Math.abs(e.clientX - point.x),
       dy = Math.abs(e.clientY - point.y);
     if (!point.axis && Math.hypot(dx, dy) >= 5) {
-      wave.stop();
       point.axis = dx > dy ? "x" : "y";
-      if (point.axis === "y") setPreview(undefined);
+      if (point.axis === "y") {
+        wave.stop();
+        setPreview(undefined);
+      } else {
+        wave.stopSweep();
+      }
       skipClick.current = true;
     }
     if (point.axis !== "x") return;
     const index = Math.floor(((e.clientX - point.left) / point.width) * scores.length);
     const score = scores[Math.max(0, Math.min(scores.length - 1, index))]!;
+    wave.press(score);
     setPreview(score);
     return score;
   }
@@ -199,7 +286,7 @@ function useRatingDrag(
     row: wave.row,
     clear() {
       setSpark(undefined);
-      wave.play(saved, imported ?? 0);
+      wave.reset(saved, imported ?? 0);
       onRate(undefined);
     },
     button: (score: BookRating) => ({
@@ -216,7 +303,7 @@ function useRatingDrag(
       onClick(e: MouseEvent<HTMLButtonElement>) {
         // The surrounding finish toast dismisses on a tap elsewhere.
         e.stopPropagation();
-        if (!e.detail) wave.play(saved, score);
+        if (!e.detail) wave.begin(saved, score);
         if (!skipClick.current || !e.detail) choose(score);
         skipClick.current = false;
       },
@@ -276,7 +363,7 @@ export function RatingControl({
   error?: boolean;
 }) {
   const compact = layout !== "tray";
-  const drag = useRatingDrag(rating, imported, onRate);
+  const drag = useRatingDrag(rating, imported, onRate, compact);
   const fromGoodreads = !rating && !!imported;
   const shown = drag.preview ?? rating ?? imported ?? 0;
   return (

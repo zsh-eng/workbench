@@ -162,6 +162,57 @@ test.describe("Library lift menu", () => {
     expect((await stars.boundingBox())!.y).toBeCloseTo(row.y, 0);
   });
 
+  test("the selected star dips, stays down while held and lifts on release", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const button = tray.getByRole("button", { name: "3 stars" });
+    const face = button.locator(".rating-star");
+    const width = async () => (await face.boundingBox())!.width;
+    const rest = await width();
+    const target = (await button.boundingBox())!;
+    const release = await touchAndHold(page, button, { lift: false, hold: 400 });
+    expect(await width()).toBeLessThan(rest * 0.95);
+    expect(await button.boundingBox()).toEqual(target);
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    await expect(tray.locator(".rating-spark")).toHaveCount(0);
+    // Crossing the drag threshold inside the same star must not restart
+    // the press. Record the release frame before the animation can finish.
+    await face.evaluate((star) => {
+      document.addEventListener(
+        "pointerup",
+        () => {
+          const lift = star.getAnimations().find((a) => a.id === "rating-lift");
+          star.setAttribute("data-test-delay", String(lift?.effect?.getTiming().delay));
+        },
+        { once: true },
+      );
+    });
+    await release({ x: target.x + target.width / 2 + 8, y: target.y + target.height / 2 });
+    await release();
+    await expect(face).toHaveAttribute("data-test-delay", "-80");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(button.locator(".rating-spark")).toHaveCount(1);
+
+    // Seek an instantaneous activation on the same star. A quick tap must
+    // show the dip even when down and up land in the same frame.
+    const sizes = await button.evaluate((element) => {
+      const star = element.querySelector(".rating-star")!;
+      (element as HTMLButtonElement).click();
+      const lift = star.getAnimations().find((a) => a.id === "rating-lift")!;
+      lift.pause();
+      return [0, 80, 170, 330].map((time) => {
+        lift.currentTime = time;
+        return star.getBoundingClientRect().width;
+      });
+    });
+    expect(sizes[1]!).toBeLessThan(sizes[0]! * 0.95);
+    expect(sizes[2]!).toBeGreaterThan(sizes[3]! * 1.04);
+  });
+
   test("each rating sparks once on the selected star, including a repeat", async ({
     page,
     localBook: _book,
@@ -212,7 +263,7 @@ test.describe("Library lift menu", () => {
       for (const timing of burst.timings) {
         expect(timing.duration).toBeGreaterThan(800);
         if (n === 5) expect(timing.delay).toBeGreaterThan(50);
-        expect(timing.delay).toBeLessThanOrEqual(n > previousRating ? 75 : 0);
+        expect(timing.delay).toBeLessThanOrEqual(n > previousRating ? 75 : 40);
       }
       previousRating = n;
       for (const [a, b] of [burst.rising, burst.peak]) {

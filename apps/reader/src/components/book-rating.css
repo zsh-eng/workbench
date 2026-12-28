@@ -62,7 +62,6 @@
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rating-choice[data-preview] .rating-star,
   .rating-choice:focus-visible .rating-star {
     transform: translateY(-2px) scale(1.05);
   }
