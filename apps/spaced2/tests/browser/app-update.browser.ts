@@ -411,7 +411,10 @@ test("a selected profile waits for its first identity check before declaring an 
     };
     if (route.request().url().endsWith("/me")) {
       if (++checks === 1) return route.fulfill({ headers, json: { userId: "restore-test" } });
-      if (checks === 2) await release.promise;
+      if (checks === 2) {
+        await release.promise;
+        return route.fulfill({ headers, status: 503, json: {} });
+      }
     }
     return route.fulfill({ headers, status: 401, json: {} });
   });
@@ -422,6 +425,9 @@ test("a selected profile waits for its first identity check before declaring an 
     await until(async () => checks === 2);
     expect(await tab.getByText("No cards created yet").count()).toBe(0);
     release.resolve();
+    await tab.getByText("No cards on this device").waitFor({ timeout: 5000 });
+    expect(await tab.getByText("No cards created yet").count()).toBe(0);
+    await tab.reload();
     await tab.getByText("No cards created yet").waitFor({ timeout: 5000 });
     await until(async () => checks >= 3);
     expect(await tab.locator("[data-restore-frame]").count()).toBe(0);

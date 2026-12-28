@@ -91,26 +91,28 @@ async function restoring(
 }
 
 /**
- * Another tab ends the restore: the island says "Cards restored" and folds. Its
- * width, travel and transitions as it folds, and its words' width.
+ * Another tab ends the restore. An empty library folds without a success
+ * label. Record the island’s dimensions, travel and transitions as it folds.
  */
 async function fold(page: Page) {
   // The fold lasts 0.32 s: the page notes it as it starts.
   const folding = page.evaluate(
     () =>
-      new Promise<Record<"width" | "dx" | "dy" | "words" | "transition", string>>((resolve) =>
-        new MutationObserver((_, observer) => {
-          const island = document.querySelector<HTMLElement>(".ba-island[data-fold]");
-          if (!island) return;
-          observer.disconnect();
-          resolve({
-            width: island.style.width,
-            dx: island.style.getPropertyValue("--ba-island-dx"),
-            dy: island.style.getPropertyValue("--ba-island-dy"),
-            words: `${island.querySelector(".ba-island-words")!.scrollWidth}px`,
-            transition: getComputedStyle(island).transitionProperty,
-          });
-        }).observe(document.body, { attributes: true, subtree: true }),
+      new Promise<Record<"width" | "dx" | "dy" | "words" | "transition" | "label", string>>(
+        (resolve) =>
+          new MutationObserver((_, observer) => {
+            const island = document.querySelector<HTMLElement>(".ba-island[data-fold]");
+            if (!island) return;
+            observer.disconnect();
+            resolve({
+              label: island.textContent ?? "",
+              width: island.style.width,
+              dx: island.style.getPropertyValue("--ba-island-dx"),
+              dy: island.style.getPropertyValue("--ba-island-dy"),
+              words: `${island.querySelector(".ba-island-words")!.scrollWidth}px`,
+              transition: getComputedStyle(island).transitionProperty,
+            });
+          }).observe(document.body, { attributes: true, subtree: true }),
       ),
   );
   const other = await page.context().newPage();
@@ -196,6 +198,7 @@ test("on a phone, it floats over the icon and folds into it", async () => {
 
   // From its middle at 8 + 18 px into the icon's, 64 × 48 at 16 px.
   expect(await fold(page)).toMatchObject({
+    label: "Restoring cards",
     width: "64px",
     dx: "0px",
     dy: "14px",
@@ -208,8 +211,9 @@ test("on a phone, it floats over the icon and folds into it", async () => {
 test("with reduced motion, it fades in and out at its words' width, without moving", async () => {
   const page = await restoring({ width: 390, height: 844 }, "/", 0, "reduce");
   const { words, ...folding } = await fold(page);
-  // "Cards restored"'s width: the words change at once, and the shape with them.
+  // No restored cards, so the island folds at the last progress label’s width.
   expect(folding).toEqual({
+    label: "Restoring cards",
     width: words,
     dx: "0px",
     dy: "0px",

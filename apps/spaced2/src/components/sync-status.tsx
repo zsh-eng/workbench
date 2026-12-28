@@ -92,8 +92,13 @@ export function RestoreIsland({
   const connection = useSyncStatus(spacedSync, (sync) => sync.connection);
   const auth = useSyncStatus(spacedSync, (sync) => sync.auth.status);
   const failure = useSyncStatus(spacedSync, (sync) => sync.failure?.kind ?? null);
-  const [seen, setSeen] = useState(Boolean(status.restoring));
-  if (status.restoring && !seen) setSeen(true);
+  const [phase, setPhase] = useState<"idle" | "restoring" | "done">("idle");
+  if (status.restoring && phase !== "restoring") setPhase("restoring");
+  if (!status.restoring && phase === "restoring") {
+    // Sample once at completion. Adding the first card later is not a restore.
+    const hasCards = given !== undefined || MemoryDB.getSnapshot().getCards().length > 0;
+    setPhase(hasCards ? "done" : "idle");
+  }
   const { content, status: words } = restoreIsland(
     given ?? {
       connection,
@@ -101,7 +106,7 @@ export function RestoreIsland({
       failure: failure ? { kind: failure } : null,
     },
     restoreStage(status),
-    seen,
+    phase === "done",
     "Cards restored",
   );
   return (
