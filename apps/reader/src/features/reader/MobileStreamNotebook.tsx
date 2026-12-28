@@ -2378,7 +2378,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
             ref={replyBadgeRef}
             aria-hidden
             style={{ opacity: 0, transform: "translateY(-50%) scale(0.55)" }}
-            className="pointer-events-none absolute right-0 top-1/2 inline-flex size-8 items-center justify-center rounded-full bg-background/95 text-foreground shadow-[inset_0_0.5px_0_rgba(255,255,255,0.9),0_0_0_0.5px_rgba(16,15,15,0.08),0_2px_10px_rgba(16,15,15,0.08)] dark:bg-card"
+            className="pointer-events-none absolute right-0 top-1/2 inline-flex size-8 items-center justify-center rounded-full bg-background/95 text-foreground data-armed:bg-foreground data-armed:text-background data-armed:scale-110 motion-safe:transition-[color,background-color,scale] motion-safe:duration-150 motion-safe:ease-[cubic-bezier(.18,.92,.24,1.32)] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.9),0_0_0_0.5px_rgba(16,15,15,0.08),0_2px_10px_rgba(16,15,15,0.08)] dark:bg-card"
           >
             <CornerUpLeft className="size-4" />
           </span>

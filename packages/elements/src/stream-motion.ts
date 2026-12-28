@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import { settleTime, springDisplacement, SPRINGS } from "./spring";
+import { settleTime, springCurve, springDisplacement, SPRINGS } from "./spring";
 
 export interface MessageSendOrigin {
   /** Composer pill/input bounding rect in viewport coordinates at send time. */
@@ -361,6 +361,28 @@ export function useStickyHeader({
   return useMemo(() => ({ sync, hide, resetInstant }), [sync, hide, resetInstant]);
 }
 
+// Keep the original 77px travel to commit. A little hysteresis prevents
+// threshold chatter while the user holds the row near its release point.
+const ARM_PX = 77;
+const DISARM_PX = 62;
+const ROW_RETURN = springCurve({ response: 0.24, dampingRatio: 0.76 }, 72);
+
+function swipeDistance(pull: number) {
+  // Follow the finger before gradually resisting it. No abrupt hard stop.
+  const x = Math.max(0, pull - 12);
+  return (104 * x) / (104 + x);
+}
+
+function paintBadge(badge: HTMLElement, distance: number, armed: boolean, reduced: boolean) {
+  const progress = Math.min(1, distance / 40);
+  const scale = reduced ? 1 : 0.62 + progress * 0.38;
+  const x = reduced ? 0 : (1 - progress) * 8 - Math.max(0, distance - 40) * 0.5;
+  badge.toggleAttribute("data-armed", armed);
+  badge.style.setProperty("transition", "");
+  badge.style.setProperty("opacity", String(progress));
+  badge.style.setProperty("transform", `translate(${x}px, -50%) scale(${scale})`);
+}
+
 export interface SwipeActionOptions {
   /** Element translated horizontally during the drag. */
   targetRef: RefObject<HTMLElement | null>;
@@ -368,14 +390,14 @@ export interface SwipeActionOptions {
   badgeRef?: RefObject<HTMLElement | null>;
   /** Disable swiping (e.g., while deleting or keyboard is open). */
   disabled?: boolean;
-  /** Called once when the swipe crosses the commit threshold and releases. */
+  /** Only a release with the action still armed commits. */
   onTrigger: () => void;
   /** Optional haptic feedback when crossing the threshold mid-drag. */
   onThreshold?: () => void;
 }
 
 /**
- * Headless elastic swipe-left row gesture (Telegram swipe-to-reply):
+ * A reversible swipe-left action. Pull back to cancel, even after the tick.
  *
  * - Imperative GPU `translate3d` (0 idle MotionValues, 0 backdrop-blur at rest).
  * - Lazily mounts the trailing badge only while `swiping === true` and smoothly
@@ -399,12 +421,24 @@ export function useSwipeAction({
     startY: number;
     startTime: number;
     active: boolean;
-    triggered: boolean;
+    armed: boolean;
+    ticked: boolean;
+    reduced: boolean;
+    distance: number;
+    initial: number;
   } | null>(null);
   const callbacksRef = useRef({ onTrigger, onThreshold });
   useLayoutEffect(() => {
     callbacksRef.current = { onTrigger, onThreshold };
   });
+  // The first drag event may be the only one before a pause. Paint the
+  // lazy badge at the current distance as soon as React attaches it.
+  useLayoutEffect(() => {
+    const state = stateRef.current;
+    const badge = badgeRef?.current;
+    if (swiping && state?.active && badge)
+      paintBadge(badge, state.distance, state.armed, state.reduced);
+  }, [swiping, badgeRef]);
 
   useEffect(() => () => window.clearTimeout(resetTimerRef.current), []);
 
@@ -417,14 +451,18 @@ export function useSwipeAction({
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
-      if (disabled || event.button !== 0) return;
+      if (disabled || event.button !== 0 || !event.isPrimary) return;
       stateRef.current = {
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
         startTime: performance.now(),
         active: false,
-        triggered: false,
+        armed: false,
+        ticked: false,
+        reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        distance: 0,
+        initial: 0,
       };
     },
     [disabled],
@@ -446,7 +484,15 @@ export function useSwipeAction({
           return;
         }
         if (dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-          window.clearTimeout(resetTimerRef.current);
+          // Pick up a returning row where it is, without counting that
+          // inherited distance towards a second reply.
+          if (resetTimerRef.current && targetRef.current) {
+            window.clearTimeout(resetTimerRef.current);
+            resetTimerRef.current = 0;
+            const transform = getComputedStyle(targetRef.current).transform;
+            if (transform !== "none")
+              state.initial = Math.max(0, -new DOMMatrixReadOnly(transform).m41);
+          }
           state.active = true;
           event.currentTarget.setPointerCapture(event.pointerId);
           setSwiping(true);
@@ -454,24 +500,22 @@ export function useSwipeAction({
           return;
         }
       }
-      const pull = Math.max(0, -dx - 12);
-      const damped = -Math.min(58, pull * 0.62);
-      const target = targetRef.current;
-      if (target) {
-        target.style.setProperty("transition", "");
-        target.style.setProperty("transform", `translate3d(${damped}px, 0, 0)`);
-      }
-      const badge = badgeRef?.current;
-      if (badge) {
-        const progress = Math.min(1, Math.max(0, -damped / 44));
-        badge.style.setProperty("transition", "");
-        badge.style.setProperty("opacity", String(progress));
-        badge.style.setProperty("transform", `translateY(-50%) scale(${0.55 + progress * 0.45})`);
-      }
-      if (!state.triggered && damped <= -40) {
-        state.triggered = true;
+      const travel = -dx;
+      const distance = swipeDistance(travel);
+      state.distance =
+        distance + state.initial * (1 - distance / 104) * Math.min(1, Math.max(0, travel / 12));
+      state.armed = travel >= (state.armed ? DISARM_PX : ARM_PX);
+      if (state.armed && !state.ticked) {
+        state.ticked = true;
         callbacksRef.current.onThreshold?.();
       }
+      const target = targetRef.current;
+      if (target) {
+        target.style.setProperty("transition", "none");
+        target.style.setProperty("transform", `translate3d(${-state.distance}px, 0, 0)`);
+      }
+      const badge = badgeRef?.current;
+      if (badge) paintBadge(badge, state.distance, state.armed, state.reduced);
     },
     [targetRef, badgeRef],
   );
@@ -483,25 +527,41 @@ export function useSwipeAction({
       stateRef.current = null;
       if (!state.active) return;
       suppressClickUntilRef.current = performance.now() + 260;
-      const shouldTrigger = state.triggered;
+      const shouldTrigger =
+        event.type === "pointerup" &&
+        !disabled &&
+        state.armed &&
+        state.startX - event.clientX >= DISARM_PX;
       const target = targetRef.current;
       const badge = badgeRef?.current;
       if (badge) {
         badge.style.setProperty(
           "transition",
-          "opacity 180ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1)",
+          state.reduced
+            ? "none"
+            : "opacity 115ms ease-out, transform 160ms cubic-bezier(0.32, 0.72, 0, 1)",
         );
         badge.style.setProperty("opacity", "0");
-        badge.style.setProperty("transform", "translateY(-50%) scale(0.55)");
+        if (!state.reduced)
+          badge.style.setProperty("transform", "translate(6px, -50%) scale(0.64)");
       }
       if (target) {
-        target.style.setProperty("transition", "transform 240ms cubic-bezier(0.32, 0.72, 0, 1)");
+        const easing = CSS.supports("transition-timing-function", ROW_RETURN.easing)
+          ? ROW_RETURN.easing
+          : "cubic-bezier(0.2, 0.85, 0.22, 1.08)";
+        target.style.setProperty(
+          "transition",
+          state.reduced ? "none" : `transform ${ROW_RETURN.duration}ms ${easing}`,
+        );
         target.style.setProperty("transform", "");
-        window.clearTimeout(resetTimerRef.current);
-        resetTimerRef.current = window.setTimeout(() => {
-          if (targetRef.current) targetRef.current.style.setProperty("transition", "");
-          setSwiping(false);
-        }, 250);
+        resetTimerRef.current = window.setTimeout(
+          () => {
+            resetTimerRef.current = 0;
+            target.style.setProperty("transition", "");
+            setSwiping(false);
+          },
+          state.reduced ? 0 : ROW_RETURN.duration + 16,
+        );
       } else {
         setSwiping(false);
       }
@@ -509,7 +569,7 @@ export function useSwipeAction({
         callbacksRef.current.onTrigger();
       }
     },
-    [targetRef, badgeRef],
+    [targetRef, badgeRef, disabled],
   );
 
   return {
@@ -520,6 +580,9 @@ export function useSwipeAction({
       onPointerMove,
       onPointerUp: finish,
       onPointerCancel: finish,
+      onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => {
+        if (event.target === event.currentTarget) finish(event);
+      },
     },
   };
 }

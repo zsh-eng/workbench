@@ -122,3 +122,45 @@ test("Stream Notebook supports note-to-note replies, jump to parent, and Back bu
   await notebook.getByRole("button", { name: "Back to book" }).click();
   await expect(notebook).toHaveCount(0);
 });
+
+test("Swipe to reply can be taken back, interrupted or committed", async ({ page, localBook }) => {
+  await addHighlights(page, localBook.id, 3);
+  const notebook = await openNotebook(page, localBook.id);
+  const card = notebook.getByRole("article").nth(1);
+  await expect(card).toBeInViewport();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchCancel" | "touchEnd", x?: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ x, y, id: 1 }],
+    });
+  const y = await card.evaluate((el) => {
+    const { top, height } = el.getBoundingClientRect();
+    return Math.round(top + height / 2);
+  });
+  const badge = card.locator("..").locator("[data-armed]");
+  const reply = notebook.getByTestId("note-quote");
+  const arm = async () => {
+    await touch("touchStart", 300);
+    await touch("touchMove", 260);
+    await touch("touchMove", 180);
+    await expect(badge).toBeVisible();
+  };
+
+  await arm();
+  await touch("touchMove", 282);
+  await touch("touchEnd");
+  await expect(badge).toHaveCount(0);
+  await expect(reply).toHaveCount(0);
+
+  await arm();
+  await touch("touchCancel");
+  await expect(card).toHaveCSS("transform", "none");
+  await expect(reply).toHaveCount(0);
+
+  await arm();
+  await touch("touchEnd");
+  await expect(reply).toContainText("Passage 1.");
+  await notebook.getByRole("button", { name: "Cancel reply" }).tap();
+  await expect(reply).toHaveCount(0);
+});
