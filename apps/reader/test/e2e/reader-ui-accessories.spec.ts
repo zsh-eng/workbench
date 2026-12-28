@@ -171,6 +171,8 @@ for (const mobile of [false, true]) {
       await expect(artwork).toBeVisible();
       await expect(artwork).toHaveJSProperty("naturalWidth", 128 * 36);
       expect((await currentPages(page))[0]).not.toBe("1");
+      await nextSpread(page);
+      await expect(bar).toContainText("Resumed from your tablet");
       await bar.getByRole("button", { name: "Undo" }).click();
       await expect.poll(async () => (await currentPages(page))[0]).toBe("1");
       await expect(bar).toHaveCount(0);

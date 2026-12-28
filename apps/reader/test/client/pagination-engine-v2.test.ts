@@ -1545,3 +1545,39 @@ it("restores an anchor in the first slot while preceding chapters arrive", () =>
     page: { currentPage: 7 },
   });
 });
+
+it.each([1, 2] as const)("keeps the local passage within one turn of %i column(s)", (columns) => {
+  const anchor = (page: number): ContentAnchor => ({
+    type: "block",
+    chapterIndex: 0,
+    blockId: "spacer-0-" + page,
+  });
+  for (const delta of [-columns, 0, columns, columns + 1]) {
+    for (const legacy of [false, true]) {
+      const events: EnginePaginationEvent[] = [];
+      const engine = new PaginationEngine((event) => events.push(event));
+      const target = 5 + delta;
+      runCommand(engine, {
+        type: "init",
+        intent: { kind: "jump", source: "handoff" },
+        totalChapters: 1,
+        initialChapterIndex: 0,
+        paginationConfig: BASE_PAGINATION_CONFIG,
+        spreadConfig: { columns, chapterFlow: "continuous" },
+        firstChapterBlocks: makeFixedPageBlocks(0, 11),
+        initialAnchor: legacy ? undefined : anchor(target),
+        initialChapterProgress: legacy ? target * 10 : 0,
+        previousPlace: {
+          chapterIndex: 0,
+          progress: legacy ? 50 : 100,
+          anchor: legacy ? undefined : anchor(5),
+        },
+      });
+      const first = events.find((e) => e.type === "ready");
+      const near = Math.abs(delta) <= columns;
+      expect(first?.intent.kind).toBe(near ? "restore" : "jump");
+      expect(first?.anchor).toEqual(anchor(near ? 5 : target));
+      expect(first?.previousAnchor).toEqual(!near && legacy ? anchor(5) : undefined);
+    }
+  }
+});

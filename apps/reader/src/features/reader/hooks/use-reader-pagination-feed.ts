@@ -71,8 +71,16 @@ export function useReaderPaginationFeed({
       const firstChapterBlocks = getChapterBlocks(initialLocation.chapterIndex);
       if (!firstChapterBlocks) return false;
 
+      const previous = initialLocation.handoff?.previous;
       init({
-        previousPlace,
+        previousPlace:
+          previous && previous.chapterIndex === initialLocation.chapterIndex
+            ? {
+                chapterIndex: previous.chapterIndex,
+                progress: initialLocation.handoff?.local?.scrollProgress ?? 0,
+                anchor: previous,
+              }
+            : previousPlace,
         totalChapters: chapterEntries.length,
         initialChapterIndex: initialLocation.chapterIndex,
         initialChapterProgress: initialLocation.chapterProgress,

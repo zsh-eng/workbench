@@ -25,8 +25,8 @@ export interface InitCommand {
   initialChapterProgress?: number;
   initialAnchor?: ContentAnchor;
   initialHighlightId?: string;
-  /** Resolve a legacy percentage into a Back destination when its chapter is ready. */
-  previousPlace?: { chapterIndex: number; progress: number };
+  /** Local place before a handoff. Legacy percentages need a Back anchor. */
+  previousPlace?: { chapterIndex: number; progress: number; anchor?: ContentAnchor };
   // First chapter's blocks are included so the engine is immediately live.
   firstChapterBlocks: Block[];
 }

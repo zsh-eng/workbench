@@ -395,6 +395,33 @@ export class PaginationEngine {
         initialPageIndex,
       );
     }
+    // Compare the two places on this device, before painting or recording a
+    // jump. The sender's percentages alone cannot tell us how many pages apart.
+    if (
+      intent.kind === "jump" &&
+      intent.source === "handoff" &&
+      this.previousPlace?.chapterIndex === this.initialChapterIndex
+    ) {
+      const local = this.previousPlace.anchor;
+      const from = local ? this.readAnchor(local) : this.resolvePreviousAnchor();
+      // Exact anchors are already in history. Only legacy percentages need
+      // an origin sent back once the whole book is ready.
+      if (local) this.previousPlace = undefined;
+      if (from && hasAnchorBlock(this.pagesByChapter, from)) {
+        const origin = resolveAnchorToPage(this.pagesByChapter, from);
+        const target = resolveAnchorToPage(this.pagesByChapter, this.anchor);
+        if (
+          origin &&
+          target &&
+          Math.abs(target.localPageIndex - origin.localPageIndex) <= spreadConfig.columns
+        ) {
+          this.anchor = from;
+          initialAnchor = from;
+          intent = { kind: "restore" };
+          this.previousPlace = undefined;
+        }
+      }
+    }
     // A restored content location starts the spread; later chapter arrivals
     // retain that slot instead of changing spread parity around the anchor.
     this.preferredAnchorSlotIndex = initialAnchor ? 0 : null;
@@ -836,11 +863,16 @@ export class PaginationEngine {
   }
 
   private takePreviousAnchor() {
+    const anchor = this.resolvePreviousAnchor();
+    if (anchor) this.previousPlace = undefined;
+    return anchor;
+  }
+
+  private resolvePreviousAnchor() {
     const place = this.previousPlace;
     if (!place) return;
     const pages = this.pagesByChapter[place.chapterIndex];
     if (!pages?.length) return;
-    this.previousPlace = undefined;
     return pickAnchorForPage(
       this.pagesByChapter,
       place.chapterIndex,

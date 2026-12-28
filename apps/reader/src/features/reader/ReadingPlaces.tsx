@@ -139,7 +139,10 @@ export function useReadingPlaces({ state, actions, locate, enabled, scrolling }:
       actions.goToAnchor(anchor, { kind: "jump", source: "handoff" });
     } else actions.jumpToHandoffPage(page);
   }
-  const arrived = target !== null && !preview && onScreen(target);
+  // A late sync one turn away is already close enough. Dismiss its version
+  // so reading further won't bring the same offer back.
+  const turn = scrolling ? 1 : pagination.spreadConfig.columns;
+  const arrived = target !== null && !preview && Math.abs(target - currentPage) <= turn;
   useEffect(() => {
     if (arrived && promptState.show) dismissPrompt();
   }, [arrived, promptState.show, dismissPrompt]);
@@ -161,7 +164,8 @@ export function useReadingPlaces({ state, actions, locate, enabled, scrolling }:
     ready &&
     origin !== null &&
     trail.turns < 2 &&
-    trail.jumps <= 1 &&
+    trail.jumps === 1 &&
+    trail.handoff &&
     !onScreen(origin);
   const offer: Offer | undefined =
     available && promptState.show && latest

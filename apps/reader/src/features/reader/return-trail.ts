@@ -6,6 +6,8 @@ import type { ReaderJumpHistory, ReaderVisit } from "./jump-history";
 export interface ReturnTrail {
   turns: number;
   jumps: number;
+  /** A linear turn changes the current history entry, but keeps the Undo offer. */
+  handoff?: boolean;
   ribbon?: { visit: ReaderVisit; until: number };
 }
 export const quietTrail: ReturnTrail = { turns: 0, jumps: 0 };
@@ -37,6 +39,7 @@ export function advanceTrail(
   return {
     turns: state.turns,
     jumps: state.jumps + 1,
+    handoff: intent.kind === "jump" && intent.source === "handoff",
     ribbon: visit ? { visit, until: state.turns + 2 } : undefined,
   };
 }

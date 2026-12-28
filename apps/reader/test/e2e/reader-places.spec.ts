@@ -236,3 +236,57 @@ test("choosing Continue in Scroll commits a move even before a finger scrolls", 
     )
     .toBe(true);
 });
+
+test("a newer place one turn away stays quiet on arrival, reopen and the next turn", async ({
+  page,
+  localBook,
+}) => {
+  const bookId = localBook.id;
+  await page.evaluate(async (bookId) => {
+    const path = "/src/lib/db.ts";
+    const { upsertCurrentDeviceReadingCheckpoint } = await import(path);
+    await upsertCurrentDeviceReadingCheckpoint({
+      bookId,
+      currentSpineIndex: 4,
+      scrollProgress: 10,
+      lastRead: Date.now() - 20_000,
+    });
+  }, bookId);
+  const read = () =>
+    page.evaluate(async (bookId) => {
+      const path = "/src/lib/db.ts";
+      return (await import(path)).getCurrentDeviceReadingCheckpoint(bookId);
+    }, bookId);
+  await openLocalBook(page, bookId);
+  await nextSpread(page);
+  await expect.poll(async () => (await read())?.anchor).toBeTruthy();
+  const remote = await read();
+  await nextSpread(page);
+  await expect.poll(async () => (await read())?.anchor).not.toEqual(remote.anchor);
+  const local = await read();
+  const localPages = await currentPages(page);
+  await page.evaluate(async (place) => {
+    const path = "/src/lib/db.ts";
+    const now = Date.now();
+    await (
+      await import(path)
+    ).upsertReadingCheckpoint({
+      ...place,
+      deviceId: "remote-test-device",
+      lastRead: now,
+      movedAt: now,
+    });
+  }, remote);
+  const notice = page.locator(".lift-toast .handoff-device");
+  await page.waitForTimeout(500);
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await waitForReaderReady(page);
+  await expect.poll(() => currentPages(page)).toEqual(localPages);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect.poll(async () => (await read()).lastRead).toBeGreaterThan(local.lastRead);
+  expect(await read()).toMatchObject({ anchor: local.anchor, movedAt: local.movedAt });
+  await expect(notice).toHaveCount(0);
+  await nextSpread(page);
+  await expect(notice).toHaveCount(0);
+});

@@ -178,7 +178,9 @@ export function useReaderCheckpointController({
     // Passive restores and tab hides must not send a new move back to the source.
     if (!latestSnapshotRef.current)
       inherited.current = opening
-        ? movement(opening.remote)
+        ? movement(
+            location.intent.kind === "restore" && opening.local ? opening.local : opening.remote,
+          )
         : !saveInitialPosition && !shouldFlushCheckpointImmediately(location.intent)
           ? openedMovement || undefined
           : undefined;
