@@ -91,7 +91,7 @@ async function restoring(
 }
 
 /**
- * Another tab ends the restore: the island says "Restored" and folds. Its
+ * Another tab ends the restore: the island says "Cards restored" and folds. Its
  * width, travel and transitions as it folds, and its words' width.
  */
 async function fold(page: Page) {
@@ -208,7 +208,7 @@ test("on a phone, it floats over the icon and folds into it", async () => {
 test("with reduced motion, it fades in and out at its words' width, without moving", async () => {
   const page = await restoring({ width: 390, height: 844 }, "/", 0, "reduce");
   const { words, ...folding } = await fold(page);
-  // "Restored"'s width: the words change at once, and the shape with them.
+  // "Cards restored"'s width: the words change at once, and the shape with them.
   expect(folding).toEqual({
     width: words,
     dx: "0px",

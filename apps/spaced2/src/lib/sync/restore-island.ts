@@ -3,8 +3,8 @@ import type { Status } from "./engine";
 
 /**
  * Spaced's words for a restore's stage: the cards (their share is not
- * known), then the review history with the full pull's share. The waits
- * and "Restored" are the shared island's (`restoreIsland`).
+ * known), then the review history with the full pull's share. The shared
+ * island supplies the waits. Spaced names the cards separately from media.
  */
 export function restoreStage(status: Pick<Status, "restoring" | "fraction">): RestoreStage | null {
   const { restoring, fraction } = status;

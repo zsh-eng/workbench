@@ -397,3 +397,36 @@ test("typing during a slow palette load cannot grade a card and missing chunks d
     await context.close();
   }
 }, 30_000);
+
+// Only the packaged app uses shared profiles by default. Exercise the real
+// profile reload between a guest page and the selected account's first /me.
+test("a selected profile waits for its first identity check before declaring an empty library", async () => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const release = Promise.withResolvers<void>();
+  let checks = 0;
+  await context.route("https://api.zsheng.app/**", async (route) => {
+    const headers = {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+    };
+    if (route.request().url().endsWith("/me")) {
+      if (++checks === 1) return route.fulfill({ headers, json: { userId: "restore-test" } });
+      if (checks === 2) await release.promise;
+    }
+    return route.fulfill({ headers, status: 401, json: {} });
+  });
+  try {
+    const tab = await context.newPage();
+    await tab.goto(origin);
+    await tab.locator('[data-restore-frame="review"]').waitFor({ timeout: 5000 });
+    await until(async () => checks === 2);
+    expect(await tab.getByText("No cards created yet").count()).toBe(0);
+    release.resolve();
+    await tab.getByText("No cards created yet").waitFor({ timeout: 5000 });
+    await until(async () => checks >= 3);
+    expect(await tab.locator("[data-restore-frame]").count()).toBe(0);
+  } finally {
+    release.resolve();
+    await context.close();
+  }
+}, 20_000);

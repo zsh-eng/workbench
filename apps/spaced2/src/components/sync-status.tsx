@@ -2,6 +2,8 @@ import { matchPath, useLocation } from "react-router";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActivityIsland } from "@workbench/background-activity/island";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
+import { syncProfile } from "@/lib/api";
+import MemoryDB from "@/lib/db/memory";
 import SyncEngine, { spacedSync } from "@/lib/sync/engine";
 import { restoreStage } from "@/lib/sync/restore-island";
 import { restoreIsland } from "@workbench/background-activity";
@@ -23,6 +25,17 @@ export function SyncBoundary({
 }) {
   const restoring = useSyncExternalStore(source.subscribe, () => source.getSnapshot().restoring);
   const { pathname } = useLocation();
+  // Profile selection reloads the page. The selected account's first /me
+  // may still be in flight, so an empty store isn't yet an empty library.
+  const checking = useSyncStatus(
+    spacedSync,
+    (sync) => !!syncProfile?.userId && sync.auth.status === "unknown" && sync.running,
+  );
+  const awaitingCards = useSyncExternalStore(
+    MemoryDB.subscribe,
+    () => checking && MemoryDB.getSnapshot().getCards().length === 0,
+  );
+  if (awaitingCards && matchPath("/", pathname)) return <RestoreFrame page="review" />;
   if (restoring === "cards" && !OPEN_WHILE_RESTORING.includes(pathname))
     return <RestoreFrame page={matchPath("/", pathname) ? "review" : "list"} />;
   return children;
@@ -89,6 +102,7 @@ export function RestoreIsland({
     },
     restoreStage(status),
     seen,
+    "Cards restored",
   );
   return (
     <ActivityIsland content={content} status={words} className={className}>
