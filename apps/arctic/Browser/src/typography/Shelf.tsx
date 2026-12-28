@@ -1330,6 +1330,7 @@ export function Shelf({
                   <div
                     className="shelf-row"
                     data-illustrated={illustrated || undefined}
+                    data-fetching={(reserved.has(a.id) && !a.words) || undefined}
                     data-return-id={a.id}
                   >
                     <ShelfLink
@@ -1362,12 +1363,15 @@ export function Shelf({
                             }}
                           />
                         )}
+                        {illustrated && !a.favicon && reserved.has(a.id) && (
+                          <span className="shelf-favicon" aria-hidden />
+                        )}
                         <span className="shelf-domain">{a.site}</span>{" "}
                         <span>·</span>{" "}
                         {a.status === "saved"
                           ? !a.words
                             ? reserved.has(a.id)
-                              ? "Fetching…"
+                              ? <span>Fetching…</span>
                               : "Link"
                             : a.remaining + " min" + (a.progress ? " left" : "")
                           : a.status === "archived"

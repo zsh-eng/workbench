@@ -27,6 +27,11 @@ test("Paste saves on the shelf before the publisher answers, without opening a f
     await expect(row.locator("small")).toContainText("Fetching…");
     const cover = row.locator(".shelf-thumb");
     await expect(cover).toHaveAttribute("data-pending", "");
+    const title = row.locator("strong");
+    await expect(title).toHaveCSS("animation-name", "shelf-fetch");
+    await expect(title).toHaveCSS("animation-delay", "0.3s");
+    const domain = row.locator(".shelf-domain");
+    const domainBefore = await domain.boundingBox();
     const before = await cover.boundingBox();
     await page.screenshot({ path: info.outputPath("waiting.png") });
     await expect(row.locator(".shelf-thumb img[data-loaded]")).toBeVisible({
@@ -36,6 +41,8 @@ test("Paste saves on the shelf before the publisher answers, without opening a f
     await expect(cover).not.toHaveAttribute("data-pending", "");
     await expect(cover).toHaveAttribute("data-reveal", "true");
     await expect.poll(() => cover.boundingBox()).toEqual(before);
+    await expect.poll(() => domain.boundingBox()).toEqual(domainBefore);
+    await expect(title).toHaveCSS("animation-name", "none");
     await page.screenshot({ path: info.outputPath("arrived.png") });
     await expect(row.locator("strong")).toHaveText(
       "The quiet clock of sea ice",
@@ -49,6 +56,33 @@ test("Paste saves on the shelf before the publisher answers, without opening a f
   } finally {
     await site.close();
   }
+});
+
+test("reduced motion keeps a static title and a failed preview clears the reservation", async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/shelf");
+  const paste = page.getByRole("button", { name: "Paste", exact: true });
+  await expect(paste).toBeVisible();
+  await page.evaluate(() =>
+    navigator.clipboard.writeText("https://example.com/a-quiet-shore"),
+  );
+  const preview = new Promise<import("@playwright/test").Route>((resolve) => {
+    void page.route("**/api/arctic/preview", (route) => resolve(route));
+  });
+  await paste.tap();
+  const route = await preview;
+  const row = page.locator(".shelf-row");
+  await expect(row).toHaveAttribute("data-fetching", "true");
+  await expect(row.locator("strong")).toHaveCSS("animation-name", "none");
+  await route.abort("internetdisconnected");
+  await expect(row.locator("small")).toContainText("Link");
+  await expect(row).not.toHaveAttribute("data-fetching");
+  await expect(row.locator(".shelf-favicon, .shelf-thumb")).toHaveCount(0);
+  await expect(row.locator("strong")).toHaveText("A quiet shore");
 });
 
 test("a non-link on the clipboard leaves the shelf ready for manual entry", async ({
