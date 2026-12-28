@@ -58,6 +58,8 @@ export interface Book {
   finish: string;
   last: string;
   active: string[];
+  // Boundaries are exclusive. Preserve a previous finish and a later retry.
+  stopped?: { after: string; before?: string }[];
   days: Record<Source, string[]>;
   sources: Source[];
   status: string;
@@ -179,6 +181,7 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     b.goodreadsThrough = goodreadsThrough;
     b.shelf = g.shelf;
     b.status = shelves.get(g.shelf) ?? "On shelf";
+    if (g.shelf === "did-not-finish") b.stopped = [{ after: "" }];
     const finished = g.shelf === "read";
     b.goodreadsReads = finished ? Math.max(1, g.readCount ?? 1) : 0;
     b.finish = finished ? (g.dateRead ?? "") : "";
@@ -313,6 +316,7 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     b.status = "Loan only";
   if (row.recalledFinish) {
     b.recalledFinish = true;
+    b.stopped = undefined;
     b.status = "Finished";
   }
   return b;
@@ -368,6 +372,25 @@ export function journalBooks(
     if (state.status === "reading" && previous.get(b) === "reading") continue;
     const restart = state.status === "reading" && previous.get(b) === "finished";
     previous.set(b, state.status);
+    const stopped = b.stopped?.at(-1);
+    if (state.status === "dnf") {
+      if (!stopped || (stopped.before && stopped.before <= when)) {
+        // The imported finish may be newer than this entire Reader attempt.
+        // In that case bracket the gap with the two real finishes.
+        const laterFinish = b.finish > when;
+        const after = laterFinish
+          ? ([...b.events].reverse().find((event) => event.finish && event.date <= when)?.date ??
+            "")
+          : b.finish;
+        (b.stopped ??= []).push({ after, before: laterFinish ? b.finish : undefined });
+      }
+    } else if (
+      stopped &&
+      (!stopped.before || when < stopped.before) &&
+      (state.status === "reading" || finished)
+    ) {
+      stopped.before = when;
+    }
     b.events.push({
       source: "Reader",
       date: when,
@@ -500,6 +523,7 @@ export function timelineFor(book: Book, source: Source): Book {
   const scoped = {
     ...book,
     active: [...new Set(dates)].sort(),
+    stopped: source === "NLB" ? undefined : book.stopped,
     days: {
       Reader: [],
       Kindle: [],

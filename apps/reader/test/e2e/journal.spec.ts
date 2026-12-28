@@ -647,3 +647,42 @@ test("Highlights and Journal keep their titles, views and sources aligned", asyn
     expect(await measure("Journal", "Sources")).toEqual(highlights);
   }
 });
+
+for (const width of [390, 1280]) {
+  test(`a DNF stays in Books and leaves the monthly spread and rows at ${width}px`, async ({
+    page,
+    localBook,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const id = localBook.id;
+    const setStatus = async (status: "reading" | "dnf") => {
+      await page.evaluate(
+        async ({ id, status }) => {
+          const { syncV2Db } = await import("/src/lib/sync-v2/db.ts" as string);
+          const timestamp = new Date(2025, 3, status === "reading" ? 5 : 8, 12).getTime();
+          await syncV2Db.readingState.put({
+            id: status,
+            bookId: id,
+            status,
+            timestamp,
+            createdAt: timestamp,
+            isDeleted: false,
+          });
+        },
+        { id, status },
+      );
+    };
+    await setStatus("reading");
+    await page.goto("/journal");
+    const month = page.locator(".jr-timeline");
+    await expect(month.locator(".jr-row").filter({ hasText: "Alice" })).toHaveCount(1);
+    await expect(month.getByRole("button", { name: /View Alice/ })).toHaveCount(1);
+    await setStatus("dnf");
+    await page.reload();
+    await expect(month).toBeVisible();
+    await expect(month.locator(".jr-row").filter({ hasText: "Alice" })).toHaveCount(0);
+    await expect(month.getByRole("button", { name: /View Alice/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Books", exact: true }).click();
+    await expect(page.locator(".jr-item").filter({ hasText: "Alice" })).toContainText("DNF");
+  });
+}

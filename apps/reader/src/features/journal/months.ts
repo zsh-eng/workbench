@@ -42,8 +42,7 @@ export function entryFor(book: Book, period: string, when: string): Entry {
             .map((e) => e.detail)
             .join(" · ")
         : "") ||
-      events.find((e) => e.detail.startsWith("Started") || e.detail === "Stopped reading")
-        ?.detail ||
+      events.find((e) => e.detail.startsWith("Started"))?.detail ||
       origins.join(" · "),
     icons: review
       ? ["Goodreads"]
@@ -56,7 +55,23 @@ export function entryFor(book: Book, period: string, when: string): Entry {
 // Each work appears once per month, anchored to its latest observed day.
 export function monthsFor(books: Book[]): Month[] {
   const months = new Map<string, Entry[]>();
-  for (const book of books) {
+  for (const original of books) {
+    // Only the month and its day picker omit abandoned attempts. Book details
+    // and statistics still use the complete history, including the time spent.
+    const { stopped } = original;
+    const visible = (date: string) =>
+      !stopped?.some(({ after, before }) => date > after && (!before || date < before));
+    const book = stopped
+      ? {
+          ...original,
+          active: original.active.filter(visible),
+          marks: original.marks.filter((mark) => visible(mark.date)),
+          events: original.events.filter((event) => visible(event.date)),
+          days: Object.fromEntries(
+            sources.map((source) => [source, original.days[source].filter(visible)]),
+          ) as Book["days"],
+        }
+      : original;
     const latest = new Map<string, string>();
     for (const day of book.active) latest.set(day.slice(0, 7), day);
     for (const [key, when] of latest) {

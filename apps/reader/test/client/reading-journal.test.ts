@@ -761,3 +761,72 @@ it("credits an undated personal finish only in all time and never to Goodreads",
   });
   expect(stats({ kind: "calendar-year", year: 2021 }).finishedBookCount).toBe(0);
 });
+
+it("omits stopped attempts from month navigation without erasing the book or its earlier finish", async () => {
+  await addBook();
+  const states = ["reading", "finished", "reading", "dnf", "reading"] as const;
+  for (const [index, status] of states.entries()) {
+    const timestamp = new Date(2025, index, 8, 12).getTime();
+    await db.readingState.add({
+      id: String(index),
+      bookId: "native",
+      status,
+      timestamp,
+      createdAt: timestamp,
+      isDeleted: false,
+    });
+    if (status !== "dnf" && index !== 4) continue;
+    const [book] = await load();
+    expect(book.active).toHaveLength(index + 1);
+    const expected = index === 4 ? ["2025-05", "2025-02", "2025-01"] : ["2025-02", "2025-01"];
+    expect(monthsFor([book]).map((m) => m.key)).toEqual(expected);
+    expect(monthsFor([timelineFor(book, "Reader")]).map((m) => m.key)).toEqual(expected);
+    expect(book.reads).toBe(1);
+  }
+});
+
+it("keeps a Goodreads DNF and its marks in Books without creating a reading month", async () => {
+  await replaceHistory(
+    file([{ ...work, goodreads: { ...work.goodreads, shelf: "did-not-finish" } }]),
+  );
+  const [book] = await load();
+  expect(book.status).toBe("DNF");
+  expect(monthsFor([book])).toEqual([]);
+  expect(monthsFor([timelineFor(book, "Libby")])).toEqual([]);
+  expect(book.marks).toHaveLength(2);
+  expect(book.time.Libby).toBeGreaterThan(0);
+});
+
+it("keeps finishes on either side of a stopped reread, including a same-day restart", async () => {
+  await replaceHistory(
+    file([
+      {
+        ...work,
+        libby: [],
+        goodreads: { ...work.goodreads, shelf: "read", dateRead: "2025-06-12" },
+      },
+    ]),
+  );
+  await addBook();
+  const add = (status: "finished" | "reading" | "dnf", month: number, hour: number) => {
+    const timestamp = new Date(2025, month - 1, 8, hour).getTime();
+    return db.readingState.add({
+      id: String(timestamp),
+      bookId: "native",
+      status,
+      timestamp,
+      createdAt: timestamp,
+      isDeleted: false,
+    });
+  };
+  await add("finished", 2, 12);
+  await add("reading", 3, 12);
+  await add("dnf", 4, 12);
+  const [book] = await load();
+  expect(monthsFor([book]).map((m) => m.key)).toEqual(["2025-06", "2025-02"]);
+  expect(monthsFor([timelineFor(book, "Reader")]).map((m) => m.key)).toEqual(["2025-02"]);
+  await add("reading", 4, 13);
+  const months = monthsFor(await load());
+  expect(months.map((m) => m.key)).toEqual(["2025-06", "2025-04", "2025-02"]);
+  expect(months[1].entries[0].label).toBe("Started reading");
+});

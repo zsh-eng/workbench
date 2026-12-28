@@ -286,7 +286,7 @@ export function Timeline({ books, open, manage, source, searching, suggest, phon
           </>
         ) : (
           <div className="jr-empty">
-            {searching || (source && source !== "Kindle") ? (
+            {searching || (source && source !== "Kindle") || books.some((b) => b.active.length) ? (
               "No matches in this view."
             ) : source === "Kindle" ? (
               <>
