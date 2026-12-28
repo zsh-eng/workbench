@@ -42,7 +42,12 @@ export function RestoreFrame({ page }: { page: "review" | "list" }) {
       className="col-span-12 md:col-start-3 md:col-end-11 md:mt-12 mb-6 grid gap-2"
     >
       {page === "review" && (
-        <div className={cn(surface, "h-[min(68svh,560px)] medium:shadow-lg")} />
+        <div className={cn(surface, "pt-15 medium:pt-14 medium:pb-px medium:shadow-lg")}>
+          {/* Review wraps FlashcardContent with 60px for the carousel or
+              56px and a divider for paired cards. Badges start at sm. */}
+          <div className="hidden sm:block h-8" />
+          <div className="min-h-96 h-[55dvh] sm:h-[400px]" />
+        </div>
       )}
       {page === "list" &&
         Array.from({ length: 5 }, (_, index) => (

@@ -165,6 +165,23 @@ test("at every width, the island floats at the top centre over every page and co
     }
 }, 120_000);
 
+test("the restore surface reserves the entire first review card", async () => {
+  // Measured against an actual first restore, including the narrow range
+  // with two sides but no badges. Grade controls sit outside the surface.
+  for (const [width, height, expected] of [
+    [320, 568, 444],
+    [390, 844, 524.2],
+    [600, 740, 464],
+    [640, 900, 489],
+    [1280, 900, 489],
+  ] as const) {
+    const page = await restoring({ width, height });
+    const box = await page.locator('[data-restore-frame="review"] > div').boundingBox();
+    expect(box?.height).toBeCloseTo(expected, 1);
+    await page.context().close();
+  }
+}, 60_000);
+
 test("it floats below a status bar that the page reaches under", async () => {
   const page = await restoring({ width: 390, height: 844 }, "/", 47);
   expect((await underIsland(page)).top).toBe(47 + 8);
