@@ -5,36 +5,50 @@ import {
   type Position,
 } from "./place";
 import { useLayoutEffect, useRef } from "react";
-import { useDerived, useSession, reportError } from "./state";
+import {
+  useDerived,
+  useSession,
+  reportError,
+  dismissToast,
+  showToast,
+} from "./state";
 import { deviceId } from "./sync/session";
 import type { RecordStorage } from "./sync/storage";
 
 // Older native clients require the session/ prefix but ignore values without
 // a visit ID. Keep checkpoints distinct from time and from each other.
 const prefix = "session/position/";
+const maxClockSkew = 5 * 60_000;
+function checkpoint(storage: RecordStorage, key: string) {
+  const row = storage.view(key);
+  if (!row || row.isDeleted) return;
+  try {
+    const value: Position = JSON.parse(row.value);
+    if (
+      Number.isSafeInteger(value.savedAt) &&
+      value.savedAt > 0 &&
+      value.savedAt <= Date.now() + maxClockSkew &&
+      Number.isInteger(value.index) &&
+      Number.isFinite(value.fraction) &&
+      typeof value.anchor === "string" &&
+      Number.isFinite(value.progress) &&
+      value.progress >= 0 &&
+      value.progress <= 1
+    )
+      return value;
+  } catch {
+    // One damaged checkpoint must not hide other articles.
+  }
+}
+
 export function positions(storage: RecordStorage) {
   const latest = new Map<string, Position>();
   for (const key of storage.keys()) {
     if (!key.startsWith(prefix)) continue;
     const id = key.slice(prefix.length).split("/")[0];
-    const row = storage.view(key);
-    if (!row || row.isDeleted) continue;
-    try {
-      const value: Position = JSON.parse(row.value);
-      if (
-        Number.isSafeInteger(value.savedAt) &&
-        value.savedAt > (latest.get(id)?.savedAt ?? 0) &&
-        Number.isInteger(value.index) &&
-        Number.isFinite(value.fraction) &&
-        typeof value.anchor === "string" &&
-        Number.isFinite(value.progress) &&
-        value.progress >= 0 &&
-        value.progress <= 1
-      )
-        latest.set(id, value);
-    } catch {
-      // One damaged checkpoint must not hide other articles.
-    }
+    const value = checkpoint(storage, key);
+    if (value && value.savedAt > (latest.get(id)?.savedAt ?? 0))
+      latest.set(id, value);
   }
   return latest;
 }
@@ -66,6 +80,13 @@ export function useReadingPosition(
   }: { startOver?: boolean; passage?: boolean; resume?: Position } = {},
 ) {
   const session = useSession();
+  // Pulls can advance the timestamp for future writes but never the
+  // location of the article already on screen.
+  const current = useDerived(session.reading, positions).get(id);
+  const observed = useRef(current);
+  useLayoutEffect(() => {
+    observed.current = current;
+  }, [current]);
   const initial = useRef({ id, startOver, passage, resume });
   if (initial.current.id !== id)
     initial.current = { id, startOver, passage, resume };
@@ -77,7 +98,12 @@ export function useReadingPosition(
   // Sample once. A pull must never scroll an open article.
   useLayoutEffect(() => {
     if (!ready) return;
-    const saved = initial.current.resume ?? positions(session.reading).get(id);
+    const key = prefix + id + "/" + deviceId();
+    const local = checkpoint(session.reading, key);
+    const latest = observed.current;
+    const saved =
+      initial.current.resume ??
+      (local && local.savedAt === latest?.savedAt ? local : latest);
     // Looking up a quote must not replace the last reading checkpoint.
     // Start tracking at the revealed passage and save only subsequent moves.
     const share =
@@ -92,9 +118,55 @@ export function useReadingPosition(
             last = window.scrollY;
           })
         : undefined;
-    const stop = resumePlace(share, saved, () => {
+    // Accept modest clock drift without copying a corrupt future date.
+    // An explicit choice must outrank the checkpoint it replaced.
+    let stamp = latest?.savedAt ?? 0;
+    const write = (position: Position) => {
+      stamp = Math.max(
+        Date.now(),
+        stamp + 1,
+        (observed.current?.savedAt ?? 0) + 1,
+      );
+      const value = JSON.stringify({ ...position, savedAt: stamp });
+      void session.reading
+        .write([{ key, value }])
+        .then(() => session.syncSoon())
+        .catch(reportError);
+    };
+    const restored = () => {
       if (last !== null) last = window.scrollY;
-    });
+    };
+    // A parked tab, a quote lookup and a fresh start have their own intent.
+    // Only compare a synced opening with this browser's previous location.
+    const previous =
+      !initial.current.passage &&
+      !initial.current.startOver &&
+      saved &&
+      progress(id, saved) &&
+      local &&
+      progress(id, local) &&
+      saved.savedAt === latest?.savedAt &&
+      saved.savedAt > local.savedAt
+        ? local
+        : undefined;
+    let notice: number | undefined;
+    const offerUndo = (place: Position) => {
+      notice = showToast("Resumed from another device", {
+        label: "Undo",
+        done: "Position restored",
+        run: () => {
+          stop?.();
+          stop = resumePlace(place.progress, place, restored);
+          write(place);
+        },
+      });
+    };
+    let stop = resumePlace(
+      share,
+      saved,
+      restored,
+      previous ? { local: previous, onRemote: offerUndo } : undefined,
+    );
     let timer: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
       clearTimeout(timer);
@@ -106,12 +178,7 @@ export function useReadingPosition(
       )
         return;
       last = window.scrollY;
-      const position = capturePlace();
-      const key = prefix + id + "/" + deviceId();
-      void session.reading
-        .write([{ key, value: JSON.stringify(position) }])
-        .then(() => session.syncSoon())
-        .catch(reportError);
+      write(capturePlace());
     };
     const onScroll = () => {
       clearTimeout(timer);
@@ -120,6 +187,7 @@ export function useReadingPosition(
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pagehide", save);
     return () => {
+      if (notice !== undefined) dismissToast(notice);
       stop?.();
       cancel?.();
       if (timer) save();

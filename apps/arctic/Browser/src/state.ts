@@ -186,6 +186,7 @@ export function showToast(
   }
   emit();
   holdToast(false);
+  return toast.id;
 }
 
 /** Undoes the toast's change and turns the same toast into its done state. */

@@ -46,7 +46,7 @@ export function useTypeset(
       setFootnotes([]);
       return;
     }
-    for (const block of figures(root)) block.dataset.figure = "";
+    markFigures(root);
     const blocks = topBlocks(root);
     const first = blocks.find((block) => block.tagName === "P");
     if (feature && first && dropsCap(first)) first.dataset.drop = "";
@@ -73,6 +73,10 @@ function topBlocks(root: HTMLElement) {
 }
 
 /** Paragraphs and pictures that hold one image and no words. */
+export function markFigures(root: HTMLElement) {
+  for (const block of figures(root)) block.dataset.figure = "";
+}
+
 function figures(root: HTMLElement) {
   return [...root.querySelectorAll<HTMLElement>("p, picture, figure")].filter(
     (block) => {

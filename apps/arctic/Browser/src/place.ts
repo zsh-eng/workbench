@@ -1,3 +1,5 @@
+import { markFigures } from "./typeset";
+
 export type Position = {
   index: number;
   anchor: string;
@@ -16,8 +18,10 @@ const anchor = (node: Element) =>
 const height = () => document.documentElement.scrollHeight - window.innerHeight;
 const top = 64;
 
-export function restorePlace(share: number, saved?: Position) {
-  if (!share) return;
+// Compare positions in this layout, where a paragraph on the phone can
+// span a different number of lines than it does on the desktop.
+function placeY(share: number, saved?: Position) {
+  if (!share) return 0;
   let y = share * height();
   if (saved?.anchor) {
     const nodes = blocks();
@@ -38,7 +42,11 @@ export function restorePlace(share: number, saved?: Position) {
         window.scrollY + rect.top - offset + saved.fraction * rect.height - top;
     }
   }
-  window.scrollTo({ top: y, behavior: "instant" });
+  return Math.max(0, Math.min(y, height()));
+}
+
+export function restorePlace(share: number, saved?: Position) {
+  window.scrollTo({ top: placeY(share, saved), behavior: "instant" });
 }
 
 // Keep the opening checkpoint only until the reader takes over. The
@@ -47,9 +55,10 @@ export function resumePlace(
   share: number,
   saved: Position | undefined,
   restored: () => void,
+  compare?: { local: Position; onRemote: (local: Position) => void },
 ) {
   if (!share) return;
-  const prose = document.querySelector(".study-sheet .prose");
+  const prose = document.querySelector<HTMLElement>(".study-sheet .prose");
   // Browsers reserve explicit width/height ratios. Provide a temporary
   // one only for older figures. The CSS leaves inline icons alone.
   const pending =
@@ -58,9 +67,23 @@ export function resumePlace(
     if (!image.naturalWidth && !image.style.aspectRatio)
       image.classList.add("pending-figure");
   }
+  if (compare) {
+    // Tracking mounts before useTypeset. Account for full-width images
+    // before measuring, then keep this choice even as the page settles.
+    if (prose?.querySelector("img")) markFigures(prose);
+    const { local } = compare;
+    if (
+      Math.abs(placeY(share, saved) - placeY(local.progress, local)) <=
+      window.innerHeight
+    ) {
+      share = local.progress;
+      saved = local;
+    } else compare.onRemote(local);
+  }
   const restore = () => {
     restorePlace(share, saved);
     restored();
+    window.dispatchEvent(new Event("arctic:reanchor"));
     return window.scrollY;
   };
   let y = restore();
@@ -82,7 +105,6 @@ export function resumePlace(
     finished.clear();
     if (!active) return;
     y = restore();
-    window.dispatchEvent(new Event("arctic:reanchor"));
   };
   const settle = () => {
     if (!frame && (active || finished.size))
