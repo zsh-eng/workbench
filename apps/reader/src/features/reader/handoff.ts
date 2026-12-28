@@ -77,6 +77,18 @@ export function openingHandoff(
   const from = previous ?? checkpointAnchor(local);
   const to = checkpointAnchor(remote);
   if (from && to && sameReaderAnchor(from, to)) return;
+  // Only exact end/start pairs prove adjacency before the other chapter
+  // is available. An explicit local history anchor takes precedence.
+  if (local && (!from || from.chapterIndex === local.currentSpineIndex)) {
+    const [earlier, later] =
+      local.currentSpineIndex < remote.currentSpineIndex ? [local, remote] : [remote, local];
+    if (
+      later.currentSpineIndex === earlier.currentSpineIndex + 1 &&
+      earlier.scrollProgress === 100 &&
+      later.scrollProgress === 0
+    )
+      return;
+  }
   if (
     local &&
     (!from || !to) &&

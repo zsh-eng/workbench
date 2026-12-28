@@ -193,3 +193,27 @@ it("keeps a legacy origin across an exit during partial pagination", () => {
   expect(resolved.entries.map((entry) => entry.anchor)).toEqual([old, anchor(12), anchor(13)]);
   expect(resolved.cursor).toBe(2);
 });
+
+it("ignores only exact adjacent chapter edges, in either direction", () => {
+  const at = (chapter: number, progress: number) => ({
+    ...place("a", 1, 1),
+    currentSpineIndex: chapter,
+    anchor: { ...anchor(1), chapterIndex: chapter },
+    scrollProgress: progress,
+  });
+  const pick = (local: ReadingCheckpoint | undefined, other: ReadingCheckpoint) =>
+    openingHandoff(
+      "book",
+      5,
+      "edition",
+      [{ ...other, deviceId: "b", lastRead: 2, movedAt: 2 }],
+      "a",
+      local,
+    );
+  expect(pick(at(2, 100), at(3, 0))).toBeUndefined();
+  expect(pick(at(3, 0), at(2, 100))).toBeUndefined();
+  expect(pick(at(2, 99), at(3, 0))).toBeDefined();
+  expect(pick(at(2, 100), at(3, 1))).toBeDefined();
+  expect(pick(at(2, 100), at(4, 0))).toBeDefined();
+  expect(pick(undefined, at(3, 0))).toBeDefined();
+});
