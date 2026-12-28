@@ -667,7 +667,7 @@ export class PaginationEngine {
       return;
     }
 
-    if (!this.setAnchorFromSpreadIndexForLinearTurn(currentSpreadIndex + 1)) {
+    if (!this.setAnchorFromSpreadIndex(currentSpreadIndex + 1)) {
       this.emitPageUnavailable(intent);
       return;
     }
@@ -683,7 +683,7 @@ export class PaginationEngine {
       return;
     }
 
-    if (!this.setAnchorFromSpreadIndexForLinearTurn(currentSpreadIndex - 1)) {
+    if (!this.setAnchorFromSpreadIndex(currentSpreadIndex - 1)) {
       this.emitPageUnavailable(intent);
       return;
     }
@@ -1074,20 +1074,12 @@ export class PaginationEngine {
     });
     if (!anchor) return false;
 
+    // Look up the next page in the same spread layout the reader saw.
+    // Clearing a leading gap before this turn shifts every pair by one page.
+    // The target anchor is its first page, after any pad on the first spread.
+    this.preferredAnchorSlotIndex = spreadIndex === 0 ? leadingGapSlots : 0;
     this.anchor = anchor;
     return true;
-  }
-
-  private setAnchorFromSpreadIndexForLinearTurn(spreadIndex: number): boolean {
-    const previousPreferredSlotIndex = this.preferredAnchorSlotIndex;
-
-    // Spread turns should move by the canonical spread width. Slot preservation is
-    // reserved for relayout/reprojection so a right-hand anchor does not overlap.
-    this.preferredAnchorSlotIndex = null;
-    if (this.setAnchorFromSpreadIndex(spreadIndex)) return true;
-
-    this.preferredAnchorSlotIndex = previousPreferredSlotIndex;
-    return false;
   }
 
   private isFullyLoaded(): boolean {

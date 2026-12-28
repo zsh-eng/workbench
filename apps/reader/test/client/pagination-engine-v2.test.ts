@@ -934,6 +934,34 @@ describe("spread projection", () => {
     ]);
   });
 
+  it("keeps turns contiguous after an earlier chapter shifts a resumed spread", () => {
+    const { engine, events } = createEngine({
+      totalChapters: 2,
+      initialChapterIndex: 1,
+      blocks: makeFixedPageBlocks(1, 6),
+      spreadConfig: { columns: 2, chapterFlow: "continuous" },
+    });
+    addChapter(engine, 0, makeFixedPageBlocks(0, 1));
+    const pages = (spread: ResolvedSpread) =>
+      pageSlots(spread).map((slot) => slot.page.currentPage);
+    const turn = (direction: "nextSpread" | "prevSpread") => {
+      events.length = 0;
+      runCommand(engine, {
+        type: direction,
+        intent: direction === "nextSpread" ? FORWARD_LINEAR_INTENT : BACKWARD_LINEAR_INTENT,
+      });
+      return pages(getPageContentEvent(events)!.spread);
+    };
+
+    expect(pages(getReadyEvent(events)!.spread)).toEqual([2, 3]);
+    expect(turn("nextSpread")).toEqual([4, 5]);
+    expect(turn("nextSpread")).toEqual([6, 7]);
+    expect(turn("prevSpread")).toEqual([4, 5]);
+    expect(turn("prevSpread")).toEqual([2, 3]);
+    expect(turn("prevSpread")).toEqual([1]);
+    expect(turn("nextSpread")).toEqual([2, 3]);
+  });
+
   it("uses end-of-book gaps for the final partial spread", () => {
     const { events } = createEngine({
       totalChapters: 1,
