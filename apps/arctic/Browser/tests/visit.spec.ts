@@ -158,12 +158,14 @@ test("legacy images count towards a screen before loading", async ({
   });
   try {
     await at(8);
+    await expect(page.locator(".study-bar")).toHaveCSS("opacity", "0");
     await expect(undo).toBeVisible();
   } finally {
     release();
   }
   await expect(page.locator(".pending-figure")).toHaveCount(0);
   await at(8);
+  await expect(page.locator(".study-bar")).toHaveCSS("opacity", "0");
 });
 
 test("a far future checkpoint cannot displace a real visit", async ({

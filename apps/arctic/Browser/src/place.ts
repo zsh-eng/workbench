@@ -103,10 +103,14 @@ export function resumePlace(
     }
     finished.clear();
     if (!active) return;
+    const previous = y;
     y = restore();
-    // The first jump hides reading controls. Later image and font
-    // corrections must not count as a change in scroll direction.
-    window.dispatchEvent(new Event("arctic:reanchor"));
+    // Ignore only the layout correction. The initial jump may still be
+    // waiting for its first scroll frame when a cached image settles.
+    if (y !== previous)
+      window.dispatchEvent(
+        new CustomEvent("arctic:reanchor", { detail: y - previous }),
+      );
   };
   const settle = () => {
     if (!frame && (active || finished.size))
