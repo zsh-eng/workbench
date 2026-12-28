@@ -41,7 +41,9 @@ import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useStoreQuery } from "@/lib/observe-stores";
-import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { SharePassage } from "./SharePassage";
+import type { PassageImage } from "./passage-image";
+import { BookOpen, ChevronLeft, ChevronRight, Share } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
@@ -640,6 +642,7 @@ function HighlightPage({
     });
     void navigate(readerPath(book.id, book.title));
   };
+  const [sharing, setSharing] = useState<PassageImage>();
   const row = (entry: Entry, meta: string) => (
     <EntryRow
       passage={entry.passage}
@@ -656,6 +659,16 @@ function HighlightPage({
         .join("\n\n")}
       review={
         entry.reviewBookId && <ReviewHighlight bookId={entry.reviewBookId} markId={entry.id} />
+      }
+      onShare={
+        entry.passage?.trim()
+          ? () =>
+              setSharing({
+                text: entry.passage!,
+                title: entry.book.title,
+                author: entry.book.author,
+              })
+          : undefined
       }
       earlier={entry.earlier}
       onOpen={entry.imported && !entry.target ? undefined : () => open(entry)}
@@ -682,6 +695,7 @@ function HighlightPage({
   return (
     <div className="min-h-full bg-background">
       <h1 className="sr-only">Highlights</h1>
+      {sharing && <SharePassage passage={sharing} close={() => setSharing(undefined)} />}
       <PlaceHeader
         current="highlights"
         search={placeSearch}
@@ -1022,6 +1036,7 @@ function EntryRow({
   meta,
   terms,
   copyText,
+  onShare,
   onOpen,
 }: {
   passage: string | null;
@@ -1030,6 +1045,7 @@ function EntryRow({
   meta: string;
   terms: string;
   copyText: string;
+  onShare?: () => void;
   earlier?: Passage;
   review?: React.ReactNode;
   onOpen?: () => void;
@@ -1060,8 +1076,13 @@ function EntryRow({
           className="mt-1 mb-6 w-[3px] shrink-0 self-stretch rounded-full"
           style={{ background: rule }}
         />
-        {/* Reserve separate hit areas for Open and History on a one-line quote. */}
-        <div className={cn("min-w-0 flex-1 pr-8", earlier && "flex min-h-[62px] flex-col")}>
+        {/* Reserve separate hit areas for Open, Share and History on a one-line quote. */}
+        <div
+          className={cn(
+            "min-w-0 flex-1 pr-8",
+            (earlier || (onOpen && onShare)) && "flex min-h-[62px] flex-col",
+          )}
+        >
           {passage && (
             <p
               data-passage=""
@@ -1086,6 +1107,20 @@ function EntryRow({
               <span role="status">{feedback}</span>
               {!feedback && meta}
             </p>
+            {onShare && (
+              <button
+                type="button"
+                aria-label="Share passage"
+                title="Share passage"
+                onClick={onShare}
+                className={cn(
+                  "pointer-events-auto relative -my-3 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground opacity-75 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+                  !earlier && !review && "-mr-2.5",
+                )}
+              >
+                <Share size={16} strokeWidth={1.65} />
+              </button>
+            )}
             {review}
             {earlier && (
               <button
