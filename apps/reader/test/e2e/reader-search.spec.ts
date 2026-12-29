@@ -5,6 +5,7 @@ import {
   nextSpread,
   openLocalBook,
   openReaderTool,
+  selectPassage,
   test,
   turnPastCover,
   waitForReaderReady,
@@ -71,7 +72,10 @@ function historyKinds(page: Page, bookId: string) {
   );
 }
 
-test("search leaves the page alone until a result is chosen", async ({ page, localBook }) => {
+test("search previews a result without replacing the reading position", async ({
+  page,
+  localBook,
+}) => {
   await openLocalBook(page, localBook.id);
   await nextSpread(page);
   const start = await currentPages(page);
@@ -102,8 +106,9 @@ test("search leaves the page alone until a result is chosen", async ({ page, loc
 
   await results(page).first().click();
   await expect.poll(() => marks(page, "reader-search-active")).toEqual(["milesI’vefallen"]);
+  await waitForReaderReady(page);
   await expect.poll(() => historyKinds(page, localBook.id)).toContain("search");
-  await expect.poll(() => checkpoint(page, localBook.id)).not.toEqual(saved);
+  expect(await checkpoint(page, localBook.id)).toEqual(saved);
 
   // Opening a result closes the tools, which can cover the match.
   await expect(searchField(page)).toHaveCount(0);
@@ -304,4 +309,120 @@ test.describe("on a phone", () => {
     await expect(searchField(page)).toHaveValue("Dinah");
     await expect(results(page).first()).toBeVisible();
   });
+});
+
+test("Find combines scope and case, and pins the visible boundary while stepping", async ({
+  page,
+  localBook,
+}) => {
+  await openLocalBook(page, localBook.id);
+  for (let i = 0; i < 5; i++) await nextSpread(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.mouse.move(200, 10);
+  await button("Find in book").click();
+  await expect(searchField(page)).toBeFocused();
+  await search(page, "A");
+  await expect(results(page).first()).toBeVisible();
+  await search(page, '"alice"');
+  await expect(results(page).first()).toBeVisible();
+  await button("Match case").click();
+  await expect(results(page)).toHaveCount(0);
+  await search(page, '"Alice"');
+  await expect(results(page).first()).toBeVisible();
+  await button("This chapter").click();
+  await expect(button("This chapter")).toHaveAttribute("aria-pressed", "true");
+  const status = page.locator("[data-search-status]");
+  await expect(status).toHaveAttribute("data-search-status", "done");
+  const chapterCount = parseInt((await status.innerText()).replaceAll(",", ""));
+  await button("Avoid spoilers").click();
+  await expect(status).toHaveAttribute("data-search-status", "done");
+  const pinned = await status.innerText();
+  expect(parseInt(pinned)).toBeGreaterThan(0);
+  expect(parseInt(pinned)).toBeLessThan(chapterCount);
+  const last = await results(page)
+    .last()
+    .locator("strong")
+    .evaluate((el) => el.parentElement!.textContent!);
+  await results(page).first().click();
+  await waitForReaderReady(page);
+  await page.keyboard.press(FIND_SHORTCUT);
+  await expect(status).toHaveText(pinned);
+  await expect(results(page).last()).toContainText(last);
+  await search(page, "Queen of Hearts");
+  await expect(results(page)).toHaveCount(0);
+  await button("Book").click();
+  await expect(status).toHaveAttribute("data-search-status", "done");
+  await expect(results(page)).toHaveCount(0);
+  await button("Avoid spoilers").click();
+  await expect(results(page).first()).toBeVisible();
+  await button("Clear search").click();
+  await expect(searchField(page)).toHaveValue("");
+  await expect(searchField(page)).toBeFocused();
+});
+
+test("a library match opens the exact later occurrence without saving a jump", async ({
+  page,
+  localBook,
+}) => {
+  await openLocalBook(page, localBook.id);
+  await nextSpread(page);
+  await expect.poll(() => checkpoint(page, localBook.id)).not.toBeNull();
+  const saved = await checkpoint(page, localBook.id);
+  await page.keyboard.press(FIND_SHORTCUT);
+  await search(page, "Dinah");
+  const request = await results(page)
+    .nth(7)
+    .evaluate((el) => ({
+      query: "Dinah",
+      caseSensitive: true,
+      chapterIndex: Number(el.getAttribute("data-search-chapter")),
+      start: Number(el.getAttribute("data-search-start")),
+      end: Number(el.getAttribute("data-search-end")),
+    }));
+  await page.evaluate(
+    (readerFind) =>
+      history.replaceState({ ...history.state, usr: { readerFind, fromLibrarySearch: true } }, ""),
+    request,
+  );
+  await page.reload();
+  await expect(page.getByTestId("search-stepper")).toContainText("8 of");
+  await waitForReaderReady(page);
+  await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
+  await page.keyboard.press(FIND_SHORTCUT);
+  await expect(page.getByRole("button", { name: "Match case" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(results(page).nth(7)).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Escape");
+  await page.mouse.move(200, 10);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(page).not.toHaveURL(/\/reader\//);
+  expect(await checkpoint(page, localBook.id)).toEqual(saved);
+  expect(await historyKinds(page, localBook.id)).not.toContain("search");
+});
+
+test("Avoid spoilers hides later highlights as well as their matching text", async ({
+  page,
+  localBook,
+}) => {
+  await openLocalBook(page, localBook.id);
+  for (let i = 0; i < 8; i++) await nextSpread(page);
+  const pages = await currentPages(page);
+  const query = await selectPassage(page, { length: 40 });
+  await page.getByRole("button", { name: "Highlight with yellow" }).click();
+  await expect(page.locator(CURRENT_SPREAD + " [data-highlight-id]").first()).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => currentPages(page)).not.toEqual(pages);
+  await waitForReaderReady(page);
+
+  await page.keyboard.press(FIND_SHORTCUT);
+  await search(page, query);
+  const annotations = page.getByRole("region", { name: "Your highlights and notes" });
+  await expect(annotations).toBeVisible();
+  await expect(results(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Avoid spoilers" }).click();
+  await expect(annotations).toHaveCount(0);
+  await expect(page.locator("[data-search-status]")).toHaveText("No matches up to your place");
+  await expect(results(page)).toHaveCount(0);
 });

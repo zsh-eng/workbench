@@ -250,6 +250,14 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   // is nothing to flush when the page hides, even after linear navigation.
   const readingBookId = visiting ? undefined : bookId;
   const [openedAtHighlight] = useState(visiting);
+  // Keep local Find in the Back trail, but never treat opening a result
+  // as moving the saved reading position or starting to read there.
+  const readingSpread = useMemo(() => {
+    const spread = pagination.spread;
+    return spread?.intent.kind === "jump" && spread.intent.source === "search"
+      ? { ...spread, intent: { kind: "preview", source: "search" } as const }
+      : spread;
+  }, [pagination.spread]);
   useReaderCheckpointController({
     bookId: readingBookId,
     anchor: pagination.spreadWindow?.anchor,
@@ -258,7 +266,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     openedMovement: initialLocation?.openedMovement,
     opening: initialLocation?.handoff,
     dateAdded,
-    spread: pagination.spread,
+    spread: readingSpread,
     location: scrollLocation,
     isFullyPaginated: pagination.status === "ready",
   });
@@ -266,7 +274,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   useReaderReadingSession({
     bookId: readingBookId,
     dateAdded,
-    spread: pagination.spread,
+    spread: readingSpread,
     location: scrollLocation,
   });
 
@@ -320,7 +328,10 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
 
   // A scrubber preview shows its page over the scroll column; page numbers
   // follow it as they do on the pages.
-  const shownLocation = pagination.spread?.intent.kind === "preview" ? null : scrollLocation;
+  const shownLocation =
+    pagination.spread?.intent.kind === "preview" && pagination.spread.intent.source !== "search"
+      ? null
+      : scrollLocation;
   const currentPage = shownLocation?.currentPage ?? pagination.spread?.currentPage ?? 1;
   const totalPages = shownLocation?.totalPages ?? pagination.spread?.totalPages ?? 0;
   const currentChapterIndex =

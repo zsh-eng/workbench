@@ -1,7 +1,7 @@
 import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import { SheetBar } from "@/components/ui/detent-sheet";
 import { cn } from "@/lib/utils";
-import { Search, X } from "lucide-react";
+import { Check, CircleX, EyeOff, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReaderSearch, ReaderSearchAnnotation, ReaderSearchResult } from "./use-reader-search";
 
@@ -33,7 +33,12 @@ function StatusLine({ search }: { search: ReaderSearch }) {
     text = state.results.length
       ? `${formatCount(state.results.length)} so far · searching ${state.searchedChapters} of ${state.totalChapters} chapters`
       : `Searching ${state.searchedChapters} of ${state.totalChapters} chapters…`;
-  else if (!state.results.length) text = "No matches in the book";
+  else if (!state.results.length)
+    text = state.avoidSpoilers
+      ? "No matches up to your place"
+      : state.chapterOnly
+        ? "No matches in this chapter"
+        : "No matches in the book";
   // A search starts at the reader's page, so the limit keeps the nearest.
   else if (state.truncated)
     text = `Next ${formatCount(state.results.length)} matches · try more words`;
@@ -81,6 +86,9 @@ function ResultRow({
       <button
         type="button"
         data-search-result={index}
+        data-search-chapter={result.chapterIndex}
+        data-search-start={result.start}
+        data-search-end={result.end}
         aria-current={active ? "true" : undefined}
         onClick={() => onOpen(index)}
         className={cn(ROW_CLASS, active && "bg-accent/60")}
@@ -88,7 +96,9 @@ function ResultRow({
         <span className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
           <span className="text-[0.9rem] leading-snug text-foreground/80">
             {result.snippet.before}
-            <strong className="font-semibold text-foreground">{result.snippet.match}</strong>
+            <strong className="rounded-[3px] bg-[var(--highlighter-band)]/65 font-medium text-foreground/90 dark:bg-[var(--highlighter-band)]/40 dark:text-foreground">
+              {result.snippet.match}
+            </strong>
             {result.snippet.after}
           </span>
           <span
@@ -280,19 +290,57 @@ export function ReaderSearchPanel({
   const settled = value === state.query;
   const hasQuery = !!state.query.trim();
 
+  const controls = (
+    <div className="flex items-center justify-between gap-1 px-3 pt-2 pb-1 text-xs">
+      <div
+        role="group"
+        aria-label="Search scope"
+        className="flex items-center gap-0.5 rounded-xl bg-foreground/[.045] p-[3px]"
+      >
+        {[false, true].map((only) => (
+          <button
+            type="button"
+            key={String(only)}
+            aria-pressed={state.chapterOnly === only}
+            onClick={() => {
+              pendingStep.current = null;
+              search.setChapterOnly(only);
+            }}
+            className="relative h-8 whitespace-nowrap rounded-[9px] px-2.5 text-muted-foreground transition-colors before:absolute before:inset-x-0 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground"
+          >
+            {only ? "This chapter" : "Book"}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        aria-pressed={state.avoidSpoilers}
+        onClick={() => {
+          pendingStep.current = null;
+          search.setAvoidSpoilers(!state.avoidSpoilers);
+        }}
+        title="Only search text up to the page where you opened Find"
+        className="relative flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-2 text-muted-foreground transition-colors before:absolute before:inset-x-0 before:-inset-y-1 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-[var(--highlighter-band)] aria-pressed:text-foreground dark:aria-pressed:bg-[var(--highlighter-band)]/50"
+      >
+        {state.avoidSpoilers ? <Check size={14} /> : <EyeOff size={14} />} Avoid spoilers
+      </button>
+    </div>
+  );
+  const below = (
+    <>
+      {controls}
+      {hasQuery && <StatusLine search={search} />}
+    </>
+  );
+
   const field = (
     <div
-      className={
-        inSheetBar
-          ? "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-foreground/[0.05] pr-0.5 pl-3 focus-within:ring-2 focus-within:ring-ring/60"
-          : "flex h-11 items-center gap-2.5 rounded-full border border-border/70 bg-secondary/35 pr-1 pl-3.5 focus-within:border-ring"
-      }
+      className={cn(
+        "flex h-11 min-w-0 flex-1 items-center gap-1 rounded-2xl bg-foreground/[.045] pr-[3px] pl-3.5 text-muted-foreground inset-ring inset-ring-foreground/[.07] focus-within:inset-ring-foreground/[.16]",
+        inSheetBar && "-my-0.5",
+      )}
     >
-      <Search
-        className="size-4 shrink-0 text-muted-foreground"
-        strokeWidth={1.8}
-        aria-hidden="true"
-      />
+      <Search className="mr-1.5 size-[17px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
       <input
         ref={inputRef}
         data-sheet-autofocus={autoFocus === "always" || !value ? "" : undefined}
@@ -328,30 +376,37 @@ export function ReaderSearchPanel({
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        className={cn(
-          "h-full min-w-0 flex-1 appearance-none bg-transparent text-foreground outline-none",
-          inSheetBar
-            ? "text-base placeholder:text-muted-foreground"
-            : "text-[0.95rem] placeholder:text-muted-foreground/60",
-        )}
+        className="h-full min-w-0 flex-1 appearance-none bg-transparent text-[19px] leading-[1.2] text-foreground outline-none placeholder:text-muted-foreground"
       />
       {value && (
         <button
           type="button"
           aria-label="Clear search"
           onClick={() => {
+            pendingStep.current = null;
             setValue("");
             setQuery("");
             inputRef.current?.focus();
           }}
-          className={cn(
-            "grid shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-            inSheetBar ? "size-8" : "size-9",
-          )}
+          className="grid size-[38px] shrink-0 place-items-center rounded-[13px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <X className="size-4" />
+          <CircleX size={17} />
         </button>
       )}
+      <button
+        type="button"
+        aria-label="Match case"
+        title="Match case"
+        aria-pressed={state.caseSensitive}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          pendingStep.current = null;
+          search.setCaseSensitive(!state.caseSensitive);
+        }}
+        className="relative grid size-[38px] shrink-0 place-items-center rounded-[13px] text-[15px] font-medium tracking-[-0.035em] transition-colors before:absolute before:inset-y-[11px] before:-left-0.5 before:w-px before:bg-foreground/[.13] aria-pressed:before:hidden hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-[var(--highlighter-band)] aria-pressed:text-foreground dark:aria-pressed:bg-[var(--highlighter-band)]/50"
+      >
+        Aa
+      </button>
     </div>
   );
 
@@ -363,7 +418,7 @@ export function ReaderSearchPanel({
       className={cn("flex min-h-0 flex-1 flex-col", className)}
     >
       {inSheetBar ? (
-        <SheetBar below={hasQuery && <StatusLine search={search} />}>
+        <SheetBar below={below}>
           <div role="search" className="flex min-w-0 flex-1">
             {field}
           </div>
@@ -371,7 +426,7 @@ export function ReaderSearchPanel({
       ) : (
         <>
           <div className="shrink-0 px-3 pb-1">{field}</div>
-          {hasQuery && <StatusLine search={search} />}
+          {below}
         </>
       )}
 

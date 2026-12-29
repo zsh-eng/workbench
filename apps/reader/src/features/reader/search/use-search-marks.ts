@@ -18,7 +18,7 @@ const blockRangesByText = new WeakMap<
   ReadonlyMap<string, { start: number; end: number }>
 >();
 
-function blockRanges(text: ChapterCanonicalText) {
+export function blockRanges(text: ChapterCanonicalText) {
   let ranges = blockRangesByText.get(text);
   if (!ranges) {
     ranges = new Map(

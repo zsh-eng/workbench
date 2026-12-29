@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, PanelRight } from "lucide-react";
+import { Search, ChevronLeft, PanelRight } from "lucide-react";
 import { motion } from "motion/react";
 import { FullscreenButton } from "./FullscreenRow";
 import { ReaderDesktopToolbar } from "./ReaderDesktopToolbar";
@@ -22,6 +22,7 @@ export function ReaderDesktopHeader({
   onBackToLibrary,
   isMenuOpen,
   onOpenMenu,
+  onFind,
   toolsTriggerRef,
 }: ReaderDesktopHeaderProps) {
   const visible = chromeVisible || Boolean(accessory);
@@ -57,6 +58,19 @@ export function ReaderDesktopHeader({
         actions={
           <>
             {earlierTools}
+            {onFind && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onFind}
+                aria-label="Find in book"
+                aria-keyshortcuts="Meta+f Control+f"
+                title="Find in book"
+                className={CHROME_BUTTON_CLASS_NAME}
+              >
+                <Search className="size-4" strokeWidth={1.8} />
+              </Button>
+            )}
             <FullscreenButton className={CHROME_BUTTON_CLASS_NAME} />
             <Button
               ref={toolsTriggerRef}

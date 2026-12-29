@@ -18,7 +18,16 @@ import type {
   SearchWorkerRequest,
   SearchWorkerResponse,
 } from "./search-protocol";
-import { foldQuery, foldText, type SearchSnippet, type TextMatch } from "./search-text";
+import { chapterWindow, type ReaderFindRequest, type SearchScope } from "./search-protocol";
+import type { SearchPlace } from "./search-place";
+import {
+  bookQuery,
+  preserveCase,
+  foldQuery,
+  foldText,
+  type SearchSnippet,
+  type TextMatch,
+} from "./search-text";
 
 /**
  * Enough to step through. A search starts at the reader, so a word on every
@@ -65,6 +74,9 @@ export interface ReaderSearchAnnotation {
 export type ReaderSearchStatus = "idle" | "waiting" | "searching" | "done";
 
 export interface ReaderSearchState {
+  caseSensitive: boolean;
+  chapterOnly: boolean;
+  avoidSpoilers: boolean;
   query: string;
   status: ReaderSearchStatus;
   /**
@@ -90,6 +102,9 @@ export interface ReaderSearchState {
 
 export interface ReaderSearch {
   state: ReaderSearchState;
+  setCaseSensitive: (value: boolean) => void;
+  setChapterOnly: (value: boolean) => void;
+  setAvoidSpoilers: (value: boolean) => void;
   /** Searches for `query`, kept for this book unless `remember` is false. */
   setQuery: (query: string, options?: { remember?: boolean }) => void;
   /** Draws the next page of results. */
@@ -131,11 +146,9 @@ interface UseReaderSearchOptions {
     offset: number,
     source: "search" | "highlight" | "note" | "search-preview",
   ) => void;
-  /**
-   * Opens results without moving the reading position or adding to the
-   * history, for a preview of a book that is being read elsewhere.
-   */
-  previewOnly?: boolean;
+  previewOnly: boolean;
+  place: SearchPlace | null;
+  request?: ReaderFindRequest;
 }
 
 function readSavedQuery(bookId: string): string {
@@ -173,8 +186,13 @@ function whenIdle(callback: () => void): () => void {
   return () => window.clearTimeout(id);
 }
 
-function includesFolded(text: string | undefined, folded: string): boolean {
-  return !!text && foldText(text).text.includes(folded);
+function includesFolded(text: string | undefined, folded: string, exact?: string): boolean {
+  return (
+    !!text &&
+    (exact === undefined
+      ? foldText(text).text.includes(folded)
+      : preserveCase(text).includes(exact))
+  );
 }
 
 interface RunningSearch {
@@ -212,9 +230,14 @@ export function useReaderSearch({
   currentPageInChapter,
   readerOffset,
   goToTextOffset,
-  previewOnly = false,
+  place,
+  previewOnly,
+  request,
 }: UseReaderSearchOptions): ReaderSearch {
-  const [query, setQueryState] = useState(() => readSavedQuery(bookId));
+  const [query, setQueryState] = useState(() => request?.query ?? readSavedQuery(bookId));
+  const [caseSensitive, setCaseSensitive] = useState(request?.caseSensitive ?? false);
+  const [chapterOnly, setChapterOnly] = useState(false);
+  const [avoidSpoilers, setAvoidSpoilers] = useState(false);
   const [status, setStatus] = useState<ReaderSearchStatus>("idle");
   const [pending, setPending] = useState(false);
   const [results, setResults] = useState<ReaderSearchResult[]>(EMPTY_RESULTS);
@@ -429,7 +452,63 @@ export function useReaderSearch({
     return () => cancel();
   }, [bookId, chapterAccess, chapters, enabled, textVersion]);
 
-  const foldedQuery = foldQuery(query);
+  // Fragment targets and headings live in a chapter's blocks, which arrive
+  // as each chapter is parsed, so the sections are placed again as they do.
+  const parsedChapters = enabled
+    ? chapters.filter((chapter) => chapterAccess.getBlocks(chapter.index) !== null).length
+    : 0;
+  const sections = useMemo(
+    () =>
+      parsedChapters
+        ? buildSearchSections(
+            toc,
+            chapters,
+            chapterAccess.getBlocks,
+            chapterAccess.getCanonicalText,
+          )
+        : [],
+    [chapterAccess, chapters, parsedChapters, toc],
+  );
+  const term = request?.query === query ? query.trim() : bookQuery(query);
+  const foldedQuery = foldQuery(term);
+  const exact = caseSensitive ? preserveCase(term) : undefined;
+  const section =
+    place && chapterOnly
+      ? findSection(sections, place.first.chapterIndex, place.first.offset)
+      : null;
+  const chapter = chapterOnly ? place?.first.chapterIndex : undefined;
+  const sectionStart = section?.offset ?? 0;
+  const sectionEnd =
+    chapter === undefined
+      ? undefined
+      : sections.find((s) => s.chapterIndex === chapter && s.offset > sectionStart)?.offset;
+  const through = avoidSpoilers ? place?.last : undefined;
+  const scope = useMemo<SearchScope>(
+    () => ({
+      section:
+        chapter === undefined
+          ? undefined
+          : { chapterIndex: chapter, start: sectionStart, end: sectionEnd ?? Infinity },
+      through,
+    }),
+    [chapter, sectionStart, sectionEnd, through],
+  );
+  const waitingForPlace = (avoidSpoilers || chapterOnly) && !place;
+  // Ordinary typing keeps the old list until new matches arrive. Restricting
+  // visibility, however, must invalidate even a previously rendered snippet.
+  const visibility = JSON.stringify([scope, caseSensitive, waitingForPlace]);
+  useLayoutEffect(() => {
+    pendingStep.current = null;
+  }, [visibility]);
+  const [previousVisibility, setVisibility] = useState(visibility);
+  if (visibility !== previousVisibility) {
+    setVisibility(visibility);
+    setResults(EMPTY_RESULTS);
+    setActiveId(null);
+    setTruncated(false);
+    setProgress({ searched: 0, total: 0 });
+    setStatus("waiting");
+  }
   const workerReady = textVersion > 0;
 
   // Each new query replaces the running search.
@@ -446,7 +525,7 @@ export function useReaderSearch({
     setActiveId(null);
     searchedWithoutText.current = false;
     // A warm worker only folds: searching waits until search opens.
-    if (!foldedQuery || !worker || !workerReady || !enabled) {
+    if (!foldedQuery || !worker || !workerReady || !enabled || waitingForPlace) {
       setPending(false);
       setResults(EMPTY_RESULTS);
       setShown(RESULTS_PAGE);
@@ -467,16 +546,35 @@ export function useReaderSearch({
     };
     setPending(true);
     setStatus("searching");
-    // Folding is idempotent, so the worker can take the folded query.
+
     worker.postMessage({
       type: "search",
       searchId: id,
-      query: foldedQuery,
+      query: term,
+      caseSensitive,
+      scope,
       limit: SEARCH_RESULT_LIMIT,
-      from: readerStart.current ?? undefined,
+      from:
+        request?.query === query &&
+        request.chapterIndex !== undefined &&
+        request.start !== undefined
+          ? { chapterIndex: request.chapterIndex, offset: request.start }
+          : (readerStart.current ?? undefined),
     } satisfies SearchWorkerRequest);
     // `textVersion` runs the search again when more text arrives.
-  }, [chapters.length, enabled, foldedQuery, textVersion, workerReady]);
+  }, [
+    chapters.length,
+    enabled,
+    foldedQuery,
+    textVersion,
+    workerReady,
+    caseSensitive,
+    scope,
+    waitingForPlace,
+    term,
+    query,
+    request,
+  ]);
 
   const setQuery = useCallback(
     (next: string, options?: { remember?: boolean }) => {
@@ -502,23 +600,6 @@ export function useReaderSearch({
     setStatus("done");
   }, []);
 
-  // Fragment targets and headings live in a chapter's blocks, which arrive
-  // as each chapter is parsed, so the sections are placed again as they do.
-  const parsedChapters = enabled
-    ? chapters.filter((chapter) => chapterAccess.getBlocks(chapter.index) !== null).length
-    : 0;
-  const sections = useMemo(
-    () =>
-      parsedChapters
-        ? buildSearchSections(
-            toc,
-            chapters,
-            chapterAccess.getBlocks,
-            chapterAccess.getCanonicalText,
-          )
-        : [],
-    [chapterAccess, chapters, parsedChapters, toc],
-  );
   const resultGroups = useMemo(() => {
     const grouped: (ReaderSearchChapterGroup & { section: boolean })[] = [];
     results.forEach((result, index) => {
@@ -640,12 +721,22 @@ export function useReaderSearch({
     if (!foldedQuery) return [];
     const chapterOf = new Map(chapters.map((chapter) => [chapter.spineItemId, chapter.index]));
     const found: ReaderSearchAnnotation[] = [];
+    if (waitingForPlace) return found;
+    function allowed(index: number, start: number, end: number) {
+      const window = chapterWindow(index, scope);
+      return !!window && start >= window.start && start < window.end && end <= window.end;
+    }
     for (const note of notes ?? []) {
       const chapterIndex = chapterOf.get(note.anchor.spineItemId);
-      if (chapterIndex === undefined || note.kind !== "note") continue;
       if (
-        !includesFolded(note.content, foldedQuery) &&
-        !includesFolded(note.quote?.text, foldedQuery)
+        chapterIndex === undefined ||
+        note.kind !== "note" ||
+        !allowed(chapterIndex, note.anchor.startOffset, note.anchor.endOffset)
+      )
+        continue;
+      if (
+        !includesFolded(note.content, foldedQuery, exact) &&
+        !includesFolded(note.quote?.text, foldedQuery, exact)
       )
         continue;
       found.push({
@@ -665,8 +756,13 @@ export function useReaderSearch({
     );
     for (const highlight of highlights) {
       const chapterIndex = chapterOf.get(highlight.spineItemId);
-      if (chapterIndex === undefined || quoted.has(highlight.id)) continue;
-      if (!includesFolded(highlight.selectedText, foldedQuery)) continue;
+      if (
+        chapterIndex === undefined ||
+        quoted.has(highlight.id) ||
+        !allowed(chapterIndex, highlight.startOffset, highlight.endOffset)
+      )
+        continue;
+      if (!includesFolded(highlight.selectedText, foldedQuery, exact)) continue;
       found.push({
         id: highlight.id,
         kind: "highlight",
@@ -677,7 +773,7 @@ export function useReaderSearch({
       });
     }
     return found.sort((a, b) => a.chapterIndex - b.chapterIndex || a.offset - b.offset);
-  }, [chapters, foldedQuery, highlights, notes]);
+  }, [chapters, foldedQuery, highlights, notes, exact, scope, waitingForPlace]);
 
   // The active result is kept by id: matches from earlier chapters can
   // arrive after it and move it down the list.
@@ -767,9 +863,13 @@ export function useReaderSearch({
   const openAnnotation = useCallback(
     (annotation: ReaderSearchAnnotation) => {
       setActiveId(null);
-      goToTextOffset(annotation.chapterIndex, annotation.offset, annotation.kind);
+      goToTextOffset(
+        annotation.chapterIndex,
+        annotation.offset,
+        previewOnly ? "search-preview" : "search",
+      );
     },
-    [goToTextOffset],
+    [goToTextOffset, previewOnly],
   );
 
   const exit = useCallback(() => {
@@ -781,6 +881,9 @@ export function useReaderSearch({
   const state = useMemo<ReaderSearchState>(
     () => ({
       query,
+      caseSensitive,
+      chapterOnly,
+      avoidSpoilers,
       status,
       pending,
       results,
@@ -788,7 +891,7 @@ export function useReaderSearch({
       annotations,
       pages,
       searchedChapters: progress.searched,
-      totalChapters: progress.total || chapters.length,
+      totalChapters: progress.total,
       truncated,
       activeIndex,
       shown,
@@ -798,12 +901,14 @@ export function useReaderSearch({
     [
       activeIndex,
       annotations,
-      chapters.length,
       groups,
       pages,
       pending,
       progress,
       query,
+      caseSensitive,
+      chapterOnly,
+      avoidSpoilers,
       results,
       shown,
       status,
@@ -814,6 +919,9 @@ export function useReaderSearch({
   return useMemo(
     () => ({
       state,
+      setCaseSensitive,
+      setChapterOnly,
+      setAvoidSpoilers,
       setQuery,
       showMore,
       cancel,

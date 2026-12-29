@@ -6,10 +6,13 @@ import {
   type ResolvedSpread,
 } from "@/lib/pagination-v2";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type RefObject } from "react";
 import type { UseReaderSessionResult } from "../hooks/use-reader-session";
 import { useReaderSearch } from "./use-reader-search";
 import { useSearchMarks } from "./use-search-marks";
+
+import { captureSearchPlace, type SearchPlace } from "./search-place";
+import type { ReaderFindRequest } from "./search-protocol";
 
 const EMPTY_TOC: TOCItem[] = [];
 
@@ -49,6 +52,7 @@ interface UseReaderBookSearchOptions {
    * the nearest match and leaves the book where its reader left it.
    */
   idea: string | null;
+  request?: ReaderFindRequest;
   /** The element that holds the text in view, and a key for its rows. */
   marks: {
     containerRef: RefObject<HTMLDivElement | null>;
@@ -69,13 +73,53 @@ export function useReaderBookSearch({
   displayReady,
   settledPaintReady,
   idea,
+  request,
   marks,
   onOpen,
 }: UseReaderBookSearchOptions) {
   // The worker starts once the book has settled, or when search opens.
   const [started, setStarted] = useState(false);
-  if ((open || idea) && !started) setStarted(true);
+  if ((open || idea || request) && !started) setStarted(true);
   const readerPage = leadingPage(state.pagination.spread);
+  const [place, setPlace] = useState<SearchPlace | null>(null);
+  const atOpen = useRef(false);
+  const capture = open || (!!request && !place);
+  useLayoutEffect(() => {
+    if (!capture || !displayReady) {
+      atOpen.current = false;
+      return;
+    }
+    if (atOpen.current) return;
+    atOpen.current = true;
+    const intent = state.pagination.spread?.intent;
+    if (
+      place &&
+      (intent?.kind === "preview" || (intent?.kind === "jump" && intent.source === "search"))
+    )
+      return;
+    const fallback = {
+      chapterIndex: state.navigation.currentChapterIndex,
+      offset: pageTextOffset(readerPage, resources.chapterAccess.getCanonicalText) ?? 0,
+    };
+    // oxlint-disable-next-line react/set-state-in-effect -- Pin the visible canonical range before the sheet changes the viewport.
+    setPlace(
+      captureSearchPlace(
+        marks.containerRef.current,
+        fallback,
+        resources.chapterAccess.getCanonicalText,
+      ),
+    );
+  }, [
+    capture,
+    displayReady,
+    marks.containerRef,
+    place,
+    readerPage,
+    resources.chapterAccess,
+    state.navigation.currentChapterIndex,
+    state.pagination.spread,
+  ]);
+
   const search = useReaderSearch({
     bookId: bookId ?? "",
     enabled: started,
@@ -94,7 +138,9 @@ export function useReaderBookSearch({
         ? pageTextOffset(readerPage, resources.chapterAccess.getCanonicalText)
         : null,
     goToTextOffset: actions.goToTextOffset,
-    previewOnly: Boolean(idea),
+    request,
+    previewOnly: !!request || !!idea,
+    place,
   });
   const activeIndex = search.state.activeIndex;
   useSearchMarks({
@@ -127,6 +173,47 @@ export function useReaderBookSearch({
       next();
     }
   }, [displayReady, next, search.state.results.length, search.state.status, idea, setQuery]);
+
+  const opened = useRef(false);
+  useEffect(() => {
+    if (
+      !request ||
+      opened.current ||
+      !displayReady ||
+      !place ||
+      search.state.query !== request.query ||
+      search.state.status !== "done"
+    )
+      return;
+    if (request.chapterIndex === undefined || request.start === undefined) {
+      opened.current = true;
+      onOpen();
+      return;
+    }
+    const target = search.state.results.findIndex(
+      (r) =>
+        r.chapterIndex === request.chapterIndex &&
+        r.start === request.start &&
+        (request.end === undefined || r.end === request.end),
+    );
+    if (
+      target < 0 &&
+      state.chapters.entries[request.chapterIndex] &&
+      !resources.chapterAccess.getCanonicalText(request.chapterIndex)
+    )
+      return;
+    opened.current = true;
+    if (target >= 0) search.open(target);
+    else onOpen();
+  }, [
+    request,
+    displayReady,
+    place,
+    search,
+    onOpen,
+    resources.chapterAccess,
+    state.chapters.entries,
+  ]);
 
   // Find next and previous, as in a browser.
   const stepEnabled = displayReady && search.state.results.length > 0;

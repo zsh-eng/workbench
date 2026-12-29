@@ -49,6 +49,7 @@ import { useReaderSession } from "./hooks/use-reader-session";
 import { useReaderStatusPrompt } from "./hooks/use-reader-status-prompt";
 import { copyReaderPageDebugDump } from "./debug/copy-page-debug-dump";
 import { DeferredEpubImageProvider } from "./shared/DeferredEpubImageProvider";
+import type { ReaderFindRequest } from "./search/search-protocol";
 import { ReaderSearchPanel } from "./search/ReaderSearchPanel";
 import { ReaderSearchStepper } from "./search/ReaderSearchStepper";
 import { useReaderBookSearch } from "./search/use-reader-book-search";
@@ -72,6 +73,8 @@ export function Reader({ bookId }: { bookId: string }) {
   // Freeze the opening intent for this mount. During a crossfade the router
   // can already point elsewhere, but this visit must still leave no writes.
   const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? undefined);
+  const [readerFind] = useState<ReaderFindRequest | undefined>(() => route.state?.readerFind);
+  const [fromLibrarySearch] = useState(() => route.state?.fromLibrarySearch === true);
   const visiting = highlightId !== undefined;
   const fromJournal = visiting && route.state?.fromJournal === true;
   const fromHighlights = visiting && route.state?.fromHighlights === true;
@@ -328,7 +331,8 @@ export function Reader({ bookId }: { bookId: string }) {
     open: searchOpen,
     displayReady,
     settledPaintReady,
-    idea: debugEnabled ? searchParams.get("search") : null,
+    idea: !readerFind && debugEnabled ? searchParams.get("search") : null,
+    request: readerFind,
     marks: {
       containerRef: scrollMode.annotationContainerRef,
       contentKey: scrollMode.renderedRows,
@@ -757,8 +761,7 @@ export function Reader({ bookId }: { bookId: string }) {
                       index={searchActiveIndex}
                       total={search.state.results.length}
                       truncated={search.state.truncated}
-                      // Each step is a jump: on a touch screen the footer
-                      // shows, with the way back to where reading was.
+                      // Keep the controls visible while previewing matches.
                       onPrevious={() => {
                         search.previous();
                         if (chromeInteractionMode === "touch") showChrome();
@@ -800,10 +803,11 @@ export function Reader({ bookId }: { bookId: string }) {
                 isMobile={isMobile}
                 backLabel={fromJournal ? "Journal" : fromHighlights ? "Highlights" : "Library"}
                 onBackToLibrary={() =>
-                  fromJournal || fromHighlights ? navigate(-1) : navigate("/")
+                  fromJournal || fromHighlights || fromLibrarySearch ? navigate(-1) : navigate("/")
                 }
                 isMenuOpen={chromeState.activeReaderSheet !== null}
                 onOpenMenu={() => requestSheet("tools")}
+                onFind={() => requestSheet("search")}
                 toolsTriggerRef={toolsTriggerRef}
               />
 

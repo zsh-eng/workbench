@@ -13,6 +13,8 @@ export type SearchWorkerRequest =
       searchId: number;
       query: string;
       limit: number;
+      scope?: SearchScope;
+      caseSensitive?: boolean;
       /**
        * Where the reader is. The search starts there and wraps around the
        * book, so the limit keeps the matches nearest the reader.
@@ -66,3 +68,31 @@ export type SearchWorkerResponse =
       chapters: number;
       ms: number;
     };
+
+/** Private navigation state from library Find. Never put search terms in links. */
+export interface ReaderFindRequest {
+  query: string;
+  caseSensitive?: boolean;
+  chapterIndex?: number;
+  start?: number;
+  end?: number;
+}
+
+export interface SearchScope {
+  section?: { chapterIndex: number; start: number; end: number };
+  through?: SearchStart;
+}
+
+/** Both worker matches and annotations must fit completely in this window. */
+export function chapterWindow(index: number, scope?: SearchScope) {
+  const section = scope?.section;
+  const through = scope?.through;
+  if ((section && index !== section.chapterIndex) || (through && index > through.chapterIndex))
+    return null;
+  const start = section?.start ?? 0;
+  const end = Math.min(
+    section?.end ?? Infinity,
+    through?.chapterIndex === index ? through.offset : Infinity,
+  );
+  return end > start ? { start, end } : null;
+}

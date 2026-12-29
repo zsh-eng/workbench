@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, MoreHorizontal, PanelRight } from "lucide-react";
+import { Search, ChevronLeft, MoreHorizontal, PanelRight } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ReaderChromeSurfaceProps } from "./chrome";
@@ -23,6 +23,7 @@ export interface ReaderHeaderProps {
   onBackToLibrary: () => void;
   isMenuOpen: boolean;
   onOpenMenu: () => void;
+  onFind?: () => void;
   /** The desktop tools trigger, where closing the tools sidebar returns focus. */
   toolsTriggerRef?: Ref<HTMLButtonElement>;
 }
@@ -38,6 +39,7 @@ export function ReaderHeader({
   onBackToLibrary,
   isMenuOpen,
   onOpenMenu,
+  onFind,
   toolsTriggerRef,
 }: ReaderHeaderProps) {
   if (!isMobile) {
@@ -52,6 +54,7 @@ export function ReaderHeader({
         onBackToLibrary={onBackToLibrary}
         isMenuOpen={isMenuOpen}
         onOpenMenu={onOpenMenu}
+        onFind={onFind}
         toolsTriggerRef={toolsTriggerRef}
       />
     );
@@ -78,7 +81,7 @@ export function ReaderHeader({
           className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-border/70"
           aria-hidden="true"
         />
-        <div className="relative z-10 mx-auto grid h-14 max-w-7xl grid-cols-[1fr_auto_1fr] has-[[data-earlier-tools]]:grid-cols-[minmax(76px,1fr)_minmax(0,auto)_minmax(76px,1fr)] items-center px-3 sm:px-4">
+        <div className="relative z-10 mx-auto grid h-14 max-w-7xl grid-cols-[minmax(76px,1fr)_minmax(0,auto)_minmax(76px,1fr)] has-[>div:last-child>button:nth-child(3)]:grid-cols-[minmax(76px,1fr)_minmax(0,auto)_minmax(116px,1fr)] items-center px-3 sm:px-4">
           {/* Zone 1 — Left: mobile reader navigation or desktop sidebar space. */}
           <div className="flex items-center gap-3">
             {isMobile && (
@@ -104,6 +107,19 @@ export function ReaderHeader({
 
           {/* Zone 3 — Right: mobile launcher or desktop sidebar trigger. */}
           <div className="flex items-center justify-end gap-2.5">
+            {onFind && !accessory && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={onFind}
+                aria-label="Find in book"
+                aria-keyshortcuts="Meta+f Control+f"
+                title="Find in book"
+                className={CHROME_BUTTON_CLASS_NAME}
+              >
+                <Search className="size-4" strokeWidth={1.8} />
+              </Button>
+            )}
             <FullscreenButton className={CHROME_BUTTON_CLASS_NAME} />
             <Button
               variant="ghost"
