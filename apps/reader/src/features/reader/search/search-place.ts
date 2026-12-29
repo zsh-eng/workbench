@@ -33,15 +33,17 @@ export function captureSearchPlace(
         "[data-reader-page-content] > [data-reader-page-slice], [data-scroll-row-index] > [data-reader-page-slice]",
       ),
     ]);
-    for (const { element, blockId, startsPage } of slices) {
+    for (const { element, blockId } of slices) {
       const rect = element.getBoundingClientRect();
       const block = ranges.get(blockId);
       if (!block || rect.bottom <= 0 || rect.top >= innerHeight) continue;
+      // For a spoiler limit, prefer the earliest possible occurrence. A page
+      // opening with repeated text need not be the end of a continued block.
       const aligned = alignSlice(
         element,
         text.fullText.slice(block.start, block.end),
         block.start,
-        startsPage,
+        false,
       );
       if (!aligned) continue;
       first ??= { chapterIndex, offset: aligned.start };
