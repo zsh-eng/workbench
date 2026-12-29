@@ -238,8 +238,14 @@ export class SearchIndex {
       const hits: SearchHit[] = [];
       for (const { passage: p, first } of rows) {
         const text = options.caseSensitive ? fold(p.source, true).text : p.text;
-        for (let at = first; at >= 0 && hits.length < cap; at = following(p, text, clauses[0]!, at))
+        for (
+          let at = first;
+          at >= 0 && hits.length < cap;
+          at = following(p, text, clauses[0]!, at)
+        ) {
           hits.push(render(p, text, at, clauses));
+          if (options.distinctPassages) break;
+        }
         if (hits.length >= cap) break;
       }
       result.groups.push({ id: segment.id, revision: segment.revision, total, score, hits });

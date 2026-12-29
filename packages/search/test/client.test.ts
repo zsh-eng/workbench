@@ -67,3 +67,24 @@ test("failed opening, worker errors and message errors release pending queries",
     expect(worker.stopped).toBe(true);
   }
 });
+
+test("incremental indexing, removal during a query and disposal", async () => {
+  const { requests, client, send } = fixture();
+  send({ type: "ready" });
+  const book = { id: "a", passages: [{ id: "0", text: "A rabbit" }] };
+  const first = client.upsert(book);
+  expect(requests[1]).toEqual({ type: "upsert", id: 1, document: book });
+  send({ type: "indexed", id: 1 });
+  await first;
+  const stale = client.search("rabbit").catch((e: Error) => e.name);
+  client.remove("a");
+  expect(requests[3]).toEqual({ type: "remove", documentId: "a" });
+  expect(await stale).toBe("AbortError");
+  const fresh = client.search("rabbit");
+  send({ type: "results", id: 2, results: { ...empty, total: 1 } });
+  send({ type: "results", id: 3, results: empty });
+  expect(await fresh).toEqual(empty);
+  const outstanding = client.upsert(book).catch((e: Error) => e.name);
+  client.dispose();
+  expect(await outstanding).toBe("AbortError");
+});

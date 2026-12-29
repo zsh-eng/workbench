@@ -88,30 +88,27 @@ queries the harness verifies identical returned results before timing.
 Timings include exact counts and up to 10 groups of two snippets, excluding
 UI, workers, IPC and storage. The optional trace uses Chrome trace events.
 
-## Browser study
+## Library search
 
-The [Reader and Arctic prototypes](../search-study/README.md) use
-`SearchClient` from `@workbench/search/client`. The study build emits
-`search.worker.js` beside the main entry. A host with a different output
-layout may pass its own dedicated Worker as the second argument.
+`LibrarySearch` creates a worker for the active profile. Reuse one client
+per library and await each write so typing can interleave with indexing.
+The [prototypes](../search-study/README.md) use the lower-level
+`new SearchClient(documents, worker)` with an explicitly bundled worker.
 
 ```ts
-const client = new SearchClient(documents);
-try {
-  const results = await client.search('"the river"', { limit: 10 });
-  // Render only if the input and account still match.
-} finally {
-  client.dispose();
-}
+import { LibrarySearch } from "@workbench/search/library";
+
+const client = new LibrarySearch();
+for (const doc of documents) await client.upsert(doc);
+const result = await client.search('"the river"', { distinctPassages: true });
+client.remove("book-8");
+client.dispose();
 ```
 
-Keep one client for the lifetime of a search view, with one active input.
-A newer request rejects the previous promise with `AbortError`. While the
-worker finishes a query, the client keeps only the latest waiting input.
-Closing the client terminates its worker and rejects any pending request.
+A newer query rejects the previous promise with `AbortError`. The worker
+finishes its current query and takes only the latest waiting input.
+Unquoted queries without word matches retry as substrings. The optional
+`distinctPassages` flag limits repeated excerpts without changing totals.
 
-This adapter sends one snapshot to a worker. It does not persist the index
-or stream library updates. For an account library, read locally authorized
-passages inside the worker in batches. Use `upsert` and `remove` for changes.
 Reject outdated revisions before rendering or jumping to a passage.
 Dispose and discard all results on sign-out or any account change.

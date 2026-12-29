@@ -29,6 +29,8 @@ export interface SearchOptions {
   limit?: number;
   /** Maximum hits returned in each group. Defaults to 3. */
   perDocument?: number;
+  /** Choose at most one excerpt per passage, keeping full counts. */
+  distinctPassages?: boolean;
 }
 
 export interface SearchRange {

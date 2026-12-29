@@ -22,8 +22,7 @@ function aborted() {
 }
 
 /**
- * One query stream on one immutable, local snapshot. Dispose it on account,
- * corpus or view changes. The study bundles search.worker.js next to the app.
+ * One query stream per local library. Dispose it on account changes.
  * Allow at most one request in flight and keep only the most recent input.
  */
 export class SearchClient {
