@@ -21,8 +21,7 @@ for (const width of [320, 390, 1280]) {
         paragraphs(24) +
           "<p>The first beam of <em>Amber</em> light crossed the window.</p>" +
           paragraphs(12) +
-          "<p>One last beam of amber light.</p>" +
-          paragraphs(16),
+          "<p>One last beam of amber light.</p>",
       );
       await addText(context.request, other, "<p>A different view.</p>");
       await page.setViewportSize({ width, height: 844 });
@@ -60,6 +59,13 @@ for (const width of [320, 390, 1280]) {
       ]);
       await rows.locator(".shelf-link").click();
       const sheet = page.getByRole("dialog", { name: "Passage preview" });
+      const overlay = page
+        .locator(".detent-sheet-overlay")
+        .filter({ has: sheet });
+      await expect(overlay).toHaveAttribute("data-detent", "detent 1");
+      await expect(
+        sheet.getByRole("button", { name: "Open article" }),
+      ).toBeInViewport({ ratio: 1 });
       await expect(sheet.locator("mark")).toHaveText("Amber light");
       await expect(sheet.locator("mark")).toBeInViewport();
       await sheet.getByRole("button", { name: "Next passage" }).click();
@@ -68,6 +74,13 @@ for (const width of [320, 390, 1280]) {
       await expect(sheet.locator("mark")).toHaveText("Amber light");
       await page.keyboard.press("ArrowRight");
       await expect(sheet.locator("mark")).toHaveText("amber light");
+      // The final match has no trailing text to fill an expanded sheet.
+      await sheet.getByRole("button", { name: "Expand preview" }).click();
+      await expect(overlay).toHaveAttribute("data-detent", "full");
+      await expect(sheet.locator("mark")).toBeInViewport();
+      await sheet.getByRole("button", { name: "Collapse preview" }).click();
+      await expect(overlay).toHaveAttribute("data-detent", "detent 1");
+      await expect(sheet.locator("mark")).toBeInViewport();
       await sheet.getByRole("button", { name: "Open article" }).click();
       const bar = page.locator(".article-find");
       await expect(bar).toContainText("2 / 2");

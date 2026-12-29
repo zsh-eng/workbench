@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DetentSheet, useDetentSheetActions } from "./detent-sheet";
+import { useCompactHeight } from "./size-class";
 
 interface Page<Hit> {
   text: string;
@@ -24,17 +25,19 @@ interface Props<Hit> {
   onDismiss: () => void;
 }
 export function PassageSheet<Hit>(props: Props<Hit>) {
+  const compact = useCompactHeight();
   return (
     <DetentSheet
       isOpen
       title="Passage preview"
       titleHidden
       height="tall"
+      snapPoints={[compact ? "100%" : "55dvh"]}
       onOpenChange={(open) => {
         if (!open) props.onDismiss();
       }}
     >
-      <PassageBody {...props} />
+      <PassageBody {...props} resizable={!compact} />
     </DetentSheet>
   );
 }
@@ -64,7 +67,8 @@ function PassageBody<Hit>({
   onOpen,
   openLabel,
   annotation,
-}: Props<Hit>) {
+  resizable,
+}: Props<Hit> & { resizable: boolean }) {
   const sheet = useDetentSheetActions();
   const [request, setHit] = useState(() => initial);
   const [loaded, setLoaded] = useState<{ hit: Hit; page?: Page<Hit> }>();
@@ -100,7 +104,27 @@ function PassageBody<Hit>({
     };
     center();
     const frame = requestAnimationFrame(center);
-    return () => cancelAnimationFrame(frame);
+    // Near the last paragraph, expanding clamps scrollTop. On the way
+    // down, keep a visible match above the footer without pulling someone
+    // back to a passage they deliberately scrolled away from.
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const next = el.clientHeight;
+      if (next < height) {
+        const box = mark.getBoundingClientRect();
+        const top = box.top - el.getBoundingClientRect().top;
+        if (top >= 0 && top < height) {
+          const bottom = top + Math.min(box.height, next / 2);
+          el.scrollTop += Math.max(0, bottom + 16 - next);
+        }
+      }
+      height = next;
+    });
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [page]);
   const prev = page?.previous,
     next = page?.next;
@@ -130,6 +154,25 @@ function PassageBody<Hit>({
                 (page.total === 1 ? " passage" : " passages")}
           </span>
         </div>
+        {resizable && (
+          <button
+            type="button"
+            className="peek-resize"
+            onClick={(event) => {
+              const full = event.currentTarget.closest("[data-sheet-full]");
+              sheet?.snapTo(full ? 0 : "full");
+            }}
+          >
+            <span className="peek-expand">
+              <span className="peek-label">Expand preview</span>
+              <Icon path="M14 5h5v5m0-5-6 6M10 19H5v-5m0 5 6-6" />
+            </span>
+            <span className="peek-collapse">
+              <span className="peek-label">Collapse preview</span>
+              <Icon path="M19 5l-6 6m0-5v5h5M5 19l6-6m0 5v-5H6" />
+            </span>
+          </button>
+        )}
         <button type="button" aria-label="Close preview" onClick={() => sheet?.close()}>
           <Icon path="M6 6l12 12M18 6 6 18" />
         </button>

@@ -855,6 +855,17 @@ test.describe("Phone library search", () => {
     const peek = page.getByRole("dialog", { name: "Passage preview" });
     await expect(peek.locator("mark")).toBeInViewport();
     await expect(peek).toContainText("6 of");
+    const overlay = page.locator(".detent-sheet-overlay").filter({ has: peek });
+    const open = peek.getByRole("button", { name: "Open in Reader" });
+    await expect(overlay).toHaveAttribute("data-detent", "detent 1");
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await expect(peek.locator("mark")).toBeInViewport();
+    await peek.getByRole("button", { name: "Expand preview" }).tap();
+    await expect(overlay).toHaveAttribute("data-detent", "full");
+    await expect(peek.locator("mark")).toBeInViewport();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await peek.getByRole("button", { name: "Collapse preview" }).tap();
+    await expect(overlay).toHaveAttribute("data-detent", "detent 1");
     await peek.getByRole("button", { name: "Next passage" }).tap();
     await expect(peek).toContainText("7 of");
     await peek.getByRole("button", { name: "Previous passage" }).tap();

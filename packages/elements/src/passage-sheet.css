@@ -5,6 +5,7 @@
   flex-direction: column;
   min-height: 0;
   flex: 1;
+  margin-bottom: max(0px, var(--ns-hidden));
   font: 500 14px/1.32 var(--font-sans, var(--ui, system-ui));
 }
 .peek-header,
@@ -17,13 +18,15 @@
 }
 .peek-header {
   padding: 4px 18px 13px 23px;
-  gap: 14px;
+  gap: 4px;
   border-bottom: 1px solid var(--rule);
 }
 .peek-header > div {
   min-width: 0;
+  margin-right: auto;
+  padding-right: 6px;
 }
-.peek-header :is(strong, span) {
+.peek-header > div :is(strong, span) {
   display: block;
   white-space: nowrap;
   overflow: hidden;
@@ -56,7 +59,24 @@
     background-color 0.12s,
     scale 0.13s;
 }
-.peek-header button,
+button.peek-resize {
+  opacity: 0.72;
+}
+.peek-resize > span {
+  display: flex;
+}
+.peek-resize .peek-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+[data-sheet-full] .peek-expand,
+.detent-sheet-overlay:not([data-sheet-full]) .peek-collapse {
+  display: none;
+}
+.peek-header button:last-child,
 .peek-tools > div {
   background: var(--quiet);
   border-radius: 99px;
@@ -87,7 +107,7 @@
 }
 .peek-tools {
   border-top: 1px solid var(--rule);
-  padding: 12px 20px max(23px, env(safe-area-inset-bottom));
+  padding: 12px 20px max(calc(16px + var(--ns-clip-bottom, 0px)), env(safe-area-inset-bottom));
   gap: 12px;
 }
 .peek-tools > div {
