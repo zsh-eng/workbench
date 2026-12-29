@@ -94,10 +94,12 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
   const normalizedFirst = exactWord ? { ...first, exact: undefined } : first;
   const ordered = options.order === "source";
   const rows: Row[] = [];
-  let total = 0,
+  let passageCount = 0,
+    total = 0,
     score = 0;
   function save(p: Passage, count: number, start: number) {
     if (!count) return;
+    passageCount++;
     total += count;
     // Saturating term frequency normalized for passage length. Metadata
     // always leads body matches; ties retain reading order.
@@ -177,7 +179,7 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
   } else if (anchor) visit(segment, anchor, candidate);
   else for (const p of segment.passages) candidate(p, 0);
   if (current) save(current, n, firstPos);
-  if (total) return { segment, total, score, rows };
+  if (total) return { segment, total, score, rows, passageCount, cap };
 }
 
 function limit(n: number) {
@@ -218,7 +220,7 @@ export class SearchIndex {
     const clauses = parse(query, options);
     const result: SearchResults = { total: 0, matchedDocuments: 0, groups: [] };
     if (!clauses.length) return result;
-    const cap = limit(options.perDocument ?? 3);
+    const defaultLimit = options.perDocument ?? 3;
     const groups = [];
     const scope =
       options.documentId === undefined
@@ -226,6 +228,7 @@ export class SearchIndex {
         : [this.#documents.get(options.documentId)];
     for (const doc of scope) {
       if (!doc) continue;
+      const cap = limit(options.expanded?.get(doc.id) ?? defaultLimit);
       const match = count(doc, clauses, options, cap);
       if (!match) continue;
       result.total += match.total;
@@ -234,7 +237,10 @@ export class SearchIndex {
     result.matchedDocuments = groups.length;
     if (options.order !== "source") groups.sort((a, b) => b.score - a.score);
     // Materialize source ranges and excerpts only for the visible matches.
-    for (const { segment, total, score, rows } of groups.slice(0, limit(options.limit ?? 50))) {
+    for (const { segment, total, score, rows, passageCount, cap } of groups.slice(
+      0,
+      limit(options.limit ?? 50),
+    )) {
       const hits: SearchHit[] = [];
       for (const { passage: p, first } of rows) {
         const text = options.caseSensitive ? fold(p.source, true).text : p.text;
@@ -248,7 +254,14 @@ export class SearchIndex {
         }
         if (hits.length >= cap) break;
       }
-      result.groups.push({ id: segment.id, revision: segment.revision, total, score, hits });
+      result.groups.push({
+        id: segment.id,
+        revision: segment.revision,
+        total,
+        score,
+        hits,
+        ...(options.distinctPassages ? { passageCount } : {}),
+      });
     }
     return result;
   }

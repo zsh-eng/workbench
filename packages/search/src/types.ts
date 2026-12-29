@@ -29,6 +29,8 @@ export interface SearchOptions {
   limit?: number;
   /** Maximum hits returned in each group. Defaults to 3. */
   perDocument?: number;
+  /** Override the preview limit only for expanded groups. */
+  expanded?: ReadonlyMap<string, number>;
   /** Choose at most one excerpt per passage, keeping full counts. */
   distinctPassages?: boolean;
 }
@@ -54,6 +56,8 @@ export interface SearchGroup {
   id: string;
   revision?: string;
   total: number;
+  /** Number of matching passages before limits, when distinctPassages is set. */
+  passageCount?: number;
   score: number;
   hits: SearchHit[];
 }

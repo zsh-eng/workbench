@@ -21,3 +21,20 @@ test("library previews can limit repeated excerpts without losing counts", () =>
   expect(row.hits.map((hit) => hit.passageId)).toEqual(["a", "b"]);
   expect(index.search("day").groups[0]?.hits).toHaveLength(3);
 });
+
+test("expanding one document preserves the other previews and counts unique passages", () => {
+  const passages = ["day by day", "one day", "third day"].map((text, i) => ({
+    id: String(i),
+    text,
+  }));
+  const index = new SearchIndex(["a", "b"].map((id) => ({ id, passages })));
+  const { groups } = index.search("day", {
+    distinctPassages: true,
+    perDocument: 1,
+    expanded: new Map([["b", 3]]),
+  });
+  expect(groups.map((g) => [g.id, g.total, g.passageCount, g.hits.length])).toEqual([
+    ["a", 4, 3, 1],
+    ["b", 4, 3, 3],
+  ]);
+});
