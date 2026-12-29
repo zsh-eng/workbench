@@ -441,6 +441,9 @@
         "zod": "4.6.7",
       },
     },
+    "packages/search": {
+      "name": "@workbench/search",
+    },
     "packages/text-highlighter": {
       "name": "@zsh-eng/text-highlighter",
       "version": "0.4.0",
@@ -1421,6 +1424,8 @@
     "@workbench/reader": ["@workbench/reader@workspace:apps/reader"],
 
     "@workbench/reader-history": ["@workbench/reader-history@workspace:packages/reader-history"],
+
+    "@workbench/search": ["@workbench/search@workspace:packages/search"],
 
     "@workbench/spaced2": ["@workbench/spaced2@workspace:apps/spaced2"],
 
