@@ -37,7 +37,7 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
       : [],
   };
   const times: HistoricalTime[] = [];
-  const monthFinishes: { bookId: string; month: string }[] = [];
+  const monthFinishes: { bookId: string; month: string; reconstructed?: boolean }[] = [];
   const days = new Set<string>();
   const rereads: { bookId: string; dates: string[]; undated: number }[] = [];
   const undatedFinishes = new Set<string>();
@@ -45,10 +45,14 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
 
   for (const [bookId, b] of byId) {
     const reads = completedReads(b, source);
+    if (reads.year) monthFinishes.push({ bookId, month: reads.year, reconstructed: true });
     if (reads.total > 1) {
       rereads.push({
         bookId,
-        dates: reads.repeatedEvents.map((event) => event.date),
+        dates: [
+          ...reads.repeatedEvents.map((event) => event.date),
+          ...(reads.repeatedYear ? [reads.repeatedYear] : []),
+        ].sort(),
         undated: reads.undatedRereads,
       });
     }

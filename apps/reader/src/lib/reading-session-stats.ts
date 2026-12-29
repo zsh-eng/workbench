@@ -235,7 +235,7 @@ export function buildReadingSessionsOverview({
     days: Set<string>;
     undatedFinishes: Set<string>;
     recalledFinishes?: Set<string>;
-    monthFinishes?: { bookId: string; month: string }[];
+    monthFinishes?: { bookId: string; month: string; reconstructed?: boolean }[];
     rereads?: { bookId: string; dates: string[]; undated: number }[];
   };
   range: ReadingSessionRange;
@@ -268,9 +268,12 @@ export function buildReadingSessionsOverview({
     (month.length === 7 || range.kind !== "calendar-month") &&
     month >= localDay(from).slice(0, month.length) &&
     month <= localDay(to).slice(0, month.length);
-  for (const { bookId, month } of history?.monthFinishes ?? [])
-    if (inMonthRange(month)) goodreads.add(bookId);
   const finishedBooks = new Set(goodreads);
+  for (const { bookId, month, reconstructed } of history?.monthFinishes ?? []) {
+    if (!inMonthRange(month)) continue;
+    finishedBooks.add(bookId);
+    if (!reconstructed) goodreads.add(bookId);
+  }
   if (range.kind === "all") {
     for (const id of history?.recalledFinishes ?? []) finishedBooks.add(id);
   }

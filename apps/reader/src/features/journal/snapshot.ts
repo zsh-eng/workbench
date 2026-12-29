@@ -58,6 +58,7 @@ export interface Book {
   shelf?: string;
   recalledFinish?: boolean;
   recalledReads?: number;
+  reconstructedYear?: string;
   finish: string;
   last: string;
   active: string[];
@@ -337,6 +338,7 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
   )
     b.status = "Loan only";
   if (row.recalledPartial) b.status = "Partly read";
+  if (row.reconstructedYear) b.reconstructedYear = row.reconstructedYear;
   if (row.recalledReads) b.recalledReads = row.recalledReads;
   if (row.recalledFinish || row.recalledReads) {
     b.recalledFinish = true;
@@ -526,18 +528,26 @@ export function completedReads(book: Book, source?: Source) {
   // Goodreads has no date. With no cutoff, assume overlap conservatively.
   const through = book.goodreadsThrough;
   const prior = through ? dated.filter((e) => e.date <= through).length : dated.length;
-  const undated = Math.max(0, imported - prior);
-  const firstIsUndated = undated > 0 && prior === 0;
-  const repeatedEvents = dated.slice(firstIsUndated ? 0 : 1);
+  // A reconstruction can locate a known read, never add one. Keep it
+  // separate from provider events and from the daily activity timeline.
+  const year = !source && imported > prior ? book.reconstructedYear : undefined;
+  const undated = Math.max(0, imported - prior - (year ? 1 : 0));
+  const firstIsUndated = undated > 0 && prior === 0 && !year;
+  const firstIsReconstructed = year && (!dated.length || year < dated[0].date);
+  const repeatedEvents = dated.slice(firstIsUndated || firstIsReconstructed ? 0 : 1);
   return {
-    total: dated.length + undated,
+    total: dated.length + undated + (year ? 1 : 0),
+    year,
+    repeatedYear: firstIsReconstructed ? undefined : year,
     repeatedEvents,
     undatedRereads: firstIsUndated ? undated - 1 : undated,
   };
 }
 
 function labelFinishes(book: Book, source?: Source) {
-  const { total, repeatedEvents } = completedReads(book, source);
+  const { total, repeatedEvents, year } = completedReads(book, source);
+  book.reconstructedYear = year;
+  if (year && year > book.finish) book.finish = year;
   book.reads = total;
   const repeats = new Set(repeatedEvents);
   for (const event of book.events) {

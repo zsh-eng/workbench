@@ -993,3 +993,29 @@ it("counts a recalled reread without changing the source shelf or dated count", 
     }).rereadCount,
   ).toBe(0);
 });
+
+it("places an existing read in an estimated year only in combined statistics", async () => {
+  const goodreads = { ...work.goodreads, shelf: "read", dateRead: "2026-01-25", readCount: 2 };
+  await replaceHistory(file([{ ...work, libby: [], goodreads, reconstructedYear: "2021" }]));
+  const works = await load();
+  expect(works[0]).toMatchObject({ reads: 2, finish: "2026-01-25", reconstructedYear: "2021" });
+  const records = await journalRecords();
+  function stats(year: number, source?: "Goodreads") {
+    const { native, history } = journalStatsInput({ works, records, filtered: false, source });
+    return buildReadingSessionsOverview({
+      ...native,
+      history,
+      range: { kind: "calendar-year", year },
+    });
+  }
+  expect(stats(2021)).toMatchObject({ finishedBookCount: 1, activeDays: 0, rereadCount: 0 });
+  expect(stats(2021).goodreadsCount).toBe(0);
+  expect(stats(2021, "Goodreads").finishedBookCount).toBe(0);
+  expect(stats(2026).rereadCount).toBe(1);
+  await replaceHistory(
+    file([
+      { ...work, libby: [], goodreads: { ...goodreads, readCount: 1 }, reconstructedYear: "2021" },
+    ]),
+  );
+  expect((await load())[0].reads).toBe(1);
+});

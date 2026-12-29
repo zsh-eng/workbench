@@ -106,6 +106,11 @@ const work = z
     author: z.string(),
     recalledFinish: z.literal(true).optional(),
     recalledPartial: z.literal(true).optional(),
+    // Assign a year to one existing undated completion, independently of source dates.
+    reconstructedYear: z
+      .string()
+      .regex(/^[1-9]\d{3}$/)
+      .optional(),
     recalledReads: z.number().int().positive().optional(),
     readerId: z.string().min(1).optional(),
     cover: z
@@ -187,7 +192,8 @@ export const historyFile = z
     if (
       goodreadsThrough &&
       books.some(
-        ({ goodreads }) =>
+        ({ goodreads, reconstructedYear }) =>
+          (reconstructedYear && reconstructedYear > goodreadsThrough) ||
           (goodreads?.dateRead && goodreads.dateRead > goodreadsThrough) ||
           goodreads?.yearsRead?.some((year) => year > goodreadsThrough) ||
           goodreads?.datesRead?.some((date) => date > goodreadsThrough),
