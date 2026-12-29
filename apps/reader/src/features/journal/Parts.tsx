@@ -61,6 +61,7 @@ export function Rating({
 }
 
 export function shortDate(date: string, year = false) {
+  if (date.length === 4) return date;
   if (date.length === 7)
     return year
       ? monthName(date)

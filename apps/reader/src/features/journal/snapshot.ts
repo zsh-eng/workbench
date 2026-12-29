@@ -57,6 +57,7 @@ export interface Book {
   readerRating?: number;
   shelf?: string;
   recalledFinish?: boolean;
+  recalledReads?: number;
   finish: string;
   last: string;
   active: string[];
@@ -179,7 +180,10 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     b.stars = g.rating || null;
     b.goodreadsRating = g.rating || undefined;
     b.review = g.review;
-    const dates = g.datesRead ?? (g.dateRead ? [g.dateRead] : []);
+    const dates = [
+      ...(g.yearsRead ?? []),
+      ...(g.datesRead ?? (g.dateRead ? [g.dateRead] : [])),
+    ].sort();
     b.goodreadsDate = dates.at(-1) ?? "";
     b.goodreadsThrough = goodreadsThrough;
     b.shelf = g.shelf;
@@ -332,7 +336,9 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     ["On shelf", "Want to read"].includes(b.status)
   )
     b.status = "Loan only";
-  if (row.recalledFinish) {
+  if (row.recalledPartial) b.status = "Partly read";
+  if (row.recalledReads) b.recalledReads = row.recalledReads;
+  if (row.recalledFinish || row.recalledReads) {
     b.recalledFinish = true;
     b.stopped = undefined;
     b.status = "Finished";
@@ -498,14 +504,14 @@ export function completedReads(book: Book, source?: Source) {
   const includeGoodreads = !source || source === "Goodreads";
   const imported = Math.max(
     includeGoodreads ? book.goodreadsReads : 0,
-    !source && book.recalledFinish ? 1 : 0,
+    !source && book.recalledFinish ? (book.recalledReads ?? 1) : 0,
   );
   if (includeGoodreads) {
     for (const event of book.events) {
       if (event.source !== "Goodreads" || !event.finish || !event.date) continue;
       if (nativeDays.has(event.date)) continue;
       if (
-        event.date.length === 7 &&
+        event.date.length < 10 &&
         [...nativeDays].some(
           (day) =>
             day.startsWith(event.date) && (!book.goodreadsThrough || day <= book.goodreadsThrough),
@@ -542,8 +548,10 @@ function labelFinishes(book: Book, source?: Source) {
 }
 
 export function readingLabel(book: Book) {
-  if (book.reads > 1 && book.status === "Finished")
-    return book.reads === 2 ? "Read twice" : "Read " + book.reads + " times";
+  const finished = book.reads === 2 ? "Read twice" : "Read " + book.reads + " times";
+  if (book.finish && book.status === "DNF")
+    return (book.reads > 1 ? finished : "Finished") + " · DNF in Reader";
+  if (book.reads > 1 && book.status === "Finished") return finished;
   return book.status;
 }
 

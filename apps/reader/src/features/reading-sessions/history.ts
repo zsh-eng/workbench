@@ -58,7 +58,7 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
       if (!b.goodreadsDate) undatedFinishes.add(bookId);
       else
         for (const date of b.days.Goodreads) {
-          if (date.length === 7) {
+          if (date.length < 10) {
             monthFinishes.push({ bookId, month: date });
             continue;
           }

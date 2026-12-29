@@ -175,7 +175,7 @@ function Activity({ book, show }: { book: Book; show: (day: string) => void }) {
         <div key={day} className="jr-day">
           <time>
             {shortDate(day)}
-            <small>{day.slice(0, 4)}</small>
+            {day.length > 4 && <small>{day.slice(0, 4)}</small>}
           </time>
           <div>
             {sources.map((source) => {
@@ -289,9 +289,7 @@ export function Detail({
           <span className="jr-status">
             <Icons list={book.sources} />
             <span>
-              {book.finish && book.status === "DNF"
-                ? "Finished · DNF in Reader"
-                : readingLabel(book)}
+              {readingLabel(book)}
               {book.finish && book.status === "Finished" && book.reads <= 1
                 ? " · " + shortDate(book.finish, true)
                 : ""}

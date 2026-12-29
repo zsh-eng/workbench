@@ -327,3 +327,11 @@ hypotheses.
 - [New-device restore: critical path, lab and results](NEW_DEVICE_RESTORE.md)
 - [Agent workflow and current storage contracts](../AGENTS.md)
 - [Product and platform roadmap](../ROADMAP.md)
+
+### Reconstructed finishes
+
+A Goodreads record can carry exact days and months in `datesRead`, plus bare years
+in `yearsRead`. A bare year counts toward the year and all time. It has no month
+or day in the activity calendar. `recalledReads` supplies a minimum for combined
+totals without changing the source shelf or assigning a date. `recalledPartial`
+records an unfinished attempt. Later native reading states remain independent.

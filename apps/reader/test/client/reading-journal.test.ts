@@ -950,3 +950,46 @@ it.each([
   await replaceHistory(file([{ ...work, libby: [], goodreads: { ...goodreads, dateRead: null } }]));
   expect((await load())[0]).toMatchObject({ shelf, reads: 0 });
 });
+
+it("counts year-only finishes without manufacturing January activity", async () => {
+  const goodreads = { ...work.goodreads, shelf: "read", yearsRead: ["2021"], readCount: 1 };
+  await replaceHistory(file([{ ...work, libby: [], goodreads }]));
+  const works = await load();
+  expect(works[0].finish).toBe("2021");
+  expect(monthsFor(works)).toEqual([]);
+  const { native, history } = journalStatsInput({
+    works,
+    records: await journalRecords(),
+    filtered: false,
+  });
+  const stats = (range: ReadingSessionRange) =>
+    buildReadingSessionsOverview({ ...native, history, range });
+  expect(stats({ kind: "calendar-year", year: 2021 })).toMatchObject({
+    finishedBookCount: 1,
+    activeDays: 0,
+  });
+  expect(stats({ kind: "calendar-month", year: 2021, month: 0 }).finishedBookCount).toBe(0);
+  expect(stats({ kind: "all" }).finishedBookCount).toBe(1);
+});
+
+it("counts a recalled reread without changing the source shelf or dated count", async () => {
+  const goodreads = { ...work.goodreads, shelf: "to-read", dateRead: "2021-08-27", readCount: 2 };
+  await replaceHistory(file([{ ...work, libby: [], goodreads, recalledReads: 2 }]));
+  const works = await load();
+  expect(works[0]).toMatchObject({ reads: 2, goodreadsReads: 1, shelf: "to-read" });
+  const { native, history } = journalStatsInput({
+    works,
+    records: await journalRecords(),
+    filtered: false,
+  });
+  expect(
+    buildReadingSessionsOverview({ ...native, history, range: { kind: "all" } }).rereadCount,
+  ).toBe(1);
+  expect(
+    buildReadingSessionsOverview({
+      ...native,
+      history,
+      range: { kind: "calendar-year", year: 2021 },
+    }).rereadCount,
+  ).toBe(0);
+});

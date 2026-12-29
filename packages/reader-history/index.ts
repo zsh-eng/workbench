@@ -105,6 +105,8 @@ const work = z
     title: z.string().min(1),
     author: z.string(),
     recalledFinish: z.literal(true).optional(),
+    recalledPartial: z.literal(true).optional(),
+    recalledReads: z.number().int().positive().optional(),
     readerId: z.string().min(1).optional(),
     cover: z
       .string()
@@ -121,9 +123,26 @@ const work = z
           .array(z.union([day, z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)]))
           .min(1)
           .optional(),
+        // Keep bare years separate so older clients can still open the file.
+        yearsRead: z
+          .array(z.string().regex(/^\d{4}$/))
+          .min(1)
+          .optional(),
         readCount: z.number().int().nonnegative().optional(),
         rating: z.number().min(0).max(5).nullable(),
         review: z.string(),
+      })
+      .refine(({ yearsRead, datesRead, dateRead, readCount, shelf }) => {
+        if (!yearsRead) return true;
+        const dated = datesRead ?? (dateRead ? [dateRead] : []);
+        return (
+          shelf === "read" &&
+          (readCount === undefined || dated.length + yearsRead.length <= readCount) &&
+          yearsRead.every(
+            (year, i) =>
+              (i === 0 || yearsRead[i - 1] < year) && !dated.some((date) => date.startsWith(year)),
+          )
+        );
       })
       .refine(
         ({ datesRead, dateRead, readCount, shelf }) =>
@@ -149,7 +168,9 @@ const work = z
       b.playBooks ||
       b.readest ||
       b.nlb ||
-      b.recalledFinish,
+      b.recalledFinish ||
+      b.recalledReads ||
+      b.recalledPartial,
   );
 
 export const historyFile = z
@@ -168,6 +189,7 @@ export const historyFile = z
       books.some(
         ({ goodreads }) =>
           (goodreads?.dateRead && goodreads.dateRead > goodreadsThrough) ||
+          goodreads?.yearsRead?.some((year) => year > goodreadsThrough) ||
           goodreads?.datesRead?.some((date) => date > goodreadsThrough),
       )
     )
