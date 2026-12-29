@@ -84,7 +84,10 @@ function render(p: Passage, text: string, pos: number, clauses: Clause[]): Searc
 
 type Row = { passage: Passage; score: number; first: number };
 function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap: number) {
-  const anchor = anchorFor(segment, clauses);
+  // A bounded Find scans only the selected text. Clipping before matching
+  // also bounds phrase verification, secondary clauses, counts and snippets.
+  const bounds = options.window;
+  const anchor = bounds ? undefined : anchorFor(segment, clauses);
   if (anchor === null) return;
   const first = clauses[0]!;
   const exactWord = anchor && first.exact && clauses.length === 1 ? first.exact : undefined;
@@ -156,7 +159,22 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
       }
     }
   };
-  if (anchor) visit(segment, anchor, candidate);
+  if (bounds) {
+    if (options.documentId !== segment.id) return;
+    const { passages } = segment;
+    const first = passages.findIndex((p) => p.field === "body" && p.id === bounds.first);
+    const last = passages.findIndex((p) => p.field === "body" && p.id === bounds.last);
+    if (first < 0 || last < first) return;
+    const edge = passages[last]!;
+    const { end } = bounds;
+    if (!Number.isSafeInteger(end) || end < 0 || end > edge.source.length) return;
+    for (let i = first; i < last; i++) candidate(passages[i]!, 0);
+    if (end === edge.source.length) candidate(edge, 0);
+    else if (end) {
+      const source = edge.source.slice(0, end).replace(/[\ud800-\udbff]$/, "");
+      candidate({ ...edge, source, changes: undefined, ...fold(source) }, 0);
+    }
+  } else if (anchor) visit(segment, anchor, candidate);
   else for (const p of segment.passages) candidate(p, 0);
   if (current) save(current, n, firstPos);
   if (total) return { segment, total, score, rows };

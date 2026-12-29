@@ -19,6 +19,9 @@ export interface SearchOptions {
   mode?: "words" | "substring" | "literal";
   caseSensitive?: boolean;
   documentId?: string;
+  /** Body only, within documentId. Both passage IDs inclusive. The last
+   * passage ends at a local, exclusive UTF-16 offset. Unknown bounds fail closed. */
+  window?: { first: string; last: string; end: number };
   /** Set false inside a book or article to omit metadata. Defaults to true. */
   metadata?: boolean;
   order?: "rank" | "source";

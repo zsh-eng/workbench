@@ -202,3 +202,30 @@ test("case-sensitive phrases recheck typography, punctuation and repeated candid
   expect(s.search(query, { caseSensitive: true }).total).toBe(2);
   expect(s.search(query).total).toBe(4);
 });
+
+test("a reading boundary precedes matching, snippets, ranking and result limits", () => {
+  const s = index("Time before", "Time time", "À time here. Secret time", "time later");
+  const window = { first: "p1", last: "p2", end: 12 };
+  const opts = { documentId: "a", window, perDocument: 8 };
+  for (const mode of ["words", "substring", "literal"] as const) {
+    const hits = s.search("time", { ...opts, mode });
+    expect(hits.total).toBe(3);
+    expect(hits.groups[0]!.hits.map((h) => h.passageId)).toEqual(["p1", "p1", "p2"]);
+    expect(hits.groups[0]!.hits[2]!.snippet).toBe("À time here.");
+    expect(hits.groups[0]!.hits[2]!.start).toBe(29);
+    expect(s.search("Time", { ...opts, mode, caseSensitive: true }).total).toBe(1);
+    expect(s.search("time", { ...opts, mode, perDocument: 1 }).total).toBe(3);
+  }
+  expect(s.search("time secret", opts).total).toBe(0);
+  expect(s.search('"here. Secret"', opts).total).toBe(0);
+  expect(s.search("time", { window }).total).toBe(0);
+  for (const invalid of [
+    { last: "gone" },
+    { first: "p3" },
+    { end: -1 },
+    { end: NaN },
+    { end: 200 },
+  ]) {
+    expect(s.search("time", { ...opts, window: { ...window, ...invalid } }).total).toBe(0);
+  }
+});

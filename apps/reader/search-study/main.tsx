@@ -43,11 +43,13 @@ const documents: StudyDocument[] = SAMPLE_TEXTS.map(({ id, chapters }) => {
     title: book.title,
     author: book.author,
     image: coverUrl,
+    resume: id === "walden" ? "2.0" : undefined,
     passages: chapters.flatMap(({ title, paragraphs }, chapter) =>
       [...paragraphs, ...(chapter === 0 ? (more[id] ?? []) : [])].map((text, i) => ({
         id: chapter + "." + i,
         text,
         section: title,
+        sectionId: String(chapter),
       })),
     ),
   };
