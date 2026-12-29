@@ -1,0 +1,61 @@
+.library {
+  --bg: #fff;
+  --fg: oklch(0.145 0 0);
+  --muted: color-mix(in srgb, var(--fg) 65%, var(--bg));
+  --ui: "DM Sans", sans-serif;
+  --display: "EB Garamond", Georgia, serif;
+  --prose: Lora, Georgia, serif;
+  --line: color-mix(in srgb, var(--fg) 10%, transparent);
+  --wash: color-mix(in srgb, var(--fg) 4%, transparent);
+  --ink: #5b5140;
+  --hit: #fff0a3;
+  --active: #ffe357;
+  width: min(1064px, 100% - 32px);
+  font: 15px/1.5 var(--ui);
+}
+.library header .query-holder {
+  font: 400 23px/1 var(--display);
+  letter-spacing: -0.01em;
+}
+.library .identity img {
+  width: 36px;
+  height: 53px;
+  border-radius: 2px;
+  box-shadow:
+    0 2px 4px #0001,
+    0 0 0 1px #0001;
+  object-fit: cover;
+}
+.library .names strong {
+  font: 500 19px/1.1 var(--display);
+}
+.library .extract {
+  font: 400 18px/1.38 var(--display);
+}
+.library .chapter {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.library .tally {
+  font-size: 13px;
+}
+@media (min-width: 810px) {
+  .library {
+    width: min(1064px, 100% - 96px);
+  }
+  .library .browser header .query-holder {
+    font-size: 30px;
+  }
+  .library .browser header .query-holder > svg {
+    margin-right: 15px;
+  }
+  .library .browser header .query-holder:after {
+    display: none;
+  }
+  .library .names strong {
+    font-size: 20px;
+  }
+  .library .extract {
+    font-size: 18.5px;
+  }
+}
