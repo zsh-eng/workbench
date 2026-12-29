@@ -24,7 +24,8 @@ const punctuation: Record<string, string> = {
 };
 
 const accents = /[\u0300-\u036f]/g;
-const exceptional = /[\s\u00ad\u200b\u2060]+|[^\x00-\x7f]/gu;
+const exceptional = /[\s\u00ad\u200b\u2060]+|\P{ASCII}/gu;
+const simple = /[^\x20-\x7e]|  /;
 const whitespace = /[\s\u00ad\u200b\u2060]/u;
 const visibleSpace = /[^\u00ad\u200b\u2060\ufeff]/u;
 const foldedCharacters = new Map<string, string>();
@@ -34,7 +35,7 @@ function normalize(part: string) {
   let value = foldedCharacters.get(part);
   if (value === undefined) {
     value = punctuation[part] ?? part.normalize("NFKD").replace(accents, "");
-    foldedCharacters.set(part, value);
+    if (foldedCharacters.size < 4096) foldedCharacters.set(part, value);
   }
   return value;
 }
@@ -46,6 +47,7 @@ export interface Folded {
 }
 
 export function fold(source: string, sensitive = false): Folded {
+  if (!simple.test(source)) return { text: sensitive ? source : source.toLowerCase() };
   let delta = 0;
   let changes: number[] | undefined;
   const text = source.replace(exceptional, (part: string, at: number) => {
@@ -113,8 +115,18 @@ export interface Clause {
 
 const before = /[\p{L}\p{M}\p{N}_]$/u;
 const after = /^[\p{L}\p{M}\p{N}_]/u;
-function wordAt(s: string, atEnd: boolean) {
-  const c = atEnd ? before.exec(s) : after.exec(s);
+function wordAt(text: string, pos: number, atEnd: boolean) {
+  const unit = text.charCodeAt(pos);
+  if (unit < 128)
+    return (
+      (unit >= 65 && unit <= 90) ||
+      (unit >= 97 && unit <= 122) ||
+      (unit >= 48 && unit <= 57) ||
+      unit === 95
+    );
+  const c = atEnd
+    ? before.exec(text.slice(Math.max(0, pos - 1), pos + 1))
+    : after.exec(text.slice(pos, pos + 2));
   return !!c && !unspaced.test(c[0]);
 }
 
@@ -123,9 +135,22 @@ export function matches(text: string, pos: number, c: Clause) {
   return (
     pos >= 0 &&
     text.startsWith(c.exact ?? c.text, pos) &&
-    !(c.left && pos && wordAt(text.slice(Math.max(0, pos - 2), pos), true)) &&
-    !(c.right && end < text.length && wordAt(text.slice(end, end + 2), false))
+    !(c.left && pos && wordAt(text, pos - 1, true)) &&
+    !(c.right && end < text.length && wordAt(text, end, false))
   );
+}
+
+// Check short case-sensitive candidates on the original text before
+// normalizing an entire passage. Non-ASCII characters may need folding.
+export function exactAt(f: Folded, source: string, pos: number, exact: string) {
+  if (pos < 0 || pos + exact.length > f.text.length) return false;
+  const start = sourceAt(f, pos);
+  for (let i = 0; i < exact.length; i++) {
+    const c = source.charCodeAt(start + i);
+    if (c >= 128 || c < 32 || c === 32) return fold(source, true).text.startsWith(exact, pos);
+    if (c !== exact.charCodeAt(i)) return false;
+  }
+  return true;
 }
 
 export function parse(query: string, options: SearchOptions): Clause[] {
@@ -143,8 +168,8 @@ export function parse(query: string, options: SearchOptions): Clause[] {
     result.push({
       text,
       exact: options.caseSensitive ? fold(raw, true).text.trim() : undefined,
-      left: whole && wordAt(text, false),
-      right: whole && wordAt(text, true),
+      left: whole && wordAt(text, 0, false),
+      right: whole && wordAt(text, text.length - 1, true),
       anchors: whole ? Array.from(words(text), (m) => ({ key: hash(m[0]), offset: m.index })) : [],
     });
   }

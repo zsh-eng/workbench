@@ -114,7 +114,7 @@ export function visit(s: Segment, anchor: Anchor, accept: (p: Passage, pos: numb
       shift = 0;
     do {
       byte = bytes[i++]!;
-      x += (byte & 127) * 2 ** shift;
+      x += (byte & 127) * (1 << shift);
       shift += 7;
     } while (byte >= 128);
     if (passages[id + 1] && passages[id + 1]!.base <= x) {
