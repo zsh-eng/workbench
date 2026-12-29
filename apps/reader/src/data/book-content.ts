@@ -38,11 +38,14 @@ export interface BookMaterialization {
  * This is local-only (not synced) since it can be regenerated from BookFile.
  */
 export interface BookTextCache {
+  sourceFileId?: FileId;
+  version?: number;
   bookId: string; // Primary key
   chapters: {
     path: string; // Matches BookFile.path
     title: string; // Chapter title from TOC (for display)
     plainText: string; // Extracted text content
+    starts?: number[];
     startOffset: number; // Cumulative character offset in book
   }[];
   totalCharacters: number;

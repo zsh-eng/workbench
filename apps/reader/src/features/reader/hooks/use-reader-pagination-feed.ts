@@ -11,6 +11,9 @@ interface UseReaderPaginationFeedOptions {
   >;
   bookId?: string;
   chapterEntries: ChapterEntry[];
+  getChapterCanonicalText?: (
+    index: number,
+  ) => import("@/lib/pagination-v2").ChapterCanonicalText | null;
   getChapterBlocks: (chapterIndex: number) => ParsedChapterBlocks | null;
   subscribe: (listener: ReaderChapterArtifactSubscriber) => () => void;
   initialLocation: ReaderInitialLocation | null;
@@ -32,6 +35,7 @@ export function useReaderPaginationFeed({
   bookId,
   chapterEntries,
   getChapterBlocks,
+  getChapterCanonicalText,
   subscribe,
   initialLocation,
   previousPlace,
@@ -71,6 +75,9 @@ export function useReaderPaginationFeed({
       const firstChapterBlocks = getChapterBlocks(initialLocation.chapterIndex);
       if (!firstChapterBlocks) return false;
 
+      const offset = initialLocation.searchOffset;
+      const text =
+        offset !== undefined ? getChapterCanonicalText?.(initialLocation.chapterIndex) : null;
       const previous = initialLocation.handoff?.previous;
       init({
         previousPlace:
@@ -86,13 +93,20 @@ export function useReaderPaginationFeed({
         initialChapterProgress: initialLocation.chapterProgress,
         initialAnchor: initialLocation.anchor,
         initialHighlightId: initialLocation.highlightId,
-        intent: initialLocation.handoff
-          ? { kind: "jump", source: "handoff" }
-          : initialLocation.highlightId
-            ? { kind: "jump", source: "highlight" }
-            : initialLocation.isRestore
-              ? { kind: "restore" }
-              : { kind: "replace" },
+        initialSearch:
+          text && offset !== undefined && offset < text.fullText.length
+            ? { offset, blockStarts: [...text.blockStarts] }
+            : undefined,
+        intent:
+          offset !== undefined
+            ? { kind: "preview", source: "search" }
+            : initialLocation.handoff
+              ? { kind: "jump", source: "handoff" }
+              : initialLocation.highlightId
+                ? { kind: "jump", source: "highlight" }
+                : initialLocation.isRestore
+                  ? { kind: "restore" }
+                  : { kind: "replace" },
         firstChapterBlocks,
       });
 
@@ -124,6 +138,7 @@ export function useReaderPaginationFeed({
     chapterEntries.length,
     enabled,
     getChapterBlocks,
+    getChapterCanonicalText,
     initialLocation,
     previousPlace,
     init,

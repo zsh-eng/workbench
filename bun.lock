@@ -22,6 +22,7 @@
         "@workbench/background-activity": "workspace:*",
         "@workbench/elements": "workspace:*",
         "@workbench/file-batch": "workspace:*",
+        "@workbench/search": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
         "@zsh-eng/text-highlighter": "workspace:*",
         "defuddle": "0.19.13",
@@ -40,6 +41,7 @@
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.1.1",
+        "@workbench/search-study": "workspace:*",
         "cf": "catalog:",
         "typescript": "7.0.2",
         "vite": "catalog:",
@@ -166,6 +168,7 @@
         "@workbench/background-activity": "workspace:*",
         "@workbench/elements": "workspace:*",
         "@workbench/reader-history": "workspace:*",
+        "@workbench/search": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
         "@zsh-eng/text-highlighter": "workspace:*",
         "better-auth": "^1.6.9",
@@ -201,6 +204,7 @@
         "@types/react-dom": "19.2.3",
         "@vite-pwa/assets-generator": "^1.0.2",
         "@vitejs/plugin-react": "^5.2.0",
+        "@workbench/search-study": "workspace:*",
         "babel-plugin-react-compiler": "19.1.0-rc.3",
         "cf": "catalog:",
         "fake-indexeddb": "^6.2.5",
@@ -439,6 +443,22 @@
       "name": "@workbench/reader-history",
       "dependencies": {
         "zod": "4.6.7",
+      },
+    },
+    "packages/search": {
+      "name": "@workbench/search",
+    },
+    "packages/search-study": {
+      "name": "@workbench/search-study",
+      "dependencies": {
+        "@workbench/search": "workspace:*",
+        "lucide-react": "^0.546.0",
+      },
+      "devDependencies": {
+        "@types/react": "19.3.0",
+      },
+      "peerDependencies": {
+        "react": ">=19",
       },
     },
     "packages/text-highlighter": {
@@ -1421,6 +1441,10 @@
     "@workbench/reader": ["@workbench/reader@workspace:apps/reader"],
 
     "@workbench/reader-history": ["@workbench/reader-history@workspace:packages/reader-history"],
+
+    "@workbench/search": ["@workbench/search@workspace:packages/search"],
+
+    "@workbench/search-study": ["@workbench/search-study@workspace:packages/search-study"],
 
     "@workbench/spaced2": ["@workbench/spaced2@workspace:apps/spaced2"],
 

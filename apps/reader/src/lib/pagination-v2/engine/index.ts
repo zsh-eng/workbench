@@ -191,6 +191,7 @@ export class PaginationEngine {
             cmd.initialAnchor,
             cmd.firstChapterBlocks,
             cmd.initialHighlightId,
+            cmd.initialSearch,
           );
         });
       case "addChapter":
@@ -334,6 +335,7 @@ export class PaginationEngine {
     initialAnchor: ContentAnchor | undefined,
     firstChapterBlocks: Block[],
     initialHighlightId?: string,
+    initialSearch?: import("../protocol").InitCommand["initialSearch"],
   ): void {
     this.paginationConfig = paginationConfig;
     this.spreadConfig = spreadConfig;
@@ -369,6 +371,15 @@ export class PaginationEngine {
           this.initialChapterIndex,
           initialHighlightId,
         ) ?? undefined;
+    }
+    if (initialSearch) {
+      initialAnchor =
+        createCanonicalOffsetLocator({
+          chapterIndex: this.initialChapterIndex,
+          chapterBlocks: firstChapterBlocks,
+          preparedChapter: this.preparedByChapter[this.initialChapterIndex] ?? [],
+          blockStarts: new Map(initialSearch.blockStarts),
+        })(initialSearch.offset) ?? undefined;
     }
     if (initialAnchor) initialAnchor = this.readAnchor(initialAnchor);
     if (initialAnchor) {
@@ -424,7 +435,7 @@ export class PaginationEngine {
     }
     // A restored content location starts the spread; later chapter arrivals
     // retain that slot instead of changing spread parity around the anchor.
-    this.preferredAnchorSlotIndex = initialAnchor ? 0 : null;
+    this.preferredAnchorSlotIndex = initialAnchor && !initialSearch ? 0 : null;
 
     const spreadWindow = this.buildResolvedSpreadWindow(intent);
     if (!spreadWindow) {

@@ -149,3 +149,40 @@ describe("search worker", () => {
     });
   });
 });
+
+it("enforces case, section and spoiler limits before snippet generation, counting and truncation", async () => {
+  const messages: SearchWorkerResponse[] = [];
+  const handle = createSearchHandler((response) => messages.push(response));
+  const fullText = "US hidden. us US US treasure US tomorrow";
+  const scope = {
+    section: { chapterIndex: 1, start: 11, end: fullText.length },
+    through: { chapterIndex: 1, offset: 18 },
+  };
+  handle({ type: "setBook", bookKey: "b", chapterCount: 3 });
+  handle({
+    type: "addChapters",
+    bookKey: "b",
+    chapters: [0, 1, 2].map((chapterIndex) => ({
+      chapterIndex,
+      fullText,
+      blockStarts: [["a", 0]],
+    })),
+  });
+  handle({ type: "search", searchId: 1, query: "US", limit: 2, caseSensitive: true, scope });
+  await waitFor(() => messages.some((r) => r.type === "done"));
+  const hits = messages.flatMap((r) => (r.type === "progress" ? r.chapters : []));
+  expect(hits).toEqual([
+    {
+      chapterIndex: 1,
+      matches: [
+        { start: 14, end: 16, blockId: "a", snippet: { before: "us ", match: "US", after: " U" } },
+      ],
+    },
+  ]);
+  expect(messages.find((r) => r.type === "done")).toMatchObject({
+    totalMatches: 1,
+    truncated: false,
+    missingChapters: 0,
+  });
+  expect(messages.find((r) => r.type === "progress")).toMatchObject({ totalChapters: 1 });
+});

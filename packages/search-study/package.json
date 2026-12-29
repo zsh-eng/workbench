@@ -1,0 +1,19 @@
+{
+  "name": "@workbench/search-study",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/Find.tsx",
+    "./styles.css": "./src/styles.css"
+  },
+  "dependencies": {
+    "@workbench/search": "workspace:*",
+    "lucide-react": "^0.546.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  }
+}

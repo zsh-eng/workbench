@@ -177,6 +177,7 @@ export interface UsePaginationResult {
     initialChapterProgress?: number;
     initialAnchor?: ContentAnchor;
     initialHighlightId?: string;
+    initialSearch?: import("./protocol").InitCommand["initialSearch"];
     previousPlace?: import("./protocol").InitCommand["previousPlace"];
     intent?: SpreadIntent;
     firstChapterBlocks: Block[];
@@ -565,6 +566,7 @@ export function usePagination(options: UsePaginationOptions): UsePaginationResul
       initialChapterProgress?: number;
       initialAnchor?: ContentAnchor;
       initialHighlightId?: string;
+      initialSearch?: import("./protocol").InitCommand["initialSearch"];
       previousPlace?: import("./protocol").InitCommand["previousPlace"];
       intent?: SpreadIntent;
       firstChapterBlocks: Block[];
@@ -613,6 +615,7 @@ export function usePagination(options: UsePaginationOptions): UsePaginationResul
         initialChapterProgress: opts.initialChapterProgress,
         initialAnchor: opts.initialAnchor,
         initialHighlightId: opts.initialHighlightId,
+        initialSearch: opts.initialSearch,
         previousPlace: opts.previousPlace,
         firstChapterBlocks: opts.firstChapterBlocks,
       });

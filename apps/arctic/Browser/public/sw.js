@@ -10,7 +10,7 @@
 const CACHE = "arctic-shell-v2";
 /** The last page's assets, all its files, and the scanner that found them. */
 const VERSION = "/__version.json";
-const SCAN_VERSION = 2;
+const SCAN_VERSION = 3;
 /** How long a refresh may run behind an open page. */
 const REFRESH_MS = 30_000;
 
@@ -40,22 +40,30 @@ async function keepPage(page) {
     await cache.put("/", page);
     return;
   }
-  await addMissing(cache, assets);
-  const scripts = await Promise.all(
-    assets
-      .filter((asset) => asset.endsWith(".js"))
-      .map(async (asset) => (await cache.match(asset))?.text() ?? ""),
-  );
-  // Vite lists preload dependencies as assets/foo.js. Chunks without
-  // preload dependencies can appear only as import(`./foo.js`).
+  // Vite lists preload dependencies as assets/foo.js. A lazy chunk
+  // may itself own a worker (e.g. the shelf's search.worker-HASH.js).
+  // Walk each new batch once, including nested imports without preloads.
   const filesToKeep = new Set(assets);
-  for (const script of scripts) {
-    const chunks = /(?:assets\/|import\(\s*["'`]\.\/)([\w-]+\.(?:js|css))\b/g;
-    for (const match of script.matchAll(chunks))
-      filesToKeep.add(`/assets/${match[1]}`);
+  let batch = assets;
+  while (batch.length) {
+    await addMissing(cache, batch);
+    const scripts = await Promise.all(
+      batch
+        .filter((asset) => asset.endsWith(".js"))
+        .map(async (asset) => (await cache.match(asset))?.text() ?? ""),
+    );
+    batch = [];
+    for (const script of scripts) {
+      const chunks = /(?:assets\/|import\(\s*["'`]\.\/)([\w.-]+\.(?:js|css))\b/g;
+      for (const match of script.matchAll(chunks)) {
+        const path = `/assets/${match[1]}`;
+        if (filesToKeep.has(path)) continue;
+        filesToKeep.add(path);
+        batch.push(path);
+      }
+    }
   }
   const files = [...filesToKeep];
-  await addMissing(cache, files);
   await cache.put("/", page);
   // An older worker may already have refreshed this page. Repair its file
   // list without evicting the previous release until the next page change.

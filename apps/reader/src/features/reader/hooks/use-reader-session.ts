@@ -29,6 +29,7 @@ const EMPTY_SEARCH_LOCATIONS: Record<string, TextOffsetLocation | null> = {};
 
 export interface UseReaderSessionOptions {
   highlightId?: string;
+  readerFind?: import("../search/search-protocol").ReaderFindRequest;
   bookId?: string;
   viewport: { width: number; height: number };
   spreadColumns: 1 | 2 | 3;

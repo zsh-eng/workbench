@@ -772,3 +772,147 @@ test("Archive imports land directly on that shelf and stay there on reload", asy
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(title).toBeVisible();
 });
+
+test("a passage in Library opens that text and Back restores the search", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", { name: "Search library" });
+  await field.fill('"white rabbit"');
+  await expect(page.locator(".preview-quote")).toHaveCount(0);
+  await page.getByRole("button", { name: /Search inside all books/ }).click();
+  await expect(field).toHaveValue('"white rabbit"');
+  const excerpt = page.locator(".preview-quote").first();
+  await expect(excerpt.locator("mark").first()).toHaveText(/white rabbit/i);
+  await field.fill("c");
+  await expect(excerpt.locator("mark").first()).toHaveText(/white rabbit/i);
+  await field.press("Enter");
+  await expect(excerpt.locator("mark").first()).toHaveText(/^c$/i);
+  await field.fill('"dINah"');
+  await expect(excerpt.locator("mark").first()).toHaveText("Dinah");
+  await page.getByRole("button", { name: "Match case" }).click();
+  await expect(page.getByText(/No passages match/)).toBeVisible();
+  await field.fill('"Dinah"');
+  // Even a one-frame jump from the saved page is distracting and
+  // could briefly expose a later passage.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const first = document.querySelector(
+        '[data-reader-spread-layer="current"] [data-reader-page-content]',
+      );
+      if (!first) return;
+      observer.disconnect();
+      const spread = first.closest('[data-reader-spread-layer="current"]');
+      Object.assign(window, { firstSpread: spread?.textContent });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await excerpt.click();
+  const peek = page.getByRole("dialog", { name: "Passage preview" });
+  await expect(peek.locator("mark")).toHaveText("Dinah");
+  await expect(peek.getByRole("button", { name: "Next passage" })).toBeVisible();
+  await expect(page.getByTestId("search-stepper")).toHaveCount(0);
+  await peek.getByRole("button", { name: "Open in Reader" }).click();
+  await expect(page.getByTestId("search-stepper")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Array.from(CSS.highlights.get("reader-search-active") ?? [])
+          .map((r) => r.toString())
+          .join(""),
+      ),
+    )
+    .toContain("Dinah");
+  expect(
+    await page.evaluate(() => (window as Window & { firstSpread?: string }).firstSpread),
+  ).toContain("Dinah");
+  await page.goBack();
+  await expect(field).toHaveValue('"Dinah"');
+  await expect(field).toBeFocused();
+  await expect(page.getByRole("button", { name: "Match case" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(excerpt).toBeVisible();
+});
+
+test("removing a local copy retires its passages and preserves title search", async ({
+  page,
+  localBook,
+}) => {
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", { name: "Search library" });
+  await field.fill('"Dinah"');
+  await field.press("Control+Shift+f");
+  await expect(page.locator(".preview-quote").first()).toBeVisible();
+  await removeLocalCopy(page, localBook.id);
+  await expect(page.locator(".preview-quote")).toHaveCount(0);
+  await page.getByRole("button", { name: "Search titles and authors" }).click();
+  await field.fill("Wonderland");
+  await expect(page.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible();
+});
+
+test.describe("Phone library search", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("switch scope, expand passages and return to the same group", async ({
+    page,
+    localBook,
+  }) => {
+    expect(localBook.id).toBeTruthy();
+    await page.getByRole("button", { name: "Search", exact: true }).tap();
+    const field = page.getByRole("searchbox", { name: "Search library" });
+    const inside = page.getByRole("button", { name: /Search inside all books/ });
+    await expect(inside).toBeVisible();
+    await field.fill("rabbit");
+    await field.fill("c");
+    await inside.tap();
+    await expect(page.locator(".match-excerpt mark").first()).toHaveText(/^c$/i);
+    await page.getByRole("button", { name: "Search titles and authors" }).tap();
+    await field.fill("rabbit");
+    await expect(page.locator(".match-excerpt")).toHaveCount(0);
+    await inside.tap();
+    await expect(field).toHaveValue("rabbit");
+    const excerpts = page.locator(".match-excerpt");
+    await expect(excerpts).toHaveCount(2);
+    await page.getByRole("button", { name: /^Show (?:\d+ )?more$/ }).tap();
+    await expect(excerpts.nth(5)).toBeVisible();
+    await excerpts.nth(5).scrollIntoViewIfNeeded();
+    const y = await page.evaluate(() => scrollY);
+    await excerpts.nth(5).tap();
+    const peek = page.getByRole("dialog", { name: "Passage preview" });
+    await expect(peek.locator("mark")).toBeInViewport();
+    await expect(peek).toContainText("6 of");
+    const overlay = page.locator(".detent-sheet-overlay").filter({ has: peek });
+    const open = peek.getByRole("button", { name: "Open in Reader" });
+    await expect(overlay).toHaveAttribute("data-detent", "detent 1");
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await expect(peek.locator("mark")).toBeInViewport();
+    await peek.getByRole("button", { name: "Expand preview" }).tap();
+    await expect(overlay).toHaveAttribute("data-detent", "full");
+    await expect(peek.locator("mark")).toBeInViewport();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await peek.getByRole("button", { name: "Collapse preview" }).tap();
+    await expect(overlay).toHaveAttribute("data-detent", "detent 1");
+    await peek.getByRole("button", { name: "Next passage" }).tap();
+    await expect(peek).toContainText("7 of");
+    await peek.getByRole("button", { name: "Previous passage" }).tap();
+    await expect(peek).toContainText("6 of");
+    await peek.getByRole("button", { name: "Close preview" }).tap();
+    await expect(peek).toHaveCount(0);
+    await expect(field).toHaveValue("rabbit");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(y, 0);
+    await excerpts.nth(5).tap();
+    await peek.getByRole("button", { name: "Open in Reader" }).tap();
+    await expect(page.getByTestId("search-stepper")).toBeVisible();
+    await page.goBack();
+    await expect(excerpts.nth(5)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(y, 0);
+    await page.getByRole("button", { name: "Search titles and authors" }).tap();
+    await expect(field).toHaveValue("rabbit");
+    await expect(excerpts).toHaveCount(0);
+    await field.fill("Alice");
+    await expect(page.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible();
+  });
+});

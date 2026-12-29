@@ -49,6 +49,7 @@ import { useReaderSession } from "./hooks/use-reader-session";
 import { useReaderStatusPrompt } from "./hooks/use-reader-status-prompt";
 import { copyReaderPageDebugDump } from "./debug/copy-page-debug-dump";
 import { DeferredEpubImageProvider } from "./shared/DeferredEpubImageProvider";
+import type { ReaderFindRequest } from "./search/search-protocol";
 import { ReaderSearchPanel } from "./search/ReaderSearchPanel";
 import { ReaderSearchStepper } from "./search/ReaderSearchStepper";
 import { useReaderBookSearch } from "./search/use-reader-book-search";
@@ -72,20 +73,25 @@ export function Reader({ bookId }: { bookId: string }) {
   // Freeze the opening intent for this mount. During a crossfade the router
   // can already point elsewhere, but this visit must still leave no writes.
   const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? undefined);
-  const visiting = highlightId !== undefined;
+  const [readerFind, setReaderFind] = useState<ReaderFindRequest | undefined>(
+    () => route.state?.readerFind,
+  );
+  const [fromLibrarySearch] = useState(() => route.state?.fromLibrarySearch === true);
+  const visiting = highlightId !== undefined || !!readerFind;
   const fromJournal = visiting && route.state?.fromJournal === true;
   const fromHighlights = visiting && route.state?.fromHighlights === true;
   function readFromHere() {
     const params = new URLSearchParams(searchParams);
     params.delete("highlight");
     setHighlightId(undefined);
+    setReaderFind(undefined);
     // Preserve the live pagination session as the URL becomes a normal
     // reading link. A reload will open at the newly committed position.
     void navigate(
       { pathname: route.pathname, search: params.toString(), hash: route.hash },
       {
         replace: true,
-        state: { adoptedHighlight: highlightId },
+        state: { adoptedHighlight: highlightId, fromLibrarySearch },
       },
     );
   }
@@ -187,12 +193,20 @@ export function Reader({ bookId }: { bookId: string }) {
   } = useReaderSession({
     bookId,
     highlightId,
+    readerFind,
     viewport: stageViewport,
     spreadColumns: resolvedSpreadColumns,
     layoutReady: isReaderStageMeasured,
     scrollLocation,
     previewFontFamily,
   });
+  // A browser history entry may refer to a file that has been replaced.
+  if (
+    readerFind?.sourceFileId &&
+    sessionState.book &&
+    sessionState.book.sourceFileId !== readerFind.sourceFileId
+  )
+    setReaderFind(undefined);
   const resumeBackgroundLoad = sessionActions.resumeBackgroundLoad;
   const endHistoryGroup = sessionActions.endHistoryGroup;
   useEffect(() => {
@@ -328,7 +342,8 @@ export function Reader({ bookId }: { bookId: string }) {
     open: searchOpen,
     displayReady,
     settledPaintReady,
-    idea: debugEnabled ? searchParams.get("search") : null,
+    idea: !readerFind && debugEnabled ? searchParams.get("search") : null,
+    request: readerFind,
     marks: {
       containerRef: scrollMode.annotationContainerRef,
       contentKey: scrollMode.renderedRows,
@@ -341,6 +356,8 @@ export function Reader({ bookId }: { bookId: string }) {
     state: sessionState,
     actions: sessionActions,
     locate: sessionResources.locateAnchors,
+    // A Library passage opens at the match, even if another device
+    // has a newer checkpoint. Offering to undo a resume is misleading.
     enabled: !visiting && settledPaintReady,
     scrolling: !!scrollLocation,
   });
@@ -757,8 +774,7 @@ export function Reader({ bookId }: { bookId: string }) {
                       index={searchActiveIndex}
                       total={search.state.results.length}
                       truncated={search.state.truncated}
-                      // Each step is a jump: on a touch screen the footer
-                      // shows, with the way back to where reading was.
+                      // Keep the controls visible while previewing matches.
                       onPrevious={() => {
                         search.previous();
                         if (chromeInteractionMode === "touch") showChrome();
@@ -772,7 +788,9 @@ export function Reader({ bookId }: { bookId: string }) {
                     />
                   ) : visiting ? (
                     chromeVisible &&
-                    sessionState.pagination.spread?.intent.kind !== "preview" && (
+                    (sessionState.pagination.spread?.intent.kind !== "preview" ||
+                      (readerFind &&
+                        sessionState.pagination.spread.intent.source === "search")) && (
                       <button
                         type="button"
                         onClick={readFromHere}
@@ -800,10 +818,11 @@ export function Reader({ bookId }: { bookId: string }) {
                 isMobile={isMobile}
                 backLabel={fromJournal ? "Journal" : fromHighlights ? "Highlights" : "Library"}
                 onBackToLibrary={() =>
-                  fromJournal || fromHighlights ? navigate(-1) : navigate("/")
+                  fromJournal || fromHighlights || fromLibrarySearch ? navigate(-1) : navigate("/")
                 }
                 isMenuOpen={chromeState.activeReaderSheet !== null}
                 onOpenMenu={() => requestSheet("tools")}
+                onFind={() => requestSheet("search")}
                 toolsTriggerRef={toolsTriggerRef}
               />
 

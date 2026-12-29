@@ -218,6 +218,24 @@ export function foldQuery(query: string): string {
   return foldText(query).text.trim();
 }
 
+/** Keep case independent of accents, typography and spacing. */
+export function preserveCase(text: string) {
+  return text
+    .replace(/[^\p{ASCII}]/gu, (c) => (INVISIBLE.test(c) ? "" : (PUNCTUATION[c] ?? c)))
+    .normalize("NFKD")
+    .replace(COMBINING_ALL, "")
+    .replace(/\s+/gu, " ");
+}
+
+/** In-book Find already treats adjacent words as a phrase. */
+export function bookQuery(text: string) {
+  const q = text.trim();
+  return q.length > 2 &&
+    ((q.startsWith('"') && q.endsWith('"')) || (q.startsWith("“") && q.endsWith("”")))
+    ? q.slice(1, -1).trim()
+    : q;
+}
+
 /** The end of the source code point at `index`, with any marks after it. */
 function sourceEnd(source: string, index: number): number {
   const code = source.charCodeAt(index);
@@ -241,6 +259,7 @@ export function findFoldedMatches(
   source: string,
   foldedQuery: string,
   limit = Infinity,
+  accept?: (start: number, end: number) => boolean,
 ): TextMatch[] {
   const matches: TextMatch[] = [];
   if (!foldedQuery) return matches;
@@ -250,7 +269,12 @@ export function findFoldedMatches(
     if (index < 0) break;
     const first = sourceIndex(folded, index);
     const last = sourceIndex(folded, index + foldedQuery.length - 1);
-    matches.push({ start: first, end: sourceEnd(source, last) });
+    const end = sourceEnd(source, last);
+    if (accept && !accept(first, end)) {
+      from = index + 1;
+      continue;
+    }
+    matches.push({ start: first, end });
     from = index + foldedQuery.length;
   }
   return matches;
@@ -369,27 +393,34 @@ export class ChapterSearchText {
   search(
     foldedQuery: string,
     limit = Infinity,
-    range: { from?: number; to?: number } = {},
+    range: { from?: number; to?: number; start?: number; end?: number; exact?: string } = {},
   ): ChapterSearchMatch[] {
-    const { from = 0, to = Infinity } = range;
+    const { from = 0, to = Infinity, start = 0, end = Infinity, exact } = range;
     return findFoldedMatches(
       this.folded,
       this.chapter.fullText,
       foldedQuery,
-      from > 0 ? Infinity : limit,
-    )
-      .filter((match) => match.start >= from && match.start < to)
-      .slice(0, limit)
-      .flatMap((match) => {
-        const block = this.blockAt(match.start);
-        if (!block) return [];
-        return [
-          {
-            ...match,
-            blockId: block.blockId,
-            snippet: buildSnippet(this.chapter.fullText, block, match),
-          },
-        ];
-      });
+      limit,
+      (a, b) =>
+        a >= start &&
+        b <= end &&
+        a >= from &&
+        a < to &&
+        (exact === undefined || preserveCase(this.chapter.fullText.slice(a, b)) === exact),
+    ).flatMap((match) => {
+      const block = this.blockAt(match.start);
+      if (!block) return [];
+      return [
+        {
+          ...match,
+          blockId: block.blockId,
+          snippet: buildSnippet(
+            this.chapter.fullText,
+            { ...block, start: Math.max(start, block.start), end: Math.min(end, block.end) },
+            match,
+          ),
+        },
+      ];
+    });
   }
 }

@@ -25,6 +25,7 @@ export interface InitCommand {
   initialChapterProgress?: number;
   initialAnchor?: ContentAnchor;
   initialHighlightId?: string;
+  initialSearch?: Pick<GoToTextOffsetCommand, "offset" | "blockStarts">;
   /** Local place before a handoff. Legacy percentages need a Back anchor. */
   previousPlace?: { chapterIndex: number; progress: number; anchor?: ContentAnchor };
   // First chapter's blocks are included so the engine is immediately live.

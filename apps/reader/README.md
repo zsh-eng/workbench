@@ -58,6 +58,21 @@ it names in WebKit as an iPhone; such a spec gives each test a browser
 profile, as WebKit keeps no Blob in IndexedDB without one
 (`selection-actions.spec.ts`).
 
+## Library search
+
+Tap the magnifying glass or press **/** to look up a title or author. Choose
+**Search inside all books** to keep the query and search passages, highlights
+and notes. **⌘⇧F** or **Ctrl+Shift+F** opens this search directly. In a book,
+**⌘F** or **Ctrl+F** keeps Find within the current book.
+
+Full text comes from downloaded books, including archived copies. Choose
+**Sort and layout → Download all for offline** to index the entire library.
+Quotes match a phrase and **Aa** matches case. Books are ranked by relevance.
+Passages within each book follow reading order. Tap an excerpt to preview
+the surrounding text and use the arrows to move between matching passages.
+**Open in Reader** takes you to that passage. Choose **Read from here**
+to change your saved position.
+
 ## Local real data
 
 To see the Reader with your own library, run:

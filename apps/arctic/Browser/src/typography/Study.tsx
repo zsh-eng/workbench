@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import {
   ArrowUpRight,
   Link2,
+  Search,
   AlignLeft,
   AlignJustify,
   Check,
@@ -46,6 +47,7 @@ import {
   type PaletteName,
   type Mode,
 } from "./Themes";
+import { ArticleFind, type Jump } from "./ArticleFind";
 import "./study.css";
 import "./themes.css";
 
@@ -515,7 +517,9 @@ type Library = {
   place?: Position;
   resume?: Position;
   save?: (place: Position) => void;
-  tracking?: React.ReactNode;
+  tracking?: (finding: boolean) => React.ReactNode;
+  jump?: Jump;
+  lookup: React.RefObject<Position | null>;
   passage?: string;
   marks?: ReturnType<typeof useStudyHighlights>;
   actions: (
@@ -526,6 +530,8 @@ type Library = {
 };
 
 function Page({
+  finding,
+  stopFinding,
   ready,
   marks,
   reveal,
@@ -534,6 +540,8 @@ function Page({
   read,
   width,
 }: {
+  finding: boolean;
+  stopFinding: () => void;
   ready: (loaded: boolean) => void;
   sample: Sample;
   read: (id: string) => Promise<string>;
@@ -686,7 +694,15 @@ function Page({
         marginRoom={room}
       />
       {/* Sample the opening position after PassageLayer has placed the quote. */}
-      {body && library?.tracking}
+      {body && library?.tracking?.(finding)}
+      {body && finding && library && (
+        <ArticleFind
+          prose={prose}
+          previous={library.lookup}
+          jump={library.jump}
+          close={stopFinding}
+        />
+      )}
     </article>
   );
 }
@@ -800,8 +816,14 @@ export function StudyReader({
   } = preferences;
   // A tab switch restores the article before the bar samples scroll
   // direction. The automatic jump is not a downward reading gesture.
+  const [finding, find] = useState(!!library?.jump);
+  const [initialJump, forget] = useState(library?.jump);
   const [loaded, setLoaded] = useState(!library?.resume);
-  const bar = useReadingBar<HTMLElement>(sample.id, false, autoHide && loaded);
+  const bar = useReadingBar<HTMLElement>(
+    sample.id,
+    false,
+    autoHide && loaded && !finding,
+  );
   const hasLibrary = !!library;
   useLayoutEffect(() => {
     const nav = bar.current;
@@ -840,6 +862,26 @@ export function StudyReader({
     anchor.current = null;
   }, [v]);
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (
+      library &&
+      !e.defaultPrevented &&
+      !e.altKey &&
+      !document.querySelector("dialog[open],.study-menu,.passage-bar") &&
+      (((e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "f") ||
+        (e.key === "/" &&
+          !(e.target as Element).closest("input,textarea,[contenteditable]")))
+    ) {
+      e.preventDefault();
+      find(true);
+      const field = document.querySelector<HTMLInputElement>(
+        ".article-find input",
+      );
+      field?.focus({ preventScroll: true });
+      field?.select();
+      return;
+    }
     const next = names[Number(e.key) - 1];
     if (
       next &&
@@ -897,6 +939,21 @@ export function StudyReader({
           <Themes {...themes} />
         )}
         <div className="study-tools">
+          {library && (
+            <button
+              type="button"
+              aria-label="Find in article"
+              title="Find in article"
+              onClick={() => {
+                find(true);
+                document
+                  .querySelector<HTMLInputElement>(".article-find input")
+                  ?.focus({ preventScroll: true });
+              }}
+            >
+              <Search size={18} />
+            </button>
+          )}
           <Controls
             themes={library ? themes : undefined}
             name={name}
@@ -907,10 +964,15 @@ export function StudyReader({
         </div>
       </nav>
       <Page
+        finding={finding}
+        stopFinding={() => {
+          forget(undefined);
+          find(false);
+        }}
         ready={setLoaded}
         marks={marks}
         reveal={reveal}
-        library={library}
+        library={library && { ...library, jump: initialJump }}
         key={sample.id}
         sample={sample}
         read={read}

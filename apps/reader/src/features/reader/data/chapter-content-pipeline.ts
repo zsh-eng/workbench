@@ -65,6 +65,7 @@ export interface ReaderDecoratedChapterArtifact {
 }
 
 export interface ReaderInitialLocation {
+  searchOffset?: number;
   handoff?: import("../handoff").OpeningHandoff;
   openedMovement?: number;
   anchor?: ContentAnchor;

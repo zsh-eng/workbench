@@ -1,4 +1,6 @@
 import { alignSlice, collectSearchRanges } from "@/features/reader/search/search-marks";
+import { captureSearchPlace } from "@/features/reader/search/search-place";
+import { ChapterSearchText, foldQuery } from "@/features/reader/search/search-text";
 import { describe, expect, it } from "vite-plus/test";
 
 /** A text slice as the page draws it: lines joined by line breaks. */
@@ -53,6 +55,31 @@ describe("search marks", () => {
     expect(aligned.start).toBe(10 + blockText.lastIndexOf("One"));
     expect(text(aligned.rangeFor(aligned.start, aligned.start + 3))).toBe("One");
     element.remove();
+  });
+
+  it("pins the spoiler limit to the first possible occurrence of a repeated page", () => {
+    const page = document.createElement("div");
+    page.dataset.readerChapterIndex = "3";
+    const content = document.createElement("div");
+    content.setAttribute("data-reader-page-content", "");
+    page.append(content);
+    const opening = "Once again.";
+    const fullText = opening + " Hidden until the next page. " + opening;
+    const element = slice(["Once ", "again."]);
+    element.getBoundingClientRect = () => new DOMRect(0, 0, 320, 400);
+    content.append(element);
+
+    const place = captureSearchPlace(page, { chapterIndex: 3, offset: 0 }, () => ({
+      fullText,
+      blockStarts: new Map([["text-1", 0]]),
+    }));
+    expect(place.last).toEqual({ chapterIndex: 3, offset: opening.length });
+    const chapter = new ChapterSearchText({ fullText, blockStarts: [["text-1", 0]] });
+    const range = { end: place.last.offset };
+    expect(chapter.search(foldQuery("hidden"), Infinity, range)).toEqual([]);
+    expect(chapter.search(foldQuery("again"), Infinity, range)).toMatchObject([
+      { snippet: { after: "." } },
+    ]);
   });
 
   it("matches text with combining marks and astral characters", () => {

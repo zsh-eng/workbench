@@ -31,6 +31,7 @@ import { useReaderPaginationFeed } from "./use-reader-pagination-feed";
 
 interface UseReaderCoreOptions {
   highlightId?: string;
+  readerFind?: import("../search/search-protocol").ReaderFindRequest;
   bookId?: string;
   viewport: { width: number; height: number };
   spreadColumns: 1 | 2 | 3;
@@ -182,7 +183,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   const [opened, setOpened] = useState(() => book && { id: book.id, dateAdded: book.dateAdded });
   if (book && opened?.id !== book.id) setOpened({ id: book.id, dateAdded: book.dateAdded });
   const dateAdded = opened?.id === bookId ? opened?.dateAdded : undefined;
-  const visiting = options.highlightId !== undefined;
+  const visiting = options.highlightId !== undefined || !!options.readerFind;
   const jumpHistory = useReaderJumpHistory(
     book?.id ?? "",
     book?.sourceFileId ?? "",
@@ -202,6 +203,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
     loadFailed: chapterLoadFailed,
   } = useReaderChapterContent({
     highlightId: options.highlightId,
+    readerFind: options.readerFind,
     ignoredHandoff: jumpHistory.ignoredHandoff,
     resumeAnchor: jumpHistory.initialAnchor,
     bookId: epubPreparation.chapterContentBookId,
@@ -249,16 +251,38 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   // A lookup owns neither a session nor a checkpoint. In particular there
   // is nothing to flush when the page hides, even after linear navigation.
   const readingBookId = visiting ? undefined : bookId;
-  const [openedAtHighlight] = useState(visiting);
+  const [openedAsLookup] = useState(visiting);
+  const wasSearching = useRef(!!options.readerFind);
+  const adoptedAnchor = scrollLocation?.anchor ?? pagination.spreadWindow?.anchor;
+  useLayoutEffect(() => {
+    if (!wasSearching.current || visiting) return;
+    wasSearching.current = false;
+    // The in-memory trail skips preview events. On explicit adoption,
+    // make the visible page the next opening anchor as well.
+    if (adoptedAnchor)
+      recordEngineLocation(
+        adoptedAnchor,
+        { kind: "linear", direction: "forward" },
+        !!scrollLocation,
+      );
+  }, [visiting, adoptedAnchor, recordEngineLocation, scrollLocation]);
+  // Keep local Find in the Back trail, but never treat opening a result
+  // as moving the saved reading position or starting to read there.
+  const readingSpread = useMemo(() => {
+    const spread = pagination.spread;
+    return spread?.intent.kind === "jump" && spread.intent.source === "search"
+      ? { ...spread, intent: { kind: "preview", source: "search" } as const }
+      : spread;
+  }, [pagination.spread]);
   useReaderCheckpointController({
     bookId: readingBookId,
     anchor: pagination.spreadWindow?.anchor,
     sourceFileId: book?.sourceFileId,
-    saveInitialPosition: openedAtHighlight,
+    saveInitialPosition: openedAsLookup,
     openedMovement: initialLocation?.openedMovement,
     opening: initialLocation?.handoff,
     dateAdded,
-    spread: pagination.spread,
+    spread: readingSpread,
     location: scrollLocation,
     isFullyPaginated: pagination.status === "ready",
   });
@@ -266,7 +290,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   useReaderReadingSession({
     bookId: readingBookId,
     dateAdded,
-    spread: pagination.spread,
+    spread: readingSpread,
     location: scrollLocation,
   });
 
@@ -295,16 +319,17 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
 
   const hasSpread = !!pagination.spread;
   useEffect(() => {
-    if (!hasSpread || !visiting) return;
+    if (!hasSpread || options.highlightId === undefined) return;
     if (initialLocation?.highlightId) retraceHighlight(initialLocation.highlightId);
     else toast.error("Highlight unavailable", { id: "missing-highlight" });
-  }, [hasSpread, initialLocation, visiting]);
+  }, [hasSpread, initialLocation, options.highlightId]);
 
   useReaderPaginationFeed({
     pagination,
     bookId: epubPreparation.chapterContentBookId,
     chapterEntries,
     getChapterBlocks,
+    getChapterCanonicalText,
     subscribe: subscribeToChapterArtifacts,
     initialLocation,
     previousPlace,
@@ -320,7 +345,10 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
 
   // A scrubber preview shows its page over the scroll column; page numbers
   // follow it as they do on the pages.
-  const shownLocation = pagination.spread?.intent.kind === "preview" ? null : scrollLocation;
+  const shownLocation =
+    pagination.spread?.intent.kind === "preview" && pagination.spread.intent.source !== "search"
+      ? null
+      : scrollLocation;
   const currentPage = shownLocation?.currentPage ?? pagination.spread?.currentPage ?? 1;
   const totalPages = shownLocation?.totalPages ?? pagination.spread?.totalPages ?? 0;
   const currentChapterIndex =

@@ -1,0 +1,264 @@
+.library-field {
+  margin-block: -2px;
+}
+.library-find {
+  --rule: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --wash: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --top: calc(env(safe-area-inset-top) + 117px);
+  color: var(--foreground);
+}
+.find-summary,
+.library-find small {
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--muted-foreground);
+}
+.find-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 38px;
+  font-variant-numeric: tabular-nums;
+}
+.library-find button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 9px;
+}
+.library-find button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.library-find .match-title,
+.library-find .preview-book {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.result-cover {
+  flex: none;
+  width: 36px;
+  height: 53px;
+  display: block;
+  box-shadow: 0 1px 4px var(--rule);
+  border-radius: 3px;
+}
+.book-match {
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: var(--top);
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.match-title [role="heading"],
+.preview-book {
+  display: block;
+  font: 500 21px/1.1 var(--font-serif);
+  text-wrap: pretty;
+  letter-spacing: -0.015em;
+}
+.library-find small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.library-find mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--highlighter-band) 55%, transparent);
+  border-radius: 3px;
+}
+.library-find .match-excerpt {
+  padding: 14px 0 0;
+  scroll-margin-top: var(--top);
+  font: 400 18px/1.34 var(--font-serif);
+}
+.library-find .match-excerpt small {
+  margin: 0 0 4px;
+  line-height: 1.3;
+  font-size: 12px;
+}
+.library-find aside {
+  display: none;
+}
+@media (min-width: 768px) {
+  .reader-find-field.library-field {
+    height: 48px;
+    margin-block: -4px;
+    border-radius: 24px;
+    padding-right: 5px;
+  }
+  .reader-find-field.library-field input {
+    font-size: 23px;
+  }
+  .library-find {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    gap: clamp(36px, 6vw, 84px);
+    --top: calc(env(safe-area-inset-top) + 135px);
+  }
+  .library-find > div {
+    min-width: 0;
+  }
+  .book-results {
+    margin-inline: -14px;
+  }
+  .book-match {
+    padding: 16px 14px;
+    border: 0;
+    border-radius: 14px;
+    scroll-margin-block-start: var(--top);
+  }
+  .book-match[data-chosen] {
+    background: var(--wash);
+  }
+  .library-find aside {
+    display: block;
+    align-self: start;
+    position: sticky;
+    top: var(--top);
+    max-height: calc(100dvh - var(--top));
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 0 3px 38px;
+  }
+  .library-find .preview-book {
+    padding: 12px 0 23px;
+    gap: 21px;
+    font-size: clamp(22px, 2.4vw, 31px);
+    overflow-wrap: anywhere;
+  }
+  .preview-book .result-cover {
+    width: 61px;
+    height: 89px;
+  }
+  .preview-book svg {
+    margin-left: auto;
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .preview-book small {
+    font-size: 14px;
+    margin-top: 7px;
+  }
+  .library-find .preview-quote {
+    border-top: 1px solid var(--rule);
+    border-radius: 0;
+    padding: 18px 0 22px;
+    font: 400 22px/1.4 var(--font-serif);
+    overflow-wrap: anywhere;
+  }
+  .preview-quote small {
+    margin: 0 0 8px;
+  }
+  .preview-quote:hover small,
+  .library-field button:hover {
+    color: var(--foreground);
+  }
+}
+
+.library-scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 14px/1.4 var(--font-sans);
+  min-height: 44px;
+  max-width: 100%;
+  width: 100%;
+  padding-inline: 11px;
+  cursor: pointer;
+  border-radius: 12px;
+  text-align: left;
+  margin-block: 7px -10px;
+}
+.library-scope svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.library-scope kbd {
+  display: none;
+}
+.library-find:not([data-inside]) {
+  display: block;
+}
+.library-find:not([data-inside]) .book-results {
+  max-width: 680px;
+}
+.library-find .match-actions {
+  display: flex;
+  gap: 20px;
+  margin-bottom: -8px;
+}
+.library-find .match-actions button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  width: auto;
+  color: var(--muted-foreground);
+  font: 500 13px/1.3 var(--font-sans);
+}
+.library-find summary {
+  cursor: pointer;
+  list-style: none;
+}
+.library-find summary::-webkit-details-marker {
+  display: none;
+}
+.library-find .match-excerpt:hover small,
+.library-find .match-actions button:hover {
+  color: var(--foreground);
+}
+.library-find .match-excerpt,
+.library-find .preview-quote {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .library-scope {
+    width: fit-content;
+    padding: 0 12px;
+    margin-block: 11px -7px;
+  }
+  .library-scope kbd {
+    display: inline;
+    flex: none;
+    font: 400 13px/1 var(--font-sans);
+    color: var(--muted-foreground);
+    margin-left: 12px;
+  }
+  .library-scope:hover {
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  }
+  .library-find .preview-quote {
+    display: block;
+  }
+}
+
+/* Keep the cover and count at Library size. Group successive paragraphs
+   under their chapter and let the rules carry the separation. */
+.library-find .match-excerpt {
+  padding: 11px 0;
+  min-height: 44px;
+  border-radius: 0;
+  font-size: 17.5px;
+  line-height: 1.35;
+}
+.library-find .match-excerpt + .match-excerpt {
+  border-top: 1px solid var(--rule);
+}
+.library-find .inline-quotes {
+  margin-top: 4px;
+}
+.library-find .match-actions {
+  margin-top: -5px;
+}
+.library-find .preview-quote {
+  font-size: 19.5px;
+  padding: 14px 0;
+}
+.library-find .preview-quote small {
+  margin: 0 0 4px;
+}
+.library-find .expanded-quotes .match-actions {
+  margin-top: 0;
+}

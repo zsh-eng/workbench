@@ -25,11 +25,18 @@ import type { Session } from "../sync/session";
 import { moveQueued, setOutcome, type ShelfRecord } from "../shelfSync";
 import { reportError } from "../state";
 import type { useStudyHighlights } from "./useStudyHighlights";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Link2,
   ArchiveRestore,
   ArrowUpRight,
+  ArrowLeft,
   ArrowUp,
   ArrowDown,
   ArrowRight,
@@ -44,7 +51,18 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { minutes } from "../articles";
+import { minutes, type Article } from "../articles";
+import { useAboveKeyboard } from "../surface";
+import {
+  orderedPassages,
+  SearchPassages,
+  useAnnotationSearch,
+} from "./SearchPassages";
+import { PREVIEWS, useQuery, useShelfSearch } from "./useShelfSearch";
+import { PassageSheet } from "@workbench/elements/passage-sheet";
+import "@workbench/elements/passage-sheet.css";
+import { shouldWaitForMore, type SearchHit } from "@workbench/search";
+import { Excerpt, MatchCase, type Jump } from "./ArticleFind";
 import { capturePlace, type Position } from "../place";
 import { StudyReader, useStudyPreferences, type Sample } from "./Study";
 import { ShelfSettings } from "./ShelfSettings";
@@ -60,6 +78,9 @@ import {
   type View,
 } from "./ReadingDecisions";
 import "./shelf.css";
+import "./find.css";
+
+const PAGE_SIZE = 28;
 
 export type Entry = Sample & {
   image?: string;
@@ -74,7 +95,8 @@ type Item = Entry &
 function shelfDetail(article: Item, fetching: boolean) {
   let detail;
   if (article.status !== "saved") {
-    detail = article.status === "archived" ? "Archived" : views[article.status].title;
+    detail =
+      article.status === "archived" ? "Archived" : views[article.status].title;
   } else if (article.words) {
     detail = article.remaining + " min" + (article.progress ? " left" : "");
   } else if (fetching) {
@@ -284,13 +306,17 @@ export function Shelf({
   seed?: string[];
   account?: {
     session: Session;
+    library: Article[];
     pending?: string;
     notebook: boolean;
     showNotebook: (show: boolean) => void;
     ids: string[];
     decisions: Record<string, Decision>;
     records: Map<string, ShelfRecord>;
-    tracking: (resume?: Position) => React.ReactNode;
+    tracking: (
+      resume: Position | undefined,
+      finding: boolean,
+    ) => React.ReactNode;
     marks: ReturnType<typeof useStudyHighlights>;
     favourite: (id: string, kept: boolean) => Promise<void>;
   };
@@ -331,12 +357,16 @@ export function Shelf({
   const decisions = account?.decisions ?? localDecisions;
   const [folded, fold] = useState<Set<string>>(() => new Set());
   const [selected, setView] = useState<View>("saved");
+  const [full, setFull] = useState(false);
+  const [previews, setPreviews] = useState(() => new Map<string, number>());
   // The browser history entry owns the notebook. The offline study has no router.
-  const view = account?.notebook
-    ? "highlights"
-    : account && selected === "highlights"
-      ? "saved"
-      : selected;
+  const view = full
+    ? "all"
+    : account?.notebook
+      ? "highlights"
+      : account && selected === "highlights"
+        ? "saved"
+        : selected;
   const priorView = useRef<View>("saved");
   const [searching, setSearching] = useState(false);
   const [filters, filter] = useState<string[]>([]);
@@ -354,7 +384,31 @@ export function Shelf({
     const timer = setTimeout(() => offerUndo(null), 7000);
     return () => clearTimeout(timer);
   }, [undo]);
-  const [query, search] = useState("");
+  const { draft, query, edit: search, submit } = useQuery();
+  const [sensitive, matchCase] = useState(false);
+  const [jump, setJump] = useState<{ id: string; match: Jump }>();
+  const searchBar = useRef<HTMLDivElement>(null);
+
+  const [cursor, selectResult] = useState(-1);
+  // Keep a broad query as cheap to paint as a narrow one. The shelf stays
+  // mounted while reading, so Back can restore a row beyond the first page.
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const more = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) setLimit((n) => n + PAGE_SIZE);
+        },
+        { rootMargin: "500px" },
+      );
+      observer.observe(button);
+      return () => observer.disconnect();
+    },
+    [setLimit],
+  );
+  const queued = useRef(false);
+  const lookup = useRef<Position | null>(null);
   const [queueOnly, showQueue] = useState(false);
   // Widening the window brings the inbox and its controls back beside the queue.
   useLayoutEffect(() => {
@@ -370,6 +424,7 @@ export function Shelf({
   const [notice, announce] = useState("");
   const [temporary, setTemporary] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const focusOnReturn = useRef(false);
   const listY = useRef(0);
   const queueY = useRef(0);
   const restoreUndo = useRef(false);
@@ -418,6 +473,7 @@ export function Shelf({
     .filter((a) => a.status === "saved");
   const active = byId.get(current);
   const browsing = !active && !inSettings;
+  useAboveKeyboard(searchBar, browsing);
   // An open desktop rail or phone queue can stay visible while another
   // device edits it. Leave background tabs and the reader on normal sync.
   const session = account?.session;
@@ -435,8 +491,34 @@ export function Shelf({
     };
   }, [browsing, queueOnly, session]);
   const needle = query.trim().toLowerCase();
+  const [peek, showPeek] = useState<{
+    id: string;
+    keyboard: boolean;
+    hit: SearchHit;
+    revision?: string;
+    session?: Session;
+    annotation?: string;
+    query: string;
+    sensitive: boolean;
+    partial?: boolean;
+  }>();
+  const body = useShelfSearch(
+    session,
+    account?.library,
+    full ? query : "",
+    sensitive,
+    previews,
+  );
+  const notes = useAnnotationSearch(
+    annotations,
+    articles,
+    full ? query : "",
+    sensitive,
+    previews,
+  );
   const hash = needle.startsWith("#");
-  const tagQuery = hash ? needle.slice(1).trim() : needle;
+  const foldTag = (tag: string) => (sensitive ? tag : tag.toLowerCase());
+  const tagQuery = foldTag(hash ? query.slice(1).trim() : query);
   const totals = {
     saved: 0,
     finished: 0,
@@ -482,37 +564,138 @@ export function Shelf({
   const tagsOf = (a: Item) => (a.tags.length ? a.tags : [""]);
   const tagName = (tag: string) =>
     tag === "Untagged" ? "#Untagged" : tag || "Untagged";
-  const matched = source.filter((a) =>
-    filters.every((t) => tagsOf(a).includes(t)),
-  );
+  const matched = full
+    ? source
+    : source.filter((a) => filters.every((t) => tagsOf(a).includes(t)));
   const counts = new Map<string, number>();
-  if (searching)
+  if (searching && !full)
     for (const a of matched)
       for (const tag of new Set(tagsOf(a))) {
-        if (
-          !filters.includes(tag) &&
-          tagName(tag).toLowerCase().includes(tagQuery)
-        )
+        if (!filters.includes(tag) && foldTag(tagName(tag)).includes(tagQuery))
           counts.set(tag, (counts.get(tag) ?? 0) + 1);
       }
   const topics = [...counts].sort(([a, n], [b, m]) =>
     !a ? 1 : !b ? -1 : n === m ? a.localeCompare(b) : m - n,
   );
+  // The shelf uses substring search over titles, sites, bylines and tags.
+  const words = Array.from(
+    (sensitive ? query : needle).matchAll(/"([^"]*)"?|“([^”]*)”?|[^\s"“]+/gu),
+    (m) => m[1] ?? m[2] ?? m[0],
+  );
   const saved = matched.filter(
     (a) =>
       !reading.includes(a) &&
-      ((!hash &&
-        [a.title, a.site, a.byline].join(" ").toLowerCase().includes(needle)) ||
-        tagsOf(a).some((t) => tagName(t).toLowerCase().includes(tagQuery))),
+      (full
+        ? body.result?.groups.has(a.id) || notes.has(a.id)
+        : hash
+          ? tagsOf(a).some((t) => foldTag(tagName(t)).includes(tagQuery))
+          : words.every((term) =>
+              [a.title, a.site, a.byline, ...tagsOf(a).map(tagName)].some(
+                (value) =>
+                  value &&
+                  (sensitive ? value : value.toLowerCase()).includes(term),
+              ),
+            )),
   );
+  const score = (item: Item) =>
+    Math.max(
+      body.result?.groups.get(item.id)?.score ?? 0,
+      notes.get(item.id)?.score ?? 0,
+    );
+  if (full) saved.sort((a, b) => score(b) - score(a));
+  const preview = peek ? byId.get(peek.id) : undefined;
+  const mark = peek?.annotation
+    ? annotations.find((a) => a.id === peek.annotation?.replace(/^note:/, ""))
+    : undefined;
+  if (
+    peek &&
+    (!preview ||
+      !full ||
+      !browsing ||
+      peek.session !== session ||
+      peek.query !== query ||
+      peek.sensitive !== sensitive ||
+      (peek.annotation && !mark) ||
+      account?.library.find((a) => a.id === peek.id)?.copy?.file !==
+        peek.revision)
+  )
+    showPeek(undefined);
+  function openResult(id: string, keyboard = false, hit?: SearchHit) {
+    if (body.pending) return;
+    const group = body.result?.groups.get(id);
+    const first = hit ?? orderedPassages(group, notes.get(id)).visible[0];
+    if (!full || !first) {
+      open(id);
+      return;
+    }
+    const annotation = /^[hn]/.test(first.passageId)
+      ? first.passageId.slice(1)
+      : undefined;
+    const revision = account?.library.find((a) => a.id === id)?.copy?.file;
+    if (!annotation && revision !== group?.revision) return;
+    if (!keyboard) field.current?.blur();
+    showPeek({
+      id,
+      keyboard,
+      session,
+      hit: first,
+      revision,
+      annotation,
+      query,
+      sensitive,
+      partial: body.result?.partial,
+    });
+  }
+  useEffect(() => {
+    if (!queued.current || body.pending || !browsing) return;
+    if (!saved.length && body.result?.indexing) return;
+    queued.current = false;
+    if (saved.length) openResult(saved[0]!.id, true);
+  });
+  function changeQuery(text: string) {
+    selectResult(-1);
+    queued.current = false;
+    search(text);
+    if (!shouldWaitForMore(text)) {
+      if (previews.size) setPreviews(new Map());
+      setLimit(PAGE_SIZE);
+      if (scrollY) window.scrollTo(0, 0);
+    }
+  }
   function startSearch() {
     if (!searching) priorView.current = view;
     if (!searching && view === "saved") setView("all");
     setSearching(true);
     showQueue(false);
   }
+  function switchScope(inside: boolean) {
+    // Switching scope explicitly submits even a held one-letter draft.
+    // From the reader carry over the live Find field, not the old shelf query.
+    const find = !browsing && document.querySelector(".article-find");
+    if (find) {
+      submit(find.querySelector("input")?.value);
+      matchCase(!!find.querySelector('.match-case[aria-pressed="true"]'));
+    } else submit();
+    startSearch();
+    setFull(inside);
+    selectResult(-1);
+    queued.current = false;
+    setLimit(PAGE_SIZE);
+    setPreviews(new Map());
+    listY.current = 0;
+    returnRow.current = null;
+    if (browsing) {
+      field.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }
   function clearSearch() {
+    setFull(false);
+    setPreviews(new Map());
     setSearching(false);
+    matchCase(false);
+    selectResult(-1);
+    queued.current = false;
     filter([]);
     search("");
     setExpanded(false);
@@ -523,7 +706,7 @@ export function Shelf({
     filter(
       filters.includes(t) ? filters.filter((v) => v !== t) : [...filters, t],
     );
-    if (tagQuery && tagName(t).toLowerCase().includes(tagQuery)) search("");
+    if (tagQuery && foldTag(tagName(t)).includes(tagQuery)) search("");
     setExpanded(false);
   }
   // Independent writes: a queue edit cannot roll back progress in another tab.
@@ -673,7 +856,8 @@ export function Shelf({
       </button>
     </div>
   );
-  function open(id: string, passage?: string) {
+  function open(id: string, passage?: string, result?: Jump) {
+    setJump(result ? { id, match: result } : undefined);
     offerUndo(null);
     if (browsing) rememberList(id);
     if (id !== "settings") park(undefined);
@@ -687,9 +871,11 @@ export function Shelf({
       id: active.id,
       status: active.status,
       passage,
-      place: document.querySelector(".study-sheet .prose")
-        ? capturePlace()
-        : undefined,
+      place:
+        lookup.current ??
+        (document.querySelector(".study-sheet .prose")
+          ? capturePlace()
+          : undefined),
     });
   }
   function inbox() {
@@ -747,7 +933,11 @@ export function Shelf({
   useLayoutEffect(() => {
     if (!browsing) return;
     restoreList();
-    if (origin === "library") {
+    if (focusOnReturn.current) {
+      focusOnReturn.current = false;
+      field.current?.focus({ preventScroll: true });
+      field.current?.select();
+    } else if (origin === "library") {
       const target = gear.current?.offsetWidth ? gear : mobileGear;
       target.current?.focus({ preventScroll: true });
     }
@@ -756,18 +946,31 @@ export function Shelf({
     if (!inSettings) setOrigin(undefined);
   }, [inSettings]);
   useEffect(() => {
-    if (!browsing) return;
     const shortcut = (e: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open],.passage-peek")) return;
+      if (
+        account &&
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "f"
+      ) {
+        e.preventDefault();
+        focusOnReturn.current = !browsing;
+        switchScope(true);
+        inbox();
+        if (browsing) field.current?.select();
+        return;
+      }
+      if (!browsing) return;
       if (e.key === "," && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         settings();
         return;
       }
       if (
-        e.key === "/" &&
-        !e.metaKey &&
-        !e.ctrlKey &&
+        ((e.key === "/" && !e.metaKey && !e.ctrlKey) ||
+          ((e.ctrlKey || e.metaKey) && e.key === "f")) &&
         !e.altKey &&
         !typing(e)
       ) {
@@ -933,14 +1136,21 @@ export function Shelf({
             passage,
             // Only an explicit Finish ends a shelf read. The classic reader
             // still infers completion from reaching the bottom of the page.
-            tracking: account?.tracking(
-              start ??
-                (!passage &&
-                active.status !== "finished" &&
-                active.progress >= 0.98
-                  ? active.place
-                  : undefined),
-            ),
+            lookup,
+            jump:
+              !passage && jump?.id === active.id && !start
+                ? jump.match
+                : undefined,
+            tracking: (finding) =>
+              account?.tracking(
+                start ??
+                  (!passage &&
+                  active.status !== "finished" &&
+                  active.progress >= 0.98
+                    ? active.place
+                    : undefined),
+                finding,
+              ),
             save: account
               ? undefined
               : (place) => {
@@ -962,6 +1172,7 @@ export function Shelf({
                 tags={active.tags}
                 search={(tag) => {
                   if (!searching) priorView.current = view;
+                  setFull(false);
                   setView("all");
                   setSearching(true);
                   showQueue(false);
@@ -1101,6 +1312,79 @@ export function Shelf({
   return (
     <>
       {tabs}
+      {preview && peek && (
+        <PassageSheet<SearchHit>
+          title={preview.title}
+          subtitle={() =>
+            peek.annotation
+              ? peek.hit.passageId.startsWith("n")
+                ? "Note"
+                : "Highlight"
+              : preview.site
+          }
+          initial={peek.hit}
+          annotation={
+            peek.hit.passageId.startsWith("n") ? mark?.note : undefined
+          }
+          load={async (hit) =>
+            peek.revision && (!peek.annotation || mark?.quote)
+              ? body.preview({
+                  documentId: peek.id,
+                  revision: peek.revision,
+                  query: peek.query,
+                  caseSensitive: peek.sensitive,
+                  partial: peek.partial,
+                  passageId: hit.passageId,
+                  anchor: mark?.quote
+                    ? {
+                        text: mark.quote.exact,
+                        prefix: mark.quote.prefix,
+                        suffix: mark.quote.suffix,
+                      }
+                    : undefined,
+                })
+              : undefined
+          }
+          fallback={(hit) => (
+            <>
+              {mark?.quote && hit.passageId.startsWith("n") && (
+                <span className="peek-note">{mark.quote.exact}</span>
+              )}
+              <Excerpt
+                hit={
+                  mark
+                    ? {
+                        ...hit,
+                        snippet: hit.passageId.startsWith("n")
+                          ? mark.note
+                          : (mark.quote?.exact ?? hit.snippet),
+                        snippetStart: 0,
+                      }
+                    : hit
+                }
+              />
+            </>
+          )}
+          openLabel="Open article"
+          onOpen={(hit) => {
+            showPeek(undefined);
+            open(
+              peek.id,
+              peek.annotation,
+              peek.annotation
+                ? undefined
+                : {
+                    keyboard: peek.keyboard,
+                    query: peek.query,
+                    sensitive: peek.sensitive,
+                    hit,
+                    partial: peek.partial,
+                  },
+            );
+          }}
+          onDismiss={() => showPeek(undefined)}
+        />
+      )}
       <main
         className="shelf-study"
         data-palette={prefs.palette}
@@ -1119,44 +1403,139 @@ export function Shelf({
             </svg>
             Arctic
           </h1>
-          <label>
-            <Search size={16} />
-            <input
-              ref={field}
-              type="search"
-              aria-label={
-                highlights ? "Search highlights and notes" : "Search articles"
-              }
-              placeholder={
-                highlights ? "Search highlights and notes" : "Search"
-              }
-              value={query}
-              onFocus={startSearch}
-              onChange={(e) => {
-                search(e.target.value);
-                showQueue(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  clearSearch();
+          <div className="shelf-find" ref={searchBar}>
+            <label>
+              <Search size={16} />
+              <input
+                ref={field}
+                type="search"
+                aria-label={
+                  full
+                    ? "Search inside articles"
+                    : highlights
+                      ? "Search highlights and notes"
+                      : "Search articles"
                 }
-              }}
-            />
-            {!searching && <kbd>/</kbd>}
-          </label>
-          {account && !searching && !queueOnly && view === "saved" && (
-            <ShelfPaste
-              onShow={() => {
-                offerUndo(null);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-            />
-          )}
-          {searching && (
-            <button className="search-close" onClick={clearSearch}>
-              Done
-            </button>
-          )}
+                placeholder={
+                  full
+                    ? "Inside articles"
+                    : highlights
+                      ? "Search highlights and notes"
+                      : searching
+                        ? "Titles, sites, tags"
+                        : "Search"
+                }
+                value={draft}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                onFocus={startSearch}
+                onChange={(e) => {
+                  changeQuery(e.target.value);
+                  showQueue(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    if (full) switchScope(false);
+                    else clearSearch();
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (query !== draft.trim()) submit();
+                    else if (matchMedia("(pointer: coarse)").matches)
+                      field.current?.blur();
+                    else if (!highlights && query) {
+                      if (body.pending) queued.current = true;
+                      else if (saved.length)
+                        openResult(saved[cursor]?.id ?? saved[0]!.id, true);
+                    }
+                  } else if (
+                    !highlights &&
+                    !body.pending &&
+                    saved.length &&
+                    (e.key === "ArrowDown" || e.key === "ArrowUp")
+                  ) {
+                    e.preventDefault();
+                    const next =
+                      cursor < 0
+                        ? e.key === "ArrowDown"
+                          ? 0
+                          : saved.length - 1
+                        : (cursor +
+                            (e.key === "ArrowDown" ? 1 : -1) +
+                            saved.length) %
+                          saved.length;
+                    selectResult(next);
+                    if (next >= limit) setLimit(next + PAGE_SIZE);
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelectorAll(".shelf-row")
+                        [next]?.scrollIntoView({ block: "nearest" }),
+                    );
+                  }
+                }}
+              />
+              {!searching && <kbd>/</kbd>}
+              {searching && !highlights && (
+                <MatchCase
+                  active={sensitive}
+                  toggle={() => {
+                    setPreviews(new Map());
+                    matchCase(!sensitive);
+                    queued.current = false;
+                    selectResult(-1);
+                  }}
+                />
+              )}
+              {draft && (
+                <button
+                  className="find-clear"
+                  type="button"
+                  aria-label="Clear search"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    changeQuery("");
+                    field.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </label>
+            {account && searching && (
+              <button
+                type="button"
+                className="search-scope"
+                aria-keyshortcuts={
+                  full ? "Escape" : "Meta+Shift+F Control+Shift+F"
+                }
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => switchScope(!full)}
+              >
+                {full ? <ArrowLeft size={15} /> : <BookOpen size={15} />}
+                {full
+                  ? account.notebook
+                    ? "Search highlights and notes"
+                    : "Search titles, sites and tags"
+                  : "Search inside all articles"}
+              </button>
+            )}
+            {account && !searching && !queueOnly && view === "saved" && (
+              <ShelfPaste
+                onShow={() => {
+                  offerUndo(null);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
+            )}
+            {searching && (
+              <button className="search-close" onClick={clearSearch}>
+                Done
+              </button>
+            )}
+          </div>
           <button
             className="shelf-switch"
             aria-pressed={queueOnly}
@@ -1259,22 +1638,26 @@ export function Shelf({
             <section aria-label={views[view].title}>
               <div className="shelf-heading">
                 <h2>
-                  <ViewPicker
-                    view={view}
-                    totals={totals}
-                    select={(value) => {
-                      if (highlights !== (value === "highlights")) {
-                        filter([]);
-                        search("");
-                        account?.showNotebook(value === "highlights");
-                        priorView.current = value;
-                        setSearching(false);
-                        field.current?.blur();
-                      }
-                      setView(value);
-                      setExpanded(false);
-                    }}
-                  />
+                  {full ? (
+                    "Inside all articles"
+                  ) : (
+                    <ViewPicker
+                      view={view}
+                      totals={totals}
+                      select={(value) => {
+                        if (highlights !== (value === "highlights")) {
+                          filter([]);
+                          search("");
+                          account?.showNotebook(value === "highlights");
+                          priorView.current = value;
+                          setSearching(false);
+                          field.current?.blur();
+                        }
+                        setView(value);
+                        setExpanded(false);
+                      }}
+                    />
+                  )}
                 </h2>
                 <span>
                   {highlights
@@ -1294,7 +1677,7 @@ export function Shelf({
                   open={open}
                 />
               )}
-              {!highlights && searching && (
+              {!highlights && searching && !full && (
                 <div
                   className="search-topics"
                   role="group"
@@ -1332,99 +1715,155 @@ export function Shelf({
                   )}
                 </div>
               )}
-              {saved.map((a) => (
-                <SwipeRow
-                  key={a.id}
-                  id={a.id}
-                  queued={queue.includes(a)}
-                  disabled={a.status !== "saved"}
-                  onQueue={() => toggle(a, true)}
-                  onArchive={() =>
-                    listMotion(() => decide(a, "archived"), true).catch(
-                      reportError,
-                    )
-                  }
-                >
-                  <div
-                    className="shelf-row"
-                    data-illustrated={illustrated || undefined}
-                    data-fetching={(reserved.has(a.id) && !a.words) || undefined}
-                    data-return-id={a.id}
+              {!highlights &&
+                (body.failed ||
+                  body.result?.indexing ||
+                  body.result?.partial) && (
+                  <div className="find-status" role="status">
+                    {body.failed
+                      ? "Article text unavailable"
+                      : body.result?.indexing
+                        ? "Indexing saved text…"
+                        : "Partial matches"}
+                  </div>
+                )}
+              {saved.slice(0, limit).map((a, i) => {
+                const prose = body.result?.groups.get(a.id);
+                return (
+                  <SwipeRow
+                    key={a.id}
+                    id={a.id}
+                    queued={queue.includes(a)}
+                    disabled={a.status !== "saved"}
+                    onQueue={() => toggle(a, true)}
+                    onArchive={() =>
+                      listMotion(() => decide(a, "archived"), true).catch(
+                        reportError,
+                      )
+                    }
                   >
-                    <ShelfLink
-                      label={a.title}
-                      items={() => menu(a)}
-                      onClick={() => open(a.id)}
+                    <div
+                      className="shelf-row"
+                      inert={body.pending}
+                      data-cursor={cursor === i || undefined}
+                      data-illustrated={illustrated || undefined}
+                      data-fetching={
+                        (reserved.has(a.id) && !a.words) || undefined
+                      }
+                      data-return-id={a.id}
                     >
-                      {illustrated && (a.image || reserved.has(a.id)) && (
-                        <ShelfArt src={a.image} pending={reserved.has(a.id)} />
-                      )}
-                      <strong>{a.title}</strong>
-                      <small>
-                        {a.kept && (
-                          <Bookmark
-                            aria-label="Favourite"
-                            size={13}
-                            fill="currentColor"
-                          />
-                        )}
-                        {illustrated && (a.favicon || reserved.has(a.id)) && (
-                          <ShelfFavicon
-                            url={a.url}
-                            src={a.favicon ?? (reserved.get(a.id)?.session === account?.session
-                              ? reserved.get(a.id)?.favicon
-                              : undefined)}
+                      <ShelfLink
+                        label={a.title}
+                        items={() => menu(a)}
+                        onClick={(event) =>
+                          openResult(a.id, event.detail === 0)
+                        }
+                      >
+                        {illustrated && (a.image || reserved.has(a.id)) && (
+                          <ShelfArt
+                            src={a.image}
                             pending={reserved.has(a.id)}
                           />
                         )}
-                        <span className="shelf-domain">{a.site}</span>{" "}
-                        {shelfDetail(a, reserved.has(a.id))}
-                        {searching &&
-                          a.tags.some((t) => !filters.includes(t)) && (
-                            <span className="matched-tags">
-                              {a.tags
-                                .filter((tag) => !filters.includes(tag))
-                                .join(" · ")}
-                            </span>
+                        <strong>{a.title}</strong>
+                        <small>
+                          {a.kept && (
+                            <Bookmark
+                              aria-label="Favourite"
+                              size={13}
+                              fill="currentColor"
+                            />
                           )}
-                      </small>
-                    </ShelfLink>
-                    {add(a)}
-                  </div>
-                </SwipeRow>
-              ))}
-              {!highlights && !saved.length && (
-                <div className="shelf-empty">
-                  <p>
-                    {searching
-                      ? "No matching articles."
-                      : view === "kept"
-                        ? "Choose Favourite from an article’s menu to find it here."
-                        : view === "saved"
-                          ? reading.length
-                            ? "No other articles in your inbox."
-                            : "Your inbox is empty."
-                          : view === "archived"
-                            ? "Articles you archive, finish or set aside appear here."
-                            : view === "dnf"
-                              ? "Articles you mark as “Didn’t finish” will appear here."
-                              : "Finished articles will appear here."}
-                  </p>
-                  {searching && (filters.length > 0 || query) && (
-                    <button
-                      className="search-close"
-                      onClick={() => {
-                        filter([]);
-                        search("");
-                        setExpanded(false);
-                        field.current?.focus();
-                      }}
-                    >
-                      Clear search
-                    </button>
-                  )}
-                </div>
+                          {illustrated && (a.favicon || reserved.has(a.id)) && (
+                            <ShelfFavicon
+                              url={a.url}
+                              src={
+                                a.favicon ??
+                                (reserved.get(a.id)?.session ===
+                                account?.session
+                                  ? reserved.get(a.id)?.favicon
+                                  : undefined)
+                              }
+                              pending={reserved.has(a.id)}
+                            />
+                          )}
+                          <span className="shelf-domain">{a.site}</span>{" "}
+                          {shelfDetail(a, reserved.has(a.id))}
+                          {searching &&
+                            a.tags.some((t) => !filters.includes(t)) && (
+                              <span className="matched-tags">
+                                {a.tags
+                                  .filter((tag) => !filters.includes(tag))
+                                  .join(" · ")}
+                              </span>
+                            )}
+                        </small>
+                      </ShelfLink>
+                      {add(a)}
+                      {full && (
+                        <SearchPassages
+                          prose={prose}
+                          notes={notes.get(a.id)}
+                          limit={previews.get(a.id) ?? PREVIEWS}
+                          resize={(n) =>
+                            setPreviews((prev) => new Map(prev).set(a.id, n))
+                          }
+                          jump={(hit, keyboard) =>
+                            openResult(a.id, keyboard, hit)
+                          }
+                        />
+                      )}
+                    </div>
+                  </SwipeRow>
+                );
+              })}
+              {saved.length > limit && (
+                <button
+                  className="search-close"
+                  type="button"
+                  ref={more}
+                  onClick={() => setLimit((n) => n + PAGE_SIZE)}
+                >
+                  Show more articles
+                </button>
               )}
+              {!highlights &&
+                !saved.length &&
+                !body.pending &&
+                !body.result?.indexing && (
+                  <div className="shelf-empty">
+                    <p>
+                      {full && !query
+                        ? "Search saved article text, highlights and notes."
+                        : searching
+                          ? "No matching articles."
+                          : view === "kept"
+                            ? "Choose Favourite from an article’s menu to find it here."
+                            : view === "saved"
+                              ? reading.length
+                                ? "No other articles in your inbox."
+                                : "Your inbox is empty."
+                              : view === "archived"
+                                ? "Articles you archive, finish or set aside appear here."
+                                : view === "dnf"
+                                  ? "Articles you mark as “Didn’t finish” will appear here."
+                                  : "Finished articles will appear here."}
+                    </p>
+                    {searching && (filters.length > 0 || query) && (
+                      <button
+                        className="search-close"
+                        onClick={() => {
+                          filter([]);
+                          search("");
+                          setExpanded(false);
+                          field.current?.focus();
+                        }}
+                      >
+                        Clear search
+                      </button>
+                    )}
+                  </div>
+                )}
             </section>
           </div>
           <Queue

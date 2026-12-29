@@ -74,12 +74,22 @@ export function useReadingPosition(
   id: string,
   ready: boolean,
   {
+    finding = false,
     startOver = false,
     passage = false,
     resume,
-  }: { startOver?: boolean; passage?: boolean; resume?: Position } = {},
+  }: {
+    finding?: boolean;
+    startOver?: boolean;
+    passage?: boolean;
+    resume?: Position;
+  } = {},
 ) {
   const session = useSession();
+  const lookup = useRef(finding);
+  useLayoutEffect(() => {
+    lookup.current = finding;
+  }, [finding]);
   // Pulls can advance the timestamp for future writes but never the
   // location of the article already on screen.
   const current = useDerived(session.reading, positions).get(id);
@@ -172,6 +182,7 @@ export function useReadingPosition(
       clearTimeout(timer);
       timer = undefined;
       if (
+        lookup.current ||
         last === window.scrollY ||
         last === null ||
         document.documentElement.scrollHeight <= window.innerHeight
