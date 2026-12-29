@@ -185,8 +185,19 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     b.shelf = g.shelf;
     b.status = shelves.get(g.shelf) ?? "On shelf";
     if (g.shelf === "did-not-finish") b.stopped = [{ after: "" }];
-    const finished = g.shelf === "read";
-    b.goodreadsReads = finished ? Math.max(1, dates.length, g.readCount ?? 1) : 0;
+    // A later shelf change can leave a past finish and an open reread.
+    // Only count dated finishes outside Read, never the open attempt.
+    const onRead = g.shelf === "read";
+    const pastFinish =
+      ["half-read", "currently-reading", "to-read"].includes(g.shelf) &&
+      dates.length > 0 &&
+      (g.readCount ?? 0) > 0;
+    const finished = onRead || pastFinish;
+    b.goodreadsReads = onRead
+      ? Math.max(1, dates.length, g.readCount ?? 1)
+      : pastFinish
+        ? dates.length
+        : 0;
     b.finish = finished ? b.goodreadsDate : "";
     for (const date of finished && dates.length ? dates : [""])
       b.events.push({

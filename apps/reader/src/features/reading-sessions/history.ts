@@ -54,7 +54,7 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
     }
     // Keep the Reader ID on matching editions so the same finish counts
     // once, while a later reread can still appear in its own year.
-    if (includes("Goodreads") && b.shelf === "read") {
+    if (includes("Goodreads") && b.goodreadsReads > 0) {
       if (!b.goodreadsDate) undatedFinishes.add(bookId);
       else
         for (const date of b.days.Goodreads) {

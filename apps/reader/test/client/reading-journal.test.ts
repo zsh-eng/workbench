@@ -925,3 +925,28 @@ it("keeps the imported month when a later finish follows the cutoff in the same 
   });
   expect(history.rereads[0].dates).toEqual(["2021-12", "2021-12-29"]);
 });
+
+it.each([
+  ["half-read", "Partly read", 2],
+  ["currently-reading", "Reading", 2],
+  ["to-read", "Want to read", 1],
+] as const)("counts a dated finish before a move to %s", async (shelf, status, readCount) => {
+  const goodreads = { ...work.goodreads, shelf, dateRead: "2021-04-18", readCount };
+  await replaceHistory(file([{ ...work, libby: [], goodreads }]));
+  const works = await load();
+  expect(works[0]).toMatchObject({ shelf, status, reads: 1, finish: "2021-04-18" });
+  const { native, history } = journalStatsInput({
+    works,
+    records: await journalRecords(),
+    filtered: false,
+  });
+  expect(
+    buildReadingSessionsOverview({
+      ...native,
+      history,
+      range: { kind: "calendar-year", year: 2021 },
+    }),
+  ).toMatchObject({ finishedBookCount: 1, rereadCount: 0 });
+  await replaceHistory(file([{ ...work, libby: [], goodreads: { ...goodreads, dateRead: null } }]));
+  expect((await load())[0]).toMatchObject({ shelf, reads: 0 });
+});
