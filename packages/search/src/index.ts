@@ -1,0 +1,203 @@
+import { anchorFor, build, visit, type Passage, type Segment } from "./segment";
+import { fold, matches, parse, sourceAt, sourceEnd, type Clause } from "./text";
+import type {
+  SearchDocument,
+  SearchOptions,
+  SearchResults,
+  SearchStats,
+  SearchHit,
+  SearchRange,
+} from "./types";
+export type * from "./types";
+
+function next(text: string, c: Clause, from = 0) {
+  const q = c.exact ?? c.text;
+  let pos = from;
+  while ((pos = text.indexOf(q, pos)) !== -1) {
+    if (matches(text, pos, c)) return pos;
+    pos++;
+  }
+  return -1;
+}
+
+function render(p: Passage, text: string, pos: number, clauses: Clause[]): SearchHit {
+  const start = sourceAt(p, pos),
+    end = sourceEnd(p, p.source, pos + clauses[0]!.text.length);
+  // Scan a bounded amount of context on both sides. Prefer complete words.
+  let left = Math.max(0, start - 70),
+    right = Math.min(p.source.length, end + 88);
+  if (left > 0) {
+    const space = p.source.slice(left, left + 18).search(/\s/u);
+    if (space >= 0) left += space + 1;
+    else if (/[\udc00-\udfff]/.test(p.source[left]!)) left--;
+  }
+  if (right < p.source.length) {
+    const space = p.source.slice(right - 18, right).search(/\s\S*$/u);
+    if (space >= 0) right += space - 18;
+    else if (/[\udc00-\udfff]/.test(p.source[right]!)) right++;
+  }
+  const ranges: SearchRange[] = [];
+  for (const c of clauses) {
+    let at = Math.max(0, pos - 72);
+    const edge = Math.min(text.length, pos + clauses[0]!.text.length + 90);
+    while (at < edge && (at = text.indexOf(c.exact ?? c.text, at)) !== -1 && at < edge) {
+      if (matches(text, at, c)) {
+        const a = sourceAt(p, at),
+          b = sourceEnd(p, p.source, at + c.text.length);
+        if (a >= left && b <= right) ranges.push({ start: p.offset + a, end: p.offset + b });
+      }
+      at++;
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  const merged: SearchRange[] = [];
+  for (const r of ranges) {
+    const prev = merged.at(-1);
+    if (prev && prev.end > r.start) prev.end = Math.max(prev.end, r.end);
+    else merged.push(r);
+  }
+  return {
+    field: p.field,
+    passageId: p.id,
+    start: p.offset + start,
+    end: p.offset + end,
+    snippet: p.source.slice(left, right),
+    snippetStart: p.offset + left,
+    ranges: merged,
+  };
+}
+
+type Row = { passage: Passage; score: number; first: number };
+function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap: number) {
+  const anchor = anchorFor(segment, clauses);
+  if (anchor === null) return;
+  const first = clauses[0]!;
+  const ordered = options.order === "source";
+  const rows: Row[] = [];
+  let total = 0,
+    score = 0;
+  function save(p: Passage, count: number, start: number) {
+    if (!count) return;
+    total += count;
+    // Saturating term frequency normalized for passage length. Metadata
+    // always leads body matches; ties retain reading order.
+    const value =
+      (p.field === "title" ? 2 : p.field === "author" ? 1 : 0) +
+      count / (count + 0.4 + p.text.length / 500);
+    score = Math.max(score, value);
+    if (!cap || (rows.length === cap && (ordered || value <= rows[rows.length - 1]!.score))) return;
+    let at = rows.length;
+    if (!ordered) while (at && rows[at - 1]!.score < value) at--;
+    rows.splice(at, 0, { passage: p, score: value, first: start });
+    if (rows.length > cap) rows.pop();
+  }
+  let current: Passage | undefined,
+    text = "",
+    firstPos = -1,
+    n = 0,
+    done = false;
+  // Count in posting order. If a later clause was rarer, scan the first
+  // clause only inside passages where that anchor was actually verified.
+  const candidate = (p: Passage, pos: number) => {
+    if (p !== current) {
+      if (current) save(current, n, firstPos);
+      current = p;
+      n = 0;
+      firstPos = -1;
+      done = options.metadata === false && p.field !== "body";
+      text = options.caseSensitive && !done ? fold(p.source, true).text : p.text;
+    }
+    if (done || (anchor && !matches(text, pos, anchor.clause))) return;
+    if (!n) {
+      for (let i = 1; i < clauses.length; i++) {
+        const c = clauses[i]!;
+        if (c !== anchor?.clause && next(text, c) < 0) {
+          done = true;
+          return;
+        }
+      }
+    }
+    if (anchor?.clause === first) {
+      if (!n) firstPos = pos;
+      n++;
+    } else {
+      done = true;
+      for (let at = next(text, first); at >= 0; at = next(text, first, at + 1)) {
+        if (!n) firstPos = at;
+        n++;
+      }
+    }
+  };
+  if (anchor) visit(segment, anchor, candidate);
+  else for (const p of segment.passages) candidate(p, 0);
+  if (current) save(current, n, firstPos);
+  if (total) return { segment, total, score, rows };
+}
+
+function limit(n: number) {
+  return n > 0 ? Math.floor(n) : 0;
+}
+
+export class SearchIndex {
+  readonly #documents = new Map<string, Segment>();
+  constructor(documents: readonly SearchDocument[] = []) {
+    for (const d of documents) this.upsert(d);
+  }
+  upsert(doc: SearchDocument) {
+    this.#documents.set(doc.id, build(doc));
+  }
+  remove(id: string) {
+    return this.#documents.delete(id);
+  }
+  clear() {
+    this.#documents.clear();
+  }
+  stats(): SearchStats {
+    const stats = {
+      documents: this.#documents.size,
+      passages: 0,
+      characters: 0,
+      tokens: 0,
+      indexBytes: 0,
+    };
+    for (const d of this.#documents.values()) {
+      stats.passages += d.passages.length;
+      stats.characters += d.characters;
+      stats.tokens += d.tokens;
+      stats.indexBytes += d.indexBytes;
+    }
+    return stats;
+  }
+  search(query: string, options: SearchOptions = {}): SearchResults {
+    const clauses = parse(query, options);
+    const result: SearchResults = { total: 0, matchedDocuments: 0, groups: [] };
+    if (!clauses.length) return result;
+    const cap = limit(options.perDocument ?? 3);
+    const groups = [];
+    const scope =
+      options.documentId === undefined
+        ? this.#documents.values()
+        : [this.#documents.get(options.documentId)];
+    for (const doc of scope) {
+      if (!doc) continue;
+      const match = count(doc, clauses, options, cap);
+      if (!match) continue;
+      result.total += match.total;
+      groups.push(match);
+    }
+    result.matchedDocuments = groups.length;
+    if (options.order !== "source") groups.sort((a, b) => b.score - a.score);
+    // Materialize source ranges and excerpts only for the visible matches.
+    for (const { segment, total, score, rows } of groups.slice(0, limit(options.limit ?? 50))) {
+      const hits: SearchHit[] = [];
+      for (const { passage: p, first } of rows) {
+        const text = options.caseSensitive ? fold(p.source, true).text : p.text;
+        for (let at = first; at >= 0 && hits.length < cap; at = next(text, clauses[0]!, at + 1))
+          hits.push(render(p, text, at, clauses));
+        if (hits.length >= cap) break;
+      }
+      result.groups.push({ id: segment.id, revision: segment.revision, total, score, hits });
+    }
+    return result;
+  }
+}
