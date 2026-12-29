@@ -1,0 +1,93 @@
+import { expect, test } from "@playwright/test";
+import { addText, article, phone, signUp, paragraphs } from "./phone";
+
+for (const width of [320, 390, 1280]) {
+  test(
+    "search saved prose and step through an article at " + width,
+    async ({ page, context }, info) => {
+      await signUp(context);
+      const item = article("https://example.com/glass", {
+        title: "Glass in winter",
+        tags: ["Nature"],
+      });
+      const other = article("https://example.org/ice", {
+        title: "Other stories",
+        tags: ["Ice"],
+      });
+      await phone(context.request).push([...item.records, ...other.records]);
+      await addText(
+        context.request,
+        item,
+        paragraphs(24) +
+          "<p>The first beam of <em>Amber</em> light crossed the window.</p>" +
+          paragraphs(12) +
+          "<p>One last beam of amber light.</p>" +
+          paragraphs(16),
+      );
+      await addText(context.request, other, "<p>A different view.</p>");
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      const input = page.getByRole("searchbox", { name: "Search articles" });
+      const rows = page.locator(".shelf-row");
+      await expect(rows).toHaveCount(2);
+      if (width < 810)
+        expect((await input.boundingBox())!.y).toBeGreaterThan(690);
+      await page.screenshot({ path: info.outputPath("shelf.png") });
+      await input.fill("g");
+      await expect(rows).toHaveCount(2);
+      await input.fill('"Amber light"');
+      await expect(rows).toHaveCount(1);
+      await expect(rows.locator("mark")).toHaveText("amber light");
+      if (width < 810)
+        expect((await input.boundingBox())!.y).toBeGreaterThan(690);
+      await page.screenshot({ path: info.outputPath("search.png") });
+      const match = page.getByRole("button", { name: "Match case" });
+      await match.click();
+      await input.fill('"AMBER LIGHT"');
+      await expect(rows).toHaveCount(0);
+      await match.click();
+      await expect(rows.locator("mark")).toHaveText("amber light");
+      await rows.locator(".shelf-link").click();
+      const bar = page.locator(".article-find");
+      await expect(bar).toContainText("2 / 2");
+      const active = () =>
+        page.evaluate(() =>
+          [...CSS.highlights.get("article-current")!].map((r) =>
+            (r as Range).toString(),
+          ),
+        );
+      await expect.poll(active).toEqual(["amber light"]);
+      await page.getByRole("button", { name: "Next match" }).click();
+      await expect.poll(active).toEqual(["Amber light"]);
+      await expect(bar).toContainText("1 / 2");
+      await expect(page.locator(".prose em")).toBeInViewport();
+      await page.screenshot({ path: info.outputPath("opened.png") });
+      await page.getByRole("button", { name: "Close find" }).click();
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+      await page.evaluate(() => scrollTo(0, 540));
+      await page.keyboard.press("Control+f");
+      const find = page.getByRole("searchbox", { name: "Find in article" });
+      await find.fill("beam");
+      await expect(bar).toContainText("1 / 2");
+      await find.press("Enter");
+      await expect(bar).toContainText("2 / 2");
+      await find.press("Escape");
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(540);
+      if (width < 810) {
+        await page.getByRole("button", { name: "Find in article" }).click();
+        await find.fill("beam");
+        await expect(bar).toContainText("1 / 2");
+        await page.getByRole("button", { name: "Back to library" }).click();
+        await page
+          .getByRole("button", { name: "Article", exact: true })
+          .click();
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(540);
+      }
+      await page.goBack();
+      await expect(input).toHaveValue('"AMBER LIGHT"');
+      await input.fill("#nat");
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText("Glass in winter");
+    },
+  );
+}

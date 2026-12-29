@@ -33,16 +33,23 @@ function Tracking({
   url,
   finished,
   passage,
+  finding,
   resume,
 }: {
   id: string;
   url: string;
   finished: boolean;
   passage: boolean;
+  finding: boolean;
   resume?: Position;
 }) {
   const session = useSession();
-  useReadingPosition(id, true, { startOver: finished, passage, resume });
+  useReadingPosition(id, true, {
+    startOver: finished,
+    passage,
+    resume,
+    finding,
+  });
   useReadingClock(session, url, true);
   useEffect(() => {
     void session.arctic
@@ -150,6 +157,7 @@ export function Component() {
       scope={session.account.userId}
       account={{
         session,
+        library,
         pending,
         notebook,
         showNotebook: (show) =>
@@ -165,13 +173,14 @@ export function Component() {
           save: (item) => saveAnnotation(session, item),
           edit: (item, fields) => editAnnotation(session, item, fields),
         },
-        tracking: (resume) =>
+        tracking: (resume, finding) =>
           active && (
             <Tracking
               key={active.id}
               id={active.id}
               url={active.url}
               resume={resume}
+              finding={finding}
               passage={!!passage}
               finished={decisions[active.id]?.status === "finished"}
             />

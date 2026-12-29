@@ -300,10 +300,7 @@ export class Session {
       return existing;
     }
     const work = (async () => {
-      const cached = await transact(this.db, ["files"], "readonly", (tx) =>
-        promised<{ html: string } | undefined>(tx.objectStore("files").get(id)),
-      );
-      return cached ? cached.html : this.download(id);
+      return (await this.localFile(id)) ?? this.download(id);
     })();
     this.files.set(id, work);
     // The reader keeps its own cleaned copies (src/text.ts); a few raw ones
@@ -312,6 +309,22 @@ export class Session {
       this.files.delete(old);
     work.catch(() => this.files.delete(id));
     return work;
+  }
+
+  /** Indexing must never request a missing file or evict a prefetched copy. */
+  async localFile(id: string) {
+    const cached = await transact(this.db, ["files"], "readonly", (tx) =>
+      promised<{ html: string } | undefined>(tx.objectStore("files").get(id)),
+    );
+    return cached?.html;
+  }
+
+  private fileListeners = new Set<(id: string) => void>();
+  onLocalFile(listener: (id: string) => void) {
+    this.fileListeners.add(listener);
+    return () => {
+      this.fileListeners.delete(listener);
+    };
   }
 
   /** The copies that this browser keeps. */
@@ -449,10 +462,11 @@ export class Session {
     return html;
   }
 
-  private storeFile(id: string, html: string) {
-    return transact(this.db, ["files"], "readwrite", async (tx) => {
+  private async storeFile(id: string, html: string) {
+    await transact(this.db, ["files"], "readwrite", async (tx) => {
       tx.objectStore("files").put({ id, html, savedAt: Date.now() });
     });
+    for (const listener of this.fileListeners) listener(id);
   }
 
   close() {
