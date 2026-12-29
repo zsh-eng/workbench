@@ -29,7 +29,10 @@ const noBooks: Book[] = [];
 export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
   const { catalog, revision, indexing, count, error } = useCatalog();
   const { key } = useLocation();
-  const saved = catalog.lastSearch.get(key);
+  const [saved] = useState(() => catalog.lastSearch.get(key));
+  useEffect(() => {
+    catalog.lastSearch.delete(key);
+  }, [key, catalog]);
   const place = usePlaceSearch(saved?.text);
   const [exact, setExact] = useState(saved?.exact ?? false);
   const [selected, select] = useState(saved?.selected);
@@ -143,12 +146,31 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     if (current) open(current, current.titleMatch ? undefined : current.body?.hits[0]);
   });
   useEffect(() => {
+    if (place.terms !== term) submitted.current = undefined;
     if (!pending && submitted.current === queryKey) {
       submitted.current = undefined;
       openCurrent();
     }
     if (submitted.current !== queryKey) submitted.current = undefined;
-  }, [pending, queryKey]);
+  }, [pending, queryKey, place.terms, term]);
+  // The shell can restore scroll before a body-only result has arrived.
+  // Return to the selected row once, without raising a phone keyboard.
+  const restoring = useRef(saved?.selected);
+  const returningTo = current?.book.id;
+  useLayoutEffect(() => {
+    if (!restoring.current) return;
+    if (selected !== restoring.current || place.terms !== term) {
+      restoring.current = undefined;
+      return;
+    }
+    if (pending || returningTo !== restoring.current) return;
+    const row = document.querySelector("[data-book-result][aria-current=true]");
+    if (!row) return;
+    restoring.current = undefined;
+    if (matchMedia("(pointer:fine)").matches)
+      place.inputRef.current?.focus({ preventScroll: true });
+    row.closest(".book-match")?.scrollIntoView({ block: "nearest" });
+  }, [pending, returningTo, selected, place.inputRef, place.terms, term]);
   const keyboard = useRef(false);
   useLayoutEffect(() => {
     if (!keyboard.current) return;

@@ -1,0 +1,72 @@
+.reader-find-field {
+  --rim: color-mix(in srgb, var(--foreground) 7%, transparent);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--foreground) 4.5%, var(--background));
+  box-shadow: inset 0 0 0 1px var(--rim);
+  color: var(--muted-foreground);
+  padding: 0 3px 0 14px;
+  height: 44px;
+
+  gap: 4px;
+}
+.reader-find-field:focus-within {
+  --rim: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+.reader-find-field > svg {
+  margin-right: 6px;
+}
+.reader-find-field input {
+  font-size: 19px;
+  color: var(--foreground);
+  line-height: 1.2;
+}
+.reader-find-field input::placeholder {
+  color: var(--muted-foreground);
+}
+.reader-find-field button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  height: 38px;
+  min-width: 38px;
+  cursor: pointer;
+}
+.reader-find-field .find-clear span {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--foreground) 37%, transparent);
+  color: var(--background);
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+}
+.reader-find-field .find-clear:hover span {
+  background: var(--muted-foreground);
+}
+.reader-find-field .find-case {
+  font-size: 15px;
+  letter-spacing: -0.035em;
+  font-weight: 500;
+  position: relative;
+}
+.reader-find-field .find-case[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--highlighter-band) 55%, transparent);
+  color: var(--foreground);
+}
+.reader-find-field .find-case[aria-pressed="false"]::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: -2px;
+  width: 1px;
+  background: color-mix(in srgb, var(--foreground) 13%, transparent);
+}
+
+.reader-find-field button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.reader-find-field button:hover {
+  color: var(--foreground);
+}

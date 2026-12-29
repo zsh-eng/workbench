@@ -1,7 +1,9 @@
+import { FindControls } from "@/components/FindControls";
+import { shouldWaitForMore } from "@workbench/search";
 import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import { SheetBar } from "@/components/ui/detent-sheet";
 import { cn } from "@/lib/utils";
-import { Check, CircleX, EyeOff, Search } from "lucide-react";
+import { Check, EyeOff, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReaderSearch, ReaderSearchAnnotation, ReaderSearchResult } from "./use-reader-search";
 
@@ -335,10 +337,7 @@ export function ReaderSearchPanel({
 
   const field = (
     <div
-      className={cn(
-        "flex h-11 min-w-0 flex-1 items-center gap-1 rounded-2xl bg-foreground/[.045] pr-[3px] pl-3.5 text-muted-foreground inset-ring inset-ring-foreground/[.07] focus-within:inset-ring-foreground/[.16]",
-        inSheetBar && "-my-0.5",
-      )}
+      className={cn("reader-find-field flex min-w-0 flex-1 items-center", inSheetBar && "-my-0.5")}
     >
       <Search className="mr-1.5 size-[17px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
       <input
@@ -351,24 +350,22 @@ export function ReaderSearchPanel({
         inputMode="search"
         value={value}
         onChange={(event) => {
-          // Every keystroke searches: a search takes a few
-          // milliseconds, and a newer query stops the one running.
+          pendingStep.current = null;
           setValue(event.target.value);
-          setQuery(event.target.value);
+          if (!shouldWaitForMore(event.target.value)) setQuery(event.target.value);
         }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
           event.preventDefault();
           // A phone's Search key puts the keyboard away to show results.
-          if (autoFocus === "when-empty") {
+          if (autoFocus === "when-empty" || !settled) {
             if (!settled) setQuery(value);
-            event.currentTarget.blur();
+            if (autoFocus === "when-empty") event.currentTarget.blur();
             return;
           }
           // Enter goes to the nearest match, once the search is done.
           pendingStep.current = event.shiftKey ? "previous" : "next";
-          if (!settled) setQuery(value);
-          else stepIfDone();
+          stepIfDone();
         }}
         aria-label="Search this book"
         placeholder="Search this book"
@@ -378,35 +375,20 @@ export function ReaderSearchPanel({
         spellCheck={false}
         className="h-full min-w-0 flex-1 appearance-none bg-transparent text-[19px] leading-[1.2] text-foreground outline-none placeholder:text-muted-foreground"
       />
-      {value && (
-        <button
-          type="button"
-          aria-label="Clear search"
-          onClick={() => {
-            pendingStep.current = null;
-            setValue("");
-            setQuery("");
-            inputRef.current?.focus();
-          }}
-          className="grid size-[38px] shrink-0 place-items-center rounded-[13px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <CircleX size={17} />
-        </button>
-      )}
-      <button
-        type="button"
-        aria-label="Match case"
-        title="Match case"
-        aria-pressed={state.caseSensitive}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => {
+      <FindControls
+        filled={!!value}
+        sensitive={state.caseSensitive}
+        clear={() => {
+          pendingStep.current = null;
+          setValue("");
+          setQuery("");
+          inputRef.current?.focus();
+        }}
+        toggle={() => {
           pendingStep.current = null;
           search.setCaseSensitive(!state.caseSensitive);
         }}
-        className="relative grid size-[38px] shrink-0 place-items-center rounded-[13px] text-[15px] font-medium tracking-[-0.035em] transition-colors before:absolute before:inset-y-[11px] before:-left-0.5 before:w-px before:bg-foreground/[.13] aria-pressed:before:hidden hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-[var(--highlighter-band)] aria-pressed:text-foreground dark:aria-pressed:bg-[var(--highlighter-band)]/50"
-      >
-        Aa
-      </button>
+      />
     </div>
   );
 

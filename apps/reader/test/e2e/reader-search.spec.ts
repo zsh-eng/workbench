@@ -321,7 +321,9 @@ test("Find combines scope and case, and pins the visible boundary while stepping
   await page.mouse.move(200, 10);
   await button("Find in book").click();
   await expect(searchField(page)).toBeFocused();
-  await search(page, "A");
+  await searchField(page).fill("A");
+  await expect(results(page)).toHaveCount(0);
+  await searchField(page).press("Enter");
   await expect(results(page).first()).toBeVisible();
   await search(page, '"alice"');
   await expect(results(page).first()).toBeVisible();

@@ -743,3 +743,56 @@ test("Archive imports land directly on that shelf and stay there on reload", asy
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(title).toBeVisible();
 });
+
+test("a passage in Library opens that text and Back restores the search", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", { name: "Search library" });
+  await field.fill('"white rabbit"');
+  const excerpt = page.locator(".match-excerpt").first();
+  await expect(excerpt.locator("mark").first()).toHaveText(/white rabbit/i);
+  await field.fill("c");
+  await expect(excerpt.locator("mark").first()).toHaveText(/white rabbit/i);
+  await field.press("Enter");
+  await expect(excerpt.locator("mark").first()).toHaveText(/^c$/i);
+  await field.fill('"dINah"');
+  await expect(excerpt.locator("mark").first()).toHaveText("Dinah");
+  await page.getByRole("button", { name: "Match case" }).click();
+  await expect(page.getByText(/No books match/)).toBeVisible();
+  await field.fill('"Dinah"');
+  await excerpt.click();
+  await expect(page.getByTestId("search-stepper")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Array.from(CSS.highlights.get("reader-search-active") ?? [])
+          .map((r) => r.toString())
+          .join(""),
+      ),
+    )
+    .toContain("Dinah");
+  await page.goBack();
+  await expect(field).toHaveValue('"Dinah"');
+  await expect(page.getByRole("button", { name: "Match case" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(excerpt).toBeVisible();
+});
+
+test("removing a local copy retires its passages and preserves title search", async ({
+  page,
+  localBook,
+}) => {
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", { name: "Search library" });
+  await field.fill('"Dinah"');
+  await expect(page.locator(".match-excerpt")).toBeVisible();
+  await removeLocalCopy(page, localBook.id);
+  await expect(page.locator(".match-excerpt")).toHaveCount(0);
+  await field.fill("Wonderland");
+  await expect(page.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible();
+});

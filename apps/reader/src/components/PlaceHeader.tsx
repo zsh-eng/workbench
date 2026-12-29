@@ -1,3 +1,4 @@
+import { FindControls } from "./FindControls";
 import { AccountMenu } from "@/components/AccountMenu";
 import { PlaceNav, type AppPlace } from "@/components/AppNavigation";
 import {
@@ -153,7 +154,7 @@ export function PlaceHeader({
                 role="search"
                 className={cn(
                   "absolute inset-0 flex items-center gap-2.5",
-                  find && "library-field",
+                  find && "reader-find-field library-field",
                 )}
                 {...FADE}
               >
@@ -192,35 +193,15 @@ export function PlaceHeader({
                   )}
                 />
                 {find && (
-                  <>
-                    {search && (
-                      <button
-                        className="find-clear"
-                        type="button"
-                        aria-label="Clear search"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setSearch("");
-                          inputRef.current?.focus();
-                        }}
-                      >
-                        <span>
-                          <X size={11} strokeWidth={2.4} />
-                        </span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      aria-label="Match case"
-                      aria-pressed={find.exact}
-                      className="find-case"
-                      title="Match case"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={find.toggle}
-                    >
-                      Aa
-                    </button>
-                  </>
+                  <FindControls
+                    filled={!!search}
+                    sensitive={find.exact}
+                    toggle={find.toggle}
+                    clear={() => {
+                      setSearch("");
+                      inputRef.current?.focus();
+                    }}
+                  />
                 )}
                 {terms && count && (
                   <span
