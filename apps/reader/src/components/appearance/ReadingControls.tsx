@@ -2,7 +2,7 @@ import { InkChoices, SettingsRow } from "@/components/appearance/settings-layout
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { READING_FONTS, type FontFamily } from "@/lib/reading-fonts";
+import { getReadingFont, getReadingFonts, type FontFamily } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import {
   isJustifiedTextAlign,
@@ -33,6 +33,7 @@ export function ReadingFontChoices({
   onChange: (font: FontFamily) => void;
   compact?: boolean;
 }) {
+  const current = getReadingFont(value);
   return (
     <div
       role="group"
@@ -42,8 +43,8 @@ export function ReadingFontChoices({
         compact ? "-mx-2 gap-x-1.5 gap-y-0.5 py-2" : "-mx-2.5 gap-x-3 gap-y-1 py-2.5",
       )}
     >
-      {READING_FONTS.map((font) => {
-        const selected = value === font.id;
+      {getReadingFonts().map((font) => {
+        const selected = current.id === font.id;
         return (
           <button
             key={font.id}

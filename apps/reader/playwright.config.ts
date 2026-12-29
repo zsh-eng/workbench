@@ -61,6 +61,7 @@ export default defineConfig({
         "press.spec.ts",
         "earlier.spec.ts",
         "reader-footnotes.spec.ts",
+        "reader-fonts.spec.ts",
       ],
       use: { ...devices["iPhone 13"] },
     },

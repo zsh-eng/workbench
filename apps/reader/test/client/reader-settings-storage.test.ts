@@ -1,3 +1,5 @@
+import { ReadingFontChoices } from "@/components/appearance/ReadingControls";
+import { getReadingFont } from "@/lib/reading-fonts";
 import { ReaderSettingsProvider, useReaderSettings } from "@/hooks/use-reader-settings";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
@@ -132,4 +134,34 @@ it("reopens a saved Inter choice in System, the sans that replaced it", () => {
   }
   render(createElement(ReaderSettingsProvider, null, createElement(FontProbe)));
   expect(screen.getByRole("status").textContent).toBe("system");
+});
+
+it("shows the actual fallback without replacing a saved Seravek preference", () => {
+  // An unavailable family measures exactly like the fallback.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    measureText: () => ({ width: 140 }),
+  } as unknown as CanvasRenderingContext2D);
+  const saved = '{"fontFamily":"seravek"}';
+  localStorage.setItem("epub-reader-settings", saved);
+  function FontProbe() {
+    const { settings, updateSettings } = useReaderSettings();
+    return createElement(
+      "div",
+      null,
+      createElement(ReadingFontChoices, {
+        value: settings.fontFamily,
+        onChange: (fontFamily) => updateSettings({ fontFamily }),
+      }),
+      createElement("button", { onClick: () => updateSettings({ fontSize: 20 }) }, "Larger"),
+    );
+  }
+  render(createElement(ReaderSettingsProvider, null, createElement(FontProbe)));
+  expect(screen.queryByRole("button", { name: "Seravek" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Source Sans", pressed: true })).toBeTruthy();
+  expect(getReadingFont("seravek").stack).toEqual(getReadingFont("source-sans").stack);
+  fireEvent.click(screen.getByRole("button", { name: "Larger" }));
+  expect(JSON.parse(localStorage.getItem("epub-reader-settings")!)).toMatchObject({
+    fontFamily: "seravek",
+    fontSize: 20,
+  });
 });

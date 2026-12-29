@@ -1,7 +1,7 @@
 import { PenMark } from "@/components/PenMark";
 import { APP_TITLE_TYPE } from "@/components/app-header-styles";
 import { GROUP_LABEL_TYPE, SURFACE_TITLE_TYPE } from "@/components/type-voices";
-import { getReadingFont, READING_FONTS } from "@/lib/reading-fonts";
+import { getReadingFont, getReadingFonts } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import { READER_FONT_SIZE_DEFAULT_PX } from "@/types/reader.types";
 import {
@@ -116,7 +116,7 @@ function Voice({
  */
 export function TypeTile() {
   const [view, setView] = useState<"faces" | "scale">("faces");
-  const others = READING_FONTS.filter((font) => font.id !== "lora");
+  const others = getReadingFonts().filter((font) => font.id !== "lora");
   return (
     <Tile
       place={[1, 7, 15, 3]}
