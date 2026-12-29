@@ -26,6 +26,7 @@ interface UseReaderChapterContentOptions {
   ignoredHandoff?: string;
   resumeAnchor?: ContentAnchor;
   highlightId?: string;
+  readerFind?: import("../search/search-protocol").ReaderFindRequest;
   bookId?: string;
   book: Book | null;
   publisherBookStylingEnabled: boolean;
@@ -58,6 +59,7 @@ export function useReaderChapterContent({
   bookId,
   book,
   highlightId,
+  readerFind,
   ignoredHandoff,
   resumeAnchor,
   publisherBookStylingEnabled,
@@ -115,6 +117,19 @@ export function useReaderChapterContent({
       ignoredHandoff,
     ],
   );
+  // Resolve the requested offset before first layout. A history entry
+  // can outlive this edition, so coordinates must belong to the local file.
+  const findLocation =
+    !highlightId &&
+    sourceFileId &&
+    readerFind?.sourceFileId === sourceFileId &&
+    readerFind.chapterIndex !== undefined &&
+    chapterEntries[readerFind.chapterIndex] &&
+    readerFind.start !== undefined &&
+    Number.isSafeInteger(readerFind.start) &&
+    readerFind.start >= 0
+      ? { chapterIndex: readerFind.chapterIndex, searchOffset: readerFind.start, isRestore: false }
+      : undefined;
   const initialLocation = useSessionInitialReaderLocation({
     bookId,
     totalChapters: chapterEntries.length,
@@ -125,7 +140,8 @@ export function useReaderChapterContent({
       !matching &&
       (highlightId === undefined || highlightsQuery.isSuccess),
     requestedLocation:
-      target && targetChapterIndex >= 0
+      findLocation ??
+      (target && targetChapterIndex >= 0
         ? {
             chapterIndex: targetChapterIndex,
             highlightId: target.id,
@@ -153,7 +169,7 @@ export function useReaderChapterContent({
                   chapterProgress: local.scrollProgress,
                   isRestore: true,
                 }
-              : undefined,
+              : undefined),
   });
 
   const bodyCacheQuery = useReaderBodyCacheQuery({

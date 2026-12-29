@@ -111,7 +111,7 @@ export interface ReaderSearch {
   showMore: () => void;
   cancel: () => void;
   /** Opens a result as a jump the reader can go back from. */
-  open: (index: number) => void;
+  open: (index: number, options?: { alreadyVisible: boolean }) => void;
   next: () => void;
   previous: () => void;
   openAnnotation: (annotation: ReaderSearchAnnotation) => void;
@@ -794,13 +794,18 @@ export function useReaderSearch({
   }, [activeId, results]);
 
   const open = useCallback(
-    (index: number) => {
+    (index: number, options?: { alreadyVisible: boolean }) => {
       const result = results[index];
       if (!result) return;
       pendingStep.current = null;
       setActiveId(result.id);
       setShown((count) => Math.max(count, Math.ceil((index + 1) / RESULTS_PAGE) * RESULTS_PAGE));
-      goToTextOffset(result.chapterIndex, result.start, previewOnly ? "search-preview" : "search");
+      if (!options?.alreadyVisible)
+        goToTextOffset(
+          result.chapterIndex,
+          result.start,
+          previewOnly ? "search-preview" : "search",
+        );
     },
     [goToTextOffset, previewOnly, results],
   );

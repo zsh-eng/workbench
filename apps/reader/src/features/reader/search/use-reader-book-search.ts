@@ -203,8 +203,20 @@ export function useReaderBookSearch({
     )
       return;
     opened.current = true;
-    if (target >= 0) search.open(target);
-    else onOpen();
+    if (target < 0) {
+      onOpen();
+      return;
+    }
+    // An initial match is already on the page. Sending a second
+    // navigation could change the facing page as more chapters arrive.
+    const { chapterIndex, start } = request;
+    const alreadyVisible =
+      !!request.sourceFileId &&
+      (chapterIndex > place.first.chapterIndex ||
+        (chapterIndex === place.first.chapterIndex && start >= place.first.offset)) &&
+      (chapterIndex < place.last.chapterIndex ||
+        (chapterIndex === place.last.chapterIndex && start < place.last.offset));
+    search.open(target, { alreadyVisible });
   }, [
     request,
     displayReady,

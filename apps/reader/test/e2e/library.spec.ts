@@ -763,6 +763,20 @@ test("a passage in Library opens that text and Back restores the search", async 
   await page.getByRole("button", { name: "Match case" }).click();
   await expect(page.getByText(/No books match/)).toBeVisible();
   await field.fill('"Dinah"');
+  // Even a one-frame jump from the saved page is distracting and
+  // could briefly expose a later passage.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const first = document.querySelector(
+        '[data-reader-spread-layer="current"] [data-reader-page-content]',
+      );
+      if (!first) return;
+      observer.disconnect();
+      const spread = first.closest('[data-reader-spread-layer="current"]');
+      Object.assign(window, { firstSpread: spread?.textContent });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await excerpt.click();
   await expect(page.getByTestId("search-stepper")).toBeVisible();
   await expect
@@ -774,6 +788,9 @@ test("a passage in Library opens that text and Back restores the search", async 
       ),
     )
     .toContain("Dinah");
+  expect(
+    await page.evaluate(() => (window as Window & { firstSpread?: string }).firstSpread),
+  ).toContain("Dinah");
   await page.goBack();
   await expect(field).toHaveValue('"Dinah"');
   await expect(field).toBeFocused();

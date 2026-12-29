@@ -381,10 +381,14 @@ test("a library match opens the exact later occurrence without saving a jump", a
       start: Number(el.getAttribute("data-search-start")),
       end: Number(el.getAttribute("data-search-end")),
     }));
+  const sourceFileId = await page.evaluate(async (id) => {
+    const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
+    return (await db.books.get(id))!.sourceFileId;
+  }, localBook.id);
   await page.evaluate(
     (readerFind) =>
       history.replaceState({ ...history.state, usr: { readerFind, fromLibrarySearch: true } }, ""),
-    request,
+    { ...request, sourceFileId },
   );
   await page.reload();
   await expect(page.getByTestId("search-stepper")).toContainText("8 of");
@@ -397,6 +401,10 @@ test("a library match opens the exact later occurrence without saving a jump", a
   );
   await expect(results(page).nth(7)).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1024, height: 750 });
+  await waitForReaderReady(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await checkpoint(page, localBook.id)).toEqual(saved);
   await page.mouse.move(200, 10);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await expect(page).not.toHaveURL(/\/reader\//);
@@ -427,4 +435,25 @@ test("Avoid spoilers hides later highlights as well as their matching text", asy
   await expect(annotations).toHaveCount(0);
   await expect(page.locator("[data-search-status]")).toHaveText("No matches up to your place");
   await expect(results(page)).toHaveCount(0);
+});
+
+test("Read from here adopts a Library passage only on request", async ({ page, localBook }) => {
+  const before = await checkpoint(page, localBook.id);
+  await page.keyboard.press("/");
+  await page.getByRole("searchbox", { name: "Search library" }).fill('"Dinah"');
+  await page.locator(".match-excerpt").first().click();
+  const bar = page.getByTestId("search-stepper");
+  await expect(bar).toBeVisible();
+  await waitForReaderReady(page);
+  await bar.getByRole("button", { name: "Close search" }).click();
+  await page.mouse.move(200, 10);
+  const adopt = page.getByRole("button", { name: "Read from here", exact: true });
+  await expect(adopt).toBeVisible();
+  expect(await checkpoint(page, localBook.id)).toEqual(before);
+  await adopt.click();
+  await expect.poll(() => checkpoint(page, localBook.id)).not.toEqual(before);
+  await page.reload();
+  await waitForReaderReady(page);
+  await expect(page.locator(CURRENT_SPREAD)).toContainText("Dinah");
+  await expect(bar).toHaveCount(0);
 });

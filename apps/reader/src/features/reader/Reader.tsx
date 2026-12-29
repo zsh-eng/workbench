@@ -73,22 +73,25 @@ export function Reader({ bookId }: { bookId: string }) {
   // Freeze the opening intent for this mount. During a crossfade the router
   // can already point elsewhere, but this visit must still leave no writes.
   const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? undefined);
-  const [readerFind] = useState<ReaderFindRequest | undefined>(() => route.state?.readerFind);
+  const [readerFind, setReaderFind] = useState<ReaderFindRequest | undefined>(
+    () => route.state?.readerFind,
+  );
   const [fromLibrarySearch] = useState(() => route.state?.fromLibrarySearch === true);
-  const visiting = highlightId !== undefined;
+  const visiting = highlightId !== undefined || !!readerFind;
   const fromJournal = visiting && route.state?.fromJournal === true;
   const fromHighlights = visiting && route.state?.fromHighlights === true;
   function readFromHere() {
     const params = new URLSearchParams(searchParams);
     params.delete("highlight");
     setHighlightId(undefined);
+    setReaderFind(undefined);
     // Preserve the live pagination session as the URL becomes a normal
     // reading link. A reload will open at the newly committed position.
     void navigate(
       { pathname: route.pathname, search: params.toString(), hash: route.hash },
       {
         replace: true,
-        state: { adoptedHighlight: highlightId },
+        state: { adoptedHighlight: highlightId, fromLibrarySearch },
       },
     );
   }
@@ -190,12 +193,20 @@ export function Reader({ bookId }: { bookId: string }) {
   } = useReaderSession({
     bookId,
     highlightId,
+    readerFind,
     viewport: stageViewport,
     spreadColumns: resolvedSpreadColumns,
     layoutReady: isReaderStageMeasured,
     scrollLocation,
     previewFontFamily,
   });
+  // A browser history entry may refer to a file that has been replaced.
+  if (
+    readerFind?.sourceFileId &&
+    sessionState.book &&
+    sessionState.book.sourceFileId !== readerFind.sourceFileId
+  )
+    setReaderFind(undefined);
   const resumeBackgroundLoad = sessionActions.resumeBackgroundLoad;
   const endHistoryGroup = sessionActions.endHistoryGroup;
   useEffect(() => {
@@ -347,7 +358,7 @@ export function Reader({ bookId }: { bookId: string }) {
     locate: sessionResources.locateAnchors,
     // A Library passage opens at the match, even if another device
     // has a newer checkpoint. Offering to undo a resume is misleading.
-    enabled: !visiting && !readerFind && settledPaintReady,
+    enabled: !visiting && settledPaintReady,
     scrolling: !!scrollLocation,
   });
   useReaderPerformanceTraceLifecycle({
@@ -367,7 +378,7 @@ export function Reader({ bookId }: { bookId: string }) {
     resumeBackgroundLoad();
   }, [resumeBackgroundLoad, settledPaintReady]);
   const statusPrompt = useReaderStatusPrompt({
-    bookId: visiting || readerFind ? undefined : bookId,
+    bookId: visiting ? undefined : bookId,
     inlineReceipt: isMobile,
     surface:
       !places.visible &&
@@ -777,7 +788,9 @@ export function Reader({ bookId }: { bookId: string }) {
                     />
                   ) : visiting ? (
                     chromeVisible &&
-                    sessionState.pagination.spread?.intent.kind !== "preview" && (
+                    (sessionState.pagination.spread?.intent.kind !== "preview" ||
+                      (readerFind &&
+                        sessionState.pagination.spread.intent.source === "search")) && (
                       <button
                         type="button"
                         onClick={readFromHere}

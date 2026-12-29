@@ -71,6 +71,7 @@ export type SearchWorkerResponse =
 
 /** Private navigation state from library Find. Never put search terms in links. */
 export interface ReaderFindRequest {
+  sourceFileId?: string;
   query: string;
   caseSensitive?: boolean;
   chapterIndex?: number;

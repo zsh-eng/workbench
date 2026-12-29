@@ -119,6 +119,7 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
       hit && query
         ? {
             query,
+            sourceFileId: book.sourceFileId,
             caseSensitive: exact,
             chapterIndex: Number(hit.passageId.split(".")[0]),
             start: hit.start,
