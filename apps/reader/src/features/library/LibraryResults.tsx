@@ -222,6 +222,7 @@ function Passage({ hit }: { hit: SearchHit }) {
       {hit.snippetStart > 0 ? "… " : ""}
       {parts}
       {hit.snippet.slice(cursor)}
+      {/[.!?…][”’"]?\s*$/u.test(hit.snippet) ? "" : "…"}
     </>
   );
 }
@@ -239,7 +240,10 @@ function Jacket({ book, covers }: { book: Book; covers: Covers }) {
 }
 function section(book: Book, hit: SearchHit) {
   const i = Number(hit.passageId.split(".")[0]);
-  return getChapterTitleFromSpine(book, i) || "Chapter " + (i + 1);
+  // Some EPUBs use the ISBN as a prefix on every spine filename.
+  return (
+    getChapterTitleFromSpine(book, i)?.replace(/^97[89]\d{10}\s+/u, "") || "Chapter " + (i + 1)
+  );
 }
 export function LibraryResults({ search: s, covers }: { search: Search; covers: Covers }) {
   const { current, rows } = s;
@@ -330,11 +334,6 @@ export function LibraryResults({ search: s, covers }: { search: Search; covers: 
                       {book.archived ? " · Archive" : ""}
                     </small>
                   </span>
-                  {body && body.total > 1 && (
-                    <span className="tabular-nums" aria-label={body.total + " matches"}>
-                      {body.total.toLocaleString()}
-                    </span>
-                  )}
                 </button>
                 {hit && (
                   <button

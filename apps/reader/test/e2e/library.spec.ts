@@ -776,6 +776,7 @@ test("a passage in Library opens that text and Back restores the search", async 
     .toContain("Dinah");
   await page.goBack();
   await expect(field).toHaveValue('"Dinah"');
+  await expect(field).toBeFocused();
   await expect(page.getByRole("button", { name: "Match case" })).toHaveAttribute(
     "aria-pressed",
     "true",

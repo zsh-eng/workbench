@@ -345,7 +345,9 @@ export function Reader({ bookId }: { bookId: string }) {
     state: sessionState,
     actions: sessionActions,
     locate: sessionResources.locateAnchors,
-    enabled: !visiting && settledPaintReady,
+    // A Library passage opens at the match, even if another device
+    // has a newer checkpoint. Offering to undo a resume is misleading.
+    enabled: !visiting && !readerFind && settledPaintReady,
     scrolling: !!scrollLocation,
   });
   useReaderPerformanceTraceLifecycle({
@@ -365,7 +367,7 @@ export function Reader({ bookId }: { bookId: string }) {
     resumeBackgroundLoad();
   }, [resumeBackgroundLoad, settledPaintReady]);
   const statusPrompt = useReaderStatusPrompt({
-    bookId: visiting ? undefined : bookId,
+    bookId: visiting || readerFind ? undefined : bookId,
     inlineReceipt: isMobile,
     surface:
       !places.visible &&
