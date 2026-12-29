@@ -15,7 +15,11 @@ export function useQuery(initial = "") {
     setDraft(text);
     if (!shouldWaitForMore(text)) commit(text.trim());
   }
-  return { draft, query, edit, submit: () => commit(draft.trim()) };
+  function submit(text = draft) {
+    setDraft(text);
+    commit(text.trim());
+  }
+  return { draft, query, edit, submit };
 }
 
 type Result = {

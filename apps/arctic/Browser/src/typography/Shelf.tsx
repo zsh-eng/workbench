@@ -387,17 +387,20 @@ export function Shelf({
   // Keep a broad query as cheap to paint as a narrow one. The shelf stays
   // mounted while reading, so Back can restore a row beyond the first page.
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const more = useCallback((button: HTMLButtonElement | null) => {
-    if (!button) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) setLimit((n) => n + PAGE_SIZE);
-      },
-      { rootMargin: "500px" },
-    );
-    observer.observe(button);
-    return () => observer.disconnect();
-  }, []);
+  const more = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) setLimit((n) => n + PAGE_SIZE);
+        },
+        { rootMargin: "500px" },
+      );
+      observer.observe(button);
+      return () => observer.disconnect();
+    },
+    [setLimit],
+  );
   const queued = useRef(false);
   const lookup = useRef<Position | null>(null);
   const [queueOnly, showQueue] = useState(false);
@@ -614,6 +617,13 @@ export function Shelf({
     showQueue(false);
   }
   function switchScope(inside: boolean) {
+    // Switching scope explicitly submits even a held one-letter draft.
+    // From the reader carry over the live Find field, not the old shelf query.
+    const find = !browsing && document.querySelector(".article-find");
+    if (find) {
+      submit(find.querySelector("input")?.value);
+      matchCase(!!find.querySelector('.match-case[aria-pressed="true"]'));
+    } else submit();
     startSearch();
     setFull(inside);
     selectResult(-1);
@@ -895,8 +905,8 @@ export function Shelf({
       ) {
         e.preventDefault();
         focusOnReturn.current = !browsing;
-        inbox();
         switchScope(true);
+        inbox();
         if (browsing) field.current?.select();
         return;
       }

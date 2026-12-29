@@ -231,13 +231,24 @@ test("expand one article, jump to a later passage and search everywhere from the
   await expect(excerpts).toHaveCount(4);
   await excerpts.last().click();
   await expect(page.locator(".article-find")).toContainText("4 / 4");
+  await page.getByRole("searchbox", { name: "Find in article" }).fill("scene");
+  const match = page.getByRole("button", { name: "Match case" });
+  await match.click();
   await page.keyboard.press("Meta+Shift+f");
   await expect(input).toBeFocused();
-  await expect(input).toHaveValue("winter");
+  await expect(input).toHaveValue("scene");
+  await expect(match).toHaveAttribute("aria-pressed", "true");
   await expect(rows).toContainText("Moonlit garden");
   await input.press("Escape");
+  await input.fill("Winter");
   await expect(rows).toContainText("Winter");
   await expect(rows.locator(".find-excerpt")).toHaveCount(0);
+  await input.fill("C");
+  await expect(rows).toContainText("Winter");
+  await page
+    .getByRole("button", { name: "Search inside all articles" })
+    .click();
+  await expect(excerpts).toHaveText(["Winter scene C."]);
 });
 
 test("highlighted text has one preview and a note jumps to its passage", async ({
