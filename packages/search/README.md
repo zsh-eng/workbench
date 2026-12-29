@@ -46,6 +46,9 @@ if (hit) {
 - One hit represents an occurrence of the first clause. Overlapping hits
   count. Results include exact totals before the group limit (50) and
   per-document hit limit (3). A zero limit requests counts without snippets.
+  With `distinctPassages`, each group includes `passageCount` before limits
+  and at most one hit per passage. Supply `expanded: new Map([[id, 14]])`
+  to override `perDocument` for a specific group without changing its rank.
   Rank favors title, then author, then body, with diminishing returns for
   repeated terms and a preference for shorter passages. Groups use the best
   passage score. Equal scores retain source order.
