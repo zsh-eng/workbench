@@ -1,3 +1,5 @@
+import { PassageSheet } from "@workbench/elements/passage-sheet";
+import "@workbench/elements/passage-sheet.css";
 import { useEffectEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useIsPresent } from "motion/react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -16,7 +18,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { usePlaceSearch } from "@/components/PlaceHeader";
 import { enterReadingFullscreen } from "../reader/reading-fullscreen";
 import { BookCover, useCoverRequest } from "./LibraryBooks";
-import { useLibraryAnnotations } from "./library-annotations";
+import { useLibraryAnnotations, type AnnotationMatch } from "./library-annotations";
 import { isLibraryShortcut, useCatalog } from "./book-index";
 import {
   ArrowUpRight,
@@ -107,6 +109,13 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     setExpansion({ queryKey, limits });
   }
   const annotationIndex = useLibraryAnnotations(books, inside);
+  const [peek, setPeek] = useState<{
+    row: Row;
+    hit: SearchHit;
+    key: string;
+    profile: typeof catalog;
+    annotation?: AnnotationMatch;
+  }>();
   const [response, show] = useState<{
     catalog: typeof catalog;
     queryKey: string;
@@ -162,6 +171,7 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
       return rows;
     }
     const notes = annotationIndex?.index.search(term, {
+      order: "passage",
       mode: result.partial ? "substring" : "words",
       caseSensitive: exact,
       perDocument: 2,
@@ -180,28 +190,40 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
       const book = byId.get(id);
       if (book) rows.push({ book, annotations: group });
     }
-    return rows;
+    const score = (row: Row) => Math.max(row.body?.score ?? 0, row.annotations?.score ?? 0);
+    return rows.sort((a, b) => score(b) - score(a));
   }, [term, exact, result, titles, books, byId, inside, annotationIndex, expanded]);
   const at = Math.max(
     0,
     rows.findIndex((r) => r.book.id === selected),
   );
   const current = rows[at];
+  if (
+    peek &&
+    (peek.key !== queryKey ||
+      peek.profile !== catalog ||
+      byId.get(peek.row.book.id)?.sourceFileId !== peek.row.book.sourceFileId)
+  )
+    setPeek(undefined);
   function open(row: Row, hit?: SearchHit) {
-    if (pending || !term) return;
-    const book = row.book;
-    const annotation = hit && annotationIndex?.entries.get(hit.passageId);
-    if (annotation && !annotation.highlightId && hit) {
-      const details = document.querySelector<HTMLDetailsElement>(
-        `details[data-note="${CSS.escape(hit.passageId)}"]`,
-      );
-      if (details) {
-        details.open = true;
-        details.querySelector("summary")?.focus();
-        details.scrollIntoView({ block: "center" });
-      }
+    if (pending || !term || peek) return;
+    if (!hit) {
+      jump(row);
       return;
     }
+    select(row.book.id);
+    if (matchMedia("(pointer:coarse)").matches) place.inputRef.current?.blur();
+    setPeek({
+      profile: catalog,
+      row,
+      hit,
+      key: queryKey,
+      annotation: annotationIndex?.entries.get(hit.passageId),
+    });
+  }
+  function jump(row: Row, hit?: SearchHit, annotation = peek?.annotation) {
+    const book = row.book;
+    setPeek(undefined);
     const query =
       !annotation && hit?.snippet.slice(hit.start - hit.snippetStart, hit.end - hit.snippetStart);
     const readerFind =
@@ -246,10 +268,10 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
       return;
     }
     if (pending) submitted.current = queryKey;
-    else if (current) open(current, current.body?.hits[0] ?? current.annotations?.hits[0]);
+    else if (current) open(current, orderedHits(current, annotationIndex?.entries)[0]);
   }
   const openCurrent = useEffectEvent(() => {
-    if (current) open(current, current.body?.hits[0] ?? current.annotations?.hits[0]);
+    if (current) open(current, orderedHits(current, annotationIndex?.entries)[0]);
   });
   useEffect(() => {
     if (place.terms !== term) submitted.current = undefined;
@@ -302,6 +324,10 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     expanded,
     expand,
     annotations: annotationIndex?.entries,
+    peek,
+    dismiss: () => setPeek(undefined),
+    jump,
+    preview: catalog.preview,
     term,
     active,
     rows,
@@ -391,6 +417,21 @@ export function LibraryScope({ search: s }: { search: Search }) {
   );
 }
 
+function orderedHits({ body, annotations }: Row, entries: Search["annotations"]) {
+  // Merge only the prefixes needed for this page. Expanding can append
+  // without placing an annotation ahead of an earlier unseen chapter.
+  function position(hit: SearchHit) {
+    const mark = entries?.get(hit.passageId);
+    return mark
+      ? ([mark.chapter ?? Infinity, mark.offset ?? Infinity] as const)
+      : ([Number(hit.passageId.split(".")[0]), hit.start] as const);
+  }
+  return [...(body?.hits ?? []), ...(annotations?.hits ?? [])].sort((a, b) => {
+    const [c, x] = position(a),
+      [d, y] = position(b);
+    return c - d || x - y;
+  });
+}
 function Excerpts({
   search: s,
   row,
@@ -405,34 +446,20 @@ function Excerpts({
   const noteCount = annotations?.passageCount ?? 0;
 
   const limit = s.expanded.get(book.id) ?? 2;
-  // Interleave the two sources so expanding appends to the preview.
-  const visible: SearchHit[] = [];
-  for (let i = 0; i < limit && visible.length < limit; i++) {
-    const passage = body?.hits[i],
-      note = annotations?.hits[i];
-    if (!passage && !note) break;
-    if (passage) visible.push(passage);
-    if (note && visible.length < limit) visible.push(note);
-  }
+  const visible = orderedHits(row, s.annotations).slice(0, limit);
   const remaining = bodyCount + noteCount - visible.length;
   return (
     <div className={preview ? "expanded-quotes" : "inline-quotes"}>
-      {visible.map((hit) => {
+      {visible.map((hit, i) => {
         const annotation = s.annotations?.get(hit.passageId);
         const className = preview ? "preview-quote" : "match-excerpt";
-        if (annotation && !annotation.highlightId)
-          return (
-            <details data-note={hit.passageId} key={hit.passageId} className={className}>
-              <summary>
-                <small>
-                  {annotation.kind}
-                  <ChevronDown size={13} />
-                </small>
-                <Passage hit={hit} />
-              </summary>
-              <p className="mt-2 whitespace-pre-wrap">{annotation.text}</p>
-            </details>
-          );
+        const label = annotation?.kind ?? section(book, hit);
+        const previous = visible[i - 1];
+        const repeated =
+          !annotation &&
+          previous &&
+          !s.annotations?.has(previous.passageId) &&
+          section(book, previous) === label;
         return (
           <button
             type="button"
@@ -443,9 +470,7 @@ function Excerpts({
             onFocus={() => s.select(book.id)}
             onClick={() => s.open(row, hit)}
           >
-            <small>
-              {annotation?.kind ?? section(book, hit)} <ChevronRight size={13} />
-            </small>
+            {!repeated && <small>{label.replace(/^CHAPTER (\d+)\.$/, "Chapter $1")}</small>}
             <span>
               <Passage hit={hit} />
             </span>
@@ -487,7 +512,7 @@ function Excerpts({
 }
 
 export function LibraryResults({ search: s, covers }: { search: Search; covers: Covers }) {
-  const { current, rows } = s;
+  const { current, rows, peek } = s;
   const mobile = useIsMobile();
   const hover = useRef<number | undefined>(undefined);
   function stop() {
@@ -530,6 +555,56 @@ export function LibraryResults({ search: s, covers }: { search: Search; covers: 
       data-indexed={s.count}
       data-indexing={s.indexing}
     >
+      {peek && (
+        <PassageSheet<SearchHit>
+          initial={peek.hit}
+          title={peek.row.book.title}
+          subtitle={(hit) =>
+            peek.annotation?.kind ??
+            section(peek.row.book, hit).replace(/^CHAPTER (\d+)\.$/, "Chapter $1")
+          }
+          load={async (hit) => {
+            if (peek.annotation && !peek.annotation.quote) return;
+            return s.preview({
+              documentId: peek.row.book.id,
+              revision: peek.row.book.sourceFileId,
+              query: s.term,
+              caseSensitive: s.exact,
+              partial: s.partial,
+              passageId: hit.passageId,
+              anchor: peek.annotation?.quote
+                ? {
+                    text: peek.annotation.quote,
+                    scope: peek.annotation.chapter + ".",
+                    offset: peek.annotation.offset,
+                  }
+                : undefined,
+            });
+          }}
+          fallback={(hit) => (
+            <>
+              {peek.annotation?.quote &&
+                peek.annotation.kind === "Note" &&
+                !peek.annotation.text.startsWith(peek.annotation.quote) && (
+                  <span className="block mb-4">{peek.annotation.quote}</span>
+                )}
+              <Passage
+                hit={
+                  peek.annotation ? { ...hit, snippet: peek.annotation.text, snippetStart: 0 } : hit
+                }
+              />
+            </>
+          )}
+          annotation={peek.annotation?.note}
+          openLabel="Open in Reader"
+          onOpen={
+            peek.annotation && !peek.annotation.highlightId
+              ? undefined
+              : (hit) => s.jump(peek.row, hit)
+          }
+          onDismiss={s.dismiss}
+        />
+      )}
       <div>
         {(rows.length > 0 || status) && (
           <div className="find-summary" role="status">
@@ -571,7 +646,7 @@ export function LibraryResults({ search: s, covers }: { search: Search; covers: 
                   onFocus={() => s.select(book.id)}
                   onClick={() => {
                     if (s.inside && !mobile) s.select(book.id);
-                    else s.open(row, body?.hits[0] ?? annotations?.hits[0]);
+                    else s.open(row, orderedHits(row, s.annotations)[0]);
                   }}
                 >
                   <Jacket book={book} covers={covers} />

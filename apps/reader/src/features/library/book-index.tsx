@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { subscribeChanges } from "@zsh-eng/local-sync/indexed";
+import type { PreviewRequest } from "@workbench/search";
 import { LibrarySearch } from "@workbench/search/library";
 import { getAllBooks } from "@/data/books";
 import { db } from "@/data/database";
@@ -126,10 +127,12 @@ function createCatalog(profile: string | undefined) {
         listeners.delete(fn);
       };
     },
+    preview: (request: PreviewRequest) => client?.preview(request),
     lookup: (term: string, caseSensitive: boolean, expanded: ReadonlyMap<string, number>) =>
       client?.search(term, {
         caseSensitive,
         metadata: false,
+        order: "passage",
         perDocument: 2,
         expanded,
         distinctPassages: true,
@@ -178,6 +181,7 @@ export function useCatalog() {
 export function isLibraryShortcut(e: KeyboardEvent) {
   return (
     !e.defaultPrevented &&
+    !document.querySelector(".passage-peek") &&
     !e.repeat &&
     !e.isComposing &&
     !e.altKey &&

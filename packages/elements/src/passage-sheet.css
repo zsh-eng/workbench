@@ -1,0 +1,128 @@
+.passage-peek {
+  --quiet: color-mix(in srgb, currentColor 6%, transparent);
+  --rule: color-mix(in srgb, currentColor 11%, transparent);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  font: 500 14px/1.32 var(--font-sans, var(--ui, system-ui));
+}
+.peek-header,
+.peek-tools,
+.peek-tools > div,
+.passage-peek button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.peek-header {
+  padding: 4px 18px 13px 23px;
+  gap: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.peek-header > div {
+  min-width: 0;
+}
+.peek-header :is(strong, span) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.peek-header strong {
+  font-size: 15px;
+  font-weight: 580;
+  letter-spacing: -0.018em;
+}
+.peek-header span {
+  opacity: 0.65;
+  font-size: 12px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.passage-peek button {
+  justify-content: center;
+  cursor: pointer;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 44px;
+  min-width: 44px;
+  border: 0;
+  border-radius: 99px;
+  color: inherit;
+  font: inherit;
+  background: none;
+  transition:
+    background-color 0.12s,
+    scale 0.13s;
+}
+.peek-header button,
+.peek-tools > div {
+  background: var(--quiet);
+  border-radius: 99px;
+}
+.passage-peek button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.peek-flow {
+  flex: 1;
+  mask-image: linear-gradient(transparent, black 15px, black calc(100% - 15px), transparent);
+  overflow: auto;
+  min-height: 0;
+  padding: 20px 24px;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.peek-flow p {
+  white-space: pre-line;
+  font: 400 20px/1.5 var(--font-serif, var(--book, Georgia, serif));
+  margin: 0 0 0.95em;
+}
+.peek-flow mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--highlighter-band, var(--ink, #ecc24c)) 48%, transparent);
+  border-radius: 3px;
+  box-decoration-break: clone;
+}
+.peek-tools {
+  border-top: 1px solid var(--rule);
+  padding: 12px 20px max(23px, env(safe-area-inset-bottom));
+  gap: 12px;
+}
+.peek-tools > div {
+  gap: 3px;
+}
+.passage-peek button.peek-jump {
+  margin-left: auto;
+  background: var(--detent-sheet-foreground, var(--foreground));
+  color: var(--detent-sheet-background, var(--background));
+  padding: 0 17px 0 20px;
+  letter-spacing: -0.01em;
+}
+.passage-peek button:active:not(:disabled) {
+  scale: 0.96;
+}
+@media (hover: hover) {
+  .passage-peek button:not(:disabled, .peek-jump):hover {
+    background: var(--rule);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .passage-peek button {
+    transition: none;
+  }
+}
+@media (min-width: 768px) {
+  .peek-flow {
+    padding: 24px 32px;
+  }
+  .peek-flow p {
+    font-size: 21px;
+  }
+}
+.passage-peek .peek-flow .peek-annotation {
+  border-inline-start: 2px solid var(--rule);
+  padding-left: 14px;
+  font: 400 15px/1.5 var(--font-sans, var(--ui, system-ui));
+}

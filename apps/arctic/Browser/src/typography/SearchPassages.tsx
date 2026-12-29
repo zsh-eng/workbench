@@ -23,7 +23,11 @@ export function useAnnotationSearch(
     if (!enabled) return;
     const ids = new Map(articles.map((a) => [a.url, a.id]));
     const groups = new Map<string, SearchPassage[]>();
-    for (const item of annotations) {
+    const positions = new Map<string, number>();
+    for (const item of [...annotations].sort(
+      (a, b) => (a.quote?.start ?? Infinity) - (b.quote?.start ?? Infinity),
+    )) {
+      if (item.quote) positions.set(item.id, item.quote.start);
       const id = ids.get(item.articleURL);
       if (!id) continue;
       const group = groups.get(id) ?? [];
@@ -36,37 +40,31 @@ export function useAnnotationSearch(
         });
       groups.set(id, group);
     }
-    return new SearchIndex(
-      Array.from(groups, ([id, passages]) => ({ id, passages })),
-    );
+    return {
+      positions,
+      engine: new SearchIndex(
+        Array.from(groups, ([id, passages]) => ({ id, passages })),
+      ),
+    };
   }, [enabled, annotations, articles]);
   return useMemo(() => {
-    const matches = index?.search(query, {
+    const matches = index?.engine.search(query, {
+      order: "passage",
       caseSensitive: sensitive,
       limit: articles.length,
       distinctPassages: true,
       perDocument: PREVIEWS,
       expanded,
     });
+    for (const group of matches?.groups ?? [])
+      for (const hit of group.hits) {
+        hit.position = index?.positions.get(hit.passageId.slice(1));
+      }
     return new Map(matches?.groups.map((g) => [g.id, g]));
   }, [index, query, sensitive, articles.length, expanded]);
 }
 
-export function SearchPassages({
-  prose,
-  notes,
-  limit,
-  resize,
-  jump,
-  reveal,
-}: {
-  prose?: SearchGroup;
-  notes?: SearchGroup;
-  limit: number;
-  resize: (limit: number) => void;
-  jump: (hit: SearchHit, keyboard: boolean) => void;
-  reveal: (id: string) => void;
-}) {
+export function orderedPassages(prose?: SearchGroup, notes?: SearchGroup) {
   const hits = prose?.hits ?? [];
   const marks = notes?.hits ?? [];
   const highlights = new Set<SearchHit>();
@@ -80,32 +78,51 @@ export function SearchPassages({
     highlights.add(matches[0]!);
     return false;
   });
-  const shown = hits.slice(0, Math.max(limit - (other.length ? 1 : 0), 1));
-  const rest = other.slice(0, limit - shown.length);
-  const more =
-    shown.length < (prose?.passageCount ?? 0) ||
-    rest.length < other.length ||
-    marks.length < (notes?.passageCount ?? 0);
+  const visible = [...hits, ...other].sort(
+    (a, b) => (a.position ?? Infinity) - (b.position ?? Infinity),
+  );
+  return {
+    visible,
+    highlights,
+    more:
+      hits.length < (prose?.passageCount ?? 0) ||
+      marks.length < (notes?.passageCount ?? 0),
+  };
+}
+
+export function SearchPassages({
+  prose,
+  notes,
+  limit,
+  resize,
+  jump,
+}: {
+  prose?: SearchGroup;
+  notes?: SearchGroup;
+  limit: number;
+  resize: (limit: number) => void;
+  jump: (hit: SearchHit, keyboard: boolean) => void;
+}) {
+  const { visible, highlights, more: pending } = orderedPassages(prose, notes);
+  const more = pending || visible.length > limit;
   return (
     <div className="shelf-passages">
-      {shown.map((hit) => (
-        <button
-          key={hit.passageId}
-          onClick={(event) => jump(hit, event.detail === 0)}
-        >
-          {highlights.has(hit) && <span>Highlight</span>}
-          <Excerpt hit={hit} />
-        </button>
-      ))}
-      {rest.map((hit) => (
-        <button
-          key={hit.passageId}
-          onClick={() => reveal(hit.passageId.slice(1))}
-        >
-          <span>{hit.passageId.startsWith("h") ? "Highlight" : "Note"}</span>
-          <Excerpt hit={hit} />
-        </button>
-      ))}
+      {visible.slice(0, limit).map((hit) => {
+        const annotation = /^[hn]/.test(hit.passageId);
+        return (
+          <button
+            key={hit.passageId}
+            onClick={(event) => jump(hit, event.detail === 0)}
+          >
+            {(annotation || highlights.has(hit)) && (
+              <span>
+                {hit.passageId.startsWith("n") ? "Note" : "Highlight"}
+              </span>
+            )}
+            <Excerpt hit={hit} />
+          </button>
+        );
+      })}
       {(more || limit > PREVIEWS) && (
         <button
           className="passage-more"

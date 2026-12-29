@@ -15,6 +15,8 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       reply({ type: "indexed", id: data.id });
     } else if (index && data.type === "remove") {
       index.remove(data.documentId);
+    } else if (index && data.type === "preview") {
+      reply({ type: "context", id: data.id, context: index.preview(data.request) });
     } else if (index && data.type === "search") {
       reply({ type: "results", id: data.id, results: index.search(data.query, data.options) });
     } else reply({ type: "error" });

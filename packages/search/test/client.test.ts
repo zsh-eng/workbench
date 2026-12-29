@@ -88,3 +88,22 @@ test("incremental indexing, removal during a query and disposal", async () => {
   client.dispose();
   expect(await outstanding).toBe("AbortError");
 });
+
+test("a preview neither replaces the active query nor waits forever after disposal", async () => {
+  const { client, send, requests } = fixture();
+  send({ type: "ready" });
+  const results = client.search("one");
+  const search = requests.at(-1)!;
+  if (search.type !== "search") throw new Error("Expected search");
+  const preview = client.preview({
+    documentId: "a",
+    revision: "b",
+    query: "one",
+    caseSensitive: false,
+    passageId: "1",
+  });
+  send({ type: "results", id: search.id, results: empty });
+  expect(await results).toBe(empty);
+  client.dispose();
+  expect(await preview).toBeUndefined();
+});

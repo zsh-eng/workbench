@@ -1,11 +1,19 @@
-import type { SearchDocument, SearchOptions, SearchResults } from "./types";
+import type {
+  PassageContext,
+  PreviewRequest,
+  SearchDocument,
+  SearchOptions,
+  SearchResults,
+} from "./types";
 
 export type Request =
+  | { type: "preview"; id: number; request: PreviewRequest }
   | { type: "open"; documents: readonly SearchDocument[] }
   | { type: "upsert"; id: number; document: SearchDocument }
   | { type: "remove"; documentId: string }
   | { type: "search"; id: number; query: string; options?: SearchOptions };
 export type Reply =
+  | { type: "context"; id: number; context?: PassageContext }
   | { type: "ready" }
   | { type: "indexed"; id: number }
   | { type: "results"; id: number; results: SearchResults }
@@ -32,6 +40,7 @@ export class SearchClient {
   #latest: Job | undefined;
   #sequence = 0;
   readonly #writes = new Map<number, { resolve: () => void; reject: (reason: Error) => void }>();
+  readonly #previews = new Map<number, (context?: PassageContext) => void>();
   #closed: Error | undefined;
 
   constructor(documents: readonly SearchDocument[], worker: Worker) {
@@ -42,6 +51,11 @@ export class SearchClient {
     worker.onmessage = ({ data }: MessageEvent<Reply>) => {
       if (this.#closed) return;
       if (data.type === "error") return fail();
+      if (data.type === "context") {
+        this.#previews.get(data.id)?.(data.context);
+        this.#previews.delete(data.id);
+        return;
+      }
       if (data.type === "indexed") {
         this.#writes.get(data.id)?.resolve();
         this.#writes.delete(data.id);
@@ -75,6 +89,21 @@ export class SearchClient {
         this.#worker.postMessage({ type: "upsert", id, document } satisfies Request);
       } catch {
         this.#stop(new Error("Search unavailable"));
+      }
+    });
+  }
+  // Independent of the latest-query stream: an indexing refresh must
+  // never cancel a tap on a passage, or vice versa.
+  preview(request: PreviewRequest): Promise<PassageContext | undefined> {
+    if (this.#closed) return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      const id = ++this.#sequence;
+      this.#previews.set(id, resolve);
+      try {
+        this.#worker.postMessage({ type: "preview", id, request } satisfies Request);
+      } catch {
+        this.#previews.delete(id);
+        resolve(undefined);
       }
     });
   }
@@ -116,6 +145,8 @@ export class SearchClient {
     this.#latest = undefined;
     for (const write of this.#writes.values()) write.reject(reason);
     this.#writes.clear();
+    for (const resolve of this.#previews.values()) resolve(undefined);
+    this.#previews.clear();
     this.#worker.terminate();
   }
   dispose() {

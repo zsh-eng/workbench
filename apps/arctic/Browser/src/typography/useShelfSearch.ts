@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { LibrarySearch } from "@workbench/search/library";
-import { shouldWaitForMore, type SearchGroup } from "@workbench/search";
+import {
+  shouldWaitForMore,
+  type PreviewRequest,
+  type SearchGroup,
+} from "@workbench/search";
 import type { Article } from "../articles";
 import { cleanArticle } from "../content";
 import type { Session } from "../sync/session";
@@ -107,6 +111,7 @@ function corpus(session: Session) {
     },
   );
   return {
+    preview: (request: PreviewRequest) => worker.preview(request),
     update(articles: Article[]) {
       wanted.clear();
       pending.clear();
@@ -147,6 +152,7 @@ function corpus(session: Session) {
           .search(query, {
             caseSensitive: sensitive,
             limit: indexed.size,
+            order: "passage",
             perDocument: PREVIEWS,
             distinctPassages: true,
             expanded,
@@ -212,6 +218,7 @@ export function useShelfSearch(
   }, [query, sensitive, expanded, session]);
   const enabled = !!query && !!session;
   return {
+    preview: (request: PreviewRequest) => index.current?.preview(request),
     result: enabled ? result : undefined,
     pending:
       enabled &&

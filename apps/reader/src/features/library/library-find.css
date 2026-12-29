@@ -233,3 +233,32 @@
     display: block;
   }
 }
+
+/* Keep the cover and count at Library size. Group successive paragraphs
+   under their chapter and let the rules carry the separation. */
+.library-find .match-excerpt {
+  padding: 11px 0;
+  min-height: 44px;
+  border-radius: 0;
+  font-size: 17.5px;
+  line-height: 1.35;
+}
+.library-find .match-excerpt + .match-excerpt {
+  border-top: 1px solid var(--rule);
+}
+.library-find .inline-quotes {
+  margin-top: 4px;
+}
+.library-find .match-actions {
+  margin-top: -5px;
+}
+.library-find .preview-quote {
+  font-size: 19.5px;
+  padding: 14px 0;
+}
+.library-find .preview-quote small {
+  margin: 0 0 4px;
+}
+.library-find .expanded-quotes .match-actions {
+  margin-top: 0;
+}

@@ -53,10 +53,16 @@ import {
 } from "lucide-react";
 import { minutes, type Article } from "../articles";
 import { useAboveKeyboard } from "../surface";
-import { SearchPassages, useAnnotationSearch } from "./SearchPassages";
+import {
+  orderedPassages,
+  SearchPassages,
+  useAnnotationSearch,
+} from "./SearchPassages";
 import { PREVIEWS, useQuery, useShelfSearch } from "./useShelfSearch";
-import { shouldWaitForMore } from "@workbench/search";
-import { MatchCase, type Jump } from "./ArticleFind";
+import { PassageSheet } from "@workbench/elements/passage-sheet";
+import "@workbench/elements/passage-sheet.css";
+import { shouldWaitForMore, type SearchHit } from "@workbench/search";
+import { Excerpt, MatchCase, type Jump } from "./ArticleFind";
 import { capturePlace, type Position } from "../place";
 import { StudyReader, useStudyPreferences, type Sample } from "./Study";
 import { ShelfSettings } from "./ShelfSettings";
@@ -485,6 +491,17 @@ export function Shelf({
     };
   }, [browsing, queueOnly, session]);
   const needle = query.trim().toLowerCase();
+  const [peek, showPeek] = useState<{
+    id: string;
+    keyboard: boolean;
+    hit: SearchHit;
+    revision?: string;
+    session?: Session;
+    annotation?: string;
+    query: string;
+    sensitive: boolean;
+    partial?: boolean;
+  }>();
   const body = useShelfSearch(
     session,
     account?.library,
@@ -580,19 +597,54 @@ export function Shelf({
               ),
             )),
   );
-  function openResult(
-    id: string,
-    keyboard = false,
-    hit = body.result?.groups.get(id)?.hits[0],
-  ) {
-    if (body.pending) return;
-    open(
-      id,
-      hit ? undefined : notes.get(id)?.hits[0]?.passageId.slice(1),
-      hit
-        ? { keyboard, query, sensitive, hit, partial: body.result?.partial }
-        : undefined,
+  const score = (item: Item) =>
+    Math.max(
+      body.result?.groups.get(item.id)?.score ?? 0,
+      notes.get(item.id)?.score ?? 0,
     );
+  if (full) saved.sort((a, b) => score(b) - score(a));
+  const preview = peek ? byId.get(peek.id) : undefined;
+  const mark = peek?.annotation
+    ? annotations.find((a) => a.id === peek.annotation?.replace(/^note:/, ""))
+    : undefined;
+  if (
+    peek &&
+    (!preview ||
+      !full ||
+      !browsing ||
+      peek.session !== session ||
+      peek.query !== query ||
+      peek.sensitive !== sensitive ||
+      (peek.annotation && !mark) ||
+      account?.library.find((a) => a.id === peek.id)?.copy?.file !==
+        peek.revision)
+  )
+    showPeek(undefined);
+  function openResult(id: string, keyboard = false, hit?: SearchHit) {
+    if (body.pending) return;
+    const group = body.result?.groups.get(id);
+    const first = hit ?? orderedPassages(group, notes.get(id)).visible[0];
+    if (!full || !first) {
+      open(id);
+      return;
+    }
+    const annotation = /^[hn]/.test(first.passageId)
+      ? first.passageId.slice(1)
+      : undefined;
+    const revision = account?.library.find((a) => a.id === id)?.copy?.file;
+    if (!annotation && revision !== group?.revision) return;
+    if (!keyboard) field.current?.blur();
+    showPeek({
+      id,
+      keyboard,
+      session,
+      hit: first,
+      revision,
+      annotation,
+      query,
+      sensitive,
+      partial: body.result?.partial,
+    });
   }
   useEffect(() => {
     if (!queued.current || body.pending || !browsing) return;
@@ -895,7 +947,7 @@ export function Shelf({
   }, [inSettings]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open],.passage-peek")) return;
       if (
         account &&
         (e.ctrlKey || e.metaKey) &&
@@ -1260,6 +1312,79 @@ export function Shelf({
   return (
     <>
       {tabs}
+      {preview && peek && (
+        <PassageSheet<SearchHit>
+          title={preview.title}
+          subtitle={() =>
+            peek.annotation
+              ? peek.hit.passageId.startsWith("n")
+                ? "Note"
+                : "Highlight"
+              : preview.site
+          }
+          initial={peek.hit}
+          annotation={
+            peek.hit.passageId.startsWith("n") ? mark?.note : undefined
+          }
+          load={async (hit) =>
+            peek.revision && (!peek.annotation || mark?.quote)
+              ? body.preview({
+                  documentId: peek.id,
+                  revision: peek.revision,
+                  query: peek.query,
+                  caseSensitive: peek.sensitive,
+                  partial: peek.partial,
+                  passageId: hit.passageId,
+                  anchor: mark?.quote
+                    ? {
+                        text: mark.quote.exact,
+                        prefix: mark.quote.prefix,
+                        suffix: mark.quote.suffix,
+                      }
+                    : undefined,
+                })
+              : undefined
+          }
+          fallback={(hit) => (
+            <>
+              {mark?.quote && hit.passageId.startsWith("n") && (
+                <span className="peek-note">{mark.quote.exact}</span>
+              )}
+              <Excerpt
+                hit={
+                  mark
+                    ? {
+                        ...hit,
+                        snippet: hit.passageId.startsWith("n")
+                          ? mark.note
+                          : (mark.quote?.exact ?? hit.snippet),
+                        snippetStart: 0,
+                      }
+                    : hit
+                }
+              />
+            </>
+          )}
+          openLabel="Open article"
+          onOpen={(hit) => {
+            showPeek(undefined);
+            open(
+              peek.id,
+              peek.annotation,
+              peek.annotation
+                ? undefined
+                : {
+                    keyboard: peek.keyboard,
+                    query: peek.query,
+                    sensitive: peek.sensitive,
+                    hit,
+                    partial: peek.partial,
+                  },
+            );
+          }}
+          onDismiss={() => showPeek(undefined)}
+        />
+      )}
       <main
         className="shelf-study"
         data-palette={prefs.palette}
@@ -1686,7 +1811,6 @@ export function Shelf({
                           jump={(hit, keyboard) =>
                             openResult(a.id, keyboard, hit)
                           }
-                          reveal={(passage) => open(a.id, passage)}
                         />
                       )}
                     </div>

@@ -372,3 +372,45 @@
     padding-bottom: calc(188px + env(safe-area-inset-bottom));
   }
 }
+
+.shelf-study .shelf-row[data-illustrated]:has(.shelf-passages) {
+  padding-block: 12px 0;
+}
+.shelf-study .shelf-row[data-illustrated]:has(.shelf-passages) .shelf-link {
+  margin-block: 0;
+  padding-block: 0 5px;
+  gap: 4px;
+}
+.shelf-study .shelf-row .shelf-passages {
+  padding: 0 0 7px;
+  gap: 0;
+}
+.shelf-study .shelf-passages button:has(.find-excerpt) {
+  border: 0;
+  border-radius: 0;
+  min-height: 44px;
+  padding: 9px 0;
+}
+.shelf-study .shelf-passages button + button:has(.find-excerpt) {
+  border-top: 1px solid var(--line);
+}
+.shelf-passages .find-excerpt {
+  font-size: 15px;
+  line-height: 1.4;
+}
+@media (width >= 810px) {
+  .shelf-passages .find-excerpt {
+    font-size: 16px;
+  }
+}
+.passage-peek .peek-flow p {
+  font: 400 17px/1.55 var(--ui, system-ui);
+}
+.passage-peek .peek-flow .find-excerpt {
+  font: inherit;
+  color: inherit;
+}
+.peek-note {
+  display: block;
+  margin-bottom: 16px;
+}

@@ -1,6 +1,8 @@
 import { anchorFor, build, visit, type Passage, type Segment } from "./segment";
 import { exactAt, fold, matches, parse, sourceAt, sourceEnd, type Clause } from "./text";
 import type {
+  PassageContext,
+  PreviewRequest,
   SearchDocument,
   SearchOptions,
   SearchResults,
@@ -92,7 +94,7 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
   const first = clauses[0]!;
   const exactWord = anchor && first.exact && clauses.length === 1 ? first.exact : undefined;
   const normalizedFirst = exactWord ? { ...first, exact: undefined } : first;
-  const ordered = options.order === "source";
+  const ordered = options.order === "source" || options.order === "passage";
   const rows: Row[] = [];
   let passageCount = 0,
     total = 0,
@@ -186,6 +188,35 @@ function limit(n: number) {
   return n > 0 ? Math.floor(n) : 0;
 }
 
+function surrounding(doc: Segment, p: Passage, start: number, end: number) {
+  const pos = doc.passages.indexOf(p);
+  const radius = 5500;
+  function neighbors(step: number) {
+    const result: string[] = [];
+    let left = radius;
+    for (
+      let i = pos + step;
+      i >= 0 && i < doc.passages.length && left > 0 && result.length < 50;
+      i += step
+    ) {
+      const part = doc.passages[i]!;
+      if (part.field !== "body" || !part.source.trim()) continue;
+      result.push(step < 0 ? part.source.slice(-left) : part.source.slice(0, left));
+      left -= part.source.length;
+    }
+    return step < 0 ? result.reverse() : result;
+  }
+
+  const first = Math.max(0, start - radius),
+    last = Math.min(p.source.length, end + radius);
+  return {
+    text: p.source.slice(first, last),
+    start: start - first,
+    end: end - first,
+    before: first === 0 ? neighbors(-1) : [],
+    after: last === p.source.length ? neighbors(1) : [],
+  };
+}
 export class SearchIndex {
   readonly #documents = new Map<string, Segment>();
   constructor(documents: readonly SearchDocument[] = []) {
@@ -199,6 +230,78 @@ export class SearchIndex {
   }
   clear() {
     this.#documents.clear();
+  }
+
+  // Read directly from the existing segment. Only neighboring matches and a
+  // bounded text window cross the worker boundary, even for a common word.
+  preview(request: PreviewRequest): PassageContext | undefined {
+    const doc = this.#documents.get(request.documentId);
+    if (!doc || doc.revision !== request.revision) return;
+    const anchor = request.anchor;
+    if (anchor) {
+      if (!anchor.text) return;
+      // Never resolve a repeated word by guessing. Check the actual text
+      // and any context saved with it, then require a unique placement.
+      let found: PassageContext | undefined;
+      for (const p of doc.passages) {
+        if (p.field !== "body" || (anchor.scope && !p.id.startsWith(anchor.scope))) continue;
+        for (
+          let at = p.source.indexOf(anchor.text);
+          at >= 0;
+          at = p.source.indexOf(anchor.text, at + 1)
+        ) {
+          const end = at + anchor.text.length;
+          if (anchor.scope && p.offset + at !== anchor.offset) continue;
+          if (
+            at > 0 &&
+            anchor.prefix &&
+            !p.source.slice(0, at).endsWith(anchor.prefix.slice(-Math.min(16, at)))
+          )
+            continue;
+          if (
+            anchor.suffix &&
+            !p.source
+              .slice(end)
+              .startsWith(anchor.suffix.slice(0, Math.min(16, p.source.length - end)))
+          )
+            continue;
+          if (found) return;
+          found = { ...surrounding(doc, p, at, end), index: 0, total: 0 };
+        }
+      }
+      return found;
+    }
+    const options: SearchOptions = {
+      caseSensitive: request.caseSensitive,
+      mode: request.partial ? "substring" : "words",
+      metadata: false,
+      order: "source",
+    };
+    const clauses = parse(request.query, options);
+    if (!clauses.length) return;
+    const rows = count(doc, clauses, options, Infinity)?.rows;
+    if (!rows) return;
+    const index = rows.findIndex((row) => row.passage.id === request.passageId);
+    if (index < 0) return;
+    const hit = (row: Row) => {
+      const p = row.passage;
+      return render(
+        p,
+        options.caseSensitive ? fold(p.source, true).text : p.text,
+        row.first,
+        clauses,
+      );
+    };
+    const row = rows[index]!,
+      p = row.passage,
+      match = hit(row);
+    return {
+      ...surrounding(doc, p, match.start - p.offset, match.end - p.offset),
+      index,
+      total: rows.length,
+      previous: index > 0 ? hit(rows[index - 1]!) : undefined,
+      next: index + 1 < rows.length ? hit(rows[index + 1]!) : undefined,
+    };
   }
   stats(): SearchStats {
     const stats = {
@@ -249,7 +352,9 @@ export class SearchIndex {
           at >= 0 && hits.length < cap;
           at = following(p, text, clauses[0]!, at)
         ) {
-          hits.push(render(p, text, at, clauses));
+          const hit = render(p, text, at, clauses);
+          if (options.order === "passage") hit.position = p.sourceBase + hit.start - p.offset;
+          hits.push(hit);
           if (options.distinctPassages) break;
         }
         if (hits.length >= cap) break;

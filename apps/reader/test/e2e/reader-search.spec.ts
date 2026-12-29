@@ -466,6 +466,11 @@ test("Read from here adopts a Library passage only on request", async ({ page, l
   await page.getByRole("searchbox", { name: "Search library" }).fill('"Dinah"');
   await page.keyboard.press("Control+Shift+f");
   await page.locator(".preview-quote").first().click();
+  await expect(
+    page.getByRole("dialog", { name: "Passage preview" }).locator("mark"),
+  ).toBeInViewport();
+  expect(await checkpoint(page, localBook.id)).toEqual(before);
+  await page.getByRole("button", { name: "Open in Reader" }).click();
   const bar = page.getByTestId("search-stepper");
   await expect(bar).toBeVisible();
   await waitForReaderReady(page);
@@ -490,6 +495,7 @@ test("Find in a book hands the query to library search", async ({ page, localBoo
   const field = page.getByRole("searchbox", { name: "Search library" });
   await expect(field).toHaveValue("Dinah");
   await page.locator(".preview-quote").first().click();
+  await page.getByRole("button", { name: "Open in Reader" }).click();
   await expect(page.getByTestId("search-stepper")).toBeVisible();
   await page.keyboard.press("Control+Shift+f");
   await expect(field).toBeFocused();

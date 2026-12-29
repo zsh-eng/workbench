@@ -24,7 +24,8 @@ export interface SearchOptions {
   window?: { first: string; last: string; end: number };
   /** Set false inside a book or article to omit metadata. Defaults to true. */
   metadata?: boolean;
-  order?: "rank" | "source";
+  /** "passage" ranks documents but reads each one from the beginning. */
+  order?: "rank" | "source" | "passage";
   /** Maximum number of groups. Defaults to 50. */
   limit?: number;
   /** Maximum hits returned in each group. Defaults to 3. */
@@ -42,6 +43,8 @@ export interface SearchRange {
 
 /** All ranges are half-open, using the original source's UTF-16 offsets. */
 export interface SearchHit extends SearchRange {
+  /** Character position in the concatenated body for anchored notes. */
+  position?: number;
   field: SearchField;
   /** Empty for title and author. */
   passageId: string;
@@ -78,4 +81,26 @@ export interface SearchStats {
   tokens: number;
   /** Exact byte lengths of the index arrays. Excludes strings and JS objects. */
   indexBytes: number;
+}
+
+/** Local context only. A request is scoped to one indexed revision. */
+export interface PreviewRequest {
+  anchor?: { text: string; scope?: string; offset?: number; prefix?: string; suffix?: string };
+  documentId: string;
+  revision: string;
+  query: string;
+  caseSensitive: boolean;
+  partial?: boolean;
+  passageId: string;
+}
+export interface PassageContext {
+  before: string[];
+  after: string[];
+  text: string;
+  start: number;
+  end: number;
+  index: number;
+  total: number;
+  previous?: SearchHit;
+  next?: SearchHit;
 }

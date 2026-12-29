@@ -67,10 +67,11 @@ and notes. **⌘⇧F** or **Ctrl+Shift+F** opens this search directly. In a book
 
 Full text comes from downloaded books, including archived copies. Choose
 **Sort and layout → Download all for offline** to index the entire library.
-Quotes match a phrase and **Aa** matches case. On a phone, tap **Show more**
-to expand a book, then tap an excerpt to preview it. Back returns to the
-expanded results. Close Find and choose **Read from here** to move your
-reading position to the preview.
+Quotes match a phrase and **Aa** matches case. Books are ranked by relevance.
+Passages within each book follow reading order. Tap an excerpt to preview
+the surrounding text and use the arrows to move between matching passages.
+**Open in Reader** takes you to that passage. Choose **Read from here**
+to change your saved position.
 
 ## Local real data
 

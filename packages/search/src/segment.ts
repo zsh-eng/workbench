@@ -7,6 +7,7 @@ export interface Passage extends Folded {
   offset: number;
   source: string;
   base: number;
+  sourceBase: number;
 }
 
 // Immutable per-document segment. Dictionary keys are only a candidate
@@ -25,7 +26,16 @@ export function build(doc: SearchDocument) {
     const f = fold(source);
     if (base + f.text.length >= 0xffffffff)
       throw new RangeError("Split this document into smaller volumes");
-    passages.push({ field, id, offset, source, base, text: f.text, changes: f.changes });
+    passages.push({
+      sourceBase: characters,
+      field,
+      id,
+      offset,
+      source,
+      base,
+      text: f.text,
+      changes: f.changes,
+    });
     characters += source.length;
     maps += f.changes?.byteLength ?? 0;
     for (const m of words(f.text)) {

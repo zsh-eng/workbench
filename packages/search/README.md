@@ -51,7 +51,11 @@ if (hit) {
   to override `perDocument` for a specific group without changing its rank.
   Rank favors title, then author, then body, with diminishing returns for
   repeated terms and a preference for shorter passages. Groups use the best
-  passage score. Equal scores retain source order.
+  passage score. Equal scores retain source order. Use `order: "passage"`
+  to rank documents while keeping hits within each in reading order.
+- `preview` retrieves nearby paragraphs and adjacent matching passages for
+  one indexed revision. An unavailable revision or uncertain quote match
+  returns no context. Keep the original excerpt as a fallback.
 - All offsets include the optional source offset, in UTF-16 units with an
   exclusive end. Snippets are original text. Render their merged ranges as
   plain text, relative to `snippetStart`. Check the document revision before

@@ -781,6 +781,11 @@ test("a passage in Library opens that text and Back restores the search", async 
     observer.observe(document.body, { childList: true, subtree: true });
   });
   await excerpt.click();
+  const peek = page.getByRole("dialog", { name: "Passage preview" });
+  await expect(peek.locator("mark")).toHaveText("Dinah");
+  await expect(peek.getByRole("button", { name: "Next passage" })).toBeVisible();
+  await expect(page.getByTestId("search-stepper")).toHaveCount(0);
+  await peek.getByRole("button", { name: "Open in Reader" }).click();
   await expect(page.getByTestId("search-stepper")).toBeVisible();
   await expect
     .poll(() =>
@@ -847,6 +852,19 @@ test.describe("Phone library search", () => {
     await excerpts.nth(5).scrollIntoViewIfNeeded();
     const y = await page.evaluate(() => scrollY);
     await excerpts.nth(5).tap();
+    const peek = page.getByRole("dialog", { name: "Passage preview" });
+    await expect(peek.locator("mark")).toBeInViewport();
+    await expect(peek).toContainText("6 of");
+    await peek.getByRole("button", { name: "Next passage" }).tap();
+    await expect(peek).toContainText("7 of");
+    await peek.getByRole("button", { name: "Previous passage" }).tap();
+    await expect(peek).toContainText("6 of");
+    await peek.getByRole("button", { name: "Close preview" }).tap();
+    await expect(peek).toHaveCount(0);
+    await expect(field).toHaveValue("rabbit");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(y, 0);
+    await excerpts.nth(5).tap();
+    await peek.getByRole("button", { name: "Open in Reader" }).tap();
     await expect(page.getByTestId("search-stepper")).toBeVisible();
     await page.goBack();
     await expect(excerpts.nth(5)).toBeVisible();

@@ -10,6 +10,10 @@ export interface AnnotationMatch {
   kind: "Highlight" | "Note";
   highlightId?: string;
   text: string;
+  chapter?: number;
+  offset?: number;
+  quote?: string;
+  note?: string;
 }
 
 // Annotations remain searchable when the EPUB itself isn't downloaded.
@@ -29,6 +33,17 @@ export function useLibraryAnnotations(books: Book[], enabled: boolean) {
       list.push({ id, text: entry.text });
       passages.set(bookId, list);
     }
+    const byBook = new Map(books.map((b) => [b.id, b]));
+    function position(
+      h:
+        | { bookId: string; spineItemId: string; startOffset: number; selectedText: string }
+        | undefined,
+    ) {
+      if (!h) return {};
+      const chapter = byBook.get(h.bookId)?.spine.findIndex((s) => s.idref === h.spineItemId);
+      if (chapter === undefined || chapter < 0) return {};
+      return { chapter, offset: h.startOffset, quote: h.selectedText };
+    }
     const ids = new Map(data.highlights.map((h) => [h.id, h]));
     for (const n of data.notes) {
       if (n.kind !== "note") continue;
@@ -36,7 +51,7 @@ export function useLibraryAnnotations(books: Book[], enabled: boolean) {
       const quote = n.quote?.text ?? h?.selectedText;
       const text =
         quote && (!h || h.color === "invisible") ? [quote, n.content].join("\n\n") : n.content;
-      add(n.bookId, { kind: "Note", text, highlightId: h?.id });
+      add(n.bookId, { kind: "Note", text, note: n.content, ...position(h), highlightId: h?.id });
     }
     for (const book of books) {
       const edition = editions.get(book.id);
@@ -47,16 +62,41 @@ export function useLibraryAnnotations(books: Book[], enabled: boolean) {
       );
       for (const h of rendered) {
         if (h.color !== "invisible")
-          add(book.id, { kind: "Highlight", text: h.selectedText, highlightId: h.id });
+          add(book.id, {
+            kind: "Highlight",
+            text: h.selectedText,
+            ...position(h),
+            highlightId: h.id,
+          });
       }
       for (const [highlightId, { marks }] of visible) {
+        const original = rendered.find((h) => h.id === highlightId);
         for (const mark of marks)
-          if (mark.note) add(book.id, { kind: "Note", text: mark.note, highlightId });
+          if (mark.note)
+            add(book.id, {
+              kind: "Note",
+              text: mark.note,
+              note: mark.note,
+              ...position(original),
+              highlightId,
+            });
       }
     }
     return {
       entries,
-      index: new SearchIndex(Array.from(passages, ([id, passages]) => ({ id, passages }))),
+      index: new SearchIndex(
+        Array.from(passages, ([id, passages]) => ({
+          id,
+          passages: passages.sort((a, b) => {
+            const x = entries.get(a.id)!,
+              y = entries.get(b.id)!;
+            return (
+              (x.chapter ?? Infinity) - (y.chapter ?? Infinity) ||
+              (x.offset ?? Infinity) - (y.offset ?? Infinity)
+            );
+          }),
+        })),
+      ),
     };
   }, [books, data, editions, enabled]);
 }

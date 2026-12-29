@@ -105,9 +105,10 @@ Tap Search or press **/** to look up titles, sites, bylines and tags.
 Choose **Search inside all articles** to carry the query into saved text,
 highlights and notes. On phones the action appears above the bottom field.
 **⌘⇧F** or **Ctrl+Shift+F** opens that search directly. Use quotes for a
-phrase or **Aa** for case. Tap **Show more passages** to expand one article,
-then tap an excerpt to jump to it. Full text becomes searchable as copies
-arrive on this device.
+phrase or **Aa** for case. Articles are ranked by relevance. Passages within
+each article follow reading order. Tap an excerpt to preview it and use the
+arrows to move between matching passages. **Open article** jumps to the
+selected passage. Full text becomes searchable as copies arrive on this device.
 
 Add articles with the list button beside each title.
 On the shelf and in the phone list, swipe right to add or remove a queue

@@ -43,8 +43,8 @@ for (const width of [320, 390, 1280]) {
       await expect(input).toHaveValue('"Amber light"');
       await expect(rows).toHaveCount(1);
       await expect(rows.locator("mark")).toHaveText([
-        "amber light",
         "Amber light",
+        "amber light",
       ]);
       if (width < 810)
         expect((await input.boundingBox())!.y).toBeGreaterThan(690);
@@ -55,10 +55,20 @@ for (const width of [320, 390, 1280]) {
       await expect(rows).toHaveCount(0);
       await match.click();
       await expect(rows.locator("mark")).toHaveText([
-        "amber light",
         "Amber light",
+        "amber light",
       ]);
       await rows.locator(".shelf-link").click();
+      const sheet = page.getByRole("dialog", { name: "Passage preview" });
+      await expect(sheet.locator("mark")).toHaveText("Amber light");
+      await expect(sheet.locator("mark")).toBeInViewport();
+      await sheet.getByRole("button", { name: "Next passage" }).click();
+      await expect(sheet.locator("mark")).toHaveText("amber light");
+      await page.keyboard.press("ArrowLeft");
+      await expect(sheet.locator("mark")).toHaveText("Amber light");
+      await page.keyboard.press("ArrowRight");
+      await expect(sheet.locator("mark")).toHaveText("amber light");
+      await sheet.getByRole("button", { name: "Open article" }).click();
       const bar = page.locator(".article-find");
       await expect(bar).toContainText("2 / 2");
       const active = () =>
@@ -230,6 +240,16 @@ test("expand one article, jump to a later passage and search everywhere from the
   await rows.getByRole("button", { name: "Show more passages" }).click();
   await expect(excerpts).toHaveCount(4);
   await excerpts.last().click();
+  const preview = page.getByRole("dialog", { name: "Passage preview" });
+  await expect(preview).toContainText("4 of 4");
+  await expect(
+    preview.getByRole("button", { name: "Next passage" }),
+  ).toBeDisabled();
+  await preview.getByRole("button", { name: "Close preview" }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(excerpts).toHaveCount(4);
+  await excerpts.last().click();
+  await preview.getByRole("button", { name: "Open article" }).click();
   await expect(page.locator(".article-find")).toContainText("4 / 4");
   await page.getByRole("searchbox", { name: "Find in article" }).fill("scene");
   const match = page.getByRole("button", { name: "Match case" });
@@ -333,5 +353,9 @@ test("highlighted text has one preview and a note jumps to its passage", async (
   await expect(matches).not.toContainText("Highlight");
   await input.fill("jasmine");
   await matches.getByRole("button", { name: /Note.*jasmine/ }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Passage preview" }),
+  ).toContainText(quote);
+  await page.getByRole("button", { name: "Open article" }).click();
   await expect(page.locator(".prose p", { hasText: quote })).toBeInViewport();
 });
