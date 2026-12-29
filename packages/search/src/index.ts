@@ -247,3 +247,13 @@ export class SearchIndex {
     return result;
   }
 }
+
+/** Keep the previous results while a word is starting. Submit explicitly
+ * to look up just one letter. One CJK character is meaningful by itself. */
+export function shouldWaitForMore(text: string) {
+  const value = text.trim();
+  return (
+    /^[\p{L}\p{N}"“]$/u.test(value) &&
+    !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(value)
+  );
+}

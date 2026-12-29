@@ -10,7 +10,12 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
     if (data.type === "open") {
       index = new SearchIndex(data.documents);
       reply({ type: "ready" });
-    } else if (index) {
+    } else if (index && data.type === "upsert") {
+      index.upsert(data.document);
+      reply({ type: "indexed", id: data.id });
+    } else if (index && data.type === "remove") {
+      index.remove(data.documentId);
+    } else if (index && data.type === "search") {
       reply({ type: "results", id: data.id, results: index.search(data.query, data.options) });
     } else reply({ type: "error" });
   } catch {

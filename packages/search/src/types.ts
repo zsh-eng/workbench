@@ -57,6 +57,8 @@ export interface SearchGroup {
 }
 
 export interface SearchResults {
+  /** The library retried an unquoted query as a substring. */
+  partial?: boolean;
   /** Occurrences of the first clause in passages matching every clause, before limits. */
   total: number;
   matchedDocuments: number;

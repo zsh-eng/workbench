@@ -5,6 +5,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./library": "./src/library.ts",
     "./client": "./src/client.ts"
   },
   "scripts": {

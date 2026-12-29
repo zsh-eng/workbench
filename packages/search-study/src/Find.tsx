@@ -597,7 +597,11 @@ function Within({
 // Only effects start the worker. Replaying a mount gets a fresh client.
 function session(documents: StudyDocument[]) {
   let client: SearchClient | undefined;
-  const start = () => (client ??= new SearchClient(documents));
+  const start = () =>
+    (client ??= new SearchClient(
+      documents,
+      new Worker(new URL("./search.worker.js", import.meta.url), { type: "module" }),
+    ));
   return {
     start,
     search: ((term, options) => start().search(term, options)) satisfies SearchClient["search"],
