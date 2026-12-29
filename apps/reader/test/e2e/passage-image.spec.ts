@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { test, expect } from "./helpers/fixtures";
+import { test, expect, waitForSheet, waitForSheetToRest } from "./helpers/fixtures";
 import type { Page } from "@playwright/test";
 
 // A shared highlight doesn't need the EPUB, even when the file is offline.
@@ -32,7 +32,7 @@ test("the downloaded passage attributes the book and leaves out the attached not
   const entry = page.getByRole("article").filter({ hasText: "Ask the book club" });
   const trigger = entry.getByRole("button", { name: "Share passage" });
   await trigger.press("Enter");
-  const dialog = page.getByRole("dialog");
+  const dialog = await waitForSheet(page, "Share passage");
   const preview = dialog.getByRole("img");
   await expect(preview).toHaveAccessibleName(/How many a man.*Henry David Thoreau Walden/);
   await expect(preview).not.toHaveAccessibleName(/book club/);
@@ -77,7 +77,7 @@ test("long highlights paginate without losing text and file sharing keeps a down
     });
   });
   await page.getByRole("button", { name: "Share passage" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await waitForSheet(page, "Share passage");
   const next = dialog.getByRole("button", { name: "Next image" });
   await expect(next).toBeEnabled();
   const parts: string[] = [];
@@ -105,4 +105,43 @@ test("long highlights paginate without losing text and file sharing keeps a down
   await expect(page.locator("body")).toHaveAttribute("data-shared", `passage-${parts.length}.png`);
   await expect(dialog.getByText(/Couldn’t share/)).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Download PNG" })).toBeInViewport({ ratio: 1 });
+});
+
+test.describe("touch sharing", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("the tray dismisses and reopens on the chosen passage", async ({ page, browserName }) => {
+    await passages(page);
+    const share = (text: string) =>
+      page
+        .getByRole("article")
+        .filter({ hasText: text })
+        .getByRole("button", { name: "Share passage" });
+    await share("Ask the book club").tap();
+    const sheet = await waitForSheet(page, "Share passage");
+    await expect(sheet.getByRole("img")).toHaveAccessibleName(/How many a man/);
+    await waitForSheetToRest(sheet);
+    await expect(sheet.getByRole("link", { name: "Download PNG" })).toBeInViewport({ ratio: 1 });
+    const bounds = (await sheet.boundingBox())!;
+    expect(bounds.y + bounds.height).toBeGreaterThan(820);
+    if (browserName === "chromium") {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.synthesizeScrollGesture", {
+        x: 195,
+        y: bounds.y + 12,
+        yDistance: 280,
+        gestureSourceType: "touch",
+        speed: 2400,
+      });
+      await cdp.detach();
+    } else {
+      await page.touchscreen.tap(195, 100);
+    }
+    await expect(sheet).toBeHidden();
+    await share("The symbol of an ancient").tap();
+    await expect(sheet.getByRole("img")).toHaveAccessibleName(/The symbol of an ancient/);
+    await waitForSheetToRest(sheet);
+    await sheet.getByRole("button", { name: "Close" }).tap();
+    await expect(sheet).toBeHidden();
+  });
 });

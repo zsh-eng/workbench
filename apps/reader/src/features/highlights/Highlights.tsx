@@ -41,6 +41,7 @@ import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useStoreQuery } from "@/lib/observe-stores";
+import { DetentSheet } from "@/components/ui/detent-sheet";
 import { SharePassage } from "./SharePassage";
 import type { PassageImage } from "./passage-image";
 import { BookOpen, ChevronLeft, ChevronRight, Share } from "lucide-react";
@@ -642,7 +643,7 @@ function HighlightPage({
     });
     void navigate(readerPath(book.id, book.title));
   };
-  const [sharing, setSharing] = useState<PassageImage>();
+  const [sharing, setSharing] = useState<{ id: string; open: boolean; passage: PassageImage }>();
   const row = (entry: Entry, meta: string) => (
     <EntryRow
       passage={entry.passage}
@@ -664,9 +665,13 @@ function HighlightPage({
         entry.passage?.trim()
           ? () =>
               setSharing({
-                text: entry.passage!,
-                title: entry.book.title,
-                author: entry.book.author,
+                id: entry.id,
+                open: true,
+                passage: {
+                  text: entry.passage!,
+                  title: entry.book.title,
+                  author: entry.book.author,
+                },
               })
           : undefined
       }
@@ -695,7 +700,16 @@ function HighlightPage({
   return (
     <div className="min-h-full bg-background">
       <h1 className="sr-only">Highlights</h1>
-      {sharing && <SharePassage passage={sharing} close={() => setSharing(undefined)} />}
+      {sharing && (
+        <DetentSheet
+          presentation="tray"
+          title="Share passage"
+          isOpen={sharing.open}
+          onOpenChange={(open) => setSharing({ ...sharing, open })}
+        >
+          <SharePassage key={sharing.id} passage={sharing.passage} />
+        </DetentSheet>
+      )}
       <PlaceHeader
         current="highlights"
         search={placeSearch}
