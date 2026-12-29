@@ -25,7 +25,7 @@ type Props = {
 type Query = { text: string; exact: boolean };
 const empty: SearchResults = { groups: [], matchedDocuments: 0, total: 0 };
 
-function useResults(index: SearchClient, { text, exact }: Query, id?: string) {
+function useResults(index: Pick<SearchClient, "search">, { text, exact }: Query, id?: string) {
   const term = text.trim();
   const key = JSON.stringify([term, exact, id]);
   const [reply, setReply] = useState({ key: "", data: empty, failed: false, partial: false });
@@ -70,7 +70,7 @@ function useResults(index: SearchClient, { text, exact }: Query, id?: string) {
 function marked(text: string, ranges: SearchRange[], offset = 0, active?: SearchHit) {
   const parts: ReactNode[] = [];
   let pos = 0;
-  for (const span of ranges.toSorted((a, b) => a.start - b.start)) {
+  for (const span of [...ranges].sort((a, b) => a.start - b.start)) {
     const start = Math.max(span.start - offset, pos),
       end = span.end - offset;
     if (start >= end || start < 0 || end > text.length) continue;
@@ -180,7 +180,7 @@ function Within({
   origin,
 }: {
   origin?: SearchHit;
-  index: SearchClient;
+  index: Pick<SearchClient, "search">;
   doc: StudyDocument;
   initial: Query;
   back: () => void;
@@ -275,14 +275,27 @@ function Within({
   );
 }
 
+// Only effects start the worker. Replaying a mount gets a fresh client.
+function session(documents: StudyDocument[]) {
+  let client: SearchClient | undefined;
+  const start = () => (client ??= new SearchClient(documents));
+  return {
+    start,
+    search: ((term, options) => start().search(term, options)) satisfies SearchClient["search"],
+    dispose() {
+      client?.dispose();
+      client = undefined;
+    },
+  };
+}
+
 export function Find(props: Props) {
-  const [client, setClient] = useState<SearchClient>();
+  const index = useMemo(() => session(props.documents), [props.documents]);
   useEffect(() => {
-    const index = new SearchClient(props.documents);
-    setClient(index);
+    index.start();
     return () => index.dispose();
-  }, [props.documents]);
-  return client ? <Workspace key={props.kind} {...props} index={client} /> : null;
+  }, [index]);
+  return <Workspace key={props.kind} {...props} index={index} />;
 }
 function Workspace({
   documents,
@@ -291,16 +304,22 @@ function Workspace({
   art,
   examples,
   index,
-}: Props & { index: SearchClient }) {
+}: Props & { index: Pick<SearchClient, "search"> }) {
   const books = kind === "book";
 
   const byId = useMemo(() => new Map(documents.map((d) => [d.id, d])), [documents]);
-  const [query, setQuery] = useState<Query>(() => ({
-    text: new URLSearchParams(location.search).get("q") ?? "",
-    exact: false,
-  }));
-  const [chosen, choose] = useState(0);
-  const [open, setOpen] = useState<StudyDocument>();
+  const [query, setQuery] = useState<Query>(
+    () =>
+      history.state?.query ?? {
+        text: new URLSearchParams(location.search).get("q") ?? "",
+        exact: false,
+      },
+  );
+  const [chosen, choose] = useState<number>(() => history.state?.chosen ?? 0);
+  const [open, setOpen] = useState<StudyDocument | undefined>(() =>
+    byId.get(history.state?.reading),
+  );
+  const restoredTop = useRef<number | undefined>(history.state?.top);
   const field = useRef<HTMLInputElement>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
   function stopHover() {
@@ -327,21 +346,46 @@ function Workspace({
   function read(doc: StudyDocument) {
     if (pending) return;
     stopHover();
-    choose(rows.findIndex((row) => row.doc.id === doc.id));
-    history.pushState({ reading: doc.id }, "");
+    const position = rows.findIndex((row) => row.doc.id === doc.id);
+    choose(position);
+    const entry = { query, chosen: position, top: list.current?.scrollTop };
+    // Save the list once, leaving typed text out of URLs and server logs.
+    history.replaceState(entry, "", location.pathname);
+    history.pushState({ ...entry, reading: doc.id }, "");
     setOpen(doc);
   }
   useLayoutEffect(() => {
+    if (pending) return;
+    if (!open && restoredTop.current !== undefined && list.current) {
+      list.current.scrollTop = restoredTop.current;
+      restoredTop.current = undefined;
+    }
     if (open)
       document
         .querySelector<HTMLElement>(
           matchMedia("(pointer:fine)").matches ? ".within input" : ".within .back",
         )
         ?.focus({ preventScroll: true });
-  }, [open]);
+  }, [open, pending]);
+  useEffect(() => {
+    if (open) return;
+    function onLeave() {
+      if (!history.state?.reading)
+        history.replaceState(
+          { query, chosen, top: list.current?.scrollTop },
+          "",
+          location.pathname,
+        );
+    }
+    window.addEventListener("pagehide", onLeave);
+    return () => window.removeEventListener("pagehide", onLeave);
+  }, [query, chosen, open]);
   useEffect(() => {
     function pop(e: PopStateEvent) {
       const next = byId.get(e.state?.reading);
+      if (e.state?.query) setQuery(e.state.query);
+      choose(e.state?.chosen ?? 0);
+      restoredTop.current = e.state?.top;
       setOpen(next);
       if (!next && matchMedia("(pointer:fine)").matches)
         requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
@@ -487,7 +531,8 @@ function Workspace({
                     disabled={pending}
                     onClick={() => read(doc)}
                     onFocus={() => choose(i)}
-                    onPointerEnter={(e) => {
+                    onPointerMove={(e) => {
+                      if (!e.movementX && !e.movementY) return;
                       stopHover();
                       if (e.pointerType === "mouse" && !pending)
                         hoverTimer.current = window.setTimeout(() => choose(i), 185);
@@ -539,7 +584,7 @@ function Workspace({
           )}
         </div>
       </section>
-      {open && (
+      {open && !pending && (
         <Within
           index={index}
           doc={open}
