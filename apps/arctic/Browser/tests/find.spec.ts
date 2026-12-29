@@ -138,3 +138,29 @@ test.describe("phone keyboard", () => {
     ).toBeVisible();
   });
 });
+
+test("a second tab downloads a missing text while shelf search is open", async ({
+  page,
+  context,
+}) => {
+  await signUp(context);
+  const item = article("https://example.com/lake", { title: "The lake" });
+  await phone(context.request).push(item.records);
+  await addText(context.request, item, "<p>Willows along the riverbank.</p>");
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "connection", {
+      value: { saveData: true },
+      configurable: true,
+    }),
+  );
+  await page.goto("/");
+  const search = page.getByRole("searchbox", { name: "Search articles" });
+  await expect(page.locator(".shelf-row")).toHaveCount(1);
+  await search.fill("riverbank");
+  await expect(page.locator(".shelf-row")).toHaveCount(0);
+
+  const second = await context.newPage();
+  await second.goto("/settings");
+  await expect(second.locator(".offline-status")).toContainText("1 of 1");
+  await expect(page.locator(".find-excerpt mark")).toHaveText("riverbank");
+});

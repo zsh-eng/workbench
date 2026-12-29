@@ -87,11 +87,22 @@ export class Session {
   private listeners = new Set<() => void>();
   private files = new Map<string, Promise<string>>();
 
+  private filePeers?: BroadcastChannel;
+
   private constructor(
     readonly account: Account,
     private readonly db: IDBDatabase,
     private readonly channels: Channels,
   ) {
+    // Another tab may download text after this tab has seen the record.
+    // Send only its key, then read from the current account's database.
+    if (typeof BroadcastChannel !== "undefined") {
+      this.filePeers = new BroadcastChannel("arctic:files:" + db.name);
+      this.filePeers.onmessage = ({ data }) => {
+        if (typeof data !== "string") return;
+        for (const listener of this.fileListeners) listener(data);
+      };
+    }
     // The first sync of a page load is timed: arctic:sync:<namespace> for
     // each pull and push, and arctic:commit for each page that IndexedDB
     // commits (see the first-sync lab, docs/FIRST_SYNC.md).
@@ -466,10 +477,13 @@ export class Session {
     await transact(this.db, ["files"], "readwrite", async (tx) => {
       tx.objectStore("files").put({ id, html, savedAt: Date.now() });
     });
+    this.filePeers?.postMessage(id);
     for (const listener of this.fileListeners) listener(id);
   }
 
   close() {
+    this.filePeers?.close();
+    this.filePeers = undefined;
     this.controller.dispose();
     for (const channel of Object.values(this.channels)) channel.storage.close();
     this.db.close();
