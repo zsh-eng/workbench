@@ -47,13 +47,6 @@
   color: var(--ink, var(--fg));
   background: color-mix(in srgb, var(--ink, var(--fg)) 12%, transparent);
 }
-.shelf-study .shelf-find label .find-clear {
-  margin-left: -8px;
-}
-.shelf-study .shelf-find .find-clear svg {
-  width: 16px;
-  height: 16px;
-}
 .find-excerpt {
   display: block;
   font: 400 14px/1.47 var(--ui);
@@ -107,10 +100,12 @@
   font: inherit;
 }
 .article-find span {
-  font: 12px/1 var(--ui);
+  font: 13px/18px var(--ui);
   font-variant-numeric: tabular-nums;
   color: var(--quiet);
-  padding-inline: 6px;
+  min-width: 3.6em;
+  text-align: center;
+  padding-inline: 7px 1px;
 }
 .article-find button:disabled {
   opacity: 0.4;
@@ -150,7 +145,7 @@
     bottom: calc(48px + max(10px, env(safe-area-inset-bottom)));
     padding-bottom: 6px;
   }
-  .shelf-study .shelf-find:focus-within {
+  .shelf-study .shelf-find[data-keyboard] {
     bottom: 0;
     padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
@@ -181,7 +176,7 @@
   .shelf-study header .shelf-find .quick-paste {
     flex: none;
   }
-  body:has(.article-find, .shelf-find:focus-within) .shelf-tabs {
+  body:has(.article-find, .shelf-find[data-keyboard]) .shelf-tabs {
     display: none;
   }
   body:has(.shelf-find) .shelf-tabs {
@@ -265,13 +260,6 @@
 .shelf-study .shelf-find label .match-case[aria-pressed="true"],
 .article-find .match-case[aria-pressed="true"] {
   color: var(--ink, var(--fg));
-}
-.article-find span {
-  min-width: 3.6em;
-  text-align: center;
-  font-size: 13px;
-  line-height: 18px;
-  padding-inline: 7px 1px;
 }
 .article-find button {
   border-radius: 20px;

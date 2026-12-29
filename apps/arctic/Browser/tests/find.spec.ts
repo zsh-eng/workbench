@@ -91,3 +91,50 @@ for (const width of [320, 390, 1280]) {
     },
   );
 }
+
+test.describe("phone keyboard", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("the dock follows the visual viewport and stays still for taps", async ({
+    page,
+    context,
+  }) => {
+    await signUp(context);
+    const a = article("https://example.com/lake", { title: "Lake views" });
+    await phone(context.request).push(a.records);
+    await page.goto("/");
+    const field = page.getByRole("searchbox", { name: "Search articles" });
+    const top = async () => Math.round((await field.boundingBox())!.y);
+    await expect(field).toBeVisible();
+    const resting = await top();
+    await field.tap();
+    await expect.poll(top).toBe(resting);
+    await field.fill("la");
+    await expect.poll(top).toBe(resting);
+    // A simulated 312 px keyboard, with the layout viewport unchanged.
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "height", {
+        configurable: true,
+        value: 532,
+      });
+      visualViewport!.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(top).toBeLessThan(500);
+    expect(await top()).toBeGreaterThan(465);
+    await page.getByRole("button", { name: "Match case" }).tap();
+    await expect(page.locator(".shelf-row")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Clear search", exact: true })
+      .first()
+      .tap();
+    await expect(field).toHaveValue("");
+    await page.evaluate(() => {
+      Reflect.deleteProperty(visualViewport!, "height");
+      visualViewport!.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(top).toBe(resting);
+    await page.getByRole("button", { name: "Done", exact: true }).tap();
+    await expect(
+      page.getByRole("button", { name: "View, Inbox" }),
+    ).toBeVisible();
+  });
+});

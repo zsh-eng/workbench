@@ -1125,7 +1125,7 @@ body:has(.shelf-study[data-colour="Dark"]) {
   body:has(
       .arctic-island,
       .passage-bar,
-      .shelf-study input:focus,
+      .shelf-study input:focus:not(.shelf-find input),
       .thought-editor textarea:focus,
       .study-layer .study-menu,
       .toaster .toast

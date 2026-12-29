@@ -37,6 +37,12 @@ test("downloads saved text for reading offline", async ({ page, context }) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.goto("/");
+  // The shelf is lazy and its search worker is one level deeper.
+  await page
+    .getByRole("searchbox", { name: "Search articles" })
+    .fill('"sea ice"');
+  await expect(page.locator(".shelf-row .find-excerpt")).toHaveCount(2);
   await page.locator(".shelf-row strong", { hasText: "The tundra" }).click();
+  await expect(page.locator(".article-find")).toContainText("1 / 12");
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
 });
