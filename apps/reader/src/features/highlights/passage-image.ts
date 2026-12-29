@@ -3,7 +3,8 @@ export type PassageImage = { text: string; title: string; author: string };
 const width = 1200;
 const margin = 142;
 const measure = width - margin * 2;
-const font = '"EB Garamond", Georgia, serif';
+const localSerif = "Georgia, serif";
+const garamond = `"EB Garamond", ${localSerif}`;
 
 type Line = { text: string; rtl: boolean };
 
@@ -50,17 +51,34 @@ function wrap(font: string, text: string) {
   return lines;
 }
 
-export async function layOutPassage({ text, title, author }: PassageImage) {
+// WebKit can leave a failed font request pending offline. Choose one stack
+// before measuring so even a late download cannot change later PNG pages.
+async function passageFont({ text, title, author }: PassageImage) {
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      Promise.all([
+        document.fonts.load(`46px ${garamond}`, text + author),
+        document.fonts.load(`italic 46px ${garamond}`, title),
+      ]).then(() => garamond),
+      new Promise<string>((resolve) => {
+        timer = window.setTimeout(() => resolve(localSerif), 500);
+      }),
+    ]);
+  } catch {
+    return localSerif;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function layOutPassage(passage: PassageImage) {
+  const { text, title, author } = passage;
+  const font = await passageFont(passage);
   const size = text.length < 100 ? 68 : text.length < 340 ? 58 : 53;
   const quoteFont = `${size}px ${font}`;
   const authorFont = `46px ${font}`;
   const titleFont = `italic 46px ${font}`;
-  // Offline, measure and draw with the same fallback serif.
-  await Promise.allSettled([
-    document.fonts.load(quoteFont, text),
-    document.fonts.load(titleFont, title),
-    document.fonts.load(authorFont, author),
-  ]);
   const lines = wrap(quoteFont, text);
   const writer = author.trim() ? wrap(authorFont, author) : [];
   const book = wrap(titleFont, title);

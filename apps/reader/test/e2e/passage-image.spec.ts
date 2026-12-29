@@ -145,3 +145,29 @@ test.describe("touch sharing", () => {
     await expect(sheet).toBeHidden();
   });
 });
+
+test("a stalled italic font still produces a downloadable local-serif PNG", async ({ page }) => {
+  await passages(page);
+  await page.evaluate(() => {
+    const load = document.fonts.load.bind(document.fonts);
+    document.fonts.load = (font, text) =>
+      font.includes("italic") && font.includes("EB Garamond")
+        ? new Promise<FontFace[]>(() => {})
+        : load(font, text);
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (this.canvas.width === 1200)
+        document.body.dataset.usedFonts = (document.body.dataset.usedFonts ?? "") + this.font;
+      draw.apply(this, args);
+    };
+  });
+  await page.getByRole("button", { name: "Share passage" }).first().click();
+  const sheet = await waitForSheet(page, "Share passage");
+  await expect(sheet.getByRole("img")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "Download PNG" })).toHaveAttribute(
+    "download",
+    "passage.png",
+  );
+  await expect(page.locator("body")).toHaveAttribute("data-used-fonts", /Georgia/);
+  await expect(page.locator("body")).not.toHaveAttribute("data-used-fonts", /Garamond/);
+});
