@@ -61,8 +61,9 @@ test("failed opening, worker errors and message errors release pending queries",
     if (fail !== "open") send({ type: "ready" });
     if (fail === "worker") worker.onerror();
     else send({ type: "error" });
-    await expect(lookup).rejects.toThrow("Search unavailable");
-    await expect(client.search("Rabbit")).rejects.toThrow("Search unavailable");
+    const errorMessage = (e: Error) => e.message;
+    expect(await lookup.catch(errorMessage)).toBe("Search unavailable");
+    expect(await client.search("Rabbit").catch(errorMessage)).toBe("Search unavailable");
     expect(worker.stopped).toBe(true);
   }
 });
