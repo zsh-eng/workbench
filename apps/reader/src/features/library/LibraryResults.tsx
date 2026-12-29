@@ -1,4 +1,5 @@
 import { useEffectEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useIsPresent } from "motion/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   SearchIndex,
@@ -69,7 +70,10 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
   useEffect(() => {
     if (saved && !saved.selected) openSearch();
   }, [saved, openSearch]);
-  useEffect(() => {
+  // During the crossfade the outgoing Library must yield the shortcut to the book.
+  const present = useIsPresent();
+  useLayoutEffect(() => {
+    if (!present) return;
     function shortcut(e: KeyboardEvent) {
       if (!isLibraryShortcut(e)) return;
       e.preventDefault();
@@ -77,7 +81,7 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     }
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
-  }, []);
+  }, [present]);
   if (draft !== place.terms) {
     setDraft(place.terms);
     if (!shouldWaitForMore(place.terms)) {
