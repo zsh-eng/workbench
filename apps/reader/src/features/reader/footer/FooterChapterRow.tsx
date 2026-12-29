@@ -114,11 +114,12 @@ export function FooterChapterRow({
       <AnimatePresence initial={false}>
         {hasPrev && showDetails && (
           <motion.button
+            data-press="compact"
             key="prev"
             onClick={handlePrevClick}
             className={cn(
               CHAPTER_STEP_TARGET,
-              "flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-numeric tabular-nums text-muted-foreground transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:active:scale-100",
+              "flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-numeric tabular-nums text-muted-foreground transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
               showBlurredLoadingDetails
                 ? "pointer-events-none"
                 : "hover:bg-secondary/70 hover:text-foreground",
@@ -158,19 +159,17 @@ export function FooterChapterRow({
               type="button"
               onClick={onOpenContents}
               disabled={showBlurredLoadingDetails}
+              data-press="ink"
               aria-label="Open table of contents"
               aria-haspopup="dialog"
               aria-expanded={isContentsOpen}
-              initial={{ opacity: 0, y: 4, scale: 0.98 }}
+              initial={{ opacity: 0, y: 4 }}
               animate={{
                 opacity: showBlurredLoadingDetails ? 0.76 : 1,
                 y: 0,
-                scale: contentsActive ? 1.03 : 1,
                 filter: showBlurredLoadingDetails ? "blur(6px)" : "blur(0px)",
               }}
-              exit={{ opacity: 0, y: -4, scale: 0.98 }}
-              whileHover={showBlurredLoadingDetails ? undefined : { scale: 1.03 }}
-              whileTap={showBlurredLoadingDetails ? undefined : { scale: 0.97 }}
+              exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.15 }}
               className={cn(
                 CHAPTER_TITLE_TARGET,
@@ -191,11 +190,12 @@ export function FooterChapterRow({
       <AnimatePresence initial={false}>
         {hasNext && showDetails && (
           <motion.button
+            data-press="compact"
             key="next"
             onClick={handleNextClick}
             className={cn(
               CHAPTER_STEP_TARGET,
-              "ml-auto flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-numeric tabular-nums text-muted-foreground transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:active:scale-100",
+              "ml-auto flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-numeric tabular-nums text-muted-foreground transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
               showBlurredLoadingDetails
                 ? "pointer-events-none"
                 : "hover:bg-secondary/70 hover:text-foreground",

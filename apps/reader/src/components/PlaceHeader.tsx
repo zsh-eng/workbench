@@ -204,12 +204,16 @@ export function PlaceHeader({
               a 150 ms cross-fade of the glyph, no movement. */}
           <button
             type="button"
+            data-press="compact"
             aria-label={searching ? "Close search" : "Search"}
             title={searching ? "Close search (Esc)" : "Search (/)"}
             onClick={() => (searching ? setSearch(null) : openSearch())}
             className={APP_HEADER_BUTTON}
           >
-            <span className={cn("relative grid place-items-center", APP_HEADER_ICON)}>
+            <span
+              data-press-face=""
+              className={cn("relative grid place-items-center", APP_HEADER_ICON)}
+            >
               <AnimatePresence initial={false}>
                 <motion.span
                   key={searching ? "close" : "search"}

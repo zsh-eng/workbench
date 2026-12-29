@@ -157,7 +157,7 @@ export function SheetsSpecimen({ state, nonce }: { state: string; nonce: number 
               setActive(null);
               return true;
             }}
-            className="min-h-0 flex-1"
+            className="min-h-0 flex-auto"
           />
         );
       case "settings":

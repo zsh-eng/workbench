@@ -257,7 +257,9 @@ function NoticeAction({
       size="sm"
       disabled={disabled}
       onClick={onClick}
-      className="h-8 gap-2 rounded-full pr-3 pl-2.5 text-xs hover:bg-muted"
+      press="button"
+      className="rounded-full"
+      faceClassName="h-8 gap-2 rounded-full pr-3 pl-2.5 text-xs hover:bg-muted"
     >
       <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
       {children}

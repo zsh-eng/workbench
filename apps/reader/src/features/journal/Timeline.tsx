@@ -120,7 +120,7 @@ function MonthRows({ month, i, open }: { month: Month; i: number; open: Props["o
     <section aria-label={monthName(month.key)}>
       {i > 0 && <h3>{monthName(month.key)}</h3>}
       {month.entries.map(({ book, when, excerpt, label, icons }) => (
-        <button className="jr-row" key={book.id} onClick={() => open(book)}>
+        <button data-press="ink" className="jr-row" key={book.id} onClick={() => open(book)}>
           <time dateTime={when}>
             {when.length === 7 ? (
               <span aria-label="Day unknown">—</span>

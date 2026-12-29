@@ -244,13 +244,14 @@ function SectionHeading({
 
   return (
     <button
+      data-press="ink"
       ref={isCurrent ? currentRef : undefined}
       type="button"
       aria-current={isCurrent ? "location" : undefined}
       onClick={() => {
         onSelect(heading.href);
       }}
-      className="flex w-full min-w-0 items-center gap-3 rounded-none border-b border-border/70 px-1 pb-2 text-left outline-none transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:bg-secondary/45 active:[transform:scale(0.97)] motion-reduce:active:transform-none motion-reduce:active:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="flex w-full min-w-0 items-center gap-3 rounded-none border-b border-border/70 px-1 pb-2 text-left outline-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <h4
         className={cn(
@@ -294,13 +295,14 @@ function ChapterRow({
 
   return (
     <button
+      data-press="ink"
       ref={isCurrent ? currentRef : undefined}
       type="button"
       aria-current={isCurrent ? "location" : undefined}
       onClick={() => {
         onSelect(item.href);
       }}
-      className="group relative block min-h-12 w-full rounded-xl py-3 text-left outline-none transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:bg-accent/60 active:[transform:scale(0.97)] motion-reduce:active:transform-none motion-reduce:active:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="group relative block min-h-12 w-full rounded-xl py-3 text-left outline-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring/50"
       style={{
         paddingLeft: `${0.5 + item.visualDepth * 0.85}rem`,
         paddingRight: "0.5rem",

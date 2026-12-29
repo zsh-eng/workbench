@@ -271,6 +271,7 @@ export function IslandTools({
         />
         <button
           type="button"
+          data-press="ink"
           aria-label={actionLabel === "Attach" ? "Attach to draft" : "Add note"}
           onPointerDown={(event) => event.preventDefault()}
           onClick={onNote}
@@ -298,6 +299,7 @@ function CopyPassageButton({
   return (
     <button
       type="button"
+      data-press="ink"
       aria-label="Copy text"
       // Keep the page selection and focus where they are.
       onPointerDown={(event) => event.preventDefault()}

@@ -93,7 +93,9 @@ export function TextSizeRow({ settings, onUpdateSettings }: ControlProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
+          press="icon"
+          className="relative size-8 rounded-lg before:absolute before:-inset-1.5"
+          faceClassName="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
           onClick={() => step(-1)}
           disabled={settings.fontSize <= READER_FONT_SIZE_MIN_PX}
         >
@@ -109,7 +111,9 @@ export function TextSizeRow({ settings, onUpdateSettings }: ControlProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
+          press="icon"
+          className="relative size-8 rounded-lg before:absolute before:-inset-1.5"
+          faceClassName="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
           onClick={() => step(1)}
           disabled={settings.fontSize >= READER_FONT_SIZE_MAX_PX}
         >

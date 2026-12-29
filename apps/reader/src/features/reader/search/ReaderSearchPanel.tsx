@@ -13,7 +13,7 @@ const DOT_COLORS: Record<string, string> = {
 };
 
 const ROW_CLASS =
-  "group relative block w-full rounded-xl px-3 py-2.5 text-left outline-none transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:bg-accent/60 active:[transform:scale(0.98)] motion-reduce:active:transform-none focus-visible:ring-2 focus-visible:ring-ring/50 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/45";
+  "group relative block w-full rounded-xl px-3 py-2.5 text-left outline-none transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring/50 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/45";
 
 function formatCount(count: number) {
   return count.toLocaleString();
@@ -81,6 +81,7 @@ function ResultRow({
       <button
         type="button"
         data-search-result={index}
+        data-press="ink"
         aria-current={active ? "true" : undefined}
         onClick={() => onOpen(index)}
         className={cn(ROW_CLASS, active && "bg-accent/60")}
@@ -112,7 +113,12 @@ function AnnotationRow({
 }) {
   return (
     <li>
-      <button type="button" onClick={() => onOpen(annotation)} className={ROW_CLASS}>
+      <button
+        type="button"
+        data-press="ink"
+        onClick={() => onOpen(annotation)}
+        className={ROW_CLASS}
+      >
         <span className="flex items-baseline gap-2.5">
           <span
             aria-hidden="true"
@@ -169,6 +175,7 @@ function MoreResults({
       <button
         ref={ref}
         type="button"
+        data-press="ink"
         onClick={onShowMore}
         className="w-full rounded-xl py-2 text-xs font-medium text-muted-foreground hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-ring"
       >
@@ -339,6 +346,7 @@ export function ReaderSearchPanel({
         <button
           type="button"
           aria-label="Clear search"
+          data-press="compact"
           onClick={() => {
             setValue("");
             setQuery("");

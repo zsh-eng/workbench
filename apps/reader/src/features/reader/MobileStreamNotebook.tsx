@@ -1586,10 +1586,11 @@ export function MobileStreamNotebook({
             <button
               type="button"
               data-notebook-back
+              data-press="compact"
               aria-label="Back to book"
               onClick={onClose}
               className={cn(
-                "pointer-events-auto inline-flex size-10 items-center justify-center rounded-full text-foreground transition-transform active:scale-92",
+                "pointer-events-auto inline-flex size-10 items-center justify-center rounded-full text-foreground",
                 "reader-tool",
               )}
             >
@@ -1600,13 +1601,14 @@ export function MobileStreamNotebook({
             <button
               type="button"
               data-toggle-menu-title
+              data-press="fade"
               onClick={(event) => {
                 event.stopPropagation();
                 setContextMenu(null);
                 setMenuOpen((shown) => !shown);
               }}
               className={cn(
-                "pointer-events-auto flex h-10 flex-col items-center justify-center rounded-full px-4 transition-transform active:scale-96",
+                "pointer-events-auto flex h-10 flex-col items-center justify-center rounded-full px-4",
                 "reader-tool",
               )}
             >
@@ -1622,6 +1624,7 @@ export function MobileStreamNotebook({
             <button
               type="button"
               data-toggle-filters
+              data-press="compact"
               aria-label="Sort and filter notebook"
               aria-expanded={menuOpen}
               onClick={(event) => {
@@ -1630,7 +1633,7 @@ export function MobileStreamNotebook({
                 setMenuOpen((shown) => !shown);
               }}
               className={cn(
-                "pointer-events-auto relative inline-flex size-10 items-center justify-center rounded-full text-foreground transition-transform active:scale-92",
+                "pointer-events-auto relative inline-flex size-10 items-center justify-center rounded-full text-foreground",
                 "reader-tool",
               )}
             >
@@ -1953,9 +1956,7 @@ export function MobileStreamNotebook({
                           ease: [0.4, 0, 1, 1],
                         },
                       }}
-                      whileTap={
-                        canSubmit ? { scale: 0.86, transition: { duration: 0.08 } } : undefined
-                      }
+                      data-press={canSubmit ? "fade" : undefined}
                       onPointerDown={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
@@ -2401,6 +2402,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
               <button
                 type="button"
                 data-reply-jump={entry.replyToNoteId}
+                data-press="ink"
                 disabled={replyTargetDeleted}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
@@ -2413,7 +2415,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
                   "mb-2 flex w-full items-center gap-2 rounded-[10px] bg-foreground/[0.048] py-1.5 pl-2.5 pr-2.5 text-left transition-colors dark:bg-white/[0.065]",
                   replyTargetDeleted
                     ? "cursor-default opacity-75"
-                    : "hover:bg-foreground/[0.08] active:scale-[0.99] dark:hover:bg-white/[0.1]",
+                    : "hover:bg-foreground/[0.08] dark:hover:bg-white/[0.1]",
                 )}
               >
                 <span
@@ -2486,7 +2488,8 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
                         event.stopPropagation();
                         onJump(entry);
                       }}
-                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground active:scale-95"
+                      data-press="ink"
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
                     >
                       <span>{hasPage ? `p. ${entry.location.page}` : "Go"}</span>
                       <ArrowUpRight className="size-3 opacity-75" />
@@ -2506,7 +2509,8 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
                       event.stopPropagation();
                       onJump(entry);
                     }}
-                    className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground active:scale-95"
+                    data-press="ink"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
                   >
                     <span>{hasPage ? `p. ${entry.location.page}` : "Go"}</span>
                     <ArrowUpRight className="size-3 opacity-75" />

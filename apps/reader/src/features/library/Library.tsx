@@ -493,6 +493,7 @@ function LibraryPage({
   const addBooks = (
     <button
       type="button"
+      data-press="compact"
       aria-label={archive ? "Add to Archive" : "Add books"}
       title={archive ? "Add to Archive" : "Add books"}
       disabled={isProcessing}
@@ -647,18 +648,19 @@ function LibraryPage({
                 role="group"
                 aria-label="Show"
                 data-more={moreFilters || undefined}
-                className="flex min-w-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] max-md:data-[more]:[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] md:gap-4"
+                className="-ml-1.5 flex min-w-0 items-center gap-3 overflow-x-auto pl-1.5 [scrollbar-width:none] max-md:data-[more]:[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] md:gap-4"
               >
                 {filters.map((option) => {
                   const active = option.value === filter;
                   return (
                     <button
                       key={option.value}
+                      data-press="fade"
                       type="button"
                       aria-pressed={active}
                       onClick={() => setFilter(option.value)}
                       className={cn(
-                        "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                        "-mx-1.5 min-h-11 shrink-0 rounded-sm px-1.5 py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                         active
                           ? "font-medium text-foreground"
                           : "text-muted-foreground hover:text-foreground",

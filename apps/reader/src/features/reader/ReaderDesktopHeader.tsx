@@ -7,7 +7,7 @@ import { MOTION } from "@/lib/motion";
 import type { ReaderHeaderProps } from "./ReaderHeader";
 
 const CHROME_BUTTON_CLASS_NAME =
-  "size-9 rounded-xl text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground active:scale-95 motion-reduce:active:scale-100 aria-pressed:bg-secondary/70 aria-pressed:text-foreground";
+  "size-9 rounded-xl text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground aria-pressed:bg-secondary/70 aria-pressed:text-foreground";
 
 type ReaderDesktopHeaderProps = Omit<ReaderHeaderProps, "isMobile">;
 
@@ -47,7 +47,7 @@ export function ReaderDesktopHeader({
           <Button
             variant="ghost"
             onClick={onBackToLibrary}
-            className="h-9 gap-1 rounded-xl pr-3 pl-2 text-[13px] font-normal text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground active:scale-95 motion-reduce:active:scale-100"
+            className="h-9 gap-1 rounded-xl pr-3 pl-2 text-[13px] font-normal text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground"
           >
             <ChevronLeft className="size-4" />
             {backLabel}

@@ -3,12 +3,13 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import type { Press } from "./press";
 import { cn } from "@/lib/utils";
 
 type RenderProp = Parameters<typeof useRender>[0]["render"];
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium outline-none transition-[background-color,color,border-color,box-shadow,opacity,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:active:scale-100 motion-reduce:active:opacity-80 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium outline-none transition-[background-color,color,border-color,box-shadow,opacity,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
   {
     variants: {
       variant: {
@@ -42,11 +43,26 @@ function Button({
   variant,
   size,
   render,
+  press,
+  faceClassName,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     render?: RenderProp;
+    press?: Press;
+    /** Opt in to a filled, moving face. Keep layout and focus on the button. */
+    faceClassName?: string;
   }) {
+  const children = faceClassName ? (
+    <span
+      data-press-face=""
+      className={cn(buttonVariants({ variant, size, className: faceClassName }))}
+    >
+      {props.children}
+    </span>
+  ) : (
+    props.children
+  );
   return useRender({
     defaultTagName: "button",
     render,
@@ -54,9 +70,15 @@ function Button({
       {
         "data-slot": "button",
         type: "button",
-        className: cn(buttonVariants({ variant, size, className })),
+        "data-press": press ?? (size?.startsWith("icon") ? "compact" : "fade"),
+        className: faceClassName
+          ? cn(
+              "inline-flex items-center justify-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+              className,
+            )
+          : cn(buttonVariants({ variant, size, className })),
       },
-      props,
+      { ...props, children },
     ),
   });
 }

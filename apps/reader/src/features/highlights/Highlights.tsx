@@ -788,20 +788,21 @@ function HighlightPage({
               <div className="mt-5 flex items-center justify-between gap-3 md:mt-8">
                 {/* A phone scrolls the filters sideways; the padding keeps their
                 rings and focus outlines inside the scrolling box. */}
-                <div className="flex min-w-0 items-center gap-5 max-md:-ml-1 max-md:overflow-x-auto max-md:pl-1 max-md:[scrollbar-width:none]">
+                <div className="flex min-w-0 items-center gap-5 max-md:-ml-1.5 max-md:overflow-x-auto max-md:pl-1.5 max-md:[scrollbar-width:none]">
                   <div role="group" aria-label="Show" className="flex items-center gap-3 md:gap-4">
                     {KINDS.map((option) => {
                       const active = option.value === kind;
                       return (
                         <button
                           key={option.value}
+                          data-press="fade"
                           type="button"
                           aria-pressed={active}
                           onClick={() =>
                             update({ kind: option.value === "all" ? null : option.value })
                           }
                           className={cn(
-                            "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                            "-mx-1.5 min-h-11 shrink-0 rounded-sm px-1.5 py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                             active
                               ? "font-medium text-foreground"
                               : "text-muted-foreground hover:text-foreground",
@@ -825,6 +826,7 @@ function HighlightPage({
                       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
                       <InkStrokes
                         label="Filter Reader colours"
+                        targetClassName="max-md:min-h-11 max-md:min-w-9"
                         className="shrink-0 max-md:pr-5"
                         size="small"
                         dimOthers

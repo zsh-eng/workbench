@@ -36,17 +36,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition:
-    background 0.16s,
-    transform 0.14s;
+  transition: background 0.16s;
 }
 .jr :is(button, input):focus-visible,
 .jr label:focus-within {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-.jr button:active {
-  transform: scale(0.98);
+.jr button:enabled:active:not([data-press], .jr-spread button) {
+  opacity: 0.68;
 }
 .jr button:disabled {
   opacity: 0.32;

@@ -133,7 +133,7 @@ export function Calendar({ months, start, open, jump, close, suggest }: Props) {
         {active(selected).map(({ book }) => {
           const { label, icons } = entryFor(book, selected, selected);
           return (
-            <button className="jr-item" key={book.id} onClick={() => open(book)}>
+            <button data-press="ink" className="jr-item" key={book.id} onClick={() => open(book)}>
               <Cover book={book} />
               <span className="jr-info">
                 <strong>{book.title}</strong>

@@ -31,6 +31,25 @@ describe("getChapterTitleFromSpine", () => {
     expect(getChapterTitleFromSpine(book, 0)).toBe("Prologue");
   });
 
+  it("names an explicit cover wrapper without overriding a book's own label", () => {
+    const href = "OEBPS/wrap0000.xhtml";
+    const id = "coverpage-wrapper";
+    const book = createBook({
+      manifest: [{ id, href, mediaType: "application/xhtml+xml" }],
+      spine: [{ idref: id }],
+    });
+    expect(getChapterTitleFromSpine(book, 0)).toBe("Cover");
+    expect(getChapterTitleFromSpine({ ...book, toc: [{ href, label: "Frontispiece" }] }, 0)).toBe(
+      "Frontispiece",
+    );
+    expect(
+      getChapterTitleFromSpine(
+        { ...book, manifest: [{ ...book.manifest[0], id: "c1" }], spine: [{ idref: "c1" }] },
+        0,
+      ),
+    ).toBe("Wrap 0000");
+  });
+
   it("falls back to filename when TOC entry is missing", () => {
     const book = createBook({
       manifest: [

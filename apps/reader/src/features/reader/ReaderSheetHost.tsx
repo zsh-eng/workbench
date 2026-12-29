@@ -125,6 +125,8 @@ export function ReaderSheetHost({
         />
       )}
       {page === "rating" && <BookRatingPanel book={book} />}
+      {/* WebKit needs the panel's intrinsic basis to measure a fit-height
+          sheet. A zero flex basis can put its Back button below the screen. */}
       {page === "contents" && (
         <ReaderContentsPanel
           isOpen
@@ -133,7 +135,7 @@ export function ReaderSheetHost({
           chapterStartPages={chapterStartPages}
           currentChapterHref={currentChapterHref}
           onNavigateToHref={onNavigateToHref}
-          className="min-h-0 flex-1"
+          className="min-h-0 flex-auto"
         />
       )}
       {page === "settings" && (

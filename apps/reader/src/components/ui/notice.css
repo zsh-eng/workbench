@@ -38,6 +38,9 @@ html:root body [data-react-aria-top-layer] .lift-toast[data-mark]:has(.lift-toas
 :root .lift-toast:has(.lift-toast-action) .lift-toast-mark {
   width: 50px;
 }
+:root .lift-toast .lift-toast-action:active {
+  opacity: 0.7;
+}
 :root .lift-toast .lift-toast-action {
   margin: -8px -17px -8px 3px;
   padding: 0 19px 0 13px;

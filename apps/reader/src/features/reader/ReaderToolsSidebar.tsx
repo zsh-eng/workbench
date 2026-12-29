@@ -225,7 +225,7 @@ export function ReaderToolsSidebar({
                   aria-pressed={isActive}
                   title={tool.label}
                   className={cn(
-                    "size-9 shrink-0 rounded-xl first:rounded-tl-(--sidebar-panel-field-radius) text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95",
+                    "size-9 shrink-0 rounded-xl first:rounded-tl-(--sidebar-panel-field-radius) text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
                     isActive && "bg-secondary/70 text-foreground shadow-sm",
                   )}
                 >
@@ -244,7 +244,7 @@ export function ReaderToolsSidebar({
                 onClick={onCopyDebugDump}
                 aria-label="Copy debug dump"
                 title="Copy debug dump"
-                className="size-9 shrink-0 rounded-xl text-muted-foreground transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95"
+                className="size-9 shrink-0 rounded-xl text-muted-foreground transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
               >
                 <ClipboardCopy className="size-[1.1rem]" />
               </Button>
@@ -257,7 +257,7 @@ export function ReaderToolsSidebar({
               onClick={onClose}
               aria-label="Close reader tools"
               aria-pressed={isOpen}
-              className="size-9 shrink-0 rounded-xl rounded-tr-(--sidebar-panel-field-radius) text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95 aria-pressed:bg-secondary/70 aria-pressed:text-foreground"
+              className="size-9 shrink-0 rounded-xl rounded-tr-(--sidebar-panel-field-radius) text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] aria-pressed:bg-secondary/70 aria-pressed:text-foreground"
             >
               <PanelRight className="size-[1.15rem]" />
             </Button>

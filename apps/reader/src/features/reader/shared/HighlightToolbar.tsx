@@ -253,15 +253,16 @@ export function HighlightToolbar({
         {hasCopyAction && (
           <button
             type="button"
+            data-press="ink"
             onClick={handleCopy}
             aria-label="Copy highlighted text"
             title={copied ? "Copied" : "Copy text"}
             className={cn(
               "flex items-center justify-center rounded-full text-muted-foreground",
               rail ? RAIL_BUTTON : "size-7",
-              "transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95",
+              "transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-offset-2 focus-visible:ring-offset-popover",
-              "[@media(hover:hover)_and_(pointer:fine)]:hover:scale-110 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
+              "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
               copied && "text-foreground",
             )}
           >
@@ -297,10 +298,11 @@ export function HighlightToolbar({
             className="flex-1 px-3 py-1.5 text-sm rounded-full bg-muted border-0 focus:outline-none focus:ring-2 focus:ring-primary/50"
           />
           <button
+            data-press="compact"
             onClick={handleNoteSubmit}
             disabled={!noteText.trim()}
             className={cn(
-              "rounded-full p-2 transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95",
+              "rounded-full p-2 transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
               noteText.trim()
                 ? "bg-primary text-primary-foreground hover:bg-primary/90"
                 : "bg-muted text-muted-foreground cursor-not-allowed",
