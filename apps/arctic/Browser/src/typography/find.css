@@ -181,10 +181,10 @@
   }
   body:has(.shelf-find) .shelf-tabs {
     background: var(--bg);
-    padding-top: 2px;
+    padding-top: 4px;
   }
   body:has(.shelf-find) .shelf-tabs::before {
-    top: 4px;
+    top: 6px;
   }
   main.shelf-study:has(.shelf-find) {
     padding-bottom: calc(145px + env(safe-area-inset-bottom));
