@@ -32,6 +32,35 @@ function storedCounts(page: Page) {
 }
 
 test.describe("Library", () => {
+  test("the active filter stays visible on return and resize without trapping sideways scroll", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 790 });
+    await page.goto("/?filter=dnf");
+    const row = page.getByRole("group", { name: "Show", exact: true });
+    const active = row.getByRole("button", { name: "Did not finish" });
+    await expect(active).toHaveAttribute("aria-pressed", "true");
+    const clearOfFade = () =>
+      active.evaluate((button) => {
+        const group = button.parentElement!;
+        const right = group.getBoundingClientRect().right - (group.dataset.more ? 20 : 0);
+        return button.getBoundingClientRect().right <= right + 1;
+      });
+    await expect.poll(clearOfFade).toBe(true);
+    await expect(active).toBeInViewport({ ratio: 0.99 });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(active).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(clearOfFade).toBe(true);
+    await row.evaluate((element) => {
+      element.scrollLeft = 0;
+    });
+    await expect(row.getByRole("button", { name: "All", exact: true })).toBeInViewport({
+      ratio: 0.99,
+    });
+    await expect(active).not.toBeInViewport({ ratio: 0.99 });
+  });
+
   test("imports a book from the file picker and opens it at once", async ({
     page,
     addSampleBook,

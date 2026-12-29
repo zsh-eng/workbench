@@ -1,20 +1,19 @@
-import { READING_STATUS_LABELS } from "@/components/BookStatusSheet";
 import { BookCover, COVER_SHADOW } from "@/features/library/LibraryBooks";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { useBookHighlightsQuery } from "@/hooks/use-highlights-query";
 import { useBookNotesQuery } from "@/hooks/use-notes-query";
-import type { Book, ReadingStatus } from "@/lib/db";
+import type { Book } from "@/lib/db";
 import { formatReadingDuration } from "@/lib/reading-session-stats";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import type { FontFamily } from "@/types/reader.types";
 import { format } from "date-fns";
-import { ChevronDown, ChevronRight, ClipboardCopy, Search } from "lucide-react";
+import { ChevronRight, ClipboardCopy, Search } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 interface ReaderControlMenuProps {
   book: Book;
-  status: ReadingStatus | null;
+  bookActions: ReactNode;
   /** The chapter the page is in, as Contents names it. */
   chapterTitle: string | undefined;
   /** The leading page and the book's pages, once every chapter is counted. */
@@ -24,7 +23,6 @@ interface ReaderControlMenuProps {
   fontFamily: FontFamily;
   fontSize: number;
   onOpenContents: () => void;
-  onOpenBookActions: () => void;
   onOpenSettings: () => void;
   onOpenNotes?: () => void;
   onOpenSearch?: () => void;
@@ -332,14 +330,13 @@ function plural(count: number, word: string) {
  */
 export function ReaderControlMenu({
   book,
-  status,
+  bookActions,
   chapterTitle,
   pages,
   chapterStartPages,
   fontFamily,
   fontSize,
   onOpenContents,
-  onOpenBookActions,
   onOpenSettings,
   onOpenNotes,
   onOpenSearch,
@@ -358,7 +355,6 @@ export function ReaderControlMenu({
     (bookHighlights ?? []).filter((highlight) => highlight.color !== "invisible").length;
   const notes = sample?.notes ?? bookNotes?.length ?? 0;
   const font = getReadingFont(fontFamily);
-  const statusLabel = READING_STATUS_LABELS[status ?? "want-to-read"];
   const marks =
     highlights + notes === 0
       ? "Nothing marked yet"
@@ -387,19 +383,7 @@ export function ReaderControlMenu({
               of the place you are, as a top tab does. The word lines up
               with the title; the target reaches past it. */}
           <div className="-ml-2 flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onOpenBookActions}
-              aria-label={`Reading status: ${statusLabel}`}
-              className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[14px] font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/60 active:bg-foreground/[0.07]"
-            >
-              <span className="highlighter-underline">{statusLabel}</span>
-              <ChevronDown
-                className="-mr-0.5 size-3.5 text-muted-foreground"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </button>
+            {bookActions}
             {onCopyDebugDump && (
               <button
                 type="button"

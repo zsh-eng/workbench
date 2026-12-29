@@ -899,7 +899,7 @@ export function Reader({ bookId }: { bookId: string }) {
                       book={book}
                       highlights={sessionState.highlights}
                       prompt={statusPrompt}
-                      rating={<RatingStars bookId={book.id} compact />}
+                      rating={<RatingStars bookId={book.id} layout="prompt" />}
                       onLibrary={() => navigate("/")}
                     />
                   ) : null)

@@ -35,37 +35,60 @@
 }
 
 .rating-star {
-  grid-area: 1 / 1;
   display: block;
+  position: relative;
   aspect-ratio: 1;
-  background: url("../assets/rating-star.webp?inline") center / contain no-repeat;
-  filter: grayscale(1) drop-shadow(0 1px 1px #0003);
-  opacity: 0.35;
-  transform: scale(0.91);
+  transform: scale(0.92);
   pointer-events: none;
 }
-.rating-fraction,
-.rating-choice[data-lit] .rating-star {
+.rating-star::before,
+.rating-fill {
+  position: absolute;
+  inset: 0;
+  background: url("../assets/rating-star.webp?inline") center / contain no-repeat;
+}
+.rating-star::before {
+  content: "";
+  filter: grayscale(1) drop-shadow(0 1px 1px #0003);
+  opacity: 0.35;
+}
+.rating-fill {
   filter: drop-shadow(0 2px 1px #0002);
-  opacity: 1;
+}
+.rating-choice[data-lit] .rating-star {
   transform: none;
 }
-.rating-choice[data-preview] .rating-star {
-  transform: translateY(-4px) scale(1.13) rotate(5deg);
+.rating-spark {
+  display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Two tiny gold cubes lift off the final point on a new favourite. */
-  .rating-choice[data-favourite] {
-    position: relative;
+  .rating-choice:focus-visible .rating-star {
+    transform: translateY(-2px) scale(1.05);
   }
-  .rating-choice[data-favourite]::before,
-  .rating-choice[data-favourite]::after {
+  @media (hover: hover) and (pointer: fine) {
+    .rating-choice:hover:not(:active) .rating-star {
+      transform: translateY(-2px) scale(1.05);
+    }
+  }
+  /* Both flecks leave the moving tip together as the star lifts. */
+  .rating-spark {
+    position: absolute;
+    display: block;
+    top: 0;
+    left: 50%;
+    width: 12px;
+    height: 14px;
+    translate: -50% -50%;
+  }
+  .rating-spark[data-compact] {
+    top: 3px;
+    scale: 0.65;
+  }
+  .rating-spark::before,
+  .rating-spark::after {
     content: "";
     position: absolute;
-    top: 4px;
-    width: 9px;
-    height: 10px;
-    pointer-events: none;
+    inset: 0;
     clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
     background: conic-gradient(
       from 60deg,
@@ -73,38 +96,34 @@
       color-mix(in srgb, var(--yellow-line) 68%, black) 120deg 240deg,
       color-mix(in srgb, var(--yellow-line) 55%, white) 240deg
     );
-    animation: rating-glint 520ms ease-out both;
-    --travel: 18px;
+    animation: rating-glint 920ms both;
+    animation-delay: inherit;
+    --side: 1;
   }
-  .rating-choice[data-favourite]::after {
-    --travel: -12px;
-    animation-delay: 65ms;
-    scale: 0.72;
+  .rating-spark::after {
+    --side: -1;
   }
   @keyframes rating-glint {
     from {
-      transform: scale(0);
+      transform: translate(0, 5px) rotate(0deg) scale(0);
+      animation-timing-function: linear;
     }
-    42% {
-      transform: translate(var(--travel), -21px) rotate(25deg);
+    15% {
+      transform: translate(calc(var(--side) * 11px), -7px) rotate(calc(var(--side) * 18deg))
+        scale(0.85);
+      animation-timing-function: ease-out;
+    }
+    38% {
+      transform: translate(calc(var(--side) * 17px), -12px) rotate(calc(var(--side) * 40deg))
+        scale(1);
+      animation-timing-function: ease-in;
     }
     to {
-      transform: translate(calc(var(--travel) * 1.45), -15px) rotate(65deg) scale(0);
+      transform: translate(calc(var(--side) * 22px), -3px) rotate(calc(var(--side) * 85deg))
+        scale(0);
     }
   }
   .rating-star {
-    transition:
-      transform 280ms cubic-bezier(0.22, 1.55, 0.38, 1),
-      opacity 140ms,
-      filter 140ms;
-  }
-  .rating-words {
-    animation: rating-appear 180ms ease-out both;
-  }
-  @keyframes rating-appear {
-    from {
-      opacity: 0;
-      transform: translateY(3px);
-    }
+    transition: transform 130ms ease-out;
   }
 }

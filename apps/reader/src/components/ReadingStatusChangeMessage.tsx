@@ -1,4 +1,4 @@
-import { READING_STATUS_LABELS } from "./BookStatusSheet";
+import { READING_STATUS_LABELS } from "./reading-status";
 import { RatingStars } from "./BookRating";
 import type { ReadingStatus } from "@/types/reading-state";
 
@@ -18,7 +18,7 @@ export function ReadingStatusChangeMessage({
     return (
       <>
         <strong>Finished</strong>
-        {bookId && <RatingStars bookId={bookId} compact />}
+        {bookId && <RatingStars bookId={bookId} layout="prompt" />}
       </>
     );
   }

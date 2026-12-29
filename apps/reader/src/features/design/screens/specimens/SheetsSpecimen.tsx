@@ -1,4 +1,7 @@
-import { BookStatusPanel, READING_STATUS_LABELS } from "@/components/BookStatusSheet";
+import { RatingControl } from "@/components/BookRating";
+import { BookRatingPanel } from "@/features/library/BookRatingPanel";
+import { BookActionsMenu } from "@/features/reader/ReaderBookActions";
+import type { BookRating } from "@/data/books";
 import { SheetBar } from "@/components/ui/detent-sheet";
 import { NotebookFilters, type NotebookKindFilter } from "@/features/reader/NotebookFilters";
 import { NotebookNote } from "@/features/reader/NotebookNote";
@@ -19,7 +22,7 @@ import type { Beat } from "@workbench/elements";
 import { useFrameTime } from "@workbench/elements/frames";
 import { ArrowUpDown, PenLine } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { toast } from "@/lib/toast";
+
 import {
   SAMPLE_CHAPTER_ENTRIES,
   SAMPLE_CHAPTER_START_PAGES,
@@ -32,7 +35,7 @@ export const SHEET_STATES = [
   { id: "tools", label: "Reader tools" },
   { id: "contents", label: "Contents" },
   { id: "settings", label: "Appearance" },
-  { id: "book-actions", label: "Reading status" },
+  { id: "rating", label: "Your rating" },
   { id: "notes", label: "Notebook" },
 ] as const;
 
@@ -95,6 +98,7 @@ export function SheetsSpecimen({ state, nonce }: { state: string; nonce: number 
   const [active, setActive] = useState<ReaderSheetId | null>(null);
   const [settings, setSettings] = useState(SAMPLE_SETTINGS);
   const [settingsTab, setSettingsTab] = useState<ReaderSettingsPanelTab>("type");
+  const [rating, setRating] = useState<BookRating>();
   const [status, setStatus] = useState<ReadingStatus | null>("reading");
   const [chapterHref, setChapterHref] = useState(SAMPLE_CHAPTER_ENTRIES[1].href);
 
@@ -121,14 +125,21 @@ export function SheetsSpecimen({ state, nonce }: { state: string; nonce: number 
         return (
           <ReaderControlMenu
             book={SAMPLE_BOOK}
-            status={status}
+            bookActions={
+              <BookActionsMenu
+                status={status}
+                onStatus={setStatus}
+                rated={!!rating}
+                onRate={() => setActive("rating")}
+              />
+            }
+            sample={{ coverUrl: undefined, highlights: SAMPLE_HIGHLIGHTS.length, notes: 0 }}
             chapterTitle={SAMPLE_CHAPTER_ENTRIES.find((entry) => entry.href === chapterHref)?.title}
             pages={{ current: 27, total: 98 }}
             chapterStartPages={SAMPLE_CHAPTER_START_PAGES}
             fontFamily={settings.fontFamily}
             fontSize={settings.fontSize}
             onOpenContents={() => setActive("contents")}
-            onOpenBookActions={() => setActive("book-actions")}
             onOpenSettings={() => setActive("settings")}
             onOpenNotes={() => setActive("notes")}
           />
@@ -159,23 +170,11 @@ export function SheetsSpecimen({ state, nonce }: { state: string; nonce: number 
             className="mt-0 h-auto"
           />
         );
-      case "book-actions":
+      case "rating":
         return (
-          <BookStatusPanel
-            bookTitle={SAMPLE_BOOK_TITLE}
-            bookAuthor="Lewis Carroll"
-            coverUrl={undefined}
-            status={status}
-            isUpdating={false}
-            onSelectStatus={(next) => {
-              setStatus(next);
-              toast.success(`Marked as ${READING_STATUS_LABELS[next]}`);
-            }}
-            onRemove={() => false}
-            onOpenChange={(open) => {
-              if (!open) setActive(null);
-            }}
-          />
+          <BookRatingPanel book={SAMPLE_BOOK}>
+            <RatingControl layout="tray" rating={rating} onRate={setRating} />
+          </BookRatingPanel>
         );
       case "notes":
         return <SampleNotebook />;

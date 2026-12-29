@@ -157,7 +157,7 @@ span.reading-volume::before {
   margin: -2px 0 0 -7px;
   max-width: 192px;
 }
-.reading-review .rating-choice:not([data-lit]) .rating-star {
+.reading-review .rating-star::before {
   opacity: 0.72;
   filter: grayscale(1) contrast(1.4) brightness(0.86) drop-shadow(0 1px 1px #0002);
 }

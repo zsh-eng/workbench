@@ -37,3 +37,28 @@ export const MOTION_MS = {
   enter: MOTION.enter.duration * 1000,
   exit: MOTION.exit.duration * 1000,
 } as const;
+
+/** Web Animations timings in ms. Choose by the visible face, not the hit
+ * target. See "Press and release" in packages/elements/docs/MOTION.md. */
+export const PRESS = {
+  compact: {
+    scale: 0.86,
+    down: { duration: 70, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
+    release: { duration: 140, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+  },
+  icon: {
+    scale: 0.9,
+    down: { duration: 80, easing: "cubic-bezier(0.2, 0.6, 0.3, 1)" },
+    release: { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+  },
+  button: {
+    scale: 0.97,
+    down: { duration: 100, easing: "cubic-bezier(0.2, 0.5, 0.3, 1)" },
+    release: { duration: 150, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+  },
+  row: {
+    scale: 0.985,
+    down: { duration: 110, easing: "cubic-bezier(0.25, 0.4, 0.35, 1)" },
+    release: { duration: 180, easing: "cubic-bezier(0.25, 1, 0.5, 1)" },
+  },
+} as const;

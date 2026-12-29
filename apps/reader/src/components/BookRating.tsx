@@ -3,6 +3,7 @@ import goodreadsIcon from "@/features/journal/goodreads.png";
 import { bookKeys } from "@/hooks/use-book-loader";
 import { getBookRating, setBookRating, type BookRating } from "@/data/books";
 import { cn } from "@/lib/utils";
+import { PRESS } from "@/lib/motion";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useState, useRef, type PointerEvent, type MouseEvent } from "react";
@@ -50,10 +51,171 @@ const descriptions = [
   "A favourite",
 ];
 
+function starClip(score: number, value: number) {
+  const empty = Math.min(1, Math.max(0, score - value));
+  return `inset(0 ${empty * 100}% 0 0)`;
+}
+
+/** Stagger only the changed stars. A later gesture can take over without
+ * waiting for a timer, and rendering a stored rating never starts a wave. */
+function useRatingWave(compact: boolean) {
+  const { scale, down, release } = compact ? PRESS.compact : PRESS.icon;
+  const row = useRef<HTMLSpanElement>(null);
+  const playing = useRef<Animation[]>([]);
+  const arrival = useRef<Animation | null>(null);
+  const held = useRef<{
+    score: BookRating;
+    star: Element;
+    animation: Animation;
+    start: string;
+    end: string;
+  } | null>(null);
+
+  function stopSweep() {
+    for (const animation of playing.current) animation.cancel();
+    playing.current = [];
+    arrival.current = null;
+  }
+
+  function stop() {
+    stopSweep();
+    held.current?.animation.cancel();
+    held.current = null;
+  }
+
+  function press(score: BookRating) {
+    if (held.current?.score === score) return;
+    held.current?.animation.cancel();
+    held.current = null;
+    const button = row.current?.children[score - 1];
+    const star = button?.querySelector(".rating-star");
+    if (!button || !star || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const start = getComputedStyle(star).transform;
+    const end = `scale(${scale * (button.hasAttribute("data-lit") ? 1 : 0.92)})`;
+    const animation = star.animate(
+      { transform: [start, end] },
+      {
+        ...down,
+        id: "rating-press",
+        fill: "forwards",
+      },
+    );
+    held.current = { score, star, animation, start, end };
+  }
+
+  function sweepStars(from: number, to: number) {
+    if (from === to || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const filling = to > from;
+    const first = filling ? Math.floor(from) + 1 : Math.ceil(from);
+    for (const score of scores) {
+      const start = starClip(score, from);
+      const end = starClip(score, to);
+      if (start === end) continue;
+      const star = row.current?.children[score - 1]?.querySelector(".rating-star");
+      const fill = star?.querySelector(".rating-fill");
+      if (!star || !fill) continue;
+      const timing = {
+        delay: Math.abs(score - first) * 28,
+        easing: "ease-out",
+        fill: "backwards",
+      } as const;
+      // Only the gold face moves across the paper. A partial Goodreads
+      // star starts and ends at its exact fraction in either direction.
+      const sweep = fill.animate(
+        { clipPath: [start, end] },
+        { ...timing, id: "rating-wave", duration: 125 },
+      );
+      playing.current.push(sweep);
+      if (score === held.current?.score) {
+        arrival.current = sweep;
+        continue;
+      }
+      playing.current.push(
+        star.animate(
+          filling
+            ? [
+                { transform: "scale(.92)" },
+                { transform: "translateY(-2px) scale(1.13)", offset: 0.44 },
+                { transform: "none" },
+              ]
+            : [
+                { transform: "none" },
+                { transform: "scale(.81)", offset: 0.63 },
+                { transform: "scale(.92)" },
+              ],
+          { ...timing, duration: filling ? 235 : 175 },
+        ),
+      );
+    }
+  }
+
+  // Continue from the press frame. Even a tap shorter than a frame gets
+  // the dip, while a held star can lift immediately. Never delay the write.
+  function lift(score: BookRating) {
+    press(score);
+    const active = held.current;
+    if (!active) return 0;
+    const { star, animation, start, end } = active;
+    const elapsed = Math.min(down.duration, Number(animation.currentTime));
+    animation.cancel();
+    held.current = null;
+    const peak = down.duration + 90;
+    const duration = peak + release.duration;
+    playing.current.push(
+      star.animate(
+        [
+          { transform: start, easing: down.easing },
+          {
+            transform: end,
+            offset: down.duration / duration,
+            easing: "cubic-bezier(0.2, 0, 0.25, 1)",
+          },
+          {
+            transform: "translateY(-2px) scale(1.1)",
+            offset: peak / duration,
+            easing: release.easing,
+          },
+          {},
+        ],
+        { id: "rating-lift", duration, delay: -elapsed },
+      ),
+    );
+    const sweep = arrival.current;
+    const untilGold = (sweep?.effect?.getTiming().delay ?? 0) - Number(sweep?.currentTime ?? 0);
+    // Start the flecks 40ms before both the lift and the fill are under way.
+    return Math.max(0, Math.max(down.duration - elapsed, untilGold) - 40);
+  }
+
+  return {
+    row,
+    stop,
+    stopSweep,
+    press,
+    lift,
+    begin(from: number, score: BookRating) {
+      stop();
+      press(score);
+      sweepStars(from, score);
+    },
+    reset(from: number, to: number) {
+      stop();
+      sweepStars(from, to);
+    },
+  };
+}
+
 /** A tap is a normal button activation. Only a sideways drag takes over
  * from the sheet, and crossing stars previews without writing to storage. */
-function useRatingDrag(onRate: (score: BookRating) => void) {
+function useRatingDrag(
+  rating: BookRating | null | undefined,
+  imported: number | undefined,
+  onRate: (score: BookRating | undefined) => void,
+  compact: boolean,
+) {
+  const wave = useRatingWave(compact);
+  const saved = rating ?? imported ?? 0;
   const [preview, setPreview] = useState<BookRating>();
+  const [spark, setSpark] = useState<{ score: BookRating; key: number; delay: number }>();
   const drag = useRef<{
     id: number;
     x: number;
@@ -64,10 +226,21 @@ function useRatingDrag(onRate: (score: BookRating) => void) {
   } | null>(null);
   const skipClick = useRef(false);
 
-  function start(e: PointerEvent<HTMLButtonElement>) {
+  // Replay even when the same star is chosen again, without writing twice.
+  // Neither a stored score nor the stars crossed while dragging start sparks.
+  function choose(score: BookRating) {
+    const delay = wave.lift(score);
+    setSpark((last) => ({ score, key: (last?.key ?? 0) + 1, delay }));
+    if (score !== rating) onRate(score);
+  }
+
+  function start(e: PointerEvent<HTMLButtonElement>, score: BookRating) {
     if (!e.isPrimary || e.button !== 0) return;
     const { left, width } = e.currentTarget.parentElement!.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
+    setSpark(undefined);
+    wave.begin(saved, score);
+    setPreview(score);
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left, width };
     skipClick.current = false;
   }
@@ -79,11 +252,18 @@ function useRatingDrag(onRate: (score: BookRating) => void) {
       dy = Math.abs(e.clientY - point.y);
     if (!point.axis && Math.hypot(dx, dy) >= 5) {
       point.axis = dx > dy ? "x" : "y";
+      if (point.axis === "y") {
+        wave.stop();
+        setPreview(undefined);
+      } else {
+        wave.stopSweep();
+      }
       skipClick.current = true;
     }
     if (point.axis !== "x") return;
     const index = Math.floor(((e.clientX - point.left) / point.width) * scores.length);
     const score = scores[Math.max(0, Math.min(scores.length - 1, index))]!;
+    wave.press(score);
     setPreview(score);
     return score;
   }
@@ -93,44 +273,66 @@ function useRatingDrag(onRate: (score: BookRating) => void) {
     setPreview(undefined);
   }
 
+  function abort(e: PointerEvent<HTMLButtonElement>) {
+    if (drag.current?.id !== e.pointerId) return;
+    skipClick.current = true;
+    wave.stop();
+    cancel();
+  }
+
   return {
     preview,
+    spark,
+    row: wave.row,
+    clear() {
+      setSpark(undefined);
+      wave.reset(saved, imported ?? 0);
+      onRate(undefined);
+    },
     button: (score: BookRating) => ({
-      onPointerDown: start,
+      onPointerDown: (e: PointerEvent<HTMLButtonElement>) => start(e, score),
       onPointerMove: track,
-      onPointerCancel(e: PointerEvent<HTMLButtonElement>) {
-        if (drag.current?.id === e.pointerId) cancel();
-      },
+      onPointerCancel: abort,
+      onLostPointerCapture: abort,
       onPointerUp(e: PointerEvent<HTMLButtonElement>) {
         if (drag.current?.id !== e.pointerId) return;
         const end = track(e);
         cancel();
-        if (end) onRate(end);
-      },
-      onPointerEnter(e: PointerEvent<HTMLButtonElement>) {
-        if (!drag.current && e.pointerType === "mouse") setPreview(score);
-      },
-      onPointerLeave() {
-        if (!drag.current) setPreview(undefined);
+        if (end) choose(end);
       },
       onClick(e: MouseEvent<HTMLButtonElement>) {
         // The surrounding finish toast dismisses on a tap elsewhere.
         e.stopPropagation();
-        if (!skipClick.current || e.detail === 0) onRate(score);
+        if (!e.detail) wave.begin(saved, score);
+        if (!skipClick.current || !e.detail) choose(score);
         skipClick.current = false;
       },
     }),
   };
 }
 
-/** The finish notification and the Library edit the same local book. */
-export function RatingStars({ bookId, compact = false }: { bookId: string; compact?: boolean }) {
-  const imported = useGoodreadsRating(bookId);
-  const { data: stored } = useQuery({
+type RatingLayout = "tray" | "prompt";
+
+/** The prepared EPUB can predate a rating edit. Read the live score for
+ * both the menu label and the editor, independently of the parsed book. */
+export function useBookRating(bookId: string) {
+  return useQuery({
     queryKey: [...bookKeys.detail(bookId), "rating"],
     queryFn: () => getBookRating(bookId),
     networkMode: "always",
-  });
+  }).data;
+}
+
+/** All three surfaces edit the same local book. */
+export function RatingStars({
+  bookId,
+  layout = "tray",
+}: {
+  bookId: string;
+  layout?: RatingLayout;
+}) {
+  const imported = useGoodreadsRating(bookId);
+  const stored = useBookRating(bookId);
   const save = useMutation({
     networkMode: "always",
     mutationFn: (rating: BookRating | undefined) => setBookRating(bookId, rating),
@@ -138,42 +340,43 @@ export function RatingStars({ bookId, compact = false }: { bookId: string; compa
   const rating = save.isPending ? save.variables : stored;
   return (
     <RatingControl
-      compact={compact}
+      layout={layout}
       rating={rating}
       imported={imported}
       onRate={save.mutate}
-      celebrate={save.isSuccess && save.variables === 5}
       error={save.isError}
     />
   );
 }
 
 export function RatingControl({
-  compact,
+  layout,
   imported,
   rating,
   onRate,
-  celebrate,
   error,
 }: {
-  compact: boolean;
+  layout: RatingLayout;
   imported?: number;
   rating?: BookRating | null;
   onRate: (score: BookRating | undefined) => void;
-  celebrate?: boolean;
   error?: boolean;
 }) {
-  const drag = useRatingDrag((score) => {
-    if (score !== rating) onRate(score);
-  });
-  const fromGoodreads = !rating && !!imported && !drag.preview;
+  const compact = layout !== "tray";
+  const drag = useRatingDrag(rating, imported, onRate, compact);
+  const fromGoodreads = !rating && !!imported;
   const shown = drag.preview ?? rating ?? imported ?? 0;
   return (
     <span className={compact ? "block" : "mt-4 block w-full max-w-76"}>
       <span
+        ref={drag.row}
         role="group"
         aria-label={fromGoodreads ? `Your Goodreads rating: ${imported} out of 5` : "Your rating"}
-        className={cn("flex touch-none select-none", compact && "-mb-1.5 -ml-2 max-w-52")}
+        className={cn(
+          "flex touch-none select-none",
+          compact && "-ml-2 max-w-52",
+          layout === "prompt" && "-mb-1.5",
+        )}
       >
         {scores.map((score) => (
           <button
@@ -183,9 +386,8 @@ export function RatingControl({
             aria-pressed={(rating ?? imported) === score}
             data-lit={score <= shown ? "" : undefined}
             data-preview={score === drag.preview ? "" : undefined}
-            data-favourite={!compact && score === 5 && celebrate && rating === 5 ? "" : undefined}
             className={cn(
-              "rating-choice grid min-w-0 flex-1 cursor-pointer place-items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-current",
+              "rating-choice relative grid min-w-0 flex-1 cursor-pointer place-items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-current",
               compact ? "h-11" : "h-14",
             )}
             {...drag.button(score)}
@@ -193,37 +395,37 @@ export function RatingControl({
             <span
               aria-hidden
               className={cn("rating-star", compact ? "size-6" : "w-[82%] max-w-12")}
-            />
-            {shown > score - 1 && shown < score && (
-              <span
-                aria-hidden
-                className={cn(
-                  "rating-star rating-fraction",
-                  compact ? "size-6" : "w-[82%] max-w-12",
-                )}
-                style={{ clipPath: `inset(0 ${100 * (score - shown)}% 0 0)` }}
-              />
-            )}
+            >
+              <span className="rating-fill" style={{ clipPath: starClip(score, shown) }} />
+              {drag.spark?.score === score && !error && (
+                <span
+                  key={drag.spark.key}
+                  className="rating-spark"
+                  style={{ animationDelay: `${drag.spark.delay}ms` }}
+                  data-compact={compact || undefined}
+                />
+              )}
+            </span>
           </button>
         ))}
       </span>
-      {compact && fromGoodreads && (
-        <span className="block text-xs opacity-75">{shown} on Goodreads</span>
+      {layout === "prompt" && !!imported && (
+        <span className="block text-xs opacity-75">{imported} on Goodreads</span>
       )}
       {!compact && (
-        // Keep every star under the finger after the first tap. Inserting
-        // another row below would move the sheet and its hit targets.
-        <span className="flex min-h-11 items-center justify-center gap-1 text-sm font-medium">
-          <span aria-live="polite">
-            <span key={shown} className="rating-words inline-block">
-              {fromGoodreads ? `You rated it ${shown} on Goodreads` : descriptions[shown]}
-            </span>
+        // A dedicated 44px action row stays reserved even before the first
+        // rating. The description and the stars never shift under a finger.
+        <span className="flex min-h-[76px] flex-col items-center pt-2 text-center text-sm">
+          <span className="font-medium leading-6" aria-live="polite">
+            {fromGoodreads && !drag.preview
+              ? `You rated it ${shown} on Goodreads`
+              : descriptions[shown]}
           </span>
           {rating && (
             <button
               type="button"
-              className="rating-words min-h-11 rounded-xl px-2 text-[13px] text-muted-foreground underline decoration-current/40 underline-offset-4 hover:text-foreground"
-              onClick={() => onRate(undefined)}
+              className="min-h-11 rounded-xl px-3 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-current"
+              onClick={drag.clear}
             >
               {imported ? `Use Goodreads rating (${imported})` : "Clear rating"}
             </button>

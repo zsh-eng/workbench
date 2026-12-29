@@ -15,6 +15,9 @@ code loads only on `/design`; the home page and the Reader do not load it.
 
 ## Parts
 
+For button sizes, curves and the rating interaction, see
+[Press and release](../../../packages/elements/docs/MOTION.md#press-and-release).
+
 The covers use the Library’s pointer lighting and the preview’s hinge. Select a
 cover or press Space for a closer look. Escape returns to the shelf. Arrival
 replays the import of _Walden_.

@@ -89,6 +89,42 @@ A spring here is a **response** (seconds for one undamped swing, UIKit's
 In stiffness terms, with mass 1: `stiffness = (2π / response)²` and
 `damping = 2 · ratio · √stiffness`.
 
+## Press and release
+
+Choose by the width of the **visible face**. Keep the button, focus ring and
+hit area still. A 10% squeeze takes 4.8 px off a 48 px icon but 32 px off a
+320 px row. Aim for about 3–5 px of total travel across the width. Use a
+colour change alone where moving text makes a list harder to scan.
+
+These are Reader's starting points, available as
+[`PRESS`](../../../apps/reader/src/lib/motion.ts). Each tuple is a CSS
+`cubic-bezier(x1, y1, x2, y2)`. The durations are in milliseconds.
+
+| Face                    | Held scale | Down                       | Return                   |
+| ----------------------- | ---------: | -------------------------- | ------------------------ |
+| `compact` · 24 px mark  |       0.86 | 70 · (0.2, 0.7, 0.3, 1)    | 140 · (0.16, 1, 0.3, 1)  |
+| `icon` · 48 px star     |       0.90 | 80 · (0.2, 0.6, 0.3, 1)    | 160 · (0.23, 1, 0.32, 1) |
+| `button` · 120 px label |       0.97 | 100 · (0.2, 0.5, 0.3, 1)   | 150 · (0.23, 1, 0.32, 1) |
+| `row` · 320 px action   |      0.985 | 110 · (0.25, 0.4, 0.35, 1) | 180 · (0.25, 1, 0.5, 1)  |
+
+Start on contact and stay compressed while held. On release, commit
+immediately. A quick tap can finish the dip visually while the action runs.
+For a longer hold, start the return from the current frame. Cancellation
+restores the resting face without a success effect. With reduced motion,
+change colour or state immediately.
+
+For an ordinary button, transition directly back to rest. For a rating,
+[the selected star](../../../apps/reader/src/components/BookRating.tsx)
+first rises 2 px to 1.10× in 90 ms with `cubic-bezier(0.2, 0, 0.25, 1)`,
+then uses the return curve. The gold sweep can begin on contact. The two
+sparks leave the moving tip during the lift. Try a tap, a long hold and a
+drag across the stars at `/design/frame/sheets?state=rating` on the local Reader server.
+
+The size contrast comes from Family's [favourite star](https://60fps.design/shots/filter/quick-actions)
+and [backup card](https://60fps.design/shots/family-backup-card-scale-on-button-click-transition).
+Those examples show the motion without specifying curves. The label baseline
+follows [Emil Kowalski's 0.97 scale and 150 ms ease-out](https://animations.dev/learn/animation-theory/the-easing-blueprint).
+
 ## Native iOS sheets
 
 Measured on the iOS 27 simulator (iPhone 17e, 390 × 844 pt) with a small

@@ -3,7 +3,7 @@ import type { DeviceType } from "@/types/session";
 export type ReaderSheetId =
   | "tools"
   | "contents"
-  | "book-actions"
+  | "rating"
   | "search"
   | "settings"
   | "notes"

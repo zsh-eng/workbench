@@ -1,6 +1,6 @@
 import { readerPath } from "@/lib/book-url";
 import { useAppShellReady } from "@/components/AppShell";
-import { RatingStars } from "@/components/BookRating";
+import { BookRatingPanel } from "./BookRatingPanel";
 import { DetentSheet } from "@/components/ui/detent-sheet";
 import { AddBookIcon } from "@/components/AddBookIcon";
 import {
@@ -66,7 +66,7 @@ import {
 import { useViewParams } from "@/hooks/use-view-params";
 import { useNavigate } from "react-router-dom";
 import { installCoverHover } from "./cover-hover";
-import { BookCover, BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
+import { BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
 import {
   LIBRARY_FILTERS,
   LIBRARY_SORTS,
@@ -114,23 +114,28 @@ const FADE = {
  * True while a row scrolls sideways and has more to its right. The row's
  * edge fades only then, so a row that fits shows each label in full.
  */
-function useMoreToTheRight(active: string) {
+function useLibraryFilters(filter: string) {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
-    const selected = row?.querySelector<HTMLElement>('button[aria-pressed="true"]');
-    if (!row || !selected) return;
-    const box = row.getBoundingClientRect();
-    const label = selected.getBoundingClientRect();
-    if (label.right > box.right - 20) row.scrollBy(label.right - box.right + 20, 0);
-    else if (label.left < box.left) row.scrollBy(label.left - box.left, 0);
-  }, [row, active]);
-  useLayoutEffect(() => {
     if (!row) return;
     const update = () => setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
-    update();
+    // Reveal a restored or newly selected filter, leaving room for the
+    // 20px fade. Never pull the row back while browsing other filters.
+    const reveal = () => {
+      const selected = row.querySelector('[aria-pressed="true"]');
+      if (selected) {
+        const bounds = row.getBoundingClientRect();
+        const active = selected.getBoundingClientRect();
+        if (active.left < bounds.left) row.scrollBy(active.left - bounds.left, 0);
+        else if (active.right > bounds.right - 20)
+          row.scrollBy(active.right - bounds.right + 20, 0);
+      }
+      update();
+    };
+    reveal();
     // Labels can widen when fonts load, so watch them as well as the row.
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(reveal);
     observer.observe(row);
     for (const child of row.children) observer.observe(child);
     row.addEventListener("scroll", update, { passive: true });
@@ -138,7 +143,7 @@ function useMoreToTheRight(active: string) {
       observer.disconnect();
       row.removeEventListener("scroll", update);
     };
-  }, [row]);
+  }, [row, filter]);
   return { ref: setRow, more };
 }
 
@@ -273,7 +278,7 @@ function LibraryPage({
   const setFilter = (value: string) => update({ filter: value === "all" ? null : value });
   const onDevice = useBooksOnDevice(data?.books);
   const onDeviceIds = useOnDeviceFilter(onDevice, filter === ON_DEVICE_FILTER.value);
-  const { ref: filterRef, more: moreFilters } = useMoreToTheRight(filter);
+  const { ref: filterRef, more: moreFilters } = useLibraryFilters(filter);
   // Opening a link should never change this device's saved Library defaults.
   const [preferences, setPreferences] = useState(readViewPreferences);
   const layout = params.get("layout");
@@ -749,23 +754,11 @@ function LibraryPage({
           isOpen={rating.open}
           onOpenChange={(open) => setRating({ ...rating, open })}
         >
-          <div
+          <BookRatingPanel
             key={rating.book.id}
-            className="flex shrink-0 flex-col items-center px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center"
-          >
-            <div className="rating-book">
-              <BookCover
-                book={rating.book}
-                coverUrl={coverUrls.get(rating.book.id)}
-                className="size-full rounded-[3px]"
-              />
-            </div>
-            <h3 className="mt-4 line-clamp-2 text-balance font-serif text-[22px] leading-[1.12]">
-              {rating.book.title}
-            </h3>
-            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{rating.book.author}</p>
-            <RatingStars bookId={rating.book.id} />
-          </div>
+            book={rating.book}
+            coverUrl={coverUrls.get(rating.book.id)}
+          />
         </DetentSheet>
       )}
       {drop.overlay}

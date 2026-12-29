@@ -67,8 +67,16 @@ export function ReaderSearchStepper({
             floating ? "h-8 rounded-full" : "h-7 rounded-[calc(var(--radius-xl)-3px)]",
           )}
         >
-          {index + 1} of {total.toLocaleString()}
-          {truncated ? "+" : ""}
+          <span>
+            <span
+              className="inline-block text-right"
+              style={{ minWidth: `${String(total).length}ch` }}
+            >
+              {index + 1}
+            </span>{" "}
+            of {total.toLocaleString()}
+            {truncated ? "+" : ""}
+          </span>
         </Button>
         <Button
           variant="ghost"

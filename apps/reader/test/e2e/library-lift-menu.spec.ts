@@ -1,7 +1,15 @@
 import { readerPath } from "../../src/lib/book-url";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { expect, SAMPLE_EPUB_PATH, test, waitForSheetToRest } from "./helpers/fixtures";
+import {
+  expect,
+  SAMPLE_EPUB_PATH,
+  test,
+  waitForSheetToRest,
+  openReaderTools,
+  waitForReaderReady,
+  turnPastCover,
+} from "./helpers/fixtures";
 import { removeLocalCopy, touchAndHold } from "./helpers/library-books";
 import { seedHighlightBooks } from "./kit/highlight-books";
 
@@ -78,10 +86,14 @@ test.describe("Library lift menu", () => {
       lift: false,
       hold: 60,
     });
+    await expect(tray.getByText("Not for me")).toBeVisible();
+    expect(await read()).toBeNull();
     await move({ x: end.x + end.width / 2, y: end.y + end.height / 2 });
     await expect(tray.getByText("A favourite")).toBeVisible();
+    await expect(tray.locator(".rating-spark")).toHaveCount(0);
     expect(await read()).toBeNull();
     await move();
+    await expect(star("5 stars").locator(".rating-spark")).toHaveCount(1);
     await expect.poll(read).toBe(5);
     await waitForSheetToRest(tray);
     expect(await height()).toBeCloseTo(initial, 0);
@@ -102,6 +114,225 @@ test.describe("Library lift menu", () => {
     await expect(tray).toBeHidden();
     await expect(cover(page)).toBeVisible();
     expect(await read()).toBeNull();
+  });
+
+  test("rating changes sweep only crossed stars and keep the description above reset", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const stars = tray.getByRole("group", { name: "Your rating" });
+    // Capture start delays during the input event, independent of frame rate.
+    // React handles the press at the portal root before it bubbles to document.
+    await tray.evaluate((element) => {
+      document.addEventListener("pointerdown", () => {
+        const delays = Array.from(
+          element.querySelectorAll(".rating-fill"),
+          (face) =>
+            face
+              .getAnimations()
+              .find((anim) => anim.id === "rating-wave")
+              ?.effect?.getTiming().delay ?? null,
+        );
+        element.setAttribute("data-test-wave", JSON.stringify(delays));
+      });
+    });
+    const wave = async () =>
+      JSON.parse((await tray.getAttribute("data-test-wave"))!) as (number | null)[];
+    const at = async (score: number) => stars.getByRole("button", { name: score + " stars" }).tap();
+    await at(5);
+    const up = await wave();
+    expect(up[0]).toBe(0);
+    for (let i = 1; i < 5; i++) expect(up[i]).toBeGreaterThan(up[i - 1]!);
+    const label = (await tray.getByText("A favourite").boundingBox())!;
+    const clear = tray.getByRole("button", { name: "Clear rating" });
+    const row = (await stars.boundingBox())!;
+    expect(label.x + label.width / 2).toBeCloseTo(row.x + row.width / 2, 0);
+    expect((await clear.boundingBox())!.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
+    await at(2);
+    const down = await wave();
+    expect(down.slice(0, 2)).toEqual([null, null]);
+    expect(down[4]).toBe(0);
+    expect(down[3]).toBeGreaterThan(0);
+    expect(down[2]).toBeGreaterThan(down[3]!);
+    await clear.tap();
+    await expect(tray.getByText("How was it?")).toBeVisible();
+    expect((await stars.boundingBox())!.y).toBeCloseTo(row.y, 0);
+  });
+
+  test("the selected star dips, stays down while held and lifts on release", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const button = tray.getByRole("button", { name: "3 stars" });
+    const face = button.locator(".rating-star");
+    const width = async () => (await face.boundingBox())!.width;
+    const rest = await width();
+    const target = (await button.boundingBox())!;
+    const release = await touchAndHold(page, button, { lift: false, hold: 400 });
+    expect(await width()).toBeLessThan(rest * 0.95);
+    expect(await button.boundingBox()).toEqual(target);
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    await expect(tray.locator(".rating-spark")).toHaveCount(0);
+    // Crossing the drag threshold inside the same star must not restart
+    // the press. Record the release frame before the animation can finish.
+    await face.evaluate((star) => {
+      document.addEventListener(
+        "pointerup",
+        () => {
+          const lift = star.getAnimations().find((a) => a.id === "rating-lift");
+          star.setAttribute("data-test-delay", String(lift?.effect?.getTiming().delay));
+        },
+        { once: true },
+      );
+    });
+    await release({ x: target.x + target.width / 2 + 8, y: target.y + target.height / 2 });
+    await release();
+    await expect(face).toHaveAttribute("data-test-delay", "-80");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(button.locator(".rating-spark")).toHaveCount(1);
+
+    // Seek an instantaneous activation on the same star. A quick tap must
+    // show the dip even when down and up land in the same frame.
+    const sizes = await button.evaluate((element) => {
+      const star = element.querySelector(".rating-star")!;
+      (element as HTMLButtonElement).click();
+      const lift = star.getAnimations().find((a) => a.id === "rating-lift")!;
+      lift.pause();
+      return [0, 80, 170, 330].map((time) => {
+        lift.currentTime = time;
+        return star.getBoundingClientRect().width;
+      });
+    });
+    expect(sizes[1]!).toBeLessThan(sizes[0]! * 0.95);
+    expect(sizes[2]!).toBeGreaterThan(sizes[3]! * 1.04);
+  });
+
+  test("each rating sparks once on the selected star, including a repeat", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const sparks = tray.locator(".rating-spark");
+    await expect(sparks).toHaveCount(0);
+    let previousRating = 0;
+    for (const n of [5, 1, 4, 2, 3]) {
+      const star = tray.getByRole("button", { name: n === 1 ? "1 star" : n + " stars" });
+      // Keyboard activation starts the wave and sparks in the same event,
+      // without any variable time spent holding a finger down.
+      if (n === 5) await star.press("Enter");
+      else await star.tap();
+      await expect(sparks).toHaveCount(1);
+      await expect(star.locator(".rating-spark")).toHaveCount(1);
+      // Seek the actual pseudo-elements. A centred container alone can hide
+      // a late or undersized fleck that pulls the burst to one side.
+      const burst = await sparks.evaluate((el) => {
+        const animations = el.getAnimations({ subtree: true });
+        const timings = animations.map((animation) => animation.effect!.getTiming());
+        const delay = timings[0]!.delay!;
+        const sample = (ms: number) => {
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = ms;
+          }
+          const star = el.closest(".rating-star")!.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return ["::before", "::after"].map((pseudo) => {
+            const style = getComputedStyle(el, pseudo);
+            const matrix = new DOMMatrix(style.transform);
+            return {
+              x: box.x + box.width / 2 - (star.x + star.width / 2) + matrix.m41,
+              width: parseFloat(style.width) * Math.hypot(matrix.a, matrix.b),
+            };
+          });
+        };
+        return {
+          timings,
+          rising: sample(delay + 100),
+          peak: sample(delay + 350),
+        };
+      });
+      expect(burst.timings).toHaveLength(2);
+      for (const timing of burst.timings) {
+        expect(timing.duration).toBeGreaterThan(800);
+        if (n === 5) expect(timing.delay).toBeGreaterThan(50);
+        expect(timing.delay).toBeLessThanOrEqual(n > previousRating ? 75 : 40);
+      }
+      previousRating = n;
+      for (const [a, b] of [burst.rising, burst.peak]) {
+        expect(a!.x).toBeCloseTo(-b!.x, 0);
+        expect(Math.abs(a!.x)).toBeGreaterThan(4);
+        expect(a!.width).toBeCloseTo(b!.width, 0);
+      }
+      expect(burst.rising[0]!.width).toBeGreaterThan(4);
+      expect(burst.rising[0]!.width).toBeLessThan(burst.peak[0]!.width);
+      expect(burst.peak[0]!.width).toBeGreaterThanOrEqual(11);
+    }
+    const previous = await sparks.elementHandle();
+    await tray.getByRole("button", { name: "3 stars" }).press("Enter");
+    await expect(sparks).toHaveCount(1);
+    expect(await previous!.evaluate((el) => el.isConnected)).toBe(false);
+    await tray.getByRole("button", { name: "Clear rating" }).tap();
+    await expect(sparks).toHaveCount(0);
+  });
+
+  test("the quick menu reflects a Library rating when the book opens", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await tray.getByRole("button", { name: "3 stars" }).tap();
+    await expect(tray.getByText("I liked it")).toBeVisible();
+    await tray.getByRole("button", { name: "Close" }).tap();
+    await expect(tray).toBeHidden();
+    await expect(page.getByRole("img", { name: "Rated 3 out of 5" }).first()).toBeVisible();
+    await bookLink(page).tap();
+    await waitForReaderReady(page);
+    await turnPastCover(page);
+    await page.touchscreen.tap(195, 350);
+    const tools = await openReaderTools(page);
+    await tools.getByRole("button", { name: /Reading status/ }).tap();
+    await page.getByRole("menuitem", { name: "Edit rating…" }).tap();
+    await expect(tray.getByRole("button", { name: "3 stars" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("a cancelled rating restores the score and leaves keyboard controls usable", async ({
+    page,
+    localBook: _book,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = page.getByRole("dialog", { name: "Your rating" });
+    await waitForSheetToRest(tray);
+    const four = tray.getByRole("button", { name: "4 stars" });
+    await four.tap();
+    await expect(four).toHaveAttribute("aria-pressed", "true");
+    const two = tray.getByRole("button", { name: "2 stars" });
+    const box = (await two.boundingBox())!;
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    await expect(tray.getByText("It was okay")).toBeVisible();
+    await client.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await client.detach();
+    await expect(tray.getByText("I loved it")).toBeVisible();
+    await expect(four).toHaveAttribute("aria-pressed", "true");
+    await two.press("Space");
+    await expect(two).toHaveAttribute("aria-pressed", "true");
+    expect(await two.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   });
 
   test("a status tap over a second row of covers stays in the Library", async ({ page }) => {
@@ -173,12 +404,19 @@ test.describe("Library lift menu", () => {
     await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
     const tray = page.getByRole("dialog", { name: "Your rating" });
     await expect(tray.getByText("You rated it 4.25 on Goodreads")).toBeVisible();
-    await expect(tray.locator(".rating-fraction")).toHaveCSS("clip-path", "inset(0px 75% 0px 0px)");
+    await expect(tray.locator(".rating-fill").last()).toHaveCSS(
+      "clip-path",
+      "inset(0px 75% 0px 0px)",
+    );
     await tray.getByRole("button", { name: "3 stars" }).tap();
     await expect(tray.getByText("I liked it")).toBeVisible();
     await expect.poll(read).toEqual([3, null]);
     await tray.getByRole("button", { name: "Use Goodreads rating (4.25)" }).tap();
     await expect(tray.getByText("You rated it 4.25 on Goodreads")).toBeVisible();
+    await expect(tray.locator(".rating-fill").last()).toHaveCSS(
+      "clip-path",
+      "inset(0px 75% 0px 0px)",
+    );
     await tray.getByRole("button", { name: "Close" }).tap();
     await expect(imported).toBeVisible();
     await expect.poll(read).toEqual([null, null]);
@@ -207,7 +445,9 @@ test.describe("Library lift menu", () => {
     await read();
     await context.setOffline(true);
     await (await openMenu(page)).getByRole("menuitemradio", { name: "Finished" }).tap();
-    await toast(page).getByRole("button", { name: "4 stars" }).tap();
+    const four = toast(page).getByRole("button", { name: "4 stars" });
+    await four.tap();
+    await expect(four.locator(".rating-spark")).toHaveCount(1);
     await expect.poll(read).toEqual({ status: "finished", rating: 4 });
     await context.setOffline(false);
     await page.reload();

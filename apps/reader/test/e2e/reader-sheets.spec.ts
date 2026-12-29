@@ -102,7 +102,7 @@ test("Reader sheets rest on detents and stack over Reader tools", async ({ page 
   await expect.poll(() => page17.evaluate((p) => getComputedStyle(p).fontFamily)).not.toBe(before);
 });
 
-test("A page tapped while Reader tools still opens takes taps", async ({ page }) => {
+test("The quick menu takes taps while Reader tools opens", async ({ page }) => {
   // Reader tools hide everything outside them once they have entered. A
   // page that opened before then stayed inert until React Aria's top layer
   // kept it visible.
@@ -110,10 +110,10 @@ test("A page tapped while Reader tools still opens takes taps", async ({ page })
   const tools = page.getByRole("dialog", { name: "Reader tools" });
   await expect(tools).toBeVisible({ timeout: 30_000 });
   await tools.getByRole("button", { name: /Reading status/ }).dispatchEvent("click");
-  const status = await waitForSheet(page, "Reading status");
-  const finished = status.getByRole("button", { name: "Finished" });
-  await finished.click();
-  await expect(finished).toHaveAttribute("aria-pressed", "true");
+  const menu = page.getByRole("menu", { name: /^Reading status:/ });
+  await menu.getByRole("menuitemradio", { name: "Finished" }).tap();
+  await expect(menu).toBeHidden();
+  await expect(tools.getByRole("button", { name: "Reading status: Finished" })).toBeVisible();
 });
 
 test("A menu and a toast opened from the Notebook take taps", async ({ page, localBook }) => {
