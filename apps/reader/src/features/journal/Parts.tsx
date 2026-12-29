@@ -61,6 +61,10 @@ export function Rating({
 }
 
 export function shortDate(date: string, year = false) {
+  if (date.length === 7)
+    return year
+      ? monthName(date)
+      : new Date(date + "-01T12:00").toLocaleDateString("en-GB", { month: "short" });
   return date
     ? new Date(date + "T12:00").toLocaleDateString("en-GB", {
         day: "numeric",

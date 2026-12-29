@@ -114,11 +114,25 @@ const work = z
       .object({
         shelf: z.string().min(1),
         dateRead: day.nullable(),
-        // Goodreads exports one date even when it reports several reads.
+        // Explicit links only. An omnibus finish may back several works.
+        readerFinishIds: z.array(z.string().min(1)).min(1).optional(),
+        // The website lists individual reads, sometimes with month precision only.
+        datesRead: z
+          .array(z.union([day, z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)]))
+          .min(1)
+          .optional(),
         readCount: z.number().int().nonnegative().optional(),
         rating: z.number().min(0).max(5).nullable(),
         review: z.string(),
       })
+      .refine(
+        ({ datesRead, dateRead, readCount, shelf }) =>
+          !datesRead ||
+          (shelf === "read" &&
+            (!dateRead || datesRead.includes(dateRead)) &&
+            (readCount === undefined || datesRead.length <= readCount) &&
+            datesRead.every((date, i) => i === 0 || datesRead[i - 1] < date)),
+      )
       .optional(),
     libby: z.array(edition),
     kindle: kindle.optional(),
@@ -151,7 +165,11 @@ export const historyFile = z
   .refine(({ books, goodreadsThrough }) => {
     if (
       goodreadsThrough &&
-      books.some(({ goodreads }) => goodreads?.dateRead && goodreads.dateRead > goodreadsThrough)
+      books.some(
+        ({ goodreads }) =>
+          (goodreads?.dateRead && goodreads.dateRead > goodreadsThrough) ||
+          goodreads?.datesRead?.some((date) => date > goodreadsThrough),
+      )
     )
       return false;
     const links = books.flatMap((b) => (b.readerId ? [b.readerId] : []));

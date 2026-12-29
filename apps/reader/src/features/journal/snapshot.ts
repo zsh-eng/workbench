@@ -36,6 +36,7 @@ type Event = {
   extra: string;
   finish?: boolean;
   restart?: boolean;
+  matchedFinish?: boolean;
   reread?: boolean;
   activeMs?: number;
 };
@@ -48,6 +49,7 @@ export interface Book {
   review: string;
   goodreadsDate: string;
   goodreadsReads: number;
+  readerFinishIds?: string[];
   goodreadsThrough?: string;
   reads: number;
   stars: number | null;
@@ -177,27 +179,32 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     b.stars = g.rating || null;
     b.goodreadsRating = g.rating || undefined;
     b.review = g.review;
-    b.goodreadsDate = g.dateRead ?? "";
+    const dates = g.datesRead ?? (g.dateRead ? [g.dateRead] : []);
+    b.goodreadsDate = dates.at(-1) ?? "";
     b.goodreadsThrough = goodreadsThrough;
     b.shelf = g.shelf;
     b.status = shelves.get(g.shelf) ?? "On shelf";
     if (g.shelf === "did-not-finish") b.stopped = [{ after: "" }];
     const finished = g.shelf === "read";
-    b.goodreadsReads = finished ? Math.max(1, g.readCount ?? 1) : 0;
-    b.finish = finished ? (g.dateRead ?? "") : "";
-    b.events.push({
-      source: "Goodreads",
-      detail: finished ? "Marked read" : shelfName(g.shelf),
-      date: b.finish,
-      extra: [
-        g.rating ? "★ " + g.rating : "",
-        b.goodreadsReads > 1 ? b.goodreadsReads + " reads" : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      finish: finished,
-    });
-    if (b.finish) b.days.Goodreads.push(b.finish);
+    b.goodreadsReads = finished ? Math.max(1, dates.length, g.readCount ?? 1) : 0;
+    b.finish = finished ? b.goodreadsDate : "";
+    for (const date of finished && dates.length ? dates : [""])
+      b.events.push({
+        source: "Goodreads",
+        detail: finished ? "Marked read" : shelfName(g.shelf),
+        date,
+        extra: [
+          g.rating ? "★ " + g.rating : "",
+          b.goodreadsReads > 1 ? b.goodreadsReads + " reads" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        finish: finished,
+      });
+    if (finished && dates.length) {
+      b.days.Goodreads.push(...dates);
+      b.readerFinishIds = g.readerFinishIds;
+    }
   }
   if (row.playBooks) {
     b.sources.push("Play Books");
@@ -395,6 +402,7 @@ export function journalBooks(
       source: "Reader",
       date: when,
       restart,
+      matchedFinish: finished && b.readerFinishIds?.includes(state.id),
       detail: restart ? "Started rereading" : action[state.status],
       extra: "",
       finish: finished,
@@ -468,6 +476,10 @@ export function completedReads(book: Book, source?: Source) {
     if (event.source !== "Reader" || (source && source !== "Reader")) continue;
     if (event.restart) restarted = true;
     if (!event.finish) continue;
+    if (!source && event.matchedFinish) {
+      restarted = false;
+      continue;
+    }
     if (restarted || !nativeDays.has(event.date)) dated.push(event);
     nativeDays.add(event.date);
     restarted = false;
@@ -477,9 +489,20 @@ export function completedReads(book: Book, source?: Source) {
     includeGoodreads ? book.goodreadsReads : 0,
     !source && book.recalledFinish ? 1 : 0,
   );
-  if (imported && book.goodreadsDate && !nativeDays.has(book.goodreadsDate)) {
-    const finish = book.events.find((e) => e.source === "Goodreads" && e.finish);
-    if (finish) dated.push(finish);
+  if (includeGoodreads) {
+    for (const event of book.events) {
+      if (event.source !== "Goodreads" || !event.finish || !event.date) continue;
+      if (nativeDays.has(event.date)) continue;
+      if (
+        event.date.length === 7 &&
+        [...nativeDays].some(
+          (day) =>
+            day.startsWith(event.date) && (!book.goodreadsThrough || day <= book.goodreadsThrough),
+        )
+      )
+        continue;
+      dated.push(event);
+    }
   }
   dated.sort((a, b) => a.date.localeCompare(b.date));
   // A later Reader finish follows any known pre-export read, even when

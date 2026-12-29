@@ -825,6 +825,16 @@ html:has(.jr-page) {
   width: 13px;
   height: 13px;
 }
+.jr-calendar button.jr-unknown-day {
+  margin-top: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--muted);
+}
+.jr-calendar button.jr-unknown-day[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+}
 .jr-calendar h3 {
   border-top: 1px solid var(--border);
   margin-top: 22px;

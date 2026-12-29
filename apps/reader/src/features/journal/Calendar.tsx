@@ -112,12 +112,23 @@ export function Calendar({ months, start, open, jump, close, suggest }: Props) {
             );
           })}
         </div>
+        {active(key).length > 0 && (
+          <button
+            className="jr-unknown-day"
+            aria-pressed={selected === key}
+            onClick={() => update({ calendar: key, book: null, passages: null, show: null })}
+          >
+            Day unknown ({active(key).length})
+          </button>
+        )}
         <h3>
-          {new Date(selected + "T12:00").toLocaleDateString("en-GB", {
-            weekday: "long",
-            month: "long",
-            day: "numeric",
-          })}
+          {selected.length === 7
+            ? monthName(selected) + " · Day unknown"
+            : new Date(selected + "T12:00").toLocaleDateString("en-GB", {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+              })}
         </h3>
         {active(selected).map(({ book }) => {
           const { label, icons } = entryFor(book, selected, selected);

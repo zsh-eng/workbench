@@ -235,6 +235,7 @@ export function buildReadingSessionsOverview({
     days: Set<string>;
     undatedFinishes: Set<string>;
     recalledFinishes?: Set<string>;
+    monthFinishes?: { bookId: string; month: string }[];
     rereads?: { bookId: string; dates: string[]; undated: number }[];
   };
   range: ReadingSessionRange;
@@ -243,6 +244,10 @@ export function buildReadingSessionsOverview({
   const visits = bookReadingVisits(sessions, now);
   let earliest = Infinity;
   for (const visit of visits) earliest = Math.min(earliest, visit.startedAt);
+  for (const { month } of history?.monthFinishes ?? []) {
+    const at = new Date(month + "-01T00:00").getTime();
+    if (at <= now) earliest = Math.min(earliest, at);
+  }
   for (const { timestamp } of finishes) {
     if (timestamp <= now) earliest = Math.min(earliest, timestamp);
   }
@@ -257,6 +262,13 @@ export function buildReadingSessionsOverview({
   // A reread can have a finish in a different year. Use the dated events,
   // not today's shelf, and count each title only once per period.
   const goodreads = new Set(range.kind === "all" ? history?.undatedFinishes : undefined);
+  // A month-only finish belongs to calendar periods, never a specific day.
+  const inMonthRange = (month: string) =>
+    range.kind !== "rolling" &&
+    month >= localDay(from).slice(0, 7) &&
+    month <= localDay(to).slice(0, 7);
+  for (const { bookId, month } of history?.monthFinishes ?? [])
+    if (inMonthRange(month)) goodreads.add(bookId);
   const finishedBooks = new Set(goodreads);
   if (range.kind === "all") {
     for (const id of history?.recalledFinishes ?? []) finishedBooks.add(id);
@@ -355,8 +367,9 @@ export function buildReadingSessionsOverview({
   for (const { bookId, dates, undated } of history?.rereads ?? []) {
     if (!finishedBooks.has(bookId)) continue;
     const count =
-      dates.filter((day) => day >= firstDay && day <= lastDay).length +
-      (range.kind === "all" ? undated : 0);
+      dates.filter((day) =>
+        day.length === 7 ? inMonthRange(day) : day >= firstDay && day <= lastDay,
+      ).length + (range.kind === "all" ? undated : 0);
     if (count) rereadsByBook.set(bookId, count);
     rereadCount += count;
   }

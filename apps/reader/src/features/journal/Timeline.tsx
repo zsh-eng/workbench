@@ -122,8 +122,14 @@ function MonthRows({ month, i, open }: { month: Month; i: number; open: Props["o
       {month.entries.map(({ book, when, excerpt, label, icons }) => (
         <button className="jr-row" key={book.id} onClick={() => open(book)}>
           <time dateTime={when}>
-            {Number(when.slice(-2))}
-            <small>{weekday.format(new Date(when + "T12:00"))}</small>
+            {when.length === 7 ? (
+              <span aria-label="Day unknown">—</span>
+            ) : (
+              <>
+                {Number(when.slice(-2))}
+                <small>{weekday.format(new Date(when + "T12:00"))}</small>
+              </>
+            )}
           </time>
           <span className="jr-info">
             <span className="jr-row-title">

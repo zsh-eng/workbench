@@ -108,6 +108,11 @@ Journal counts distinct titles and reports completed rereads separately.
 Same-day finishes across sources overlap unless an explicit restart separates
 Reader finishes. On the Goodreads Read shelf, `readCount` is a lower bound
 through `goodreadsThrough`, or across all history if the cutoff is absent.
+An optional sorted `datesRead` list preserves individual Goodreads finishes
+and month-only precision. Month-only entries never create daily activity.
+Explicit `readerFinishIds` link duplicate status records to these imports,
+including one omnibus status for several volumes. Combined statistics use
+the imported dates while source-specific views retain the original records.
 Only dated finishes enter calendar periods. Undated reads never acquire
 the date the book was rated, added to a shelf or imported.
 
