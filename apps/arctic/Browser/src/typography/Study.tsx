@@ -867,7 +867,9 @@ export function StudyReader({
       !e.defaultPrevented &&
       !e.altKey &&
       !document.querySelector("dialog[open],.study-menu,.passage-bar") &&
-      (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") ||
+      (((e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "f") ||
         (e.key === "/" &&
           !(e.target as Element).closest("input,textarea,[contenteditable]")))
     ) {

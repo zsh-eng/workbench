@@ -41,7 +41,10 @@ test("downloads saved text for reading offline", async ({ page, context }) => {
   await page
     .getByRole("searchbox", { name: "Search articles" })
     .fill('"sea ice"');
-  await expect(page.locator(".shelf-row .find-excerpt")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Search inside all articles" })
+    .click();
+  await expect(page.locator(".shelf-row .find-excerpt")).toHaveCount(4);
   await page.locator(".shelf-row strong", { hasText: "The tundra" }).click();
   await expect(page.locator(".article-find")).toContainText("1 / 12");
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");

@@ -27,7 +27,7 @@ for (const width of [320, 390, 1280]) {
       await addText(context.request, other, "<p>A different view.</p>");
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/");
-      const input = page.getByRole("searchbox", { name: "Search articles" });
+      const input = page.locator(".shelf-find input");
       const rows = page.locator(".shelf-row");
       await expect(rows).toHaveCount(2);
       if (width < 810)
@@ -36,8 +36,16 @@ for (const width of [320, 390, 1280]) {
       await input.fill("g");
       await expect(rows).toHaveCount(2);
       await input.fill('"Amber light"');
+      await expect(rows).toHaveCount(0);
+      await page
+        .getByRole("button", { name: "Search inside all articles" })
+        .click();
+      await expect(input).toHaveValue('"Amber light"');
       await expect(rows).toHaveCount(1);
-      await expect(rows.locator("mark")).toHaveText("amber light");
+      await expect(rows.locator("mark")).toHaveText([
+        "amber light",
+        "Amber light",
+      ]);
       if (width < 810)
         expect((await input.boundingBox())!.y).toBeGreaterThan(690);
       await page.screenshot({ path: info.outputPath("search.png") });
@@ -46,7 +54,10 @@ for (const width of [320, 390, 1280]) {
       await input.fill('"AMBER LIGHT"');
       await expect(rows).toHaveCount(0);
       await match.click();
-      await expect(rows.locator("mark")).toHaveText("amber light");
+      await expect(rows.locator("mark")).toHaveText([
+        "amber light",
+        "Amber light",
+      ]);
       await rows.locator(".shelf-link").click();
       const bar = page.locator(".article-find");
       await expect(bar).toContainText("2 / 2");
@@ -85,6 +96,10 @@ for (const width of [320, 390, 1280]) {
       }
       await page.goBack();
       await expect(input).toHaveValue('"AMBER LIGHT"');
+      await page
+        .getByRole("button", { name: "Search titles, sites and tags" })
+        .click();
+      await expect(input).toHaveValue('"AMBER LIGHT"');
       await input.fill("#nat");
       await expect(rows).toHaveCount(1);
       await expect(rows).toContainText("Glass in winter");
@@ -109,6 +124,16 @@ test.describe("phone keyboard", () => {
     await field.tap();
     await expect.poll(top).toBe(resting);
     await field.fill("la");
+    await page
+      .getByRole("button", { name: "Search inside all articles" })
+      .tap();
+    await expect(
+      page.getByRole("searchbox", { name: "Search inside articles" }),
+    ).toHaveValue("la");
+    await page
+      .getByRole("button", { name: "Search titles, sites and tags" })
+      .tap();
+    await expect(field).toHaveValue("la");
     await expect.poll(top).toBe(resting);
     // A simulated 312 px keyboard, with the layout viewport unchanged.
     await page.evaluate(() => {
@@ -157,10 +182,106 @@ test("a second tab downloads a missing text while shelf search is open", async (
   const search = page.getByRole("searchbox", { name: "Search articles" });
   await expect(page.locator(".shelf-row")).toHaveCount(1);
   await search.fill("riverbank");
+  await page
+    .getByRole("button", { name: "Search inside all articles" })
+    .click();
   await expect(page.locator(".shelf-row")).toHaveCount(0);
 
   const second = await context.newPage();
   await second.goto("/settings");
   await expect(second.locator(".offline-status")).toContainText("1 of 1");
   await expect(page.locator(".find-excerpt mark")).toHaveText("riverbank");
+});
+
+test("expand one article, jump to a later passage and search everywhere from the reader", async ({
+  page,
+  context,
+}) => {
+  await signUp(context);
+  const item = article("https://example.org/frost", {
+    title: "Moonlit garden",
+  });
+  const other = article("https://example.org/birch", { title: "Winter" });
+  await phone(context.request).push([...item.records, ...other.records]);
+  await addText(
+    context.request,
+    item,
+    ["A", "B", "C", "D"]
+      .map((letter) => "<p>Winter scene " + letter + ".</p>")
+      .join(""),
+  );
+  await addText(context.request, other, "<p>January winds.</p>");
+  await page.goto("/");
+  const input = page.locator(".shelf-find input");
+  await input.fill("winter");
+  const rows = page.locator(".shelf-row");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Winter");
+  await page.keyboard.press("Control+Shift+f");
+  await expect(input).toHaveValue("winter");
+  await expect(rows).toHaveCount(1);
+  const excerpts = rows.locator(".find-excerpt");
+  await expect(excerpts).toHaveCount(2);
+  await rows.getByRole("button", { name: "Show more passages" }).click();
+  await expect(excerpts).toHaveCount(4);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await rows.getByRole("button", { name: "Show fewer passages" }).click();
+  await expect(excerpts).toHaveCount(2);
+  await rows.getByRole("button", { name: "Show more passages" }).click();
+  await expect(excerpts).toHaveCount(4);
+  await excerpts.last().click();
+  await expect(page.locator(".article-find")).toContainText("4 / 4");
+  await page.keyboard.press("Meta+Shift+f");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("winter");
+  await expect(rows).toContainText("Moonlit garden");
+  await input.press("Escape");
+  await expect(rows).toContainText("Winter");
+  await expect(rows.locator(".find-excerpt")).toHaveCount(0);
+});
+
+test("highlighted text has one preview and a note jumps to its passage", async ({
+  page,
+  context,
+}) => {
+  await signUp(context);
+  const item = article("https://example.com/garden", {
+    title: "Moonlit garden",
+  });
+  const quote = "Blossoms opened in the evening.";
+  await phone(context.request).push(item.records);
+  await addText(
+    context.request,
+    item,
+    paragraphs(18) + "<p>" + quote + "</p>" + paragraphs(20),
+  );
+  const id = "73FB89D7-1802-449D-B9A4-D797631DA549";
+  await phone(context.request, "arctic-annotations").push([
+    {
+      key: "annotation/" + id,
+      value: JSON.stringify({
+        id,
+        articleURL: item.url,
+        note: "Remember the jasmine",
+        isHighlighted: true,
+        colour: "yellow",
+        quote: { exact: quote, start: 0, prefix: "", suffix: "" },
+        createdAt: 800000000,
+        updatedAt: 800000000,
+      }),
+    },
+  ]);
+  await page.goto("/");
+  const input = page.locator(".shelf-find input");
+  await input.fill("blossoms");
+  await expect(page.locator(".shelf-row")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Search inside all articles" })
+    .click();
+  const matches = page.locator(".shelf-passages");
+  await expect(matches).toContainText("Highlight");
+  await expect(matches.locator(".find-excerpt")).toHaveCount(1);
+  await input.fill("jasmine");
+  await matches.getByRole("button", { name: /Note.*jasmine/ }).click();
+  await expect(page.locator(".prose p", { hasText: quote })).toBeInViewport();
 });

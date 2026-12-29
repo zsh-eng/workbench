@@ -36,6 +36,7 @@ import {
   Link2,
   ArchiveRestore,
   ArrowUpRight,
+  ArrowLeft,
   ArrowUp,
   ArrowDown,
   ArrowRight,
@@ -52,9 +53,10 @@ import {
 } from "lucide-react";
 import { minutes, type Article } from "../articles";
 import { useAboveKeyboard } from "../surface";
-import { useQuery, useShelfSearch } from "./useShelfSearch";
+import { SearchPassages, useAnnotationSearch } from "./SearchPassages";
+import { PREVIEWS, useQuery, useShelfSearch } from "./useShelfSearch";
 import { shouldWaitForMore } from "@workbench/search";
-import { MatchCase, Excerpt, type Jump } from "./ArticleFind";
+import { MatchCase, type Jump } from "./ArticleFind";
 import { capturePlace, type Position } from "../place";
 import { StudyReader, useStudyPreferences, type Sample } from "./Study";
 import { ShelfSettings } from "./ShelfSettings";
@@ -349,12 +351,16 @@ export function Shelf({
   const decisions = account?.decisions ?? localDecisions;
   const [folded, fold] = useState<Set<string>>(() => new Set());
   const [selected, setView] = useState<View>("saved");
+  const [full, setFull] = useState(false);
+  const [previews, setPreviews] = useState(() => new Map<string, number>());
   // The browser history entry owns the notebook. The offline study has no router.
-  const view = account?.notebook
-    ? "highlights"
-    : account && selected === "highlights"
-      ? "saved"
-      : selected;
+  const view = full
+    ? "all"
+    : account?.notebook
+      ? "highlights"
+      : account && selected === "highlights"
+        ? "saved"
+        : selected;
   const priorView = useRef<View>("saved");
   const [searching, setSearching] = useState(false);
   const [filters, filter] = useState<string[]>([]);
@@ -409,6 +415,7 @@ export function Shelf({
   const [notice, announce] = useState("");
   const [temporary, setTemporary] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const focusOnReturn = useRef(false);
   const listY = useRef(0);
   const queueY = useRef(0);
   const restoreUndo = useRef(false);
@@ -478,8 +485,16 @@ export function Shelf({
   const body = useShelfSearch(
     session,
     account?.library,
-    view === "highlights" || needle.startsWith("#") ? "" : query,
+    full ? query : "",
     sensitive,
+    previews,
+  );
+  const notes = useAnnotationSearch(
+    annotations,
+    articles,
+    full ? query : "",
+    sensitive,
+    previews,
   );
   const hash = needle.startsWith("#");
   const foldTag = (tag: string) => (sensitive ? tag : tag.toLowerCase());
@@ -529,11 +544,11 @@ export function Shelf({
   const tagsOf = (a: Item) => (a.tags.length ? a.tags : [""]);
   const tagName = (tag: string) =>
     tag === "Untagged" ? "#Untagged" : tag || "Untagged";
-  const matched = source.filter((a) =>
-    filters.every((t) => tagsOf(a).includes(t)),
-  );
+  const matched = full
+    ? source
+    : source.filter((a) => filters.every((t) => tagsOf(a).includes(t)));
   const counts = new Map<string, number>();
-  if (searching)
+  if (searching && !full)
     for (const a of matched)
       for (const tag of new Set(tagsOf(a))) {
         if (!filters.includes(tag) && foldTag(tagName(tag)).includes(tagQuery))
@@ -542,8 +557,7 @@ export function Shelf({
   const topics = [...counts].sort(([a, n], [b, m]) =>
     !a ? 1 : !b ? -1 : n === m ? a.localeCompare(b) : m - n,
   );
-  // Preserve the shelf's substring search over titles, sites, bylines and
-  // tags. Body hits add context, the shelf still controls the order and scope.
+  // The shelf uses substring search over titles, sites, bylines and tags.
   const words = Array.from(
     (sensitive ? query : needle).matchAll(/"([^"]*)"?|“([^”]*)”?|[^\s"“]+/gu),
     (m) => m[1] ?? m[2] ?? m[0],
@@ -551,23 +565,27 @@ export function Shelf({
   const saved = matched.filter(
     (a) =>
       !reading.includes(a) &&
-      (hash
-        ? tagsOf(a).some((t) => foldTag(tagName(t)).includes(tagQuery))
-        : !!body.result?.groups.has(a.id) ||
-          words.every((term) =>
-            [a.title, a.site, a.byline, ...tagsOf(a).map(tagName)].some(
-              (value) =>
-                value &&
-                (sensitive ? value : value.toLowerCase()).includes(term),
-            ),
-          )),
+      (full
+        ? body.result?.groups.has(a.id) || notes.has(a.id)
+        : hash
+          ? tagsOf(a).some((t) => foldTag(tagName(t)).includes(tagQuery))
+          : words.every((term) =>
+              [a.title, a.site, a.byline, ...tagsOf(a).map(tagName)].some(
+                (value) =>
+                  value &&
+                  (sensitive ? value : value.toLowerCase()).includes(term),
+              ),
+            )),
   );
-  function openResult(id: string, keyboard = false) {
+  function openResult(
+    id: string,
+    keyboard = false,
+    hit = body.result?.groups.get(id)?.hits[0],
+  ) {
     if (body.pending) return;
-    const hit = body.result?.groups.get(id)?.hits[0];
     open(
       id,
-      undefined,
+      hit ? undefined : notes.get(id)?.hits[0]?.passageId.slice(1),
       hit
         ? { keyboard, query, sensitive, hit, partial: body.result?.partial }
         : undefined,
@@ -584,6 +602,7 @@ export function Shelf({
     queued.current = false;
     search(text);
     if (!shouldWaitForMore(text)) {
+      if (previews.size) setPreviews(new Map());
       setLimit(PAGE_SIZE);
       if (scrollY) window.scrollTo(0, 0);
     }
@@ -594,7 +613,23 @@ export function Shelf({
     setSearching(true);
     showQueue(false);
   }
+  function switchScope(inside: boolean) {
+    startSearch();
+    setFull(inside);
+    selectResult(-1);
+    queued.current = false;
+    setLimit(PAGE_SIZE);
+    setPreviews(new Map());
+    listY.current = 0;
+    returnRow.current = null;
+    if (browsing) {
+      field.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }
   function clearSearch() {
+    setFull(false);
+    setPreviews(new Map());
     setSearching(false);
     matchCase(false);
     selectResult(-1);
@@ -836,7 +871,11 @@ export function Shelf({
   useLayoutEffect(() => {
     if (!browsing) return;
     restoreList();
-    if (origin === "library") {
+    if (focusOnReturn.current) {
+      focusOnReturn.current = false;
+      field.current?.focus({ preventScroll: true });
+      field.current?.select();
+    } else if (origin === "library") {
       const target = gear.current?.offsetWidth ? gear : mobileGear;
       target.current?.focus({ preventScroll: true });
     }
@@ -845,9 +884,23 @@ export function Shelf({
     if (!inSettings) setOrigin(undefined);
   }, [inSettings]);
   useEffect(() => {
-    if (!browsing) return;
     const shortcut = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
+      if (
+        account &&
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "f"
+      ) {
+        e.preventDefault();
+        focusOnReturn.current = !browsing;
+        inbox();
+        switchScope(true);
+        if (browsing) field.current?.select();
+        return;
+      }
+      if (!browsing) return;
       if (e.key === "," && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         settings();
@@ -1057,6 +1110,7 @@ export function Shelf({
                 tags={active.tags}
                 search={(tag) => {
                   if (!searching) priorView.current = view;
+                  setFull(false);
                   setView("all");
                   setSearching(true);
                   showQueue(false);
@@ -1221,10 +1275,20 @@ export function Shelf({
                 ref={field}
                 type="search"
                 aria-label={
-                  highlights ? "Search highlights and notes" : "Search articles"
+                  full
+                    ? "Search inside articles"
+                    : highlights
+                      ? "Search highlights and notes"
+                      : "Search articles"
                 }
                 placeholder={
-                  highlights ? "Search highlights and notes" : "Search"
+                  full
+                    ? "Inside articles"
+                    : highlights
+                      ? "Search highlights and notes"
+                      : searching
+                        ? "Titles, sites, tags"
+                        : "Search"
                 }
                 value={draft}
                 autoComplete="off"
@@ -1240,7 +1304,8 @@ export function Shelf({
                   if (e.nativeEvent.isComposing) return;
                   if (e.key === "Escape") {
                     e.preventDefault();
-                    clearSearch();
+                    if (full) switchScope(false);
+                    else clearSearch();
                   } else if (e.key === "Enter") {
                     e.preventDefault();
                     if (query !== draft.trim()) submit();
@@ -1282,6 +1347,7 @@ export function Shelf({
                 <MatchCase
                   active={sensitive}
                   toggle={() => {
+                    setPreviews(new Map());
                     matchCase(!sensitive);
                     queued.current = false;
                     selectResult(-1);
@@ -1303,6 +1369,24 @@ export function Shelf({
                 </button>
               )}
             </label>
+            {account && searching && (
+              <button
+                type="button"
+                className="search-scope"
+                aria-keyshortcuts={
+                  full ? "Escape" : "Meta+Shift+F Control+Shift+F"
+                }
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => switchScope(!full)}
+              >
+                {full ? <ArrowLeft size={15} /> : <BookOpen size={15} />}
+                {full
+                  ? account.notebook
+                    ? "Search highlights and notes"
+                    : "Search titles, sites and tags"
+                  : "Search inside all articles"}
+              </button>
+            )}
             {account && !searching && !queueOnly && view === "saved" && (
               <ShelfPaste
                 onShow={() => {
@@ -1419,22 +1503,26 @@ export function Shelf({
             <section aria-label={views[view].title}>
               <div className="shelf-heading">
                 <h2>
-                  <ViewPicker
-                    view={view}
-                    totals={totals}
-                    select={(value) => {
-                      if (highlights !== (value === "highlights")) {
-                        filter([]);
-                        search("");
-                        account?.showNotebook(value === "highlights");
-                        priorView.current = value;
-                        setSearching(false);
-                        field.current?.blur();
-                      }
-                      setView(value);
-                      setExpanded(false);
-                    }}
-                  />
+                  {full ? (
+                    "Inside all articles"
+                  ) : (
+                    <ViewPicker
+                      view={view}
+                      totals={totals}
+                      select={(value) => {
+                        if (highlights !== (value === "highlights")) {
+                          filter([]);
+                          search("");
+                          account?.showNotebook(value === "highlights");
+                          priorView.current = value;
+                          setSearching(false);
+                          field.current?.blur();
+                        }
+                        setView(value);
+                        setExpanded(false);
+                      }}
+                    />
+                  )}
                 </h2>
                 <span>
                   {highlights
@@ -1454,7 +1542,7 @@ export function Shelf({
                   open={open}
                 />
               )}
-              {!highlights && searching && (
+              {!highlights && searching && !full && (
                 <div
                   className="search-topics"
                   role="group"
@@ -1505,7 +1593,7 @@ export function Shelf({
                   </div>
                 )}
               {saved.slice(0, limit).map((a, i) => {
-                const excerpt = body.result?.groups.get(a.id)?.hits[0];
+                const prose = body.result?.groups.get(a.id);
                 return (
                   <SwipeRow
                     key={a.id}
@@ -1543,7 +1631,6 @@ export function Shelf({
                           />
                         )}
                         <strong>{a.title}</strong>
-                        {excerpt && <Excerpt hit={excerpt} />}
                         <small>
                           {a.kept && (
                             <Bookmark
@@ -1578,6 +1665,20 @@ export function Shelf({
                         </small>
                       </ShelfLink>
                       {add(a)}
+                      {full && (
+                        <SearchPassages
+                          prose={prose}
+                          notes={notes.get(a.id)}
+                          limit={previews.get(a.id) ?? PREVIEWS}
+                          resize={(n) =>
+                            setPreviews((prev) => new Map(prev).set(a.id, n))
+                          }
+                          jump={(hit, keyboard) =>
+                            openResult(a.id, keyboard, hit)
+                          }
+                          reveal={(passage) => open(a.id, passage)}
+                        />
+                      )}
                     </div>
                   </SwipeRow>
                 );
@@ -1598,19 +1699,21 @@ export function Shelf({
                 !body.result?.indexing && (
                   <div className="shelf-empty">
                     <p>
-                      {searching
-                        ? "No matching articles."
-                        : view === "kept"
-                          ? "Choose Favourite from an article’s menu to find it here."
-                          : view === "saved"
-                            ? reading.length
-                              ? "No other articles in your inbox."
-                              : "Your inbox is empty."
-                            : view === "archived"
-                              ? "Articles you archive, finish or set aside appear here."
-                              : view === "dnf"
-                                ? "Articles you mark as “Didn’t finish” will appear here."
-                                : "Finished articles will appear here."}
+                      {full && !query
+                        ? "Search saved article text, highlights and notes."
+                        : searching
+                          ? "No matching articles."
+                          : view === "kept"
+                            ? "Choose Favourite from an article’s menu to find it here."
+                            : view === "saved"
+                              ? reading.length
+                                ? "No other articles in your inbox."
+                                : "Your inbox is empty."
+                              : view === "archived"
+                                ? "Articles you archive, finish or set aside appear here."
+                                : view === "dnf"
+                                  ? "Articles you mark as “Didn’t finish” will appear here."
+                                  : "Finished articles will appear here."}
                     </p>
                     {searching && (filters.length > 0 || query) && (
                       <button

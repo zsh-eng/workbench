@@ -6,6 +6,8 @@ import { cleanArticle } from "../content";
 import type { Session } from "../sync/session";
 import { passages } from "./articleText";
 
+export const PREVIEWS = 2;
+
 export function useQuery(initial = "") {
   const [draft, setDraft] = useState(initial);
   const [query, commit] = useState(initial);
@@ -125,6 +127,7 @@ function corpus(session: Session) {
     listen(
       query: string,
       sensitive: boolean,
+      expanded: ReadonlyMap<string, number>,
       answer: (result: Result) => void,
     ) {
       let active = true;
@@ -140,7 +143,9 @@ function corpus(session: Session) {
           .search(query, {
             caseSensitive: sensitive,
             limit: indexed.size,
-            perDocument: 1,
+            perDocument: PREVIEWS,
+            distinctPassages: true,
+            expanded,
           })
           .then(
             (response) => {
@@ -176,6 +181,7 @@ export function useShelfSearch(
   articles: Article[] | undefined,
   query: string,
   sensitive: boolean,
+  expanded: ReadonlyMap<string, number>,
 ) {
   const index = useRef<ReturnType<typeof corpus> | undefined>(undefined);
   const [result, setResult] = useState<Result>();
@@ -197,8 +203,9 @@ export function useShelfSearch(
     if (articles) index.current?.update(articles);
   }, [articles, session]);
   useEffect(() => {
-    if (query) return index.current?.listen(query, sensitive, setResult);
-  }, [query, sensitive, session]);
+    if (query)
+      return index.current?.listen(query, sensitive, expanded, setResult);
+  }, [query, sensitive, expanded, session]);
   const enabled = !!query && !!session;
   return {
     result: enabled ? result : undefined,
