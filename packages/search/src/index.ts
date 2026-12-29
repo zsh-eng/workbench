@@ -1,5 +1,5 @@
 import { anchorFor, build, visit, type Passage, type Segment } from "./segment";
-import { fold, matches, parse, sourceAt, sourceEnd, type Clause } from "./text";
+import { exactAt, fold, matches, parse, sourceAt, sourceEnd, type Clause } from "./text";
 import type {
   SearchDocument,
   SearchOptions,
@@ -72,6 +72,8 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
   const anchor = anchorFor(segment, clauses);
   if (anchor === null) return;
   const first = clauses[0]!;
+  const exactWord = anchor && first.exact && clauses.length === 1 ? first.exact : undefined;
+  const normalizedFirst = exactWord ? { ...first, exact: undefined } : first;
   const ordered = options.order === "source";
   const rows: Row[] = [];
   let total = 0,
@@ -105,9 +107,12 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
       n = 0;
       firstPos = -1;
       done = options.metadata === false && p.field !== "body";
-      text = options.caseSensitive && !done ? fold(p.source, true).text : p.text;
+      text = options.caseSensitive && !done && !exactWord ? fold(p.source, true).text : p.text;
     }
-    if (done || (anchor && !matches(text, pos, anchor.clause))) return;
+    if (done) return;
+    if (exactWord) {
+      if (!exactAt(p, p.source, pos, exactWord) || !matches(text, pos, normalizedFirst)) return;
+    } else if (anchor && !matches(text, pos, anchor.clause)) return;
     if (!n) {
       for (let i = 1; i < clauses.length; i++) {
         const c = clauses[i]!;
