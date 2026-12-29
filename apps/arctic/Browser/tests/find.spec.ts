@@ -264,23 +264,54 @@ test("highlighted text has one preview and a note jumps to its passage", async (
   await addText(
     context.request,
     item,
-    paragraphs(18) + "<p>" + quote + "</p>" + paragraphs(20),
+    "<p>Winter dawn.</p><p>Winter dusk.</p><p>Rain returned.</p>" +
+      paragraphs(18) +
+      "<p>" +
+      quote +
+      "</p>" +
+      paragraphs(20),
   );
-  const id = "73FB89D7-1802-449D-B9A4-D797631DA549";
-  await phone(context.request, "arctic-annotations").push([
-    {
+  function annotation(
+    id: string,
+    exact: string,
+    note: string,
+    isHighlighted: boolean,
+    suffix = "",
+  ) {
+    return {
       key: "annotation/" + id,
       value: JSON.stringify({
         id,
         articleURL: item.url,
-        note: "Remember the jasmine",
-        isHighlighted: true,
+        note,
+        isHighlighted,
         colour: "yellow",
-        quote: { exact: quote, start: 0, prefix: "", suffix: "" },
+        quote: { exact, start: 0, prefix: "", suffix },
         createdAt: 800000000,
         updatedAt: 800000000,
       }),
-    },
+    };
+  }
+  await phone(context.request, "arctic-annotations").push([
+    annotation(
+      "73FB89D7-1802-449D-B9A4-D797631DA549",
+      quote,
+      "Remember the jasmine",
+      true,
+    ),
+    annotation(
+      "73FB89D7-1802-449D-B9A4-D797631DA550",
+      "Winter",
+      "",
+      true,
+      " dusk.",
+    ),
+    annotation(
+      "73FB89D7-1802-449D-B9A4-D797631DA551",
+      "Rain",
+      "A note with no highlight",
+      false,
+    ),
   ]);
   await page.goto("/");
   const input = page.locator(".shelf-find input");
@@ -292,6 +323,14 @@ test("highlighted text has one preview and a note jumps to its passage", async (
   const matches = page.locator(".shelf-passages");
   await expect(matches).toContainText("Highlight");
   await expect(matches.locator(".find-excerpt")).toHaveCount(1);
+  await input.fill("winter");
+  await expect(matches).toContainText("Winter dawn.");
+  await expect(
+    matches.getByRole("button", { name: /Highlight/ }).locator(".find-excerpt"),
+  ).toHaveText("Winter…");
+  await input.fill("rain");
+  await expect(matches).toContainText("Rain returned.");
+  await expect(matches).not.toContainText("Highlight");
   await input.fill("jasmine");
   await matches.getByRole("button", { name: /Note.*jasmine/ }).click();
   await expect(page.locator(".prose p", { hasText: quote })).toBeInViewport();

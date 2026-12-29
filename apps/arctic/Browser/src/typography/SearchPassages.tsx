@@ -27,7 +27,8 @@ export function useAnnotationSearch(
       const id = ids.get(item.articleURL);
       if (!id) continue;
       const group = groups.get(id) ?? [];
-      if (item.quote) group.push({ id: "h" + item.id, text: item.quote.exact });
+      if (item.quote && item.isHighlighted)
+        group.push({ id: "h" + item.id, text: item.quote.exact });
       if (item.note)
         group.push({
           id: "n" + (item.quote ? item.id : "note:" + item.id),
@@ -71,13 +72,12 @@ export function SearchPassages({
   const highlights = new Set<SearchHit>();
   const other = marks.filter((mark) => {
     if (!mark.passageId.startsWith("h")) return true;
-    const match = hits.find(
-      (hit) =>
-        hit.snippet.includes(mark.snippet) ||
-        mark.snippet.includes(hit.snippet),
-    );
-    if (!match) return true;
-    highlights.add(match);
+    // A short quote can occur in several paragraphs. Keep its direct
+    // notebook jump unless a single passage can account for the quote.
+    if (hits.length !== prose?.passageCount) return true;
+    const matches = hits.filter((hit) => hit.snippet.includes(mark.snippet));
+    if (matches.length !== 1) return true;
+    highlights.add(matches[0]!);
     return false;
   });
   const shown = hits.slice(0, Math.max(limit - (other.length ? 1 : 0), 1));
