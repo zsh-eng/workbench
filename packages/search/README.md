@@ -87,3 +87,31 @@ uses substring mode over the same normalized passages. For these specific
 queries the harness verifies identical returned results before timing.
 Timings include exact counts and up to 10 groups of two snippets, excluding
 UI, workers, IPC and storage. The optional trace uses Chrome trace events.
+
+## Browser study
+
+The [Reader and Arctic prototypes](../search-study/README.md) use
+`SearchClient` from `@workbench/search/client`. The study build emits
+`search.worker.js` beside the main entry. A host with a different output
+layout may pass its own dedicated Worker as the second argument.
+
+```ts
+const client = new SearchClient(documents);
+try {
+  const results = await client.search('"the river"', { limit: 10 });
+  // Render only if the input and account still match.
+} finally {
+  client.dispose();
+}
+```
+
+Keep one client for the lifetime of a search view, with one active input.
+A newer request rejects the previous promise with `AbortError`. While the
+worker finishes a query, the client keeps only the latest waiting input.
+Closing the client terminates its worker and rejects any pending request.
+
+This adapter sends one snapshot to a worker. It does not persist the index
+or stream library updates. For an account library, read locally authorized
+passages inside the worker in batches. Use `upsert` and `remove` for changes.
+Reject outdated revisions before rendering or jumping to a passage.
+Dispose and discard all results on sign-out or any account change.
