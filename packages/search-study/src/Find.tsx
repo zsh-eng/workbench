@@ -37,6 +37,7 @@ function useResults(
   useEffect(() => {
     if (!term) return;
     let current = true;
+    let quiet: number | undefined;
     async function run() {
       try {
         const options = {
@@ -53,7 +54,12 @@ function useResults(
         if (!current) return;
         const partial = !id && !data.total && term.length >= 3 && !/["“”]/.test(term);
         if (partial) data = await index.search(term, { ...options, mode: "substring" });
-        if (current) setReply({ key, data, failed: false, partial: partial && !!data.total });
+        if (!current) return;
+        const reply = { key, data, failed: false, partial: partial && !!data.total };
+        // Show a positive match immediately. A brief gap between keystrokes
+        // should not empty the entire list and preview.
+        if (data.total) setReply(reply);
+        else quiet = window.setTimeout(() => setReply(reply), 120);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (current) setReply({ key, data: empty, failed: true, partial: false });
@@ -62,6 +68,7 @@ function useResults(
     void run();
     return () => {
       current = false;
+      window.clearTimeout(quiet);
     };
   }, [index, term, exact, id, key, wholeWords]);
   return {
@@ -136,11 +143,21 @@ function Reading({ doc, hits, at }: { doc: StudyDocument; hits: SearchHit[]; at:
   useLayoutEffect(() => {
     const box = body.current!;
     const current = box.querySelector<HTMLElement>("[data-current]");
-    const top = current
-      ? box.scrollTop + current.getBoundingClientRect().top - box.getBoundingClientRect().top
-      : 0;
-    box.scrollTop = top > box.clientHeight - 86 ? top - box.clientHeight * 0.35 : 0;
-    box.toggleAttribute("data-scrolled", box.scrollTop > 1);
+    // A list preview can be hidden while an open passage is restored.
+    // Measure it again once it has space, including after a font swap.
+    const position = () => {
+      if (!box.clientHeight) return;
+      const top = current
+        ? box.scrollTop + current.getBoundingClientRect().top - box.getBoundingClientRect().top
+        : 0;
+      box.scrollTop = top > box.clientHeight - 86 ? top - box.clientHeight * 0.35 : 0;
+      box.toggleAttribute("data-scrolled", box.scrollTop > 1);
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(box);
+    observer.observe(box.querySelector("article")!);
+    return () => observer.disconnect();
   }, [doc, selected]);
   return (
     <div
@@ -197,7 +214,12 @@ function Within({
   const [stepAt, move] = useState<number>();
   // Carry the selected global occurrence into source order. A new query
   // typed in this document uses Find's substring semantics.
-  const { data, pending, failed } = useResults(index, q, doc.id, q === initial && !partial);
+  const { data, pending, failed } = useResults(
+    index,
+    q,
+    doc.id,
+    q.text === initial.text && !partial,
+  );
   const hits = data.groups[0]?.hits ?? [];
   const total = hits.length;
   const at =
@@ -338,15 +360,24 @@ function Workspace({
   const list = useRef<HTMLDivElement>(null);
   const { data, pending, failed, partial } = useResults(index, query);
   const searching = !!query.text.trim();
-  const rows = searching
-    ? data.groups.map((group) => ({
-        doc: byId.get(group.id)!,
-        hits: group.hits,
-        total: group.total,
-      }))
-    : documents.map((doc) => ({ doc, hits: [] as SearchHit[], total: 0 }));
+  const rows =
+    searching && (!pending || data.total > 0)
+      ? data.groups.map((group) => ({
+          doc: byId.get(group.id)!,
+          hits: group.hits,
+          total: group.total,
+        }))
+      : documents.map((doc) => ({ doc, hits: [] as SearchHit[], total: 0 }));
   const selected = rows[chosen] ?? rows[0];
+  // A quick Return applies to the response for this edit, never the old list.
+  const submitted = useRef(false);
+  useEffect(() => {
+    if (pending || !submitted.current) return;
+    submitted.current = false;
+    list.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.click();
+  }, [pending]);
   function change(q: Query) {
+    submitted.current = false;
     stopHover();
     setQuery(q);
     choose(0);
@@ -435,6 +466,9 @@ function Workspace({
               placeholder={books ? "Search books and passages" : "Search articles"}
               value={query.text}
               ref={field}
+              onBlur={() => {
+                submitted.current = false;
+              }}
               aria-expanded={!!rows.length}
               aria-controls="results"
               aria-autocomplete="list"
@@ -451,9 +485,10 @@ function Workspace({
                   if (query.text) change({ ...query, text: "" });
                   else field.current?.blur();
                 }
-                if (e.key === "Enter" && selected) {
+                if (e.key === "Enter") {
                   e.preventDefault();
-                  read(selected.doc);
+                  if (pending) submitted.current = true;
+                  else if (selected) read(selected.doc);
                 }
                 if (!pending && rows.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
                   e.preventDefault();
@@ -572,7 +607,7 @@ function Workspace({
               </div>
             )}
           </div>
-          {selected && (
+          {selected && !open && (
             <div className="preview">
               <div className="running">
                 <span>{selected.doc.title}</span>

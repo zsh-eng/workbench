@@ -91,3 +91,10 @@ body:has(.shelf-study) {
 .study.shelf-study .reading article p {
   font-weight: 420;
 }
+
+.study.shelf-study .query-holder input:focus-visible {
+  outline: none;
+}
+.study.shelf-study .query-holder:has(input:focus-visible) {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 70%, transparent);
+}
