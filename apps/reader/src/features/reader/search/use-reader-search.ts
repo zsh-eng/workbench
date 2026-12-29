@@ -202,6 +202,8 @@ interface RunningSearch {
   firstResultMs: number | null;
   /** Chapters the worker had text for when the search started. */
   chaptersWithText: number;
+  /** The Library target is searched first, but its text may still be loading. */
+  waitingForTarget: boolean;
   /** Its results have replaced the last query's. */
   replaced: boolean;
 }
@@ -350,7 +352,9 @@ export function useReaderSearch({
     searchedWithoutText.current = response.missingChapters > 0;
     setTruncated(response.truncated);
     setTiming({ firstResultMs: search.firstResultMs, totalMs });
-    setStatus("done");
+    // A partial run cannot conclude the requested passage is missing. The
+    // chapter may have arrived since this run started, before its retry.
+    setStatus(search.waitingForTarget ? "waiting" : "done");
     // Text that arrived while this search ran is searched again.
     if (response.missingChapters > 0 && sentTexts.current.size > search.chaptersWithText)
       setTextVersion((version) => version + 1);
@@ -521,11 +525,10 @@ export function useReaderSearch({
       } satisfies SearchWorkerRequest);
       running.current = null;
     }
-    // oxlint-disable-next-line react/set-state-in-effect -- Clear results when cancelling the active worker request.
-    setActiveId(null);
     searchedWithoutText.current = false;
     // A warm worker only folds: searching waits until search opens.
     if (!foldedQuery || !worker || !workerReady || !enabled || waitingForPlace) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Clear results when cancelling the active worker request.
       setPending(false);
       setResults(EMPTY_RESULTS);
       setShown(RESULTS_PAGE);
@@ -535,6 +538,10 @@ export function useReaderSearch({
       setStatus(foldedQuery ? "waiting" : "idle");
       return;
     }
+    const target =
+      request?.query === query && request.chapterIndex !== undefined && request.start !== undefined
+        ? { chapterIndex: request.chapterIndex, offset: request.start }
+        : undefined;
     const id = ++searchIds.current;
     running.current = {
       id,
@@ -542,6 +549,11 @@ export function useReaderSearch({
       startedAt: performance.now(),
       firstResultMs: null,
       chaptersWithText: sentTexts.current.size,
+      waitingForTarget:
+        !!target &&
+        target.chapterIndex >= 0 &&
+        target.chapterIndex < chapters.length &&
+        !sentTexts.current.has(target.chapterIndex),
       replaced: false,
     };
     setPending(true);
@@ -554,12 +566,7 @@ export function useReaderSearch({
       caseSensitive,
       scope,
       limit: SEARCH_RESULT_LIMIT,
-      from:
-        request?.query === query &&
-        request.chapterIndex !== undefined &&
-        request.start !== undefined
-          ? { chapterIndex: request.chapterIndex, offset: request.start }
-          : (readerStart.current ?? undefined),
+      from: target ?? readerStart.current ?? undefined,
     } satisfies SearchWorkerRequest);
     // `textVersion` runs the search again when more text arrives.
   }, [
@@ -579,6 +586,9 @@ export function useReaderSearch({
   const setQuery = useCallback(
     (next: string, options?: { remember?: boolean }) => {
       pendingStep.current = null;
+      // Incremental text arrivals rerun the same search. Only a new query
+      // or a visibility change should discard the reader's chosen match.
+      setActiveId(null);
       setQueryState(next);
       if (options?.remember !== false) saveQuery(bookId, next.trim() ? next : "");
     },
@@ -894,7 +904,7 @@ export function useReaderSearch({
       totalChapters: progress.total,
       truncated,
       activeIndex,
-      shown,
+      shown: Math.max(shown, (activeIndex ?? -1) + 1),
       firstResultMs: timing.firstResultMs,
       totalMs: timing.totalMs,
     }),
