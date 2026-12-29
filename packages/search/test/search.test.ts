@@ -184,3 +184,21 @@ test("seeded updates and queries agree with an independent literal scan", () => 
     ).toEqual(expected);
   }
 });
+
+test("expanded symbols cannot split a surrogate or duplicate a printed match", () => {
+  const s = index("🄀 ﬀ ﬃ ff");
+  expect(s.search(".", { mode: "literal" }).groups[0]!.hits[0]).toMatchObject({
+    start: 27,
+    end: 29,
+  });
+  const result = s.search("f", { mode: "substring", perDocument: 10 });
+  expect(result.total).toBe(4);
+  expect(result.groups[0]!.hits.map((h) => h.start)).toEqual([30, 32, 34, 35]);
+});
+
+test("case-sensitive phrases recheck typography, punctuation and repeated candidates", () => {
+  const s = index("US    Policy US policy us Policy US\tPolicy");
+  const query = '"US Policy"';
+  expect(s.search(query, { caseSensitive: true }).total).toBe(2);
+  expect(s.search(query).total).toBe(4);
+});

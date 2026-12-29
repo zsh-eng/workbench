@@ -20,6 +20,21 @@ function next(text: string, c: Clause, from = 0) {
   return -1;
 }
 
+// Two folded positions can refer to precisely the same printed source,
+// as when both letters of a single ligature match a substring query.
+function following(p: Passage, text: string, c: Clause, previous: number) {
+  let at = next(text, c, previous + 1);
+  if (!p.changes) return at;
+  while (
+    at >= 0 &&
+    sourceAt(p, previous) === sourceAt(p, at) &&
+    sourceAt(p, previous + c.text.length - 1) === sourceAt(p, at + c.text.length - 1)
+  ) {
+    at = next(text, c, at + 1);
+  }
+  return at;
+}
+
 function render(p: Passage, text: string, pos: number, clauses: Clause[]): SearchHit {
   const start = sourceAt(p, pos),
     end = sourceEnd(p, p.source, pos + clauses[0]!.text.length);
@@ -95,6 +110,7 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
   }
   let current: Passage | undefined,
     text = "",
+    preserved: string | undefined,
     firstPos = -1,
     n = 0,
     done = false;
@@ -104,6 +120,7 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
     if (p !== current) {
       if (current) save(current, n, firstPos);
       current = p;
+      preserved = undefined;
       n = 0;
       firstPos = -1;
       done = options.metadata === false && p.field !== "body";
@@ -111,7 +128,13 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
     }
     if (done) return;
     if (exactWord) {
-      if (!exactAt(p, p.source, pos, exactWord) || !matches(text, pos, normalizedFirst)) return;
+      if (!matches(text, pos, normalizedFirst)) return;
+      const exact = exactAt(p, p.source, pos, exactWord);
+      if (exact === false) return;
+      if (exact === undefined) {
+        preserved ??= fold(p.source, true).text;
+        if (!preserved.startsWith(exactWord, pos)) return;
+      }
     } else if (anchor && !matches(text, pos, anchor.clause)) return;
     if (!n) {
       for (let i = 1; i < clauses.length; i++) {
@@ -127,7 +150,7 @@ function count(segment: Segment, clauses: Clause[], options: SearchOptions, cap:
       n++;
     } else {
       done = true;
-      for (let at = next(text, first); at >= 0; at = next(text, first, at + 1)) {
+      for (let at = next(text, first); at >= 0; at = following(p, text, first, at)) {
         if (!n) firstPos = at;
         n++;
       }
@@ -197,7 +220,7 @@ export class SearchIndex {
       const hits: SearchHit[] = [];
       for (const { passage: p, first } of rows) {
         const text = options.caseSensitive ? fold(p.source, true).text : p.text;
-        for (let at = first; at >= 0 && hits.length < cap; at = next(text, clauses[0]!, at + 1))
+        for (let at = first; at >= 0 && hits.length < cap; at = following(p, text, clauses[0]!, at))
           hits.push(render(p, text, at, clauses));
         if (hits.length >= cap) break;
       }

@@ -25,7 +25,7 @@ const punctuation: Record<string, string> = {
 
 const accents = /[\u0300-\u036f]/g;
 const exceptional = /[\s\u00ad\u200b\u2060]+|\P{ASCII}/gu;
-const simple = /[^\x20-\x7e]|  /;
+const needsNormalization = /[^\x20-\x7e]|  /;
 const whitespace = /[\s\u00ad\u200b\u2060]/u;
 const visibleSpace = /[^\u00ad\u200b\u2060\ufeff]/u;
 const foldedCharacters = new Map<string, string>();
@@ -47,13 +47,15 @@ export interface Folded {
 }
 
 export function fold(source: string, sensitive = false): Folded {
-  if (!simple.test(source)) return { text: sensitive ? source : source.toLowerCase() };
+  if (!needsNormalization.test(source)) return { text: sensitive ? source : source.toLowerCase() };
   let delta = 0;
   let changes: number[] | undefined;
   const text = source.replace(exceptional, (part: string, at: number) => {
     if (part === " ") return part;
     const replacement = normalize(part);
-    if (part.length !== replacement.length) {
+    // Even equal UTF-16 widths need a map when a single supplementary
+    // character expands to two BMP characters (for example U+1F100).
+    if (part.length !== replacement.length || (part.length > 1 && part !== replacement)) {
       changes ??= [];
       const pos = at + delta;
       for (let i = 1; i < replacement.length; i++) changes.push(pos + i, at);
@@ -147,7 +149,7 @@ export function exactAt(f: Folded, source: string, pos: number, exact: string) {
   const start = sourceAt(f, pos);
   for (let i = 0; i < exact.length; i++) {
     const c = source.charCodeAt(start + i);
-    if (c >= 128 || c < 32 || c === 32) return fold(source, true).text.startsWith(exact, pos);
+    if (c >= 128 || c <= 32) return undefined;
     if (c !== exact.charCodeAt(i)) return false;
   }
   return true;
