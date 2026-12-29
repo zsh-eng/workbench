@@ -47,6 +47,7 @@ function ChapterLightbox({
   return (
     <Lightbox
       {...selection}
+      focusViewer
       src={index === start ? selection.src : resolvedSrc}
       loading={isLoading}
       alt={current?.alt || selection.alt}

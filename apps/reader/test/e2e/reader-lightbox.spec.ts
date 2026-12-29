@@ -287,3 +287,63 @@ test.describe("desktop trackpad", () => {
     await expect(source).toHaveCSS("opacity", "1");
   });
 });
+
+test("a chapter image focuses the viewer quietly and identifies controls on Tab", async ({
+  page,
+  browserName,
+}) => {
+  await importAndOpenEpub(page, await diagramBook(page), "A replicated write");
+  const image = page
+    .locator('[data-reader-spread-layer="current"] [data-reader-image-ready]')
+    .first();
+  const viewer = page.getByRole("dialog", { name: "Chapter image" });
+  const close = viewer.getByRole("button", { name: "Close", exact: true });
+  const zoom = viewer.getByRole("button", { name: "Zoom in", exact: true });
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const quiet = async () => {
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle))
+      .toBe("none");
+  };
+  const returned = async () => {
+    await expect(viewer).toHaveCount(0);
+    await expect(image).toBeFocused();
+    await quiet();
+  };
+  // Detect even a transient jump to Close before the viewer takes focus.
+  const focusedControls = await page.evaluateHandle(() => {
+    const controls: string[] = [];
+    document.addEventListener("focusin", ({ target }) => {
+      if (target instanceof HTMLButtonElement && target.closest("dialog.wb-lightbox"))
+        controls.push(target.getAttribute("aria-label") ?? "");
+    });
+    return controls;
+  });
+  await image.press("Enter");
+  await expect(viewer).toBeFocused();
+  await quiet();
+  expect(await focusedControls.jsonValue()).toEqual([]);
+  await page.keyboard.press(tab);
+  await expect(close).toBeFocused();
+  await expect(close).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Escape");
+  await returned();
+  // A tap following keyboard use used to inherit the ring on Close in
+  // both engines, and on the returned image in mobile WebKit.
+  await image.tap();
+  await expect(viewer).toBeFocused();
+  await quiet();
+  await zoom.tap();
+  await expect(viewer).toContainText("150%");
+  await quiet();
+  await close.tap();
+  await returned();
+  await image.press("Space");
+  await expect(viewer).toBeFocused();
+  await quiet();
+  await page.keyboard.press(tab);
+  await expect(close).toBeFocused();
+  await expect(close).toHaveCSS("outline-style", "solid");
+  await close.tap();
+  await returned();
+});
