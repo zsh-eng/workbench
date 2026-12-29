@@ -270,10 +270,13 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
   // as moving the saved reading position or starting to read there.
   const readingSpread = useMemo(() => {
     const spread = pagination.spread;
-    return spread?.intent.kind === "jump" && spread.intent.source === "search"
+    return spread &&
+      ((spread.intent.kind === "jump" && spread.intent.source === "search") ||
+        (jumpHistory.finding &&
+          (spread.intent.kind === "replace" || spread.intent.kind === "restore")))
       ? { ...spread, intent: { kind: "preview", source: "search" } as const }
       : spread;
-  }, [pagination.spread]);
+  }, [pagination.spread, jumpHistory.finding]);
   useReaderCheckpointController({
     bookId: readingBookId,
     anchor: pagination.spreadWindow?.anchor,

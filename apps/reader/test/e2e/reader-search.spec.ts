@@ -129,6 +129,32 @@ test("search previews a result without replacing the reading position", async ({
   expect(styles).toEqual(["normal", "italic"]);
 });
 
+test("reopening after Find and a layout change restores the reading position", async ({
+  page,
+  localBook,
+}) => {
+  await openLocalBook(page, localBook.id);
+  await nextSpread(page);
+  const start = await currentPages(page);
+  await expect.poll(() => checkpoint(page, localBook.id)).not.toBeNull();
+  const saved = await checkpoint(page, localBook.id);
+  await page.keyboard.press(FIND_SHORTCUT);
+  await search(page, "Dinah");
+  await results(page).nth(6).click();
+  await expect(page.getByTestId("search-stepper")).toContainText("7 of");
+  await waitForReaderReady(page);
+  await expect.poll(() => currentPages(page)).not.toEqual(start);
+  const original = page.viewportSize()!;
+  await page.setViewportSize({ width: 540, height: 850 });
+  await expect.poll(() => currentPages(page).then((pages) => pages.length)).toBe(1);
+  await waitForReaderReady(page);
+  await page.goto("about:blank");
+  await page.setViewportSize(original);
+  await openLocalBook(page, localBook.id);
+  await expect.poll(() => currentPages(page)).toEqual(start);
+  expect(await checkpoint(page, localBook.id)).toEqual(saved);
+});
+
 test("results follow each keystroke without the list going blank", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await page.keyboard.press(FIND_SHORTCUT);
