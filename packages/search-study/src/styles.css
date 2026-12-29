@@ -344,7 +344,7 @@ body {
     gap: 0;
   }
   .inner-bar .back {
-    margin-right: 0;
+    margin-right: 8px;
     padding: 0;
   }
   .inner-bar .number {
@@ -454,4 +454,8 @@ body {
     text-align: center;
     font-size: 12px;
   }
+}
+
+.matches {
+  overflow-anchor: none;
 }

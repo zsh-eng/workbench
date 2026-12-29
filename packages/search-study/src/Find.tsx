@@ -25,9 +25,14 @@ type Props = {
 type Query = { text: string; exact: boolean };
 const empty: SearchResults = { groups: [], matchedDocuments: 0, total: 0 };
 
-function useResults(index: Pick<SearchClient, "search">, { text, exact }: Query, id?: string) {
+function useResults(
+  index: Pick<SearchClient, "search">,
+  { text, exact }: Query,
+  id?: string,
+  wholeWords = false,
+) {
   const term = text.trim();
-  const key = JSON.stringify([term, exact, id]);
+  const key = JSON.stringify([term, exact, id, wholeWords]);
   const [reply, setReply] = useState({ key: "", data: empty, failed: false, partial: false });
   useEffect(() => {
     if (!term) return;
@@ -42,7 +47,7 @@ function useResults(index: Pick<SearchClient, "search">, { text, exact }: Query,
         };
         let data = await index.search(term, {
           ...options,
-          mode: id ? "substring" : "words",
+          mode: id && !wholeWords ? "substring" : "words",
           order: id ? "source" : "rank",
         });
         if (!current) return;
@@ -58,7 +63,7 @@ function useResults(index: Pick<SearchClient, "search">, { text, exact }: Query,
     return () => {
       current = false;
     };
-  }, [index, term, exact, id, key]);
+  }, [index, term, exact, id, key, wholeWords]);
   return {
     data: term ? reply.data : empty,
     partial: reply.partial,
@@ -178,7 +183,9 @@ function Within({
   back,
   kind,
   origin,
+  partial,
 }: {
+  partial: boolean;
   origin?: SearchHit;
   index: Pick<SearchClient, "search">;
   doc: StudyDocument;
@@ -188,7 +195,9 @@ function Within({
 }) {
   const [q, setQ] = useState(origin ? initial : { ...initial, text: "" });
   const [stepAt, move] = useState<number>();
-  const { data, pending, failed } = useResults(index, q, doc.id);
+  // Carry the selected global occurrence into source order. A new query
+  // typed in this document uses Find's substring semantics.
+  const { data, pending, failed } = useResults(index, q, doc.id, q === initial && !partial);
   const hits = data.groups[0]?.hits ?? [];
   const total = hits.length;
   const at =
@@ -341,6 +350,7 @@ function Workspace({
     stopHover();
     setQuery(q);
     choose(0);
+    restoredTop.current = 0;
     list.current?.scrollTo(0, 0);
   }
   function read(doc: StudyDocument) {
@@ -360,13 +370,9 @@ function Workspace({
       list.current.scrollTop = restoredTop.current;
       restoredTop.current = undefined;
     }
-    if (open)
-      document
-        .querySelector<HTMLElement>(
-          matchMedia("(pointer:fine)").matches ? ".within input" : ".within .back",
-        )
-        ?.focus({ preventScroll: true });
-  }, [open, pending]);
+    if (open && matchMedia("(pointer:fine)").matches)
+      document.querySelector<HTMLElement>(".within input")?.focus({ preventScroll: true });
+  }, [open, pending, query, data]);
   useEffect(() => {
     if (open) return;
     function onLeave() {
@@ -588,6 +594,7 @@ function Workspace({
         <Within
           index={index}
           doc={open}
+          partial={partial}
           origin={rows.find((row) => row.doc.id === open.id)?.hits.find((h) => h.field === "body")}
           initial={query}
           back={() => history.back()}
