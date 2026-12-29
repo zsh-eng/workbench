@@ -1,0 +1,219 @@
+.library-field {
+  --rim: color-mix(in srgb, var(--foreground) 7%, transparent);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--foreground) 4.5%, var(--background));
+  box-shadow: inset 0 0 0 1px var(--rim);
+  color: var(--muted-foreground);
+  padding: 0 3px 0 14px;
+  height: 44px;
+  margin-block: -2px;
+  gap: 4px;
+}
+.library-field:focus-within {
+  --rim: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+.library-field > svg {
+  margin-right: 6px;
+}
+.library-field input {
+  font-size: 19px;
+  color: var(--foreground);
+  line-height: 1.2;
+}
+.library-field input::placeholder {
+  color: var(--muted-foreground);
+}
+.library-field button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  height: 38px;
+  min-width: 38px;
+  cursor: pointer;
+}
+.library-field .find-clear span {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--foreground) 37%, transparent);
+  color: var(--background);
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+}
+.library-field .find-clear:hover span {
+  background: var(--muted-foreground);
+}
+.library-field .find-case {
+  font-size: 15px;
+  letter-spacing: -0.035em;
+  font-weight: 500;
+  position: relative;
+}
+.library-field .find-case[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--highlighter-band) 55%, transparent);
+  color: var(--foreground);
+}
+.find-case[aria-pressed="false"]::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: -2px;
+  width: 1px;
+  background: color-mix(in srgb, var(--foreground) 13%, transparent);
+}
+.library-find {
+  --rule: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --wash: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --top: calc(env(safe-area-inset-top) + 76px);
+  color: var(--foreground);
+}
+.find-summary,
+.library-find small,
+.match-title > span:last-child:not(:nth-child(2)) {
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--muted-foreground);
+}
+.find-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 38px;
+  font-variant-numeric: tabular-nums;
+}
+.library-find button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 9px;
+}
+.library-find button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.library-find .match-title,
+.library-find .preview-book {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.result-cover {
+  flex: none;
+  width: 36px;
+  height: 53px;
+  display: block;
+  box-shadow: 0 1px 4px var(--rule);
+  border-radius: 3px;
+}
+.book-match {
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: var(--top);
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.match-title [role="heading"],
+.preview-book {
+  display: block;
+  font: 500 21px/1.1 var(--font-serif);
+  text-wrap: pretty;
+  letter-spacing: -0.015em;
+}
+.library-find small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.library-find mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--highlighter-band) 55%, transparent);
+  border-radius: 3px;
+}
+.library-find .match-excerpt {
+  margin-top: 10px;
+  font: 400 18px/1.34 var(--font-serif);
+}
+.match-excerpt small {
+  margin-top: 7px;
+  font-size: 12px;
+}
+.library-find aside {
+  display: none;
+}
+@media (min-width: 768px) {
+  .library-field {
+    height: 48px;
+    margin-block: -4px;
+    border-radius: 24px;
+    padding-right: 5px;
+  }
+  .library-field input {
+    font-size: 23px;
+  }
+  .library-find {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    gap: clamp(36px, 6vw, 84px);
+    margin-top: 14px;
+    --top: calc(env(safe-area-inset-top) + 90px);
+  }
+  .library-find > div {
+    min-width: 0;
+  }
+  .book-results {
+    margin-inline: -14px;
+  }
+  .book-match {
+    padding: 16px 14px;
+    border: 0;
+    border-radius: 14px;
+    scroll-margin-block-start: var(--top);
+  }
+  .book-match[data-chosen] {
+    background: var(--wash);
+  }
+  .library-find aside {
+    display: block;
+    align-self: start;
+    position: sticky;
+    top: var(--top);
+    max-height: calc(100dvh - var(--top));
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 0 3px 38px;
+  }
+  .library-find .preview-book {
+    padding: 12px 0 23px;
+    gap: 21px;
+    font-size: clamp(22px, 2.4vw, 31px);
+    overflow-wrap: anywhere;
+  }
+  .preview-book .result-cover {
+    width: 61px;
+    height: 89px;
+  }
+  .preview-book svg {
+    margin-left: auto;
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .preview-book small {
+    font-size: 14px;
+    margin-top: 7px;
+  }
+  .library-find .preview-quote {
+    border-top: 1px solid var(--rule);
+    border-radius: 0;
+    padding: 18px 0 22px;
+    font: 400 22px/1.4 var(--font-serif);
+    overflow-wrap: anywhere;
+  }
+  .preview-quote small {
+    margin: 0 0 8px;
+  }
+  .preview-quote:hover small,
+  .library-field button:hover {
+    color: var(--foreground);
+  }
+}

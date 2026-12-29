@@ -34,7 +34,6 @@
     "test:sync": "bun run --cwd ../../packages/local-sync build && bun run --cwd ../../packages/local-sync test"
   },
   "dependencies": {
-    "@workbench/search": "workspace:*",
     "@base-ui/react": "1.4.1",
     "@chenglou/pretext": "^0.0.9",
     "@fontsource/atkinson-hyperlegible-next": "^5.3.0",
@@ -55,6 +54,7 @@
     "@workbench/background-activity": "workspace:*",
     "@workbench/elements": "workspace:*",
     "@workbench/reader-history": "workspace:*",
+    "@workbench/search": "workspace:*",
     "@zsh-eng/local-sync": "workspace:*",
     "@zsh-eng/text-highlighter": "workspace:*",
     "better-auth": "^1.6.9",

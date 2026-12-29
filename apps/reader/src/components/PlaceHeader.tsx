@@ -45,8 +45,8 @@ export interface PlaceSearch {
  * opens it; Escape clears it, then closes it. Results start at the top of
  * the page.
  */
-export function usePlaceSearch(): PlaceSearch {
-  const [search, setSearch] = useState<string | null>(null);
+export function usePlaceSearch(initial?: string): PlaceSearch {
+  const [search, setSearch] = useState<string | null>(initial ?? null);
   const [focusKey, setFocusKey] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const terms = search?.trim() ?? "";
@@ -111,6 +111,7 @@ export function PlaceHeader({
   placeholder,
   count,
   onSubmit,
+  find,
   navigation,
   status,
   actions,
@@ -124,6 +125,7 @@ export function PlaceHeader({
   count?: string;
   /** Enter in the field, for example to open the first result. */
   onSubmit?: () => void;
+  find?: { exact: boolean; toggle: () => void; step: (by: number) => void };
   /** A nested view can show the return path in place of the tabs. */
   navigation?: ReactNode;
   /** Controls that come and go, such as the activity glyph. */
@@ -149,7 +151,10 @@ export function PlaceHeader({
               <motion.div
                 key="search"
                 role="search"
-                className="absolute inset-0 flex items-center gap-2.5"
+                className={cn(
+                  "absolute inset-0 flex items-center gap-2.5",
+                  find && "library-field",
+                )}
                 {...FADE}
               >
                 <Search
@@ -163,7 +168,11 @@ export function PlaceHeader({
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") {
+                    if (event.nativeEvent.isComposing) return;
+                    if (find && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+                      event.preventDefault();
+                      find.step(event.key === "ArrowUp" ? -1 : 1);
+                    } else if (event.key === "Escape") {
                       event.preventDefault();
                       setSearch(search ? "" : null);
                     } else if (event.key === "Enter") {
@@ -175,12 +184,44 @@ export function PlaceHeader({
                   placeholder={placeholder}
                   enterKeyHint="search"
                   autoComplete="off"
+                  autoCapitalize="none"
                   spellCheck={false}
                   className={cn(
                     APP_TITLE_TYPE,
                     "min-w-0 flex-1 appearance-none bg-transparent text-foreground outline-none placeholder:text-muted-foreground/50 [&::-webkit-search-cancel-button]:hidden",
                   )}
                 />
+                {find && (
+                  <>
+                    {search && (
+                      <button
+                        className="find-clear"
+                        type="button"
+                        aria-label="Clear search"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setSearch("");
+                          inputRef.current?.focus();
+                        }}
+                      >
+                        <span>
+                          <X size={11} strokeWidth={2.4} />
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Match case"
+                      aria-pressed={find.exact}
+                      className="find-case"
+                      title="Match case"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={find.toggle}
+                    >
+                      Aa
+                    </button>
+                  </>
+                )}
                 {terms && count && (
                   <span
                     aria-live="polite"
@@ -198,7 +239,7 @@ export function PlaceHeader({
           </AnimatePresence>
         </div>
         <div className={cn("flex shrink-0 items-center", APP_HEADER_GAP)}>
-          {status}
+          {!(searching && find) && status}
           {/* One button opens and closes the search and keeps its place, so
               the row beside it does not move. Its meaning changes in place:
               a 150 ms cross-fade of the glyph, no movement. */}
@@ -225,9 +266,9 @@ export function PlaceHeader({
               </AnimatePresence>
             </span>
           </button>
-          {actions}
+          {!(searching && find) && actions}
           {/* The account stands a little apart from the page's tools. */}
-          <div className="flex md:ml-1.5">
+          <div className={searching && find ? "hidden" : "flex md:ml-1.5"}>
             <AccountMenu />
           </div>
         </div>
