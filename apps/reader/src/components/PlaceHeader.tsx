@@ -11,7 +11,7 @@ import {
 } from "@/components/app-header-styles";
 import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { Search, X } from "lucide-react";
+import { BookOpenText, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -126,7 +126,13 @@ export function PlaceHeader({
   count?: string;
   /** Enter in the field, for example to open the first result. */
   onSubmit?: () => void;
-  find?: { exact: boolean; toggle: () => void; step: (by: number) => void };
+  find?: {
+    exact: boolean;
+    toggle: () => void;
+    step: (by: number) => void;
+    scope?: ReactNode;
+    inside?: boolean;
+  };
   /** A nested view can show the return path in place of the tabs. */
   navigation?: ReactNode;
   /** Controls that come and go, such as the activity glyph. */
@@ -134,6 +140,7 @@ export function PlaceHeader({
   actions?: ReactNode;
 }) {
   const searching = search !== null;
+  const FieldIcon = find?.inside ? BookOpenText : Search;
   return (
     <header
       className={cn(
@@ -158,7 +165,7 @@ export function PlaceHeader({
                 )}
                 {...FADE}
               >
-                <Search
+                <FieldIcon
                   className="size-4 shrink-0 text-muted-foreground md:size-[18px]"
                   strokeWidth={1.7}
                   aria-hidden="true"
@@ -254,6 +261,7 @@ export function PlaceHeader({
           </div>
         </div>
       </div>
+      {searching && find?.scope}
     </header>
   );
 }

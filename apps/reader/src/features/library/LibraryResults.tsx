@@ -11,34 +11,73 @@ import type { Book } from "@/data/books";
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { readerPath } from "@/lib/book-url";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { usePlaceSearch } from "@/components/PlaceHeader";
 import { enterReadingFullscreen } from "../reader/reading-fullscreen";
 import { BookCover, useCoverRequest } from "./LibraryBooks";
-import { useCatalog } from "./book-index";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { useLibraryAnnotations } from "./library-annotations";
+import { isLibraryShortcut, useCatalog } from "./book-index";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  ChevronLeft,
+  BookOpenText,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
 import "./library-find.css";
 
 interface Row {
   book: Book;
   body?: SearchGroup;
-  titleMatch: boolean;
+  annotations?: SearchGroup;
 }
 const none: SearchResults = { groups: [], matchedDocuments: 0, total: 0 };
 const noBooks: Book[] = [];
 
 export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
   const { catalog, revision, indexing, count, error } = useCatalog();
-  const { key } = useLocation();
-  const [saved] = useState(() => catalog.lastSearch.get(key));
+  const { key, state } = useLocation();
+  const [saved] = useState(
+    () =>
+      catalog.lastSearch.get(key) ??
+      (state?.insideBooks ? catalog.lastSearch.get("incoming") : undefined),
+  );
   useEffect(() => {
     catalog.lastSearch.delete(key);
-  }, [key, catalog]);
+    if (saved === catalog.lastSearch.get("incoming")) catalog.lastSearch.delete("incoming");
+  }, [key, catalog, saved]);
   const place = usePlaceSearch(saved?.text);
+  const [inside, setInside] = useState(saved?.inside ?? false);
   const [exact, setExact] = useState(saved?.exact ?? false);
   const [selected, select] = useState(saved?.selected);
-  const [term, setTerm] = useState(saved?.text ?? "");
+  const [term, setTerm] = useState(saved?.text.trim() ?? "");
   const [draft, setDraft] = useState(place.terms);
   const navigate = useNavigate();
+  const { openSearch } = place;
+  // Entering a scope explicitly submits even a single character.
+  function switchScope(inside: boolean) {
+    setInside(inside);
+    setTerm(place.terms);
+    select(undefined);
+    window.scrollTo(0, 0);
+  }
+  const searchInside = useEffectEvent(() => {
+    switchScope(true);
+    openSearch();
+  });
+  useEffect(() => {
+    if (saved && !saved.selected) openSearch();
+  }, [saved, openSearch]);
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (!isLibraryShortcut(e)) return;
+      e.preventDefault();
+      searchInside();
+    }
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
+  }, []);
   if (draft !== place.terms) {
     setDraft(place.terms);
     if (!shouldWaitForMore(place.terms)) {
@@ -46,8 +85,24 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
       select(undefined);
     }
   }
-  if (place.search === null && exact) setExact(false);
-  const queryKey = JSON.stringify([term, exact]);
+  if (place.search === null) {
+    if (exact) setExact(false);
+    if (inside) setInside(false);
+  }
+  const queryKey = JSON.stringify([term, exact, inside]);
+  const [expansion, setExpansion] = useState({
+    queryKey,
+    limits: saved?.expanded ?? new Map<string, number>(),
+  });
+  if (expansion.queryKey !== queryKey) setExpansion({ queryKey, limits: new Map() });
+  const expanded = expansion.limits;
+  function expand(id: string, limit: number) {
+    const limits = new Map(expanded);
+    if (limit > 2) limits.set(id, limit);
+    else limits.delete(id);
+    setExpansion({ queryKey, limits });
+  }
+  const annotationIndex = useLibraryAnnotations(books, inside);
   const [response, show] = useState<{
     catalog: typeof catalog;
     queryKey: string;
@@ -64,13 +119,13 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     [books],
   );
   const byId = useMemo(
-    () => new Map(books.filter((b) => !archive || b.archived).map((b) => [b.id, b])),
-    [books, archive],
+    () => new Map(books.filter((b) => inside || !archive || b.archived).map((b) => [b.id, b])),
+    [books, archive, inside],
   );
   useEffect(() => {
-    if (!term) return;
+    if (!inside || !term) return;
     let current = true;
-    const job = catalog.lookup(term, exact);
+    const job = catalog.lookup(term, exact, expanded);
     void Promise.resolve(job).then(
       (result) => {
         if (current) show({ catalog, queryKey, result: result ?? none });
@@ -82,30 +137,47 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     return () => {
       current = false;
     };
-  }, [catalog, revision, term, exact, queryKey]);
-  const pending = active && (response?.catalog !== catalog || response.queryKey !== queryKey);
+  }, [catalog, revision, term, exact, queryKey, inside, expanded]);
+  const pending =
+    inside && active && (response?.catalog !== catalog || response.queryKey !== queryKey);
   const result = response?.catalog === catalog ? response.result : none;
   const rows = useMemo(() => {
     if (!term) return [];
-    const groups = new Map(result.groups.map((g) => [g.id, g]));
-    const matches = titles.search(term, {
-      mode: "substring",
-      caseSensitive: exact,
-      limit: books.length,
-      perDocument: 0,
-    });
-    const found = new Map<string, Row>();
-    function add(id: string, titleMatch: boolean) {
-      const book = byId.get(id);
-      if (!book || found.has(id)) return;
-      const group = groups.get(id);
-      const body = group?.revision === book.sourceFileId ? group : undefined;
-      if (body || titleMatch) found.set(id, { book, body, titleMatch });
+    const rows: Row[] = [];
+    if (!inside) {
+      const matches = titles.search(term, {
+        mode: "substring",
+        caseSensitive: exact,
+        limit: books.length,
+        perDocument: 0,
+      });
+      for (const { id } of matches.groups) {
+        const book = byId.get(id);
+        if (book) rows.push({ book });
+      }
+      return rows;
     }
-    for (const g of matches.groups) add(g.id, true);
-    for (const g of result.groups) add(g.id, false);
-    return [...found.values()];
-  }, [term, exact, result, titles, books, byId]);
+    const notes = annotationIndex?.index.search(term, {
+      mode: result.partial ? "substring" : "words",
+      caseSensitive: exact,
+      perDocument: 2,
+      expanded,
+      distinctPassages: true,
+      limit: books.length,
+    });
+    const annotations = new Map(notes?.groups.map((group) => [group.id, group]));
+    for (const body of result.groups) {
+      const book = byId.get(body.id);
+      if (!book || book.sourceFileId !== body.revision) continue;
+      rows.push({ book, body, annotations: annotations.get(body.id) });
+      annotations.delete(body.id);
+    }
+    for (const [id, group] of annotations) {
+      const book = byId.get(id);
+      if (book) rows.push({ book, annotations: group });
+    }
+    return rows;
+  }, [term, exact, result, titles, books, byId, inside, annotationIndex, expanded]);
   const at = Math.max(
     0,
     rows.findIndex((r) => r.book.id === selected),
@@ -114,7 +186,20 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
   function open(row: Row, hit?: SearchHit) {
     if (pending || !term) return;
     const book = row.book;
-    const query = hit?.snippet.slice(hit.start - hit.snippetStart, hit.end - hit.snippetStart);
+    const annotation = hit && annotationIndex?.entries.get(hit.passageId);
+    if (annotation && !annotation.highlightId && hit) {
+      const details = document.querySelector<HTMLDetailsElement>(
+        `details[data-note="${CSS.escape(hit.passageId)}"]`,
+      );
+      if (details) {
+        details.open = true;
+        details.querySelector("summary")?.focus();
+        details.scrollIntoView({ block: "center" });
+      }
+      return;
+    }
+    const query =
+      !annotation && hit?.snippet.slice(hit.start - hit.snippetStart, hit.end - hit.snippetStart);
     const readerFind =
       hit && query
         ? {
@@ -127,24 +212,40 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
           }
         : undefined;
     catalog.lastSearch.clear();
-    catalog.lastSearch.set(key, { text: term, exact, selected: book.id });
+    catalog.lastSearch.set(key, {
+      text: term,
+      exact,
+      inside,
+      expanded,
+      selected: book.id,
+      scroll: window.scrollY,
+      previewScroll: document.querySelector(".library-find aside")?.scrollTop,
+    });
     enterReadingFullscreen();
     beginReaderTrace({ bookId: book.id, bookTitle: book.title, source: "library-search" });
-    void navigate(readerPath(book.id, book.title), {
+    const suffix = annotation?.highlightId
+      ? "?highlight=" + encodeURIComponent(annotation.highlightId)
+      : "";
+    void navigate(readerPath(book.id, book.title) + suffix, {
       state: { readerFind, fromLibrarySearch: true },
     });
   }
   function submit() {
     if (term !== place.terms) {
+      if (matchMedia("(pointer:coarse)").matches) place.inputRef.current?.blur();
       select(undefined);
       setTerm(place.terms);
       return;
     }
+    if (matchMedia("(pointer:coarse)").matches) {
+      place.inputRef.current?.blur();
+      return;
+    }
     if (pending) submitted.current = queryKey;
-    else if (current) open(current, current.titleMatch ? undefined : current.body?.hits[0]);
+    else if (current) open(current, current.body?.hits[0] ?? current.annotations?.hits[0]);
   }
   const openCurrent = useEffectEvent(() => {
-    if (current) open(current, current.titleMatch ? undefined : current.body?.hits[0]);
+    if (current) open(current, current.body?.hits[0] ?? current.annotations?.hits[0]);
   });
   useEffect(() => {
     if (place.terms !== term) submitted.current = undefined;
@@ -170,8 +271,11 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     restoring.current = undefined;
     if (matchMedia("(pointer:fine)").matches)
       place.inputRef.current?.focus({ preventScroll: true });
-    row.closest(".book-match")?.scrollIntoView({ block: "nearest" });
-  }, [pending, returningTo, selected, place.inputRef, place.terms, term]);
+    const preview = document.querySelector(".library-find aside");
+    if (preview) preview.scrollTop = saved?.previewScroll ?? 0;
+    if (saved?.scroll !== undefined) window.scrollTo(0, saved.scroll);
+    else row.closest(".book-match")?.scrollIntoView({ block: "nearest" });
+  }, [pending, returningTo, selected, place.inputRef, place.terms, term, saved]);
   const keyboard = useRef(false);
   useLayoutEffect(() => {
     if (!keyboard.current) return;
@@ -189,6 +293,11 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
   }
   return {
     place,
+    inside,
+    switchScope,
+    expanded,
+    expand,
+    annotations: annotationIndex?.entries,
     term,
     active,
     rows,
@@ -204,7 +313,7 @@ export function useBookSearch(books: Book[] = noBooks, archive: boolean) {
     setExact,
     indexing,
     count,
-    error: error || response?.failed,
+    error: inside && (error || response?.failed),
     partial: result.partial,
   };
 }
@@ -246,8 +355,136 @@ function section(book: Book, hit: SearchHit) {
     getChapterTitleFromSpine(book, i)?.replace(/^97[89]\d{10}\s+/u, "") || "Chapter " + (i + 1)
   );
 }
+export function LibraryScope({ search: s }: { search: Search }) {
+  const text = s.place.terms;
+  return (
+    <button
+      type="button"
+      className="library-scope"
+      aria-keyshortcuts={s.inside ? undefined : "Meta+Shift+F Control+Shift+F"}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        s.switchScope(!s.inside);
+        if (!text || matchMedia("(pointer:fine)").matches)
+          s.place.inputRef.current?.focus({ preventScroll: true });
+        else s.place.inputRef.current?.blur();
+      }}
+    >
+      {s.inside ? (
+        <>
+          <ChevronLeft size={17} />
+          Search titles and authors
+        </>
+      ) : (
+        <>
+          <BookOpenText size={18} strokeWidth={1.7} />
+          <span className="truncate">Search inside all books{text && <> for “{text}”</>}</span>
+          <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⇧⌘F" : "Ctrl Shift F"}</kbd>
+          <ChevronRight size={16} className="ml-auto md:hidden" />
+        </>
+      )}
+    </button>
+  );
+}
+
+function Excerpts({
+  search: s,
+  row,
+  preview = false,
+}: {
+  search: Search;
+  row: Row;
+  preview?: boolean;
+}) {
+  const { book, body, annotations } = row;
+  const bodyCount = body?.passageCount ?? 0;
+  const noteCount = annotations?.passageCount ?? 0;
+
+  const limit = s.expanded.get(book.id) ?? 2;
+  // Interleave the two sources so expanding appends to the preview.
+  const visible: SearchHit[] = [];
+  for (let i = 0; i < limit && visible.length < limit; i++) {
+    const passage = body?.hits[i],
+      note = annotations?.hits[i];
+    if (!passage && !note) break;
+    if (passage) visible.push(passage);
+    if (note && visible.length < limit) visible.push(note);
+  }
+  const remaining = bodyCount + noteCount - visible.length;
+  return (
+    <div className={preview ? "expanded-quotes" : "inline-quotes"}>
+      {visible.map((hit) => {
+        const annotation = s.annotations?.get(hit.passageId);
+        const className = preview ? "preview-quote" : "match-excerpt";
+        if (annotation && !annotation.highlightId)
+          return (
+            <details data-note={hit.passageId} key={hit.passageId} className={className}>
+              <summary>
+                <small>
+                  {annotation.kind}
+                  <ChevronDown size={13} />
+                </small>
+                <Passage hit={hit} />
+              </summary>
+              <p className="mt-2 whitespace-pre-wrap">{annotation.text}</p>
+            </details>
+          );
+        return (
+          <button
+            type="button"
+            key={hit.passageId}
+            className={className}
+            data-source={annotation?.kind ?? "text"}
+            disabled={s.pending}
+            onFocus={() => s.select(book.id)}
+            onClick={() => s.open(row, hit)}
+          >
+            <small>
+              {annotation?.kind ?? section(book, hit)} <ChevronRight size={13} />
+            </small>
+            <span>
+              <Passage hit={hit} />
+            </span>
+          </button>
+        );
+      })}
+      {(remaining > 0 || limit > 2) && (
+        <div className="match-actions">
+          {remaining > 0 && (
+            <button
+              type="button"
+              disabled={s.pending}
+              onClick={() => {
+                s.select(book.id);
+                s.expand(book.id, limit + 12);
+              }}
+            >
+              <ChevronDown size={15} />{" "}
+              {remaining > 12 ? "Show more" : "Show " + remaining + " more"}
+            </button>
+          )}
+          {limit > 2 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                const group = e.currentTarget.closest(preview ? "aside" : ".book-match");
+                s.expand(book.id, 2);
+                if (preview) group?.scrollTo(0, 0);
+                else group?.scrollIntoView({ block: "start" });
+              }}
+            >
+              <ChevronUp size={15} /> Show less
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LibraryResults({ search: s, covers }: { search: Search; covers: Covers }) {
   const { current, rows } = s;
+  const mobile = useIsMobile();
   const hover = useRef<number | undefined>(undefined);
   function stop() {
     clearTimeout(hover.current);
@@ -271,39 +508,44 @@ export function LibraryResults({ search: s, covers }: { search: Search; covers: 
     observer.observe(edge);
     return () => observer.disconnect();
   }, [rows, limit]);
-  const status = s.error
-    ? "Some books couldn’t be searched"
-    : s.indexing
-      ? "Indexing books…"
-      : s.count < s.byId.size
-        ? s.count + " books on this device"
-        : null;
+  const status = !s.inside
+    ? null
+    : s.error
+      ? "Some books couldn’t be searched"
+      : s.indexing
+        ? "Indexing books…"
+        : s.count < s.byId.size
+          ? s.count + (s.count === 1 ? " book downloaded" : " books downloaded")
+          : null;
   return (
     <section
       className="library-find"
+      data-inside={s.inside || undefined}
       aria-label="Library matches"
       aria-busy={s.pending}
       data-indexed={s.count}
       data-indexing={s.indexing}
     >
       <div>
-        <div className="find-summary" role="status">
-          <span>
+        {(rows.length > 0 || status) && (
+          <div className="find-summary" role="status">
             <span>
-              {rows.length} of {s.byId.size}
-            </span>{" "}
-            {s.byId.size === 1 ? "book" : "books"}
-          </span>
-          {status ? (
-            <span>{status}</span>
-          ) : s.partial && rows.some((r) => r.body) ? (
-            <span>Partial matches</span>
-          ) : null}
-        </div>
+              <span>
+                {rows.length} of {s.byId.size}
+              </span>{" "}
+              {s.byId.size === 1 ? "book" : "books"}
+            </span>
+            {status ? (
+              <span>{status}</span>
+            ) : s.inside && s.partial && rows.some((r) => r.body) ? (
+              <span>Partial matches</span>
+            ) : null}
+          </div>
+        )}
         <div className="book-results">
           {rows.slice(0, limit).map((row) => {
-            const { book, body, titleMatch } = row;
-            const hit = body?.hits[0];
+            const { book, body, annotations } = row;
+            const count = (body?.passageCount ?? 0) + (annotations?.passageCount ?? 0);
             return (
               <div
                 key={book.id}
@@ -323,7 +565,10 @@ export function LibraryResults({ search: s, covers }: { search: Search; covers: 
                   aria-current={current === row}
                   disabled={s.pending}
                   onFocus={() => s.select(book.id)}
-                  onClick={() => s.open(row, titleMatch ? undefined : hit)}
+                  onClick={() => {
+                    if (s.inside && !mobile) s.select(book.id);
+                    else s.open(row, body?.hits[0] ?? annotations?.hits[0]);
+                  }}
                 >
                   <Jacket book={book} covers={covers} />
                   <span className="min-w-0 flex-1">
@@ -331,39 +576,29 @@ export function LibraryResults({ search: s, covers }: { search: Search; covers: 
                       {book.title}
                     </span>
                     <small>
-                      {book.author}
+                      {s.inside
+                        ? count.toLocaleString() + (count === 1 ? " result" : " results")
+                        : book.author}
                       {book.archived ? " · Archive" : ""}
                     </small>
                   </span>
                 </button>
-                {hit && (
-                  <button
-                    type="button"
-                    className="match-excerpt"
-                    disabled={s.pending}
-                    onFocus={() => s.select(book.id)}
-                    onClick={() => s.open(row, hit)}
-                  >
-                    <span className="line-clamp-3">
-                      <Passage hit={hit} />
-                    </span>
-                    <small>
-                      {section(book, hit)} <ChevronRight size={13} />
-                    </small>
-                  </button>
-                )}
+                {s.inside && mobile && <Excerpts search={s} row={row} />}
               </div>
             );
           })}
           {limit < rows.length && <div ref={more} aria-hidden="true" />}
-          {!s.pending && !s.indexing && !rows.length && (
-            <div className="py-12 text-center text-sm text-muted-foreground">
-              No books match “{s.term}”.
+          {!s.pending && (!s.inside || !s.indexing) && !rows.length && (
+            <div
+              role="status"
+              className="py-12 text-center text-sm text-muted-foreground break-words"
+            >
+              {s.inside ? "No passages match" : "No books match"} “{s.term}”.
             </div>
           )}
         </div>
       </div>
-      {current && (
+      {s.inside && !mobile && current && (
         <aside key={current.book.id}>
           <button className="preview-book" disabled={s.pending} onClick={() => s.open(current)}>
             <Jacket book={current.book} covers={covers} />
@@ -373,17 +608,7 @@ export function LibraryResults({ search: s, covers }: { search: Search; covers: 
             </span>
             <ArrowUpRight size={18} />
           </button>
-          {current.body?.hits.map((hit) => (
-            <button
-              key={hit.passageId + ":" + hit.start}
-              disabled={s.pending}
-              className="preview-quote"
-              onClick={() => s.open(current, hit)}
-            >
-              <small>{section(current.book, hit)}</small>
-              <Passage hit={hit} />
-            </button>
-          ))}
+          <Excerpts search={s} row={current} preview />
         </aside>
       )}
     </section>

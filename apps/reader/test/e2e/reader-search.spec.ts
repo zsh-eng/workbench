@@ -258,6 +258,23 @@ test.describe("on a phone", () => {
     hasTouch: true,
   });
 
+  test("the wider search takes the phone Find query and respects case", async ({
+    page,
+    localBook,
+  }) => {
+    await openLocalBook(page, localBook.id);
+    await page.keyboard.press(FIND_SHORTCUT);
+    await search(page, "Dinah");
+    await page.getByRole("button", { name: "Match case" }).tap();
+    await page.keyboard.press("Control+Shift+f");
+    await expect(page.getByRole("searchbox", { name: "Search library" })).toHaveValue("Dinah");
+    await expect(page.getByRole("button", { name: "Match case" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator(".match-excerpt mark").first()).toHaveText("Dinah");
+  });
+
   test("search opens from Reader tools and steps from the page", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
     await turnPastCover(page);
@@ -435,13 +452,21 @@ test("Avoid spoilers hides later highlights as well as their matching text", asy
   await expect(annotations).toHaveCount(0);
   await expect(page.locator("[data-search-status]")).toHaveText("No matches up to your place");
   await expect(results(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Search inside all books" })).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+f");
+  const field = page.getByRole("searchbox", { name: "Search library" });
+  await expect(field).toHaveValue("");
+  await expect(page.locator(".preview-quote")).toHaveCount(0);
+  await field.fill(query);
+  await expect(page.locator('.preview-quote[data-source="Highlight"]').first()).toBeVisible();
 });
 
 test("Read from here adopts a Library passage only on request", async ({ page, localBook }) => {
   const before = await checkpoint(page, localBook.id);
   await page.keyboard.press("/");
   await page.getByRole("searchbox", { name: "Search library" }).fill('"Dinah"');
-  await page.locator(".match-excerpt").first().click();
+  await page.keyboard.press("Control+Shift+f");
+  await page.locator(".preview-quote").first().click();
   const bar = page.getByTestId("search-stepper");
   await expect(bar).toBeVisible();
   await waitForReaderReady(page);
@@ -456,4 +481,18 @@ test("Read from here adopts a Library passage only on request", async ({ page, l
   await waitForReaderReady(page);
   await expect(page.locator(CURRENT_SPREAD)).toContainText("Dinah");
   await expect(bar).toHaveCount(0);
+});
+
+test("Find in a book hands the query to library search", async ({ page, localBook }) => {
+  await openLocalBook(page, localBook.id);
+  await page.keyboard.press(FIND_SHORTCUT);
+  await search(page, "Dinah");
+  await page.getByRole("button", { name: "Search inside all books" }).click();
+  const field = page.getByRole("searchbox", { name: "Search library" });
+  await expect(field).toHaveValue("Dinah");
+  await page.locator(".preview-quote").first().click();
+  await expect(page.getByTestId("search-stepper")).toBeVisible();
+  await page.keyboard.press("Control+Shift+f");
+  await expect(field).toBeFocused();
+  await expect(page.getByRole("button", { name: "Search titles and authors" })).toBeVisible();
 });

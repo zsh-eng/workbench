@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { subscribeChanges } from "@zsh-eng/local-sync/indexed";
 import { LibrarySearch } from "@workbench/search/library";
 import { getAllBooks } from "@/data/books";
@@ -15,6 +16,15 @@ import { whenIdle } from "@/lib/prefetch";
 
 // One queue per open profile. Going to a book and back keeps the index
 // warm. No book download, navigation or account change waits on this queue.
+interface LibraryFindState {
+  text: string;
+  exact: boolean;
+  inside: boolean;
+  selected?: string;
+  expanded?: ReadonlyMap<string, number>;
+  scroll?: number;
+  previewScroll?: number;
+}
 function createCatalog(profile: string | undefined) {
   let client: LibrarySearch | undefined;
   let snapshot = { revision: 0, indexing: true, count: 0, error: false };
@@ -107,7 +117,7 @@ function createCatalog(profile: string | undefined) {
   }
   return {
     profile,
-    lastSearch: new Map<string, { text: string; exact: boolean; selected?: string }>(),
+    lastSearch: new Map<string, LibraryFindState>(),
     connect,
     current: () => snapshot,
     subscribe: (fn: () => void) => {
@@ -116,11 +126,12 @@ function createCatalog(profile: string | undefined) {
         listeners.delete(fn);
       };
     },
-    lookup: (term: string, caseSensitive: boolean) =>
+    lookup: (term: string, caseSensitive: boolean, expanded: ReadonlyMap<string, number>) =>
       client?.search(term, {
         caseSensitive,
         metadata: false,
-        perDocument: 5,
+        perDocument: 2,
+        expanded,
         distinctPassages: true,
         limit: ready.size,
       }),
@@ -132,10 +143,55 @@ export function BookSearchProvider({ children }: { children: ReactNode }) {
   const profile = user?.id;
   const catalog = useMemo(() => createCatalog(profile), [profile]);
   useEffect(() => catalog.connect(), [catalog]);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // Library handles this shortcut in place. Other screens hand off through
+  // the account's in-memory catalog, without putting search text in a URL.
+  useEffect(() => {
+    if (pathname === "/") return;
+    function open(event: KeyboardEvent) {
+      if (!isLibraryShortcut(event)) return;
+      event.preventDefault();
+      const field = document.querySelector<HTMLInputElement>(
+        '[data-find-in-book], [role="search"] input[type="search"]',
+      );
+      // Leaving a bounded search must not silently show future chapters.
+      const bounded = field?.hasAttribute("data-avoid-spoilers");
+      catalog.lastSearch.set("incoming", {
+        inside: true,
+        text: bounded ? "" : (field?.value ?? ""),
+        exact: field?.hasAttribute("data-sensitive") ?? false,
+      });
+      void navigate("/", { state: { insideBooks: true } });
+    }
+    window.addEventListener("keydown", open, true);
+    return () => window.removeEventListener("keydown", open, true);
+  }, [pathname, catalog, navigate]);
   return <Catalog.Provider value={catalog}>{children}</Catalog.Provider>;
 }
 
 export function useCatalog() {
   const catalog = useContext(Catalog)!;
   return { catalog, ...useSyncExternalStore(catalog.subscribe, catalog.current) };
+}
+
+export function isLibraryShortcut(e: KeyboardEvent) {
+  return (
+    !e.defaultPrevented &&
+    !e.repeat &&
+    !e.isComposing &&
+    !e.altKey &&
+    (e.metaKey || e.ctrlKey) &&
+    e.shiftKey &&
+    e.key.toLowerCase() === "f"
+  );
+}
+
+export function useSearchAllBooks() {
+  const catalog = useContext(Catalog)!;
+  const navigate = useNavigate();
+  return (text: string, exact: boolean) => {
+    catalog.lastSearch.set("incoming", { text, exact, inside: true });
+    void navigate("/", { state: { insideBooks: true } });
+  };
 }

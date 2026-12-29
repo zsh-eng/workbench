@@ -1,4 +1,4 @@
-import { LibraryResults, useBookSearch } from "./LibraryResults";
+import { LibraryResults, LibraryScope, useBookSearch } from "./LibraryResults";
 import { useAppShellReady } from "@/components/AppShell";
 import { RatingStars } from "@/components/BookRating";
 import { DetentSheet } from "@/components/ui/detent-sheet";
@@ -561,8 +561,14 @@ function LibraryPage({
         current="library"
         search={find.place}
         label="Search library"
-        placeholder="Books and passages"
-        find={{ exact: find.exact, toggle: () => find.setExact(!find.exact), step: find.step }}
+        placeholder={find.inside ? "Inside books" : "Title or author"}
+        find={{
+          exact: find.exact,
+          inside: find.inside,
+          toggle: () => find.setExact(!find.exact),
+          step: find.step,
+          scope: <LibraryScope search={find} />,
+        }}
         onSubmit={find.submit}
         status={<LibraryActivity place="header" books={data?.books.length ?? 0} />}
         actions={

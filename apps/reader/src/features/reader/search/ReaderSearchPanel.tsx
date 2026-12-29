@@ -3,7 +3,8 @@ import { shouldWaitForMore } from "@workbench/search";
 import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import { SheetBar } from "@/components/ui/detent-sheet";
 import { cn } from "@/lib/utils";
-import { Check, EyeOff, Search } from "lucide-react";
+import { useSearchAllBooks } from "@/features/library/book-index";
+import { BookOpenText, ChevronRight, Check, EyeOff, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReaderSearch, ReaderSearchAnnotation, ReaderSearchResult } from "./use-reader-search";
 
@@ -225,6 +226,7 @@ export function ReaderSearchPanel({
   className?: string;
 }) {
   const { state } = search;
+  const allBooks = useSearchAllBooks();
   const [value, setValue] = useState(state.query);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -342,6 +344,9 @@ export function ReaderSearchPanel({
       <Search className="mr-1.5 size-[17px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
       <input
         ref={inputRef}
+        data-find-in-book=""
+        data-avoid-spoilers={state.avoidSpoilers ? "" : undefined}
+        data-sensitive={state.caseSensitive ? "" : undefined}
         data-sheet-autofocus={autoFocus === "always" || !value ? "" : undefined}
         // Not type="search": Escape there clears the field, and here
         // it closes search.
@@ -419,6 +424,17 @@ export function ReaderSearchPanel({
         data-detent-scroll=""
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(1rem+env(safe-area-inset-bottom))]"
       >
+        {!state.avoidSpoilers && (
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-4 min-h-11 text-sm text-muted-foreground hover:text-foreground"
+            onClick={() => allBooks(value, state.caseSensitive)}
+            aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
+          >
+            <BookOpenText size={16} /> Search inside all books
+            <ChevronRight className="ml-auto" size={15} />
+          </button>
+        )}
         {hasQuery && state.annotations.length > 0 && (
           <section aria-label="Your highlights and notes">
             <h3 className={GROUP_HEADING}>
