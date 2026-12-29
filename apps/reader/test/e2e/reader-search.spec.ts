@@ -268,10 +268,9 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Match case" }).tap();
     await page.keyboard.press("Control+Shift+f");
     await expect(page.getByRole("searchbox", { name: "Search library" })).toHaveValue("Dinah");
-    await expect(page.getByRole("button", { name: "Match case" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(
+      page.locator(".library-field").getByRole("button", { name: "Match case" }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".match-excerpt mark").first()).toHaveText("Dinah");
   });
 
