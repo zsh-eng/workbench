@@ -191,3 +191,17 @@ for (let k = 0; k < cases; k++) {
     },
   );
 }
+
+it("retries storage capability detection after a temporary quota error", async () => {
+  const store = await db();
+  const doc = await pack(new Blob(["test"]), "text/markdown");
+  const send = () =>
+    store.send({ kind: "document", title: "Test", text: "test", file: doc.ref }, { files: [doc] });
+  const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+    throw new DOMException("Quota", "QuotaExceededError");
+  });
+  await expect(send()).rejects.toThrow(/Quota/);
+  put.mockRestore();
+  const saved = await send();
+  expect(await store.markdown(saved)).toBe("test");
+});

@@ -150,6 +150,7 @@ async function write<T>(db: DB, fn: (tx: Write) => Promise<T>) {
     throw error;
   }
 }
+export class InvalidAttachment extends Error {}
 export class Journal {
   private listeners = new Set<(note: Notice) => void>();
   private channel?: BroadcastChannel;
@@ -269,7 +270,13 @@ export class Journal {
     }
   }
   private async storage(file: Blob) {
-    return (await (this.blobs ??= this.probe())) ? file : file.arrayBuffer();
+    const result = (this.blobs ??= this.probe());
+    try {
+      return (await result) ? file : file.arrayBuffer();
+    } catch (error) {
+      if (this.blobs === result) this.blobs = undefined;
+      throw error;
+    }
   }
   async send(
     body: JournalBody,
@@ -381,7 +388,7 @@ export class Journal {
   }
   async download(ref: ObjectRef, blob: Blob) {
     if (blob.size !== ref.size || (await sha(await blob.arrayBuffer())) !== ref.digest)
-      throw Error("Journal attachment check failed.");
+      throw new InvalidAttachment("Journal attachment check failed.");
     const data = await this.storage(blob);
     await write(this.db, async (tx) => {
       const pending = await tx.objectStore("missing").get(ref.digest);
