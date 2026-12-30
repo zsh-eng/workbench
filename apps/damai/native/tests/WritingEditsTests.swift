@@ -20,14 +20,28 @@ struct WritingEditsTests {
         precondition(composed.pending.count == 1 && composed.agrees(with: "e\u{301}"))
         precondition(!composed.agrees(with: "é"))
 
-        for seed in 0..<64 {
+        // Compute normalized lengths independently, including positions
+        // inside a pair. UIKit and the shared editor count UTF-16 units.
+        func projected(_ text: String) -> [UInt16] {
+            var codes: [UInt16] = []
+            var cr = false
+            for code in text.utf16 {
+                if code != 10 || !cr { codes.append(code == 13 ? 10 : code) }
+                cr = code == 13
+            }
+            return codes
+        }
+        for seed in 0..<128 {
             var state = UInt32(seed)
             func pick(_ n: Int) -> Int {
                 state = state &* 1664525 &+ 1013904223
                 return Int(state) % n
             }
             var model = ["前", "🐚", " ", "潮", "\n"]
-            let values = ["\n", "水", "🌊", "雨", "e\u{301}", "🇸🇬", "🧑🏽‍💻", "𠮷", "[[A]]"]
+            var values = ["\n", "水", "🌊", "雨", "e\u{301}", "🇸🇬", "🧑🏽‍💻", "𠮷", "[[A]]"]
+            if seed >= 64 {
+                values += ["\r", "\n", "\r\n", "白\r\n石", "\r\r", "\n\n", "a\r", "\nb"]
+            }
             let queue = WritingEdits(model.joined())
             let replica = NSMutableString(string: model.joined())
             for step in 0..<128 {
@@ -41,16 +55,28 @@ struct WritingEditsTests {
                 queue.record(range, delta: delta, text: model.joined() as NSString)
                 let trace = "seed \(seed) step \(step)"
                 precondition(queue.agrees(with: model.joined()), trace)
+                let expected = projected(model.joined())
+                precondition(queue.length == expected.count, trace)
+                if seed >= 64 {
+                    var units = 0
+                    var priorCR = false
+                    for (i, code) in model.joined().utf16.enumerated() {
+                        precondition(queue.offset(i) == units, trace)
+                        if code != 10 || !priorCR { units += 1 }
+                        priorCR = code == 13
+                    }
+                    precondition(queue.offset(model.joined().utf16.count) == units, trace)
+                }
                 if step % 7 == 0 || step == 127 {
                     for e in queue.take() {
                         let selection = NSRange(location: e.from, length: e.removed.utf16.count)
                         precondition(replica.substring(with: selection).utf16.elementsEqual(e.removed.utf16), trace)
                         replica.replaceCharacters(in: selection, with: e.inserted)
                     }
-                    precondition(queue.agrees(with: replica as String), trace)
+                    precondition((replica as String).utf16.elementsEqual(expected), trace)
                 }
             }
         }
-        print("Writing edits passed 64 schedules with 8,192 Unicode replacements")
+        print("Writing edits passed 128 schedules with 16,384 Unicode and line-ending replacements")
     }
 }
