@@ -84,7 +84,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var rows = [JournalEntry]()
     private var earlier = false, later = false
     private var failedOlderEdge: String?
-    private enum Fetch { case refresh, page(newer: Bool) }
+    private enum Fetch { case refresh(kind: JournalKind?), page(newer: Bool) }
     private var fetch: Fetch?
     private var fetching: Bool { fetch != nil }
     private var request = 0
@@ -828,21 +828,37 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     func refresh(force: Bool = false, target: JournalRecord? = nil, indicate: Bool = false) {
+        // A sync notification during a menu selection should refresh the
+        // requested filter, even while the previous one is still visible.
+        if target == nil, case .refresh(let kind) = fetch, kind != currentKind {
+            refresh(kind: kind, force: true)
+        } else {
+            refresh(kind: currentKind, force: force, target: target, indicate: indicate)
+        }
+    }
+
+    private func refresh(kind: JournalKind?, force: Bool, target: JournalRecord? = nil, indicate: Bool = false) {
         let pinned = target == nil && (force || atLatest)
         let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
         request += 1
         let ticket = request
-        fetch = .refresh
+        fetch = .refresh(kind: kind)
         Task { [self] in
             defer { if ticket == request { fetch = nil } }
             do {
-                let previous = try await store.page(kind: currentKind, edge: center)
+                let previous = try await store.page(kind: kind, edge: center)
                 var next = [JournalEntry]()
                 if let center, let item = try await store.head(center.message) {
-                    if currentKind == nil || item.body.kind == currentKind { next = [item] }
-                    next += try await store.page(kind: currentKind, edge: center, newer: true)
+                    if kind == nil || item.body.kind == kind { next = [item] }
+                    next += try await store.page(kind: kind, edge: center, newer: true)
                 }
                 guard request == ticket else { return }
+                // Publish the title, menu selection and rows together. Until
+                // this read succeeds all paging belongs to the old layout.
+                if currentKind != kind {
+                    currentKind = kind
+                    configureTitle()
+                }
                 failedOlderEdge = nil
                 earlier = previous.count > 40
                 later = next.count > 41
@@ -861,7 +877,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     (hit as? JournalCell)?.indicate()
                     (hit as? JournalDocumentRow)?.indicate()
                 }
-            } catch { journalError(error) }
+            } catch { if ticket == request { journalError(error) } }
         }
     }
 
@@ -1053,9 +1069,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         request += 1
         fetch = nil
         if currentKind != nil && currentKind != entry.body.kind {
-            currentKind = nil
-            configureTitle()
-            refresh(force: true, target: edit ? entry.event : nil)
+            refresh(kind: nil, force: true, target: edit ? entry.event : nil)
         } else if edit {
             if let index = rows.firstIndex(where: { $0.id == entry.id }) {
                 var copy = rows
@@ -1128,9 +1142,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     composer.endEditing(true)
                     persist()
                 }
-                currentKind = kind
-                configureTitle()
-                refresh(force: true)
+                refresh(kind: kind, force: true)
             }
         }
         let sync = UIAction(title: "Sync & backup", image: UIImage(systemName: syncIssue ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")) { [weak self] _ in
