@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useSourcesPage, type RegisteredSource } from "@/v2/app/use-sources-page";
-import { Button, IconButton } from "@/v2/primitives/controls";
+import { ActionLabel, Button, IconButton } from "@/v2/primitives/controls";
 import { Page, PageHeading } from "@/v2/primitives/Page";
 import { SettingsRow, SettingsSection } from "@/v2/primitives/settings/SettingsParts";
 import { V2Icon } from "@/v2/theme/icons";
@@ -256,31 +256,7 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
   );
 }
 
-// Both labels share a cell. A slow scan still has a visible status with
-// reduced motion, and a quick one doesn't change either label or width.
-function ActionLabel({
-  active,
-  label,
-  pending,
-}: {
-  active: boolean;
-  label: string;
-  pending: string;
-}) {
-  return (
-    <span {...stylex.props(styles.labels)}>
-      <span {...stylex.props(styles.label, active && motion.untilDelayed)}>{label}</span>
-      <span {...stylex.props(styles.label, active ? motion.delayed : styles.hidden)}>
-        {pending}
-      </span>
-    </span>
-  );
-}
-
 const styles = stylex.create({
-  labels: { display: "inline-grid", placeItems: "center" },
-  label: { gridColumn: "1", gridRow: "1" },
-  hidden: { visibility: "hidden" },
   scanButton: { height: 30, paddingBlock: 0, paddingInline: 10, gap: 6, fontSize: 12.5 },
   error: { overflowWrap: "anywhere", margin: 0, color: tokens.red, fontSize: 13, lineHeight: 1.5 },
   empty: {

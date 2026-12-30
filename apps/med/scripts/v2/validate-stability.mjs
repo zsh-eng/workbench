@@ -112,7 +112,10 @@ export async function stability({ page, check, origin }) {
     const sent = Promise.withResolvers();
     await page.route(endpoint, async (route) => {
       await sent.promise;
-      await route.fulfill({ status, json: status === 400 ? { error: "Folder not found" } : {} });
+      await route.fulfill({
+        status,
+        json: status === 400 ? { error: { code: "OFFLINE", message: "Folder not found" } } : {},
+      });
     });
     try {
       await input.fill(submitted);
@@ -144,6 +147,33 @@ export async function stability({ page, check, origin }) {
       sent.resolve();
       await page.unroute(endpoint);
     }
+  }
+  // Start only a simulated pull job. A slow request gets a label while
+  // a refusal is visible at once, even with reduced motion enabled.
+  await page.goto(origin + "/pulls");
+  const row = page.getByRole("listbox", { name: "Pull requests" }).getByRole("option").first();
+  await row.waitFor({ timeout: 6000 });
+  const pulls = "**/api/pulls";
+  const complete = Promise.withResolvers();
+  await page.route(pulls, async (route) => {
+    await complete.promise;
+    await route.fulfill({
+      status: 400,
+      json: { error: { code: "OFFLINE", message: "Sample checkout unavailable" } },
+    });
+  });
+  try {
+    const opening = row.getByText(/Opening…/);
+    const refused = row.getByText("Sample checkout unavailable");
+    await row.click();
+    check("pulls: opening does not flash on click", await opening.isHidden());
+    await opening.waitFor({ timeout: 2500 });
+    complete.resolve();
+    await refused.waitFor({ timeout: 3000 });
+    check("pulls: a slow open gives way to the actual error", await opening.isHidden());
+  } finally {
+    complete.resolve();
+    await page.unroute(pulls);
   }
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1230, height: 770 });

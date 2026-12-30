@@ -313,8 +313,22 @@ export async function continuity({ page, world, row, origin, check, count }) {
   );
   const started = page.waitForRequest(lookup, { timeout: 6000 });
   try {
+    const label = page.getByText("Loading earlier messages…", { exact: true });
+    const bounds = await earlier.boundingBox();
     await earlier.click();
     await started;
+    check("history: no flash on the first frame of a page read", await label.isHidden());
+    const busy = page.getByRole("button", { name: "Loading earlier messages…" });
+    await busy.waitFor({ timeout: 2500 });
+    const next = await busy.boundingBox();
+    check(
+      "history: slow reads announce progress without resizing the target",
+      !!bounds &&
+        !!next &&
+        bounds.x === next.x &&
+        bounds.width === next.width &&
+        bounds.height === next.height,
+    );
     await row("Daylight saving times").click();
     await page
       .getByText(/One choice for you/)

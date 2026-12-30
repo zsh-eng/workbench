@@ -36,7 +36,10 @@ export async function noteRecovery({ page, check }) {
       if (posts === 4) await writing.promise;
       if (posts % 2 === 0) return route.continue();
     }
-    await route.fulfill({ status: 500, json: { error: "Review notes are offline." } });
+    await route.fulfill({
+      status: 500,
+      json: { error: { code: "OFFLINE", message: "Review notes are offline." } },
+    });
   });
   try {
     const send = page.locator('[data-slot="review-send"]');

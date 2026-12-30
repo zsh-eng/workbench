@@ -1,3 +1,4 @@
+import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PullInbox, PullInboxWant } from "@/shared/pull-inbox";
 import type { PullJob } from "@/shared/pull-workspace";
@@ -104,6 +105,7 @@ export function useOpenPull(
   threadOf: (reviewId: string, withAgent: boolean) => string | undefined,
   onReady: (threadId: string) => void,
 ) {
+  const [quiet, startQuiet] = useExpiringState<boolean>(300);
   const [opening, setOpening] = useState<{
     url: string;
     agent: boolean;
@@ -112,6 +114,7 @@ export function useOpenPull(
   } | null>(null);
   const job: PullJob | "lost" | undefined = usePullJob(opening?.jobId);
   const open = (url: string, agent?: string) => {
+    startQuiet(true);
     setOpening({ url, agent: !!agent });
     startPull(url, agent)
       .then((started) =>
@@ -147,12 +150,15 @@ export function useOpenPull(
     job && job !== "lost" ? job.steps.find((entry) => entry.state === "running") : undefined;
   return {
     /** The pull request that opens, what it does now, and why it failed. */
-    opening: opening && {
-      url: opening.url,
-      ...(failed ? { failed } : {}),
-      ...(step ? { step: step.label } : {}),
-      done: !!thread,
-    },
+    opening:
+      opening && (!quiet || failed || thread)
+        ? {
+            url: opening.url,
+            ...(failed ? { failed } : {}),
+            ...(step ? { step: step.label } : {}),
+            done: !!thread,
+          }
+        : null,
     open,
   };
 }

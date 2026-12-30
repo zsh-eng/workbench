@@ -58,7 +58,7 @@ export function ArchivedPage({
       <div>
         {!items ? (
           !error && (
-            <div role="status" {...stylex.props(motion.delayed)}>
+            <div role="status" {...stylex.props(styles.empty, motion.delayed)}>
               Loading threads…
             </div>
           )

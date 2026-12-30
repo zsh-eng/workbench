@@ -3,12 +3,16 @@ import * as stylex from "@stylexjs/stylex";
 import type { StyleXStyles } from "@stylexjs/stylex";
 import type { ComponentProps } from "react";
 import { tooltip } from "@/v2/primitives/Tooltip";
+import { motion } from "@/v2/theme/shared";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const reduced = "@media (prefers-reduced-motion: reduce)";
 const live = ":hover:not(:disabled)";
 
 const styles = stylex.create({
+  labels: { display: "inline-grid", placeItems: "center" },
+  label: { gridColumn: "1", gridRow: "1" },
+  hidden: { visibility: "hidden" },
   button: {
     display: "inline-flex",
     alignItems: "center",
@@ -238,4 +242,25 @@ interface FloatingPillProps extends ButtonElementProps {
 /** A pill that floats over content, such as "New output below" in a thread. */
 export function FloatingPill({ xstyle, type = "button", ...rest }: FloatingPillProps) {
   return <button type={type} {...rest} {...stylex.props(styles.floatingPill, xstyle)} />;
+}
+
+// Both labels share a cell. A slow operation still has a visible status with
+// reduced motion, and a quick one doesn't change either label or width.
+export function ActionLabel({
+  active,
+  label,
+  pending,
+}: {
+  active: boolean;
+  label: string;
+  pending: string;
+}) {
+  return (
+    <span {...stylex.props(styles.labels)}>
+      <span {...stylex.props(styles.label, active && motion.untilDelayed)}>{label}</span>
+      <span {...stylex.props(styles.label, active ? motion.delayed : styles.hidden)}>
+        {pending}
+      </span>
+    </span>
+  );
 }

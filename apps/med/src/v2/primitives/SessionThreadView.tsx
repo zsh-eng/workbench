@@ -18,7 +18,7 @@ import {
 import { type TriggerOption } from "@/v2/behaviors/token-input";
 import { createReplyBox, type SendReply, type ReplyDrafts } from "@/v2/behaviors/reply-box";
 import { useWindowEvent } from "@/v2/effects/use-event";
-import { Button, FloatingPill } from "@/v2/primitives/controls";
+import { ActionLabel, Button, FloatingPill } from "@/v2/primitives/controls";
 import { ReplyComposer } from "@/v2/primitives/TokenInput";
 import { FindBar } from "@/v2/primitives/thread/FindBar";
 import { replyOf, TurnRow } from "@/v2/primitives/thread/TurnItem";
@@ -337,12 +337,21 @@ export function SessionThreadView({
         >
           <div {...stylex.props(styles.column, heldHeight > 0 && styles.held(heldHeight))}>
             {earlier && (
-              <Button variant="ghost" disabled={earlier.state === "loading"} onClick={earlier.load}>
-                {earlier.state === "loading"
-                  ? "Loading earlier messages…"
-                  : earlier.state === "failed"
-                    ? "Retry loading earlier messages"
-                    : "Load earlier messages"}
+              <Button
+                variant="ghost"
+                aria-busy={earlier.state === "loading"}
+                disabled={earlier.state === "loading"}
+                onClick={earlier.load}
+              >
+                <ActionLabel
+                  active={earlier.state === "loading"}
+                  label={
+                    earlier.state === "failed"
+                      ? "Retry loading earlier messages"
+                      : "Load earlier messages"
+                  }
+                  pending="Loading earlier messages…"
+                />
               </Button>
             )}
             {firstRead && <LoadingRow />}
