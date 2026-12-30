@@ -70,7 +70,9 @@ const KEY = "arctic:settings";
 const VERSION = 2;
 const TYPE_FIELDS = ["font", "size", "spacing", "width", "align"] as const;
 const listeners = new Set<() => void>();
-let current = read();
+// An embedded toolbar must not touch publisher storage or change its theme.
+const embedded = import.meta.env.VITE_ARCTIC_OVERLAY === "true";
+let current = embedded ? { ...DEFAULT_SETTINGS } : read();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 
 function read(): Settings {
@@ -138,11 +140,11 @@ export function applySettings() {
 }
 
 dark.addEventListener("change", () => {
-  if (current.appearance === "system") applySettings();
+  if (!embedded && current.appearance === "system") applySettings();
 });
 // Another tab changed the settings.
 window.addEventListener("storage", (event) => {
-  if (event.key !== KEY) return;
+  if (embedded || event.key !== KEY) return;
   current = read();
   applySettings();
   listeners.forEach((listener) => listener());

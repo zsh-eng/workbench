@@ -93,6 +93,7 @@ export class Session {
     readonly account: Account,
     private readonly db: IDBDatabase,
     private readonly channels: Channels,
+    private readonly deferUploads: boolean,
   ) {
     // Another tab may download text after this tab has seen the record.
     // Send only its key, then read from the current account's database.
@@ -199,7 +200,11 @@ export class Session {
    * (`checkAccount`). A new device's first pull uses it instead of asking
    * `/sync/v3/state`; the server checks it on the pull.
    */
-  static async open(account: Account, linksScope?: SyncScope) {
+  static async open(
+    account: Account,
+    linksScope?: SyncScope,
+    { deferUploads = false } = {},
+  ) {
     const db = await openDatabase(account.userId);
     const channel = async (ns: string, normalize?: typeof normalizeLibrary) => {
       const stateStore = createSyncClientStateStore(
@@ -225,6 +230,23 @@ export class Session {
         storage,
         remote: {
           ...http.remote,
+          // An offline save puts the file in this account's IndexedDB first.
+          // Upload the exact files named by this immutable push batch. If the
+          // worker stops, the content outbox retries both together.
+          push: async (device, changes) => {
+            if (deferUploads && ns === NAMESPACES.content) {
+              for (const change of changes) {
+                if (change.isDeleted) continue;
+                const { file } = JSON.parse(change.value);
+                const local = await cachedFile(db, file);
+                if (!local) throw Error("Saved text is missing.");
+                const bytes = new TextEncoder().encode(local.html);
+                if (xxh64(bytes) !== file) throw Error("Saved text changed.");
+                await putCopy(http.request, file, bytes);
+              }
+            }
+            return http.remote.push(device, changes);
+          },
           getScope: (mode) => {
             const scope = known;
             known = undefined;
@@ -246,7 +268,12 @@ export class Session {
       channel(NAMESPACES.annotations),
       channel(NAMESPACES.reading),
     ]);
-    return new Session(account, db, { library, content, annotations, reading });
+    return new Session(
+      account,
+      db,
+      { library, content, annotations, reading },
+      deferUploads,
+    );
   }
 
   get arctic() {
@@ -324,9 +351,7 @@ export class Session {
 
   /** Indexing must never request a missing file or evict a prefetched copy. */
   async localFile(id: string) {
-    const cached = await transact(this.db, ["files"], "readonly", (tx) =>
-      promised<{ html: string } | undefined>(tx.objectStore("files").get(id)),
-    );
+    const cached = await cachedFile(this.db, id);
     return cached?.html;
   }
 
@@ -438,15 +463,8 @@ export class Session {
     if (/<script\b/i.test(html))
       throw new Error("This copy contains a script.");
     const id = xxh64(bytes);
-    await this.channels.content.request(
-      `/files/${id}`,
-      {
-        method: "PUT",
-        body: bytes,
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      },
-      false,
-    );
+    if (!this.deferUploads)
+      await putCopy(this.channels.content.request, id, bytes);
     await this.storeFile(id, html);
     this.files.set(id, Promise.resolve(html));
     return { id, bytes: bytes.byteLength };
@@ -511,4 +529,26 @@ export class Session {
   private emit() {
     for (const listener of this.listeners) listener();
   }
+}
+
+function cachedFile(db: IDBDatabase, id: string) {
+  return transact(db, ["files"], "readonly", (tx) =>
+    promised<{ html: string } | undefined>(tx.objectStore("files").get(id)),
+  );
+}
+
+function putCopy(
+  request: Channel["request"],
+  id: string,
+  bytes: Uint8Array<ArrayBuffer>,
+) {
+  return request(
+    `/files/${id}`,
+    {
+      method: "PUT",
+      body: bytes,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    },
+    false,
+  );
 }

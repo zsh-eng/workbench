@@ -1,3 +1,4 @@
+import { HighlightChoices } from "./HighlightChoices";
 import {
   ArchiveBox,
   Marker,
@@ -13,14 +14,7 @@ import { ArticleLinks } from "./ArticleLinks";
 import type { Sample } from "./Study";
 import type { Annotation } from "../annotations";
 import { Popover } from "@base-ui/react/popover";
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  Ellipsis,
-  ChevronLeft,
-  Hash,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Ellipsis, Hash } from "lucide-react";
 import { useState } from "react";
 
 export type Outcome = "saved" | "finished" | "dnf" | "archived";
@@ -226,33 +220,14 @@ export function ReadingMenu({
                 )}
               </>
             ) : (
-              <>
-                <button
-                  className="decision-back"
-                  onClick={() => showNotes(false)}
-                >
-                  <ChevronLeft size={16} />
-                  Highlights
-                </button>
-                <div className="decision-group">
-                  {highlights.map((item) => (
-                    <button
-                      className="decision-quote"
-                      key={item.id}
-                      onClick={() => {
-                        setOpen(false);
-                        reveal(item.id);
-                      }}
-                    >
-                      <i data-colour={item.colour ?? "yellow"} />
-                      <span>
-                        {item.quote?.exact}
-                        {item.note && <small>{item.note}</small>}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
+              <HighlightChoices
+                highlights={highlights}
+                back={() => showNotes(false)}
+                reveal={(id) => {
+                  setOpen(false);
+                  reveal(id);
+                }}
+              />
             )}
           </Popover.Popup>
         </Popover.Positioner>

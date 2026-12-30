@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Arctic \u2022 On the page",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "description": "Select and highlight passages on an article. Save a clean copy to your Arctic library.",
+  "action": {
+    "default_title": "Save to Arctic",
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "permissions": ["activeTab", "scripting", "offscreen", "alarms"],
+  "host_permissions": ["http://localhost/*"],
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*"],
+      "include_globs": ["__ARCTIC_WEB__/*"],
+      "run_at": "document_start",
+      "js": ["identity.js"]
+    }
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      }
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src __ARCTIC_API__; frame-src 'none'; media-src 'none'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["reader.html"],
+      "matches": ["https://*/*", "http://*/*"]
+    }
+  ]
+}

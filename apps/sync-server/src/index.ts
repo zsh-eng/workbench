@@ -52,11 +52,24 @@ app.use("*", async (c, next) => {
   )
     return c.json({ error: "Local service only" }, 403);
   const origin = c.req.header("Origin");
-  if (origin && !trustedOrigins(c.env).includes(origin))
+  // Extension consent grants access only to Arctic's account check, sync
+  // and copy files. Never make this a sign-in, callback or preview origin.
+  const origins = trustedOrigins(c.env);
+  if (origin && origin === c.env.ARCTIC_EXTENSION_ORIGIN && /^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
+    const method = c.req.method === "OPTIONS" ? c.req.header("Access-Control-Request-Method") : c.req.method;
+    const path = c.req.path;
+    const allowed =
+      (method === "GET" && path === "/api/apps/arctic/me") ||
+      (method === "GET" && /^\/api\/apps\/arctic(?:-content|-reading|-annotations)?\/sync\/v3\/(state|pull|pull-stream)$/.test(path)) ||
+      (method === "POST" && /^\/api\/apps\/arctic(?:-content|-reading|-annotations)?\/sync\/v3\/push$/.test(path)) ||
+      ((method === "GET" || method === "PUT") && /^\/api\/apps\/arctic-content\/files\/xxh64:[a-f0-9]{16}$/.test(path));
+    if (allowed) origins.push(origin);
+  }
+  if (origin && !origins.includes(origin))
     return c.json({ error: "Untrusted origin" }, 403);
   c.header("Cache-Control", "private, no-store");
   return cors({
-    origin: trustedOrigins(c.env),
+    origin: origins,
     credentials: true,
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "X-Device-ID", "X-Sync-Scope"],
@@ -160,7 +173,9 @@ app.use("/api/apps/:namespace/*", requireUser, async (c, next) => {
   c.header("X-Sync-Scope", JSON.stringify(scope));
   const expected = c.req.header("X-Sync-Scope");
   const syncOperation = /\/sync\/v3\/(push|pull|pull-stream)$/.test(c.req.path);
-  if ((syncOperation || expected) && expected !== JSON.stringify(scope))
+  const extensionFile = c.env.ARCTIC_EXTENSION_ORIGIN &&
+    c.req.header("Origin") === c.env.ARCTIC_EXTENSION_ORIGIN && c.req.path.includes("/files/");
+  if ((syncOperation || extensionFile || expected) && expected !== JSON.stringify(scope))
     return c.json({ error: "SYNC_SCOPE_CHANGED", scope }, 409);
   const batchRead = c.req.method === "POST" && c.req.path.endsWith("/files/batch");
   if (stream!.limited && c.req.method !== "GET" && !batchRead) {
@@ -338,7 +353,7 @@ app.get("/api/apps/:namespace/devices", async (c) => {
     devices: rows.results.map((row) => ({
       id: row.client_id,
       clientId: row.client_id,
-      deviceName: null,
+      deviceName: row.client_id.startsWith("arctic-chrome-") && c.get("namespace").startsWith("arctic") ? "Chrome extension" : null,
       browser: agentInfo(row.user_agent).browser.name,
       os: agentInfo(row.user_agent).os.name,
       deviceType: agentInfo(row.user_agent).deviceType,

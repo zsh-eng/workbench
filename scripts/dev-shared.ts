@@ -26,6 +26,9 @@ const moved =
         `BASE_URL:http://localhost:${apiPort}`,
         "--var",
         `APP_ORIGINS:${[...apps.map(([, port]) => `http://localhost:${port}`), ...extraOrigins].join(",")}`,
+        ...(process.env.ARCTIC_EXTENSION_ORIGIN
+          ? ["--var", "ARCTIC_EXTENSION_ORIGIN:" + process.env.ARCTIC_EXTENSION_ORIGIN]
+          : []),
         ...(process.env.SHARED_INSPECTOR_PORT
           ? ["--inspector-port", process.env.SHARED_INSPECTOR_PORT]
           : []),

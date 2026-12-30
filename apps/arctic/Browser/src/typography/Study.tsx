@@ -513,6 +513,7 @@ function Picker({
 const host = (a: Sample) => new URL(a.url).hostname.replace(/^www\./, "");
 
 type Library = {
+  backLabel?: string;
   back: () => void;
   place?: Position;
   resume?: Position;
@@ -922,11 +923,11 @@ export function StudyReader({
         {library ? (
           <button
             className="study-pick"
-            aria-label="Back to library"
+            aria-label={library.backLabel ?? "Back to library"}
             onClick={library.back}
           >
             <ChevronLeft size={17} />
-            <span>Library</span>
+            <span>{library.backLabel ?? "Library"}</span>
           </button>
         ) : (
           <Picker items={articles} current={sample.id} select={select} />

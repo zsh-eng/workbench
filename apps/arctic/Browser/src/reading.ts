@@ -25,28 +25,34 @@ const PREFIX = "session/";
 
 /** Counts this visit while `active`; checkpoints every five seconds. */
 export function useReadingClock(
-  session: Session,
+  session: {
+    reading: Pick<RecordStorage, "write" | "view">;
+    syncSoon: Session["syncSoon"];
+  },
   articleURL: string,
   active: boolean,
 ) {
-  useActivitySession(active ? { kind: "article", id: articleURL } : null, {
-    app: "arctic",
-    gapMs: ARCTIC_GAP_MS,
-    // The phone writes upper-case UUIDs.
-    createId: () => crypto.randomUUID().toUpperCase(),
-    persist: async (visit, { paused }) => {
-      // A moment is not a visit. (React's development mode also mounts the
-      // reader twice, which would leave one.)
-      if (visit.activeMs < 1000) return;
-      const key = PREFIX + visit.id;
-      const value = encodeArcticSession(visit);
-      // No second copy of the same value: the phone's format has no end time.
-      if (!value || session.reading.view(key)?.value === value) return;
-      await session.reading.write([{ key, value }]);
-      // Reading time uploads within a minute, or soon after a pause.
-      session.syncSoon(paused ? 3000 : 60_000);
+  return useActivitySession(
+    active ? { kind: "article", id: articleURL } : null,
+    {
+      app: "arctic",
+      gapMs: ARCTIC_GAP_MS,
+      // The phone writes upper-case UUIDs.
+      createId: () => crypto.randomUUID().toUpperCase(),
+      persist: async (visit, { paused }) => {
+        // A moment is not a visit. (React's development mode also mounts the
+        // reader twice, which would leave one.)
+        if (visit.activeMs < 1000) return;
+        const key = PREFIX + visit.id;
+        const value = encodeArcticSession(visit);
+        // No second copy of the same value: the phone's format has no end time.
+        if (!value || session.reading.view(key)?.value === value) return;
+        await session.reading.write([{ key, value }]);
+        // Reading time uploads within a minute, or soon after a pause.
+        session.syncSoon(paused ? 3000 : 60_000);
+      },
     },
-  });
+  );
 }
 
 /** Every reading session in the account, from this browser and others. */

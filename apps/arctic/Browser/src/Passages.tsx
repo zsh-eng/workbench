@@ -48,6 +48,7 @@ import {
   readAnnotations,
   resolve,
   saveAnnotation,
+  type Quote,
   type Annotation,
   type Colour,
 } from "./annotations";
@@ -73,7 +74,7 @@ export function useAnnotations(articleURL?: string) {
 }
 
 type Bar =
-  | { mode: "selection"; range: Range }
+  | { mode: "selection"; range: Range; copyOnly?: boolean }
   | { mode: "passage"; id: string; note: boolean; tools?: boolean };
 
 const INK_SOLID: Record<Colour, string> = {
@@ -134,11 +135,17 @@ export function PassageLayer({
   save,
   edit,
   marginRoom,
+  portal,
+  project,
 }: PassageProps & {
   annotations: Annotation[];
+  /** A publisher selection must also identify a unique saved passage. */
+  project?: (quote: Quote) => Quote | null;
   save: (item: Annotation) => Promise<void>;
   edit: (item: Annotation, fields: Partial<Annotation>) => Promise<void>;
   marginRoom?: boolean;
+  /** Keep controls inside the extension's isolated page overlay. */
+  portal?: HTMLElement;
 }) {
   // Where each passage is in the text: state for rendering, a ref for events.
   const [resolved, setResolved] = useState(() => new Map<string, Range>());
@@ -154,7 +161,8 @@ export function PassageLayer({
   const pen = useRef<Ink | null>(null);
   // In a wide window notes sit in the margin (Margin.tsx), and the bar
   // opens a passage's card there instead of a field of its own.
-  const compact = useCompact();
+  const small = useCompact();
+  const compact = !portal && small;
   const regularRoom = useMarginRoom();
   const roomy = (marginRoom ?? regularRoom) && !compact;
   const [editing, setEditing] = useState<string>();
@@ -251,7 +259,7 @@ export function PassageLayer({
   // pointerdown (or on demand for keyboard actions), never the debounced bar
   // range, which only shows and positions the bar.
   const takeSelectionRange = useSelectionAction(
-    TOOLS_SELECTOR,
+    portal ? "arctic-tools" : TOOLS_SELECTOR,
     readSelectionRange,
     ready,
   );
@@ -269,7 +277,9 @@ export function PassageLayer({
         setBar((current) => (current?.mode === "selection" ? null : current));
         return;
       }
-      setBar({ mode: "selection", range: next });
+      const quote = project && prose.current && quoteOf(prose.current, next);
+      const copyOnly = !!project && !(quote && project(quote));
+      setBar({ mode: "selection", range: next, copyOnly });
     };
     const changed = () => {
       clearTimeout(timer);
@@ -295,6 +305,7 @@ export function PassageLayer({
     };
     const controller = new AbortController();
     const options = { capture: true, signal: controller.signal };
+    if (portal) changed();
     document.addEventListener("selectionchange", changed, options);
     document.addEventListener("pointerdown", down, options);
     window.addEventListener("pointermove", move, options);
@@ -306,7 +317,7 @@ export function PassageLayer({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [ready, readSelectionRange, prose]);
+  }, [ready, readSelectionRange, prose, portal, project]);
 
   // A click on a highlight selects it; a click elsewhere closes its bar.
   useEffect(() => {
@@ -325,7 +336,12 @@ export function PassageLayer({
           : event.target instanceof Node
             ? event.target.parentElement
             : null;
-      if (target && !target.closest(TOOLS_SELECTOR) && !root.contains(target))
+      if (
+        target &&
+        target !== (portal?.getRootNode() as ShadowRoot | undefined)?.host &&
+        !target.closest(TOOLS_SELECTOR) &&
+        !root.contains(target)
+      )
         setBar((current) => (current?.mode === "passage" ? null : current));
     };
     root.addEventListener("click", click);
@@ -334,7 +350,7 @@ export function PassageLayer({
       root.removeEventListener("click", click);
       document.removeEventListener("pointerdown", outside);
     };
-  }, [ready, prose]);
+  }, [ready, prose, portal]);
 
   // Escape closes the bar before the reader sees it.
   const open = bar !== null;
@@ -389,6 +405,13 @@ export function PassageLayer({
     }
     const quote = quoteOf(root, selected);
     if (!quote) return;
+    // The publisher may have changed since the toolbar appeared. Check
+    // again before clearing the live selection or opening a note.
+    const target = project ? project(quote) : quote;
+    if (!target) {
+      setBar({ mode: "selection", range: selected, copyOnly: true });
+      return;
+    }
     getSelection()?.removeAllRanges();
     // The same passage again changes its colour.
     const same = annotations.find(
@@ -409,7 +432,7 @@ export function PassageLayer({
       }).catch(reportError);
       return;
     }
-    const created = newAnnotation(article.url, { quote, colour });
+    const created = newAnnotation(article.url, { quote: target, colour });
     if (note && roomy) {
       setBar(null);
       setEditing(created.id);
@@ -473,7 +496,7 @@ export function PassageLayer({
     bar?.mode === "selection"
       ? (takeSelectionRange()?.toString() ?? "")
       : (passage?.quote?.exact ?? "");
-  const shareButton = passage?.quote && range && (
+  const shareButton = !portal && passage?.quote && range && (
     <button
       type="button"
       className="icon-button"
@@ -494,12 +517,14 @@ export function PassageLayer({
       {sharing && (
         <SharePassage source={sharing} close={() => setSharing(undefined)} />
       )}
-      <Minimap
-        prose={prose}
-        ready={ready}
-        passages={annotations.filter((item) => resolved.has(item.id))}
-        ranges={resolved}
-      />
+      {!portal && (
+        <Minimap
+          prose={prose}
+          ready={ready}
+          passages={annotations.filter((item) => resolved.has(item.id))}
+          ranges={resolved}
+        />
+      )}
       {roomy && sheet && (
         <Margin
           article={sheet}
@@ -589,6 +614,13 @@ export function PassageLayer({
               onRemove={() => passage && void remove(passage)}
               onClose={() => setBar(null)}
             />
+          ) : bar.mode === "selection" && bar.copyOnly ? (
+            <FloatingBar range={range}>
+              <div className="passage-row">
+                <span role="status">No match in saved copy</span>
+                <CopyIconButton text={readCopyText} />
+              </div>
+            </FloatingBar>
           ) : (
             <FloatingBar range={range}>
               <div className="passage-row">
@@ -668,7 +700,7 @@ export function PassageLayer({
                 )}
             </FloatingBar>
           ),
-          document.body,
+          portal ?? document.body,
         )}
     </>
   );

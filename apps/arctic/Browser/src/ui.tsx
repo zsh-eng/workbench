@@ -37,6 +37,8 @@ import { Toast } from "@workbench/elements/toast";
 import "@workbench/elements/toast.css";
 import {
   cloneElement,
+  createContext,
+  useContext,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -98,6 +100,8 @@ export function usePageTitle(title: string | undefined) {
   }, [title]);
 }
 
+export const ToolPortal = createContext<HTMLElement | undefined>(undefined);
+
 export function Tip({
   label,
   keys,
@@ -112,7 +116,7 @@ export function Tip({
   return (
     <Tooltip.Root>
       <Tooltip.Trigger render={children} />
-      <Tooltip.Portal>
+      <Tooltip.Portal container={useContext(ToolPortal)}>
         <Tooltip.Positioner
           className="popup-layer"
           sideOffset={side === "right" ? 10 : 8}
@@ -834,6 +838,7 @@ export async function leave(session: Session) {
       return;
     }
   }
+  window.dispatchEvent(new Event("arctic:sign-out"));
   await session.forget();
   location.assign("/");
 }
@@ -847,7 +852,7 @@ export async function leave(session: Session) {
  * archive joins the first ("2 archived"), and Undo turns the same toast into
  * "Back in Inbox" with a check before it leaves.
  */
-export function Toaster() {
+export function Toaster({ portal }: { portal?: HTMLElement } = {}) {
   const current = useToast();
   // The last toast stays while it leaves.
   const [shown, setShown] = useState(current);
@@ -898,6 +903,6 @@ export function Toaster() {
         />
       )}
     </div>,
-    document.body,
+    portal ?? document.body,
   );
 }

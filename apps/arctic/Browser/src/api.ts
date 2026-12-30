@@ -63,7 +63,9 @@ export async function checkAccount(): Promise<{
     name: user.name,
     ...(user.image ? { image: user.image } : {}),
   };
+  const changed = rememberedAccount()?.userId !== account.userId;
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+  if (changed) window.dispatchEvent(new Event("arctic:account-changed"));
   return { account, scope: linksScope(response, account) };
 }
 

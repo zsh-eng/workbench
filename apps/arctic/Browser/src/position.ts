@@ -19,23 +19,27 @@ import type { RecordStorage } from "./sync/storage";
 // a visit ID. Keep checkpoints distinct from time and from each other.
 const prefix = "session/position/";
 const maxClockSkew = 5 * 60_000;
+export function validPosition(value: Position | null | undefined): value is Position {
+  return (
+    value != null &&
+    Number.isSafeInteger(value.savedAt) &&
+    value.savedAt > 0 &&
+    value.savedAt <= Date.now() + maxClockSkew &&
+    Number.isInteger(value.index) &&
+    Number.isFinite(value.fraction) &&
+    typeof value.anchor === "string" &&
+    Number.isFinite(value.progress) &&
+    value.progress >= 0 &&
+    value.progress <= 1
+  );
+}
+
 function checkpoint(storage: RecordStorage, key: string) {
   const row = storage.view(key);
   if (!row || row.isDeleted) return;
   try {
     const value: Position = JSON.parse(row.value);
-    if (
-      Number.isSafeInteger(value.savedAt) &&
-      value.savedAt > 0 &&
-      value.savedAt <= Date.now() + maxClockSkew &&
-      Number.isInteger(value.index) &&
-      Number.isFinite(value.fraction) &&
-      typeof value.anchor === "string" &&
-      Number.isFinite(value.progress) &&
-      value.progress >= 0 &&
-      value.progress <= 1
-    )
-      return value;
+    if (validPosition(value)) return value;
   } catch {
     // One damaged checkpoint must not hide other articles.
   }

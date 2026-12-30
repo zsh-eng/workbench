@@ -56,7 +56,7 @@ export function copyRecord(
  */
 export async function saveCopy(
   session: Session,
-  article: Article,
+  article: Pick<Article, "url" | "id" | "title" | "subtitle">,
   body: string,
   details: { byline?: string; published?: string; source: Source },
 ) {

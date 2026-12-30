@@ -10,9 +10,21 @@ export type Position = {
 
 // Match Resources/reader-position.js. Heading counts can differ across
 // extractions, so confirm the text before trusting an index.
-const blocks = () => [
-  ...document.querySelectorAll(".article :is(h1,h2,h3,p,li,pre)"),
-];
+function blocks(root?: Element) {
+  if (!root)
+    return [...document.querySelectorAll(".article :is(h1,h2,h3,p,li,pre)")];
+  // An extracted table of contents can repeat every section heading.
+  // The publisher may keep it collapsed, in a sidebar, or omit it entirely.
+  return [...root.querySelectorAll("h1,h2,h3,p,li,pre")].filter((node) => {
+    if (node.closest("nav, [hidden], [role=navigation], #toc, .toc"))
+      return false;
+    const link = node.querySelector("a[href*='#']");
+    return (
+      !(link && anchor(link) === anchor(node)) &&
+      node.getClientRects().length > 0
+    );
+  });
+}
 const anchor = (node: Element) =>
   node.textContent.trim().replace(/\s+/g, " ").slice(0, 180);
 const height = () => document.documentElement.scrollHeight - window.innerHeight;
@@ -20,11 +32,11 @@ const top = 64;
 
 // Compare positions in this layout, where a paragraph on the phone can
 // span a different number of lines than it does on the desktop.
-function placeY(share: number, saved?: Position) {
+function placeY(share: number, saved?: Position, root?: Element) {
   if (!share) return 0;
   let y = share * height();
   if (saved?.anchor) {
-    const nodes = blocks();
+    const nodes = blocks(root);
     const indexed = nodes[saved.index];
     const node =
       indexed && anchor(indexed) === saved.anchor
@@ -34,7 +46,7 @@ function placeY(share: number, saved?: Position) {
       const rect = node.getBoundingClientRect();
       // The opening animation translates the sheet by 14px. Read the
       // untransformed layout, even on the animation's first frame.
-      const sheet = node.closest(".article")!;
+      const sheet = root ?? node.closest(".article")!;
       const { transform } = getComputedStyle(sheet);
       const offset =
         transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
@@ -45,8 +57,8 @@ function placeY(share: number, saved?: Position) {
   return Math.max(0, Math.min(y, height()));
 }
 
-export function restorePlace(share: number, saved?: Position) {
-  window.scrollTo({ top: placeY(share, saved), behavior: "instant" });
+export function restorePlace(share: number, saved?: Position, root?: Element) {
+  window.scrollTo({ top: placeY(share, saved, root), behavior: "instant" });
 }
 
 // Keep the opening checkpoint only until the reader takes over. The
@@ -144,9 +156,9 @@ export function resumePlace(
   };
 }
 
-export function capturePlace(): Position {
+export function capturePlace(root?: Element): Position {
   const last = window.scrollY;
-  const nodes = blocks();
+  const nodes = blocks(root);
   const index = nodes.findIndex(
     (node) => node.getBoundingClientRect().bottom > top + 1,
   );
@@ -156,7 +168,7 @@ export function capturePlace(): Position {
     index,
     anchor: node ? anchor(node) : "",
     fraction: rect ? (top - rect.top) / Math.max(1, rect.height) : 0,
-    progress: Math.max(0, Math.min(1, last / height())),
+    progress: Math.max(0, Math.min(1, last / Math.max(1, height()))),
     savedAt: Date.now(),
   };
 }

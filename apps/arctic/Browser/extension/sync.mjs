@@ -1,0 +1,466 @@
+// Real extension, isolated browser and API, synthetic publisher and accounts.
+import { chromium } from "playwright";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+import { api, web, stack } from "./local.mjs";
+const { folder, close } = await stack("http://news.localhost/*");
+const article = "http://news.localhost:49173/on-the-ice";
+const profile = mkdtempSync(join(tmpdir(), "arctic-sync-"));
+const dir = process.env.ARCTIC_CAPTURE;
+let ctx,
+  sw,
+  page,
+  docs = 0;
+const launch = async () => {
+  ctx = await chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    headless: true,
+    viewport: { width: 1232, height: 796 },
+    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder],
+    ...(dir ? { recordVideo: { dir, size: { width: 1232, height: 796 } } } : {}),
+  });
+  sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
+
+  page = ctx.pages()[0];
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", (e) => console.log("pageerror", e.message.slice(0, 100)));
+  await ctx.route("**/*", async (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin === web || u.origin === api || u.protocol === "chrome-extension:")
+      return route.continue();
+    if (u.hostname !== "news.localhost" || route.request().resourceType() !== "document")
+      return route.abort();
+    ++docs;
+    if (u.pathname === "/empty")
+      return route.fulfill({ contentType: "text/html", body: "<title>Index</title><body></body>" });
+    return route.fulfill({
+      contentType: "text/html",
+      path: fileURLToPath(new URL("./article.html", import.meta.url)),
+    });
+  });
+};
+const wait = (ms) => page.waitForTimeout(ms);
+const poll = async (fn, hint) => {
+  for (let i = 0; i < 90; i++) {
+    const v = await fn();
+    if (v) return v;
+    await wait(150);
+  }
+  throw Error("timeout " + hint);
+};
+const activate = async (file = "page.js") =>
+  sw.evaluate(async (file) => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: [file] });
+  }, file);
+const rect = (sel) =>
+  sw.evaluate(async (sel) => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (s) => {
+        const host = document.querySelector("arctic-tools");
+        const root = host && chrome.dom.openOrClosedShadowRoot(host);
+        return (
+          root?.querySelector(s)?.getBoundingClientRect().toJSON() ||
+          root?.querySelector(".save-error")?.innerText
+        );
+      },
+      args: [sel],
+    });
+    return r.result;
+  }, sel);
+const target = (sel) =>
+  poll(async () => {
+    const r = await rect(sel);
+    if (typeof r === "string") throw Error(r);
+    return r;
+  }, sel);
+const click = async (sel) => {
+  const r = await target(sel);
+  await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+};
+const headers = { Origin: web };
+async function auth(user) {
+  const res = await ctx.request.post(api + "/api/auth/" + (user ? "sign-up/email" : "sign-out"), {
+    headers,
+    data: user
+      ? {
+          name: "Test reader",
+          email: crypto.randomUUID() + "@example.test",
+          password: crypto.randomUUID(),
+        }
+      : {},
+  });
+  assert.equal(res.status(), 200);
+  if (user) return (await res.json()).user.id;
+}
+async function connect() {
+  await page.goto(web + "/shelf");
+  await page.locator(".shelf-main").waitFor();
+  await activate("connect.js");
+  const status = page
+    .locator("[data-arctic-connect] .toast")
+    .filter({ hasText: "Connected to Arctic" });
+  await status.waitFor({ timeout: 12000 });
+  const message = await status.innerText();
+  console.log("handshake:", message);
+  assert.equal(message, "Connected to Arctic");
+}
+async function open(slug = "") {
+  await page.goto(article + slug + "?utm_source=demo");
+  await page.evaluate(() => {
+    document.querySelector("article p:nth-of-type(2)").innerText =
+      "By Friday a ribbon of water ran the length of the valley. Ice that had held all winter began to move.";
+  });
+  if (!dir && !slug) {
+    await page.evaluate(() => {
+      const article = document.querySelector("article");
+      article.insertAdjacentHTML(
+        "beforeend",
+        `<p>By the time we reached <button type="button" value="Unsent value">North Cape</button>, it was dark and we were out of film.</p>
+        <p>We kept the camp marked in <a href="/atlas">the coastal atlas</a>.</p>
+        <section contenteditable><p><em>Unsent comment</em></p></section>
+        <p contenteditable="plaintext-only">Unsent memo</p>
+        <p role="textbox">Unsent reply</p>
+        <p role="textbox searchbox">Unsent mirrored draft</p>
+        <p role=" SEARCHBOX ">Unsent query</p>
+        <label for="memo">Unsent label</label>
+        <input value="Unsent value"><textarea id="memo">Unsent message</textarea>`,
+      );
+    });
+    await page.locator("article em").last().click();
+    await page.keyboard.type("Private draft ");
+    await page.evaluate(() => scrollTo(0, 0));
+  }
+  await wait(550);
+  await activate();
+  await target(".badge");
+}
+const scope = async (ns) =>
+  JSON.stringify(
+    await (await ctx.request.get(api + "/api/apps/" + ns + "/sync/v3/state", { headers })).json(),
+  );
+async function rows(ns) {
+  const res = await ctx.request.get(
+    api + "/api/apps/" + ns + "/sync/v3/pull?cursor=0&excludeOwnDevice=false&limit=500",
+    { headers: { ...headers, "X-Sync-Scope": await scope(ns), "X-Device-ID": "qa" } },
+  );
+  assert.equal(res.status(), 200);
+  return (await res.json()).records.filter((r) => !r.isDeleted);
+}
+const wake = () => sw.evaluate(() => chrome.runtime.sendMessage({ target: "store", op: "wake" }));
+try {
+  await launch();
+  const user = await auth(true);
+  if (!dir) {
+    await page.goto(article);
+    await activate();
+    const next = ctx.waitForEvent("page");
+    await click(".connect-action");
+    const shelf = await next;
+    await shelf
+      .getByText("Connected. Return to the article and click Arctic to save.")
+      .waitFor({ timeout: 12000 });
+    await shelf.close();
+    await page.bringToFront();
+    assert.equal((await rows("arctic")).length, 0);
+    await page.goto("http://news.localhost:49173/empty");
+    await activate();
+    await target(".save-error");
+    assert.equal((await rows("arctic")).length, 0);
+    assert.equal((await rows("arctic-content")).length, 0);
+    docs = 0;
+  } else {
+    await connect();
+    await wait(1900);
+  }
+  await open();
+  await wait(650);
+  await page
+    .locator("article p")
+    .nth(1)
+    .evaluate((p) => {
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    });
+  await wait(570);
+  await click('[aria-label="Highlight yellow"]');
+  await target(".arctic-stroke");
+  await wait(1000);
+  if (!dir) {
+    // A late publisher update can invalidate a selection after the bar opens.
+    await page.locator("article p").first().evaluate((p) => getSelection().selectAllChildren(p));
+    await target('[aria-label="Highlight yellow"]');
+    const late = "The ice report arrived after publication.";
+    await page.evaluate((text) => {
+      const node = document.createElement("p");
+      node.textContent = text;
+      document.querySelector("article p").after(node);
+      getSelection().selectAllChildren(node);
+      node.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
+    }, late);
+    await target(".passage-row [role=status]");
+    assert(!(await rect('[aria-label="Highlight yellow"]')));
+    assert(!(await rect('[aria-label="Note"]')));
+    await target('[aria-label="Copy"]');
+    assert.equal(await page.evaluate(() => getSelection().toString()), late);
+    await page.keyboard.press("h");
+    assert.equal(await page.evaluate(() => getSelection().toString()), late);
+    await page.evaluate(() => getSelection().removeAllRanges());
+    assert.match(await page.locator("article [contenteditable] em").innerText(), /Private draft/);
+    await page.locator("article [contenteditable]").first().evaluate((node) => {
+      node.insertAdjacentHTML("afterend", '<div style="height:100vh"></div>');
+      node.scrollIntoView();
+      scrollBy(0, -60);
+    });
+    await poll(async () => {
+      const positions = (await rows("arctic-reading")).filter((r) =>
+        r.key.startsWith("session/position/"),
+      );
+      return positions.some((r) => {
+        const position = JSON.parse(r.value);
+        return position.progress > 0 && !position.anchor;
+      });
+    }, "fractional checkpoint without the draft");
+    await page.evaluate(() => scrollTo(0, 0));
+    await wait(400);
+  }
+  await page.mouse.wheel(0, 274);
+  await wait(600);
+  await click(".badge");
+  await wait(620);
+  await click('[aria-label="Arctic view"]');
+  const frame = await poll(
+    () => page.frames().find((f) => f.url().includes("reader.html#")),
+    "frame",
+  );
+  const prose = frame.locator(".study-sheet .prose");
+  await prose.waitFor();
+  assert((await prose.innerText()).includes("Ice that had held all winter"));
+  await wait(1200);
+  await page.keyboard.press("Escape");
+  await wait(450);
+  assert.equal(docs, 1);
+  const copies = await poll(async () => {
+    const r = await rows("arctic-content");
+    return r.length && r;
+  }, "file");
+  assert.equal(copies.length, 1);
+  const { file } = JSON.parse(copies[0].value);
+  const fileScope = await scope("arctic-content");
+  const read = await ctx.request.get(api + "/api/apps/arctic-content/files/" + file, {
+    headers: { ...headers, "X-Sync-Scope": fileScope },
+  });
+  const saved = await read.text();
+  assert(saved.includes("Ice that had held all winter"));
+  if (!dir) {
+    assert.doesNotMatch(saved, /Unsent|Private draft|after publication/);
+    assert(saved.includes("/atlas"));
+    assert(saved.includes("By the time we reached North Cape, it was dark"));
+    assert.doesNotMatch(JSON.stringify(await rows("arctic-annotations")), /Unsent|Private draft/);
+  }
+  await poll(async () => (await rows("arctic-annotations")).length === 1, "saved mark");
+  await poll(
+    async () => (await rows("arctic-reading")).some((r) => r.key.startsWith("session/position/")),
+    "position",
+  );
+  const labels = await (
+    await ctx.request.get(api + "/api/apps/arctic/devices", { headers })
+  ).json();
+  assert(labels.devices.some((d) => d.deviceName === "Chrome extension"));
+  console.log(
+    "sync: one document, loaded DOM in remote file, extension device, highlight and position",
+  );
+  await page.goto(web + "/shelf");
+  await page.locator(".shelf-resume").first().waitFor();
+  await wait(850);
+  await page.locator(".shelf-resume").first().click();
+  const synced = page.locator(".study-sheet .prose");
+  await synced.waitFor();
+  assert((await synced.innerText()).includes("Ice that had held all winter"));
+  await page.locator(".passage-ink .arctic-ink").first().waitFor({ state: "visible" });
+  await wait(1100);
+  if (dir) await page.screenshot({ path: dir + "/library.png" });
+  if (dir) console.log("video", await page.video().path());
+  if (!dir) {
+    await open();
+    await target(".arctic-stroke");
+    const before = await rows("arctic");
+    assert.equal(before.filter((r) => r.key.startsWith("library/")).length, 1);
+    console.log("reopened one saved link");
+    // Deliver competing tab updates to the same serialized extension store.
+    const checkpoints = await sw.evaluate(async (url) => {
+      const send = (request, lease) =>
+        chrome.runtime.sendMessage({ target: "store", url, request, lease });
+      const { lease, value } = await send({ op: "read" });
+      const savedAt = Math.max(value.position.savedAt, Date.now()) + 60_000;
+      const observed = [];
+      for (const change of [
+        { savedAt, progress: 0.8 },
+        { savedAt, progress: 0.1 },
+        { savedAt: savedAt - 1, progress: 0.4 },
+        { savedAt: undefined },
+        { savedAt: savedAt + 0.5 },
+        { savedAt: savedAt + 1, progress: 2 },
+        { savedAt: Date.now() + 60 * 60_000 },
+        { savedAt: savedAt + 2, progress: 0.2 },
+      ]) {
+        const position = { ...value.position, ...change };
+        const reply = await send({ op: "position", position }, lease);
+        if (reply.error) throw Error(reply.error);
+        observed.push((await send({ op: "read" })).value.position?.progress);
+      }
+      return observed;
+    }, article);
+    assert.deepEqual(checkpoints, [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.2]);
+    console.log("position ties, stale and invalid writes ignored; newer backward move accepted");
+    const checkpoint = async () => {
+      const row = (await rows("arctic-reading")).find((r) => r.key.startsWith("session/position/"));
+      return row && JSON.parse(row.value);
+    };
+    const skewed = await poll(async () => {
+      const current = await checkpoint();
+      return current?.progress === 0.2 && current.savedAt > Date.now() && current;
+    }, "one-minute clock drift");
+    await open();
+    await wait(550);
+    assert.deepEqual(await checkpoint(), skewed);
+    await page.mouse.wheel(0, 96);
+    await poll(async () => (await checkpoint())?.savedAt > skewed.savedAt, "scroll after restore");
+    console.log("restoring left the future checkpoint alone; a new scroll superseded it");
+    await ctx.setOffline(true);
+    await open("-offline");
+    await wait(850);
+    await open("-offline");
+    await wait(650);
+    const local = await sw.evaluate(async (uid) => {
+      const db = await new Promise((ok, err) => {
+        const req = indexedDB.open("arctic:" + uid);
+        req.onsuccess = () => ok(req.result);
+        req.onerror = err;
+      });
+      const result = await new Promise((ok, err) => {
+        const req = db.transaction("outbox").objectStore("outbox").getAll();
+        req.onsuccess = () => ok(req.result);
+        req.onerror = err;
+      });
+      db.close();
+      return result.map((r) => r.key.split("/")[0]);
+    }, user);
+    console.log("offline outbox", local);
+    assert.equal(local.filter((x) => x === "library").length, 1);
+    assert.equal(local.filter((x) => x === "content").length, 1);
+    await ctx.close();
+    await launch();
+    await poll(
+      async () => (await rows("arctic-content")).length === 2,
+      "offline copy upload after restart",
+    );
+    await open("-offline");
+    console.log("restarted with queued copy, uploaded without a publisher tab");
+    const stale = await sw.evaluate(
+      async (url) => chrome.runtime.sendMessage({ target: "store", url, request: { op: "read" } }),
+      article,
+    );
+    const old = await scope("arctic");
+    await click(".badge");
+    await click('[aria-label="Arctic view"]');
+    await poll(
+      () => page.frames().find((f) => f.url().includes("reader.html#")),
+      "reader before logout",
+    );
+    const former = page;
+    page = await ctx.newPage();
+    await page.goto(web + "/shelf");
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.getByText("Sign out", { exact: true }).last().click();
+    await former.locator("arctic-tools").waitFor({ state: "detached", timeout: 3000 });
+    assert.equal(former.frames().length, 1);
+    await page.waitForURL(web + "/");
+
+    console.log("sign out removed controls");
+    const b = await auth(true);
+    assert.notEqual(b, user);
+    const scoped = await ctx.request.get(api + "/api/apps/arctic-content/files/" + file, {
+      headers: { ...headers, "X-Sync-Scope": fileScope },
+    });
+    assert.equal(scoped.status(), 409);
+    const push = await ctx.request.post(api + "/api/apps/arctic/sync/v3/push", {
+      headers: { ...headers, "X-Sync-Scope": old },
+      data: { changes: [] },
+    });
+    assert.equal(push.status(), 409);
+    await page.evaluate(() => localStorage.clear());
+    await connect();
+    const blocked = await sw.evaluate(
+      async ({ url, lease }) =>
+        chrome.runtime.sendMessage({ target: "store", lease, url, request: { op: "read" } }),
+      { url: article, lease: stale.lease },
+    );
+    assert(blocked.error);
+    assert.equal((await rows("arctic")).length, 0);
+    await open();
+    assert(!(await rect(".arctic-stroke")));
+    await poll(async () => (await rows("arctic-content")).length === 1, "B save");
+    assert.equal((await rows("arctic-annotations")).length, 0);
+    // Seed a link-only article archived by another device. Adding a copy
+    // cannot replace its title, tags or library state with publisher defaults.
+    const url = article + "-archived";
+    const id = createHash("sha256").update(url).digest("hex");
+    const archived = [
+      {
+        key: "article/" + id,
+        value: JSON.stringify({ url, title: "Saved on another device", subtitle: "" }),
+      },
+      {
+        key: "library/" + id,
+        value: JSON.stringify({
+          url,
+          archived: true,
+          read: true,
+          saved: true,
+          savedAt: (Date.now() - 978307200000) / 1000,
+        }),
+      },
+    ];
+    const seed = await ctx.request.post(api + "/api/apps/arctic/sync/v3/push", {
+      headers: { ...headers, "X-Device-ID": "iphone", "X-Sync-Scope": await scope("arctic") },
+      data: {
+        changes: archived.map((row) => ({
+          ...row,
+          schemaVersion: 1,
+          isDeleted: false,
+          hlc: { wallTimeMs: Date.now(), counter: 0 },
+        })),
+      },
+    });
+    assert.equal(seed.status(), 200);
+    await wake();
+    await open("-archived");
+    await poll(async () => (await rows("arctic-content")).length === 2, "copy for a saved link");
+    await wake();
+    const all = await rows("arctic");
+    for (const row of archived)
+      assert.equal(all.find((item) => item.key === row.key)?.value, row.value);
+    console.log("archived link acquired a copy without changing library fields");
+    const names = await sw.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
+    assert(names.includes("arctic:" + user) && names.includes("arctic:" + b));
+    await auth(false);
+    await wake();
+    await poll(async () => !(await rect(".badge")), "session ended");
+    console.log(
+      "two separate IndexedDB profiles; stale lease blocked; scope mismatch 409 for files and sync; B has no marks",
+    );
+  }
+} finally {
+  if (ctx) await ctx.close();
+  rmSync(profile, { recursive: true, force: true });
+  await close();
+}
