@@ -131,6 +131,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.picked = { [weak self] action in self?.attach(action) }
         composer.resized = { [weak self] in self?.layoutPage() }
         composer.onSend = { [weak self] in self?.submit() }
+        composer.stopImport = { [weak self] in
+            guard let self, session != nil else { return }
+            // Retire the session before cancelling providers. Their callbacks
+            // may complete synchronously or after a later picker opens.
+            fail(nil)
+            persist()
+        }
         composer.remove = { [weak self] in self?.clearStage() }
         composer.voiceStart = { [weak self] in self?.record() }
         composer.voiceEnd = { [weak self] discard in self?.finishVoice(discard) }

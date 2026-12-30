@@ -22,7 +22,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     let album = JournalAlbum(frame: .zero)
     weak var host: JournalView?
     var activeWriter: (() -> JournalWriter?)?
-    private let loading = UIActivityIndicatorView(style: .medium)
+    private let loading = JournalImportStop(type: .system)
+    var stopImport: (() -> Void)?
     private var showProgress: Task<Void, Never>?
     private let voiceLabel = UILabel()
     private let level = CAShapeLayer()
@@ -56,8 +57,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         for part in [attachment, voice, surface, cancelVoice] { addSubview(part) }
         playback.isHidden = true
         album.isHidden = true
-        loading.hidesWhenStopped = true
-        loading.isUserInteractionEnabled = false
+        loading.configure()
+        loading.addAction(UIAction { [weak self] _ in
+            guard let self, !loading.isHidden, showProgress != nil else { return }
+            stopImport?()
+        }, for: .touchUpInside)
         for part in [field, placeholder, send, previewIcon, preview, playback, album, place, cancel, voiceLabel, loading] {
             surface.contentView.addSubview(part)
         }
@@ -156,6 +160,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point),
               album.isHidden || !album.frame.contains(point), place.isHidden || !place.frame.contains(point),
               playback.isHidden || !playback.frame.contains(point), send.isHidden || !send.frame.contains(point),
+              loading.isHidden || !loading.frame.contains(point),
               cancel.isHidden || !cancel.frame.contains(point) else { return }
         field.becomeFirstResponder()
     }
@@ -272,11 +277,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     }
 
     func loadingPhotos(_ index: Int, count: Int) {
-        loading.accessibilityLabel = "Preparing photo \(index) of \(count)"
+        loading.step(index, of: count)
         guard showProgress == nil else { return }
         showProgress = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(220))
-            if !Task.isCancelled { self?.loading.startAnimating(); self?.update(animated: false) }
+            if !Task.isCancelled { self?.loading.show(); self?.update(animated: false) }
         }
     }
 
@@ -288,7 +293,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if !saving {
             showProgress?.cancel()
             showProgress = nil
-            if loading.isAnimating { loading.stopAnimating(); update(animated: false) }
+            if !loading.isHidden { loading.hide(); update(animated: false) }
         }
         // Never resign the first responder just to append a message.
         attachment.isEnabled = !saving
@@ -315,7 +320,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
 
     private func update(animated: Bool) {
         let was = outgoing
-        outgoing = !isRecording && (media || !field.text.trimmingCharacters(in: .journalSpaces).isEmpty)
+        outgoing = !isRecording && (!loading.isHidden || media || !field.text.trimmingCharacters(in: .journalSpaces).isEmpty)
         placeholder.isHidden = !field.text.isEmpty || isRecording
         field.isHidden = isRecording
         cancelVoice.isHidden = !isRecording
@@ -333,7 +338,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
             send.isUserInteractionEnabled = outgoing
             voice.isUserInteractionEnabled = !outgoing
             let change = {
-                self.send.alpha = self.outgoing && !self.loading.isAnimating ? 1 : 0
+                self.send.alpha = self.outgoing && self.loading.isHidden ? 1 : 0
                 self.voice.alpha = self.outgoing ? 0 : 1
                 self.send.transform = self.outgoing ? .identity : CGAffineTransform(scaleX: 0.35, y: 0.35)
                 self.voice.transform = self.outgoing ? CGAffineTransform(scaleX: 0.6, y: 0.6) : .identity
@@ -341,7 +346,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
             let finish: (Bool) -> Void = { [weak self] _ in
                 guard let self else { return }
                 self.voice.isHidden = self.outgoing
-                self.send.isHidden = !self.outgoing || self.loading.isAnimating
+                self.send.isHidden = !self.outgoing || !self.loading.isHidden
             }
             if animated { JournalChrome.animate(change, duration: 0.23, done: finish) }
             else { change(); finish(true) }
@@ -389,9 +394,71 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         cancel.frame = CGRect(x: sw - 44, y: 2, width: 44, height: 44)
         place.frame = CGRect(x: 4, y: 2, width: max(1, sw - 52), height: 44)
         album.frame = CGRect(x: 0, y: 0, width: sw, height: 78)
-        loading.center = CGPoint(x: sw - 22, y: h - 22)
+        loading.frame = CGRect(x: sw - 44, y: h - 44, width: 44, height: 44)
         playback.frame = CGRect(x: 6, y: 3, width: max(1, sw - 54), height: 44)
         voiceLabel.frame = CGRect(x: 16, y: 0, width: 62, height: 44)
+    }
+}
+
+// This occupies the existing Send target. Never disable the whole composer
+// for a photo that may still be downloading from the user's iCloud library.
+private final class JournalImportStop: UIButton {
+    private var waiting = false
+    private let track = CAShapeLayer()
+    private let progress = CAShapeLayer()
+
+    func configure() {
+        isHidden = true
+        accessibilityIdentifier = "journal.stopImport"
+        accessibilityLabel = "Stop adding photos"
+        accessibilityHint = "Keeps the caption and photos already added."
+        var style = UIButton.Configuration.plain()
+        style.contentInsets = .zero
+        style.image = JournalChrome.symbol("xmark", size: 10, weight: .bold)
+        style.baseForegroundColor = .label
+        configuration = style
+        for line in [track, progress] {
+            line.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+            line.path = UIBezierPath(arcCenter: CGPoint(x: 22, y: 22), radius: 12.5, startAngle: -.pi/2,
+                                     endAngle: 1.5 * .pi, clockwise: true).cgPath
+            line.fillColor = nil
+            line.lineWidth = 1.8
+            line.lineCap = .round
+            line.strokeColor = JournalChrome.action.resolvedColor(with: traitCollection).cgColor
+            layer.addSublayer(line)
+        }
+        track.opacity = 0.23
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (button: JournalImportStop, _) in
+            let color = JournalChrome.action.resolvedColor(with: button.traitCollection).cgColor
+            button.track.strokeColor = color
+            button.progress.strokeColor = color
+        }
+    }
+
+    func step(_ index: Int, of count: Int) {
+        accessibilityValue = "Preparing photo \(index) of \(count)"
+        waiting = index == 1
+        let done = CGFloat(index - 1) / CGFloat(count)
+        CATransaction.begin()
+        CATransaction.setDisableActions(isHidden || !JournalChrome.moving)
+        progress.strokeEnd = done > 0 ? done : 0.24
+        CATransaction.commit()
+        if index > 1 { progress.removeAnimation(forKey: "waiting") }
+    }
+
+    func show() {
+        isHidden = false
+        guard JournalChrome.moving, waiting else { return }
+        let spin = CABasicAnimation(keyPath: "transform.rotation")
+        spin.byValue = 2 * CGFloat.pi
+        spin.duration = 1
+        spin.repeatCount = .infinity
+        progress.add(spin, forKey: "waiting")
+    }
+
+    func hide() {
+        isHidden = true
+        progress.removeAllAnimations()
     }
 }
 #endif
