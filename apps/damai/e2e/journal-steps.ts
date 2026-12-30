@@ -35,3 +35,23 @@ export async function create(p: Page, name: string, text: string) {
   await button(p, "Send").click();
   await expect(button(p, "Open " + name)).toBeVisible();
 }
+
+export async function stageJetty(app: Page) {
+  const png = await app.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#217f70";
+    ctx.fillRect(0, 0, 1080, 720);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const [chooser] = await Promise.all([app.waitForEvent("filechooser"), attach(app, "Photos")]);
+  await chooser.setFiles({
+    name: "Jetty.png",
+    buffer: Buffer.from(png, "base64"),
+    mimeType: "image/png",
+  });
+  await expect(button(app, "Remove photo")).toBeVisible();
+  return png;
+}

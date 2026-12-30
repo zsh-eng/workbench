@@ -203,7 +203,7 @@
     }
   }
 
-  async function save(blob, filename, signal, journalBackup) {
+  async function save(blob, filename, signal, journalBackup, publishing) {
     signal?.throwIfAborted();
     const size = blob.size;
     if (!Number.isSafeInteger(size) || size < 0) throw new Error("Invalid export size.");
@@ -222,6 +222,9 @@
         await request("write", { data: encode(bytes) });
       }
       signal?.throwIfAborted();
+      // After this point the native picker and file provider own the write.
+      // Keep the result visible, including failures during partial-file cleanup.
+      publishing?.();
       return await request("save", { size });
     } finally {
       try {
@@ -277,7 +280,8 @@
       }),
       ...(platform !== "ios" && {
         pickJournalBackup,
-        saveJournalBackup: (blob, name, signal) => save(blob, name, signal, true),
+        saveJournalBackup: (blob, name, signal, publishing) =>
+          save(blob, name, signal, true, publishing),
       }),
       pickFolder: () => collect(true),
       pickFiles: () => collect(false),

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, useState, type FormEvent } from "react";
+import { useEffect, useSyncExternalStore, useState, type ReactNode, type FormEvent } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
 import { Sheet } from "./controls";
@@ -175,6 +175,13 @@ const s = stylex.create({
     gap: 5,
     padding: 15,
   },
+  headline: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: "5px 10px",
+  },
   line: { minHeight: "1.55em" },
   label: { fontWeight: 580, letterSpacing: "-.014em", fontSize: 15 },
   small: { fontSize: d.small, fontWeight: 485, paddingLeft: 2, color: t.muted },
@@ -235,6 +242,7 @@ export function Pair({
   }>();
   const [message, warn] = useState("");
   const [joining, join] = useState(false);
+  const [publishing, publish] = useState(false);
   useEffect(() => {
     let alive = true;
     const read = async () => {
@@ -286,25 +294,31 @@ export function Pair({
     }
   };
   const address = state.address;
+  const summary = (badge?: ReactNode) => (
+    <div {...stylex.props(s.status)} aria-live="polite">
+      <div {...stylex.props(s.headline)}>
+        <span {...stylex.props(s.label)}>{phase[state.phase]}</span>
+        {badge}
+      </div>
+      {address && <div {...stylex.props(s.hint)}>{address}</div>}
+      <div {...stylex.props(s.hint, s.line)}>
+        {counts && (
+          <>
+            {counts.entries.toLocaleString()} {counts.entries === 1 ? "entry" : "entries"}
+            {(address || counts.paired) && counts.waiting > 0
+              ? " · " + counts.waiting + " to upload"
+              : ""}
+            {counts.earlier ? " · Earlier entries to download" : ""}
+            {counts.objects > 0 ? " · " + counts.objects + " to download" : ""}
+          </>
+        )}
+      </div>
+    </div>
+  );
   return (
-    <Sheet title="Sync & backup" mobile={mobile} close={close}>
+    <Sheet title="Sync & backup" mobile={mobile} close={publishing ? undefined : close}>
       <div {...stylex.props(s.area)}>
-        <div {...stylex.props(s.status)} aria-live="polite">
-          <span {...stylex.props(s.label)}>{phase[state.phase]}</span>
-          {address && <div {...stylex.props(s.hint)}>{address}</div>}
-          <div {...stylex.props(s.hint, s.line)}>
-            {counts && (
-              <>
-                {counts.entries.toLocaleString()} {counts.entries === 1 ? "entry" : "entries"}
-                {(address || counts.paired) && counts.waiting > 0
-                  ? " · " + counts.waiting + " to upload"
-                  : ""}
-                {counts.earlier ? " · Earlier entries to download" : ""}
-                {counts.objects > 0 ? " · " + counts.objects + " to download" : ""}
-              </>
-            )}
-          </div>
-        </div>
+        {joining && summary()}
         {(message || state.message) && (
           <div role="alert" {...stylex.props(s.warning)}>
             {message || state.message}
@@ -313,11 +327,11 @@ export function Pair({
         {!joining && (
           <BackupPanel
             db={wire.db}
+            summary={summary}
+            publishing={publishing}
+            publish={publish}
             ready={
-              !!counts &&
-              !counts.earlier &&
-              !counts.objects &&
-              (!!counts.entries || (!counts.paired && !address))
+              !!counts && !counts.earlier && (!!counts.entries || (!counts.paired && !address))
             }
             restore={!counts?.entries && !counts?.paired && !address}
             connect={!address && (!native || native.journalOrigin) ? () => join(true) : undefined}
@@ -369,8 +383,8 @@ export function Pair({
               />
             </label>
             <p {...stylex.props(s.hint)}>
-              This connects every window using this Journal. All saved versions and original files
-              are shared with the hub. Only connect to a hub you control.
+              This window syncs the whole Journal, including changes from other windows. Use a hub
+              you trust with all versions and original files.
             </p>
             <div {...stylex.props(s.row)}>
               <button

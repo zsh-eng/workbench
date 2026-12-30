@@ -1,9 +1,10 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Check,
+  FileArchive,
   ChevronRight,
   Cloud,
   type LucideIcon,
@@ -15,6 +16,19 @@ import type { Journal } from "./store";
 import { describe } from "./stream";
 
 const s = stylex.create({
+  details: { padding: 15, display: "flex", alignItems: "center", gap: 13 },
+  date: { fontSize: 15, fontWeight: 580, letterSpacing: "-.014em", lineHeight: 1.3 },
+  facts: { fontSize: d.ui, lineHeight: "1.55", color: t.muted, marginTop: 5 },
+  factsIcon: { color: t.accent, flexShrink: 0 },
+  progress: { minHeight: 44, paddingInline: "14px 3px" },
+  confirm: {
+    minHeight: 134,
+    display: "flex",
+    gap: 13,
+    flexDirection: "column",
+    justifyContent: "space-between",
+    marginTop: 4,
+  },
   group: { borderRadius: d.xl, overflow: "hidden", backgroundColor: t.panel },
   action: {
     display: "flex",
@@ -41,8 +55,15 @@ const s = stylex.create({
     margin: "-4px 1px 0",
     textWrap: "pretty",
   },
+  badge: {
+    display: "flex",
+    alignItems: "center",
+    color: t.accent,
+    fontSize: d.small,
+    fontWeight: 530,
+    gap: 4,
+  },
   warn: { color: t.danger },
-  ok: { display: "flex", alignItems: "center", gap: 6, color: t.accent },
   scan: { fontVariantNumeric: "tabular-nums", fontSize: d.ui, color: t.muted },
   row: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 },
   secondary: {
@@ -87,10 +108,16 @@ function Action({
 export function BackupPanel({
   db,
   restore,
+  summary,
+  publishing,
+  publish,
   connect,
   ready,
 }: {
   db: Journal;
+  summary: (badge?: ReactNode) => ReactNode;
+  publishing: boolean;
+  publish: (saving: boolean) => void;
   restore: boolean;
   connect?: () => void;
   ready: boolean;
@@ -100,6 +127,7 @@ export function BackupPanel({
   const [preview, setPreview] = useState<Restore>();
   const [job, busy] = useState<Job>();
   const [detail, step] = useState("");
+  const [delayed, showProgress] = useState(false);
   const [status, done] = useState("");
   const [error, fail] = useState("");
   useEffect(() => () => controller.current?.abort(), []);
@@ -110,6 +138,7 @@ export function BackupPanel({
     step("");
     fail("");
     done("");
+    const timer = window.setTimeout(() => showProgress(true), 180);
     let last = 0;
     const progress = (n: number, total: number) => {
       if (!total || work.signal.aborted || (n !== total && performance.now() - last < 120)) return;
@@ -119,9 +148,11 @@ export function BackupPanel({
     try {
       await fn({ signal: work.signal, progress });
     } catch (e) {
-      if (!work.signal.aborted && !(e instanceof DOMException && e.name === "AbortError"))
-        fail(describe(e));
+      if (!(e instanceof DOMException && e.name === "AbortError")) fail(describe(e));
     } finally {
+      window.clearTimeout(timer);
+      showProgress(false);
+      publish(false);
       controller.current = undefined;
       busy(undefined);
     }
@@ -133,13 +164,13 @@ export function BackupPanel({
       const suffix = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
         .toISOString()
         .slice(0, 10);
-      const saved = await saveAs(file, "Journal " + suffix + ".tar", options.signal);
-      if (saved)
-        done(
-          (window.damaiNative ? "Backup saved" : "Download requested") +
-            " · " +
-            label(info.entries, "entry", "entries"),
-        );
+      const native = window.damaiNative;
+      if (native && !native.saveJournalBackup) throw Error("Update Damai to save Journal backups.");
+      const name = "Journal " + suffix + ".tar";
+      const saved = native?.saveJournalBackup
+        ? await native.saveJournalBackup(file, name, options.signal, () => publish(true))
+        : await saveAs(file, name, options.signal);
+      if (saved) done(window.damaiNative ? "Backup saved" : "Download requested");
     });
   }
   function inspect(open: (signal?: AbortSignal) => File | undefined | Promise<File | undefined>) {
@@ -163,65 +194,111 @@ export function BackupPanel({
       done("Restored " + label(info.entries, "entry", "entries"));
     });
   }
+  const working = job && delayed;
+  const cancel = () => controller.current?.abort();
+  const progress = (
+    <div {...stylex.props(s.row, s.progress)} role="status">
+      <span {...stylex.props(s.label, s.scan)}>
+        {publishing ? (
+          "Saving file…"
+        ) : (
+          <>
+            {job}… {detail}
+          </>
+        )}
+      </span>
+      {!publishing && (
+        <button type="button" {...stylex.props(s.secondary)} onClick={cancel}>
+          Cancel
+        </button>
+      )}
+    </div>
+  );
   return (
     <>
-      {job ? (
-        <div {...stylex.props(s.row)}>
-          <span {...stylex.props(s.label, s.scan)} role="status">
-            {job}… {detail}
-          </span>
-          <button
-            type="button"
-            {...stylex.props(s.secondary)}
-            onClick={() => controller.current?.abort()}
-          >
-            Cancel
-          </button>
-        </div>
-      ) : preview ? (
+      {preview ? (
         <>
-          <p {...stylex.props(s.note)}>
-            Restore {label(preview.info.entries, "entry", "entries")} from{" "}
-            {new Date(preview.info.savedAt).toLocaleString(undefined, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-            ? This adds {label(preview.info.revisions, "version", "versions")} and{" "}
-            {label(preview.info.files, "file", "files")} to this device. Sync stays off.
-          </p>
-          <div {...stylex.props(s.row)}>
-            <button
-              type="button"
-              {...stylex.props(s.secondary)}
-              onClick={() => {
-                setPreview(undefined);
-                fail("");
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              {...stylex.props(s.secondary, s.commit)}
-              onClick={() => confirm(preview)}
-            >
-              Restore Journal
-            </button>
+          <div role="status" {...stylex.props(s.group, s.details)}>
+            <FileArchive size={21} strokeWidth={1.65} aria-hidden {...stylex.props(s.factsIcon)} />
+            <div>
+              <div {...stylex.props(s.date)}>
+                {new Date(preview.info.savedAt).toLocaleString(undefined, {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                })}
+              </div>
+              <div {...stylex.props(s.facts)}>
+                {label(preview.info.entries, "entry", "entries")} ·{" "}
+                {label(preview.info.revisions, "version", "versions")} ·{" "}
+                {label(preview.info.files, "file", "files")}
+              </div>
+            </div>
+          </div>
+          <div {...stylex.props(s.confirm)}>
+            <p {...stylex.props(s.note)}>
+              Restore this backup to the Journal on this device? Entries stay here until you choose
+              to sync.
+            </p>
+            {working ? (
+              progress
+            ) : (
+              <div {...stylex.props(s.row)}>
+                <button
+                  type="button"
+                  {...stylex.props(s.secondary)}
+                  onClick={() => {
+                    if (job) cancel();
+                    else {
+                      setPreview(undefined);
+                      fail("");
+                    }
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!!job}
+                  {...stylex.props(s.secondary, s.commit)}
+                  onClick={() => confirm(preview)}
+                >
+                  Restore Journal
+                </button>
+              </div>
+            )}
           </div>
         </>
       ) : (
         <>
+          {summary(
+            status && (
+              <div role="status" {...stylex.props(s.badge)}>
+                <Check size={14} aria-hidden />
+                {status}
+              </div>
+            ),
+          )}
           <div {...stylex.props(s.group)}>
-            <Action
-              icon={restore ? ArrowUpFromLine : ArrowDownToLine}
-              label={restore ? "Restore from file…" : "Back up to file"}
-              activate={restore ? choose : backup}
-              disabled={!ready}
-            />
+            {working ? (
+              progress
+            ) : (
+              <Action
+                icon={restore ? ArrowUpFromLine : ArrowDownToLine}
+                label={restore ? "Restore from file…" : "Back up to file"}
+                activate={restore ? choose : backup}
+                disabled={!ready || !!job}
+              />
+            )}
             {connect && (
               <>
                 <div {...stylex.props(s.separator)} />
-                <Action icon={Cloud} more label="Connect to a hub" activate={connect} />
+                <Action
+                  icon={Cloud}
+                  more
+                  disabled={!!job}
+                  label="Connect to a hub"
+                  activate={connect}
+                />
               </>
             )}
           </div>
@@ -242,12 +319,6 @@ export function BackupPanel({
               : "Backups include saved entries, earlier versions and original files. Keep the unencrypted file private. Drafts stay on this device."}
           </p>
         </>
-      )}
-      {status && (
-        <div role="status" {...stylex.props(s.note, s.ok)}>
-          <Check size={15} aria-hidden />
-          {status}
-        </div>
       )}
       {error && (
         <div role="alert" {...stylex.props(s.note, s.warn)}>

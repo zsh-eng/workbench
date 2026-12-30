@@ -215,7 +215,7 @@ export function Sheet({
   compact?: boolean;
   mobile: boolean;
   children: ReactNode;
-  close: () => void;
+  close: (() => void) | undefined;
 }) {
   const panel = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -230,7 +230,7 @@ export function Sheet({
       ref={panel}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        close?.();
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
@@ -241,13 +241,13 @@ export function Sheet({
             e.clientY < rect.top ||
             e.clientY > rect.bottom
           )
-            close();
+            close?.();
         }
       }}
     >
       <div {...stylex.props(s.head)}>
         <span {...stylex.props(s.label, !!heading && s.custom)}>{heading ?? title}</span>
-        <Icon glyph={X} size={17} label="Close" onClick={close} />
+        <Icon glyph={X} size={17} label="Close" disabled={!close} onClick={close} />
       </div>
       {children}
     </dialog>

@@ -22,6 +22,12 @@ interface Native {
   setBindings?(bindings: { id: string; title: string; chord: string }[]): Promise<void>;
   pickFolderBatches?(signal?: AbortSignal): AsyncIterable<File[]>;
   pickFileBatches?(signal?: AbortSignal): AsyncIterable<File[]>;
+  saveJournalBackup?(
+    blob: Blob,
+    filename: string,
+    signal?: AbortSignal,
+    publishing?: () => void,
+  ): Promise<boolean>;
   pickJournalBackup?(signal?: AbortSignal): Promise<File | undefined>;
   pickFolder?(): Promise<File[]>;
   pickFiles?(): Promise<File[]>;

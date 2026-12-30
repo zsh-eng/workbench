@@ -13,6 +13,7 @@ import {
   send,
   track,
   create,
+  stageJetty,
 } from "./journal-steps";
 
 const sample = "A quiet minute before the first ferry.";
@@ -591,26 +592,6 @@ test("Vim document writes stay in Journal, including a second write after :w", a
   await tabs(app, "Notes").click();
   expect(await editor(app).innerText()).toBe(before);
 });
-
-async function stageJetty(app: import("@playwright/test").Page) {
-  const png = await app.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 720;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#217f70";
-    ctx.fillRect(0, 0, 1080, 720);
-    return canvas.toDataURL().split(",")[1];
-  });
-  const [chooser] = await Promise.all([app.waitForEvent("filechooser"), attach(app, "Photos")]);
-  await chooser.setFiles({
-    name: "Jetty.png",
-    buffer: Buffer.from(png, "base64"),
-    mimeType: "image/png",
-  });
-  await expect(button(app, "Remove photo")).toBeVisible();
-  return png;
-}
 
 test("photo originals, dimensions, caption edit and temporary media URLs survive an offline restart", async ({
   app,
