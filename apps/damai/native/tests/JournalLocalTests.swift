@@ -99,6 +99,8 @@ struct JournalLocalTests {
                 do { try await simulate(root, seed: seed) }
                 catch { throw Failure(reason: "DAMAI_JOURNAL_LOCAL_SEED=\(seed) \(error)") }
             }
+            try await offlineCaption(root.appendingPathComponent("captions"))
+            try await combine(JournalLocal(home: root.appendingPathComponent("combine")))
             try await drafts(root.appendingPathComponent("staged"))
             print("Journal local checks passed \(cases) schedules with three SQLite replicas per seed")
         } catch {
@@ -307,6 +309,81 @@ extension JournalLocalTests {
         try await db.deliver([invalid])
         try await rejects(.invalid) { try await db.deliver([root(4, text("Late parent"))]) }
         try check(try await db.event(id(4)) == nil)
+    }
+
+    static func offlineCaption(_ home: URL) async throws {
+        var db = JournalLocal(home: home)
+        let original = Data([1, 2]), thumb = Data([3])
+        let file = JournalFile(data: original, type: "image/heic"), preview = JournalFile(data: thumb, type: "image/jpeg")
+        let photo = JournalPhoto(file: file, preview: preview, name: "海.heic", width: 1, height: 2, takenAt: nil, modifiedAt: nil)
+        let album = root(1, JournalBody(kind: .photos, text: "Morning", photos: [photo]))
+        let other = root(2, text("Elsewhere"))
+        try await db.deliver([album, other])
+        var draft = JournalDraft(body: album.body, parents: [album.id], base: album.id)
+        draft.body.text = "Afternoon 🌦"
+        try await db.save(draft, replacing: nil)
+        db = JournalLocal(home: home)
+        try check(try await db.draft(draft.key) == draft)
+        try check(try await db.value("SELECT count(*) FROM needed") == "2")
+        try check(try await db.value("SELECT count(*) FROM staged") == "0")
+        try await rejects(.missing) { _ = try await db.send(draft, replacing: draft.token) }
+        try await rejects(.corrupt) { try await db.save(draft, replacing: draft.token, files: [file.digest: Data([2, 1])]) }
+
+        var forged = draft
+        forged.base = other.id
+        try await rejects(.missing) { try await db.save(forged, replacing: nil) }
+        forged = draft
+        forged.parents = [other.id]
+        try await rejects(.missing) { try await db.save(forged, replacing: draft.token) }
+        forged = draft
+        for replacement in [JournalFile(data: original, type: "image/png"), JournalFile(data: Data([8]), type: "image/heic")] {
+            forged.body.photos = [JournalPhoto(file: replacement, preview: preview, name: "Other", width: 1, height: 2,
+                                               takenAt: nil, modifiedAt: nil)]
+            try await rejects(.missing) { try await db.save(forged, replacing: draft.token) }
+        }
+        try check(try await db.draft(draft.key) == draft)
+        try await db.receiveFile(preview, thumb)
+        let previous = draft.token
+        draft.token = id(3)
+        draft.body.text += " at sea"
+        try await db.save(draft, replacing: previous)
+        try await rejects(.missing) { _ = try await db.send(draft, replacing: draft.token) }
+        try check(try await db.draft(draft.key) == draft)
+        try check(try await db.value("SELECT count(*) FROM pending") == "0")
+        try await db.receiveFile(file, original)
+        let sent = try await db.send(draft, replacing: draft.token)
+        try check(sent.body == draft.body && sent.event.parents == [album.id])
+        try check(try await db.draft(draft.key) == nil)
+        try check(try await db.value("SELECT count(*) FROM needed") == "0")
+    }
+
+    static func combine(_ db: JournalLocal) async throws {
+        let source = root(1, text("Original"))
+        let branches = (2...129).map { edit($0, [source], text("Branch \($0)")) }
+        try await db.deliver([source] + branches)
+        let draft = JournalDraft(body: text("Combined"), parents: branches.map(\.id), base: source.id)
+        try await db.save(draft, replacing: nil)
+        let unseen = edit(130, [source], text("Written during the merge"))
+        try await db.deliver([unseen])
+        var repeated = draft
+        repeated.parents.append(branches[0].id)
+        try await rejects(.invalid) { _ = try await db.send(repeated, replacing: draft.token) }
+        // Interrupt the last revision of a three-step merge. No partial
+        // resolution may be visible or in the outbox after rollback.
+        try await db.inject("CREATE TEMP TRIGGER cut BEFORE INSERT ON pending WHEN new.clock=5 BEGIN SELECT raise(ABORT,'cut'); END")
+        try await rejects(.storage) { _ = try await db.send(draft, replacing: draft.token) }
+        try await db.inject("DROP TRIGGER cut")
+        try check(try await db.head(source.id) == project([source, unseen] + branches))
+        try check(try await db.value("SELECT count(*) FROM pending") == "0")
+        try check(try await db.draft(draft.key) == draft)
+        let result = try await db.send(draft, replacing: draft.token)
+        try check(result.conflict && Set(result.tips) == [unseen.id, result.event.id])
+        let merges = try await db.history(source.id, limit: 3)
+        try check(merges.map { $0.parents.count } == [2, 64, 64])
+        try check(merges.allSatisfy { $0.body == draft.body && $0.source == source.source })
+        try check(Set(merges.flatMap(\.parents)).subtracting(merges.map(\.id)) == Set(draft.parents))
+        try check(try await db.value("SELECT count(*) FROM pending") == "3")
+        try check(try await db.draft(draft.key) == nil)
     }
 
     static func drafts(_ home: URL) async throws {

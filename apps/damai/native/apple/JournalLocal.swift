@@ -253,8 +253,19 @@ actor JournalLocal {
             try db.run("DELETE FROM staged WHERE key=?", [.s(value.key)])
             for ref in value.body.files {
                 if let data = files[ref.digest] { try put(db, ref, data) }
-                guard try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)]) == String(ref.size)
-                else { throw JournalProblem.missing }
+                guard let length = try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)]) else {
+                    // Caption edits can outlive a partial download. Only a
+                    // committed parent can supply a reference without bytes.
+                    // Its revision keeps the file queued and owns it on disk.
+                    guard let base = value.base,
+                          try db.one("SELECT 1 FROM needed WHERE digest=?", [.s(ref.digest)]) != nil,
+                          try value.parents.contains(where: { id in
+                              guard let parent = try event(id), parent.message == base else { return false }
+                              return parent.body.files.contains(ref)
+                          }) else { throw JournalProblem.missing }
+                    continue
+                }
+                guard length == String(ref.size) else { throw JournalProblem.corrupt }
                 try db.run("INSERT OR IGNORE INTO staged VALUES(?,?)", [.s(value.key), .s(ref.digest)])
             }
             try db.run("INSERT OR REPLACE INTO drafts VALUES(?,?,?)", [.s(value.key), .s(value.token), .data(try encoder.encode(value))])
@@ -282,7 +293,7 @@ actor JournalLocal {
     // Validate both sides of every link. A newer page can include children
     // before their parents have arrived, including during a partial restart.
     @discardableResult
-    func append(_ db: JournalSQL, _ record: JournalRecord, local: Bool) throws -> Bool {
+    func append(_ db: JournalSQL, _ record: JournalRecord, local: Bool, requireParents: Bool = false) throws -> Bool {
         try record.validate()
         if let existing = try event(record.id) {
             guard try encoder.encode(existing) == encoder.encode(record) else { throw JournalProblem.invalid }
@@ -291,7 +302,7 @@ actor JournalLocal {
         let payload = try encoder.encode(record)
         guard payload.count <= 256 * 1024 else { throw JournalProblem.tooLarge }
         let known = try record.parents.compactMap { try event($0) }
-        if local && known.count != record.parents.count { throw JournalProblem.invalid }
+        if (local || requireParents) && known.count != record.parents.count { throw JournalProblem.invalid }
         try record.verify(known)
         let previous = try head(record.message)
         if let before = previous?.event {
@@ -360,18 +371,32 @@ actor JournalLocal {
             body = JournalBody(kind: .document, text: short, title: title.trimmingCharacters(in: .journalSpaces), file: file)
         }
         guard let author = try db.one("SELECT value FROM settings WHERE key='author'") else { throw JournalProblem.storage }
-        let parents = try draft.parents.compactMap { try event($0) }
-        guard draft.parents.count == parents.count, draft.base == parents.first?.message else { throw JournalProblem.invalid }
-        let record = try JournalRecord.make(body: body, author: author, parents: parents, now: now)
+        guard draft.parents.isEmpty == (draft.base == nil), Set(draft.parents).count == draft.parents.count
+        else { throw JournalProblem.invalid }
         return try db.transaction {
             for ref in body.files {
                 if let data = attachments[ref.digest] { try put(db, ref, data) }
                 else { _ = try bytes(ref) }
             }
-            try append(db, record, local: true)
-            try unstage(db, draft.key, token: token)
-            guard let result = try head(record.message) else { throw JournalProblem.storage }
-            return result
+            // A resolution may span more than one wire revision. Fold only
+            // the observed parents, never tips that arrived during editing.
+            // A failed step rolls back the entire chain and leaves the draft.
+            var remaining = draft.parents[...]
+            var parents = [JournalRecord]()
+            while true {
+                while parents.count < JournalRecord.parentLimit, let id = remaining.popFirst() {
+                    guard let parent = try event(id), parent.message == draft.base else { throw JournalProblem.invalid }
+                    parents.append(parent)
+                }
+                let record = try JournalRecord.make(body: body, author: author, parents: parents, now: now)
+                try append(db, record, local: true)
+                if remaining.isEmpty {
+                    try unstage(db, draft.key, token: token)
+                    guard let result = try head(record.message) else { throw JournalProblem.storage }
+                    return result
+                }
+                parents = [record]
+            }
         }
     }
 }

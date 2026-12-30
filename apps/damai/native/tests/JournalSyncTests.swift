@@ -23,9 +23,9 @@ private struct Hub: Decodable {
 private extension JournalLocal {
     func state() throws -> String? { try database().one("SELECT value FROM settings WHERE key='sync'") }
 
-    func add(_ records: [JournalRecord]) throws {
+    func add(_ records: [JournalRecord], local: Bool = true) throws {
         let db = try database()
-        try db.transaction { for record in records { try append(db, record, local: true) } }
+        try db.transaction { for record in records { try append(db, record, local: local) } }
     }
 }
 
@@ -129,6 +129,12 @@ private struct JournalSyncTests {
 
     func history() async throws {
         let writer = replica("first")
+        let initial = replica("initial")
+        try await initial.add([entry(701, [entry(1)])], local: false)
+        try await initial.connect(pair)
+        let start = try await initial.state()
+        try await rejects(JournalProblem.invalid) { try await initial.sync(pair) }
+        try check(try await initial.state() == start)
         try await writer.add((2...108).map { try entry($0) })
         try fault("lost-POST")
         try await rejects(JournalSyncError.refused(503)) { try await writer.sync(proxy) }
@@ -150,16 +156,29 @@ private struct JournalSyncTests {
         try check(try calls().prefix(3) == ["hello", "newest", "before"])
         try check(try await reader.syncCounts().backfilling)
         try check(try await reader.page(limit: 120).map(\.id) == (61...108).map(id))
+        // A child may arrive before its parent during backfill. A completed
+        // window must be closed over all parents, including previously staged
+        // pages. Refuse the last page atomically and retry after a restart.
+        let partial = replica("partial")
+        try await partial.add([entry(700, [entry(109)])], local: false)
+        try await rejects(JournalProblem.invalid) { try await partial.sync(pair) }
+        try check(try await partial.syncCounts().backfilling)
+        try check(try await partial.event(id(1)) == nil)
+        try check(try await partial.event(id(108)) != nil)
         try await writer.add([entry(109)])
         try await writer.sync(pair)
+        try await replica("partial").sync(pair)
+        try check(try await partial.syncCounts().backfilling == false)
+        try check(try await partial.head(id(109))?.tips == [id(700)])
         try fault()
         try await replica("cold").sync(proxy)
         try check(try calls().prefix(3) == ["hello", "after", "before"])
         try check(try await reader.page(limit: 120).map(\.id) == (1...109).map(id))
         try check(try await reader.event(id(1))?.body.text.utf8.elementsEqual(entry(1).body.text.utf8) == true)
         try check(try await reader.syncCounts() == JournalSyncCounts(hub: hub.id))
+        try await replica("initial").sync(pair)
+        try check(try await initial.head(id(1))?.tips == [id(701)])
     }
-
 
     func media() async throws {
         let writer = replica("first")
@@ -225,6 +244,18 @@ private struct JournalSyncTests {
         try check(try await reader.bytes(preview) == small)
         try check(try await reader.head(album.id)?.count == changes.count + 2)
         try check(try await reader.syncCounts() == JournalSyncCounts(hub: hub.id))
+
+        // All 67 observed tips must be merged with legal wire revisions.
+        guard let prior = try await reader.head(album.id) else { throw Failed(#line) }
+        try check(prior.tips.count == 67)
+        let resolution = JournalDraft(body: body, parents: prior.tips, base: album.id)
+        let merged = try await reader.send(resolution, replacing: nil)
+        try check(!merged.conflict && merged.count == prior.count + 2)
+        try check(try await reader.syncCounts().pending == 2)
+        try await replica("cold").sync(pair)
+        try await writer.sync(pair)
+        try check(try await writer.head(album.id) == merged)
+        try check(try await reader.syncCounts().pending == 0)
     }
 
     func waitUntilHeld() async throws {

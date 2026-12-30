@@ -116,6 +116,8 @@ struct JournalBody: Codable, Equatable, Sendable {
 }
 
 struct JournalRecord: Codable, Equatable, Sendable {
+    static let parentLimit = 64
+
     struct Source: Codable, Equatable, Sendable {
         let type: String
         let key: String
@@ -155,7 +157,7 @@ struct JournalRecord: Codable, Equatable, Sendable {
         }
         guard v == 1, Self.validTime(createdAt), Self.validTime(editedAt), (-840...840).contains(offset),
               (1...9_007_199_254_740_991).contains(clock), (clock == 1) == parents.isEmpty,
-              (clock == 1) == (id == message), parents.count <= 64, Set(parents).count == parents.count,
+              (clock == 1) == (id == message), parents.count <= Self.parentLimit, Set(parents).count == parents.count,
               !parents.contains(id), ([id, message, actor] + parents).allSatisfy(Self.validID),
               body.valid() else { throw JournalProblem.invalid }
     }
@@ -205,6 +207,7 @@ struct JournalDraft: Codable, Equatable, Sendable {
         return prefix + (base ?? "new")
     }
     var base: String?
+    var following: String?
 }
 
 enum JournalProblem: LocalizedError {

@@ -172,9 +172,19 @@ private extension JournalLocal {
         let db = try database()
         return try db.transaction {
             guard try position(db) == old else { return false }
+            // Newest-first pages may temporarily leave a child without
+            // its parents. Check the whole graph once when backfill closes.
+            // Subsequent forward pages must preserve this in arrival order.
+            let complete = old.after != nil && old.before == nil
             for record in received {
                 try Task.checkCancellation()
-                try append(db, record, local: false)
+                try append(db, record, local: false, requireParents: complete)
+            }
+            if !complete && next.after != nil && next.before == nil {
+                guard try db.one("""
+                    SELECT 1 FROM links l WHERE NOT EXISTS
+                      (SELECT 1 FROM revisions r WHERE r.id=l.parent) LIMIT 1
+                    """) == nil else { throw JournalProblem.invalid }
             }
             for record in sent {
                 try db.run("DELETE FROM pending WHERE clock=? AND id=?", [.i(record.clock), .s(record.id)])
