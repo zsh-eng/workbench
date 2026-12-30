@@ -144,6 +144,44 @@ struct JournalLocalTests {
         try await rejects(.corrupt) { _ = try await db.send(draft, replacing: draft.token, at: now) }
         try check(try await db.draft(draft.key) == draft)
         try check(try await db.page().isEmpty)
+        try check(try await db.value("SELECT count(*) FROM needed") == "0")
+
+        // Caption edits must survive even if the original is damaged between launches.
+        // Neither a stale writer nor an unrelated attachment can claim the old slot.
+        var latest = draft
+        for (index, sql) in ["UPDATE objects SET content=zeroblob(1)", "DELETE FROM objects"].enumerated() {
+            try await db.inject(sql)
+            var next = latest
+            next.token = id(9 + index)
+            next.body.text += " at the pier"
+            try await db.save(next, replacing: latest.token)
+            try await rejects(.changed) { try await db.save(latest, replacing: latest.token) }
+            let problem: JournalProblem = sql.hasPrefix("DELETE") ? .missing : .corrupt
+            try await rejects(problem) { _ = try await db.send(next, replacing: next.token, at: now) }
+            var other = next
+            other.body.file = JournalFile(data: clip, type: "audio/wav")
+            try await rejects(problem) { try await db.save(other, replacing: next.token) }
+            try check(try await JournalLocal(home: db.home).draft(next.key) == next)
+            try check(try await db.value("SELECT count(*) FROM staged") == "1")
+            try check(try await db.value("SELECT count(*) FROM needed") == "0")
+            try check(try await db.value("SELECT count(*) FROM pending") == "0")
+            latest = next
+        }
+        try await db.save(latest, replacing: latest.token, files: [file.digest: clip])
+        let sent = try await db.send(latest, replacing: latest.token, at: now)
+        try check(sent.body == latest.body)
+        try check(try await db.draft(latest.key) == nil)
+
+        // The same digest now has a committed owner. Queue and repair only verified bytes.
+        try await db.inject("UPDATE objects SET content=zeroblob(length(content))")
+        try await rejects(.corrupt) { _ = try await db.bytes(file) }
+        try await rejects(.corrupt) { _ = try await db.bytes(file) }
+        try check(try await db.value("SELECT count(*) FROM needed") == "1")
+        try await rejects(.corrupt) { try await db.receiveFile(file, Data(repeating: 0, count: clip.count)) }
+        try check(try await db.value("SELECT count(*) FROM needed") == "1")
+        try await db.receiveFile(file, clip)
+        try check(try await db.bytes(file) == clip)
+        try check(try await db.value("SELECT count(*) FROM needed") == "0")
     }
 }
 

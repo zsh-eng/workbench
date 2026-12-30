@@ -330,6 +330,14 @@ actor JournalLocal {
                 if let data = files[ref.digest] { try put(db, ref, data) }
                 let length = try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)])
                 if length != String(ref.size) {
+                    // A previously staged original can become unreadable.
+                    // Keep the exact private reference and caption for recovery.
+                    // Sending still verifies every file. Never fetch a draft.
+                    if value.base == nil, value.parents.isEmpty, old.contains(ref.digest),
+                       try draft(value.key)?.body.files.contains(ref) == true {
+                        try db.run("INSERT OR IGNORE INTO staged VALUES(?,?)", [.s(value.key), .s(ref.digest)])
+                        continue
+                    }
                     // Caption edits can outlive a partial download. Only a
                     // committed parent can supply a reference without bytes.
                     // Its revision keeps the file queued and owns it on disk.
