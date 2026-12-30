@@ -1,3 +1,20 @@
+import Foundation
+
+// Distances include content insets and may go negative during overscroll.
+// A nil result also keeps any in-flight page alive.
+enum JournalPageEdge {
+    case top, bottom
+
+    static func approaching(up: Bool, above: CGFloat, below: CGFloat, moreAbove: Bool, moreBelow: Bool,
+                            ahead: CGFloat) -> Self? {
+        guard (up ? moreAbove : moreBelow), (up ? above : below) < ahead else { return nil }
+        // On short pages the two prefetch regions overlap. Rebounding
+        // from one edge is not a request to fetch the distant edge.
+        if moreAbove && moreBelow && (up ? above > below : below > above) { return nil }
+        return up ? .top : .bottom
+    }
+}
+
 #if os(iOS)
 import UIKit
 import CoreLocation
@@ -695,12 +712,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let up = y < lastOffset
         lastOffset = y
         let ahead = indexOpen ? 550 : min(1400, max(850, scrollView.bounds.height * 1.5))
-        guard (up ? y + insets.top : bottom - y) < ahead else { return }
-        let newer = up == indexOpen
+        guard let edge = JournalPageEdge.approaching(up: up, above: y + insets.top, below: bottom - y,
+                                                      moreAbove: moreAbove, moreBelow: moreBelow,
+                                                      ahead: ahead) else { return }
+        let newer = indexOpen ? edge == .top : edge == .bottom
         // A flick can reach the other edge before a page finishes. React
         // to the new direction even if the gesture ends on this frame.
         if case .page(let pending) = fetch, pending != newer { cancelPage() }
-        if !fetching && (up ? moreAbove : moreBelow) { extend(newer: newer) }
+        if !fetching { extend(newer: newer) }
     }
 
     private func cancelPage() {
