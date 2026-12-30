@@ -79,6 +79,22 @@ menu button for files and the info button for details.
    excludes history, Trash, settings and ignored files. Keep the original
    vault and separate backups.
 
+### Recovering a draft
+
+Each edit starts an IndexedDB journal write. Damai checkpoints it into the
+note with Loro. If a page leaves with a write still unconfirmed, it also tries
+to put that note's text and edit offsets in local storage on the same origin.
+Recovery checks the writer lock, token and base before using the text. Both
+stores can contain private, unencrypted notes. Keep the browser profile private.
+A forced quit before a write completes or a full storage quota can still lose
+recent input.
+
+On startup, check **Recovered** if the original note changed while a draft
+was pending. When Web Locks are unavailable, Damai waits two minutes after the
+last edit and preserves a copy because the writer may still be active. A
+recovered copy is an ordinary note and can sync to a connected hub. Clearing
+site data removes the local vault and recovery data.
+
 ## What runs where
 
 - [Editor](src/editor/editor.ts) uses CodeMirror 6 for text input, selection,

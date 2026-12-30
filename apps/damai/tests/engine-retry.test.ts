@@ -12,7 +12,6 @@ afterEach(() => {
 
 async function setup() {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  vi.stubGlobal("navigator", {});
   const vault = await Vault.open(crypto.randomUUID());
   const note = newNote("Tide.md", "noon", "initial");
   await vault.commit([note]);

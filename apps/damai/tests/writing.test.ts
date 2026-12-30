@@ -12,6 +12,7 @@ import { history, undo, redo, undoDepth } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { Documents, mirrored, textChange, type Buffer } from "../src/editor/documents";
+import { UndoMemory } from "../src/editor/undo";
 import { direct, WriterClient, type Writer } from "../src/editor/writer";
 import {
   changeText,
@@ -121,7 +122,6 @@ for (const succeeds of [false, true]) {
     "retains exact offsets in a live and recovered draft when a prior checkpoint " +
       (succeeds ? "succeeds" : "fails"),
     async () => {
-      vi.stubGlobal("navigator", {});
       const vault = await open();
       const note = newNote("lines.md", "abc\nabc\n", "start", 1);
       await vault.commit([note]);
@@ -219,6 +219,47 @@ for (const source of ["hub", "tab", "suspended tab", "racing save"]) {
     }
   });
 }
+
+it("maps a parked undo through a pull arriving before the last pane's checkpoint", async () => {
+  const vault = await open();
+  const note = newNote("water.md", "abc🌊def", "start");
+  await vault.commit([note]);
+  const remote = await changeText(note, "🌙 abc🌊def 猫", "remote");
+  const docs = session(vault);
+  const buffer = docs.get(note);
+  const { view, detach } = pane(buffer);
+  const memory = new UndoMemory();
+  const stop = docs.observeChanges((id, changes) => memory.map(id, changes));
+  view.dispatch({ changes: { from: 3, insert: "L" }, selection: { anchor: 4 } });
+  await vault.commit([remote], { origin: "pull" });
+  memory.remember("left", "tab", view.state, note.id);
+  detach();
+  await docs.flush();
+  stop();
+  expect(buffer.doc.toString()).toBe("🌙 abcL🌊def 猫");
+  let state = EditorState.create({
+    doc: buffer.doc,
+    extensions: [history(), memory.resume("left", "tab", buffer.doc)],
+  });
+  expect(
+    undo({
+      state,
+      dispatch: (tr) => {
+        state = tr.state;
+      },
+    }),
+  ).toBe(true);
+  expect(state.doc.toString()).toBe("🌙 abc🌊def 猫");
+  expect(
+    redo({
+      state,
+      dispatch: (tr) => {
+        state = tr.state;
+      },
+    }),
+  ).toBe(true);
+  expect(state.doc.toString()).toBe("🌙 abcL🌊def 猫");
+});
 
 it("maps the caret across a first hub snapshot on a previously unedited note", async () => {
   const vault = await open();
@@ -437,12 +478,12 @@ it("tracks the active EditContext across reading mode, repeated compositions and
 });
 
 it("replays the latest journal on its preceding checkpoint after a crash, without duplicating text", async () => {
-  vi.stubGlobal("navigator", {});
   const vault = await open(),
     base = newNote("field.md", "base", "a", 1);
   await vault.commit([base]);
   const first = journal(base, "base1"),
     second = journal(base, "base12");
+  second.after = { token: first.token, edits: [[5, 5, 5, 6]] };
   await vault.saveDraft(first);
   await vault.saveDraft(second);
   await vault.commit([await direct(first)], { draft: first, derivedFrom: base });
@@ -459,7 +500,6 @@ it("replays the latest journal on its preceding checkpoint after a crash, withou
 });
 
 it("rebases a late journal written behind the checkpoint lock only for its own token", async () => {
-  vi.stubGlobal("navigator", {});
   const vault = await open();
   const note = newNote("lines.md", "abc\nabc\n", "start", 1);
   await vault.commit([note]);
@@ -482,7 +522,6 @@ it("rebases a late journal written behind the checkpoint lock only for its own t
 });
 
 it("does not consume a journal superseded while recovery computes its Loro edit", async () => {
-  vi.stubGlobal("navigator", {});
   const vault = await open(),
     base = newNote("field.md", "base", "a", 1);
   await vault.commit([base]);
@@ -498,7 +537,6 @@ it("does not consume a journal superseded while recovery computes its Loro edit"
 });
 
 it("preserves an intervening edit and a separate recovery copy when the base changes during recovery", async () => {
-  vi.stubGlobal("navigator", {});
   const vault = await open(),
     base = newNote("field.md", "base", "a", 1);
   await vault.commit([base]);
@@ -515,7 +553,6 @@ it("preserves an intervening edit and a separate recovery copy when the base cha
 });
 
 it("recovers exactly once when two tabs race for the same abandoned journal", async () => {
-  vi.stubGlobal("navigator", {});
   const a = await open(),
     base = newNote("field.md", "base", "a", 1);
   await a.commit([base]);
@@ -571,7 +608,6 @@ it("waits for a second note dirtied during another note's slow save", async () =
 });
 
 it("retains an incomplete Unicode draft without blocking recovery of other notes", async () => {
-  vi.stubGlobal("navigator", {});
   const vault = await open(),
     a = newNote("a.md", "a", "a"),
     b = newNote("b.md", "b", "b");

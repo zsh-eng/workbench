@@ -1,3 +1,4 @@
+import { Departures, matchesEdits } from "./departure";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ImageFrames, readFrame, type Frame } from "./imageFrames";
 import { incomingEdits, mergeEntries, type Edit } from "./records";
@@ -11,6 +12,8 @@ export type Binding = { hub: Hub; origin: string; cursor: number; generation: st
 export type Draft = {
   actor: string;
   token: string;
+  order?: number;
+  separate?: boolean;
   id: string;
   at: number;
   text: string;
@@ -59,6 +62,7 @@ export type Listener = (items: readonly Entry[], local: boolean) => void;
 const historyRange = (id: string) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
 const slot = "hub-binding";
 const pathsVersion = "paths-version";
+const acknowledged = (key: string) => "departure:" + key;
 // The hub retains immutable attachments. Only trust knowledge from this
 // connection, even when a replacement hub uses the same URL.
 const confirmedFile = (digest: string) => "hub-blob:" + digest;
@@ -76,10 +80,14 @@ export class Vault {
   readonly images = new ImageFrames();
   private paths = new PathIndex();
   private pathsVersion = 0;
+  private readonly departures: Departures;
+  private order = 0;
   private constructor(
     readonly key: string,
     private db: DB,
-  ) {}
+  ) {
+    this.departures = new Departures(key);
+  }
 
   static async open(key: string, onError: (e: unknown) => void = console.error) {
     const name = "damai.v1." + key;
@@ -108,6 +116,7 @@ export class Vault {
     return vault;
   }
   close() {
+    this.departures.close();
     this.channel?.close();
     this.listeners.clear();
     this.db.close();
@@ -288,8 +297,97 @@ export class Vault {
   async has(digest: string) {
     return !!(await this.db.getKey("objects", digest));
   }
-  saveDraft(draft: Draft) {
-    return this.db.put("drafts", draft, draft.actor + "/" + draft.id);
+  nextDraftOrder() {
+    // Keep the same ordinal in memory and on disk even if the put aborts.
+    // Edits in one window regularly share a wall-clock timestamp.
+    return ++this.order;
+  }
+  async saveDraft(draft: Draft) {
+    const revision =
+      this.entries.get(draft.id) === draft.base ? this.revisions.get(draft.id) : undefined;
+    if (draft.actor === this.actor) this.departures.track(draft, revision);
+    const tx = this.db.transaction("drafts", "readwrite");
+    const put = tx.store.put(draft, draft.actor + "/" + draft.id);
+    const result = Promise.all([put, tx.done]);
+    tx.commit?.();
+    const [key] = await result;
+    this.departures.done(draft);
+    return key;
+  }
+  async candidates() {
+    const items = new Map<string, { actor: string; id: string; at: number }>();
+    for (const { actor, id, at } of [...(await this.drafts()), ...this.departures.list()]) {
+      const key = actor + "/" + id;
+      items.set(key, { actor, id, at: Math.max(at, items.get(key)?.at ?? 0) });
+    }
+    return items.values();
+  }
+  // Only the new owner of the departed writer's lock can import its
+  // unconfirmed text. Re-read both stores here. A queued write or its
+  // checkpoint can have finished after the first candidate scan.
+  async claimDraft(
+    actor: string,
+    id: string,
+    before?: number,
+  ): Promise<Draft | "busy" | undefined> {
+    const key = actor + "/" + id;
+    const tx = this.db.transaction(["drafts", "entries", "meta"], "readwrite");
+    const store = tx.objectStore("drafts"),
+      meta = tx.objectStore("meta");
+    const [saved, row, retired] = await Promise.all([
+      store.get(key),
+      tx.objectStore("entries").get(id),
+      meta.get(acknowledged(key)),
+    ]);
+    const backup = this.departures.read(actor, id);
+    // On platforms without Web Locks, the writer can still be alive.
+    // Re-check age under this transaction before touching either journal.
+    if (before !== undefined && Math.max(saved?.at ?? 0, backup?.at ?? 0) >= before) {
+      await tx.done;
+      return "busy";
+    }
+    let draft = saved;
+    if (backup && row && !(typeof retired === "number" && retired >= backup.order)) {
+      if (
+        row.entry.kind === "note" &&
+        row.checkpoint !== backup.token &&
+        saved?.token !== backup.token &&
+        (!saved || (saved.order ?? 0) < backup.order)
+      ) {
+        if (!backup.text.isWellFormed()) {
+          await tx.done;
+          throw Error(
+            "An interrupted edit contains an incomplete character. Both drafts remain on this device.",
+          );
+        }
+        const previous = backup.after && row.checkpoint === backup.after.token;
+        const edits = previous ? backup.after?.edits : backup.edits;
+        const exact =
+          (row.revision === backup.revision || previous) &&
+          matchesEdits(row.entry.text, backup.text, edits);
+        draft = {
+          actor,
+          id,
+          base: row.entry,
+          token: backup.token,
+          order: backup.order,
+          at: backup.at,
+          text: backup.text,
+          edits: exact ? edits : undefined,
+          separate: !exact,
+        };
+        await store.put(draft, key);
+      }
+      // Import and consume the fallback atomically. Clearing Web Storage
+      // can fail or be interrupted at any point afterwards.
+      await meta.put(backup.order, acknowledged(key));
+    }
+    await tx.done;
+    if (backup && row && this.departures.clear(actor, id, backup.token))
+      await this.db.delete("meta", acknowledged(key)).catch(() => {});
+    if (draft?.after && row?.checkpoint === draft.after.token)
+      return advanceDraft(draft, draft.after.token, row.entry);
+    return draft;
   }
   async drafts() {
     // A keystroke can enqueue its journal *after* a checkpoint has taken
@@ -472,11 +570,27 @@ export class Vault {
       const pending: Promise<unknown>[] = [];
       try {
         if (moved.length) pending.push(meta.put(priorVersion + 1, pathsVersion));
-        if (draft && journal?.token === draft.token)
+        // This also covers undo to the last saved text (no row update).
+        // A blocked removeItem must not revive a discarded earlier edit.
+        if (
+          draft?.actor === this.actor &&
+          draft.order !== undefined &&
+          this.departures.outstanding(draft.id)
+        )
+          pending.push(meta.put(draft.order, acknowledged(key)));
+        if (
+          draft &&
+          journal &&
+          (journal.token === draft.token ||
+            (draft.order !== undefined &&
+              journal.order !== undefined &&
+              journal.order < draft.order))
+        )
           pending.push(tx.objectStore("drafts").delete(key));
         else if (
           draft &&
           journal &&
+          journal.after?.token === draft.token &&
           opts.derivedFrom &&
           items[0]?.id === draft.id &&
           journal.base.text === opts.derivedFrom.text &&
@@ -511,6 +625,7 @@ export class Vault {
           pending.push(meta.put({ ...binding, cursor: opts.position.after }, slot));
         }
         await Promise.all([...pending, tx.done]);
+        if (draft) this.departures.done(draft);
       } catch (e) {
         try {
           tx.abort();
