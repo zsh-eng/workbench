@@ -164,7 +164,7 @@ final class JournalGallery: UIView {
 }
 
 @MainActor
-private final class JournalLightbox: UIPageViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
+final class JournalLightbox: UIPageViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
     var restorePreview: ((UIImage) -> Void)?
     private let photos: [JournalPhoto]
     private let store: JournalLocal

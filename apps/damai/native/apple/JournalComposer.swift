@@ -16,7 +16,11 @@ final class JournalComposer: UIView, UITextViewDelegate {
     private let previewIcon = UIImageView()
     private let cancel = JournalChrome.button("xmark.circle.fill", "Remove attachment", "journal.remove", size: 16, glass: false)
     private let playback = JournalSound(frame: .zero)
-    var voiceWriter: (() -> JournalWriter?)?
+    let album = JournalAlbum(frame: .zero)
+    weak var host: JournalView?
+    var activeWriter: (() -> JournalWriter?)?
+    private let loading = UIActivityIndicatorView(style: .medium)
+    private var showProgress: Task<Void, Never>?
     private let voiceLabel = UILabel()
     private let level = CAShapeLayer()
     private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 17)
@@ -48,7 +52,10 @@ final class JournalComposer: UIView, UITextViewDelegate {
         super.init(frame: frame)
         for part in [attachment, voice, surface, cancelVoice] { addSubview(part) }
         playback.isHidden = true
-        for part in [field, placeholder, send, previewIcon, preview, playback, cancel, voiceLabel] {
+        album.isHidden = true
+        loading.hidesWhenStopped = true
+        loading.isUserInteractionEnabled = false
+        for part in [field, placeholder, send, previewIcon, preview, playback, album, cancel, voiceLabel, loading] {
             surface.contentView.addSubview(part)
         }
         surface.contentView.layer.addSublayer(level)
@@ -124,6 +131,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
     @objc private func activate(_ tap: UITapGestureRecognizer) {
         let point = tap.location(in: surface.contentView)
         guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point),
+              album.isHidden || !album.frame.contains(point),
               playback.isHidden || !playback.frame.contains(point), send.isHidden || !send.frame.contains(point),
               cancel.isHidden || !cancel.frame.contains(point) else { return }
         field.becomeFirstResponder()
@@ -205,11 +213,14 @@ final class JournalComposer: UIView, UITextViewDelegate {
         level.path = path.cgPath
     }
 
-    func configure(_ value: JournalDraft, image: UIImage? = nil, animated: Bool = true) {
-        playback.showDraft(value.body.kind == .voice ? voiceWriter?() : nil)
+    func configure(_ value: JournalDraft, animated: Bool = true, preservingInput: Bool = false) {
+        let owner = activeWriter?()
+        playback.showDraft(value.body.kind == .voice ? owner : nil)
+        album.isHidden = value.body.kind != .photos || value.base != nil
+        if let host { album.display(album.isHidden ? nil : owner, host: host) }
         editing = value.base != nil
         media = value.body.kind != .text
-        if field.text != value.body.text {
+        if !preservingInput && field.text != value.body.text {
             field.text = value.body.text
             field.undoManager?.removeAllActions()
             field.setContentOffset(.zero, animated: false)
@@ -227,15 +238,30 @@ final class JournalComposer: UIView, UITextViewDelegate {
         default: detail = ("pencil", "Edit message")
         }
         preview.text = editing ? "Edit message" : detail.1
-        previewIcon.image = image ?? JournalChrome.symbol(detail.0, size: 18)
+        previewIcon.image = JournalChrome.symbol(detail.0, size: 17)
         cancel.accessibilityLabel = editing ? "Cancel edit" : "Remove attachment"
         send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 17, weight: .semibold)
         update(animated: animated)
     }
 
+    func loadingPhotos(_ index: Int, count: Int) {
+        loading.accessibilityLabel = "Preparing photo \(index) of \(count)"
+        guard showProgress == nil else { return }
+        showProgress = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(220))
+            if !Task.isCancelled { self?.loading.startAnimating(); self?.update(animated: false) }
+        }
+    }
+
     func busy(_ saving: Bool, allowTyping: Bool = false) {
         pending = saving
         acceptsTyping = allowTyping
+        album.isEnabled = !saving
+        if !saving {
+            showProgress?.cancel()
+            showProgress = nil
+            if loading.isAnimating { loading.stopAnimating(); update(animated: false) }
+        }
         // Never resign the first responder just to append a message.
         attachment.isEnabled = !saving
         send.isEnabled = !saving
@@ -262,10 +288,10 @@ final class JournalComposer: UIView, UITextViewDelegate {
         field.isHidden = isRecording
         cancelVoice.isHidden = !isRecording
         attachment.isHidden = isRecording || editing || media
-        preview.isHidden = (!editing && !media) || !playback.isHidden
+        preview.isHidden = (!editing && !media) || !playback.isHidden || !album.isHidden
         previewIcon.isHidden = preview.isHidden
-        cancel.isHidden = !editing && !media
-        previewHeight = playback.isHidden ? (preview.isHidden ? 0 : 42) : 48
+        cancel.isHidden = (!editing && !media) || !album.isHidden
+        previewHeight = album.isHidden ? (playback.isHidden ? (preview.isHidden ? 0 : 42) : 48) : 78
         let buttonChange = was != outgoing
         if buttonChange || !animated {
             send.isHidden = false
@@ -273,7 +299,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
             send.isUserInteractionEnabled = outgoing
             voice.isUserInteractionEnabled = !outgoing
             let change = {
-                self.send.alpha = self.outgoing ? 1 : 0
+                self.send.alpha = self.outgoing && !self.loading.isAnimating ? 1 : 0
                 self.voice.alpha = self.outgoing ? 0 : 1
                 self.send.transform = self.outgoing ? .identity : CGAffineTransform(scaleX: 0.35, y: 0.35)
                 self.voice.transform = self.outgoing ? CGAffineTransform(scaleX: 0.6, y: 0.6) : .identity
@@ -281,7 +307,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
             let finish: (Bool) -> Void = { [weak self] _ in
                 guard let self else { return }
                 self.voice.isHidden = self.outgoing
-                self.send.isHidden = !self.outgoing
+                self.send.isHidden = !self.outgoing || self.loading.isAnimating
             }
             if animated { JournalChrome.animate(change, duration: 0.23, done: finish) }
             else { change(); finish(true) }
@@ -327,6 +353,8 @@ final class JournalComposer: UIView, UITextViewDelegate {
         previewIcon.frame = CGRect(x: 14, y: 9, width: 28, height: 28)
         preview.frame = CGRect(x: 50, y: 6, width: max(5, sw - 100), height: 33)
         cancel.frame = CGRect(x: sw - 44, y: 2, width: 44, height: 44)
+        album.frame = CGRect(x: 0, y: 0, width: sw, height: 78)
+        loading.center = CGPoint(x: sw - 22, y: h - 22)
         playback.frame = CGRect(x: 6, y: 3, width: max(1, sw - 54), height: 44)
         voiceLabel.frame = CGRect(x: 16, y: 0, width: 62, height: 44)
     }

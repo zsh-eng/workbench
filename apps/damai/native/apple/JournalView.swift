@@ -105,7 +105,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
         jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
 
-        composer.voiceWriter = { [weak self] in self?.writer }
+        composer.host = self
+        composer.activeWriter = { [weak self] in self?.writer }
+        composer.album.onAdd = { [weak self] in self?.attach(.photos) }
+        composer.album.onChange = { [weak self] photos in self?.reviseSelection(photos) }
         composer.changed = { [weak self] text in self?.typed(text) }
         composer.picked = { [weak self] action in self?.attach(action) }
         composer.resized = { [weak self] in self?.layoutPage() }
@@ -726,12 +729,26 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if let reason { journalError(JournalCaptureError(reason)) }
     }
 
+    private func reviseSelection(_ photos: [JournalPhoto]) {
+        guard !sending, session == nil, writer.draft.body.kind == .photos, writer.draft.base == nil else { return }
+        if photos.isEmpty { clearStage(); return }
+        writer.draft.body.photos = photos
+        let remaining = Set(writer.draft.body.files.map(\.digest))
+        writer.files = writer.files.filter { remaining.contains($0.key) }
+        persist()
+        composer.configure(writer.draft, preservingInput: true)
+    }
+
     private func attach(_ action: JournalAction) {
         guard ready, !sending, session == nil else { return }
         if action == .document { openDocument(); return }
         if action == .voice { record(); return }
         composer.field.resignFirstResponder()
         let session = JournalSession(UUID(), host: self)
+        if action == .photos {
+            session.photoCapacity = 12 - (writer.draft.body.photos?.count ?? 0)
+            guard session.photoCapacity > 0 else { return }
+        }
         self.session = session
         composer.busy(true)
         let op = action == .location ? "location" : action == .camera ? "camera" : "photos"
@@ -743,31 +760,46 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 composer.configure(writer.draft)
                 fail(nil)
             } else if let count = value as? Int, count > 0 {
-                stagePhoto(session, remaining: count)
+                composer.busy(true, allowTyping: true)
+                stagePhoto(session, total: count)
             } else { fail(error) }
         }
     }
 
-    private func stagePhoto(_ session: JournalSession, remaining: Int) {
+    // The system picker returns ordered providers. Let each one release
+    // its original before asking for the next, and keep the caption live.
+    private func stagePhoto(_ session: JournalSession, total: Int, index: Int = 0, skipped: Int = 0, reason: String? = nil) {
+        guard self.session === session else { return }
+        if index == total {
+            if skipped == 0 { fail(nil) }
+            else if total == 1 { fail(reason ?? "Couldn’t load this photo.") }
+            else { fail("Added \(total - skipped) of \(total) photos. " + (reason ?? "Check your selection.")) }
+            return
+        }
+        composer.loadingPhotos(index + 1, count: total)
         session.receive("next", [:]) { [weak self, weak session] _, error in
             guard let self, let session, session === self.session else { return }
-            guard let asset = session.takeAttachment() else { fail(error); return }
+            guard let asset = session.takeAttachment() else {
+                stagePhoto(session, total: total, index: index + 1, skipped: skipped + 1, reason: reason ?? error)
+                return
+            }
             Task { [self] in
                 do {
                     let (photo, files) = try await self.store.preparePhoto(asset)
                     guard session === self.session else { return }
                     let photos = (self.writer.draft.body.photos ?? []) + [photo]
-                    self.writer.draft.body = JournalBody(kind: .photos, text: self.composer.field.text, photos: photos)
+                    self.writer.draft.body = JournalBody(kind: .photos, text: self.writer.draft.body.text, photos: photos)
                     self.writer.files.merge(files) { _, new in new }
                     self.persist()
-                    // Decode one selection at a time. A 12-photo album should
-                    // never buffer all 12 originals above SQLite at once.
+                    self.composer.configure(self.writer.draft, preservingInput: true)
                     await self.writer.flush()
                     guard session === self.session else { return }
-                    self.composer.configure(self.writer.draft, image: files[photo.preview.digest].flatMap { UIImage(data: $0) })
-                    if remaining > 1 && self.writer.files.isEmpty { self.stagePhoto(session, remaining: remaining-1) }
-                    else { self.fail(nil) }
-                } catch { self.fail(error.localizedDescription) }
+                    if self.writer.failed != nil { self.fail(nil); return }
+                    self.stagePhoto(session, total: total, index: index + 1, skipped: skipped, reason: reason)
+                } catch {
+                    self.stagePhoto(session, total: total, index: index + 1, skipped: skipped + 1,
+                                    reason: reason ?? error.localizedDescription)
+                }
             }
         }
     }

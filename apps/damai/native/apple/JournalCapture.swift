@@ -235,6 +235,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
     private var sheet: UIViewController?
     private var pending: Reply?
     private var providers: [NSItemProvider] = []
+    var photoCapacity = 12
     private var loading: Progress?
     private var attachment: JournalAttachment?
     // A native caller can transfer ownership of the prepared bytes without
@@ -307,7 +308,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
             var options = PHPickerConfiguration()
             options.filter = .images
             options.selection = .ordered
-            options.selectionLimit = 12
+            options.selectionLimit = max(1, min(12, photoCapacity))
             options.preferredAssetRepresentationMode = .current
             let picker = PHPickerViewController(configuration: options)
             picker.delegate = self
@@ -415,7 +416,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         guard picker === sheet else { return }
         dismiss()
-        guard results.count <= 12 else { answer(nil, "Choose up to 12 photos."); return }
+        guard results.count <= photoCapacity else { answer(nil, "Choose up to 12 photos in total."); return }
         providers = results.map(\.itemProvider)
         answer(providers.count)
     }
@@ -433,7 +434,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
         let provider = providers[0]
         let name = provider.suggestedName
         guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true })
-        else { answer(nil, "Choose an image from your library."); return }
+        else { providers.removeFirst(); answer(nil, "Choose an image from your library."); return }
         // The provider delivers on its own queue and unlinks the temporary
         // file when this callback returns. Keep the exact supplied bytes.
         loading = provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, _ in
