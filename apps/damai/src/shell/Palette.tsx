@@ -1,5 +1,7 @@
 import {
   Fragment,
+  memo,
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -10,10 +12,8 @@ import {
 } from "react";
 import {
   Check,
-  Command,
   FilePlus2,
   FileText,
-  FileSearch,
   Heading,
   Link2,
   List,
@@ -28,7 +28,7 @@ import { d, t } from "../design/tokens.stylex";
 import { Material } from "../design/Material";
 import { android } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
-import { Icon, Keys, fileIcon, ui } from "../design/ui";
+import { Keys, fileIcon, ui } from "../design/ui";
 import { directory, displayName } from "../vault/records";
 import { commandHits } from "./commands";
 import { panes } from "./layout";
@@ -39,20 +39,22 @@ import type { SearchHit, Span } from "../search/types";
 const s = stylex.create({
   big: { width: "100%", height: "100%", maxHeight: "none" },
   palette: {
-    width: "min(604px,calc(100vw - 28px))",
+    width: "min(620px,calc(100vw - 28px))",
     // The dialog has intrinsic height. A percentage max-height on its child
     // resolves to zero in WebKit, even when a viewport limit is available.
-    height: "min(var(--palette-height,449px),calc(var(--screen,100dvh) - 90px))",
+    // Header + footer + list padding + group + eight compact rows.
+    height: "min(var(--palette-height,444px),calc(var(--screen,100dvh) - 90px))",
     display: "flex",
     flexDirection: "column",
   },
   header: {
-    height: 57,
+    height: 56,
     flexShrink: 0,
     display: "flex",
     alignItems: "center",
-    gap: 11,
-    paddingInline: 17,
+    gap: 10,
+    paddingInlineStart: 20,
+    paddingInlineEnd: 14,
     color: t.faint,
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
@@ -178,11 +180,10 @@ const s = stylex.create({
     borderRadius: 13,
   },
   resultMaterial: { gap: 17, minHeight: 54, letterSpacing: ".003em", borderRadius: 18 },
-  caption: { flexDirection: "column", alignItems: "flex-start", gap: 2 },
-  phoneSub: { fontSize: "13.5px", maxWidth: "100%", color: t.muted, lineHeight: 1.25 },
+
+  phoneSub: { fontSize: "13px", maxWidth: "38%" },
   mdSub: { fontSize: "14px" },
   phoneTitle: { fontWeight: 470, lineHeight: 1.33 },
-  phoneMark: { backgroundColor: t.chosen },
   phoneGroup: {
     fontSize: "14px",
     color: t.muted,
@@ -205,7 +206,7 @@ const s = stylex.create({
     paddingInline: 9,
     paddingTop: 0,
   },
-  mobileSnippet: { fontSize: "14px", marginTop: 3 },
+  mobileSnippet: { fontSize: "14px", marginTop: 4 },
 
   query: {
     height: "100%",
@@ -214,25 +215,44 @@ const s = stylex.create({
     flexGrow: 1,
     color: t.ink,
     outlineStyle: "none",
-    fontSize: "15px",
-    letterSpacing: "-.017em",
+    fontSize: d.title,
+    letterSpacing: "-.015em",
+    caretColor: t.accent,
   },
-  tabs: { gap: 3, flexShrink: 0 },
-  mode: { height: 26, width: 26, borderRadius: d.m },
+  tabs: { gap: 2, flexShrink: 0 },
+  mode: {
+    height: 28,
+    paddingInline: 10,
+    fontSize: d.small,
+    fontWeight: 500,
+    borderRadius: d.m,
+    color: { default: t.faint, ":hover": t.ink },
+    backgroundColor: { default: "transparent", ":hover": t.hover },
+    "@media(pointer:coarse)": { height: 38, paddingInline: 13 },
+  },
   group: {
-    paddingInline: 11,
-    height: 29,
+    paddingInline: 12,
+    height: 28,
     display: "flex",
     alignItems: "center",
-    gap: 5,
     color: t.faint,
     fontWeight: 500,
-    fontSize: "11.5px",
+    fontSize: d.small,
   },
+  nextGroup: { marginTop: 8 },
+  pinnedHeading: {
+    position: "sticky",
+    top: 0,
+    height: 36,
+    paddingBlockStart: 8,
+    zIndex: 1,
+    backgroundColor: t.pop,
+  },
+  pinnedList: { paddingBlockStart: 0, scrollPaddingBlockStart: 36 },
   list: {
-    paddingInline: 7,
-    paddingBlock: 4,
-    scrollPaddingBlock: 6,
+    paddingInline: 8,
+    paddingBlock: 8,
+    scrollPaddingBlock: 8,
     flexGrow: 1,
     flexBasis: 0,
     overscrollBehavior: "contain",
@@ -242,41 +262,64 @@ const s = stylex.create({
   result: {
     display: "flex",
     width: "100%",
-    minHeight: 37,
+    minHeight: 38,
     borderRadius: d.m,
     alignItems: "center",
-    gap: 11,
+    gap: 10,
     paddingInline: 12,
     paddingBlock: 6,
-    fontSize: "13.5px",
+    fontSize: "14px",
     color: t.ink,
-    "@media(pointer:coarse)": { minHeight: 47, fontSize: "15px" },
   },
+  // Offscreen desktop rows already have a minimum height. Their contents can
+  // wait until the browser brings them near the scrolling viewport.
+  offscreen: { contentVisibility: "auto", containIntrinsicBlockSize: "auto 0px" },
+  touch: { "@media(pointer:coarse)": { minHeight: 47, fontSize: "15px" } },
+  preview: { minHeight: 62 },
   hover: { "@media (hover:hover)": { ":hover": { backgroundColor: t.hover } } },
   active: { backgroundColor: t.chosen },
-  info: { gap: 10, alignItems: "baseline" },
+  info: { gap: 12, alignItems: "baseline" },
   icon: { color: t.muted, flexShrink: 0 },
-  name: { fontWeight: 500, maxWidth: "100%" },
-  sub: { fontSize: d.small, color: t.faint, flexShrink: 3, minWidth: 0 },
+  name: { fontWeight: 500, lineHeight: 1.4 },
+  check: { flexShrink: 0, alignSelf: "center", color: t.accent, marginInlineStart: -5 },
+  sub: {
+    fontSize: d.small,
+    color: t.faint,
+    flexShrink: 0,
+    maxWidth: "42%",
+    marginInlineStart: "auto",
+    gap: 10,
+    fontVariantNumeric: "tabular-nums",
+  },
+  // Keep the nearest folder or words in view. <bdi> preserves the text's own direction.
+  tail: { direction: "rtl" },
+  context: {
+    display: "inline-block",
+    verticalAlign: "top",
+    maxWidth: "44%",
+  },
+  line: { flexShrink: 0 },
+  match: { borderRadius: 2, color: t.ink, backgroundColor: t.hit },
   resultText: {
     // An ellipsis can inherit the highlight of a clipped word.
     textOverflow: "clip",
     maskImage: "linear-gradient(to right,black calc(100% - 12px),transparent)",
-    fontSize: "12.5px",
+    fontSize: d.ui,
     color: t.muted,
     display: "block",
     marginTop: 3,
-    lineHeight: 1.5,
+    lineHeight: 1.45,
     minWidth: 0,
   },
   footer: {
     flexShrink: 0,
     display: "flex",
     alignItems: "center",
-    gap: 16,
+    gap: 10,
     backgroundColor: t.panel,
-    height: 42,
-    paddingInline: 16,
+    height: 40,
+    paddingInlineStart: 20,
+    paddingInlineEnd: 14,
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: t.border,
@@ -286,24 +329,30 @@ const s = stylex.create({
   shortcut: { display: "inline-flex", alignItems: "center", gap: 7, flexShrink: 0 },
   show: { fontWeight: 500, color: t.ink },
   blank: {
-    padding: 32,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    height: "100%",
+    gap: 4,
     textAlign: "center",
-    maxWidth: 355,
+    maxWidth: 330,
     margin: "auto",
+    paddingInline: 12,
     fontSize: d.ui,
     color: t.faint,
     lineHeight: "22px",
   },
+  blankHeading: { fontWeight: 500, fontSize: "14px", color: t.muted },
   action: {
     padding: "3px 6px",
     borderRadius: d.s,
     backgroundColor: { default: "transparent", ":hover": t.hover },
   },
-  extra: { color: t.faint, flexShrink: 0 },
 });
 const modes: Record<Mode, [string, string, LucideIcon]> = {
-  commands: ["Type a command…", "Commands", Command],
-  open: ["Go to a file…", "Recent", FileSearch],
+  commands: ["Type a command…", "Commands", Search],
+  open: ["Go to a file…", "Recent", Search],
   search: ["Search the vault…", "Search", Search],
   pins: ["Filter pinned notes…", "Pinned notes", Pin],
   tabs: ["Filter tabs…", "Open tabs", List],
@@ -322,35 +371,162 @@ type Option = {
   command?: string;
   span?: Span;
   hit?: SearchHit;
+  nameMatch?: Span;
   chosen?: boolean;
   create?: string;
 };
-function highlight(hit: SearchHit) {
+function highlight(hit: SearchHit, mobile: boolean) {
+  // The worker's excerpt can start halfway through a heading and end in
+  // a table. Keep the matching line and the original UTF-16 hit offsets.
+  const { snippet, highlights } = hit;
+  const first = highlights[0];
+  if (!first) return snippet;
+  const prefix = snippet.slice(0, first.from);
+  let context = prefix
+    .slice(prefix.lastIndexOf("\n") + 1)
+    .replace(/^\s*(?:#{1,6}|>|[-*+](?:\s+\[[ xX]\])?|\d+[.)])\s+/, "")
+    .trimStart()
+    .replace(/\s+/g, " ");
+  // Prefer a whole word at the left edge. CSS limits long unbroken
+  // words and wide characters without measuring the DOM while typing.
+  const limit = mobile ? 15 : 34;
+  if (context.length > limit) {
+    const word = context.indexOf(" ", context.length - limit);
+    if (word >= 0 && word < context.length - 1) context = "…" + context.slice(word + 1);
+  }
   const nodes: React.ReactNode[] = [];
-  let start = 0;
-  for (const { from, to } of hit.highlights) {
+  if (context) {
+    nodes.push(
+      <span key="before" {...stylex.props(ui.truncate, s.tail, s.context)}>
+        <bdi>{context.trimEnd()}</bdi>
+      </span>,
+    );
+    if (context.endsWith(" ")) nodes.push(" ");
+  }
+  const next = snippet.indexOf("\n", first.to);
+  const end = next === -1 ? snippet.length : next;
+  let start = first.from;
+  for (const { from, to } of highlights) {
+    if (from >= end) break;
     if (from < start) continue;
     nodes.push(
-      hit.snippet.slice(start, from),
-      <mark key={from}>{hit.snippet.slice(from, to)}</mark>,
+      snippet.slice(start, from),
+      <mark key={from} {...stylex.props(s.match)}>
+        {snippet.slice(from, to)}
+      </mark>,
     );
     start = to;
   }
-  nodes.push(hit.snippet.slice(start));
+  nodes.push(snippet.slice(start, end));
   return nodes;
 }
 function searchResult(h: SearchHit, mode: Mode): Option {
   const full = mode === "search" && h.field === "body";
+  const name = displayName(h.path);
+  const offset = full ? -1 : h.snippet.indexOf(name);
+  const match =
+    offset < 0
+      ? undefined
+      : h.highlights.find(({ from, to }) => from >= offset && to <= offset + name.length);
   return {
     key: h.id,
     file: h.id,
-    name: displayName(h.path),
+    name,
+    nameMatch: match ? { from: match.from - offset, to: match.to - offset } : undefined,
     Icon: fileIcon(h.path),
     extra: directory(h.path),
     hit: full ? h : undefined,
     span: full ? { from: h.from, to: h.to } : undefined,
   };
 }
+
+// A key repeat only changes the two rows at either end of the move.
+const Result = memo(function Result({
+  row,
+  position,
+  selected,
+  showSelection,
+  mobile,
+  choose,
+}: {
+  row: Option;
+  position: number;
+  selected: boolean;
+  showSelection: boolean;
+  mobile: boolean;
+  choose: (row: Option, beside: boolean) => void;
+}) {
+  const material = mobile && android;
+  const { name, nameMatch } = row;
+  return (
+    <button
+      data-result
+      id={"opt-" + position}
+      type="button"
+      {...stylex.props(
+        s.result,
+        !mobile && [s.touch, s.offscreen],
+        !mobile && row.hit && s.preview,
+        !mobile && !selected && s.hover,
+        mobile && s.resultMobile,
+        material && s.resultMaterial,
+        selected && showSelection && s.active,
+      )}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => choose(row, e.metaKey || e.ctrlKey || e.altKey)}
+      tabIndex={-1}
+      role="option"
+      aria-selected={selected}
+    >
+      {(row.command || row.Icon !== FileText) &&
+        (mobile ? (
+          <span {...stylex.props(s.selectIcon)}>
+            {row.command ? (
+              <ActionIcon icon={row.Icon} id={row.command} />
+            ) : (
+              <row.Icon size={21} strokeWidth={1.85} aria-hidden />
+            )}
+          </span>
+        ) : (
+          <row.Icon size={16} {...stylex.props(s.icon)} aria-hidden />
+        ))}
+      <span {...stylex.props(ui.col, ui.fill)}>
+        <span {...stylex.props(ui.row, s.info)}>
+          <span {...stylex.props(ui.truncate, s.name, mobile && s.phoneTitle)}>
+            {nameMatch ? (
+              <>
+                {name.slice(0, nameMatch.from)}
+                <mark {...stylex.props(s.match)}>{name.slice(nameMatch.from, nameMatch.to)}</mark>
+                {name.slice(nameMatch.to)}
+              </>
+            ) : (
+              name
+            )}
+          </span>
+          {row.chosen && (
+            <Check size={mobile ? 16 : 14} aria-label="Current" {...stylex.props(s.check)} />
+          )}
+          {!row.command && (row.extra || row.hit) && (
+            <span {...stylex.props(ui.row, s.sub, mobile && s.phoneSub, material && s.mdSub)}>
+              {row.extra && (
+                <span title={row.extra} {...stylex.props(ui.truncate, s.tail)}>
+                  <bdi>{row.extra}</bdi>
+                </span>
+              )}
+              {row.hit && <span {...stylex.props(s.line)}>L{row.hit.line}</span>}
+            </span>
+          )}
+        </span>
+        {row.hit && (
+          <span {...stylex.props(ui.truncate, s.resultText, mobile && s.mobileSnippet)}>
+            {highlight(row.hit, mobile)}
+          </span>
+        )}
+      </span>
+      {row.keymap && !mobile && <Keys chord={row.keymap} />}
+    </button>
+  );
+});
 
 export function Palette({
   c,
@@ -519,25 +695,28 @@ export function Palette({
   }, [queryKey]);
   useLayoutEffect(() => {
     list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-  function choose(row?: Option, beside = false) {
-    if (!row || waiting) return;
-    if (row.command) return c.run(row.command);
-    if (row.create) {
-      void c.create(row.create).catch((e) => {
+  }, [active, waiting]);
+  const choose = useCallback(
+    (row?: Option, beside = false) => {
+      if (!row || waiting) return;
+      if (row.command) return c.run(row.command);
+      if (row.create) {
+        void c.create(row.create).catch((e) => {
+          w.layer();
+          w.error(e);
+        });
+        return;
+      }
+      if (!row.file) return;
+      if (mode === "trash") {
         w.layer();
-        w.error(e);
-      });
-      return;
-    }
-    if (!row.file) return;
-    if (mode === "trash") {
-      w.layer();
-      void c.trash(w.vault.entries.get(row.file)!, false).catch(w.error);
-      return;
-    }
-    c.open(row.file, { side: beside ? "right" : undefined, seek: row.span, pane: row.pane });
-  }
+        void c.trash(w.vault.entries.get(row.file)!, false).catch(w.error);
+        return;
+      }
+      c.open(row.file, { side: beside ? "right" : undefined, seek: row.span, pane: row.pane });
+    },
+    [c, w, mode, waiting],
+  );
   // The search worker can take longer than the next keystroke, especially
   // while opening a large vault. Never choose a row from the previous query.
   const resolveQueued = useEffectEvent(() => {
@@ -586,10 +765,54 @@ export function Palette({
     mobile || capacity === undefined
       ? undefined
       : ({
-          "--palette-height": Math.min(449, 146 + Math.max(1, capacity) * 37) + "px",
+          "--palette-height": Math.min(444, 140 + Math.max(1, capacity) * 38) + "px",
         } as React.CSSProperties);
   const hasModes = mode === "open" || mode === "search" || mode === "commands";
   const grouped = mode === "commands" && !query.trim();
+  const switcher = hasModes && (
+    <div
+      role="group"
+      aria-label="Search mode"
+      {...stylex.props(mobile ? s.chipRow : [ui.row, s.tabs], material && s.chipRowMd)}
+    >
+      {(["open", "search", "commands"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          aria-label={m === "open" ? "Quick open" : modes[m][1]}
+          aria-pressed={mode === m}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (mode !== m) c.pick(m, query);
+            else field.current?.focus();
+          }}
+          {...stylex.props(
+            mobile ? s.segment : s.mode,
+            material && s.chipMd,
+            mode === m && (material ? s.activeChip : mobile ? s.activeSegment : ui.selected),
+          )}
+        >
+          {material && (
+            <span {...stylex.props(s.segmentIcon)}>
+              <Material
+                size={19}
+                name={
+                  mode === m
+                    ? "check"
+                    : m === "open"
+                      ? "folder"
+                      : m === "search"
+                        ? "search"
+                        : "bolt"
+                }
+              />
+            </span>
+          )}
+          {m === "open" ? "Files" : m === "search" ? "Text" : "Commands"}
+        </button>
+      ))}
+    </div>
+  );
   const input = (
     <input
       {...stylex.props(s.query, mobile && s.phoneQuery, material && s.mdQuery)}
@@ -655,180 +878,85 @@ export function Palette({
           </>
         ) : (
           <>
-            <Symbol size={19} aria-hidden />
+            <Symbol size={18} aria-hidden />
             {input}
+            {switcher}
           </>
         )}
-        {!mobile && hasModes && (
-          <div {...stylex.props(ui.row, s.tabs)}>
-            {(["open", "search", "commands"] as const).map((m) => (
-              <Icon
-                key={m}
-                label={m === "open" ? "Quick open" : modes[m][1]}
-                icon={modes[m][2]}
-                xstyle={[s.mode, m === mode && ui.selected]}
-                size={15}
-                aria-pressed={mode === m}
-                onClick={() => c.pick(m, query)}
-              />
-            ))}
-          </div>
-        )}
       </div>
-      {mobile && hasModes && (
-        <div
-          role="group"
-          aria-label="Search mode"
-          {...stylex.props(s.chipRow, material && s.chipRowMd)}
-        >
-          {(["open", "search", "commands"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-label={m === "open" ? "Quick open" : modes[m][1]}
-              aria-pressed={mode === m}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                if (mode !== m) c.pick(m, query);
-                else field.current?.focus();
-              }}
-              {...stylex.props(
-                s.segment,
-                material && s.chipMd,
-                mode === m && (material ? s.activeChip : s.activeSegment),
-              )}
-            >
-              {material && (
-                <span {...stylex.props(s.segmentIcon)}>
-                  <Material
-                    size={19}
-                    name={
-                      mode === m
-                        ? "check"
-                        : m === "open"
-                          ? "folder"
-                          : m === "search"
-                            ? "search"
-                            : "bolt"
-                    }
-                  />
-                </span>
-              )}
-              {m === "open" ? "Files" : m === "search" ? "Text" : "Commands"}
-            </button>
-          ))}
-        </div>
-      )}
+      {mobile && switcher}
       <div
         id="suggestions"
         role="listbox"
         ref={list}
         aria-label="Results"
-        {...stylex.props(s.list, mobile && s.mobileList)}
+        {...stylex.props(s.list, !mobile && !grouped && s.pinnedList, mobile && s.mobileList)}
         aria-busy={waiting}
       >
         {choices.length > 0 && !grouped && (
           <div
-            {...stylex.props(s.group, mobile && s.phoneGroup, material && s.groupMd)}
+            {...stylex.props(
+              s.group,
+              mobile ? s.phoneGroup : s.pinnedHeading,
+              material && s.groupMd,
+            )}
             role="presentation"
           >
-            {mode === "open" && query ? "Files" : title}
+            {hasModes && query.trim() ? "Results" : title}
           </div>
         )}
         {choices.map((row, i) => (
           <Fragment key={row.key}>
             {grouped && row.extra !== choices[i - 1]?.extra && (
               <div
-                {...stylex.props(s.group, mobile && s.phoneGroup, material && s.groupMd)}
+                {...stylex.props(
+                  s.group,
+                  i > 0 && s.nextGroup,
+                  mobile && s.phoneGroup,
+                  material && s.groupMd,
+                )}
                 role="presentation"
               >
                 {row.extra}
               </div>
             )}
-            <button
-              data-result
-              id={"opt-" + i}
-              type="button"
-              {...stylex.props(
-                s.result,
-                !mobile && active !== i && s.hover,
-                mobile && s.resultMobile,
-                material && s.resultMaterial,
-                active === i &&
-                  (!mobile || !!query || index > 0) &&
-                  (mobile ? s.phoneMark : s.active),
-              )}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => choose(row, e.metaKey || e.ctrlKey || e.altKey)}
-              tabIndex={-1}
-              role="option"
-              aria-selected={active === i}
-            >
-              {mobile ? (
-                <span {...stylex.props(s.selectIcon, row.chosen && ui.accent)}>
-                  {row.command ? (
-                    <ActionIcon icon={row.Icon} id={row.command} />
-                  ) : material && row.file && row.Icon === FileText ? (
-                    <Material name="description" />
-                  ) : (
-                    <row.Icon size={21} strokeWidth={1.85} />
-                  )}
-                </span>
-              ) : (
-                <row.Icon size={16} {...stylex.props(s.icon)} />
-              )}
-              <span {...stylex.props(ui.col, ui.fill)}>
-                <span {...stylex.props(ui.row, s.info, mobile && s.caption)}>
-                  <span {...stylex.props(ui.truncate, s.name, mobile && s.phoneTitle)}>
-                    {row.name}
-                  </span>
-                  {row.extra && !row.command && (
-                    <span
-                      {...stylex.props(
-                        s.sub,
-                        ui.truncate,
-                        mobile && s.phoneSub,
-                        material && s.mdSub,
-                      )}
-                    >
-                      {row.extra}
-                    </span>
-                  )}
-                </span>
-                {row.hit && (
-                  <span {...stylex.props(ui.truncate, s.resultText, mobile && s.mobileSnippet)}>
-                    {highlight(row.hit)}
-                  </span>
-                )}
-              </span>
-              {row.hit && <span {...stylex.props(ui.quiet)}>L{row.hit.line}</span>}
-              {row.keymap && !state.mobile ? (
-                <Keys chord={row.keymap} caps />
-              ) : row.chosen ? (
-                <Check size={mobile ? 20 : 14} {...stylex.props(s.extra, mobile && ui.accent)} />
-              ) : null}
-            </button>
+            <Result
+              row={row}
+              position={i}
+              selected={active === i}
+              showSelection={!mobile || !!query || index > 0}
+              mobile={mobile}
+              choose={choose}
+            />
           </Fragment>
         ))}
         {!waiting && !choices.length && (
-          <p {...stylex.props(s.blank)}>
-            {mode === "search" && !query.trim()
-              ? "Search by phrase, #tag, file: or path:"
-              : mode === "trash" && !query
-                ? "Trash is empty."
-                : mode === "pins" && !query
-                  ? "No pinned notes."
-                  : "No matches."}
+          <p role="status" {...stylex.props(s.blank)}>
+            {mode === "search" && !query.trim() ? (
+              <>
+                <span {...stylex.props(s.blankHeading)}>Search across notes</span>
+                <span>Try "exact phrases", #tags or path:folder</span>
+              </>
+            ) : mode === "trash" && !query ? (
+              "Trash is empty."
+            ) : mode === "pins" && !query ? (
+              "No pinned notes."
+            ) : (
+              "No matches."
+            )}
           </p>
         )}
       </div>
       {!mobile && (
         <footer {...stylex.props(s.footer)}>
-          {mode === "search" && !state.mobile && (
-            <span {...stylex.props(ui.quiet, ui.truncate)}>Use quotes for an exact phrase</span>
+          {hasModes && (
+            <span {...stylex.props(s.shortcut, ui.quiet)}>
+              <Keys chord="Tab" caps />
+              Switch mode
+            </span>
           )}
           <span {...stylex.props(ui.fill)} />
-          {mode !== "commands" && mode !== "trash" && !choices[active]?.create && !state.mobile && (
+          {mode !== "commands" && mode !== "trash" && !choices[active]?.create && (
             <button
               {...stylex.props(s.shortcut, s.action)}
               disabled={active < 0 || waiting}
@@ -850,7 +978,7 @@ export function Palette({
                 : choices[active]?.create
                   ? "Create"
                   : "Open"}
-            {!state.mobile && <Keys caps chord="Enter" />}
+            <Keys caps chord="Enter" />
           </button>
         </footer>
       )}
