@@ -29,6 +29,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var width: CGFloat = 0
     private var contentHeight: CGFloat = 0
     private var layouts = [JournalLayout]()
+    private var expanded = Set<String>()
     private var rows = [JournalEntry]()
     private var earlier = false, later = false
     private var fetching = false
@@ -312,16 +313,39 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
         let cache = invalidate ? [:] : Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
+        if !expanded.isEmpty { expanded.formIntersection(entries.map { $0.event.id }) }
         layouts = entries.enumerated().map { index, item in
             let prior = index == 0 ? nil : entries[index-1]
             let following = index + 1 == entries.count ? nil : entries[index+1]
-            if let old = cache[item.id], old.row == item,
+            let full = expanded.contains(item.event.id)
+            if let old = cache[item.id], old.row == item, (!full || old.badge == nil),
                old.previous == JournalLayout.group(prior, item),
                old.next == JournalLayout.group(item, following),
                (old.day == nil) == (prior?.event.day == item.event.day) { return old }
-            return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection)
+            return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection, full: full)
         }
         contentHeight = layouts.reduce(CGFloat.zero) { $0 + $1.height }
+    }
+
+    private func expand(_ event: JournalRecord) {
+        guard let index = layouts.firstIndex(where: { $0.row.event.id == event.id && $0.badge != nil }) else { return }
+        expanded.insert(event.id)
+        let path = IndexPath(row: index, section: 0)
+        let top = table.rectForRow(at: path).minY - table.contentOffset.y
+        layingOut = true
+        // Only this row grows. Keep the visible line and any active audio,
+        // map or photos in place, even when the last message was pinned.
+        UIView.performWithoutAnimation {
+            measure(rows)
+            (table.cellForRow(at: path) as? JournalCell)?.display(layouts[index], store: store, host: self)
+            table.beginUpdates()
+            table.endUpdates()
+            updateInsets()
+            table.layoutIfNeeded()
+            setOffset(table.rectForRow(at: path).minY - top)
+        }
+        layingOut = false
+        updateJump()
     }
 
     private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false) {
@@ -392,6 +416,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
         let layout = layouts[indexPath.row]
         cell.display(layout, store: store, host: self)
+        cell.onExpand = { [weak self] event in self?.expand(event) }
         cell.onOpen = { [weak self] row in
             if row.body.kind == .document { self?.openDocument(row) }
             else { self?.history(layout.row) }
@@ -713,6 +738,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func actions(_ row: JournalEntry) -> UIMenu {
         var items = [UIMenuElement]()
+        if let badge = layouts.first(where: { $0.row.event.id == row.event.id })?.badge {
+            items.append(UIAction(title: badge, image: UIImage(systemName: "text.append")) { [weak self] _ in
+                self?.expand(row.event)
+            })
+        }
         if row.body.kind == .document {
             items.append(UIAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] _ in self?.openDocument(row.event) })
         } else {

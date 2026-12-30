@@ -7,6 +7,7 @@ struct JournalLayout {
     let day: String?
     let time: String
     let text: NSAttributedString
+    let linkRanges: [NSRange]
     let font: UIFont
     let clockFont: UIFont
     let bubbleFrame: CGRect
@@ -36,18 +37,54 @@ struct JournalLayout {
         clockFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11.5), maximumPointSize: 18, compatibleWith: traits)
         let source = item.body.text
         let truncated = !full && source.utf16.count > 1800
-        let content = truncated ? String(source.prefix(1350)) + "…" : source
+        var wholeTokens: Int?
+        let content: String
+        if truncated {
+            // Keep the truncation point on a character boundary, including
+            // composed emoji. The message itself is never shortened.
+            var end = source.startIndex
+            var length = 0
+            while end < source.endIndex {
+                length += source[end].utf16.count
+                guard length <= 1350 else { break }
+                end = source.index(after: end)
+            }
+            // Prefer a word boundary near the cutoff. Long unbroken text
+            // and languages without spaces still have a safe fallback.
+            if !source[end].isWhitespace, let last = source[..<end].suffix(60).lastIndex(where: { $0.isWhitespace }) {
+                end = last
+            }
+            while end > source.startIndex && source[source.index(before: end)].isWhitespace {
+                end = source.index(before: end)
+            }
+            content = String(source[..<end])
+            if !source[end].isWhitespace {
+                let stop = content.lastIndex(where: { $0.isWhitespace }) ?? content.startIndex
+                wholeTokens = content[..<stop].utf16.count
+            }
+        } else { content = source }
         badge = truncated ? "Read more" : nil
         let maxBubble = max(80, floor(min(530, width - max(36, min(78, width * 0.135)))))
         let isMedia = kind == .photos || kind == .place
         let inset: CGFloat = 11
         let raw = NSMutableAttributedString(string: content, attributes: [.font: font, .foregroundColor: JournalChrome.ink])
+        var links = [NSRange]()
         if content.contains(".") || content.contains(":") {
             for found in Self.links?.matches(in: content, range: NSRange(location: 0, length: raw.length)) ?? [] {
+                // A URL crossing the cutoff must not open a partial destination.
+                if let wholeTokens, NSMaxRange(found.range) > wholeTokens { continue }
                 if let url = found.url, Browser.webURL(url.absoluteString) != nil {
+                    links.append(found.range)
                     raw.addAttribute(.link, value: url, range: found.range)
                 }
             }
+        }
+        linkRanges = links
+        if let badge {
+            raw.append(NSAttributedString(string: "…\u{a0}", attributes: [.font: font, .foregroundColor: JournalChrome.ink]))
+            raw.append(NSAttributedString(string: badge.replacingOccurrences(of: " ", with: "\u{a0}"), attributes: [
+                .font: UIFont.systemFont(ofSize: font.pointSize, weight: .medium), .foregroundColor: JournalChrome.action
+            ]))
         }
         text = raw
         var mediaSize = CGSize.zero
@@ -74,7 +111,7 @@ struct JournalLayout {
         let edited = item.count > 1 ? (item.conflict ? "Versions" : "edited") : ""
         let clock = JournalChrome.clock(item.event)
         time = edited.isEmpty ? clock : edited + "  " + clock
-        overlay = isMedia && content.isEmpty
+        overlay = isMedia && raw.length == 0
         let badgeSize = (time as NSString).size(withAttributes: [.font: clockFont])
         let stampWidth = ceil(badgeSize.width) + (overlay ? 11 : 0)
         let stampHeight = ceil(badgeSize.height) + (overlay ? 4 : 0)
@@ -86,7 +123,7 @@ struct JournalLayout {
         if mediaSize.height > 0 {
             mediaFrame = CGRect(origin: CGPoint(x: isMedia ? 2 : inset, y: y), size: mediaSize)
             y += mediaSize.height
-            if !content.isEmpty { y += isMedia ? 6 : 4 }
+            if raw.length > 0 { y += isMedia ? 6 : 4 }
         } else {
             mediaFrame = .zero
         }
@@ -94,7 +131,7 @@ struct JournalLayout {
         // Reserve only the width actually needed at the end of the final
         // line. A bidi ending gets its own row so its trailing edge is safe.
         let needed = measured.trailing + 8 + stampWidth
-        if !overlay && !content.isEmpty {
+        if !overlay && raw.length > 0 {
             if !measured.rtl && needed <= maxText && (needed <= bodyWidth + 46 || measured.height < font.lineHeight * 1.6) {
                 bodyWidth = max(bodyWidth, needed)
             } else {
@@ -113,20 +150,43 @@ struct JournalLayout {
         height = h + gap
     }
 
+    // TextKit applies different fallback-font metrics when attached to a
+    // text view. Size against the same surface, then drop the private text.
+    private static let probe = JournalText.message()
+
     private static func measure(_ string: NSAttributedString, width: CGFloat) -> (width: CGFloat, height: CGFloat, trailing: CGFloat, rtl: Bool) {
         guard string.length > 0 else { return (0, 0, 0, false) }
-        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        let storage = NSTextStorage(attributedString: string)
-        let layout = NSLayoutManager()
-        storage.addLayoutManager(layout)
-        layout.addTextContainer(container)
-        layout.ensureLayout(for: container)
-        let bounds = layout.usedRect(for: container)
-        let last = layout.lineFragmentUsedRect(forGlyphAt: max(0, layout.numberOfGlyphs - 1), effectiveRange: nil)
-        let emptyLast = layout.extraLineFragmentRect.height > 0
-        return (min(width, ceil(bounds.maxX + 0.5)), ceil(bounds.height + layout.extraLineFragmentRect.height),
-                emptyLast ? 0 : ceil(last.maxX), last.minX > 0.5)
+        probe.bounds = CGRect(x: 0, y: 0, width: width, height: 44)
+        probe.attributedText = string
+        defer { probe.attributedText = nil }
+        let fit = probe.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        guard let layout = probe.textLayoutManager else { return (width, ceil(fit.height), width, true) }
+        layout.ensureLayout(for: layout.documentRange)
+        var wrapped = false
+        var maxX: CGFloat = 0, maxY: CGFloat = 0
+        var last = CGRect.zero
+        layout.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            if fragment.textLineFragments.count > 1 { wrapped = true }
+            let frame = fragment.layoutFragmentFrame
+            maxY = max(maxY, frame.maxY)
+            for line in fragment.textLineFragments {
+                last = line.typographicBounds.offsetBy(dx: frame.minX, dy: frame.minY)
+                maxX = max(maxX, last.maxX)
+                maxY = max(maxY, last.maxY)
+            }
+            return true
+        }
+        // A second wrap at a narrower width would move the final line
+        // across the timestamp. Keep the width we actually measured.
+        var used = wrapped ? width : min(width, ceil(maxX + 0.5))
+        let height = ceil(max(maxY, fit.height))
+        // Emoji advances and trailing spaces may exceed their ink bounds.
+        // Keep the original width if shrinking would introduce another line.
+        if used < width, used > 0, string.string.contains(where: { $0.isNewline }),
+           ceil(probe.sizeThatFits(CGSize(width: used, height: .greatestFiniteMagnitude)).height) > height {
+            used = width
+        }
+        return (used, height, ceil(last.maxX), last.minX > 0.5)
     }
 
     // The tail is part of the same fill. Separate layers can show a seam
@@ -159,12 +219,37 @@ struct JournalLayout {
 
 // Leave the pan and long press on the table except on a real link.
 private final class JournalText: UITextView {
-    var openLink: ((URL) -> Void)?
+    static func message() -> JournalText {
+        let label = JournalText(frame: .zero, textContainer: nil)
+        label.isEditable = false
+        label.isSelectable = true
+        label.isScrollEnabled = false
+        label.backgroundColor = .clear
+        label.contentInsetAdjustmentBehavior = .never
+        label.textContainerInset = .zero
+        label.textContainer.lineFragmentPadding = 0
+        label.linkTextAttributes = [.foregroundColor: JournalChrome.action, .underlineStyle: NSUnderlineStyle.single.rawValue]
+        return label
+    }
+    var linkRanges = [NSRange]()
+
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard bounds.contains(point), let pos = closestPosition(to: point) else { return false }
-        let offset = offset(from: beginningOfDocument, to: pos)
-        guard offset < textStorage.length else { return false }
-        return textStorage.attribute(.link, at: offset, effectiveRange: nil) != nil
+        guard bounds.contains(point), !linkRanges.isEmpty else { return false }
+        // Insertion positions snap to line ends and can redirect a tap on
+        // whitespace to a URL. Only the link's actual line fragments count.
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return false }
+        for range in linkRanges {
+            guard let start = content.location(content.documentRange.location, offsetBy: range.location),
+                  let end = content.location(start, offsetBy: range.length),
+                  let span = NSTextRange(location: start, end: end) else { continue }
+            var found = false
+            layout.enumerateTextSegments(in: span, type: .standard, options: [.rangeNotRequired]) { _, rect, _, _ in
+                found = rect.contains(point)
+                return !found
+            }
+            if found { return true }
+        }
+        return false
     }
 }
 
@@ -173,9 +258,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     private let shape = CAShapeLayer()
     private let day = UILabel()
     private let stamp = UILabel()
-    private let label = JournalText(frame: .zero, textContainer: nil)
+    private let label = JournalText.message()
     private var media: UIView?
     private var layout: JournalLayout?
+    var onExpand: ((JournalRecord) -> Void)?
     var onOpen: ((JournalRecord) -> Void)?
     var onURL: ((URL) -> Void)?
     var onLongPress: ((JournalEntry) -> UIMenu?)?
@@ -194,15 +280,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         contentView.addSubview(day)
         contentView.addSubview(bubble)
         bubble.layer.addSublayer(shape)
-        label.isEditable = false
-        label.isSelectable = true
-        label.isScrollEnabled = false
-        label.backgroundColor = .clear
-        label.contentInsetAdjustmentBehavior = .never
-        label.textContainerInset = .zero
-        label.textContainer.lineFragmentPadding = 0
         label.delegate = self
-        label.linkTextAttributes = [.foregroundColor: JournalChrome.action, .underlineStyle: NSUnderlineStyle.single.rawValue]
         bubble.addSubview(label)
         bubble.addSubview(stamp)
         stamp.clipsToBounds = true
@@ -222,13 +300,17 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         super.prepareForReuse()
         layout = nil
         onOpen = nil
+        onExpand = nil
+        label.accessibilityCustomActions = nil
         onURL = nil
         onLongPress = nil
         releaseMedia()
     }
 
     @objc private func expand(_ gesture: UITapGestureRecognizer) {
-        if let layout, layout.messageFrame.contains(gesture.location(in: bubble)), layout.badge != nil { onOpen?(layout.row.event) }
+        guard let layout, layout.badge != nil, layout.messageFrame.contains(gesture.location(in: bubble)),
+              !label.point(inside: gesture.location(in: label), with: nil) else { return }
+        onExpand?(layout.row.event)
     }
 
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem,
@@ -268,6 +350,14 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         if !reuse || label.attributedText != layout.text { label.attributedText = layout.text }
         label.isHidden = layout.messageFrame.height == 0
         label.frame = layout.messageFrame
+        label.linkRanges = layout.linkRanges
+        if let badge = layout.badge {
+            label.accessibilityCustomActions = [UIAccessibilityCustomAction(name: badge) { [weak self] _ in
+                guard let self, event.id == self.layout?.row.event.id, let onExpand else { return false }
+                onExpand(event)
+                return true
+            }]
+        } else { label.accessibilityCustomActions = nil }
         stamp.font = layout.clockFont
         stamp.text = layout.time
         stamp.frame = layout.stampFrame
