@@ -3,7 +3,8 @@ import * as stylex from "@stylexjs/stylex";
 import { t } from "../design/tokens.stylex";
 import { android } from "../design/platform";
 import { flushSync } from "react-dom";
-import { Magnifier } from "@workbench/workspace-icons";
+import { Search } from "lucide-react";
+import { Material } from "../design/Material";
 import { noteGestures } from "../design/noteGestures";
 import { pull, slide, place } from "../design/panelMotion";
 import { Sidebar } from "./Sidebar";
@@ -46,18 +47,14 @@ const s = stylex.create({
     pointerEvents: "none",
     display: "grid",
     placeItems: "center",
-    top: "calc(env(safe-area-inset-top) + var(--native-top, 44px) + 12px)",
-    left: "calc(50% - 19px)",
-    width: 38,
-    height: 38,
+    top: "calc(env(safe-area-inset-top) + var(--chrome-top))",
+    left: "calc(50% - 12px)",
+    width: 24,
+    height: 24,
     zIndex: 12,
-    borderRadius: "50%",
     opacity: 0,
-    backgroundColor: t.pop,
-    boxShadow: t.miniShadow,
-    color: { default: t.muted, ":is([data-armed])": t.accent },
+    color: { default: t.muted, ":is([data-armed])": t.ink },
   },
-  ring: { position: "absolute", inset: 0, width: 38, height: 38, transform: "rotate(-90deg)" },
 });
 
 export function Drawer({ c, state }: { c: Controller; state: State }) {
@@ -135,19 +132,7 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
   return (
     <>
       <div data-search-pull="" aria-hidden ref={cue} {...stylex.props(s.cue)}>
-        <Magnifier size={18} />
-        <svg {...stylex.props(s.ring)} viewBox="0 0 38 38" fill="none">
-          <circle
-            cx={19}
-            cy={19}
-            r={17.5}
-            pathLength={100}
-            strokeDasharray={100}
-            strokeLinecap="round"
-            strokeWidth={1.6}
-            stroke="currentColor"
-          />
-        </svg>
+        {android ? <Material name="search" size={24} /> : <Search size={20} strokeWidth={2.05} />}
       </div>
       {side && (
         <>

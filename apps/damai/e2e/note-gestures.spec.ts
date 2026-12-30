@@ -76,6 +76,73 @@ for (const direction of ["opening", "closing"] as const) {
   });
 }
 
+// CDP coalesces tiny moves. Replay individual samples to check that the very
+// first eligible move stays cancellable, even in the WebKit project.
+test("slow pulls survive a shallow first move, reverse and tick just once", async ({ app }) => {
+  const result = await editor(app).evaluate((note) => {
+    const feedback: string[] = [];
+    Object.assign(window, { damaiNative: { haptic: async (kind: string) => feedback.push(kind) } });
+    const cue = document.querySelector<HTMLElement>("[data-search-pull]")!;
+    const send = (type: string, dx = 0, dy = 0) => {
+      const touches = type === "touchcancel" ? [] : [{ clientX: 145 + dx, clientY: 170 + dy }];
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { touches, targetTouches: touches, changedTouches: touches });
+      return !note.dispatchEvent(event);
+    };
+    send("touchstart");
+    const first = send("touchmove", 2, 4);
+    send("touchmove", 8, 9);
+    send("touchmove", 9, 95);
+    const armed = cue.hasAttribute("data-armed");
+    send("touchmove", 10, 28);
+    const reversed = !cue.hasAttribute("data-armed");
+    send("touchmove", 12, 101);
+    const rearmed = cue.hasAttribute("data-armed");
+    send("touchcancel");
+    send("touchstart");
+    send("touchmove", 1, 10);
+    send("touchcancel");
+    const opacity = Number(getComputedStyle(cue).opacity);
+    send("touchstart");
+    const scroll = send("touchmove", 1, -4);
+    send("touchcancel");
+    return { first, armed, reversed, rearmed, feedback, opacity, scroll };
+  });
+  expect(result).toMatchObject({
+    first: true,
+    armed: true,
+    reversed: true,
+    rearmed: true,
+    scroll: false,
+  });
+  expect(result.feedback.filter((kind) => kind !== "prepare")).toEqual(["tick"]);
+  expect(result.opacity).toBeLessThan(0.5);
+  await expect(field(app)).toHaveCount(0);
+});
+
+test("the focused editor accepts a slow right swipe without a software keyboard", async ({
+  app,
+}) => {
+  await editor(app).focus();
+  const result = await editor(app).evaluate((note) => {
+    const send = (type: string, dx = 0, dy = 0) => {
+      const touches = type === "touchcancel" ? [] : [{ clientX: 118 + dx, clientY: 190 + dy }];
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { touches, targetTouches: touches, changedTouches: touches });
+      return !note.dispatchEvent(event);
+    };
+    send("touchstart");
+    const first = send("touchmove", 4, 2);
+    send("touchmove", 10, 9);
+    send("touchmove", 138, 15);
+    const open = !!document.querySelector('[role="dialog"][aria-label="Files"]');
+    send("touchcancel");
+    return { first, open };
+  });
+  expect(result).toEqual({ first: true, open: true });
+  await expect(app.locator('div[role="dialog"]')).toHaveCount(0);
+});
+
 test("a swipe follows the finger, allows reversal and only arms Quick open at the top", async ({
   app,
   browserName,

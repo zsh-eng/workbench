@@ -11,6 +11,8 @@ type Actions = {
   cue: HTMLElement;
 };
 const reduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+const arm = 72,
+  disarm = 46;
 const excluded =
   "button,a,input,select,textarea,video,audio,[role=slider],[role=link],.md-table-scroll,.dm-code-preview,.dm-diagram-preview,.dm-math-preview,.cm-panels,.cm-gutters";
 
@@ -19,7 +21,7 @@ const excluded =
 export function noteGestures({ eligible, reveal, settle, search, cue }: Actions) {
   const owner = new AbortController();
   let end: (() => void) | undefined;
-  const icon = cue.querySelector("circle")!;
+  let settleNote: Animation | undefined, fade: Animation | undefined;
   const clear = () => {
     cue.style.opacity = "0";
     cue.removeAttribute("data-armed");
@@ -45,15 +47,18 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
       const start = e.touches[0]!;
       const x0 = start.clientX,
         y0 = start.clientY;
-      const editing =
-        document.activeElement?.closest(".cm-editor") ||
-        document.activeElement?.matches("input,textarea");
+      // A hardware keyboard or a dismissed software keyboard can leave
+      // CodeMirror focused. Only reserve the note while the keyboard is up.
+      if (document.activeElement?.matches("input,textarea,select")) return;
+      const keyboard = (window.visualViewport?.height ?? innerHeight) < innerHeight - 110;
       const edge = x0 <= 20 || innerWidth - x0 <= 20;
-      if (editing && !edge) return;
-      const atTop = scroller.scrollTop <= 0.5 && !editing;
+      if (keyboard && !edge) return;
+      const atTop = scroller.scrollTop <= 2 && !keyboard;
+      const still = reduced();
       let axis: "search" | "drawer" | undefined;
       let surface: Surface | null = null;
       let armed = false,
+        ticked = false,
         distance = 0,
         extent = 0,
         sign = 1,
@@ -80,15 +85,17 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
         }
         scroller!.style.removeProperty("transform");
         const committed = !!event && armed;
+        const opacity = Number(cue.style.opacity);
         clear();
-        if (!reduced()) {
-          const duration = committed ? 186 : 314;
+        if (!still) {
+          const duration = committed ? 186 : 250;
           const path = spring(height, 0, Math.min(1, Math.max(-1, v * 0.26)), duration);
-          scroller!.animate(
+          settleNote = scroller!.animate(
             path.points.map((t) => ({ transform: "translate3d(0," + t + "px,0)" })),
             { duration },
           );
-          cue.animate([{ opacity: 1 }, { opacity: 0 }], { duration: committed ? 80 : 128 });
+          if (opacity > 0)
+            fade = cue.animate([{ opacity }, { opacity: 0 }], { duration: committed ? 80 : 110 });
         }
         if (committed) search();
       }
@@ -101,23 +108,29 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
           ax = Math.abs(dx),
           ay = Math.abs(dy);
         if (!axis) {
-          if (Math.max(ax, ay) < 7) return;
-          if (
-            ax > ay * 1.42 &&
-            (!editing || (x0 <= 20 && dx > 0) || (innerWidth - x0 <= 20 && dx < 0))
-          ) {
-            event.preventDefault();
+          if (window.getSelection()?.isCollapsed === false || !eligible(scroller!)) return cancel();
+          const sideways =
+            ax > ay && (!keyboard || (x0 <= 20 && dx > 0) || (innerWidth - x0 <= 20 && dx < 0));
+          const down = atTop && dy > 0 && scroller!.scrollTop <= 2;
+          if (!sideways && !down) return cancel();
+          // WebKit can give the first uncancelled move to scrolling. Reserve
+          // eligible pulls immediately, then resolve small diagonal drift.
+          event.preventDefault();
+          const travel = Math.max(ax, ay);
+          if (travel < 6 || (travel < 18 && travel < Math.min(ax, ay) * 1.25)) return;
+          if (sideways) {
             sign = dx > 0 ? 1 : -1;
             surface = reveal(dx > 0 ? "left" : "right", cancel);
             if (!surface) return cancel();
             extent = Math.max(1, surface.panel.offsetWidth);
             axis = "drawer";
-          } else if (atTop && dy > ax * 1.5 && scroller!.scrollTop <= 0.5) {
+          } else {
             axis = "search";
+            settleNote?.cancel();
+            fade?.cancel();
             haptic("prepare");
-          } else return cancel();
-        }
-        event.preventDefault();
+          }
+        } else event.preventDefault();
         distance = Math.max(0, axis === "drawer" ? dx * sign : dy);
         if (event.timeStamp > time)
           speed = 0.3 * speed + (0.7 * (distance - previous)) / (event.timeStamp - time);
@@ -127,23 +140,18 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
           const rest = extent - distance;
           place(surface, (rest < 0 ? resist(rest, extent * 0.023) : rest) / extent);
         } else {
-          const next = distance >= (armed ? 59 : 83);
-          if (!armed && next) haptic("snap");
-          armed = next;
-          const amount = Math.min(1, distance / 83);
-          height = reduced()
-            ? 0
-            : Math.min(distance * 0.72, 60) + resist(Math.max(0, distance - 83), 49);
-          if (!reduced()) scroller!.style.transform = "translate3d(0," + height + "px,0)";
-          cue.style.transform =
-            "translateY(" +
-            (reduced() ? 0 : Math.max(-27, (height - 57) * 0.5)) +
-            "px) scale(" +
-            (reduced() ? 1 : 0.68 + 0.32 * amount) +
-            ")";
-          cue.style.opacity = String(Math.min(1, distance / 45));
+          armed = distance >= (armed ? disarm : arm);
+          if (armed && !ticked) {
+            haptic("tick");
+            ticked = true;
+          }
+          if (!still) {
+            height = Math.min(distance, arm) * 0.72 + resist(Math.max(0, distance - arm), 46);
+            scroller!.style.transform = "translate3d(0," + height + "px,0)";
+            cue.style.transform = "translateY(" + (height - 24) / 2 + "px)";
+          } else cue.style.removeProperty("transform");
+          cue.style.opacity = String(Math.min(1, Math.max(0, (distance - 12) / (arm - 12))));
           cue.toggleAttribute("data-armed", armed);
-          icon.style.strokeDashoffset = String(100 - 100 * amount);
         }
       }
       document.addEventListener("touchmove", track, config);
@@ -157,5 +165,7 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
   return () => {
     owner.abort();
     end?.();
+    settleNote?.cancel();
+    fade?.cancel();
   };
 }
