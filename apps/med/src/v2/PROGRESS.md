@@ -481,11 +481,12 @@ Not done:
 - Classic does not read the file. The Guide view and classic write notes
   that the file does not get. The next step is one store: either the guide
   view goes from v2, or classic reads the file too.
-- "Send" always sends. It does not say which threads are new since the last
-  send.
-- A write that fails for good (the host stays down for more than 5 s, or
-  the block of a new comment changed) gives a notice, and the reader's words
-  are gone from the page, as in the guide view.
+- File Send waits for outstanding writes, including across thread changes.
+  It still does not identify which comments are new since the last send.
+- After a failed submission, Guide keeps the field or moves the text to
+  the review's recovery list on leaving it. File keeps a separate copy
+  beside any newer draft. This is window memory only. Reloading loses the
+  copy. See [review changes](../../docs/usage/review-changes.md#in-a-thread).
 - After an edit that was made again, the focus goes to the id that the
   thread had on the page, which can be another thread's.
 - Not measured: what the page costs while an agent's answer streams. The

@@ -1,5 +1,29 @@
 # Review changes
 
+## In a thread
+
+Open **Review** and choose where to leave feedback.
+
+- **File** shows the Markdown review. Comments and replies become footnotes
+  in that file. **Send to…** waits for pending saves, then asks the thread's
+  agent to read the file. Check the file for the agent's answer.
+- **Guide** shows the first comparison in the saved review. Notes and
+  replies here belong to the comparison. Sending a note shares that note.
+  Later edits do not copy between Guide and File.
+
+If a read fails, use **Retry**. You can still read a patch already on screen.
+If a Guide note fails to save, its words stay in the field. Check whether
+the note arrived before retrying. A lost confirmation can look like a failed
+write. If you leave the field or a File save fails, look above the review for
+unconfirmed text. Select the text to copy it, then **Discard** the copy when
+you no longer need it. These copies live only in this window. Reloading or
+closing it clears them.
+
+**Queued** means the agent has yet to confirm delivery. Check the thread
+before sending again.
+
+## Classic comparisons
+
 1. Choose branch, working, staged, or unstaged changes in the comparison menu
    above the diff. Branch changes are the commits since the base branch and
    the uncommitted changes; a branch other than the base opens on them. The
@@ -71,6 +95,8 @@ bun.lock -linguist-generated
 ```
 
 ## Review in Med
+
+The following controls belong to the Classic review window.
 
 A thread's pane has the tabs **Review**, **Changes**, and **Commit**. It opens
 on **Review**, at the latest version, once the agent has shown one, and on

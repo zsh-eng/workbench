@@ -5,6 +5,13 @@ server, and gives you a link. Open the server's launch URL once in a browser;
 saved links then work in new tabs of that browser. See
 [agent reviews](../AGENT_INTEGRATION.md#create-a-review).
 
+When you open **Review** inside a thread, [File and
+Guide](review-changes.md#in-a-thread) keep feedback in different places.
+Use the Classic review link to browse every comparison in a multi-repository
+review.
+
+## Classic review links
+
 A saved review keeps its diff when the agent makes more changes. An agent that
 names its task with a key adds a version for each round of work. The Review
 opens on the latest one, on what is new since you looked, and is marked new

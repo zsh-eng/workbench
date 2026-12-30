@@ -44,6 +44,19 @@ after `⌘⇧K` must go to search. Re-read the selected file on every acceptance
 same palette. The thread adapter uses Classic's `useStreamedReplies` to
 keep text visible until the saved reply arrives.
 
+### Loading and layout
+
+`src/web/main.tsx` starts the selected window module alongside authorization
+and first-run checks. Keep Classic imports behind `ClassicWindow`. File and
+Files still use that window. No private page mounts before authorization.
+
+Render available data immediately. For a pending operation, disable its
+duplicate action immediately too. Use `motion.delayed` for feedback only
+after 300 ms. Keep the final geometry from the first frame. `ActionLabel`
+lays both labels in the same space. Preserve usable content on refresh and
+surface any error immediately. The small-diff reader shows patch text while
+syntax loads, and keeps that text during selection or Find.
+
 ## Styles
 
 All styles are StyleX. The linter refuses `style` and `className` on an
@@ -156,6 +169,7 @@ list in step with what actually works.
 | ----------------------- | ------------------------------------------------------------------------------------------- |
 | `newThread`, `recovery` | Leave an unfinished task, switch threads, return to the draft or recover a comment.         |
 | `replies`               | Write a multiline reply, switch threads during an outage, retry and recover the next draft. |
+| `stability`             | Hold syntax and note writes, switch reviews, refuse saves and check delayed feedback.       |
 | `continuity`            | Send while reading, open a fold, find hidden text and step across a history boundary.       |
 | `window`, `columns`     | Hide the installed title bar, resize a split, cross the phone breakpoint and restore it.    |
 | `keyboard`, `focus`     | Try a command in and out of text, dismiss one layer at a time and check focus.              |
