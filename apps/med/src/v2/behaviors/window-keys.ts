@@ -14,6 +14,8 @@ export function windowAction(event: Key, mac: boolean, editing: boolean) {
   if (ctrlKey && metaKey) return;
   if (altKey) {
     if (!editing && !shiftKey && !metaKey && !ctrlKey) {
+      if (code === "KeyR") return "resume-search";
+      if (code === "KeyW") return "close-file";
       if (code === "Digit1") return "review";
       if (code === "Digit2") return "changes";
     }

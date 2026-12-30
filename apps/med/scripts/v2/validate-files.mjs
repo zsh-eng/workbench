@@ -119,6 +119,12 @@ export async function files({ page, world, check, panel, dialog, count }) {
     "content search opens the selected match",
     (await pane.locator('[data-line="12"]').textContent()).includes("Atlantic"),
   );
+  await key("Alt+r");
+  await content.waitFor();
+  check("Option R returns to content search", (await content.inputValue()) === "Atlantic");
+  await option.first().waitFor();
+  await key("Escape");
+  await pane.locator('[data-line="12"]').waitFor();
   await key("Meta+[");
   await page.waitForFunction(() => document.activeElement?.matches('[data-slot="task-editor"]'));
   check("Back returns to the draft before traversing thread history", await verifyDraft());
@@ -142,7 +148,9 @@ export async function files({ page, world, check, panel, dialog, count }) {
     (await reader.getAttribute("aria-label")) === "Harbour list.md",
     await reader.getAttribute("aria-label"),
   );
-  await reset();
+  await key("Alt+w");
+  await task.waitFor();
+  check("Option W closes the file and returns to the draft", await verifyDraft());
   await key("Meta+Shift+k");
   await files("tides.ts");
   await page.setViewportSize({ width: 320, height: 460 });

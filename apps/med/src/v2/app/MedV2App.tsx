@@ -275,7 +275,7 @@ export default function MedV2App() {
   );
 
   const openPalette = (pluginId?: string) => setPalette({ pluginId });
-  function findFile(mode: Picker["mode"]) {
+  function findFile(mode: Picker["mode"], resume = false) {
     // Read the draft selection on demand, without subscribing the whole
     // window to each edit in the prompt.
     const draft = newThread.open
@@ -295,12 +295,18 @@ export default function MedV2App() {
       setStatusNotice("Add a repository in Sources to search file contents.");
       return;
     }
-    files.find({
-      mode,
-      source: path ? { kind: "worktree", repo: path } : undefined,
-      label: target?.label,
-    });
+    files.find(
+      {
+        mode,
+        source: path ? { kind: "worktree", repo: path } : undefined,
+        label: target?.label,
+      },
+      resume,
+    );
   }
+  // A resumed search respects a changed draft repository.
+  const previousPicker = files.picker?.picker;
+  const resumeSearch = previousPicker ? () => findFile(previousPicker.mode, true) : undefined;
   const threadShown = !files.file && Boolean(activeThread) && mainMode.kind === "thread";
   const toggleThreads = () => {
     setLeftSidebarOpen((open) => !open);
@@ -321,7 +327,7 @@ export default function MedV2App() {
     !files.file && canExpandRight ? () => setRightExpanded((expanded) => !expanded) : undefined;
 
   useWindowEvent("keydown", (event) => {
-    if (palette || files.picker || event.defaultPrevented || composing(event)) return;
+    if (palette || files.picker?.open || event.defaultPrevented || composing(event)) return;
     // No DOM queries for ordinary typing. Keys already used by a local
     // control, a menu, or a dialog never reach the window's commands.
     if (
@@ -348,6 +354,10 @@ export default function MedV2App() {
       if (!event.repeat) command();
     };
     switch (action) {
+      case "resume-search":
+        return run(resumeSearch);
+      case "close-file":
+        return run(files.file ? files.close : undefined);
       case "files":
       case "content":
         return run(() => findFile(action));
@@ -401,6 +411,7 @@ export default function MedV2App() {
         threadShown,
         draftShown: !files.file && newThread.open,
         onFindFile: findFile,
+        onResumeSearch: resumeSearch,
         onCloseFile: files.file ? files.close : undefined,
         history,
         rightSidebarOpen,

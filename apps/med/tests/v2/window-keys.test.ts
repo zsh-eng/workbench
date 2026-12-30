@@ -45,6 +45,16 @@ describe("window shortcuts", () => {
     expect(windowAction({ ...key, code: "Digit1", altKey: true }, true, false)).toBe("review");
     expect(windowAction({ ...key, code: "Digit2", altKey: true }, true, true)).toBeUndefined();
   });
+  it("leaves Option R and W for typing in editors", () => {
+    for (const [code, action] of [
+      ["KeyR", "resume-search"],
+      ["KeyW", "close-file"],
+    ] as const) {
+      const event = { ...key, code, altKey: true };
+      expect(windowAction(event, true, false)).toBe(action);
+      expect(windowAction(event, true, true)).toBeUndefined();
+    }
+  });
   it("shares keys between a rendered chord and assistive technology on both platforms", () => {
     expect(ariaKeys("Mod+Shift+B", "mac")).toBe("Meta+Shift+B");
     expect(ariaKeys("Mod+Shift+B", "other")).toBe("Control+Shift+B");

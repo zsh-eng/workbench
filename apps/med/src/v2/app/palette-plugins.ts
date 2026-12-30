@@ -59,6 +59,7 @@ interface PalettePluginOptions {
   onShowPanel: (panel: RightPanel) => void;
   onOpenSources: () => void;
   onFindFile: (mode: "files" | "content") => void;
+  onResumeSearch?: () => void;
   onCloseFile?: () => void;
   classicPath?: string;
   onOpenArchived: () => void;
@@ -99,6 +100,7 @@ export function createPalettePlugins({
   onShowPanel,
   onOpenSources,
   onFindFile,
+  onResumeSearch,
   onCloseFile,
   classicPath = "/",
   onOpenArchived,
@@ -151,12 +153,20 @@ export function createPalettePlugins({
       opens: "shortcuts",
     },
   ];
+  if (onResumeSearch)
+    go.push({
+      id: "resume-search",
+      title: "Resume search",
+      icon: "search",
+      shortcut: "Alt+R",
+      run: onResumeSearch,
+    });
   if (onCloseFile)
     go.push({
       id: "close-file",
       title: "Close file",
       icon: "arrow-left",
-      shortcut: "Escape",
+      shortcut: "Alt+W",
       run: onCloseFile,
     });
   if (history.canGoBack)
@@ -223,6 +233,10 @@ export function createPalettePlugins({
     const local: Command[] = [];
     const help = (group: string, title: string, shortcut: string) =>
       local.push({ id: "help:" + title, group, title, shortcut, reference: true });
+    if (onCloseFile) {
+      help("File", "Find in file", "Mod+F");
+      help("File", "Close file after dismissing search", "Escape");
+    }
     if (draftShown) {
       help("New thread", "Start thread", "Mod+Enter");
       help("New thread", "Leave draft", "Escape");

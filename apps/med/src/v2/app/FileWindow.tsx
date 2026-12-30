@@ -9,7 +9,11 @@ import { browserFetch } from "@/web/data/live";
 import { readBrowserToken } from "@/web/data/auth";
 import { checkoutNameFor } from "@/web/data/checkout-names";
 import { usePickerPreview } from "@/web/data/picker-preview";
-import { useFileRepositories, type Picker, type ReadingFile } from "@/v2/app/use-file-window";
+import {
+  useFileRepositories,
+  type PickerSession,
+  type ReadingFile,
+} from "@/v2/app/use-file-window";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { composing } from "@/v2/effects/keyboard";
 import { focusWhenShown } from "@/v2/effects/focus";
@@ -18,7 +22,7 @@ import { primaryKey } from "@/v2/theme/keys";
 type Api = ReturnType<typeof createBrowseApi>;
 
 interface FileWindowProps {
-  picker: Picker | null;
+  picker: PickerSession | null;
   file?: ReadingFile;
   vaults: readonly Vault[];
   onOpen: (file: ReadingFile) => void;
@@ -42,15 +46,18 @@ function FindFile({
   onOpen,
   onCancel,
   file,
-}: FileWindowProps & { picker: Picker; api: Api }) {
-  const repos = useFileRepositories();
-  const source = picker.source ?? null;
-  const list = useBrowseFiles(source, !!source, 0, { api });
-  const name = picker.label ?? "Sources";
+}: FileWindowProps & { picker: PickerSession; api: Api }) {
+  const { open, resume, revision, picker: scope } = picker;
+  const repos = useFileRepositories(open);
+  const source = scope.source ?? null;
+  const list = useBrowseFiles(source, open && !!source, revision, { api });
+  const name = scope.label ?? "Sources";
   const here = file?.source.kind !== "vault" && file?.source.repo === source?.repo;
   return (
     <FilePicker
-      open
+      open={open}
+      resume={resume}
+      sourceRevision={revision}
       onOpenChange={(open) => {
         if (!open) onCancel();
       }}
@@ -63,7 +70,7 @@ function FindFile({
       vaults={vaults}
       api={api}
       openPaths={file && here ? [file.path] : undefined}
-      initialMode={picker.mode}
+      initialMode={scope.mode}
       onOpen={(path, line, selected = source ?? undefined, label) => {
         if (!selected) return;
         onOpen({
