@@ -8,12 +8,68 @@ const garamond = `"EB Garamond", ${localSerif}`;
 
 type Line = { text: string; rtl: boolean };
 
-// Let the browser handle script direction, punctuation and word boundaries.
+// Estimate the amount of reading at one reference size in the actual face.
+// A line of wide capitals needs more space than as many narrow letters.
+// Cap short pull quotes and paginate at the minimum comfortable size.
+function passageSize(context: CanvasRenderingContext2D, text: string, font: string) {
+  context.font = `64px ${font}`;
+  let rows = 0;
+  for (const paragraph of text.trim().split(/\r?\n/)) {
+    rows += Math.max(
+      0.8,
+      context.measureText(paragraph.trim().replace(/\s+/gu, " ")).width / measure,
+    );
+  }
+  let size = Math.min(110, Math.round(104 / rows ** 0.28));
+  // Keep an unusually wide word intact where it can fit at a readable size.
+  if (size > 54) {
+    for (const word of text.split(/\s+/u)) {
+      const limit = Math.floor((64 * measure) / context.measureText(word).width);
+      if (limit >= 54) size = Math.min(size, limit);
+    }
+  }
+  return Math.max(54, size);
+}
+
+// Minimize uneven whitespace over the whole paragraph, including the last
+// line. Prefer a phrase break to leaving a short joining word at the edge.
+// If a word won't fit, let the browser find script-safe breaks instead.
+function balanceWords(context: CanvasRenderingContext2D, content: string) {
+  const words = content.split(" ");
+  const end = words.length;
+  const costs = new Array<number>(end + 1).fill(Infinity);
+  const next = new Array<number>(end);
+  costs[end] = 0;
+  for (let start = end - 1; start >= 0; start--) {
+    let line = "";
+    for (let i = start; i < end; i++) {
+      line = line ? line + " " + words[i] : words[i];
+      const fraction = context.measureText(line).width / measure;
+      if (fraction > 1) break;
+      const last = i + 1 === end;
+      let cost = costs[i + 1] + ((last ? 0.88 : 1) - fraction) ** 2;
+      if (last && start > 0 && start === i) cost += 0.3;
+      if (!last && /^(a|an|the|of|to|or|and|in|on|for|with|I|as)$/i.test(words[i])) cost += 0.07;
+      if (!last && /[.,;:!?]$/u.test(words[i])) cost -= 0.035;
+      if (cost < costs[start]) {
+        costs[start] = cost;
+        next[start] = i + 1;
+      }
+    }
+    if (!Number.isFinite(costs[start])) return;
+  }
+  const result: string[] = [];
+  for (let i = 0; i < end; i = next[i]) result.push(words.slice(i, next[i]).join(" "));
+  return result;
+}
+
+// Let the browser handle script direction and breaks inside long tokens.
 // Measure only once for a particular selection, independent of preview size.
-function wrap(font: string, text: string) {
+function wrap(context: CanvasRenderingContext2D, font: string, text: string) {
+  context.font = font;
   const box = document.createElement("div");
   box.dir = "auto";
-  box.style.cssText = `position:fixed;visibility:hidden;top:0;left:0;width:${measure}px;font:${font};line-height:100px;letter-spacing:normal;overflow-wrap:anywhere;text-wrap:pretty`;
+  box.style.cssText = `position:fixed;visibility:hidden;top:0;left:0;width:${measure}px;font:${font};line-height:150px;letter-spacing:normal;overflow-wrap:anywhere;text-wrap:balance`;
   const range = document.createRange();
   const lines: Line[] = [];
   const graphemes = new Intl.Segmenter();
@@ -24,6 +80,12 @@ function wrap(font: string, text: string) {
       const node = document.createTextNode(content);
       box.replaceChildren(node);
       const rtl = getComputedStyle(box).direction === "rtl";
+      context.direction = rtl ? "rtl" : "ltr";
+      const balanced = balanceWords(context, content);
+      if (balanced) {
+        for (const text of balanced) lines.push({ text, rtl });
+        continue;
+      }
       const top = box.getBoundingClientRect().top;
       const breaks = Array.from(graphemes.segment(content), (part) => part.index);
       let first = 0;
@@ -37,13 +99,12 @@ function wrap(font: string, text: string) {
           range.setStart(node, breaks[mid]);
           range.setEnd(node, breaks[mid + 1] ?? content.length);
           const rect = range.getBoundingClientRect();
-          if (rect.top + rect.height / 2 < top + (row + 1) * 100) lo = mid + 1;
+          if (rect.top + rect.height / 2 < top + (row + 1) * 150) lo = mid + 1;
           else hi = mid;
         }
         lines.push({ text: content.slice(breaks[first], breaks[lo]).trim(), rtl });
         first = lo;
       }
-      if (!content) lines.push({ text: "", rtl });
     }
   } finally {
     box.remove();
@@ -75,14 +136,16 @@ async function passageFont({ text, title, author }: PassageImage) {
 export async function layOutPassage(passage: PassageImage) {
   const { text, title, author } = passage;
   const font = await passageFont(passage);
-  const size = text.length < 100 ? 68 : text.length < 340 ? 58 : 53;
+  const metrics = document.createElement("canvas").getContext("2d");
+  if (!metrics) throw new Error("Canvas unavailable");
+  const size = passageSize(metrics, text, font);
   const quoteFont = `${size}px ${font}`;
   const authorFont = `46px ${font}`;
   const titleFont = `italic 46px ${font}`;
-  const lines = wrap(quoteFont, text);
-  const writer = author.trim() ? wrap(authorFont, author) : [];
-  const book = wrap(titleFont, title);
-  const step = Math.round(size * 1.38);
+  const lines = wrap(metrics, quoteFont, text);
+  const writer = author.trim() ? wrap(metrics, authorFont, author) : [];
+  const book = wrap(metrics, titleFont, title);
+  const step = Math.round(size * 1.04 + 15);
   const creditHeight = (book.length + writer.length) * 60;
   // Cap canvas dimensions and balance the pages instead of shrinking a long
   // selection, clipping its end, or leaving a final page with just one line.

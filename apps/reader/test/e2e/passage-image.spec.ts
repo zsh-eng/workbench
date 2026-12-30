@@ -210,3 +210,48 @@ test("without file sharing, Copy image offers the displayed PNG and handles deni
   await expect(dialog.getByText(/Couldn’t copy/)).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Download PNG" })).toBeInViewport({ ratio: 1 });
 });
+
+test("quote type follows measured width and balances the final line", async ({ page }) => {
+  await page.goto("/");
+  const [brief, narrow, wide, passage, long] = await page.evaluate(async () => {
+    const { layOutPassage } = await import("/src/features/highlights/passage-image.ts" as string);
+    const samples = [
+      "Call me Ishmael.",
+      "little ".repeat(10),
+      "WOMBAT ".repeat(10),
+      "How many a man has dated a new era in his life from the reading of a book.",
+      "The stars visible beyond the clouds. Hear the wind. ".repeat(40),
+    ];
+    const drawn: { size: number; width: number; text: string }[] = [];
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (this.canvas.width === 1200) {
+        drawn.push({
+          size: Number.parseFloat(this.font),
+          width: this.measureText(args[0]).width,
+          text: args[0],
+        });
+      }
+      draw.apply(this, args);
+    };
+    try {
+      const results = [];
+      for (const text of samples) {
+        const layout = await layOutPassage({ text, author: "Author", title: "Title" });
+        drawn.length = 0;
+        await layout.image(0);
+        results.push(drawn.slice(0, -2));
+      }
+      return results;
+    } finally {
+      CanvasRenderingContext2D.prototype.fillText = draw;
+    }
+  });
+  expect(brief[0].size).toBeGreaterThan(passage[0].size);
+  expect(narrow[0].size).toBeGreaterThan(wide[0].size);
+  expect(passage[0].size).toBeGreaterThan(long[0].size);
+  expect(long[0].size).toBeGreaterThanOrEqual(54);
+  const widths = passage.map((line) => line.width);
+  expect(Math.min(...widths) / Math.max(...widths)).toBeGreaterThan(0.65);
+  expect(passage.at(-1)!.text.split(" ").length).toBeGreaterThan(1);
+});
