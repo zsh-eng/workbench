@@ -2,7 +2,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { t } from "../design/tokens.stylex";
 import { android } from "../design/platform";
-import { pull, slide } from "../design/panelMotion";
+import { flushSync } from "react-dom";
+import { Magnifier } from "@workbench/workspace-icons";
+import { noteGestures } from "../design/noteGestures";
+import { pull, slide, place } from "../design/panelMotion";
 import { Sidebar } from "./Sidebar";
 import { Inspector } from "./Inspector";
 import type { State } from "./workspace";
@@ -38,6 +41,23 @@ const s = stylex.create({
     paddingRight: "env(safe-area-inset-right)",
   },
   inactive: { pointerEvents: "none" },
+  cue: {
+    position: "absolute",
+    pointerEvents: "none",
+    display: "grid",
+    placeItems: "center",
+    top: "calc(env(safe-area-inset-top) + var(--native-top, 44px) + 12px)",
+    left: "calc(50% - 19px)",
+    width: 38,
+    height: 38,
+    zIndex: 12,
+    borderRadius: "50%",
+    opacity: 0,
+    backgroundColor: t.pop,
+    boxShadow: t.miniShadow,
+    color: { default: t.muted, ":is([data-armed])": t.accent },
+  },
+  ring: { position: "absolute", inset: 0, width: 38, height: 38, transform: "rotate(-90deg)" },
 });
 
 export function Drawer({ c, state }: { c: Controller; state: State }) {
@@ -47,9 +67,51 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
   const side = drawer ?? last;
   const panel = useRef<HTMLDivElement>(null),
     shade = useRef<HTMLButtonElement>(null);
+  const direct = useRef(false),
+    cue = useRef<HTMLDivElement>(null);
   const close = () => c.w.update({ drawer: undefined });
   useLayoutEffect(() => {
-    if (!panel.current || !side) return;
+    if (!state.mobile || !cue.current) return;
+    return noteGestures({
+      cue: cue.current,
+      eligible: (el) => {
+        const now = c.w.state;
+        return (
+          now.mobile &&
+          !now.drawer &&
+          !now.layer &&
+          !now.zen &&
+          c.view?.scrollDOM === el &&
+          !c.view.composing &&
+          !el.closest("[data-pane]")?.querySelector('[role="search"]')
+        );
+      },
+      reveal: (edge) => {
+        direct.current = true;
+        flushSync(() => c.w.update({ drawer: edge }));
+        if (!panel.current) {
+          direct.current = false;
+          return null;
+        }
+        const surface = { panel: panel.current, edge, shade: shade.current };
+        place(surface, 1);
+        return surface;
+      },
+      settle: (surface, open) => {
+        direct.current = false;
+        if (panel.current !== surface.panel || c.w.state.drawer !== surface.edge) return;
+        if (!open) {
+          c.w.update({ drawer: undefined });
+          return;
+        }
+        surface.panel.focus({ preventScroll: true });
+        slide(surface, true);
+      },
+      search: () => flushSync(() => c.run("view.quickOpen")),
+    });
+  }, [state.mobile, c]);
+  useLayoutEffect(() => {
+    if (!panel.current || !side || direct.current) return;
     if (drawer) {
       panel.current.focus({ preventScroll: true });
     }
@@ -57,39 +119,58 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
       if (!drawer) keep(undefined);
     });
   }, [side, drawer]);
-  if (!side) return null;
+  if (!state.mobile) return null;
   return (
     <>
-      <button
-        aria-label="Close drawer"
-        ref={shade}
-        tabIndex={-1}
-        inert={!drawer}
-        aria-hidden={!drawer}
-        {...stylex.props(s.shade, !drawer && s.inactive)}
-        onClick={close}
-      />
-      <div
-        key={side}
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label={side === "left" ? "Files" : "Note details"}
-        inert={!drawer}
-        aria-hidden={!drawer}
-        tabIndex={-1}
-        {...stylex.props(
-          s.drawer,
-          android && s.material,
-          side === "left" ? s.left : s.right,
-          !drawer && s.inactive,
-        )}
-        onPointerDown={(e) =>
-          pull(e, { panel: e.currentTarget, edge: side, shade: shade.current }, close)
-        }
-      >
-        {side === "left" ? <Sidebar c={c} state={state} /> : <Inspector c={c} state={state} />}
+      <div data-search-pull="" aria-hidden ref={cue} {...stylex.props(s.cue)}>
+        <Magnifier size={18} />
+        <svg {...stylex.props(s.ring)} viewBox="0 0 38 38" fill="none">
+          <circle
+            cx={19}
+            cy={19}
+            r={17.5}
+            pathLength={100}
+            strokeDasharray={100}
+            strokeLinecap="round"
+            strokeWidth={1.6}
+            stroke="currentColor"
+          />
+        </svg>
       </div>
+      {side && (
+        <>
+          <button
+            aria-label="Close drawer"
+            ref={shade}
+            tabIndex={-1}
+            inert={!drawer}
+            aria-hidden={!drawer}
+            {...stylex.props(s.shade, !drawer && s.inactive)}
+            onClick={close}
+          />
+          <div
+            key={side}
+            ref={panel}
+            role="dialog"
+            aria-modal="true"
+            aria-label={side === "left" ? "Files" : "Note details"}
+            inert={!drawer}
+            aria-hidden={!drawer}
+            tabIndex={-1}
+            {...stylex.props(
+              s.drawer,
+              android && s.material,
+              side === "left" ? s.left : s.right,
+              !drawer && s.inactive,
+            )}
+            onPointerDown={(e) =>
+              pull(e, { panel: e.currentTarget, edge: side, shade: shade.current }, close)
+            }
+          >
+            {side === "left" ? <Sidebar c={c} state={state} /> : <Inspector c={c} state={state} />}
+          </div>
+        </>
+      )}
     </>
   );
 }
