@@ -3,7 +3,15 @@ import * as stylex from "@stylexjs/stylex";
 import { ChevronRight, Search as Magnifier, X } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { type Journal, type Head } from "./store";
-import { type Found, type Kind, results, revisionTime, describe } from "./stream";
+import {
+  type Found,
+  type Kind,
+  results,
+  revisionTime,
+  describe,
+  recentMatches,
+  matchRange,
+} from "./stream";
 import { Icon } from "./controls";
 const s = stylex.create({
   container: {
@@ -75,8 +83,22 @@ const s = stylex.create({
     textAlign: "center",
     marginInline: "auto",
   },
-  strong: { display: "block", fontWeight: 600, marginBottom: 3 },
+  strong: { display: "block", fontWeight: 600, marginBottom: 2, letterSpacing: "-.014em" },
+  highlight: { color: t.ink, backgroundColor: t.accentSoft, borderRadius: 3 },
+  recent: { fontWeight: 520, fontSize: d.small, padding: "10px 11px 1px", color: t.faint },
 });
+function Match({ text, query }: { text: string; query: string }) {
+  const range = matchRange(text, query);
+  if (!range) return text;
+  const [start, end] = range;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark {...stylex.props(s.highlight)}>{text.slice(start, end)}</mark>
+      {text.slice(end)}
+    </>
+  );
+}
 export function Search({
   db,
   kind,
@@ -101,6 +123,11 @@ export function Search({
   useEffect(() => {
     const cancel = new AbortController();
     async function start() {
+      if (!query.trim()) {
+        const hits = await recentMatches(db, kind);
+        if (!cancel.signal.aborted) show({ query, hits, done: true });
+        return;
+      }
       const hits: Found[] = [];
       for await (const list of results(db, query, cancel.signal, kind)) {
         if (cancel.signal.aborted) return;
@@ -115,13 +142,12 @@ export function Search({
       }
       if (!cancel.signal.aborted) show({ query, hits, done: true });
     }
-    if (query.trim())
-      void start().catch((e) => {
-        if (!cancel.signal.aborted) show({ query, hits: [], error: describe(e) });
-      });
+    void start().catch((e) => {
+      if (!cancel.signal.aborted) show({ query, hits: [], error: describe(e) });
+    });
     return () => cancel.abort();
   }, [query, kind, max, db]);
-  const current = matches.query === query && query.trim().length > 0;
+  const current = matches.query === query;
   return (
     <section
       role="search"
@@ -163,14 +189,22 @@ export function Search({
         <Icon label="Close search" glyph={X} onClick={close} />
       </div>
       <div ref={panel} {...stylex.props(s.results)}>
+        {current && !query.trim() && matches.hits.length > 0 && (
+          <div {...stylex.props(s.recent)}>Recent entries</div>
+        )}
         {current &&
           matches.hits.map(({ head, excerpt: detail }) => (
             <button key={head.event.message} {...stylex.props(s.item)} onClick={() => jump(head)}>
               <span {...stylex.props(s.col)}>
                 {head.event.body.kind === "document" && (
-                  <span {...stylex.props(s.strong)}>{head.event.body.title}</span>
+                  <span {...stylex.props(s.strong)}>
+                    <Match text={head.event.body.title} query={query} />
+                  </span>
                 )}
-                {detail}
+                <Match
+                  text={detail || (head.event.body.kind === "voice" ? "Voice message" : "")}
+                  query={query}
+                />
                 <span {...stylex.props(s.detail)}>{revisionTime(head.event)}</span>
               </span>
               <ChevronRight size={16} {...stylex.props(s.muted)} />
@@ -183,7 +217,7 @@ export function Search({
         )}
         {current && matches.done && !matches.hits.length && (
           <div role="status" {...stylex.props(s.empty)}>
-            No matching entries
+            {query.trim() ? "No matching entries" : "No entries yet"}
           </div>
         )}
         {current && !matches.done && matches.hits.length >= max && (

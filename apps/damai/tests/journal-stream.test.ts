@@ -2,7 +2,16 @@ import "fake-indexeddb/auto";
 import { afterEach, expect, it } from "vite-plus/test";
 import { DraftWriter, entryKey, documentKey, resumeDraft } from "../src/journal/drafts";
 import { Journal, pack } from "../src/journal/store";
-import { latest, around, extend, capacity, results, dayLabel } from "../src/journal/stream";
+import {
+  latest,
+  around,
+  extend,
+  capacity,
+  results,
+  dayLabel,
+  matchRange,
+  recentMatches,
+} from "../src/journal/stream";
 
 const handles: Journal[] = [];
 async function open() {
@@ -176,4 +185,27 @@ it("replaces an album atomically, with no duplicated file or stray draft on disc
   await resumed.discard();
   expect(await db.resume(entryKey())).toEqual({ draft: undefined });
   expect(await db.pending()).toEqual([]);
+});
+
+it("keeps the document title out of excerpts and emphasizes the original spelling", async () => {
+  const db = await open();
+  const file = await pack(new Blob(["At the jetty."]), "text/markdown");
+  await db.send(
+    { kind: "document", title: "Soundings", file: file.ref, text: "At the jetty." },
+    { files: [file] },
+  );
+  expect((await recentMatches(db))[0].excerpt).toBe("At the jetty.");
+  for (const needle of ["soundings", "Jetty"]) {
+    const group = await results(db, needle, new AbortController().signal).next();
+    expect(group.value).toMatchObject([{ excerpt: "At the jetty." }]);
+  }
+  for (const [source, query, selected] of [
+    ["One ﬁeld", "field", "ﬁeld"],
+    ["e\u0301 sea", "É", "e\u0301"],
+    ["低潮 🌊", "🌊", "🌊"],
+    ["oﬃce", "fi", "ﬃ"],
+  ]) {
+    const span = matchRange(source, query)!;
+    expect(source.slice(...span)).toBe(selected);
+  }
 });

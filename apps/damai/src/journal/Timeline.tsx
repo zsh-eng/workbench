@@ -166,6 +166,20 @@ const s = stylex.create({
   stamp: { position: "absolute", bottom: 8, right: 13 },
   solo: { float: "right", marginTop: 2 },
   marked: { fontWeight: 580, color: t.accent },
+  onPhoto: {
+    position: "absolute",
+    right: 10,
+    bottom: 10,
+    padding: "2px 8px",
+    borderRadius: 12,
+    color: "white",
+    backgroundColor: "rgba(10,16,20,.61)",
+    fontWeight: 510,
+    margin: 0,
+    fontSize: 11,
+    lineHeight: "16px",
+    "::before": { content: '""', position: "absolute", inset: -5 },
+  },
   last: { boxShadow: "0 0 0 2px var(--ring)" },
   floating: {
     position: "absolute",
@@ -301,6 +315,7 @@ const Message = memo(function Message({
               s.time,
               body.kind !== "document" && body.text ? s.stamp : s.solo,
               conflicted && s.marked,
+              body.kind === "photos" && !body.text && s.onPhoto,
             )}
             aria-label={label ? label + " · Entry history" : "Entry details"}
             title={revisionTime(e)}

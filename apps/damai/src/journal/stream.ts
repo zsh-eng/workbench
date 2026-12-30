@@ -80,7 +80,7 @@ function sourceIndex(text: string, query: string) {
 function summary(body: JournalBody) {
   switch (body.kind) {
     case "document":
-      return body.title + "\n" + body.text;
+      return body.text;
     case "photos":
       return body.text + "\n" + body.photos.map((p) => p.name).join("\n");
     case "place":
@@ -93,6 +93,30 @@ function summary(body: JournalBody) {
 }
 
 export type Found = { head: Head; excerpt: string };
+export function matchRange(text: string, raw: string) {
+  const query = fold(raw.trim());
+  if (!query) return;
+  const start = sourceIndex(text, query);
+  if (start < 0) return;
+  let end = start + query.length;
+  if (fold(text.slice(start, end)) !== query) {
+    // Only called on compact result labels and excerpts. Keep the
+    // original graphemes in place even when normalization changes length.
+    end = start;
+    const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
+      text.slice(start),
+    );
+    for (const { segment } of segments) {
+      end += segment.length;
+      if (fold(text.slice(start, end)).includes(query)) break;
+    }
+  }
+  return [start, end] as const;
+}
+export async function recentMatches(store: Journal, kind?: Kind): Promise<Found[]> {
+  const { rows } = await store.page({ kind, limit: 8 });
+  return rows.reverse().map((head) => ({ head, excerpt: excerpt(summary(head.event.body)) }));
+}
 // The card quotes the first prose paragraph. Markdown stays in the
 // separate file. Limit work here to a small prefix even on book-length notes.
 export function summaryText(markdown: string) {
@@ -133,6 +157,7 @@ export async function* results(store: Journal, raw: string, signal: AbortSignal,
         e = head.event;
       let text = summary(e.body),
         index = sourceIndex(text, query);
+      if (index < 0 && e.body.kind === "document" && fold(e.body.title).includes(query)) index = 0;
       if (index < 0 && e.body.kind === "document") {
         const content = await store.documentText(e.body.file);
         if (signal.aborted) return;

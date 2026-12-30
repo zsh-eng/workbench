@@ -45,7 +45,13 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
   await button(app, "Close").click();
   await key(app, "Mod+f");
   const search = app.getByRole("textbox", { name: "Search journal entries" });
+  await expect(app.getByRole("search")).toContainText("Recent entries");
+  await search.fill("Field notes");
+  const result = app.getByRole("search").getByRole("button").filter({ hasText: "Field notes" });
+  await expect(result.locator("mark")).toHaveText("Field notes");
+  expect((await result.innerText()).match(/Field notes/g)).toHaveLength(1);
   await search.fill("THREE KNOCKS");
+  await expect(app.getByRole("search").locator("mark")).toHaveText("Three knocks");
   await app
     .getByRole("search")
     .getByText(/Three knocks/i)
@@ -280,7 +286,15 @@ test("photo originals, dimensions, caption edit and temporary media URLs survive
       edits: 2,
     });
     await expect(rows(app)).toContainText("Day two");
+    await track(app, "Edit caption");
+    await editing(app).fill("");
+    await button(app, "Save edit").click();
+    await expect(rows(app)).not.toContainText("Day two");
+    const stamp = await button(app, "Edited · Entry history").boundingBox();
     const a = await box.boundingBox();
+    expect(stamp!.y).toBeGreaterThan(a!.y + 2);
+    expect(stamp!.y + stamp!.height).toBeLessThan(a!.y + a!.height - 2);
+    expect(stamp!.x + stamp!.width).toBeLessThan(a!.x + a!.width - 2);
     expect(a!.width / a!.height).toBeCloseTo(1.5, 1);
   } finally {
     await app.context().setOffline(false);
