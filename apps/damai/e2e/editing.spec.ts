@@ -49,6 +49,19 @@ test("live Markdown keeps its source and an interactive task only changes its ch
   expect(await download(app)).toBe(text.replace("[ ]", "[x]"));
 });
 
+test("switching to source immediately after typing cancels pending suggestions", async ({
+  app,
+}) => {
+  await app.clock.install();
+  await addNote(app, "Checklist", "- [ ] East");
+  await app.keyboard.type(" wind");
+  await key(app, "Mod+e");
+  // Let the delayed wiki lookup run before leaving the source editor.
+  await app.clock.fastForward(200);
+  await expect(editor(app)).toHaveText("- [ ] East wind");
+  await expect(app.getByRole("listbox")).toHaveCount(0);
+});
+
 test("Tab just after typing indents a task while wiki suggestions are pending", async ({ app }) => {
   await addNote(app, "Checklist", "- [x] East");
   await key(app, "Enter");

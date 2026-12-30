@@ -5,6 +5,7 @@ import {
   Prec,
   StateEffect,
   StateField,
+  Transaction,
   type Extension,
 } from "@codemirror/state";
 import {
@@ -379,8 +380,16 @@ export function writer(
         stop?.();
         effects.push(mode.reconfigure(input(next)));
       }
-      if (next.live !== current.live || next.reading !== current.reading)
+      if (next.live !== current.live || next.reading !== current.reading) {
+        // Reset both delayed and in-flight completions before removing
+        // their state field. Closing the menu alone leaves queries running.
+        if (completionStatus(view.state))
+          view.dispatch({
+            selection: view.state.selection,
+            annotations: Transaction.addToHistory.of(false),
+          });
         effects.push(rich.reconfigure(formatted(next)));
+      }
       current = next;
       if (effects.length) view.dispatch({ effects });
       if (changeMode) stop = watchVim(view, onMode);
