@@ -74,7 +74,7 @@ flowchart TB
 
 | Responsibility                               | Implementation                                                                         |
 | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Diff rendering, line virtualization, context | `@pierre/diffs` 1.6.4; one CodeView, no second virtualizer                             |
+| Diff rendering, line virtualization, context | `@pierre/diffs` uses one CodeView for rendering and virtualization                     |
 | File trees                                   | `@pierre/trees`                                                                        |
 | Syntax tokens                                | `@pierre/highlights` ([syntax highlighting](#syntax-highlighting))                     |
 | Editing                                      | CodeMirror 6 and `@replit/codemirror-vim`, loaded on demand                            |
@@ -407,6 +407,23 @@ one off. `POST /api/threads/:id/close`
 with `removeWorktree` also runs `git worktree remove` without force, so Git
 keeps a worktree with changes and the host returns 409; it refuses a worktree
 that another tab uses. The branch stays.
+
+`med thread read` and the browser share the provider parsers. The host
+reuses the verified transcript path within one request. The browser can
+expand subagents. A text read needs only the parent, so it never opens a
+child transcript. It starts with a 64 KiB tail for `--last` or 256 KiB for
+the default text budget and grows the window up to 4 MiB per page. A second
+prompt boundary guards against partial prompts. `--all` reads back to the
+start and discards tool bodies and images between pages. The prompt index
+uses the same source messages as the transcript and publishes byte offsets
+only for complete records.
+
+To measure the host and CLI separately after `bun run heavy bun run build:med`,
+run `bun run heavy node apps/med/scripts/perf/thread-read.mjs 6631` at the
+root with a free port. It uses a disposable home, generated transcripts and
+a local host. Two warmup calls precede each timed series. Pass a built
+`dist/cli.js` and a packaged executable as the next two arguments to include
+fresh launches of the packaged CLI.
 
 ### Panes
 
@@ -787,6 +804,15 @@ watchers, and the vault index queue. A private exclusive lock stops two managed
 servers from owning one state directory. `med web` starts a detached server
 only when needed; `med serve` runs the same owner in the foreground. Login
 service installation is a separate, explicit operation.
+
+The [settings file](docs/usage/settings.md) is shared by agents and the
+browser. The host reads the latest JSON object before merging a browser
+patch, retains unknown keys and retries if the file changed during staging.
+A malformed file keeps the last good settings active and blocks writes.
+The watcher and explicit reads publish changes to open windows. An agent
+should save a complete JSON object by atomic replacement and verify its
+edit. Independent processes can still race between the final read and
+rename.
 
 `GET /api/build` reports whether the code on disk differs from the running
 code. `POST /api/service/restart` first runs `--version` from disk, so a broken
