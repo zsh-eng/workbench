@@ -90,3 +90,26 @@ it("associates a pending insertion with the same side as the stable caret across
     }
   }
 });
+
+it("preserves short shared character IDs inside a whole-text replacement", async () => {
+  for (const middle of ["abc", "水水", "𠮷🎒𠮷"]) {
+    const base = seed("X" + middle + "Y");
+    const caret = 1 + (middle.codePointAt(0)! > 0xffff ? 2 : 1);
+    const range = await encodeSelection(base, caret, caret);
+    const edited = await changeText(base, "Z" + middle + "W", "agent", 100);
+    const offline = await changeText(
+      base,
+      base.text.slice(0, caret) + "!" + base.text.slice(caret),
+      "user",
+      101,
+      [[caret, caret, caret, caret + 1]],
+    );
+    for (const merged of [
+      await mergeEntries(offline, edited),
+      await mergeEntries(edited, offline),
+    ]) {
+      expect(merged.text).toBe(edited.text.slice(0, caret) + "!" + edited.text.slice(caret));
+      expect(await resolve(merged, range)).toEqual({ anchor: caret, head: caret });
+    }
+  }
+});
