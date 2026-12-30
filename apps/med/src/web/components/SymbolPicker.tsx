@@ -1,3 +1,5 @@
+import { pickerLayout } from "./picker.stylex";
+import { useNarrowPicker } from "../data/picker-preferences";
 import { focusPaletteInput, visibleElement } from "../data/palette-focus";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
@@ -168,8 +170,9 @@ function SymbolPickerContents({
     browseSourceKey(currentFile.source) === browseSourceKey(resultSource)
       ? currentFile
       : null;
+  const small = useNarrowPicker();
   const preview = usePickerPreview(
-    mode === "file" ? undefined : api,
+    mode === "file" || small ? undefined : api,
     resultSource,
     chosen?.path,
     `${sourceRevision}:${refresh}`,
@@ -230,6 +233,7 @@ function SymbolPickerContents({
             {...stylex.props(
               ui.palette,
               mode === "file" ? styles.docked : ui.palettePreview,
+              small && pickerLayout.narrow,
               ui.instant,
             )}
           >
@@ -238,49 +242,66 @@ function SymbolPickerContents({
               Search symbol declarations. Arrow keys preview; Enter accepts; Escape restores your
               position.
             </Dialog.Description>
-            <div {...stylex.props(ui.paletteInput)}>
-              <Icon name="search" />
-              <Combobox.Input
-                ref={inputRef}
-                onFocus={(event) => event.currentTarget.select()}
-                maxLength={256}
-                aria-label={
-                  definitionResult
-                    ? "Filter definitions"
-                    : mode === "file"
-                      ? "Find symbol in file"
-                      : "Find symbol in project"
-                }
-                placeholder={definitionResult ? "Filter definitions…" : "Search symbols…"}
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
-                  // Include the initial nearest result in keyboard navigation,
-                  // even before the user types a query.
-                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            <div {...stylex.props(ui.paletteInput, small && pickerLayout.narrowBand)}>
+              <div {...stylex.props(pickerLayout.query, small && pickerLayout.narrowQuery)}>
+                <Icon name="search" />
+                <Combobox.Input
+                  ref={inputRef}
+                  onFocus={(event) => event.currentTarget.select()}
+                  maxLength={256}
+                  aria-label={
+                    definitionResult
+                      ? "Filter definitions"
+                      : mode === "file"
+                        ? "Find symbol in file"
+                        : "Find symbol in project"
+                  }
+                  placeholder={definitionResult ? "Filter definitions…" : "Search symbols…"}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                    // Include the initial nearest result in keyboard navigation,
+                    // even before the user types a query.
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      event.preventDefault();
+                      event.preventBaseUIHandler();
+                      const next =
+                        results[
+                          (chosenIndex + (event.key === "ArrowDown" ? 1 : -1) + results.length) %
+                            results.length
+                        ];
+                      if (next) setSelected(symbolMatchId(next));
+                      return;
+                    }
+                    if (event.key !== "Enter") return;
                     event.preventDefault();
                     event.preventBaseUIHandler();
-                    const next =
-                      results[
-                        (chosenIndex + (event.key === "ArrowDown" ? 1 : -1) + results.length) %
-                          results.length
-                      ];
-                    if (next) setSelected(symbolMatchId(next));
-                    return;
-                  }
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  event.preventBaseUIHandler();
-                  if (chosen) choose(chosen);
-                }}
-                {...stylex.props(ui.paletteField)}
-              />
+                    if (chosen) choose(chosen);
+                  }}
+                  {...stylex.props(ui.paletteField, small && pickerLayout.touchField)}
+                />
+                {small && (
+                  <button
+                    type="button"
+                    aria-label="Close symbol picker"
+                    onClick={() => onOpenChange(false)}
+                    {...stylex.props(ui.button, ui.iconButton, pickerLayout.close)}
+                  >
+                    <Icon name="close" />
+                  </button>
+                )}
+              </div>
               {onModeChange && (
-                <div {...stylex.props(ui.paletteSegments)} role="group" aria-label="Search in">
+                <div
+                  {...stylex.props(ui.paletteSegments, small && styles.touchModes)}
+                  role="group"
+                  aria-label="Search in"
+                >
                   <button
                     type="button"
                     {...stylex.props(
                       ui.button,
                       ui.paletteSegment,
+                      small && pickerLayout.touchSegment,
                       mode === "file" && ui.paletteSegmentOn,
                     )}
                     aria-pressed={mode === "file"}
@@ -293,6 +314,7 @@ function SymbolPickerContents({
                     {...stylex.props(
                       ui.button,
                       ui.paletteSegment,
+                      small && pickerLayout.touchSegment,
                       mode === "project" && ui.paletteSegmentOn,
                     )}
                     aria-pressed={mode === "project"}
@@ -407,7 +429,7 @@ function SymbolPickerContents({
                   </>
                 )}
               </div>
-              {mode === "project" && (
+              {mode === "project" && !small && (
                 <div {...stylex.props(styles.preview)} aria-label="Symbol preview">
                   {previewChanged ? (
                     <p role="alert" {...stylex.props(ui.paletteEmpty)}>
@@ -455,6 +477,7 @@ function kindColor(kind: string) {
 }
 
 const styles = stylex.create({
+  touchModes: { alignSelf: "flex-start", marginBottom: 8 },
   clearBackdrop: { backgroundColor: "transparent" },
   // Symbols in this file dock at the left, over the tree, so the file
   // previews beside them. The palette is as tall as its rows.

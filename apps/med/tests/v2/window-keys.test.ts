@@ -38,6 +38,7 @@ describe("window shortcuts", () => {
     expect(windowAction({ ...mac, key: "K", shiftKey: true }, true, true)).toBe("files");
     expect(windowAction({ ...mac, key: "k" }, true, true)).toBe("commands");
     expect(windowAction({ ...mac, key: "o" }, true, true)).toBe("files");
+    expect(windowAction({ ...mac, key: "O", shiftKey: true }, true, true)).toBe("symbols");
     expect(windowAction({ ...key, key: "K", ctrlKey: true, shiftKey: true }, false, true)).toBe(
       "files",
     );

@@ -1,6 +1,7 @@
+import { pickerLayout } from "./picker.stylex";
 import { ShortcutKeys } from "./ShortcutKeys";
 import { focusPaletteInput, visibleElement } from "../data/palette-focus";
-import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Combobox } from "@base-ui/react/combobox";
 import * as stylex from "@stylexjs/stylex";
@@ -20,7 +21,11 @@ import {
 } from "../data/browse";
 import type { TabSource, VaultSource } from "../data/file-workspace";
 import { usePickerPreview, type FilePreviewReader } from "../data/picker-preview";
-import { setFilePreviewShown, useFilePreviewShown } from "../data/picker-preferences";
+import {
+  setFilePreviewShown,
+  useFilePreviewShown,
+  useNarrowPicker,
+} from "../data/picker-preferences";
 import type { BrowseSearch } from "../../shared/inspect";
 
 import type { RegisteredRepository } from "../../shared/protocol";
@@ -140,15 +145,6 @@ type PickerResult = {
 type PickerSession = { query: string; selected: string | null; scroll: Map<string, number> };
 const emptyPaths: string[] = [];
 const emptyRepositories: RepositoryScope[] = [];
-
-// Hiding the preview should also stop decoding and highlighting its file.
-// Keep the preference for the next time the two columns fit.
-const narrowQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 700px)") : undefined;
-function subscribeWidth(change: () => void) {
-  narrowQuery?.addEventListener("change", change);
-  return () => narrowQuery?.removeEventListener("change", change);
-}
-const narrow = () => narrowQuery?.matches ?? false;
 
 export function FilePicker(props: FilePickerProps) {
   const [scopeQuery, setScopeQuery] = useState<string>();
@@ -527,7 +523,7 @@ function PickerContents({
   const previewSource = resultSource ?? source;
   const previewSourceKey = previewSource ? browseSourceKey(previewSource) : "";
   const previewScrollKey = JSON.stringify([previewSourceKey, selectedResult?.id]);
-  const small = useSyncExternalStore(subscribeWidth, narrow);
+  const small = useNarrowPicker();
   const previewShown = useFilePreviewShown() && !small;
   const previewAvailable = !!((api && source) || previewReader || noteMatches.length);
   const noteReader = selectedResult?.note
@@ -614,7 +610,7 @@ function PickerContents({
             {...stylex.props(
               ui.palette,
               withPreview && ui.palettePreview,
-              small && styles.narrow,
+              small && pickerLayout.narrow,
               ui.instant,
             )}
           >
@@ -625,9 +621,13 @@ function PickerContents({
               {repoMatches.length > 0 && " Tab searches the highlighted repository."}
             </Dialog.Description>
             <div
-              {...stylex.props(ui.paletteInput, ui.paletteInputOpen, small && styles.narrowBand)}
+              {...stylex.props(
+                ui.paletteInput,
+                ui.paletteInputOpen,
+                small && pickerLayout.narrowBand,
+              )}
             >
-              <div {...stylex.props(styles.query, small && styles.narrowQuery)}>
+              <div {...stylex.props(pickerLayout.query, small && pickerLayout.narrowQuery)}>
                 <Icon name="search" />
                 {scopedRepository && (
                   <button
@@ -682,20 +682,20 @@ function PickerContents({
                       choose(selectedResult);
                     }
                   }}
-                  {...stylex.props(ui.paletteField, small && styles.touchField)}
+                  {...stylex.props(ui.paletteField, small && pickerLayout.touchField)}
                 />
                 {small && (
                   <button
                     type="button"
                     aria-label="Close file picker"
                     onClick={() => onOpenChange(false)}
-                    {...stylex.props(ui.button, ui.iconButton, styles.close)}
+                    {...stylex.props(ui.button, ui.iconButton, pickerLayout.close)}
                   >
                     <Icon name="close" />
                   </button>
                 )}
               </div>
-              <div {...stylex.props(styles.actions, small && styles.narrowActions)}>
+              <div {...stylex.props(pickerLayout.actions, small && pickerLayout.narrowActions)}>
                 {api?.search && source && (
                   <div {...stylex.props(ui.paletteSegments)} role="group" aria-label="Search mode">
                     <button
@@ -703,7 +703,7 @@ function PickerContents({
                       {...stylex.props(
                         ui.button,
                         ui.paletteSegment,
-                        small && styles.touchSegment,
+                        small && pickerLayout.touchSegment,
                         mode === "files" && ui.paletteSegmentOn,
                       )}
                       aria-pressed={mode === "files"}
@@ -716,7 +716,7 @@ function PickerContents({
                       {...stylex.props(
                         ui.button,
                         ui.paletteSegment,
-                        small && styles.touchSegment,
+                        small && pickerLayout.touchSegment,
                         mode === "content" && ui.paletteSegmentOn,
                       )}
                       aria-pressed={mode === "content"}
@@ -732,7 +732,7 @@ function PickerContents({
                     {...stylex.props(
                       ui.button,
                       ui.paletteScope,
-                      small && styles.touchSegment,
+                      small && pickerLayout.touchSegment,
                       repositoryMode && styles.scopeOpen,
                     )}
                     {...tooltip("Search another registered repository or vault")}
@@ -1065,25 +1065,6 @@ function PickerContents({
 const styles = stylex.create({
   extension: { gap: 4, paddingInlineEnd: 6, fontFamily: tokens.code, fontSize: 11 },
   clear: { minHeight: 24, height: 24, paddingInline: 7, fontSize: 12, color: tokens.faint },
-  narrow: {
-    top: "max(8px, calc(var(--med-titlebar-height, 0px) + 4px))",
-    width: "calc(100vw - 16px)",
-    maxHeight: "calc(100dvh - max(8px, calc(var(--med-titlebar-height, 0px) + 4px)) - 8px)",
-  },
-  narrowBand: {
-    flexDirection: "column",
-    height: "auto",
-    alignItems: "stretch",
-    gap: 0,
-    paddingInline: 12,
-  },
-  query: { display: "flex", alignItems: "center", gap: 12, flex: "1", minWidth: 0, height: "100%" },
-  narrowQuery: { flex: "none", height: 48, gap: 8 },
-  touchField: { fontSize: 16 },
-  close: { width: 36, height: 36, flexShrink: 0 },
-  actions: { display: "flex", alignItems: "center", gap: 12, minWidth: 0, maxWidth: "55%" },
-  narrowActions: { maxWidth: "100%", gap: 8, justifyContent: "space-between", marginBottom: 8 },
-  touchSegment: { minHeight: 32 },
   narrowChips: { overflowX: "auto", paddingInline: 12, paddingBottom: 8, scrollbarWidth: "none" },
   // At the chips' end: Tab, and the filters that typing makes.
   filterHint: {

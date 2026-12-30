@@ -36,6 +36,7 @@ export function windowAction(event: Key, mac: boolean, editing: boolean) {
   }
   if (key.toLowerCase() === "b") return shiftKey ? "panel" : "sidebar";
   if (shiftKey) {
+    if (key.toLowerCase() === "o") return "symbols";
     if (key.toLowerCase() === "k") return "files";
     if (key.toLowerCase() === "f") return "content";
     return;

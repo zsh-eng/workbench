@@ -1,9 +1,11 @@
+import { isBrowseFile, type FileRead } from "@/shared/local-file";
+import { SymbolPicker } from "@/web/components/SymbolPicker";
 import { useViewSetting, viewSettings } from "@/web/data/view-settings";
 import type { FileNavigationCommand } from "@/web/data/use-file-vim";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { FilePicker } from "@/web/components/FilePicker";
-import { FullFileView } from "@/web/components/FullFileView";
+import { FullFileView, type BeginFileSymbolPreview } from "@/web/components/FullFileView";
 import { useBrowseFiles, type Vault, createBrowseApi } from "@/web/data/browse";
 import { browserFetch } from "@/web/data/live";
 import { readBrowserToken } from "@/web/data/auth";
@@ -13,6 +15,7 @@ import {
   useFileRepositories,
   type PickerSession,
   type ReadingFile,
+  type SymbolScope,
 } from "@/v2/app/use-file-window";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { composing } from "@/v2/effects/keyboard";
@@ -23,6 +26,7 @@ type Api = ReturnType<typeof createBrowseApi>;
 
 interface FileWindowProps {
   picker: PickerSession | null;
+  symbols: SymbolScope | null;
   file?: ReadingFile;
   vaults: readonly Vault[];
   onOpen: (file: ReadingFile) => void;
@@ -33,7 +37,11 @@ export default function FileWindow(props: FileWindowProps) {
   const [api] = useState(() => createBrowseApi(browserFetch, readBrowserToken()));
   return (
     <>
-      {props.file && <FileReader api={api} file={props.file} onOpen={props.onOpen} />}
+      {props.file ? (
+        <FileReader {...props} api={api} file={props.file} />
+      ) : (
+        props.symbols && <FindSymbols {...props} api={api} symbols={props.symbols} />
+      )}
       {props.picker && <FindFile {...props} picker={props.picker} api={api} />}
     </>
   );
@@ -88,15 +96,54 @@ function FindFile({
   );
 }
 
+function FindSymbols({
+  symbols,
+  api,
+  current,
+  preview,
+  onOpen,
+  onCancel,
+}: Pick<FileWindowProps, "onOpen" | "onCancel"> & {
+  symbols: SymbolScope;
+  api: Api;
+  current?: FileRead | null;
+  preview?: BeginFileSymbolPreview;
+}) {
+  const [project, setProject] = useState<SymbolScope>();
+  const shown = preview && current?.kind === "text" && isBrowseFile(current) ? current : null;
+  return (
+    <SymbolPicker
+      open={symbols.open}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      mode={shown && project !== symbols ? "file" : "project"}
+      onModeChange={
+        shown ? (mode) => setProject(mode === "project" ? symbols : undefined) : undefined
+      }
+      source={symbols.source}
+      sourceLabel={symbols.label}
+      path={shown?.path}
+      identity={shown?.identity}
+      currentFile={shown}
+      beginFilePreview={preview}
+      api={api}
+      onOpen={(path, line, source) => onOpen({ path, line, source, label: symbols.label })}
+    />
+  );
+}
+
 function FileReader({
   file,
   api,
+  symbols,
   onOpen,
-}: {
-  file: ReadingFile;
-  api: Api;
-  onOpen: FileWindowProps["onOpen"];
-}) {
+  onCancel,
+}: FileWindowProps & { file: ReadingFile; api: Api }) {
+  const [preview, setPreview] = useState<BeginFileSymbolPreview>();
+  const onSymbolPreviewReady = useCallback((begin: BeginFileSymbolPreview | null) => {
+    setPreview(() => begin ?? undefined);
+  }, []);
   const { path, line, source, label } = file;
   const [revision, refresh] = useState(0);
   const vault = useMemo(
@@ -166,9 +213,20 @@ function FileReader({
         onOpenFile={(next, where) => onOpen({ ...file, path: next, line: where })}
         vimEnabled={vimEnabled}
         onNavigationReady={onNavigationReady}
+        onSymbolPreviewReady={onSymbolPreviewReady}
         onFindReady={onFindReady}
         onRefresh={() => refresh((r) => r + 1)}
       />
+      {symbols && (
+        <FindSymbols
+          api={api}
+          symbols={symbols}
+          current={result.file}
+          preview={preview}
+          onOpen={onOpen}
+          onCancel={onCancel}
+        />
+      )}
     </section>
   );
 }

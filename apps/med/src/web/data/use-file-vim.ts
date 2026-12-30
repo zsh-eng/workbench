@@ -1,3 +1,4 @@
+import { platform } from "./keys";
 import {
   useCallback,
   useId,
@@ -523,6 +524,9 @@ export function useFileVim<Annotation = undefined>({
       return;
     }
     if (!enabled) return;
+    // Ctrl is the window modifier on these platforms. Leave the window's
+    // commands for its shortcut handler even when the Vim pane has focus.
+    if (embedded && platform !== "mac" && event.ctrlKey && /^[bfekno]$/i.test(event.key)) return;
     if (event.key === "n" || event.key === "N") setHighlightsVisible(true);
     // Probe command recognition without changing state twice.
     const result = model.key(

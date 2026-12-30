@@ -58,7 +58,7 @@ interface PalettePluginOptions {
   onShowSidebarView: (view: SidebarView) => void;
   onShowPanel: (panel: RightPanel) => void;
   onOpenSources: () => void;
-  onFindFile: (mode: "files" | "content") => void;
+  onFindFile: (mode: "files" | "content" | "symbols") => void;
   onResumeSearch?: () => void;
   onCloseFile?: () => void;
   classicPath?: string;
@@ -143,6 +143,14 @@ export function createPalettePlugins({
       keywords: "contents grep repository",
       shortcut: "Mod+Shift+F",
       run: () => onFindFile("content"),
+    },
+    {
+      id: "symbols",
+      icon: "search",
+      title: "Find symbol",
+      keywords: "declarations project file",
+      shortcut: "Mod+Shift+O",
+      run: () => onFindFile("symbols"),
     },
     {
       id: "guide",

@@ -18,6 +18,11 @@ export interface Picker {
   source?: BrowseSource;
   label?: string;
 }
+export interface SymbolScope {
+  source: BrowseSource;
+  label: string;
+  open: boolean;
+}
 export interface ReadingFile {
   path: string;
   line?: number;
@@ -28,43 +33,44 @@ export interface ReadingFile {
 /** Reading a file covers exactly the page that opened it. Neither a file
  * nor a late read can follow the reader into a different thread. */
 export function useFileWindow(mode: MainMode, thread: string | null) {
-  const [request, setPicker] = useState<
-    | (PickerSession & {
-        mode: MainMode;
-        thread: string | null;
-      })
-    | null
-  >(null);
-  if (request && (request.mode !== mode || request.thread !== thread)) setPicker(null);
-  const [reading, setReading] = useState<{
-    file: ReadingFile;
-    mode: MainMode;
-    thread: string | null;
-  } | null>(null);
+  const [owner, setOwner] = useState({ mode, thread });
+  const [request, setPicker] = useState<PickerSession | null>(null);
+  const [symbols, setSymbols] = useState<SymbolScope | null>(null);
+  const [reading, setReading] = useState<ReadingFile>();
   const trigger = useRef<HTMLElement | null>(null);
-  if (reading && (reading.mode !== mode || reading.thread !== thread)) setReading(null);
-  function find(next: Picker, resume = false) {
+  if (owner.mode !== mode || owner.thread !== thread) {
+    setOwner({ mode, thread });
+    setPicker(null);
+    setSymbols(null);
+    setReading(undefined);
+  }
+  function find(
+    next: Picker | { mode: "symbols"; source?: BrowseSource; label?: string },
+    resume = false,
+  ) {
     if (!reading)
       trigger.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const current = reading?.file;
-    const picker =
-      current && current.source.kind !== "vault"
-        ? { ...next, source: current.source, label: current.label }
-        : next;
+    const current = reading && reading.source.kind !== "vault" ? reading : undefined;
+    const source = current?.source ?? next.source;
+    const label = current?.label ?? next.label;
+    if (source?.kind === "vault") return;
+    if (next.mode === "symbols") {
+      if (source) setSymbols({ source, label: label ?? "Sources", open: true });
+      return;
+    }
+    const picker = { mode: next.mode, source, label };
     // FilePicker keeps the query, selection and scroll by source. Re-read
     // the checkout each time, including when resuming a search.
     setPicker({
       picker,
-      mode,
-      thread,
       open: true,
       resume: resume && (Boolean(current) || request?.picker.source?.repo === picker.source?.repo),
       revision: (request?.revision ?? 0) + 1,
     });
   }
   function close() {
-    setReading(null);
+    setReading(undefined);
     const before = trigger.current;
     // The covered editor becomes visible again in this commit.
     requestAnimationFrame(() => {
@@ -75,10 +81,14 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
   return {
     picker: request,
     find,
-    file: reading?.file,
+    file: reading,
+    symbols,
     close,
-    open: (file: ReadingFile) => setReading({ file, mode, thread }),
-    cancel: () => setPicker((last) => last && { ...last, open: false }),
+    open: setReading,
+    cancel: () => {
+      if (symbols?.open) setSymbols({ ...symbols, open: false });
+      if (request?.open) setPicker({ ...request, open: false });
+    },
   };
 }
 

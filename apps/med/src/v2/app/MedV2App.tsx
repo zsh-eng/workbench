@@ -275,7 +275,7 @@ export default function MedV2App() {
   );
 
   const openPalette = (pluginId?: string) => setPalette({ pluginId });
-  function findFile(mode: Picker["mode"], resume = false) {
+  function findFile(mode: Picker["mode"] | "symbols", resume = false) {
     // Read the draft selection on demand, without subscribing the whole
     // window to each edit in the prompt.
     const draft = newThread.open
@@ -291,8 +291,8 @@ export default function MedV2App() {
       setStatusNotice("Add a repository or vault in Sources to find files.");
       return;
     }
-    if (!path && mode === "content") {
-      setStatusNotice("Add a repository in Sources to search file contents.");
+    if (!path && mode !== "files") {
+      setStatusNotice("Add a repository in Sources to search code.");
       return;
     }
     files.find(
@@ -327,7 +327,14 @@ export default function MedV2App() {
     !files.file && canExpandRight ? () => setRightExpanded((expanded) => !expanded) : undefined;
 
   useWindowEvent("keydown", (event) => {
-    if (palette || files.picker?.open || event.defaultPrevented || composing(event)) return;
+    if (
+      palette ||
+      files.picker?.open ||
+      files.symbols?.open ||
+      event.defaultPrevented ||
+      composing(event)
+    )
+      return;
     // No DOM queries for ordinary typing. Keys already used by a local
     // control, a menu, or a dialog never reach the window's commands.
     if (
@@ -358,6 +365,7 @@ export default function MedV2App() {
         return run(resumeSearch);
       case "close-file":
         return run(files.file ? files.close : undefined);
+      case "symbols":
       case "files":
       case "content":
         return run(() => findFile(action));
@@ -498,8 +506,9 @@ export default function MedV2App() {
           onToggleRightExpanded={toggleExpansion}
         />
 
-        {(files.picker || files.file) && (
+        {(files.picker || files.symbols || files.file) && (
           <FileWindow
+            symbols={files.symbols}
             picker={files.picker}
             file={files.file}
             vaults={vaults}

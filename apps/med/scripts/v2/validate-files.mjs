@@ -99,6 +99,70 @@ export async function files({ page, world, check, panel, dialog, count }) {
   await find.waitFor();
   await reset();
   check("palette to picker and back preserves the selection", await verifyDraft());
+  // Universal Ctags is an optional host dependency. Even on a machine
+  // without it, the project picker and its setup hint must be reachable.
+  const project = page.getByRole("combobox", { name: "Find symbol in project" });
+  const symbol = page.getByRole("combobox", { name: "Find symbol in file" });
+  const symbols = page.getByRole("listbox", { name: "Symbols" });
+  const tagSetup = page.getByText("Install Universal Ctags", { exact: false });
+  await key("Meta+Shift+o");
+  await project.fill("predict");
+  const predict = symbols.getByRole("option").filter({ hasText: "src/tides.ts" }).first();
+  await predict.or(tagSetup).first().waitFor();
+  if (await tagSetup.isVisible()) {
+    check("missing Ctags gives installation instructions", true);
+    await reset();
+  } else {
+    await key("Enter");
+    const original = pane.locator('[data-line="17"][data-selected-line]');
+    const destination = pane.locator('[data-line="13"][data-selected-line]');
+    await original.waitFor();
+    check(
+      "project symbols open the declaration",
+      (await reader.getAttribute("aria-label")) === "src/tides.ts" &&
+        (await original.textContent()).includes("function predict"),
+    );
+    await key("Meta+Shift+o");
+    await symbol.fill("EPOCH");
+    await destination.waitFor();
+    check("previewing a symbol moves the file behind it", await symbol.isVisible());
+    await key("Escape");
+    await original.waitFor();
+    check("Escape restores the previous line", !(await symbol.isVisible()));
+    await key("Meta+Shift+o");
+    await symbol.fill("EPOCH");
+    await destination.waitFor();
+    await key("Enter");
+    await symbol.waitFor({ state: "hidden" });
+    check("Enter keeps the previewed declaration", await destination.isVisible());
+    await key("Meta+Shift+o");
+    await symbol.waitFor();
+    await page.setViewportSize({ width: 320, height: 460 });
+    const close = button("Close symbol picker");
+    await close.waitFor();
+    const requests = [];
+    const track = (r) => {
+      if (new URL(r.url()).pathname === "/api/browse/read") requests.push(r.url());
+    };
+    page.on("request", track);
+    await button("Project").click();
+    await project.fill("Station");
+    await symbols.getByRole("option").filter({ hasText: "src/stations.ts" }).first().waitFor();
+    const size = await close.boundingBox();
+    check(
+      "phone symbol search has a fixed close control and skips hidden previews",
+      size.width >= 40 &&
+        size.height >= 40 &&
+        size.x + size.width <= 320 &&
+        (await page.locator('[aria-label="Symbol preview"]').count()) === 0 &&
+        requests.length === 0,
+    );
+    page.off("request", track);
+    await close.click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await reset();
+    check("symbols return to the same draft selection", await verifyDraft());
+  }
   // The working checkout is the disposable demo repository.
   await appendFile(join(world.repo, "src/stations.ts"), "\n// Narrow harbour channel\n");
   await key("Meta+Shift+f");
