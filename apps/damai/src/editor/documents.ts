@@ -216,6 +216,16 @@ export class Buffer {
     this.deadline ??= setTimeout(() => this.save(), 1800);
     this.send(changes, view);
   }
+  // The native editor acknowledges a batch only after this replica can
+  // recover it. Coalesce durable CRDT checkpoints just as for web typing.
+  async journaled() {
+    if (!this.draft) return;
+    try {
+      await this.pendingIO;
+    } catch {
+      await this.flush();
+    }
+  }
   replace(text: string) {
     const changes = textChange(this.content.toString(), text);
     if (!changes.empty) this.edit(undefined, changes, changes.apply(this.content));
@@ -230,7 +240,9 @@ export class Buffer {
     const edits =
       this.merged?.latest === latest ? this.merged.edits : this.vault.editsFrom(this.base);
     this.merged = undefined;
-    if (latest.text !== this.base.text) {
+    // Replacing a line with the same text assigns new Loro character
+    // IDs. Open views must map unseen edits and undo across it too.
+    if (edits?.length || latest.text !== this.base.text) {
       const { changes, doc } = project(this.content, latest.text, edits);
       this.content = doc;
       this.send(changes);
@@ -269,7 +281,7 @@ export class Buffer {
       // A single prefix/suffix diff can erase an undo event in that gap.
       while (this.unobserve && this.draft === draft) {
         const latest = this.vault.entries.get(entry.id);
-        if (!latest || latest.text === entry.text || this.vault.editsFrom(entry)) break;
+        if (!latest || latest.snapshot === entry.snapshot || this.vault.editsFrom(entry)) break;
         const edits = await incomingEdits(entry, latest).catch(() => undefined);
         if (this.vault.entries.get(entry.id) !== latest) continue;
         if (edits?.length && this.draft === draft) this.merged = { latest, edits };
@@ -426,18 +438,17 @@ export class Documents {
           throw Error("A draft contains an incomplete character. It remains on this device.");
         const latest = this.vault.entries.get(draft.id);
         const options = { draft, recovering: true };
-        if (
+        // Only replay exact positions against the same snapshot under
+        // the writer lock. A line move can leave the text identical and
+        // still change the IDs that a disconnected writer is editing.
+        const exact =
+          locks &&
           latest &&
-          (latest.text === draft.text ||
-            // Age alone can't distinguish a crash from a suspended tab.
-            // Without an exclusive lock, restore a copy to avoid appending
-            // the same edit twice when the original writer wakes up.
-            (locks &&
-              !draft.separate &&
-              latest.text === draft.base.text &&
-              latest.snapshot === draft.base.snapshot))
-        ) {
-          const entry = latest.text === draft.text ? latest : await this.write(draft);
+          !draft.separate &&
+          latest.text === draft.base.text &&
+          latest.snapshot === draft.base.snapshot;
+        if (latest && (exact || latest.text === draft.text)) {
+          const entry = exact ? await this.write(draft) : latest;
           try {
             if ((await this.vault.commit([entry], { ...options, unchanged: [latest] })).length)
               recovered++;

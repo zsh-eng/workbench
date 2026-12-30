@@ -264,7 +264,10 @@ export async function changeText(
 ): Promise<Entry> {
   text = text.replace(/\r\n?/g, "\n");
   if (a.kind !== "note") throw Error("Expected a note.");
-  if (text === a.text) return a;
+  // Deleting one of two equal lines and appending a new one leaves
+  // the same string. Dropping those explicit edits would let a stale
+  // offline delete erase a different line after the next merge.
+  if (text === a.text && !edits?.length) return a;
   if (!text.isWellFormed()) throw Error("Incomplete Unicode character.");
   const writing = await openNote(a);
   try {

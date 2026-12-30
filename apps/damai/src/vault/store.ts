@@ -159,7 +159,7 @@ export class Vault {
       const before = this.viewed.get(entry.id)?.();
       if (
         !before ||
-        before.text === entry.text ||
+        before.snapshot === entry.snapshot ||
         (edits && revision === seen + 1 && before === this.entries.get(entry.id))
       )
         continue;
