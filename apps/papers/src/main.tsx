@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import "@workbench/workspace-icons/hints.css";
+import { installHints } from "@workbench/workspace-icons/hints";
 import { createRoot } from "react-dom/client";
 import { useOffline } from "./offline";
 import { FileUp, LoaderCircle, X } from "lucide-react";
@@ -37,6 +39,8 @@ const savedTheme = localStorage.getItem("papers:theme");
 if (savedTheme === "dark" || savedTheme === "light")
   document.documentElement.dataset.theme = savedTheme;
 if (location.hash.startsWith("#/paper/")) prepareReader(true);
+const disposeHints = installHints(document);
+import.meta.hot?.dispose(disposeHints);
 const root = createRoot(document.getElementById("root")!);
 interface InstallEvent extends Event {
   prompt(): Promise<void>;

@@ -36,17 +36,21 @@ export function useExit<T>(value: T | null, query?: string) {
     return null;
   return previous;
 }
+export const commandKey = /Mac|iPad|iPhone/.test(navigator.platform) ? "⌘" : "Ctrl ";
 export function IconButton({
+  title,
+  shortcut,
   label,
   children,
   className = "",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; shortcut?: string }) {
   return (
     <button
       type="button"
       aria-label={label}
-      title={label}
+      data-hint={title ?? label}
+      data-keys={shortcut}
       className={"icon " + className}
       {...rest}
     >
@@ -203,7 +207,7 @@ export function Menu({
         type="button"
         ref={button}
         className={className || "icon"}
-        title={label}
+        data-hint={className ? undefined : label}
         aria-label={label}
         aria-expanded={open}
         onClick={() => set((v) => !v)}

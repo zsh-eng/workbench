@@ -2,9 +2,13 @@
   "name": "@workbench/workspace-icons",
   "private": true,
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./hints.css"
+  ],
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./hints": "./hints.ts",
+    "./hints.css": "./hints.css"
   },
   "dependencies": {
     "lucide-react": "0.546.0"

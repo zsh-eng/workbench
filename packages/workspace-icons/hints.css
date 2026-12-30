@@ -1,0 +1,38 @@
+.workspace-hint {
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  margin: 0;
+  max-width: min(288px, calc(100vw - 16px));
+  width: max-content;
+  padding: 6px 10px;
+  background: var(--hint-bg, #202223);
+  color: var(--hint-text, #fff);
+  border: 0;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px #ffffff12,
+    0 2px 5px #0000000d,
+    0 7px 18px -5px #080c1038;
+  font:
+    450 12px/1.35 Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+.workspace-hint kbd {
+  margin-inline-start: 10px;
+  font: inherit;
+  font-feature-settings: "tnum";
+  letter-spacing: 0.015em;
+  opacity: 0.76;
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .workspace-hint {
+    border: 1px solid CanvasText;
+  }
+}

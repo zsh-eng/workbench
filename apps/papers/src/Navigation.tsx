@@ -10,7 +10,7 @@ import {
   SidebarLeft,
 } from "@workbench/workspace-icons";
 import { sortFolders } from "./model";
-import { IconButton } from "./ui";
+import { commandKey, IconButton } from "./ui";
 import { folderPath, usePapers, type Index } from "./context";
 import type { SyncStatus } from "@zsh-eng/local-sync";
 import type { Route } from "./LibraryView";
@@ -95,14 +95,14 @@ export function Navigation({
   };
   return (
     <aside className="sidebar" aria-label="Library navigation" inert={leaving}>
-      <div className="brand-row">
+      <div data-hints="" className="brand-row">
         <button
           className="brand"
           onClick={() => {
             setDrawer();
             show({ type: "settings" });
           }}
-          title={"Library settings · " + syncLabel(status)}
+          data-hint={"Library settings · " + syncLabel(status)}
           aria-label="Library settings"
           aria-haspopup="dialog"
         >
@@ -145,11 +145,7 @@ export function Navigation({
           )}
         </button>
         {!drawer && (
-          <IconButton
-            label="Search"
-            title={"Search  " + (/Mac|iPad|iPhone/.test(navigator.platform) ? "⌘K" : "Ctrl K")}
-            onClick={search}
-          >
+          <IconButton label="Search" shortcut={commandKey + "K"} onClick={search}>
             <Magnifier />
           </IconButton>
         )}

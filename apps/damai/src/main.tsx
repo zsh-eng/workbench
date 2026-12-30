@@ -1,3 +1,5 @@
+import "@workbench/workspace-icons/hints.css";
+import { installHints } from "@workbench/workspace-icons/hints";
 import { createRoot } from "react-dom/client";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-400-italic.css";
@@ -13,6 +15,8 @@ import { Controller } from "./shell/controller";
 import { Workspace } from "./shell/workspace";
 import { App } from "./App";
 
+const disposeHints = installHints(document);
+import.meta.hot?.dispose(disposeHints);
 const root = createRoot(document.getElementById("app")!);
 const delay = window.setTimeout(
   () =>

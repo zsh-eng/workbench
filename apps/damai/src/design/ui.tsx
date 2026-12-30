@@ -146,7 +146,8 @@ export function Icon({
     <button
       type="button"
       {...stylex.props(ui.icon, xstyle)}
-      title={shortcut ? label + "  " + keyNames(shortcut).join("") : label}
+      data-hint={label}
+      data-keys={shortcut ? keyNames(shortcut).join("") : undefined}
       aria-label={label}
       {...rest}
     >

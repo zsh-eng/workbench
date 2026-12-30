@@ -30,7 +30,7 @@ import {
   type Position,
 } from "../model";
 import { PDFOptions } from "../PDFOptions";
-import { IconButton, Menu, useExit } from "../ui";
+import { commandKey, IconButton, Menu, useExit } from "../ui";
 import { Notes, Details, SelectionMenu, RailHeader } from "./Rail";
 import { FloatingTools } from "./FloatingTools";
 import { steppedZoom, type ZoomControls } from "./pageZoom";
@@ -458,18 +458,19 @@ export default function Reader({ paper, back, view }: Props) {
         </div>
       )}
       {pdf && <span className="tool-divider" />}
-      <IconButton label="Zoom out" onClick={() => zoomBy(-1)}>
+      <IconButton label="Zoom out" shortcut={commandKey + "−"} onClick={() => zoomBy(-1)}>
         <Minus />
       </IconButton>
       <button
         className="scale"
         aria-label="Reset zoom"
-        title="Reset zoom (⌘0)"
+        data-hint="Reset zoom"
+        data-keys={commandKey + "0"}
         onClick={() => zoomBy(0)}
       >
         <span>{Math.round(scale * 100)}%</span>
       </button>
-      <IconButton label="Zoom in" onClick={() => zoomBy(1)}>
+      <IconButton label="Zoom in" shortcut={commandKey + "+"} onClick={() => zoomBy(1)}>
         <Plus />
       </IconButton>
       {pdf && (
@@ -505,7 +506,7 @@ export default function Reader({ paper, back, view }: Props) {
             className="icon"
             href={back}
             onClick={flush}
-            title="Back to library"
+            data-hint="Back to library"
             aria-label="Back to library"
           >
             <Back />
@@ -583,7 +584,8 @@ export default function Reader({ paper, back, view }: Props) {
               <button
                 className="title-button"
                 aria-label="Go to section"
-                title={paper.title + " · Go to section (O)"}
+                data-hint={paper.title + " · Go to section"}
+                data-keys="O"
                 onClick={gotoSection}
               >
                 <span className="reading-title">{paper.title}</span>
@@ -598,6 +600,7 @@ export default function Reader({ paper, back, view }: Props) {
           {documentFile && (
             <IconButton
               label="Find in paper"
+              shortcut={commandKey + "F"}
               aria-pressed={query !== null}
               onClick={() => (query === null ? search("") : resetFind())}
             >
@@ -657,7 +660,7 @@ export default function Reader({ paper, back, view }: Props) {
               label="Highlights and notes"
               className="notes-toggle"
               aria-pressed={!!panel}
-              title="Highlights and notes (N)"
+              shortcut="N"
               onClick={() => toggle("notes")}
             >
               <SidebarRight />
