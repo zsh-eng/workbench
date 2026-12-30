@@ -1,5 +1,5 @@
 import { RegExpCursor, setSearchQuery } from "@codemirror/search";
-import { RangeSetBuilder, StateEffect } from "@codemirror/state";
+import { RangeSetBuilder, StateEffect, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from "@codemirror/view";
 import { Vim, CodeMirror, getCM, type Pos } from "@replit/codemirror-vim";
 
@@ -112,7 +112,7 @@ const theme = EditorView.theme({
 });
 
 const prompts = new WeakMap<EditorView, { cancel: () => void; rebase: () => void }>();
-export const vimSearch = ViewPlugin.fromClass(
+export const vimSearch: Extension = ViewPlugin.fromClass(
   class {
     decorations = Decoration.none;
     private current?: Draft;

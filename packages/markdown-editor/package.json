@@ -1,19 +1,25 @@
 {
   "name": "@workbench/markdown-editor",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "sideEffects": [
     "./tables.css"
   ],
   "exports": {
-    ".": "./cursor.ts",
+    ".": "./index.ts",
     "./language": "./language.ts",
     "./syntax": "./syntax.ts",
     "./selection": "./selection.ts",
     "./tables": "./tables.ts",
     "./tables.css": "./tables.css"
   },
+  "scripts": {
+    "build": "vp pack",
+    "archive": "bun run build && bun scripts/archive.mjs"
+  },
   "dependencies": {
+    "@codemirror/commands": "6.11.1",
     "@codemirror/lang-markdown": "6.5.3",
     "@codemirror/language": "6.12.4",
     "@codemirror/search": "6.7.2",
@@ -21,5 +27,9 @@
     "@codemirror/view": "6.43.13",
     "@lezer/markdown": "1.8.3",
     "@replit/codemirror-vim": "6.4.0"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite-plus": "catalog:"
   }
 }

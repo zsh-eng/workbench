@@ -1,10 +1,17 @@
-import { findClusterBreak, StateEffect, StateField, type Range } from "@codemirror/state";
+import {
+  findClusterBreak,
+  StateEffect,
+  StateField,
+  type Extension,
+  type Range,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
   ViewPlugin,
   type DecorationSet,
   type ViewUpdate,
+  type PluginValue,
 } from "@codemirror/view";
 import { getCM, vim } from "@replit/codemirror-vim";
 import { vimSearch, watchSearch } from "./vim-search";
@@ -17,12 +24,28 @@ const caretTheme = EditorView.theme({
   "&.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, &.cm-editor .cm-selectionBackground":
     {
       backgroundColor:
-        "var(--editor-selection, color-mix(in srgb, var(--accent) 22%, transparent))",
+        "var(--editor-selection, color-mix(in srgb, var(--accent, Highlight) 22%, transparent))",
     },
   ".cm-cursor": { border: "none", borderRadius: "999px", width: "2px", marginLeft: "-1px" },
   ".cm-cursor, .cm-vimCursorLayer .cm-fat-cursor": {
-    backgroundColor: "var(--editor-caret, var(--accent))",
+    backgroundColor: "var(--editor-caret, var(--accent, CanvasText))",
     transformOrigin: "left center",
+  },
+  ".yank-flash": {
+    backgroundColor:
+      "var(--editor-yank, color-mix(in srgb, var(--accent, Highlight) 21%, transparent))",
+    borderRadius: "3px",
+  },
+  "@media (prefers-reduced-motion: no-preference)": {
+    ".yank-flash": { animation: "cm-editor-yank 245ms var(--ease, ease-out) forwards" },
+  },
+  "@keyframes cm-editor-yank": {
+    "0%": {},
+    "32%": {
+      backgroundColor:
+        "var(--editor-yank, color-mix(in srgb, var(--accent, Highlight) 21%, transparent))",
+    },
+    "100%": { backgroundColor: "transparent" },
   },
   // A normal-mode block stays visible while waiting for the next command.
   "&.cm-editor.cm-focused > .cm-scroller > .cm-vimCursorLayer": { animation: "none !important" },
@@ -77,7 +100,7 @@ function measureCaret(view: EditorView) {
   return { block, start, width: Math.max(thin * 2, view.defaultCharacterWidth * 0.65) };
 }
 
-export const cursor = ViewPlugin.fromClass(
+export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.fromClass(
   class {
     private destroyed = false;
     private motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -244,12 +267,12 @@ export const yanked = StateField.define<DecorationSet>({
     for (const effect of tr.effects) if (effect.is(yank)) return effect.value;
     return value;
   },
-  // Both apps install and remove this field with their Vim keymap.
-  provide: (field) => [EditorView.decorations.from(field), vimChangeHistory],
+  // Install and remove the decoration field with the Vim keymap.
+  provide: (field) => EditorView.decorations.from(field),
 });
 
-export function vimEditing() {
-  return [vim(), yanked, vimSearch];
+export function vimEditing({ groupChanges = true } = {}): Extension {
+  return [vim(), yanked, vimSearch, groupChanges ? vimChangeHistory : []];
 }
 
 export function watchVim(view: EditorView, mode: (value: string) => void) {
