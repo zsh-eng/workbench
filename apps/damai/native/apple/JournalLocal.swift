@@ -458,16 +458,20 @@ actor JournalLocal {
             guard data.count <= 8 * 1024 * 1024 else { throw JournalProblem.tooLarge }
             let file = JournalFile(data: data, type: "text/markdown")
             attachments[file.digest] = data
-            let excerpt = text.prefix(2048).split(separator: "\n")
-                .map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "#*>"))) }
-                .first { !$0.isEmpty && $0 != title } ?? ""
+            let name = title.trimmingCharacters(in: .journalSpaces)
+            // Swift treats CRLF as one character. Keep the source bytes intact
+            // and ignore the BOM and duplicate title only for the list preview.
+            let skip = CharacterSet.journalSpaces.union(CharacterSet(charactersIn: "#*>"))
+            let excerpt = text.prefix(2048).split(whereSeparator: \.isNewline)
+                .lazy.map { $0.trimmingCharacters(in: skip) }
+                .first { !$0.isEmpty && $0 != name } ?? ""
             // UTF-16 wire limit. Cut at a grapheme boundary.
             var short = ""
             for ch in excerpt.prefix(180) {
                 if short.utf16.count + ch.utf16.count > 640 { break }
                 short.append(ch)
             }
-            body = JournalBody(kind: .document, text: short, title: title.trimmingCharacters(in: .journalSpaces), file: file)
+            body = JournalBody(kind: .document, text: short, title: name, file: file)
         }
         guard let author = try db.one("SELECT value FROM settings WHERE key='author'") else { throw JournalProblem.storage }
         guard draft.parents.isEmpty == (draft.base == nil), Set(draft.parents).count == draft.parents.count

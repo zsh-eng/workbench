@@ -565,7 +565,10 @@ extension JournalLocalTests {
         try check(try await db.bytes(value.body.file!) == Data(markdown.utf8), "SQLite preserved the original bytes")
         let loaded = try await db.markdown(value.event)
         try check(loaded.utf8.elementsEqual(markdown.utf8), "Markdown must preserve BOM and CRLF")
-        try check(value.body.text.utf16.count <= 640)
+        try check(value.body.text.hasPrefix("🧑🏻‍🚀") && value.body.text.utf16.count <= 640)
+        let cr = JournalDraft(name: "  Landing  ", markdown: "# Landing\r\rThe turning tide.")
+        let carriage = try await db.send(cr, replacing: nil, at: now)
+        try check(carriage.body.text == "The turning tide.")
         try check(try await db.page(query: "cafe").map(\.id) == [value.id])
     }
 }
