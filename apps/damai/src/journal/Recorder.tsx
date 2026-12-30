@@ -44,15 +44,20 @@ const s = stylex.create({
   },
   caption: { fontSize: d.small, whiteSpace: "nowrap" },
 });
+export type RecorderControls = {
+  start(): void;
+  flush(): Promise<void> | undefined;
+};
 type Props = {
   enabled: boolean;
   done: (value: ClipData) => void;
   fail: (msg: string) => void;
-  trigger: Ref<() => void>;
+  trigger: Ref<RecorderControls>;
   recording: (active: boolean) => void;
 };
 export function Recorder({ done, fail, trigger, recording, enabled }: Props) {
   const ref = useRef<Recording | null>(null);
+  const finishing = useRef<Promise<void> | undefined>(undefined);
   const hold = useRef<{
     pointer: number;
     time: number;
@@ -69,6 +74,7 @@ export function Recorder({ done, fail, trigger, recording, enabled }: Props) {
   const reset = () => {
     hold.current = null;
     ref.current = null;
+    finishing.current = undefined;
     set("idle");
     recording(false);
     gesture("free");
@@ -83,20 +89,17 @@ export function Recorder({ done, fail, trigger, recording, enabled }: Props) {
   };
   const finish = () => {
     const r = ref.current;
-    if (!r) return;
+    if (!r || finishing.current) return;
     set("saving");
-    const stopped = r.stop();
-    void stopped.then(
-      (value) => {
-        if (ref.current === r) {
-          reset();
-          done(value);
-        }
-      },
-      (e) => {
-        if (ref.current === r) error(e);
-      },
-    );
+    finishing.current = r.stop().then((value) => {
+      if (ref.current === r) {
+        reset();
+        done(value);
+      }
+    });
+    void finishing.current.catch((e) => {
+      if (ref.current === r) error(e);
+    });
   };
   const start = () => {
     if (!enabled || ref.current) return;
@@ -139,12 +142,18 @@ export function Recorder({ done, fail, trigger, recording, enabled }: Props) {
   }, []);
   // A menu and the microphone both start the recorder from the original
   // activation event. Keep the trigger mounted throughout a drag.
-  useImperativeHandle(trigger, () => start);
+  const stop = () => {
+    if (mode === "asking") abort();
+    else finish();
+  };
+  useImperativeHandle(trigger, () => ({
+    start,
+    flush() {
+      stop();
+      return finishing.current;
+    },
+  }));
   useEffect(() => {
-    const stop = () => {
-      if (mode === "asking") abort();
-      else if (ref.current) finish();
-    };
     window.addEventListener("damai:journal-stop", stop);
     return () => window.removeEventListener("damai:journal-stop", stop);
   });

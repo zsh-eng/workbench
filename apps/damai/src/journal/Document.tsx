@@ -230,8 +230,8 @@ export class DocumentView extends PureComponent<Props, State> {
     void this.close();
   };
   private close = () => this.leaveTo(this.props.close);
-  async leaveTo(next: () => void) {
-    if (this.pending) return;
+  async leaveTo(next?: () => void) {
+    if (this.pending) return false;
     this.store();
     const writer = this.writer;
     const draft = writer?.current;
@@ -245,11 +245,14 @@ export class DocumentView extends PureComponent<Props, State> {
         this.writer === writer &&
         writer?.current === draft &&
         !this.timer
-      )
-        next();
+      ) {
+        next?.();
+        return true;
+      }
     } catch (e) {
       this.error(e);
     }
+    return false;
   }
   private save = async (leave = true) => {
     const view = this.editor,

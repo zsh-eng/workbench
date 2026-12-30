@@ -26,7 +26,7 @@ import { Icon, Options, Option } from "./controls";
 import type { JournalEvent } from "./model";
 import { type Kind, describe } from "./stream";
 import { Destinations } from "./Nav";
-import { Composer } from "./Composer";
+import { Composer, type ComposerHandle } from "./Composer";
 import { Timeline } from "./Timeline";
 import { ViewingJournal } from "./Media";
 import { DocumentView, type Target } from "./Document";
@@ -228,6 +228,8 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   // revision again can replace a resumed draft with a different writer.
   const session = useRef(0);
   const workspace = useRef<DocumentView>(null);
+  const message = useRef<ComposerHandle>(null);
+  const revision = useRef<ComposerHandle>(null);
   const [doc, setDocument] = useState<Target & { session: number }>();
   const write = useCallback((target?: Target) => {
     setDocument(target ? { ...target, session: ++session.current } : undefined);
@@ -297,6 +299,42 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     [c, fault],
   );
   const closePhoto = useCallback(() => view(undefined), []);
+  useLayoutEffect(() => {
+    if (!c) return;
+    const { w } = c;
+    w.prepareJournalForSwitch = async () => {
+      const ticket = session.current;
+      const current = () => ticket === session.current && !w.state.journal;
+      // A short edit, a new message and a Markdown document may all
+      // have their own writer, even when none is currently visible.
+      if (workspace.current && !(await workspace.current.leaveTo())) {
+        if (current()) c.run("journal.open");
+        return false;
+      }
+      for (const composer of [revision, message]) {
+        if (!current()) return false;
+        try {
+          await composer.current?.flush();
+        } catch (e) {
+          if (current()) {
+            // Reveal the failed writer. Only close editors that have
+            // already confirmed their own draft was saved.
+            write();
+            find(false);
+            filter((k) => (k === "document" ? undefined : k));
+            if (composer === message) change(undefined);
+            c.run("journal.open");
+            error(describe(e));
+          }
+          return false;
+        }
+      }
+      return current();
+    };
+    return () => {
+      w.prepareJournalForSwitch = undefined;
+    };
+  }, [c, error, write]);
   const open = useCallback((head: Head) => select({ row: head.event }), [select]);
   const cancelSelection = useCallback(() => select(), [select]);
   const actions = useCallback(
@@ -630,6 +668,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             </ViewingJournal.Provider>
             <div {...stylex.props((!!edit || index) && s.inactive)}>
               <Composer
+                ref={message}
                 db={db}
                 mobile={mobile}
                 active={editorActive && !edit && !index}
@@ -643,6 +682,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
               <div {...stylex.props(index && s.inactive)}>
                 <Composer
                   key={edit.session}
+                  ref={revision}
                   db={db}
                   edit={edit.row}
                   writer={edit.writer}

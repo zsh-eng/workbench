@@ -205,6 +205,8 @@ export class Workspace {
   readonly documents: Documents;
   readonly sync: Sync;
   readonly agents: AgentDisplays;
+  // Journal stays mounted behind Notes. A vault switch unloads both.
+  prepareJournalForSwitch?: () => Promise<boolean>;
   // Window-local and off the React update path. A pending reveal must
   // survive a closed sidebar until its virtual tree is mounted.
   readonly treePosition = {
@@ -427,6 +429,7 @@ export class Workspace {
     };
     checkTransfer();
     await this.documents.flush();
+    if (this.prepareJournalForSwitch && !(await this.prepareJournalForSwitch())) return;
     checkTransfer();
     this.persist();
     rememberProfile(profile);

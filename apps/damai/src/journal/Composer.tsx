@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
   ArrowUp,
@@ -24,9 +24,11 @@ import { describe, excerpt } from "./stream";
 import type { JournalBody, JournalEvent, Photo } from "./model";
 import { DraftChanged, pack, type Journal, type Packed, type Staged } from "./store";
 import { Clip, Place, useURL } from "./Media";
-import { Recorder } from "./Recorder";
+import { Recorder, type RecorderControls } from "./Recorder";
 
+export type ComposerHandle = { flush(): Promise<void> };
 type Props = {
+  ref?: Ref<ComposerHandle>;
   db: Journal;
   mobile: boolean;
   active: boolean;
@@ -258,6 +260,7 @@ async function images(picks: PickedPhoto[]): Promise<Staged> {
 }
 
 export function Composer({
+  ref,
   db,
   mobile,
   active,
@@ -292,17 +295,37 @@ export function Composer({
       warn("Another window changed this draft.");
     } else warn(describe(e));
   };
+  const track = (writer: DraftWriter, pending: Promise<void>) => {
+    const value = writer.current;
+    void pending.then(
+      () => {
+        if (alive.current && writer.current === value) warn("");
+      },
+      (e) => {
+        if (alive.current && writer.current === value) report(e);
+      },
+    );
+  };
   const [staged, showAttachment] = useState<Staged>();
   const stage = (next?: Staged) => {
     showAttachment(next);
-    if (draft) void draft.attach(next).catch((e) => fault(describe(e)));
+    if (draft) track(draft, draft.attach(next));
   };
   const [recording, record] = useState(false),
-    trigger = useRef<() => void>(null);
+    trigger = useRef<RecorderControls>(null);
   const [working, setWork] = useState("");
   const busy = useRef(false),
     alive = useRef(true);
   const focus = () => field.current?.focus({ preventScroll: true });
+  useImperativeHandle(ref, () => ({
+    async flush() {
+      if (busy.current) throw Error("Finish the current Journal action before switching vaults.");
+      // Leaving Journal stops the microphone immediately, but encoding and
+      // staging its last bytes can still be in progress behind Notes.
+      await trigger.current?.flush();
+      if (draft?.current) await draft.flush();
+    },
+  }));
   useEffect(() => {
     let live = true;
     alive.current = true;
@@ -665,7 +688,7 @@ export function Composer({
                       label="Voice"
                       onClick={() => {
                         reveal(false);
-                        trigger.current?.();
+                        trigger.current?.start();
                       }}
                     />
                     <Option glyph={MapPin} label="Location" onClick={() => void attach("place")} />
@@ -702,17 +725,7 @@ export function Composer({
             onChange={(e) => {
               const v = e.currentTarget.value;
               type(v);
-              if (!draft) return;
-              const pending = draft.write(v, undefined, edit?.id);
-              const value = draft.current;
-              void pending.then(
-                () => {
-                  if (alive.current && draft.current === value) warn("");
-                },
-                (e) => {
-                  if (alive.current && draft.current === value) report(e);
-                },
-              );
+              if (draft) track(draft, draft.write(v, undefined, edit?.id));
             }}
             onPaste={(e) => {
               if (!e.clipboardData.files.length || edit || staged || missing) return;
