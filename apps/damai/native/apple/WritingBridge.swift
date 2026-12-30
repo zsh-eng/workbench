@@ -16,14 +16,24 @@ final class WritingBridge: NSObject, WKScriptMessageHandlerWithReply {
         browser.web.configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: "damaiWriting"
         )
+        #if !targetEnvironment(macCatalyst)
+        // An explicit capability keeps iPad and older hosts on their existing
+        // editing path even if the window happens to be narrow.
+        if UIDevice.current.userInterfaceIdiom == .phone && !ProcessInfo.processInfo.isiOSAppOnMac {
+            browser.web.configuration.userContentController.addScriptMessageHandler(
+                self, contentWorld: .page, name: "damaiWriteAtPoint"
+            )
+        }
+        #endif
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
-        guard let browser, browser.accepts(message), let host = browser.host,
+        let direct = message.name == "damaiWriteAtPoint"
+        guard let browser, browser.accepts(message), let host = browser.host, host.viewIfLoaded?.window != nil,
               host.presentedViewController == nil,
               let body = message.body as? [String: Any],
-              let editor = FocusWriting(browser: browser, body: body) else {
+              let editor = FocusWriting(browser: browser, body: body, direct: direct) else {
             reply(false, nil)
             return
         }
@@ -35,7 +45,9 @@ final class WritingBridge: NSObject, WKScriptMessageHandlerWithReply {
         editor.onClose = { [weak self] in self?.onPresentation?(false) }
         onPresentation?(true)
         browser.web.endEditing(true)
-        host.present(navigation, animated: !UIAccessibility.isReduceMotionEnabled)
+        // A tap changes who draws this note in place. The presentation still
+        // isolates gestures, keyboard commands and accessibility from WebKit.
+        host.present(navigation, animated: !direct && !UIAccessibility.isReduceMotionEnabled)
         reply(true, nil)
     }
 }
@@ -46,6 +58,11 @@ final class FocusWriting: UIViewController {
     let surface: WritingSurface
     private let edits: WritingEdits
     private let session: String
+    private let direct: Bool
+    private var openingY: CGFloat?
+    private var returnY: CGFloat?
+    private lazy var undoButton = UIBarButtonItem(image: UIImage(systemName: "arrow.uturn.backward"),
+        style: .plain, target: self, action: #selector(undoTyping))
     private var live: Bool
     private var sequence = 0
     private var outgoing: [String: Any]?
@@ -61,7 +78,7 @@ final class FocusWriting: UIViewController {
     private var selectedLink: [String: String]?
     var onClose: (() -> Void)?
 
-    init?(browser: Browser, body: [String: Any]) {
+    init?(browser: Browser, body: [String: Any], direct: Bool = false) {
         guard let key = body["session"] as? String, UUID(uuidString: key) != nil,
               let name = body["title"] as? String, let text = body["text"] as? String,
               let start = body["start"] as? Int, let end = body["end"] as? Int,
@@ -72,6 +89,11 @@ final class FocusWriting: UIViewController {
               let live = body["live"] as? Bool, let dark = body["dark"] as? Bool else { return nil }
         self.browser = browser
         session = key
+        self.direct = direct
+        if direct, let number = body["caretY"] as? NSNumber, number.doubleValue.isFinite,
+           (0...browser.web.bounds.height).contains(CGFloat(number.doubleValue)) {
+            openingY = CGFloat(number.doubleValue)
+        }
         self.live = live
         edits = WritingEdits(text)
         surface = WritingSurface(text: text, selection: NSRange(location: start, length: end - start),
@@ -95,6 +117,7 @@ final class FocusWriting: UIViewController {
         surface.onScroll = { [weak self] y in self?.revealName(at: y) }
         surface.onEdit = { [weak self] in
             self?.measureHeading()
+            self?.updateUndo()
             self?.pump()
         }
         surface.onLink = { [weak self] target, syntax, _ in
@@ -112,6 +135,7 @@ final class FocusWriting: UIViewController {
                 ? UIColor(red: 27/255, green: 28/255, blue: 29/255, alpha: 1)
                 : UIColor(red: 253/255, green: 253/255, blue: 252/255, alpha: 1)
         }
+        view.accessibilityViewIsModal = true
         navigationController?.navigationBar.tintColor = .label
         navigationItem.largeTitleDisplayMode = .never
         showActions()
@@ -131,11 +155,44 @@ final class FocusWriting: UIViewController {
         let done = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(doneWriting))
         done.accessibilityIdentifier = "writing.done"
         done.isEnabled = !closing
-        navigationItem.rightBarButtonItem = done
+        done.accessibilityHint = "Finish editing and return to the note."
+        if direct {
+            done.accessibilityLabel = "Done"
+            if #available(iOS 26, *) { done.style = .prominent }
+        }
         let menu = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: actions())
         menu.accessibilityLabel = "Writing options"
         menu.isEnabled = !closing
-        navigationItem.leftBarButtonItem = menu
+        if direct {
+            undoButton.accessibilityLabel = "Undo"
+            undoButton.accessibilityIdentifier = "writing.undo"
+            updateUndo()
+            navigationItem.leftBarButtonItems = [undoButton]
+            navigationItem.rightBarButtonItems = [done, menu]
+        } else {
+            navigationItem.leftBarButtonItems = [menu]
+            navigationItem.rightBarButtonItems = [done]
+        }
+    }
+
+    private func updateUndo() {
+        guard direct else { return }
+        let editor = surface.textView
+        undoButton.isEnabled = !closing && editor.markedTextRange == nil && editor.undoManager?.canUndo == true
+    }
+
+    @objc private func undoTyping() {
+        guard !closing, !paused, surface.textView.markedTextRange == nil else { return }
+        surface.textView.undoManager?.undo()
+        updateUndo()
+    }
+
+    @objc private func togglePreview() {
+        guard !closing, !paused, surface.textView.markedTextRange == nil else { return }
+        live.toggle()
+        surface.setLive(live)
+        measuredWidth = 0
+        measureHeading()
     }
 
     private func actions() -> UIMenu {
@@ -143,22 +200,20 @@ final class FocusWriting: UIViewController {
             guard let self else { build([]); return }
             let editor = self.surface.textView
             let undo = UIAction(title: "Undo", image: UIImage(systemName: "arrow.uturn.backward"),
-                                attributes: editor.undoManager?.canUndo == true ? [] : .disabled) { [weak editor] _ in
-                editor?.undoManager?.undo()
+                                attributes: editor.markedTextRange == nil && editor.undoManager?.canUndo == true ? [] : .disabled) { [weak self] _ in
+                self?.undoTyping()
             }
             let redo = UIAction(title: "Redo", image: UIImage(systemName: "arrow.uturn.forward"),
-                                attributes: editor.undoManager?.canRedo == true ? [] : .disabled) { [weak editor] _ in
-                editor?.undoManager?.redo()
+                                attributes: editor.markedTextRange == nil && editor.undoManager?.canRedo == true ? [] : .disabled) { [weak self] _ in
+                guard let self, self.surface.textView.markedTextRange == nil else { return }
+                self.surface.textView.undoManager?.redo()
+                self.updateUndo()
             }
             let toggle = UIAction(title: self.live ? "Show Markdown" : "Show live preview",
                                   image: UIImage(systemName: "chevron.left.forwardslash.chevron.right")) { [weak self] _ in
-                guard let self else { return }
-                self.live.toggle()
-                self.surface.setLive(self.live)
-                self.measuredWidth = 0
-                self.measureHeading()
+                self?.togglePreview()
             }
-            build([undo, redo, toggle])
+            build(self.direct ? [redo, toggle] : [undo, redo, toggle])
         }])
     }
 
@@ -200,12 +255,48 @@ final class FocusWriting: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !closing && !paused else { return }
-        surface.textView.becomeFirstResponder()
-        surface.textView.scrollRangeToVisible(surface.textView.selectedRange)
+        let editor = surface.textView
+        editor.becomeFirstResponder()
+        if let y = openingY, let web = browser?.web, web.scrollView.zoomScale == 1,
+           let position = editor.selectedTextRange?.start, editor.markedTextRange == nil {
+            openingY = nil
+            // The reader may show large attachments above this paragraph.
+            // Match the actual line in the two coordinate spaces, never the
+            // percentage scrolled or a guessed number of Markdown rows.
+            UIView.performWithoutAnimation {
+                editor.layoutIfNeeded()
+                let current = editor.caretRect(for: position)
+                let target = editor.convert(CGPoint(x: 0, y: y), from: web)
+                let offset = editor.contentOffset.y + current.midY - target.y
+                let limit = max(0, editor.contentSize.height - editor.bounds.height)
+                editor.setContentOffset(CGPoint(x: 0, y: min(limit, max(0, offset))), animated: false)
+            }
+        } else {
+            editor.scrollRangeToVisible(editor.selectedRange)
+        }
+        if direct && UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .screenChanged, argument: editor)
+        }
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        guard !paused && !closing && surface.textView.markedTextRange == nil else { return false }
+        doneWriting()
+        return true
+    }
+
+    @objc private func finishFromKeyboard() {
+        guard surface.textView.markedTextRange == nil else { return }
+        doneWriting()
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        [UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(doneWriting))]
+        var keys = [UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(finishFromKeyboard))]
+        if direct {
+            keys.append(UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(finishFromKeyboard)))
+            keys.append(UIKeyCommand(input: "e", modifierFlags: .command, action: #selector(togglePreview)))
+        }
+        return keys
     }
 
     private func open(_ target: String, syntax: String) {
@@ -226,10 +317,16 @@ final class FocusWriting: UIViewController {
         paused = true
         surface.textView.resignFirstResponder()
         surface.finishComposition()
+        if direct, let web = browser?.web, web.scrollView.zoomScale == 1,
+           let position = surface.textView.selectedTextRange?.start {
+            let editor = surface.textView
+            let rect = editor.caretRect(for: position)
+            if editor.bounds.intersects(rect) { returnY = editor.convert(rect, to: web).midY }
+        }
         closing = true
         surface.textView.isEditable = false
-        navigationItem.rightBarButtonItem?.isEnabled = false
-        navigationItem.leftBarButtonItem?.isEnabled = false
+        navigationItem.rightBarButtonItems?.forEach { $0.isEnabled = false }
+        navigationItem.leftBarButtonItems?.forEach { $0.isEnabled = false }
         paused = false
         pump()
     }
@@ -255,6 +352,7 @@ final class FocusWriting: UIViewController {
                 guard edits.agrees(with: final) else { recover(); return }
                 packet["final"] = WritingEdits.canonical(final)
                 packet["link"] = selectedLink
+                packet["caretY"] = returnY
             }
             outgoing = packet
         }
@@ -306,10 +404,10 @@ final class FocusWriting: UIViewController {
         navigationItem.title = "Save paused"
         let retry = UIBarButtonItem(title: "Retry", style: .done, target: self, action: #selector(retrySave))
         retry.accessibilityIdentifier = "writing.retry"
-        navigationItem.rightBarButtonItem = retry
+        navigationItem.rightBarButtonItems = [retry]
         let copy = UIBarButtonItem(title: "Copy & Close", style: .plain, target: self, action: #selector(copyAndClose))
-        copy.accessibilityHint = "Copies your text to this device before leaving Focus writing."
-        navigationItem.leftBarButtonItem = copy
+        copy.accessibilityHint = "Copies your text to this device before leaving the editor."
+        navigationItem.leftBarButtonItems = [copy]
         UIAccessibility.post(notification: .announcement, argument: "Save paused. Retry or copy your text and close.")
     }
 
@@ -333,7 +431,7 @@ final class FocusWriting: UIViewController {
         finished = true
         watchdog?.invalidate()
         watchdog = nil
-        dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { [weak browser, session, onClose] in
+        dismiss(animated: !direct && !UIAccessibility.isReduceMotionEnabled) { [weak browser, session, onClose] in
             onClose?()
             guard let browser, BundledSite.isMainPage(browser.web.url) else { return }
             browser.web.callAsyncJavaScript("window.damaiFinishWriting?.(session);",

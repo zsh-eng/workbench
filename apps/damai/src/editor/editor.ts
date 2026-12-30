@@ -32,6 +32,7 @@ import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
 import { pulse } from "../shell/navigation";
+import { appleWriteAtPoint } from "../design/platform";
 import { agentLayers } from "./agent-layer";
 import { mirrored } from "./documents";
 import { livePreview } from "./live";
@@ -240,19 +241,22 @@ const writing = () => [
   ]),
 ];
 
-function options(settings: SettingsValue, label = "Note"): Extension {
+function options(settings: SettingsValue, label = "Note", native = false): Extension {
   return [
     EditorView.contentAttributes.of({
       "aria-label": label,
       "aria-multiline": "true",
-      "aria-readonly": String(settings.reading),
+      "aria-readonly": String(settings.reading || native),
+      ...(native && !settings.reading
+        ? { "aria-description": "Double-tap or press Return to edit this note." }
+        : {}),
       tabindex: "0",
       spellcheck: String(settings.spellcheck),
       autocapitalize: "sentences",
       "data-gramm": "false",
     }),
     EditorState.readOnly.of(settings.reading),
-    EditorView.editable.of(!settings.reading),
+    EditorView.editable.of(!settings.reading && !native),
     settings.lineNumbers ? [lineNumbers(), foldGutter()] : [],
     settings.wrap ? EditorView.lineWrapping : [],
   ];
@@ -272,6 +276,7 @@ export function writer(
     mode = new Compartment(),
     rich = new Compartment();
   const local = livePreview(c.live(entry));
+  const native = !!appleWriteAtPoint();
   const touch = matchMedia("(pointer:coarse)").matches;
   // readOnly prevents browser input but individual commands and extensions
   // can still dispatch transactions. Keep incoming vault edits in sync.
@@ -283,11 +288,13 @@ export function writer(
   const input = (s: SettingsValue) =>
     s.reading
       ? reading
-      : [
-          s.vim ? Prec.highest(vimEditing()) : [],
-          touch && !s.vim ? [] : editorSelection,
-          writing(),
-        ];
+      : native
+        ? [keymap.of([...historyKeymap, ...foldKeymap])]
+        : [
+            s.vim ? Prec.highest(vimEditing()) : [],
+            touch && !s.vim ? [] : editorSelection,
+            writing(),
+          ];
   const formatted = (s: SettingsValue) => (s.live || s.reading ? local : []);
   let current = c.settings;
   let timer: number | undefined;
@@ -301,7 +308,7 @@ export function writer(
         EditorView.scrollMargins.of(() =>
           c.w.state.mobile && !c.w.state.zen ? { top: 68, bottom: 90 } : {},
         ),
-        opts.of(options(current)),
+        opts.of(options(current, "Note", native)),
         placeholder("Start writing…"),
         mode.of(input(current)),
         rich.of(formatted(current)),
@@ -403,7 +410,7 @@ export function writer(
         next.reading !== current.reading ||
         next.wrap !== current.wrap
       )
-        effects.push(opts.reconfigure(options(next)));
+        effects.push(opts.reconfigure(options(next, "Note", native)));
       const changeMode = next.vim !== current.vim || next.reading !== current.reading;
       if (changeMode) {
         stop?.();

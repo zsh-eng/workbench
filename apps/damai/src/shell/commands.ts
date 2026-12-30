@@ -1,4 +1,4 @@
-import { appleWriting } from "../design/platform";
+import { appleWriteAtPoint, appleWriting } from "../design/platform";
 import {
   AlignLeft,
   BookOpen,
@@ -223,15 +223,15 @@ export const commands = [
   command("Writing", "editor.lines", "Toggle line numbers", AlignLeft),
   command("Writing", "editor.spell", "Toggle spell checking", TextCursorInput),
   command("Writing", "editor.wrap", "Toggle word wrap", WrapText),
-  ...(appleWriting()
+  ...(appleWriteAtPoint() || appleWriting()
     ? [
         command(
           "Writing",
           "editor.native",
-          "Focus writing",
+          appleWriteAtPoint() ? "Edit note" : "Focus writing",
           Pencil,
-          undefined,
-          "iOS keyboard native editor",
+          appleWriteAtPoint() ? "Mod+Alt+e" : undefined,
+          "iOS keyboard native editor focus writing",
           "note",
         ),
       ]

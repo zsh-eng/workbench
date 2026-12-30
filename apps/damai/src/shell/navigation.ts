@@ -1,6 +1,7 @@
 import { positions, saveView } from "./viewStorage";
 import { PdfPositions } from "./pdfPositions";
 import { UndoMemory } from "../editor/undo";
+import { editOnPhone } from "../editor/phone-writing";
 import { EditorView } from "@codemirror/view";
 import { StateEffect, type ChangeSet } from "@codemirror/state";
 import { safeSelection } from "@workbench/markdown-editor/selection";
@@ -45,7 +46,7 @@ type Position = {
   scroll: number;
   left: number;
 };
-type Arrival = { file: string; tab: string; seek?: Seek; focus: boolean };
+type Arrival = { file: string; tab: string; seek?: Seek; focus?: boolean };
 export const pulse = StateEffect.define<Seek>();
 function getPosition(view: EditorView, file: string): Position {
   const { anchor, head } = view.state.selection.main;
@@ -203,22 +204,26 @@ export class Navigation {
       // A Tab can reach a link or widget before this frame. Respect that
       // focus instead of moving it back to the editor after the command.
       if (
-        next.focus &&
+        (next.focus ?? !this.w.state.mobile) &&
         !this.w.state.layer &&
         this.w.state.layout.focused === pane &&
         !view.dom.contains(view.dom.ownerDocument.activeElement)
-      )
+      ) {
+        // Only explicit keyboard requests (new notes) should start a writing
+        // session. A wide phone in landscape may otherwise autofocus on visit.
+        if (next.focus && editOnPhone(view)) return;
         view.focus();
+      }
     });
   }
-  bring(layout: Layout, seek?: Seek, focus = !this.w.state.mobile) {
+  bring(layout: Layout, seek?: Seek, focus?: boolean) {
     const file = fileIn(active(layout));
     if (this.w.vault.entries.get(file)?.kind !== "note") return;
     const next = { file, tab: active(layout).current, seek, focus };
     this.pending.set(layout.focused, next);
     this.arrive(layout.focused, next);
   }
-  protected visit(layout: Layout, seek?: Seek, keyboard = !this.w.state.mobile) {
+  protected visit(layout: Layout, seek?: Seek, keyboard?: boolean) {
     const file = fileIn(active(layout));
     const recents = file
       ? [file, ...this.w.state.recents.filter((x) => x !== file).slice(0, 49)]

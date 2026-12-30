@@ -8,6 +8,7 @@ import { d, t } from "../design/tokens.stylex";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
 import { writer } from "./editor";
+import { bindPhoneWriting } from "./phone-writing";
 
 const s = stylex.create({
   root: {
@@ -94,6 +95,7 @@ export function Note({ c, file, pane, tab, settings }: Props) {
   useLayoutEffect(() => {
     const current = writer(root.current!, c, pane, file, tab, showMode);
     editor.current = current;
+    const unbind = bindPhoneWriting(c, current.view);
     const reveal = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== pane) return;
       const { state } = current.view,
@@ -106,6 +108,7 @@ export function Note({ c, file, pane, tab, settings }: Props) {
     window.addEventListener("damai:find", reveal);
     return () => {
       window.removeEventListener("damai:find", reveal);
+      unbind?.();
       editor.current = null;
       current.destroy();
     };

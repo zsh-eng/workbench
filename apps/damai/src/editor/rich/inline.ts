@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { StateField, Range } from "@codemirror/state";
-import { Decoration, type EditorView } from "@codemirror/view";
+import { Decoration, EditorView } from "@codemirror/view";
 import { liveSyntax, inlinePresentation } from "@workbench/markdown-editor/syntax";
 import type { LiveApi } from "../live";
 import type { Blocks } from "./blocks";
@@ -85,7 +85,9 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
       labelFrom,
       labelTo,
       local ? "dm-link" : "dm-link dm-external",
-      !reveal && canFollow(ref.target, ref.image) ? linkAttrs(ref, state.readOnly) : undefined,
+      !reveal && canFollow(ref.target, ref.image)
+        ? linkAttrs(ref, state.readOnly || !state.facet(EditorView.editable))
+        : undefined,
     );
     if (from < labelFrom) delimiter(from, labelFrom, reveal);
     if (labelTo < to) delimiter(labelTo, to, reveal);
