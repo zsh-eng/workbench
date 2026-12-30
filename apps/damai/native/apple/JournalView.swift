@@ -1,5 +1,6 @@
 #if os(iOS)
 import UIKit
+import CoreLocation
 
 // Let the system shape its edge fade around the glass, including when the
 // keyboard is being pulled down. Taps between the items belong to the chat.
@@ -107,6 +108,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
         composer.host = self
         composer.activeWriter = { [weak self] in self?.writer }
+        composer.labelChanged = { [weak self] name in
+            guard let self, !sending, writer.draft.body.kind == .place, name != writer.draft.body.label else { return }
+            writer.draft.body.label = name
+            scheduleDraft()
+        }
         composer.album.onAdd = { [weak self] in self?.attach(.photos) }
         composer.album.onChange = { [weak self] photos in self?.reviseSelection(photos) }
         composer.changed = { [weak self] text in self?.typed(text) }
@@ -214,7 +220,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return true
     }
 
-    @objc private func tapped() { composer.field.resignFirstResponder() }
+    @objc private func tapped() { composer.endEditing(true) }
     private func leave() {
         guard !sending else { return }
         navigationController?.popViewController(animated: true)
@@ -450,6 +456,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func typed(_ text: String) {
         guard ready, text != writer.draft.body.text else { return }
         writer.draft.body.text = text
+        scheduleDraft()
+    }
+
+    private func scheduleDraft() {
         pendingComposer?.cancel()
         pendingComposer = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(105))
@@ -743,8 +753,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         guard ready, !sending, session == nil else { return }
         if action == .document { openDocument(); return }
         if action == .voice { record(); return }
-        composer.field.resignFirstResponder()
+        composer.endEditing(true)
         let session = JournalSession(UUID(), host: self)
+        if action == .location, let lat = writer.draft.body.latitude, let lng = writer.draft.body.longitude {
+            session.initialPin = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+        }
         if action == .photos {
             session.photoCapacity = 12 - (writer.draft.body.photos?.count ?? 0)
             guard session.photoCapacity > 0 else { return }
@@ -755,7 +768,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         session.start(op) { [weak self, weak session] value, error in
             guard let self, let session, session === self.session else { return }
             if let pin = value as? [String: Double], let lat = pin["latitude"], let lng = pin["longitude"] {
-                writer.draft.body = JournalBody(kind: .place, text: composer.field.text, latitude: lat, longitude: lng, accuracy: pin["accuracy"])
+                writer.draft.body = JournalBody(kind: .place, text: composer.field.text, latitude: lat, longitude: lng, accuracy: pin["accuracy"], label: writer.draft.body.label)
                 persist()
                 composer.configure(writer.draft)
                 fail(nil)

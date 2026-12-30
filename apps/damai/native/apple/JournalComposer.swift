@@ -5,7 +5,7 @@ enum JournalAction {
     case photos, camera, voice, location, document
 }
 
-final class JournalComposer: UIView, UITextViewDelegate {
+final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     let attachment = JournalChrome.button("paperclip", "Add to Journal", "journal.add", size: 17, weight: .regular)
     private let voice = JournalChrome.button("mic", "Record voice message", "journal.mic", size: 18, weight: .regular)
     let field = UITextView(frame: .zero, textContainer: nil)
@@ -13,6 +13,9 @@ final class JournalComposer: UIView, UITextViewDelegate {
     private let surface = JournalChrome.glass()
     private let send = JournalChrome.button("arrow.up", "Send", "journal.send", size: 17, glass: false, weight: .semibold)
     private let preview = UILabel()
+    private let place = UITextField()
+    private let pin = JournalChrome.button("mappin.circle.fill", "Move pin", "journal.movePin", size: 23, glass: false)
+    var labelChanged: ((String?) -> Void)?
     private let previewIcon = UIImageView()
     private let cancel = JournalChrome.button("xmark.circle.fill", "Remove attachment", "journal.remove", size: 16, glass: false)
     private let playback = JournalSound(frame: .zero)
@@ -55,7 +58,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         album.isHidden = true
         loading.hidesWhenStopped = true
         loading.isUserInteractionEnabled = false
-        for part in [field, placeholder, send, previewIcon, preview, playback, album, cancel, voiceLabel, loading] {
+        for part in [field, placeholder, send, previewIcon, preview, playback, album, place, cancel, voiceLabel, loading] {
             surface.contentView.addSubview(part)
         }
         surface.contentView.layer.addSublayer(level)
@@ -86,6 +89,26 @@ final class JournalComposer: UIView, UITextViewDelegate {
         placeholder.text = "Message"
         placeholder.textColor = .secondaryLabel
         placeholder.isUserInteractionEnabled = false
+        place.delegate = self
+        place.isHidden = true
+        place.font = .preferredFont(forTextStyle: .body)
+        place.adjustsFontForContentSizeCategory = true
+        place.accessibilityIdentifier = "journal.placeName"
+        place.accessibilityLabel = "Place name"
+        place.placeholder = "Name this place"
+        place.returnKeyType = .next
+        place.autocapitalizationType = .words
+        pin.configuration?.baseForegroundColor = JournalChrome.action
+        pin.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        pin.addAction(UIAction { [weak self] _ in self?.picked?(.location) }, for: .touchUpInside)
+        place.leftView = pin
+        place.leftViewMode = .always
+        place.addAction(UIAction { [weak self] _ in self?.field.becomeFirstResponder() }, for: .editingDidEndOnExit)
+        place.addAction(UIAction { [weak self] _ in
+            guard let self, place.markedTextRange == nil else { return }
+            let name = place.text?.trimmingCharacters(in: .journalSpaces) ?? ""
+            labelChanged?(name.isEmpty ? nil : name)
+        }, for: [.editingChanged, .editingDidEnd])
         preview.textColor = JournalChrome.action
         preview.font = .preferredFont(forTextStyle: .subheadline)
         previewIcon.contentMode = .scaleAspectFit
@@ -131,14 +154,15 @@ final class JournalComposer: UIView, UITextViewDelegate {
     @objc private func activate(_ tap: UITapGestureRecognizer) {
         let point = tap.location(in: surface.contentView)
         guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point),
-              album.isHidden || !album.frame.contains(point),
+              album.isHidden || !album.frame.contains(point), place.isHidden || !place.frame.contains(point),
               playback.isHidden || !playback.frame.contains(point), send.isHidden || !send.frame.contains(point),
               cancel.isHidden || !cancel.frame.contains(point) else { return }
         field.becomeFirstResponder()
     }
 
     private func submit() {
-        guard !pending, !isRecording, field.markedTextRange == nil else { return }
+        guard !pending, !isRecording, field.markedTextRange == nil, place.markedTextRange == nil else { return }
+        if place.isFirstResponder { field.becomeFirstResponder() }
         onSend?()
     }
 
@@ -218,6 +242,9 @@ final class JournalComposer: UIView, UITextViewDelegate {
         playback.showDraft(value.body.kind == .voice ? owner : nil)
         album.isHidden = value.body.kind != .photos || value.base != nil
         if let host { album.display(album.isHidden ? nil : owner, host: host) }
+        if value.body.kind != .place && place.isFirstResponder { place.resignFirstResponder() }
+        place.isHidden = value.body.kind != .place
+        if place.text != value.body.label { place.text = value.body.label }
         editing = value.base != nil
         media = value.body.kind != .text
         if !preservingInput && field.text != value.body.text {
@@ -257,6 +284,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         pending = saving
         acceptsTyping = allowTyping
         album.isEnabled = !saving
+        place.isEnabled = !saving
         if !saving {
             showProgress?.cancel()
             showProgress = nil
@@ -267,6 +295,10 @@ final class JournalComposer: UIView, UITextViewDelegate {
         send.isEnabled = !saving
         voice.isEnabled = !saving
         cancel.isEnabled = !saving
+    }
+
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        (textField.text?.utf16.count ?? 0) - range.length + string.utf16.count <= 512
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -288,10 +320,12 @@ final class JournalComposer: UIView, UITextViewDelegate {
         field.isHidden = isRecording
         cancelVoice.isHidden = !isRecording
         attachment.isHidden = isRecording || editing || media
-        preview.isHidden = (!editing && !media) || !playback.isHidden || !album.isHidden
+        preview.isHidden = (!editing && !media) || !playback.isHidden || !album.isHidden || !place.isHidden
         previewIcon.isHidden = preview.isHidden
         cancel.isHidden = (!editing && !media) || !album.isHidden
-        previewHeight = album.isHidden ? (playback.isHidden ? (preview.isHidden ? 0 : 42) : 48) : 78
+        if !album.isHidden { previewHeight = 78 }
+        else if !place.isHidden || !playback.isHidden { previewHeight = 48 }
+        else { previewHeight = preview.isHidden ? 0 : 42 }
         let buttonChange = was != outgoing
         if buttonChange || !animated {
             send.isHidden = false
@@ -353,6 +387,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         previewIcon.frame = CGRect(x: 14, y: 9, width: 28, height: 28)
         preview.frame = CGRect(x: 50, y: 6, width: max(5, sw - 100), height: 33)
         cancel.frame = CGRect(x: sw - 44, y: 2, width: 44, height: 44)
+        place.frame = CGRect(x: 4, y: 2, width: max(1, sw - 52), height: 44)
         album.frame = CGRect(x: 0, y: 0, width: sw, height: 78)
         loading.center = CGPoint(x: sw - 22, y: h - 22)
         playback.frame = CGRect(x: 6, y: 3, width: max(1, sw - 54), height: 44)

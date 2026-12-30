@@ -236,6 +236,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
     private var pending: Reply?
     private var providers: [NSItemProvider] = []
     var photoCapacity = 12
+    var initialPin: CLLocationCoordinate2D?
     private var loading: Progress?
     private var attachment: JournalAttachment?
     // A native caller can transfer ownership of the prepared bytes without
@@ -323,6 +324,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
             Task { await askPermission(camera: false) }
         case "location":
             let map = JournalMap()
+            map.initial = initialPin
             map.complete = { [weak self] result in
                 self?.dismiss()
                 self?.answer(result)
@@ -598,6 +600,7 @@ private actor JournalVoice {
 /// creates a manager and requests a single fix, never a background feed.
 @MainActor
 private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor CLLocationManagerDelegate {
+    var initial: CLLocationCoordinate2D?
     var complete: ((Any) -> Void)?
     private let map = MKMapView()
     private let caption = UILabel()
@@ -618,6 +621,9 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
                                                            action: #selector(confirm))
         map.delegate = self
         map.showsUserLocation = false
+        if let initial {
+            map.setRegion(MKCoordinateRegion(center: initial, latitudinalMeters: 650, longitudinalMeters: 650), animated: false)
+        }
         map.isPitchEnabled = false
         map.accessibilityHint = "Move the map to place the pin."
         map.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(place(_:))))
@@ -625,7 +631,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 34, weight: .semibold)))
         pin.tintColor = .systemRed
         pin.isAccessibilityElement = false
-        caption.text = "Move the pin to preview a place in Apple Maps."
+        caption.text = "Tap a place or move the map to position the pin."
         caption.numberOfLines = 0
         caption.textAlignment = .center
         caption.textColor = .secondaryLabel
