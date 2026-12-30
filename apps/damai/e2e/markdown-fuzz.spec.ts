@@ -5,6 +5,7 @@ import {
   original,
   pasteMarkdown,
   repeatSource,
+  replaceShortcuts,
   visualRepeats,
 } from "../../../packages/markdown-editor/test/edits";
 import { addNote, editor, focus, key, panes, run, test } from "./steps";
@@ -59,4 +60,20 @@ test("dot repeats visual edits by grapheme and undoes each edit separately", asy
     for (const key of keys) await app.keyboard.press(key);
     expect(await editor(app).locator(".cm-line").nth(row).textContent(), keys.join("")).toBe(text);
   }
+});
+
+test("Replace mode passes Undo and Paste through and keeps AltGr and Vim keys", async ({ app }) => {
+  await addNote(app, "Replace", "🌊abc");
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("gg0RA");
+  await expect(editor(app)).toHaveText("Aabc");
+  await key(app, "Mod+z");
+  await expect(editor(app)).toHaveText("🌊abc");
+  await app.keyboard.type("B");
+  expect(await editor(app).evaluate(replaceShortcuts)).toBe(true);
+  await expect(editor(app)).toHaveText("B€bc");
+  await editor(app).evaluate(pasteMarkdown, "Ω");
+  await expect(editor(app)).toHaveText("B€Ωbc");
+  await key(app, "Control+[");
+  await expect(focus(app).locator("[data-mode]")).toHaveText("normal");
 });

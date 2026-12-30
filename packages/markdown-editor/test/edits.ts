@@ -147,3 +147,16 @@ export function* visualRepeats() {
     yield { row, keys: ["u"], text: original };
   }
 }
+
+// Dispatch the Paste shortcut without reading the system clipboard.
+// AltGr on a layout where AltGr+E produces € must still overwrite text.
+export function replaceShortcuts(content: Element) {
+  const key = (options: KeyboardEventInit) =>
+    content.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...options }),
+    );
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const pasteAllowed = key({ key: "v", code: "KeyV", metaKey: mac, ctrlKey: !mac });
+  key({ key: "€", code: "KeyE", ctrlKey: true, altKey: true, modifierAltGraph: true });
+  return pasteAllowed;
+}

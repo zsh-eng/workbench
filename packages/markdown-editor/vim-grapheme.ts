@@ -171,6 +171,27 @@ export function watchGraphemes(cm: CodeMirror) {
       replaceRange.call(this, text, edge(from), edge(to, true), source);
     }
   };
+  // In R, Replit Vim treats every unmatched one-character key as text,
+  // including Mod-z and Mod-v. Let Vim try its bindings (Ctrl-w, Ctrl-[)
+  // and leave unmatched shortcuts for CodeMirror and the browser. Option
+  // and AltGr (often reported as Ctrl+Alt) still produce ordinary text.
+  const plugin: {
+    handleKey(event: KeyboardEvent, view: CodeMirror["cm6"]): boolean | undefined;
+  } = cm.state.vimPlugin;
+  const handleKey = plugin.handleKey;
+  plugin.handleKey = function (event, view) {
+    const vim = cm.state.vim;
+    const shortcut =
+      event.metaKey || (event.ctrlKey && !event.altKey && !event.getModifierState("AltGraph"));
+    if (!cm.state.overwrite || !vim?.insertMode || !shortcut || event.key.length !== 1)
+      return handleKey.call(this, event, view);
+    cm.state.overwrite = false;
+    try {
+      return handleKey.call(this, event, view);
+    } finally {
+      if (vim === cm.state.vim && vim.insertMode) cm.state.overwrite = true;
+    }
+  };
   // The adapter's R path selects a single UTF-16 unit and unconditionally
   // joins its change to the last composition. One ordinary input transaction
   // keeps the previous edit intact when undoing a run of replacements.
@@ -195,6 +216,7 @@ export function watchGraphemes(cm: CodeMirror) {
     cm.off("vim-command-done", prepareRepeat);
     input.removeEventListener("paste", beginPaste, true);
     input.removeEventListener("paste", endPaste);
+    plugin.handleKey = handleKey;
     cm.overWriteSelection = overWriteSelection;
     cm.setCursor = setCursor;
     cm.setSelections = setSelections;
