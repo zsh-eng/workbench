@@ -91,7 +91,10 @@ test("⌘⇧B shows and hides the review, the pane beside the session", async ()
   render(host);
   await expect.poll(() => shown()?.dataset.reviewStatus).toBe("ready");
   host.setThreads([thread("agent")]);
-  await page.getByRole("button", { name: /^Agent review/ }).click();
+  const threadButton = page.getByRole("button", { name: /^Agent review/ });
+  await expect.element(threadButton).toBeVisible();
+  (threadButton.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
   await expect.poll(() => shown()?.dataset.reviewId).toBe("agent-target");
   const slot = document.querySelector('[data-workspace-slot="thread-agent"]')!;
 
