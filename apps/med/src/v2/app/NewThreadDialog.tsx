@@ -15,23 +15,24 @@ export function NewThreadDialog({ form, onClose }: { form: NewThreadForm; onClos
   return (
     <dialog
       ref={present}
-      role="dialog"
+      closedby={form.creatingThread ? "none" : "any"}
       aria-modal="true"
       aria-label="New thread"
       {...stylex.props(styles.card)}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (!form.creatingThread) onClose();
       }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
     >
       <div {...stylex.props(styles.body)}>
         <div {...stylex.props(styles.header)}>
           <span>New thread</span>
-          <IconButton aria-label="Close" onClick={onClose} xstyle={styles.close}>
+          <IconButton
+            aria-label="Close"
+            disabled={form.creatingThread}
+            onClick={onClose}
+            xstyle={styles.close}
+          >
             <V2Icon name="x" size={14} />
           </IconButton>
         </div>

@@ -62,7 +62,7 @@ export function LeftSidebar({
   return (
     <aside data-slot="v2-left-sidebar" {...stylex.props(styles.sidebar)}>
       {/* The top row, as high as the workspace bar: the toggle, then Back and Forward. */}
-      <div {...stylex.props(styles.topRow)}>
+      <div {...stylex.props(styles.topRow)} data-med-title-row="">
         <SidebarToggle open onToggle={onHide} />
         <span {...stylex.props(styles.arrows)}>
           <IconButton
@@ -162,7 +162,9 @@ const styles = stylex.create({
   // Classic Med's sidebar: one padded column, 2px between its parts. The
   // hairline at its right edge is a shadow, so the content is the full width.
   sidebar: {
-    width: 272,
+    width: { default: 272, "@media (max-width: 899px)": "100%" },
+    boxSizing: "border-box",
+    overflowY: "auto",
     flexShrink: 0,
     minHeight: 0,
     display: "flex",
@@ -175,13 +177,13 @@ const styles = stylex.create({
     boxShadow: `inset -1px 0 0 0 ${tokens.line}`,
   },
   topRow: {
-    height: 36,
+    height: "max(36px, var(--med-top-row))",
     flexShrink: 0,
     display: "flex",
     alignItems: "center",
     gap: 4,
     // The toggle's icon starts where the rows' icons do.
-    paddingLeft: 4,
+    paddingLeft: "calc(4px + var(--med-titlebar-left))",
     color: tokens.muted,
   },
   // Back and Forward touch.
@@ -215,7 +217,7 @@ const styles = stylex.create({
   // The scrollbar is at the sidebar's edge; the rows keep the 8px inset.
   body: {
     flex: "1",
-    minHeight: 0,
+    minHeight: { default: 0, "@media (max-height: 520px)": 150 },
     overflowY: "auto",
     marginInline: -8,
     paddingBlock: 0,

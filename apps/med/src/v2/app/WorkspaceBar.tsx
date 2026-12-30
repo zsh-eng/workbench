@@ -100,7 +100,7 @@ export function WorkspaceBar({
     "keydown",
     (event) => {
       if (!openMenu || event.key !== "Escape") return;
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector(':is(dialog[open], [role="dialog"])')) return;
       event.preventDefault();
       event.stopPropagation();
       const triggerSlot = openMenu.kind === "repo" ? "bar-repo" : "bar-branch";
@@ -141,7 +141,10 @@ export function WorkspaceBar({
   };
 
   return (
-    <header {...stylex.props(styles.bar, !leftSidebarOpen && styles.barAfterToggle)}>
+    <header
+      data-med-title-row=""
+      {...stylex.props(styles.bar, !leftSidebarOpen && styles.barAfterToggle)}
+    >
       {!leftSidebarOpen && <SidebarToggle open={false} onToggle={onShowLeftSidebar} />}
 
       {mainMode.kind === "page" ? (
@@ -211,7 +214,7 @@ export function WorkspaceBar({
             xstyle={styles.notice}
             onClick={onDismissNotice}
           >
-            <span>{statusNotice}</span>
+            <span {...stylex.props(text.truncate)}>{statusNotice}</span>
             <V2Icon name="x" size={11} />
           </Button>
         )}
@@ -226,6 +229,7 @@ export function WorkspaceBar({
         </IconButton>
         <IconButton
           shape="pill"
+          xstyle={styles.secondary}
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
           onClick={onToggleTheme}
         >
@@ -274,6 +278,7 @@ export function WorkspaceBar({
         {mainMode.kind !== "page" && (
           <IconButton
             shape="pill"
+            xstyle={styles.secondary}
             aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
             onClick={() => onRightSidebarOpenChange((o) => !o)}
           >
@@ -400,7 +405,7 @@ export function WorkspaceBar({
 const styles = stylex.create({
   // Level with the sidebar's top row. The hairline at its foot is a shadow.
   bar: {
-    height: 36,
+    height: "max(36px, var(--med-top-row))",
     flexShrink: 0,
     minWidth: 0,
     display: "flex",
@@ -408,14 +413,14 @@ const styles = stylex.create({
     gap: 4,
     paddingBlock: 0,
     paddingLeft: 6,
-    paddingRight: 8,
+    paddingRight: "calc(8px + var(--med-titlebar-right))",
     boxShadow: `inset 0 -1px 0 0 ${tokens.line}`,
     backgroundColor: tokens.canvas,
     color: tokens.muted,
     fontSize: 12.5,
   },
   // Show sidebar starts where Hide sidebar is in the sidebar's top row.
-  barAfterToggle: { paddingLeft: 8 },
+  barAfterToggle: { paddingLeft: "calc(8px + var(--med-titlebar-left))" },
   crumbs: {
     display: "flex",
     alignItems: "center",
@@ -489,6 +494,7 @@ const styles = stylex.create({
   menuIcon: { color: tokens.muted, flexShrink: 0 },
   // The bar's end. The ring is 8px from the buttons before it and 12px from
   // the one after it, as in classic Med.
+  secondary: { display: { default: "inline-flex", "@media (max-width: 560px)": "none" } },
   tools: {
     display: "flex",
     alignItems: "center",
@@ -499,6 +505,7 @@ const styles = stylex.create({
   },
   // The notice stays muted when it is hovered; it takes the button's hover fill.
   notice: {
+    maxWidth: "min(260px, 30vw)",
     paddingBlock: 0,
     paddingInline: 8,
     marginRight: 6,
@@ -512,7 +519,7 @@ const styles = stylex.create({
     gap: 2,
     padding: 2,
     marginLeft: 6,
-    marginRight: 10,
+    marginRight: { default: 10, "@media (max-width: 560px)": 0 },
     borderRadius: "12.6px",
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,
   },

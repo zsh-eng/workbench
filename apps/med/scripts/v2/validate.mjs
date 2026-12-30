@@ -78,6 +78,26 @@ const groups = {
       }
     }
 
+    for (const width of [390, 320, 768]) {
+      await page.setViewportSize({ width, height: 640 });
+      await input.waitFor();
+      check(
+        width + "px conversation fills the window",
+        await input.evaluate((el) => el.closest("main").clientWidth === innerWidth),
+      );
+      await toggle.click();
+      await row("Daylight saving times").click();
+      await input.waitFor();
+      check(width + "px list returns to draft", (await input.inputValue()) === "Keep this draft");
+      await panel("Thread inspector").click();
+      check(
+        width + "px inspector takes the window",
+        await side.evaluate((el) => el.clientWidth === innerWidth),
+      );
+      await page.keyboard.press("Escape");
+      await input.waitFor();
+    }
+    await page.setViewportSize({ width: 1440, height: 780 });
     // Both link forms use the same authenticated host as the review.
     await page.goto(origin + "/files");
     const files = page.getByRole("region", { name: "Standalone files" });
@@ -862,6 +882,12 @@ const groups = {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
     check("new thread: Escape closes it", (await dialog.count()) === 0);
+    check(
+      "new thread: returns focus to New",
+      await page
+        .getByRole("button", { name: "New", exact: true })
+        .evaluate((el) => el === document.activeElement),
+    );
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.waitForTimeout(300);
     await page.keyboard.type("Probe thread: say hello");
@@ -1382,7 +1408,7 @@ for (const [name, run] of Object.entries(groups)) {
   const selected = () =>
     threads.locator('[role="option"][aria-selected="true"]').first().innerText();
   const panel = (label) => page.locator(`button[aria-pressed][aria-label="${label}"]`);
-  const dialog = page.locator('[role="dialog"][aria-modal="true"]');
+  const dialog = page.getByRole("dialog").and(page.locator('[aria-modal="true"]'));
   /** Opens the palette on its notes scope: ⌘K, a query, then Tab. */
   const openNotes = async () => {
     await page.keyboard.press("Meta+k");

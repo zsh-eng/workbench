@@ -12,6 +12,7 @@ import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
 import { PageView } from "@/v2/app/pages/PageView";
 import { UpdateNotice } from "@/v2/app/UpdateNotice";
 import type { MainMode, PageName, ReviewAs, RightPanel, SidebarView } from "@/v2/app/types";
+import { useCompactWorkspace } from "./use-compact-workspace";
 import { useCustomPalettes } from "@/v2/app/use-custom-palettes";
 import { useNewThread } from "@/v2/app/use-new-thread";
 import { useNotifications } from "@/v2/app/use-notifications";
@@ -44,14 +45,27 @@ export default function MedV2App() {
   const [positions] = useState<ReadingPositions>(() => new Map());
   const [drafts] = useState(() => new Map<string, TokenInputState>());
   const { theme, toggleTheme } = useThemeMode();
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
+  const compact = useCompactWorkspace();
+  // Keep the desktop layout when the window returns from a narrow split.
+  const desktopList = useState(true);
+  const compactList = useState(false);
+  const desktopPanel = useState(true);
+  const compactPanel = useState(false);
+  const [leftSidebarOpen, setLeftSidebarOpen] = compact ? compactList : desktopList;
+  const [rightSidebarOpen, setRightSidebarOpen] = compact ? compactPanel : desktopPanel;
+  const returnToThread = () => {
+    if (compact) {
+      setLeftSidebarOpen(false);
+      setRightSidebarOpen(false);
+    } else setRightExpanded(false);
+  };
   const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+
   const [rightPanel, setRightPanel] = useState<RightPanel>("inspector");
   const [reviewAs, setReviewAs] = useState<ReviewAs>("file");
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
-  if (rightExpandedWanted && !rightSidebarOpen) setRightExpanded(false);
+  if (rightExpandedWanted && !desktopPanel[0]) setRightExpanded(false);
   // The address can name a page (`/usage`) or a review (`/review/<id>`).
   const [mainMode, setMainMode] = useState<MainMode>(() => modeOfPath(location.pathname));
   const [pendingReviewId, setPendingReviewId] = useState<string | null>(() =>
@@ -59,12 +73,16 @@ export default function MedV2App() {
   );
   const [requestedReview, setRequestedReview] = useState<{ id: string; seq: number } | null>(null);
   const shownPage = mainMode.kind === "page" ? mainMode.page : null;
-  const openPage = useCallback((page: PageName) => {
-    setPendingReviewId(null);
-    setRequestedReview(null);
-    setSidebarView("threads");
-    setMainMode({ kind: "page", page });
-  }, []);
+  const openPage = useCallback(
+    (page: PageName) => {
+      if (compact) setLeftSidebarOpen(false);
+      setPendingReviewId(null);
+      setRequestedReview(null);
+      setSidebarView("threads");
+      setMainMode({ kind: "page", page });
+    },
+    [compact, setLeftSidebarOpen, setSidebarView],
+  );
   const backToThread = () => {
     setPendingReviewId(null);
     setMainMode({ kind: "thread" });
@@ -73,6 +91,7 @@ export default function MedV2App() {
     shownPage,
     pendingReviewId,
     (page) => {
+      if (compact) setLeftSidebarOpen(false);
       setPendingReviewId(null);
       setSidebarView("threads");
       setMainMode(page ? { kind: "page", page } : { kind: "thread" });
@@ -84,6 +103,7 @@ export default function MedV2App() {
   );
   // A footer row opens its page, or, while its page shows, goes back to the thread.
   const togglePage = (page: PageName) => {
+    if (compact) setLeftSidebarOpen(false);
     if (shownPage === page) backToThread();
     else openPage(page);
   };
@@ -116,6 +136,7 @@ export default function MedV2App() {
       )
     : undefined;
   const showLinkedThread = (thread: Thread) => {
+    if (compact) setLeftSidebarOpen(false);
     const matchedReview = thread.reviews.find((review) => review.id === pendingReviewId);
     setPendingReviewId(null);
     setRequestedReview((prev) =>
@@ -160,15 +181,33 @@ export default function MedV2App() {
     setPendingReviewId(null);
     setRequestedReview(null);
     setSidebarView("threads");
+    returnToThread();
     dispatchSidebar({ type: "select", id });
     setMainMode({ kind: "thread" });
   });
 
+  // A panel can fill the workspace while a thread shows it. The inspector is a
+  // narrow list and stays beside the thread.
+  const canExpandRight =
+    !compact &&
+    Boolean(activeThread) &&
+    mainMode.kind === "thread" &&
+    rightSidebarOpen &&
+    rightPanel !== "inspector";
+  const rightExpanded = compact
+    ? rightSidebarOpen && Boolean(activeThread) && mainMode.kind === "thread"
+    : rightExpandedWanted && canExpandRight;
+
   // The shown thread is marked seen on the host, unless the user marked it unread.
   // A thread under a note or a page does not show: it is marked when it shows again.
-  const seenMarks = useSeenMarks(mainMode.kind === "thread" ? activeThread : undefined);
+  const seenMarks = useSeenMarks(
+    mainMode.kind === "thread" && !(compact && leftSidebarOpen) && !rightExpanded
+      ? activeThread
+      : undefined,
+  );
 
   const selectThread = (id: string, awaitDelivery = false) => {
+    returnToThread();
     seenMarks.visit(id);
     setPendingReviewId(null);
     setRequestedReview(null);
@@ -189,22 +228,18 @@ export default function MedV2App() {
     rightSidebarOpen && rightPanel === "notes",
   );
 
-  // A panel can fill the workspace while a thread shows it. The inspector is a
-  // narrow list and stays beside the thread.
-  const canExpandRight =
-    Boolean(activeThread) &&
-    mainMode.kind === "thread" &&
-    rightSidebarOpen &&
-    rightPanel !== "inspector";
-  const rightExpanded = rightExpandedWanted && canExpandRight;
-
   // ⌘K opens the palette on its commands, or closes it; ⌘E expands the open
-  // panel or restores the thread; Escape closes the New Thread modal.
+  // panel or restores the thread. Native dialogs handle their own Escape.
   useWindowEvent("keydown", (event) => {
-    if (newThreadOpen || event.isComposing) return;
+    if (newThreadOpen || event.isComposing || event.defaultPrevented) return;
     if (
       !palette &&
-      ((event.altKey && event.code === "KeyN") ||
+      ((event.altKey &&
+        event.code === "KeyN" &&
+        !(
+          event.target instanceof Element &&
+          event.target.closest("input, textarea, [contenteditable=true]")
+        )) ||
         (event.metaKey && event.key.toLowerCase() === "n"))
     ) {
       event.preventDefault();
@@ -223,9 +258,8 @@ export default function MedV2App() {
     }
     if (
       event.key === "Escape" &&
-      rightExpanded &&
+      (rightExpanded || (compact && leftSidebarOpen)) &&
       !event.defaultPrevented &&
-      !newThreadOpen &&
       !palette &&
       !(
         event.target instanceof Element &&
@@ -234,7 +268,8 @@ export default function MedV2App() {
       !document.querySelector('[role="dialog"], [role="menu"], [data-slot="sidebar-lifted"]')
     ) {
       event.preventDefault();
-      setRightExpanded(false);
+      if (compact && leftSidebarOpen) setLeftSidebarOpen(false);
+      else returnToThread();
       return;
     }
   });
@@ -250,7 +285,10 @@ export default function MedV2App() {
         toggleTheme,
         vaults,
         vaultNotes,
-        openVaultNote,
+        openVaultNote: (...args) => {
+          if (compact) setLeftSidebarOpen(false);
+          return openVaultNote(...args);
+        },
         threadShown: Boolean(activeThread) && mainMode.kind === "thread",
         leftSidebarOpen,
         onToggleLeftSidebar: () => setLeftSidebarOpen((open) => !open),
@@ -259,6 +297,7 @@ export default function MedV2App() {
           setSidebarView(view);
         },
         onShowPanel: (panel) => {
+          if (compact) setLeftSidebarOpen(false);
           setRightSidebarOpen(true);
           setRightPanel(panel);
         },
@@ -282,6 +321,11 @@ export default function MedV2App() {
       vaultNotes,
       openVaultNote,
       leftSidebarOpen,
+      compact,
+      setSidebarView,
+      setRightPanel,
+      setLeftSidebarOpen,
+      setRightSidebarOpen,
       activeThread,
       mainMode,
       updateNotice.restart,
@@ -323,7 +367,7 @@ export default function MedV2App() {
       )}
 
       {/* Right Workspace Area: 36px Top Bar + Main Canvas + Right Panel */}
-      <div {...stylex.props(styles.workspace)}>
+      <div {...stylex.props(styles.workspace, compact && leftSidebarOpen && styles.hidden)}>
         <WorkspaceBar
           leftSidebarOpen={leftSidebarOpen}
           onShowLeftSidebar={() => setLeftSidebarOpen(true)}
@@ -442,11 +486,14 @@ export default function MedV2App() {
 
 const styles = stylex.create({
   app: {
+    position: "fixed",
+    inset: 0,
     height: "100dvh",
     width: "100vw",
     display: "flex",
     overflow: "hidden",
   },
+  hidden: { display: "none" },
   workspace: {
     flex: "1",
     minWidth: 0,

@@ -43,11 +43,12 @@
   -webkit-app-region: drag;
   app-region: drag;
 }
-.med-title-row {
+.med-title-row,
+[data-med-title-row] {
   -webkit-app-region: drag;
   app-region: drag;
 }
-.med-title-row
+:is(.med-title-row, [data-med-title-row])
   :is(button, a, input, select, textarea, [role="tab"], [tabindex], [data-thread-title]) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
