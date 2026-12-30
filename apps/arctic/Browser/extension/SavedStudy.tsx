@@ -1,5 +1,3 @@
-import { Popover } from "@base-ui/react/popover";
-import { Highlighter } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -9,41 +7,12 @@ import {
   type RefObject,
 } from "react";
 import { Study } from "../src/typography/Study";
-import { HighlightChoices } from "../src/typography/HighlightChoices";
+import { EndChoices, ReadingMenu } from "../src/typography/ReadingDecisions";
+import { useShelf } from "./shelf";
 import { capturePlace, restorePlace, type Position } from "../src/place";
 import { resolve, type Annotation } from "../src/annotations";
 import { reportError } from "../src/state";
 import { send, scrollTime, type Snapshot } from "./messages";
-
-function Highlights({ items, reveal }: { items: Annotation[]; reveal: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className="shelf-more" aria-label="Highlights">
-        <Highlighter size={17} />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner
-          className="study-layer"
-          positionMethod="fixed"
-          align="end"
-          sideOffset={6}
-        >
-          <Popover.Popup className="study-menu decision-menu" aria-label="Highlights">
-            <HighlightChoices
-              highlights={items}
-              back={() => setOpen(false)}
-              reveal={(id) => {
-                setOpen(false);
-                reveal(id);
-              }}
-            />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
 
 type Props = {
   url: string;
@@ -142,12 +111,14 @@ export function SavedStudy(props: Props) {
   const { initial, url, original } = props;
   const lookup = useRef<Position | null>(null);
   const flush = useRef(() => {});
-  const [annotations, setAnnotations] = useState(initial.marks);
+  const [data, setData] = useState(initial);
+  const shelf = useShelf(url, data, setData);
+  const article = { id: url, url, title: initial.title, byline: initial.byline };
   useEffect(() => {
     const refresh = () =>
       void send(url, { op: "read" })
         .then((next) => {
-          if (next) setAnnotations(next.marks);
+          if (next) setData(next);
         })
         .catch(reportError);
     window.addEventListener("focus", refresh);
@@ -155,15 +126,15 @@ export function SavedStudy(props: Props) {
   }, [url]);
   async function edit(item: Annotation, fields: Partial<Annotation>) {
     const next = await send(url, { op: "edit", id: item.id, previousNote: item.note, fields });
-    if (next) setAnnotations(next.marks);
+    if (next) setData(next);
   }
   async function save(item: Annotation) {
     const next = await send(url, { op: "mark", item });
-    if (next) setAnnotations(next.marks);
+    if (next) setData(next);
   }
   return (
     <Study
-      articles={[{ id: url, url, title: initial.title, byline: initial.byline }]}
+      articles={[article]}
       read={async () => initial.body}
       library={{
         back: () => {
@@ -172,12 +143,21 @@ export function SavedStudy(props: Props) {
         },
         backLabel: "Original",
         resume: initial.position,
-        actions: (items, reveal) => <Highlights items={items} reveal={reveal} />,
+        actions: (items, reveal) => (
+          <ReadingMenu
+            {...shelf}
+            article={article}
+            highlights={items}
+            reveal={reveal}
+            tags={[]}
+            search={() => {}}
+          />
+        ),
         lookup,
         tracking: (finding) => <Tracking {...props} flush={flush} finding={finding} />,
-        after: null,
+        after: <EndChoices actions={shelf.actions} go={() => {}} />,
         marks: {
-          annotations,
+          annotations: data.marks,
           save,
           edit,
         },

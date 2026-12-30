@@ -116,6 +116,40 @@ function Favourite({ actions }: { actions: Actions }) {
     </button>
   );
 }
+export function OutcomeChoices({
+  status,
+  setOutcome,
+}: Pick<Actions, "status" | "setOutcome">) {
+  return (
+    <div className="decision-group">
+      {status !== "saved" && (
+        <button onClick={() => setOutcome("saved")}>
+          <SavedBook />
+          Move to Inbox
+        </button>
+      )}
+      {status === "saved" && (
+        <button onClick={() => setOutcome("archived")}>
+          <ArchiveBox />
+          Archive
+        </button>
+      )}
+      {status !== "dnf" && (
+        <button onClick={() => setOutcome("dnf")}>
+          <StoppedSeal />
+          Didn’t finish
+        </button>
+      )}
+      {status !== "finished" && (
+        <button onClick={() => setOutcome("finished")}>
+          <FinishedSeal />
+          Mark as finished
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ReadingMenu({
   article,
   queuePosition,
@@ -182,32 +216,13 @@ export function ReadingMenu({
                     Highlights<span>{highlights.length}</span>
                   </button>
                 )}
-                <div className="decision-group">
-                  {status !== "saved" && (
-                    <button onClick={() => setOutcome("saved")}>
-                      <SavedBook />
-                      Move to Inbox
-                    </button>
-                  )}
-                  {status === "saved" && (
-                    <button onClick={() => setOutcome("archived")}>
-                      <ArchiveBox />
-                      Archive
-                    </button>
-                  )}
-                  {status !== "dnf" && (
-                    <button onClick={() => setOutcome("dnf")}>
-                      <StoppedSeal />
-                      Didn’t finish
-                    </button>
-                  )}
-                  {status !== "finished" && (
-                    <button onClick={() => setOutcome("finished")}>
-                      <FinishedSeal />
-                      Mark as finished
-                    </button>
-                  )}
-                </div>
+                <OutcomeChoices
+                  status={status}
+                  setOutcome={(value) => {
+                    setOpen(false);
+                    setOutcome(value);
+                  }}
+                />
                 {tags.length > 0 && (
                   <div className="decision-group">
                     {tags.map((tag) => (

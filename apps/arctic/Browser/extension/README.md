@@ -31,10 +31,11 @@ To isolate worktrees, set `SHARED_APP_PORT`, `SHARED_API_PORT` and `SHARED_INSPE
 In Chrome 116 or newer, open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select `apps/arctic/Browser/dist-extension`. Pin Arctic.
 
 1. Open [local Arctic](http://localhost:49172/shelf) and sign in with a synthetic local account. Click Arctic in the Chrome toolbar. Wait for **Connected to Arctic**. Starting on a publisher instead offers **Connect to Arctic** and opens the shelf. If asked to sign in, do so there and click the toolbar icon. Return to the article and click Arctic to save.
-2. Visit [Go Slices](https://go.dev/blog/slices-intro) or another public article. Click Arctic to save, or press ⌘⇧Y on Mac, Ctrl+Shift+Y elsewhere. Chrome may already have assigned the shortcut to another extension. The extension icon gains a check when the copy is stored. A failed save shows an exclamation point.
+2. Visit [Go Slices](https://go.dev/blog/slices-intro) or another public article. Click Arctic to save, or press ⌘⇧Y on Mac, Ctrl+Shift+Y elsewhere. Chrome may already have assigned the shortcut to another extension. The extension icon gains a check when the copy is stored. A failed save shows an exclamation point. Press again on the saved page to open Arctic view. For one-step reading, assign **Save and open Arctic view** a shortcut at `chrome://extensions/shortcuts`.
 3. Select text and choose an ink colour or press H. Click a highlight to change its colour or remove it. Write notes in Arctic view, where the publisher cannot listen to typing in the editor.
 4. Click the small horizon mark in the page’s upper right. **Highlights** lists your passages and jumps to the one you choose. **Arctic view** opens the clean copy in place. Choose **Original** or press Escape to return with the site’s scroll position intact.
-5. On a fresh page load, activate Arctic again to resume. Removing the unpacked extension removes its local data.
+5. Finish at the bottom of Arctic view or open **Article actions** at any point to favourite, queue, archive or mark a reading outcome. The horizon mark on the original page also offers Archive, Didn’t finish and Mark as finished. Undo restores the previous decision and queue position. A decision leaves the article open.
+6. On a fresh page load, activate Arctic again to resume. Removing the unpacked extension removes its local data.
 
 ## How it works
 

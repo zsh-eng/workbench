@@ -19,8 +19,14 @@ const launch = async () => {
   ctx = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     headless: true,
-    viewport: { width: 1232, height: 796 },
-    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder],
+    viewport: null,
+    // The real window also needs to contain the emulated viewport. Chromium
+    // routes clicks outside its surface to the parent of a cross-origin iframe.
+    args: [
+      "--window-size=1400,1000",
+      "--disable-extensions-except=" + folder,
+      "--load-extension=" + folder,
+    ],
     ...(dir ? { recordVideo: { dir, size: { width: 1232, height: 796 } } } : {}),
   });
   sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
@@ -274,9 +280,71 @@ try {
     await input.waitFor({ state: "hidden" });
     await prose.waitFor();
   }
+  if (!dir) {
+    const menu = frame.getByRole("button", { name: "Article actions" });
+    const action = (name) => frame.getByRole("button", { name, exact: true });
+    const decision = async (status) =>
+      poll(async () => {
+        const state = (await rows("arctic-reading")).find((r) =>
+          r.key.startsWith("session/decision/"),
+        );
+        const link = (await rows("arctic")).find((r) => r.key.startsWith("library/"));
+        return (
+          link &&
+          !!JSON.parse(link.value).archived === !!status &&
+          (state && JSON.parse(state.value).outcome) === status
+        );
+      }, "decision " + status);
+    const queued = () =>
+      rows("arctic-reading").then((rs) => rs.find((r) => r.key.startsWith("session/queue/")));
+    await frame.evaluate(() => scrollTo(0, 0));
+    await page.mouse.move(560, 20);
+    await menu.click();
+    await action("Add to queue").click();
+    const previous = await poll(queued, "queued");
+    await action("Favourite").click();
+    await poll(
+      async () =>
+        (await rows("arctic")).some(
+          (r) => r.key.startsWith("library/") && JSON.parse(r.value).favourite,
+        ),
+      "favourite",
+    );
+    await action("Didn’t finish").click();
+    await decision("dnf");
+    assert(!(await queued()));
+    await action("Undo").click();
+    await decision(undefined);
+    assert.equal((await poll(queued, "undo restores original queue slot")).value, previous.value);
+    await action("Finish").click();
+    await decision("finished");
+    assert(!(await queued()));
+    await action("Undo").click();
+    await decision(undefined);
+    await frame.evaluate(() => scrollTo(0, 330));
+    console.log("Queue, favourite, DNF, Finish and Undo reached the server");
+  }
   await wait(1200);
   await page.keyboard.press("Escape");
   await wait(450);
+  if (!dir) {
+    await poll(() => Promise.resolve(frame.isDetached()), "original");
+    // The second invocation takes the extension's already-active tab path.
+    const accepted = await sw.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      return chrome.tabs.sendMessage(tab.id, { target: "arctic-view" }, { frameId: 0 });
+    });
+    assert.equal(accepted, true);
+    const study = await poll(
+      () => page.frames().find((f) => f.url().includes("reader.html#")),
+      "second press",
+    );
+    await study.locator(".study-sheet .prose").waitFor();
+    await wait(400);
+    await page.keyboard.press("Escape");
+    await poll(() => Promise.resolve(study.isDetached()), "back after second press");
+    console.log("Repeat press opened Arctic view without a second save");
+  }
   assert.equal(docs, 1);
   const copies = await poll(async () => {
     const r = await rows("arctic-content");

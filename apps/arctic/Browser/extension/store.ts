@@ -10,6 +10,7 @@ import { articles } from "../src/state";
 import type { Request, Snapshot } from "./messages";
 
 import { profile, generation, lock } from "./account";
+import { moveQueued, outcome, queueIds, setOutcome, shelfRecords } from "../src/shelfSync";
 import { editLibrary, edits } from "../src/articles";
 
 async function handle(url: string, request: Request): Promise<Snapshot | null> {
@@ -63,6 +64,28 @@ async function handle(url: string, request: Request): Promise<Snapshot | null> {
     session.syncSoon(3000);
     return null;
   }
+  let previousRank: number | undefined;
+  if (request.op === "outcome") {
+    const previous = shelfRecords(session.reading).get(id);
+    previousRank = previous?.rank;
+    if (outcome(article, previous) !== request.expected)
+      throw Error("This article changed. Check its status and try again.");
+    await setOutcome(session, id, request.status, { rank: request.restoreRank });
+  }
+  if (request.op === "queue") {
+    if (article.archived) throw Error("Move this article to Inbox first.");
+    const order = queueIds(articles(session), shelfRecords(session.reading));
+    if (order.includes(id) !== request.queued)
+      await moveQueued(
+        session,
+        id,
+        request.queued ? [...order, id] : order.filter((key) => key !== id),
+      );
+  }
+  if (request.op === "favourite" && article.favourite !== request.kept) {
+    await editLibrary(session.arctic, article, edits.favourite(request.kept));
+    session.syncSoon(250);
+  }
   if (request.op === "edit") {
     const key = "annotation/" + request.id;
     const latest = readAnnotation(session.annotations, key);
@@ -108,7 +131,18 @@ async function handle(url: string, request: Request): Promise<Snapshot | null> {
     title = heading.textContent.trim();
     heading.remove();
   }
+  const library = articles(session);
+  const latest = library.find((item) => item.id === id);
+  if (!latest?.saved) return null;
+  const records = shelfRecords(session.reading);
+  const record = records.get(id);
   return {
+    previousRank,
+    shelf: {
+      status: outcome(latest, record),
+      queuePosition: queueIds(library, records).indexOf(id) + 1,
+      kept: latest.favourite,
+    },
     body: template.innerHTML,
     title,
     byline: article.copy.byline,

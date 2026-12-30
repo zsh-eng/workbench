@@ -2,8 +2,15 @@
 import type { Annotation } from "../src/annotations";
 import type { Position } from "../src/place";
 
+import type { Decision, Outcome } from "../src/typography/ReadingDecisions";
+
+export type ShelfState = Decision & { queuePosition: number };
 export type Request =
+  | { op: "outcome"; status: Outcome; expected: Outcome; restoreRank?: number }
+  | { op: "favourite"; kept: boolean }
+  | { op: "queue"; queued: boolean }
   | { op: "read" }
+  | { op: "local" }
   | { op: "save"; html: string }
   | { op: "mark"; item: Annotation }
   | { op: "edit"; id: string; previousNote: string; fields: Partial<Annotation> }
@@ -14,6 +21,9 @@ export type Request =
   | { op: "clear" };
 
 export type Snapshot = {
+  shelf: ShelfState;
+  // Only returned with an outcome edit, from the serialized store before that edit.
+  previousRank?: number;
   title: string;
   byline?: string;
   body: string;

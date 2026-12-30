@@ -25,6 +25,7 @@
     }
   ],
   "commands": {
+    "read": { "description": "Save and open Arctic view" },
     "_execute_action": {
       "suggested_key": {
         "default": "Ctrl+Shift+Y",

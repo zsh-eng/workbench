@@ -11,16 +11,27 @@ async function badge(tabId: number, text: string, title = "Save to Arctic") {
   await chrome.action.setBadgeText({ tabId, text });
   await chrome.action.setTitle({ tabId, title });
 }
-chrome.action.onClicked.addListener(async (tab) => {
-  if (!tab.id) return;
+async function activate(tab: chrome.tabs.Tab, read = false) {
+  const tabId = tab.id;
+  if (!tabId) return;
   try {
+    const connect = tab.url && new URL(tab.url).origin === ARCTIC_WEB;
+    // Only extension messages can request reader mode. Page events (including
+    // synthetic clicks on the host) must never open an authenticated frame.
+    const open = () => chrome.tabs.sendMessage(tabId, { target: "arctic-view" }, { frameId: 0 });
+    if (!connect && (await open().catch(() => false))) return;
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: [tab.url && new URL(tab.url).origin === ARCTIC_WEB ? "connect.js" : "page.js"],
+      target: { tabId },
+      files: [connect ? "connect.js" : "page.js"],
     });
+    if (read && !connect) await open();
   } catch {
-    await badge(tab.id, "!", "Open a public article to save with Arctic").catch(() => {});
+    await badge(tabId, "!", "Open a public article to save with Arctic").catch(() => {});
   }
+}
+chrome.action.onClicked.addListener((tab) => void activate(tab));
+chrome.commands.onCommand.addListener((name, tab) => {
+  if (name === "read" && tab) void activate(tab, true);
 });
 const setups = new Set<number>();
 // Keep only the setup tab ID, never the publisher URL or its contents.
@@ -118,7 +129,7 @@ async function route(url: string, request: Request, tabId: number, top: boolean,
   const result = await store({ url, request, lease });
   if (top && (request.op === "save" || (request.op === "read" && (result.value || result.error)))) {
     if (result.error) await badge(tabId, "!", result.error);
-    else if (result.value) await badge(tabId, "✓", "Saved in Arctic");
+    else if (result.value) await badge(tabId, "✓", "Saved · Open Arctic view");
   }
   return result;
 }

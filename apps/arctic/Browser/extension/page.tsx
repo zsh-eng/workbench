@@ -14,6 +14,8 @@ import { address, projectQuote } from "./match";
 import { ArcticMark } from "../src/typography/ArcticMark";
 import { HighlightChoices } from "../src/typography/HighlightChoices";
 import { SavedStudy } from "./SavedStudy";
+import { OutcomeChoices } from "../src/typography/ReadingDecisions";
+import { useShelf } from "./shelf";
 import { Marker, SavedBook } from "../src/typography/MenuArt";
 
 declare const ARCTIC_STYLE: string, ARCTIC_FONTS: string[];
@@ -66,8 +68,24 @@ function savedPage(root: Element, body: string) {
     },
   };
 }
+// The user may request the clean view while extraction is still in progress.
+let requested = false;
+let enter: (() => void) | undefined;
+function onView(
+  message: { target: string },
+  sender: chrome.runtime.MessageSender,
+  reply: (ok: boolean) => void,
+) {
+  if (message.target !== "arctic-view" || sender.id !== chrome.runtime.id || sender.tab) return;
+  if (!host.isConnected || address(location.href) !== publisher) return;
+  if (enter) enter();
+  else requested = true;
+  reply(true);
+}
+const publisher = reader ? null : address(location.href);
 function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapshot; url: string }) {
   const [data, setData] = useState(initial);
+  const shelf = useShelf(url, data, setData);
   const [menu, setMenu] = useState<"main" | "highlights" | null>(null);
   const [frame, setFrame] = useState("");
   const [reveal, setReveal] = useState<{ id: string }>();
@@ -220,6 +238,8 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
         .catch(reportError);
     };
   }, [frame, url]);
+  const flush = useRef<() => Promise<void> | void>(() => {});
+  const fromPublisher = useRef(true);
   const saved = useMemo(() => savedPage(root, data.body), [root, data.body]);
   useEffect(() => {
     if (frame) return;
@@ -231,11 +251,12 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
       if (!timer) return;
       timer = undefined;
       const position = { ...saved.position(), savedAt };
-      void send(url, { op: "position", position }).catch(reportError);
+      return send(url, { op: "position", position }).then(() => {}, reportError);
     }
     function move() {
       if (!document.hasFocus() || last === scrollY) return;
       last = scrollY;
+      fromPublisher.current = true;
       savedAt = scrollTime();
       clearTimeout(timer);
       timer = setTimeout(save, 320);
@@ -246,6 +267,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
           if (next) setData(next);
         })
         .catch(reportError);
+    flush.current = save;
     window.addEventListener("focus", focus);
     window.addEventListener("scroll", move);
     window.addEventListener("blur", save);
@@ -269,13 +291,36 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
     const next = await send(url, { op: "mark", item: { ...item, quote } });
     if (next) setData(next);
   }
+  const opening = useRef(false);
+  useLayoutEffect(() => {
+    enter = () => {
+      if (frame || opening.current) return;
+      opening.current = true;
+      void visit()
+        .catch(reportError)
+        .finally(() => {
+          opening.current = false;
+        });
+    };
+    if (requested) {
+      requested = false;
+      enter();
+    }
+    return () => {
+      enter = undefined;
+    };
+  });
   async function visit() {
     close();
-    await send(url, { op: "position", position: saved.position() });
+    if (address(location.href) !== url || !root.isConnected) return;
+    // Returning from Arctic restores the publisher's old scroll offset. Only
+    // a new scroll on that page can supersede the checkpoint from Arctic.
+    await flush.current();
+    if (address(location.href) !== url || !root.isConnected || !host.isConnected) return;
     const token = crypto.randomUUID();
     // A revealed passage can sit well below the paragraph at the window's
     // top, especially when the publisher's byline vanishes on extraction.
-    const visible = resolve(root, marks);
+    const visible = resolve(root, fromPublisher.current ? marks : []);
     const passage = [...visible.keys()]
       .sort((a, b) => Number(b === reveal?.id) - Number(a === reveal?.id))
       .find((id) => {
@@ -283,6 +328,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
         return rect.top >= 0 && rect.top < innerHeight - 32;
       });
     await send(url, { op: "frame", token, passage });
+    fromPublisher.current = false;
     setFrame(chrome.runtime.getURL("reader.html") + "#" + token);
   }
   return (
@@ -309,7 +355,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
           >
             {menu === "main" ? (
               <>
-                <button aria-label="Arctic view" onClick={() => void visit().catch(reportError)}>
+                <button aria-label="Arctic view" onClick={() => enter?.()}>
                   <SavedBook />
                   Arctic view
                 </button>
@@ -317,6 +363,13 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
                   <Marker />
                   Highlights<span>{data.marks.length}</span>
                 </button>
+                <OutcomeChoices
+                  status={data.shelf.status}
+                  setOutcome={(status) => {
+                    close();
+                    shelf.actions.setOutcome(status);
+                  }}
+                />
               </>
             ) : (
               <HighlightChoices
@@ -325,6 +378,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
                 missing={(id) => !marks.some((m) => m.id === id)}
                 reveal={(id) => {
                   close();
+                  fromPublisher.current = true;
                   setReveal({ id });
                 }}
               />
@@ -385,7 +439,10 @@ async function start() {
       document.body.append(message, button);
       return;
     }
-  } else url = address(location.href);
+  } else {
+    url = publisher;
+    chrome.runtime.onMessage.addListener(onView);
+  }
   css(shadow, ARCTIC_STYLE.replaceAll(":root", ".arctic-overlay"));
   // Leave publisher click handlers out of Arctic's controls. Some sites
   // walk from the retargeted host to body, which is a sibling here.
@@ -399,6 +456,7 @@ async function start() {
     // The account check can outlive a same-document navigation. Never
     // snapshot the new page under the previous article's identity.
     if (!reader && address(location.href) !== url) {
+      chrome.runtime.onMessage.removeListener(onView);
       host.remove();
       await send(url, { op: "clear" });
       return;
@@ -407,6 +465,7 @@ async function start() {
       known ?? (!reader ? await send(url, { op: "save", html: articleSnapshot() }) : null);
     if (!initial) throw Error("No local copy of this article.");
     if (!reader && address(location.href) !== url) {
+      chrome.runtime.onMessage.removeListener(onView);
       host.remove();
       await send(url, { op: "clear" });
       return;
@@ -415,6 +474,7 @@ async function start() {
       if (msg?.target !== "revoke" || !revoked(msg.revoked)) return;
       chrome.runtime.onMessage.removeListener(lock);
       app.unmount();
+      chrome.runtime.onMessage.removeListener(onView);
       host.remove();
       if (reader) original();
     };
@@ -480,16 +540,19 @@ async function start() {
       if (chrome.runtime.id) chrome.runtime.onMessage.removeListener(lock);
       clearInterval(timer);
       app.unmount();
+      chrome.runtime.onMessage.removeListener(onView);
       host.remove();
       if (chrome.runtime.id) void send(url!, { op: "clear" });
     }, 500);
   } catch (e) {
+    chrome.runtime.onMessage.removeListener(onView);
     const dismiss = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
     function close() {
       document.removeEventListener("keydown", dismiss);
       app.unmount();
+      chrome.runtime.onMessage.removeListener(onView);
       host.remove();
     }
     document.addEventListener("keydown", dismiss);

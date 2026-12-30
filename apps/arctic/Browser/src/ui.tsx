@@ -862,6 +862,7 @@ export function Toaster({ portal }: { portal?: HTMLElement } = {}) {
   useEffect(() => {
     if (!undo || !current || current.done) return;
     const onKey = (event: KeyboardEvent) => {
+      if (!event.isTrusted) return;
       if (event.key.toLowerCase() !== "z" || !(event.metaKey || event.ctrlKey))
         return;
       if (event.shiftKey || event.altKey || event.defaultPrevented) return;
