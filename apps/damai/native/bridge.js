@@ -1,6 +1,6 @@
 // Packaged ahead of the app module. Never included in the browser build.
 (() => {
-  const { platform, hubOrigin } = document.currentScript.dataset;
+  const { platform, hubOrigin, journalOrigin } = document.currentScript.dataset;
   if (window !== window.top || !["macos", "ios", "android"].includes(platform)) return;
 
   // Android sends a private MessagePort to the exact packaged origin once loaded.
@@ -187,6 +187,7 @@
     value: Object.freeze({
       platform,
       ...(hubOrigin ? { hubOrigin } : {}),
+      ...(platform !== "ios" && journalOrigin ? { journalOrigin } : {}),
       async openWeb(text) {
         // No navigation or prefetched links while rendering untrusted Markdown.
         if (!window.navigator.userActivation.isActive || !/^https?:\/\//i.test(text)) return false;

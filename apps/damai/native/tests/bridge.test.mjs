@@ -6,6 +6,25 @@ import { MessageChannel } from "node:worker_threads";
 
 const source = readFileSync(new URL("../bridge.js", import.meta.url), "utf8");
 
+await test("only opted-in web surfaces expose their own immutable Journal origin", () => {
+  for (const platform of ["macos", "android", "ios"]) {
+    for (const hubOrigin of ["", "https://notes.example"]) {
+      for (const journalOrigin of ["", "https://journal.example", hubOrigin]) {
+        const window = new EventTarget();
+        window.top = window;
+        runInNewContext(source, {
+          window,
+          document: { currentScript: { dataset: { platform, hubOrigin, journalOrigin } } },
+        });
+        const bridge = window.damaiNative;
+        assert(Object.isFrozen(bridge));
+        assert.equal(bridge.hubOrigin ?? "", hubOrigin);
+        assert.equal(bridge.journalOrigin ?? "", platform === "ios" ? "" : journalOrigin);
+      }
+    }
+  }
+});
+
 function android(t, receive, active = true) {
   const window = new EventTarget();
   window.top = window;

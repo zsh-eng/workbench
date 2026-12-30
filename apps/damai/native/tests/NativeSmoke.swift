@@ -124,10 +124,15 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             let server = try BundledSite(root: Bundle.main.resourceURL!.appendingPathComponent("Web"))
             func request(_ path: String, _ host: String = BundledSite.address) -> String {
                 let header = "GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n"
-                return String(decoding: server.response(to: header).prefix(900), as: UTF8.self)
+                let response = server.response(to: header)
+                let end = response.range(of: Data("\r\n\r\n".utf8))?.lowerBound ?? response.endIndex
+                return String(decoding: response[..<end], as: UTF8.self)
             }
             check(request("/").contains("200 OK"), "bundle missing")
             check(request("/").contains("frame-ancestors 'none'"), "CSP absent")
+            let routeFile = Bundle.main.resourceURL!.appendingPathComponent("Web/damai-connect.txt")
+            let routes = try String(contentsOf: routeFile, encoding: .utf8).split(separator: "\n").joined(separator: " ")
+            check(request("/").contains("connect-src 'self' blob: data: \(routes);"), "wrong sync routes")
             check(request("/", "untrusted.invalid").contains("404"), "foreign host")
             check(request("/%2e%2e/Info.plist").contains("404"), "directory traversal")
             check(request("/unknown.js").contains("404"), "unlisted path")

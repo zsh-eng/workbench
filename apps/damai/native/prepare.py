@@ -15,10 +15,10 @@ ROOT = Path(__file__).resolve().parent
 APP = ROOT.parent
 
 
-def hub_origin(value, platform):
+def hub_origin(value, platform, setting="DAMAI_HUB_ORIGIN"):
     if not value:
         return ""
-    error = ValueError("DAMAI_HUB_ORIGIN requires one HTTPS origin. Only macOS also accepts HTTP loopback.")
+    error = ValueError(f"{setting} requires one HTTPS origin. Only macOS also accepts HTTP loopback.")
     if not value.isascii() or any(char.isspace() or not char.isprintable() for char in value):
         raise error
     try:
@@ -54,7 +54,28 @@ def hub_origin(value, platform):
     return origin
 
 
-def web(platform, source, dest, hub):
+def origins(platform):
+    hub = hub_origin(os.environ.get("DAMAI_HUB_ORIGIN", ""), platform)
+    # iPhone uses Journal's native transport outside the web surface.
+    journal = "" if platform == "ios" else hub_origin(
+        os.environ.get("DAMAI_JOURNAL_ORIGIN", ""), platform, "DAMAI_JOURNAL_ORIGIN")
+    return hub, journal
+
+
+def connect_routes(hub, journal):
+    # CSP treats a trailing slash as a path prefix. Only digest routes
+    # need one. Explicitly configuring the same proxy for both is fine.
+    routes = []
+    if hub:
+        routes.extend(hub + "/api/" + path for path in ("hub", "changes", "config", "presence", "blob/"))
+    if journal:
+        routes.extend(journal + "/api/journal" + path for path in ("", "/changes", "/events", "/objects/"))
+    return routes
+
+
+def web(platform, source, dest, hub, journal=""):
+    if platform == "ios":
+        journal = ""
     if dest.is_symlink() or (dest.exists() and not (dest / "damai-native.js").is_file()):
         raise SystemExit("Refusing to replace an unrecognized folder: " + str(dest))
     # Xcode does not load the shell profile that usually adds Bun to PATH.
@@ -68,10 +89,12 @@ def web(platform, source, dest, hub):
             raise SystemExit(result.stderr.strip() or "Could not stage the Damai web build.")
         shutil.copyfile(ROOT / "bridge.js", stage / "damai-native.js")
         (stage / "damai-hub.txt").write_text(hub, encoding="utf-8")
+        (stage / "damai-connect.txt").write_text("\n".join(connect_routes(hub, journal)), encoding="utf-8")
         index = stage / "index.html"
         page = index.read_text(encoding="utf-8")
         tag = ('<script src="/damai-native.js" data-platform="' + platform
-               + '" data-hub-origin="' + html.escape(hub, quote=True) + '"></script>')
+               + '" data-hub-origin="' + html.escape(hub, quote=True)
+               + '" data-journal-origin="' + html.escape(journal, quote=True) + '"></script>')
         if page.count("<head>") != 1:
             raise SystemExit("Expected one <head> element in the Damai build.")
         if platform == "ios":
@@ -116,12 +139,12 @@ def apple_icons(resources, cache, platform, sdk):
                     "--output-partial-info-plist", str(cache / "icons.plist")], check=True)
 
 
-def android_resources(source, output, hub):
+def android_resources(source, output, network):
     shutil.copytree(ROOT / "android" / "res", output / "res")
     for layer in ("foreground", "background"):
         android_icon(source, output / "res" / "drawable-nodpi" / ("damai_" + layer + ".png"), layer)
     manifest = (ROOT / "android" / "AndroidManifest.xml").read_text()
-    if hub:
+    if network:
         permission = '<uses-permission android:name="android.permission.INTERNET"/>'
         manifest = manifest.replace("<!-- DAMAI_HUB_PERMISSION -->", permission)
     (output / "AndroidManifest.xml").write_text(manifest)
@@ -137,15 +160,15 @@ def main():
     args = parser.parse_args()
     source = args.source.absolute()
     try:
-        hub = hub_origin(os.environ.get("DAMAI_HUB_ORIGIN", ""), args.platform)
+        hub, journal = origins(args.platform)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     args.cache.mkdir(parents=True, exist_ok=True)
     if args.platform == "android":
-        web("android", source, args.output / "assets" / "web", hub)
-        android_resources(args.output / "assets/web/icon.svg", args.output, hub)
+        web("android", source, args.output / "assets" / "web", hub, journal)
+        android_resources(args.output / "assets/web/icon.svg", args.output, bool(hub or journal))
     else:
-        web(args.platform, source, args.output / "Web", hub)
+        web(args.platform, source, args.output / "Web", hub, journal)
         apple_icons(args.output, args.cache, args.platform, args.sdk)
 
 

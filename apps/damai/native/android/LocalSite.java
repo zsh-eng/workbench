@@ -10,11 +10,13 @@ import java.io.InputStreamReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Serve APK assets locally. Only an explicitly configured HTTPS hub can use the network. */
+/** Serve APK assets locally. Only explicitly configured HTTPS API paths can use the network. */
 final class LocalSite {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
@@ -23,20 +25,20 @@ final class LocalSite {
         + "%s; manifest-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
     private final AssetManager assets;
-    private final String hub;
+    private final List<String> routes = new ArrayList<>();
     private final String policy;
 
     LocalSite(AssetManager assets) {
         this.assets = assets;
-        String origin = "";
-        try (BufferedReader input = new BufferedReader(new InputStreamReader(assets.open("web/damai-hub.txt")))) {
-            String configured = input.readLine();
-            if (configured != null && configured.startsWith("https://")) origin = configured;
+        try (BufferedReader input = new BufferedReader(new InputStreamReader(assets.open("web/damai-connect.txt")))) {
+            String route;
+            while ((route = input.readLine()) != null) {
+                if (route.startsWith("https://")) routes.add(route);
+            }
         } catch (IOException ignored) {
-            // An absent configuration is always offline.
+            routes.clear();
         }
-        hub = origin;
-        policy = String.format(Locale.ROOT, CSP, hub);
+        policy = String.format(Locale.ROOT, CSP, String.join(" ", routes));
     }
 
     private static boolean local(Uri url) {
@@ -47,12 +49,23 @@ final class LocalSite {
         return local(url) && ("/".equals(url.getPath()) || "/index.html".equals(url.getPath()));
     }
 
+    private boolean allows(Uri url) {
+        // Compare encoded paths, excluding paging queries. Only the two
+        // content-addressed routes accept a suffix.
+        String target = url.getScheme() + "://" + url.getEncodedAuthority() + url.getEncodedPath();
+        for (String route : routes) {
+            if (route.endsWith("/")) {
+                if (target.startsWith(route) && target.substring(route.length()).matches("[a-f0-9]{64}")) return true;
+            } else if (target.equals(route)) return true;
+        }
+        return false;
+    }
+
     WebResourceResponse serve(WebResourceRequest request) {
         Uri url = request.getUrl();
-        if (!request.isForMainFrame() && !hub.isEmpty() &&
-            hub.equals(url.getScheme() + "://" + url.getEncodedAuthority())) return null;
+        if (!local(url)) return !request.isForMainFrame() && allows(url) ? null : missing();
         String path = url.getPath();
-        if (!local(url) || !"GET".equals(request.getMethod()) || path == null ||
+        if (!"GET".equals(request.getMethod()) || path == null ||
              !path.startsWith("/") || path.contains("..") || path.contains("\\") ||
              path.contains("//") || path.indexOf('\0') >= 0) return missing();
         if (path.equals("/")) path = "/index.html";

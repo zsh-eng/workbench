@@ -22,7 +22,8 @@ case "$1" in
 esac
 xcodebuild -quiet -project "$here/apple/Damai.xcodeproj" -scheme Damai -configuration Debug \
     -sdk "$sdk" -destination "$destination" -derivedDataPath "$out/$1" \
-    CODE_SIGN_IDENTITY=- ARCHS="$(uname -m)" DAMAI_HUB_ORIGIN="${DAMAI_HUB_ORIGIN:-}" build
+    CODE_SIGN_IDENTITY=- ARCHS="$(uname -m)" DAMAI_HUB_ORIGIN="${DAMAI_HUB_ORIGIN:-}" \
+    DAMAI_JOURNAL_ORIGIN="${DAMAI_JOURNAL_ORIGIN:-}" build
 bundle="$out/$1/Build/Products/$product/Damai.app"
 codesign --verify --strict "$bundle"
 printf 'Bundle at %s\n' "$bundle"

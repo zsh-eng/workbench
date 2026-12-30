@@ -12,7 +12,7 @@ const sessionKey = "damai.journal.session.1";
 function checked(pair: Pairing) {
   const address = pair.address.trim().replace(/\/$/, ""),
     token = pair.token.trim();
-  if (window.damaiNative && window.damaiNative.hubOrigin !== address)
+  if (window.damaiNative && window.damaiNative.journalOrigin !== address)
     throw Error("Use the journal hub configured for this installation.");
   if (!URL.canParse(address) || new URL(address).origin !== address)
     throw Error("Enter the hub’s exact HTTPS or loopback address.");
@@ -304,8 +304,8 @@ export function Pair({
               This journal is shared by windows of this app. Any connected window syncs all entries.
               Vault exports exclude Journal. Clearing this app’s storage removes the local copy.
             </div>
-            {native && !native.hubOrigin ? (
-              <div {...stylex.props(s.hint)}>This installation is configured for offline use.</div>
+            {native && !native.journalOrigin ? (
+              <div {...stylex.props(s.hint)}>Journal sync is disabled in this installation.</div>
             ) : (
               <form {...stylex.props(s.form)} onSubmit={submit} autoComplete="off">
                 <label {...stylex.props(s.small)}>
@@ -316,7 +316,7 @@ export function Pair({
                     type="url"
                     spellCheck={false}
                     placeholder="https://"
-                    defaultValue={native?.hubOrigin ?? ""}
+                    defaultValue={native?.journalOrigin ?? ""}
                     readOnly={!!native}
                     required
                   />
