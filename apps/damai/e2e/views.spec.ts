@@ -349,3 +349,13 @@ test("saving a layout keeps migrated writing defaults and independent preference
     settings: { font: "sans", fontSize: 15, lineHeight: 1.5, measure: 61, vim: true },
   });
 });
+
+test("a malformed preference never blocks commands after a reload", async ({ app }) => {
+  await app.addInitScript(() =>
+    localStorage.setItem("damai.ui.sample", JSON.stringify({ settings: false })),
+  );
+  await app.reload();
+  await expect(editor(app)).toBeVisible();
+  await run(app, "Duplicate tab");
+  await expect(focus(app).getByRole("button", { name: /^Open tabs, .* · 2$/ })).toBeVisible();
+});

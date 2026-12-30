@@ -138,7 +138,7 @@ function savedView(key: string, store: "localStorage" | "sessionStorage") {
   const saved = (
     value && typeof value === "object" && !Array.isArray(value) ? value : {}
   ) as Partial<Persistent> & { typography?: number };
-  if (saved.settings) {
+  if (saved.settings !== undefined) {
     try {
       saved.settings = restoreSettings(saved.settings, saved.typography === undefined);
     } catch {
