@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Copy, Download, History as Clock, PenLine } from "lucide-react";
+import { Copy, Download, History as Clock, PenLine, Reply } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { saveAs } from "../vault/transfer";
 import { Option, Sheet } from "./controls";
@@ -49,6 +49,7 @@ export function History({
   mobile,
   close,
   edit,
+  reply,
   preview,
   expanded = false,
 }: {
@@ -57,6 +58,7 @@ export function History({
   mobile: boolean;
   close: () => void;
   edit: (e: JournalEvent, parents?: JournalEvent[]) => void;
+  reply?: (row: JournalEvent) => boolean;
   preview: (target: Target) => void;
   expanded?: boolean;
 }) {
@@ -168,6 +170,16 @@ export function History({
                 </div>
               );
             })}
+            {!all && reply && (
+              <Option
+                glyph={Reply}
+                label="Reply"
+                onClick={() => {
+                  if (reply(latest)) close();
+                  else report("Finish the current Journal action before replying.");
+                }}
+              />
+            )}
             {!all && !conflict && (
               <Option
                 glyph={PenLine}

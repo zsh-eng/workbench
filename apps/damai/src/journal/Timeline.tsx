@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Ellipsis, FileText, MessageCircle, PenLine } from "
 import { d, t } from "../design/tokens.stylex";
 import { Attachment, type ViewPhoto } from "./Media";
 import { Icon } from "./controls";
+import { Quotation } from "./Quotation";
 import { localDay, now } from "./model";
 import type { Journal, Head, Notice } from "./store";
 import {
@@ -68,6 +69,7 @@ const s = stylex.create({
   },
   item: {
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     borderRadius: 10,
     paddingInline: 5,
@@ -75,6 +77,7 @@ const s = stylex.create({
     "@media (hover:hover)": { ":hover": { backgroundColor: t.hover } },
     ":focus-within": { backgroundColor: t.hover },
   },
+  documentQuote: { width: "100%", paddingTop: 6 },
   more: {
     flexShrink: 0,
     minWidth: 50,
@@ -319,6 +322,7 @@ type Actions = {
   db: Journal;
   photo: ViewPhoto;
   actions: (head: Head) => void;
+  follow: (head: Head) => void;
   dates: (iso: string) => void;
   edit: (head: Head) => void;
 };
@@ -334,6 +338,7 @@ const Message = memo(function Message({
   db,
   photo,
   actions,
+  follow,
   dates,
   edit,
   head,
@@ -394,6 +399,7 @@ const Message = memo(function Message({
               actions(head);
           }}
         >
+          {e.reply && <Quotation db={db} reply={e.reply} follow={follow} />}
           <Attachment db={db} head={head} open={photo} edit={edit} />
           {body.kind !== "document" && body.text && (
             <Text text={body.text} stamp={(label ? label + " · " : "") + timeOf(e)} />
@@ -440,13 +446,15 @@ const today = () => {
   return localDay({ createdAt: at, offset });
 };
 function DocumentRow({
+  db,
+  follow,
   head,
   date,
   marked,
   edit,
   actions,
   dates,
-}: Pick<Item, "head" | "date" | "marked" | "edit" | "actions" | "dates">) {
+}: Pick<Item, "db" | "follow" | "head" | "date" | "marked" | "edit" | "actions" | "dates">) {
   const { event, tips } = head;
   const { body } = event;
   if (body.kind !== "document") return null;
@@ -469,6 +477,11 @@ function DocumentRow({
           actions(head);
         }}
       >
+        {event.reply && (
+          <div {...stylex.props(s.documentQuote)}>
+            <Quotation db={db} reply={event.reply} follow={follow} />
+          </div>
+        )}
         <button
           {...stylex.props(s.read)}
           aria-label={"Open " + body.title}
@@ -767,6 +780,8 @@ export class Timeline extends PureComponent<Props, State> {
                 return (
                   <DocumentRow
                     key={id}
+                    db={db}
+                    follow={this.props.follow}
                     head={head}
                     actions={actions}
                     edit={edit}
@@ -782,6 +797,7 @@ export class Timeline extends PureComponent<Props, State> {
                   db={db}
                   photo={photo}
                   actions={actions}
+                  follow={this.props.follow}
                   edit={edit}
                   marked={id === flash}
                   arrival={id === fresh}

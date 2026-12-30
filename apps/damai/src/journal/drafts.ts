@@ -1,6 +1,6 @@
 import { DraftChanged } from "./store";
 import type { Draft, DraftDamage, Journal, Packed, Staged } from "./store";
-import type { JournalEvent } from "./model";
+import { sameReply, type JournalEvent, type JournalReply } from "./model";
 
 export const documentKey = (row?: JournalEvent) => "document:" + (row?.message ?? "new");
 export const entryKey = (row?: JournalEvent) => "message:" + (row?.message ?? "new");
@@ -57,7 +57,20 @@ export class DraftWriter {
     this.media = media;
     return this.write(this.value?.text ?? "");
   }
+  replyTo(reply?: JournalReply) {
+    if (this.base || this.id !== entryKey())
+      return Promise.reject(Error("Finish the edit before replying."));
+    return this.update(this.value?.text ?? "", undefined, undefined, reply);
+  }
   write(text: string, title?: string, base: string | undefined = this.base?.id) {
+    return this.update(text, title, base, this.value?.reply);
+  }
+  private update(
+    text: string,
+    title: string | undefined,
+    base: string | undefined,
+    reply?: JournalReply,
+  ) {
     // A removal may be durable even if the following inspection failed.
     // A keystroke must never reattach the file the author just removed.
     const attachment = this.unavailable ? this.value?.attachment : this.media?.body;
@@ -65,7 +78,8 @@ export class DraftWriter {
       this.value?.text === text &&
       this.value?.title === title &&
       this.value?.base === base &&
-      this.value.attachment === attachment
+      this.value.attachment === attachment &&
+      sameReply(this.value.reply, reply)
     )
       return this.serial;
     const draft: Draft = {
@@ -74,6 +88,7 @@ export class DraftWriter {
       updatedAt: Date.now(),
       text,
       attachment,
+      ...(reply ? { reply } : {}),
       title,
       base,
       parents: this.parents?.map((r) => r.id),
@@ -112,6 +127,8 @@ export class DraftWriter {
     const draft = this.saved;
     return {
       draft,
+      // The saved token can be older than what this window is sending.
+      reply: submitted?.reply,
       committed: () => {
         if (this.value === submitted) {
           this.value = undefined;

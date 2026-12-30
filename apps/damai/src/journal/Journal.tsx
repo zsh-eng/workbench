@@ -438,6 +438,30 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       if (current && current === list.current) void current.jump(head);
     });
   }, []);
+  // A reply can point outside the current filter. Wait for the new list
+  // to mount before asking it to load the original message’s neighborhood.
+  const original = useRef<Head | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!kind && original.current) {
+      void list.current?.jump(original.current);
+      original.current = undefined;
+    }
+  }, [kind]);
+  const follow = useCallback(
+    (head: Head) => {
+      if (!kind || kind === head.event.body.kind) void list.current?.jump(head);
+      else {
+        original.current = head;
+        filter(undefined);
+      }
+    },
+    [kind],
+  );
+  const reply = (row: JournalEvent) => {
+    if (!message.current?.reply(row)) return false;
+    if (index) filter(undefined);
+    return true;
+  };
   const startSearch = useCallback(() => {
     if (photo || history || pair || calendar || document.querySelector("dialog[open]")) return;
     navigate(() => {
@@ -683,6 +707,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                 photo={view}
                 edit={open}
                 actions={actions}
+                follow={follow}
                 error={error}
                 kind={kind}
                 goAll={goAll}
@@ -748,6 +773,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
           db={db}
           mobile={mobile}
           {...history}
+          reply={edit || doc ? undefined : reply}
           close={() => versions(undefined)}
           preview={(target) => {
             versions(undefined);

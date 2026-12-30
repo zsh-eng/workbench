@@ -21,12 +21,16 @@ import { type DraftWriter, entryKey, resumeDraft, inspectUnsent } from "./drafts
 import { saveAs } from "../vault/transfer";
 import { missingItem, recoverAttachment, type RepairAction } from "./recovery";
 import { describe, excerpt } from "./stream";
-import type { JournalBody, JournalEvent, Photo } from "./model";
+import type { JournalBody, JournalEvent, JournalReply, Photo } from "./model";
+import { Quotation } from "./Quotation";
 import { DraftChanged, pack, type Journal, type Packed, type Staged } from "./store";
 import { Clip, Place, useURL } from "./Media";
 import { Recorder, type RecorderControls } from "./Recorder";
 
-export type ComposerHandle = { flush(): Promise<void> };
+export type ComposerHandle = {
+  flush(): Promise<void>;
+  reply(row: JournalEvent): boolean;
+};
 type Props = {
   ref?: Ref<ComposerHandle>;
   db: Journal;
@@ -277,7 +281,13 @@ export function Composer({
   useLayoutEffect(() => {
     visible.current = active;
   }, [active]);
-  const [draft, keep] = useState<DraftWriter>();
+  const [draft, setDraft] = useState<DraftWriter>();
+  const [reply, setReply] = useState<JournalReply>();
+  const keep = (writer: DraftWriter) => {
+    setDraft(writer);
+    setReply(writer.current?.reply);
+  };
+  const focusReply = useRef(false);
   const [unwritten, warn] = useState("");
   const [ownershipLost, setLost] = useState(false);
   const [readAttempt, retryOpen] = useState(0);
@@ -317,15 +327,13 @@ export function Composer({
   const busy = useRef(false),
     alive = useRef(true);
   const focus = () => field.current?.focus({ preventScroll: true });
-  useImperativeHandle(ref, () => ({
-    async flush() {
-      if (busy.current) throw Error("Finish the current Journal action before leaving.");
-      // Leaving Journal stops the microphone immediately, but encoding and
-      // staging its last bytes can still be in progress behind Notes.
-      await trigger.current?.flush();
-      if (draft?.current) await draft.flush();
-    },
-  }));
+  const respond = (target?: JournalReply) => {
+    if (!draft || edit || recording || busy.current) return false;
+    reveal(false);
+    track(draft, draft.replyTo(target));
+    setReply(target);
+    return true;
+  };
   useEffect(() => {
     let live = true;
     alive.current = true;
@@ -351,9 +359,28 @@ export function Composer({
       alive.current = false;
     };
   }, [db, requested, resolving, initial, field, readAttempt]);
+  useImperativeHandle(ref, () => ({
+    reply(row) {
+      if (!respond({ message: row.message, revision: row.id })) return false;
+      focusReply.current = true;
+      return true;
+    },
+    async flush() {
+      if (busy.current) throw Error("Finish the current Journal action before leaving.");
+      // Leaving Journal stops the microphone immediately, but encoding and
+      // staging its last bytes can still be in progress behind Notes.
+      await trigger.current?.flush();
+      if (draft?.current) await draft.flush();
+    },
+  }));
   useLayoutEffect(() => {
     const el = field.current;
     if (!el || !active || recording) return;
+    // The entry sheet must release focus before the composer can take it.
+    if (focusReply.current) {
+      focusReply.current = false;
+      el.focus({ preventScroll: true });
+    }
     const resize = () => {
       const prev = el.scrollTop;
       el.style.height = "auto";
@@ -493,10 +520,12 @@ export function Composer({
         parents: parents ?? (edit ? [edit] : []),
         files: staged?.files,
         draft: version.draft,
+        reply: version.reply,
       });
       version.committed();
       if (!alive.current) return;
       type("");
+      setReply(undefined);
       warn("");
       showAttachment(undefined);
       if (visible.current) haptic("snap");
@@ -523,6 +552,25 @@ export function Composer({
   return (
     <div {...stylex.props(s.dock)} data-composer="">
       <div {...stylex.props(s.frame)}>
+        {!edit && reply && (
+          <div {...stylex.props(s.edit)}>
+            <div {...stylex.props(s.bar)} role="status">
+              <div {...stylex.props(s.hint)}>Replying to</div>
+              <div {...stylex.props(s.message)}>
+                <Quotation db={db} reply={reply} />
+              </div>
+            </div>
+            <Icon
+              label="Cancel reply"
+              glyph={X}
+              disabled={!!working || recording}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (respond()) focus();
+              }}
+            />
+          </div>
+        )}
         {edit && (
           <div {...stylex.props(s.edit)}>
             <div {...stylex.props(s.bar)}>
@@ -736,6 +784,7 @@ export function Composer({
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Escape") {
                 if (edit) cancel();
+                else if (reply) respond();
                 else e.currentTarget.blur();
                 e.preventDefault();
                 return;
