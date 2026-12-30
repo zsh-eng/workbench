@@ -87,8 +87,16 @@ const s = stylex.create({
   highlight: { color: t.ink, backgroundColor: t.accentSoft, borderRadius: 3 },
   recent: { fontWeight: 520, fontSize: d.small, padding: "10px 11px 1px", color: t.faint },
 });
-function Match({ text, query }: { text: string; query: string }) {
-  const range = matchRange(text, query);
+function Match({
+  text,
+  query,
+  highlight,
+}: {
+  text: string;
+  query: string;
+  highlight?: Found["highlight"];
+}) {
+  const range = highlight ?? matchRange(text, query);
   if (!range) return text;
   const [start, end] = range;
   return (
@@ -193,7 +201,7 @@ export function Search({
           <div {...stylex.props(s.recent)}>Recent entries</div>
         )}
         {current &&
-          matches.hits.map(({ head, excerpt: detail }) => (
+          matches.hits.map(({ head, excerpt: detail, highlight }) => (
             <button key={head.event.message} {...stylex.props(s.item)} onClick={() => jump(head)}>
               <span {...stylex.props(s.col)}>
                 {head.event.body.kind === "document" && (
@@ -203,6 +211,7 @@ export function Search({
                 )}
                 <Match
                   text={detail || (head.event.body.kind === "voice" ? "Voice message" : "")}
+                  highlight={highlight}
                   query={query}
                 />
                 <span {...stylex.props(s.detail)}>{revisionTime(head.event)}</span>

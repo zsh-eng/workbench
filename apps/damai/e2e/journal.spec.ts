@@ -102,6 +102,9 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
   expect((await result.innerText()).match(/Field notes/g)).toHaveLength(1);
   await search.fill("THREE KNOCKS");
   await expect(app.getByRole("search").locator("mark")).toHaveText("Three knocks");
+  await expect(result).toContainText("Three knocks under the jetty.");
+  await expect(result).not.toContainText("Recordings");
+  await expect(result).not.toContainText("first minute");
   await app
     .getByRole("search")
     .getByText(/Three knocks/i)

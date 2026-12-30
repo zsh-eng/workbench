@@ -264,6 +264,71 @@ it("keeps the document title out of excerpts and emphasizes the original spellin
   }
 });
 
+it("shows a matching document line without borrowing markup from its neighbors", async () => {
+  const db = await open();
+  const lines = [
+    "# Soundings",
+    "",
+    "First paragraph.",
+    "",
+    "## Recordings",
+    "",
+    "Three soft knocks. Then silence.",
+    "- A different thought",
+    "```sh",
+    "# literal  comment",
+    "```",
+    "Caf\u0065\u0301 at the ﬁeld station 👩🏽‍🔬.",
+    "[Notes](https://example.org/log)",
+  ];
+  const file = await pack(new Blob([lines.join("\r\n")]), "text/markdown");
+  await db.send(
+    { kind: "document", title: "Soundings", file: file.ref, text: "First paragraph." },
+    { files: [file] },
+  );
+  for (const [query, expected, hit] of [
+    ["three soft", lines[6], "Three soft"],
+    ["literal  comment", lines[9], "literal  comment"],
+    ["## recordings", lines[4], "## Recordings"],
+    ["CAFÉ", lines[11], "Cafe\u0301"],
+    ["field", lines[11], "ﬁeld"],
+    ["👩🏽‍🔬", lines[11], "👩🏽‍🔬"],
+    ["example.org", lines[12], "example.org"],
+  ]) {
+    const page = await results(db, query, new AbortController().signal).next();
+    if (page.done) throw Error("Expected one hit");
+    expect(page.value).toHaveLength(1);
+    const { excerpt, highlight } = page.value[0];
+    expect(excerpt).toBe(expected);
+    expect(excerpt.slice(...highlight!)).toBe(hit);
+    expect(excerpt.slice(...matchRange(excerpt, query)!)).toBe(hit);
+  }
+});
+
+it("gives the match space before clipping long URLs and multiline literal queries", async () => {
+  const db = await open();
+  const url = "https://example.org/" + "x".repeat(100);
+  const longer = "anchor_" + "👩🏽‍🔬".repeat(70);
+  const literal = "between\u2028lines";
+  const content = ["a".repeat(60) + url, "more " + longer, "look " + literal + " here"].join("\n");
+  const file = await pack(new Blob([content]), "text/markdown");
+  await db.send(
+    { kind: "document", title: "Readings", file: file.ref, text: "First paragraph" },
+    { files: [file] },
+  );
+  for (const needle of [url, longer, literal]) {
+    const page = await results(db, needle, new AbortController().signal).next();
+    if (page.done) throw Error("Missing result");
+    const { excerpt, highlight } = page.value[0];
+    const mark = excerpt.slice(...highlight!);
+    if (needle === longer) {
+      expect(mark).toMatch(/^anchor_(👩🏽‍🔬)+$/u);
+      expect(excerpt.endsWith("…")).toBe(true);
+      expect(excerpt.length).toBeLessThan(170);
+    } else expect(mark).toBe(needle);
+  }
+});
+
 for (const action of ["send", "discard"])
   for (const newer of [false, true])
     it(

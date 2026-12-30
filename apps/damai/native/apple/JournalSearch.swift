@@ -6,7 +6,7 @@ struct JournalSnippet: Sendable {
     let text: String
     let highlight: NSRange
 
-    init?(_ text: String, query: String) {
+    init?(_ text: String, query: String, document: Bool = false) {
         guard !text.isEmpty, !query.isEmpty else { return nil }
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
         let needle = query.precomposedStringWithCompatibilityMapping
@@ -20,15 +20,26 @@ struct JournalSnippet: Sendable {
         }
         guard let match, !match.isEmpty else { return nil }
         let range = source.rangeOfComposedCharacterSequences(for: match)
-        let left = source[..<range.lowerBound].suffix(14)
+        // Keep neighboring Markdown blocks out of a document result. A
+        // literal marker in the matching line can itself be the search term.
+        var start = source.startIndex, end = source.endIndex
+        if document {
+            if let previous = source[..<range.lowerBound].suffix(15).lastIndex(where: \.isNewline) {
+                start = source.index(after: previous)
+            }
+            if let next = source[range.upperBound...].prefix(97).firstIndex(where: \.isNewline) {
+                end = next
+            }
+        }
+        let left = source[start..<range.lowerBound].suffix(14)
         let found = source[range].prefix(72)
-        let right = source[found.endIndex...].prefix(96 - found.count)
+        let right = source[found.endIndex..<end].prefix(96 - found.count)
         func compact(_ part: Substring) -> String {
             String(part).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         }
-        let prefix = (left.startIndex == source.startIndex ? "" : "…") + compact(left)
+        let prefix = (left.startIndex == start ? "" : "…") + compact(left)
         let marked = compact(found)
-        self.text = prefix + marked + compact(right) + (right.endIndex == source.endIndex ? "" : "…")
+        self.text = prefix + marked + compact(right) + (right.endIndex == end ? "" : "…")
         highlight = NSRange(location: prefix.utf16.count, length: marked.utf16.count)
     }
 }
@@ -67,6 +78,6 @@ extension JournalLocal {
         try Task.checkCancellation()
         let text = try markdown(record)
         try Task.checkCancellation()
-        return JournalSnippet(text, query: query)
+        return JournalSnippet(text, query: query, document: true)
     }
 }

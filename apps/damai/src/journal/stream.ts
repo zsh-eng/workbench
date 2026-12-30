@@ -92,7 +92,8 @@ function summary(body: JournalBody) {
   }
 }
 
-export type Found = { head: Head; excerpt: string };
+export type Found = { head: Head; excerpt: string; highlight?: readonly [number, number] };
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export function matchRange(text: string, raw: string) {
   const query = fold(raw.trim());
   if (!query) return;
@@ -103,15 +104,18 @@ export function matchRange(text: string, raw: string) {
     // Only called on compact result labels and excerpts. Keep the
     // original graphemes in place even when normalization changes length.
     end = start;
-    const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
-      text.slice(start),
-    );
+    const segments = graphemes.segment(text.slice(start));
     for (const { segment } of segments) {
       end += segment.length;
       if (fold(text.slice(start, end)).includes(query)) break;
     }
   }
-  return [start, end] as const;
+  const glyphs = graphemes.segment(text);
+  const last = glyphs.containing(end - 1);
+  return [
+    glyphs.containing(start)?.index ?? start,
+    last ? last.index + last.segment.length : end,
+  ] as const;
 }
 export async function recentMatches(store: Journal, kind?: Kind): Promise<Found[]> {
   const { rows } = await store.page({ kind, limit: 8 });
@@ -144,6 +148,33 @@ export function excerpt(text: string, offset = 0) {
   ).toWellFormed();
 }
 
+// A match deep in a document should not collect the previous heading
+// and next list. Keep the original line, including literal code and spaces.
+// Bound both lookups even for book-length Markdown without line breaks.
+function passage(text: string, at: number, query: string) {
+  const origin = Math.max(0, at - 96);
+  const sample = text.slice(origin, at + 320);
+  // A pasted URL can be longer than the entire preview. Give the hit
+  // priority, then carry its visible range through clipping.
+  const [start, end] = matchRange(sample, query) ?? [at - origin, sample.length];
+  const newline = /[\r\n\u2028\u2029]/;
+  const before = sample.slice(0, start).split(newline).at(-1)!;
+  const after = sample.slice(end).split(newline, 1)[0];
+  const glyphs = graphemes.segment(sample);
+  const room = Math.max(0, 156 - (end - start));
+  const left = start - Math.min(before.length, 46, room);
+  const from = glyphs.containing(left)?.index ?? left;
+  const last = glyphs.containing(from + 155);
+  const to = Math.min(end + after.length, last ? last.index + last.segment.length : sample.length);
+  const prefix = (from > start - before.length ? "…" : "") + sample.slice(from, start).trimStart();
+  const marked = sample.slice(start, Math.min(end, to));
+  const suffix = sample.slice(end, to).trimEnd() + (to < end + after.length ? "…" : "");
+  return {
+    excerpt: prefix + marked + suffix,
+    highlight: [prefix.length, prefix.length + marked.length] as const,
+  };
+}
+
 export async function* results(store: Journal, raw: string, signal: AbortSignal, kind?: Kind) {
   const query = fold(raw.trim());
   if (!query) return;
@@ -155,18 +186,17 @@ export async function* results(store: Journal, raw: string, signal: AbortSignal,
     for (let i = page.rows.length - 1; i >= 0; i--) {
       const head = page.rows[i],
         e = head.event;
-      let text = summary(e.body),
-        index = sourceIndex(text, query);
-      if (index < 0 && e.body.kind === "document" && fold(e.body.title).includes(query)) index = 0;
-      if (index < 0 && e.body.kind === "document") {
+      const text = summary(e.body);
+      const index = sourceIndex(text, query);
+      if (index >= 0 || (e.body.kind === "document" && fold(e.body.title).includes(query))) {
+        found.push({ head, excerpt: excerpt(text, Math.max(index, 0)) });
+      } else if (e.body.kind === "document") {
         const content = await store.documentText(e.body.file);
         if (signal.aborted) return;
-        if (content !== undefined) {
-          text = content;
-          index = sourceIndex(text, query);
-        }
+        if (content === undefined) continue;
+        const at = sourceIndex(content, query);
+        if (at >= 0) found.push({ head, ...passage(content, at, query) });
       }
-      if (index >= 0) found.push({ head, excerpt: excerpt(text, index) });
     }
     yield found;
     edge = page.more && page.rows.length ? order(page.rows[0]) : undefined;
