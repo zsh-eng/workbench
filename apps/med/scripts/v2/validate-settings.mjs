@@ -211,7 +211,7 @@ export async function agentSettings({ page, check, row }) {
   const modeChange = Promise.withResolvers();
   const stalled = Promise.withResolvers();
   let hold = false;
-  const { actions, publish } = await sampleAgent(
+  const { actions, publish, holdStream } = await sampleAgent(
     page,
     { settings: offered },
     async (action, state) => {
@@ -280,7 +280,12 @@ export async function agentSettings({ page, check, row }) {
     "a permission change stays pending when you switch away and back",
     (await send.isDisabled()) && (await editor.inputValue()) === "Keep my draft",
   );
+  const opened = Promise.withResolvers();
+  holdStream(opened.promise);
   modeChange.resolve();
+  await mode.waitFor({ state: "hidden" });
+  check("an old receipt cannot re-enable Send under an unverified mode", await send.isDisabled());
+  opened.resolve();
   await mode.filter({ hasText: "Full access" }).waitFor();
   check(
     "a confirmed selection enters only the chosen mode",

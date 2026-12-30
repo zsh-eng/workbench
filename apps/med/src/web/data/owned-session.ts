@@ -144,6 +144,8 @@ export function useAgentOptionRequest(
 export interface OwnedSession {
   /** Null until the host answers, and for a session that Med does not run. */
   state: OwnedState | null;
+  /** A reconnect requested by the workspace has yet to return a snapshot. */
+  refreshing?: boolean;
   act(action: OwnedAction): Promise<void>;
 }
 
@@ -196,7 +198,11 @@ export function useOwnedSession(
   fetcher: typeof fetch = browserFetch,
   generation = "",
 ): OwnedSession {
-  const [state, setState] = useState<{ id: string; value: OwnedState } | null>(null);
+  const [state, setState] = useState<{
+    id: string;
+    generation: string;
+    value: OwnedState | null;
+  } | null>(null);
   // An action's HTTP snapshot can arrive after a newer complete state
   // from another window. Streaming text alone cannot confirm an action.
   const revision = useRef(0);
@@ -214,7 +220,7 @@ export function useOwnedSession(
           const response = await api.stream(`${path}/events`, signal);
           if (signal.aborted) return;
           // Med does not run this session; its thread comes from the transcript only.
-          if (response.status === 404) return setState(null);
+          if (response.status === 404) return setState({ id: sessionId, generation, value: null });
           if (!response.ok || !response.body) throw new Error("The session stream closed.");
           attempt = 0;
           await readServerEvents(
@@ -224,9 +230,12 @@ export function useOwnedSession(
               if (event.event !== "state" && event.event !== "streaming") return;
               if (event.event === "state") revision.current++;
               setState((current) => {
-                const base = current?.id === sessionId ? current.value : undefined;
+                const base =
+                  current?.id === sessionId && current.generation === generation
+                    ? (current.value ?? undefined)
+                    : undefined;
                 const next = applyOwnedStreamEvent(base, event);
-                return next ? { id: sessionId, value: next } : current;
+                return next ? { id: sessionId, generation, value: next } : current;
               });
             },
             signal,
@@ -245,9 +254,10 @@ export function useOwnedSession(
     async (action: OwnedAction) => {
       const before = ++revision.current;
       const value = await sendOwnedAction(threadId, action, fetcher);
-      if (before === revision.current) setState({ id: sessionId, value });
+      if (before === revision.current) setState({ id: sessionId, generation, value });
     },
-    [threadId, sessionId, fetcher],
+    [threadId, sessionId, fetcher, generation],
   );
-  return { state: state?.id === sessionId ? state.value : null, act };
+  const fresh = state?.id === sessionId && state.generation === generation;
+  return { state: fresh ? state.value : null, refreshing: !fresh, act };
 }

@@ -171,9 +171,15 @@ export function SettingProblem({ settings }: { settings: ComposerSettings }) {
   return (
     <div role="alert" {...stylex.props(styles.error)}>
       <span>{settings.problem}</span>
-      <IconButton aria-label="Dismiss setting error" onClick={settings.clear}>
-        <V2Icon name="x" size={12} />
-      </IconButton>
+      {settings.retry ? (
+        <Button variant="ghost" onClick={settings.retry}>
+          Retry
+        </Button>
+      ) : (
+        <IconButton aria-label="Dismiss setting error" onClick={settings.clear}>
+          <V2Icon name="x" size={12} />
+        </IconButton>
+      )}
     </div>
   );
 }

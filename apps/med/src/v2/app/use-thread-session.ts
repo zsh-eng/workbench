@@ -25,7 +25,7 @@ const NOOP_FETCH: typeof fetch = () => Promise.resolve(new Response(null, { stat
  * the agent inbox, and the spend, as the state that `SessionThreadView` draws.
  * `commands` is the session's slash commands, for the composer.
  */
-export function useThreadSession(thread: Thread, refreshSettings = false) {
+export function useThreadSession(thread: Thread, refreshSettings = 0) {
   const isSession = thread.kind === "session";
   const sessionFetch = isSession ? browserFetch : NOOP_FETCH;
   const sessionStore = useMemo(

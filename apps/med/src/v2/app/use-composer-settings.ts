@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { OwnedSetting } from "@/shared/owned-session";
 import type { OwnedSession } from "@/web/data/owned-session";
 
@@ -26,12 +26,14 @@ export function createSettingWrites() {
 export type SettingWrites = ReturnType<typeof createSettingWrites>;
 export function useSettingWrite(store: SettingWrites, id: string) {
   const write = useSyncExternalStore(store.subscribe, () => store.get(id));
+  const [attempt, retry] = useState(1);
   const [carried] = useState(() => (write?.pending ? write : undefined));
   return {
     ...write,
     // When we arrived in the middle of a write, the prior workspace
     // receives the acknowledgement. Ask for a fresh state in this one.
-    refresh: !!carried && carried !== write,
+    refresh: carried && carried !== write ? attempt : 0,
+    retry: () => retry((n) => n + 1),
     busy: () => !!store.get(id)?.pending,
     set: (change?: Write) => store.set(id, change),
   };
@@ -55,7 +57,17 @@ export function useComposerSettings(
     previous: string;
     confirm: string;
   }>();
-  const { pending, problem, busy } = write;
+  const { problem, busy } = write;
+  const waiting = owned.refreshing ? write.refresh : 0;
+  // A hidden workspace may have received the permission receipt. Until
+  // the new stream answers, never offer Send on the previous policy.
+  const [slow, mark] = useState(0);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => mark(waiting), 6000);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+  const pending = waiting ? "agent settings" : write.pending;
   const locked = (s: OwnedSetting) =>
     !state || state.status === "exited" || (!!s.idleOnly && state.status !== "idle");
   async function apply(setting: OwnedSetting, value: string) {
@@ -106,7 +118,8 @@ export function useComposerSettings(
     mode,
     more,
     pending,
-    problem,
+    problem: waiting && waiting === slow ? "Med couldn’t verify the active mode." : problem,
+    retry: waiting && waiting === slow ? write.retry : undefined,
     clear: () => write.set(),
     cycle,
     confirm:

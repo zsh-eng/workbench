@@ -17,6 +17,7 @@ export async function sampleAgent(page, initial, handle) {
   const actions = [];
   let socket;
   let key;
+  let delay;
   const publish = (patch) => {
     state = { ...state, ...patch };
     socket.send(`event: ${key}:state\ndata: ${JSON.stringify(state)}\n\n`);
@@ -28,6 +29,7 @@ export async function sampleAgent(page, initial, handle) {
   await page.route("**/api/live/*", async (route) => {
     const item = route.request().postDataJSON()?.open?.[0];
     if (!item?.path?.endsWith("/owned/events")) return route.continue();
+    await delay;
     key = item.key;
     publish({});
     await route.fulfill({ json: { channels: [{ key, status: 200 }] } });
@@ -46,7 +48,13 @@ export async function sampleAgent(page, initial, handle) {
     return route.fulfill({ json: state });
   });
   await page.reload();
-  return { actions, publish };
+  return {
+    actions,
+    publish,
+    holdStream(promise) {
+      delay = promise;
+    },
+  };
 }
 
 export async function questions({ page, row, check }) {
