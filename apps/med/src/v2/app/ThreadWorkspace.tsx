@@ -1,6 +1,10 @@
 import { forgetImages, promptImages } from "@/v2/effects/use-prompt-images";
 import { AgentBar, SettingProblem } from "@/v2/app/ComposerSettings";
-import { useComposerSettings } from "@/v2/app/use-composer-settings";
+import {
+  useComposerSettings,
+  useSettingWrite,
+  type SettingWrites,
+} from "@/v2/app/use-composer-settings";
 import { WindowColumn } from "@/v2/app/WindowColumn";
 import { lastReply } from "@/v2/behaviors/turn-work";
 import { useThreadFiles } from "@/v2/app/use-thread-files";
@@ -37,6 +41,7 @@ interface ThreadWorkspaceProps {
   positions: ReadingPositions;
   comments: ReturnType<typeof createDocumentDrafts>;
   drafts: ReplyDrafts;
+  settingWrites: SettingWrites;
   /** A note or a page covers the thread: it stays mounted, so its stream and draft stay. */
   hidden: boolean;
   rightSidebarOpen: boolean;
@@ -65,6 +70,7 @@ export function ThreadWorkspace({
   positions,
   comments,
   drafts,
+  settingWrites,
   hidden,
   rightSidebarOpen,
   rightPanel,
@@ -80,6 +86,7 @@ export function ThreadWorkspace({
   requestedReview,
   onNotice,
 }: ThreadWorkspaceProps) {
+  const write = useSettingWrite(settingWrites, thread.id);
   const {
     earlier,
     items,
@@ -91,8 +98,8 @@ export function ThreadWorkspace({
     agentLabel,
     commands,
     streamState,
-  } = useThreadSession(thread);
-  const settings = useComposerSettings(owned);
+  } = useThreadSession(thread, write.refresh);
+  const settings = useComposerSettings(owned, write);
   const [composer] = useState(() => drafts.open(thread.id));
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
@@ -174,7 +181,9 @@ export function ThreadWorkspace({
 
   // Permission prompt, elsewhere line, or lost stream above the composer.
   const permission = owned.state?.permission;
-  const elsewherePlace = isSession ? openIn(inbox.state, thread.id) : undefined;
+  const elsewherePlace = isSession
+    ? openIn(inbox.state, thread.session?.id ?? thread.id)
+    : undefined;
   const reconnecting = streamConn?.status === "error";
   const composerBanner =
     permission || elsewherePlace || reconnecting || !isSession ? (

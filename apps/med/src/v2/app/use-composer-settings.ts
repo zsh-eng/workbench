@@ -1,10 +1,48 @@
-import { useRef, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { OwnedSetting } from "@/shared/owned-session";
 import type { OwnedSession } from "@/web/data/owned-session";
 
+// A request belongs to the thread, even if navigation unmounts its
+// workspace and the user comes back before the agent responds.
+type Write = { pending?: string; problem?: string };
+export function createSettingWrites() {
+  const writes = new Map<string, Write>();
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+    get: (id: string) => writes.get(id),
+    set(id: string, change?: Write) {
+      if (change) writes.set(id, change);
+      else writes.delete(id);
+      for (const fn of listeners) fn();
+    },
+  };
+}
+export type SettingWrites = ReturnType<typeof createSettingWrites>;
+export function useSettingWrite(store: SettingWrites, id: string) {
+  const write = useSyncExternalStore(store.subscribe, () => store.get(id));
+  const [carried] = useState(() => (write?.pending ? write : undefined));
+  return {
+    ...write,
+    // When we arrived in the middle of a write, the prior workspace
+    // receives the acknowledgement. Ask for a fresh state in this one.
+    refresh: !!carried && carried !== write,
+    busy: () => !!store.get(id)?.pending,
+    set: (change?: Write) => store.set(id, change),
+  };
+}
+
 // The host owns the values. Names and descriptions come from the agent.
 // A shortcut and a menu selection must go through the same confirmation.
-export function useComposerSettings(owned: OwnedSession) {
+export function useComposerSettings(
+  owned: OwnedSession,
+  write: ReturnType<typeof useSettingWrite>,
+) {
   const state = owned.state;
   const choices = state?.settings.filter((s) => s.options.length) ?? [];
   const model = choices.find((s) => s.category === "model");
@@ -17,29 +55,30 @@ export function useComposerSettings(owned: OwnedSession) {
     previous: string;
     confirm: string;
   }>();
-  const [problem, report] = useState<string>();
-  const [pending, setPending] = useState<string>();
-  const busy = useRef(false);
+  const { pending, problem, busy } = write;
   const locked = (s: OwnedSetting) =>
     !state || state.status === "exited" || (!!s.idleOnly && state.status !== "idle");
   async function apply(setting: OwnedSetting, value: string) {
-    if (busy.current || locked(setting)) return;
+    if (busy() || locked(setting)) return;
     ask(undefined);
-    report(undefined);
-    busy.current = true;
-    setPending(setting.name);
+    write.set({ pending: setting.name });
     try {
       await owned.act({ action: "setting", id: setting.id, value });
+      write.set();
     } catch (err) {
-      report(err instanceof Error ? err.message : "The agent could not apply this setting.");
-    } finally {
-      setPending(undefined);
-      busy.current = false;
+      write.set({
+        problem:
+          err instanceof Error && err.name === "TimeoutError"
+            ? "Change unconfirmed. Check the agent settings before retrying."
+            : err instanceof Error
+              ? err.message
+              : "The agent could not apply this setting.",
+      });
     }
   }
   const onChoose = (setting: OwnedSetting, value: string) => {
     const option = setting.options.find((entry) => entry.value === value);
-    if (busy.current || locked(setting) || !option || value === setting.value) return;
+    if (busy() || locked(setting) || !option || value === setting.value) return;
     if (option.confirm)
       ask({ id: setting.id, value, previous: setting.value, confirm: option.confirm });
     else void apply(setting, value);
@@ -55,7 +94,7 @@ export function useComposerSettings(owned: OwnedSession) {
     mode.options.some((option) => option.value === value),
   );
   const cycle =
-    mode && steps?.length && !locked(mode)
+    mode && steps?.length && !pending && !locked(mode)
       ? () => {
           const value = steps[(steps.indexOf(mode.value) + 1) % steps.length]!;
           onChoose(mode, value);
@@ -68,7 +107,7 @@ export function useComposerSettings(owned: OwnedSession) {
     more,
     pending,
     problem,
-    clear: () => report(undefined),
+    clear: () => write.set(),
     cycle,
     confirm:
       asked && option

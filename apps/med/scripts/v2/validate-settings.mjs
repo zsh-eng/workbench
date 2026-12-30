@@ -46,7 +46,7 @@ function controls(page) {
 
 export async function newModel({ page, check, origin }) {
   const { button, model, search, level, close } = controls(page);
-  const gate = Promise.withResolvers();
+  let gate = Promise.withResolvers();
   let source = codexChoices;
   let fail = false;
   const bodies = [];
@@ -113,8 +113,21 @@ export async function newModel({ page, check, origin }) {
     "Escape closes only the picker",
     new URL(page.url()).pathname.startsWith("/new/") && (await editor.isVisible()),
   );
+  fail = true;
+  gate = Promise.withResolvers();
   await page.locator('select[aria-label="Agent"]').selectOption("claude");
   await page.locator('select[aria-label="Agent"]').selectOption("codex");
+  await model.filter({ hasText: "Persistent" }).waitFor();
+  await editor.press("Meta+Enter");
+  check(
+    "a warm choice is visible but cannot submit before revalidation",
+    (await start.isDisabled()) && !bodies.length,
+  );
+  gate.resolve();
+  await button("Retry models").waitFor();
+  check("a failed refresh exposes retry even with a warm cache", await start.isDisabled());
+  fail = false;
+  await button("Retry models").click();
   await model.filter({ hasText: "Persistent" }).waitFor();
   await page.reload();
   await model.filter({ hasText: "Persistent" }).waitFor();
@@ -194,11 +207,18 @@ export const offered = [codexChoices.model, codexChoices.effort, modes];
 
 export async function agentSettings({ page, check, row }) {
   const gate = Promise.withResolvers();
+  const slow = Promise.withResolvers();
+  const modeChange = Promise.withResolvers();
+  const stalled = Promise.withResolvers();
+  let hold = false;
   const { actions, publish } = await sampleAgent(
     page,
     { settings: offered },
     async (action, state) => {
+      if (action.value === "full") await modeChange.promise;
       if (action.value === "persistent") await gate.promise;
+      if (hold) await stalled.promise;
+      if (action.value === "xhigh") await slow.promise;
       if (action.value === "low") return { error: "Cannot change to Low" };
       return {
         settings: state.settings.map((entry) =>
@@ -250,6 +270,17 @@ export async function agentSettings({ page, check, row }) {
   await page.getByRole("option", { name: /Full access/ }).click();
   await confirm.waitFor();
   await button("Use Full access").click();
+  await page.locator('[data-slot="send-btn"]:disabled').waitFor();
+  await row("Forgiving station search").click();
+  await editor.fill("Elsewhere");
+  check("an outstanding setting belongs only to its own conversation", await send.isEnabled());
+  await row("Daylight saving times").click();
+  await mode.waitFor();
+  check(
+    "a permission change stays pending when you switch away and back",
+    (await send.isDisabled()) && (await editor.inputValue()) === "Keep my draft",
+  );
+  modeChange.resolve();
   await mode.filter({ hasText: "Full access" }).waitFor();
   check(
     "a confirmed selection enters only the chosen mode",
@@ -263,6 +294,10 @@ export async function agentSettings({ page, check, row }) {
   check(
     "a pending choice cannot race a reply or claim success",
     (await send.isDisabled()) && !(await model.textContent()).includes("Persistent"),
+  );
+  check(
+    "choices visibly wait for the current change",
+    (await level("Low").isDisabled()) && (await mode.isDisabled()) && (await search.isVisible()),
   );
   gate.resolve();
   await model.filter({ hasText: "Persistent · Live" }).waitFor();
@@ -298,12 +333,46 @@ export async function agentSettings({ page, check, row }) {
     "settings changes preserve the message",
     (await editor.inputValue()) === "Keep my draft" && label === "Prompt composer",
   );
+  await model.click();
+  await level("Extra high").click();
+  await page.locator('[data-slot="send-btn"]:disabled').waitFor();
+  publish({
+    settings: [
+      codexChoices.model,
+      { ...codexChoices.effort, value: "xhigh" },
+      { ...modes, value: "read-only" },
+    ],
+  });
+  await mode.filter({ hasText: "Read only" }).waitFor();
+  slow.resolve();
+  await page.locator('[data-slot="send-btn"]:enabled').waitFor();
+  check(
+    "a delayed POST cannot erase a newer mode selected in another window",
+    (await mode.textContent()).includes("Read only"),
+  );
+  await close();
   publish({ settings: [codexChoices.model, { ...codexChoices.effort, idleOnly: true }, modes] });
   await model.filter({ hasText: "Astra" }).waitFor();
   await model.click();
   check("effort waits where a provider needs an idle turn", await level("High").isDisabled());
   await close();
   publish({ settings: offered });
+  await page.evaluate(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => timeout(ms === 25000 ? 300 : ms);
+  });
+  await model.click();
+  hold = true;
+  await level("Persistent").click();
+  await page.getByText(/Change unconfirmed/).waitFor({ timeout: 4500 });
+  hold = false;
+  stalled.resolve();
+  check(
+    "a silent request keeps the choice unconfirmed and restores sending",
+    (await send.isEnabled()) && (await level("Medium").isEnabled()),
+  );
+  await close();
+  await button("Dismiss setting error").click();
   const dock = page.locator('[data-slot="reply-dock"]');
   for (const [width, height] of [
     [320, 568],
@@ -325,6 +394,20 @@ export async function agentSettings({ page, check, row }) {
     if ((await compact.isVisible()) && (await compact.getAttribute("aria-expanded")) === "true")
       await page.keyboard.press("Escape");
     await settle(page);
+    if (width === 320) {
+      await compact.click();
+      await mode.click();
+      await page.getByRole("option", { name: /Full access/ }).click();
+      await confirm.waitFor();
+      await page.keyboard.press("Escape");
+      await settle(page);
+      check(
+        "one Escape dismisses the permission warning and restores focus on a phone",
+        !(await confirm.isVisible()) &&
+          !(await mode.isVisible()) &&
+          ((await focused(editor)) || (await focused(compact))),
+      );
+    }
     const fits = await dock.evaluate((node) =>
       [...node.querySelectorAll("button")]
         .filter((element) => element.checkVisibility())

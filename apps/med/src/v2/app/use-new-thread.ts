@@ -294,6 +294,7 @@ export function useDraftEditor(form: NewThreadForm) {
     edit({ choices });
   }
   const ready =
+    (!last || request.verified) &&
     !unavailable &&
     !!repository &&
     !!agent &&
@@ -302,9 +303,7 @@ export function useDraftEditor(form: NewThreadForm) {
     !form.pending &&
     !pictures.blocked;
   const start = () =>
-    ready
-      ? form.start(draft, repoId, agentId, model || effort ? { model, effort } : undefined)
-      : undefined;
+    ready ? form.start(draft, repoId, agentId, last ? { model, effort } : undefined) : undefined;
   const picker = { ...request, model, effort, efforts, choose, unavailable, last };
   return { draft, repository, agent, edit, ready, start, starting, focusEditor, pictures, picker };
 }

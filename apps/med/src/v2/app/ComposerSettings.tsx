@@ -15,8 +15,19 @@ const nameOf = (setting?: OwnedSetting) => current(setting)?.name;
 
 function show(node: HTMLDialogElement | null) {
   if (!node) return;
+  const editor = node.closest('[data-slot="token-input"]')?.querySelector("textarea");
   node.showModal();
-  return () => node.close();
+  return () => {
+    node.close();
+    requestAnimationFrame(() => {
+      if (
+        document.activeElement === document.body &&
+        editor?.isConnected &&
+        editor.checkVisibility()
+      )
+        editor.focus({ preventScroll: true });
+    });
+  };
 }
 
 function ConfirmMode({ confirm }: { confirm: NonNullable<ComposerSettings["confirm"]> }) {
@@ -26,6 +37,13 @@ function ConfirmMode({ confirm }: { confirm: NonNullable<ComposerSettings["confi
       ref={show}
       aria-label={`Use ${confirm.option.name}?`}
       aria-describedby={id}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          confirm.cancel();
+        }
+      }}
       onCancel={(event) => {
         event.preventDefault();
         confirm.cancel();
@@ -55,6 +73,9 @@ function SettingsPanel({ settings, compact }: { settings: ComposerSettings; comp
   const title = compact ? "Agent settings" : "More agent settings";
   const menus = compact && mode ? [mode, ...more] : more;
   const applies = effort?.applies;
+  // Unmount both menu layers before the warning takes focus. Escape
+  // must dismiss the warning itself, even on a small screen.
+  if (settings.confirm) return null;
   return (
     <Popover.Root>
       <Popover.Trigger

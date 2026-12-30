@@ -8,10 +8,16 @@ import { optionChoice } from "@/web/data/owned-session";
 export type SettingPick = (setting: OwnedSetting, value: string) => void;
 type Control = {
   onChoose: SettingPick;
+  pending?: string;
   disabled(setting: OwnedSetting): boolean;
 };
 
-export function SettingMenu({ setting, onChoose, disabled }: Control & { setting: OwnedSetting }) {
+export function SettingMenu({
+  setting,
+  onChoose,
+  disabled,
+  pending,
+}: Control & { setting: OwnedSetting }) {
   return (
     <ChoiceSelect
       label={setting.name}
@@ -21,7 +27,7 @@ export function SettingMenu({ setting, onChoose, disabled }: Control & { setting
       side="top"
       align="start"
       trigger={styles.picker}
-      disabled={disabled(setting)}
+      disabled={!!pending || disabled(setting)}
       onChange={(value) => onChoose(setting, value)}
     />
   );
@@ -34,10 +40,11 @@ export function ComposerModel({
   effort,
   onChoose,
   disabled,
+  pending,
 }: Control & { model?: OwnedSetting; effort?: OwnedSetting }) {
   if (!model?.options.length)
     return effort?.options.length ? (
-      <SettingMenu setting={effort} onChoose={onChoose} disabled={disabled} />
+      <SettingMenu pending={pending} setting={effort} onChoose={onChoose} disabled={disabled} />
     ) : null;
   const locked = disabled(model);
   return (
@@ -60,7 +67,7 @@ export function ComposerModel({
                 name: optionChoice(option).label,
               })),
               onChange: (value) => onChoose(effort, value),
-              disabled: disabled(effort),
+              disabled: !!pending || disabled(effort),
             }
           : undefined
       }
@@ -68,7 +75,7 @@ export function ComposerModel({
       align="start"
       compact
       disabled={locked && (!effort || disabled(effort))}
-      modelsDisabled={locked}
+      modelsDisabled={locked || !!pending}
       timing={
         effort?.applies === "live"
           ? { label: "Live", detail: "Applies to this turn and future turns." }

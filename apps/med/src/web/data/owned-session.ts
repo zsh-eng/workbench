@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
   agentOptionsSchema,
@@ -97,7 +97,8 @@ export function useAgentOptionRequest(
   preset: string | undefined,
   fetcher: typeof fetch = browserFetch,
 ) {
-  const [attempt, retry] = useState(0);
+  const [{ preset: shown, attempt }, lookup] = useState({ preset, attempt: 0 });
+  if (shown !== preset) lookup({ preset, attempt: attempt + 1 });
   const [response, setResponse] = useState<{
     preset: string;
     attempt: number;
@@ -106,6 +107,10 @@ export function useAgentOptionRequest(
   useEffect(() => {
     if (!preset) return;
     const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setResponse({ preset, attempt });
+      controller.abort();
+    }, 25_000);
     createApi(fetcher, readBrowserToken())
       .json(`/api/agents/${encodeURIComponent(preset)}/choices`, agentOptionsSchema, {
         signal: controller.signal,
@@ -117,15 +122,22 @@ export function useAgentOptionRequest(
       })
       .catch(() => {
         if (!controller.signal.aborted) setResponse({ preset, attempt });
-      });
-    return () => controller.abort();
+      })
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [preset, fetcher, attempt]);
   const result =
     response?.preset === preset && response?.attempt === attempt ? response : undefined;
   return {
-    options: result?.options ?? (preset ? agentOptions.get(preset) : undefined),
+    // Cache only the first paint. A later visit must confirm a saved
+    // choice, even if it returns to this preset before the other one loads.
+    options: result ? result.options : preset ? agentOptions.get(preset) : undefined,
+    verified: !!result?.options,
     failed: !!result && !result.options,
-    retry: () => retry((n) => n + 1),
+    retry: () => lookup({ preset, attempt: attempt + 1 }),
   };
 }
 
@@ -148,6 +160,8 @@ export function sendOwnedAction(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(action),
+    // Codex can first await the turn ID and then the settings receipt.
+    ...(action.action === "setting" ? { signal: AbortSignal.timeout(25_000) } : {}),
   });
 }
 
@@ -183,9 +197,13 @@ export function useOwnedSession(
   generation = "",
 ): OwnedSession {
   const [state, setState] = useState<{ id: string; value: OwnedState } | null>(null);
+  // An action's HTTP snapshot can arrive after a newer complete state
+  // from another window. Streaming text alone cannot confirm an action.
+  const revision = useRef(0);
   const path = ownedPath(threadId);
   const sessionId = threadId;
   useEffect(() => {
+    revision.current++;
     const controller = new AbortController();
     const { signal } = controller;
     const api = createApi(fetcher, readBrowserToken());
@@ -204,6 +222,7 @@ export function useOwnedSession(
             (event) => {
               if (signal.aborted) return;
               if (event.event !== "state" && event.event !== "streaming") return;
+              if (event.event === "state") revision.current++;
               setState((current) => {
                 const base = current?.id === sessionId ? current.value : undefined;
                 const next = applyOwnedStreamEvent(base, event);
@@ -224,10 +243,9 @@ export function useOwnedSession(
   }, [path, sessionId, fetcher, generation]);
   const act = useCallback(
     async (action: OwnedAction) => {
-      setState({
-        id: sessionId,
-        value: await sendOwnedAction(threadId, action, fetcher),
-      });
+      const before = ++revision.current;
+      const value = await sendOwnedAction(threadId, action, fetcher);
+      if (before === revision.current) setState({ id: sessionId, value });
     },
     [threadId, sessionId, fetcher],
   );

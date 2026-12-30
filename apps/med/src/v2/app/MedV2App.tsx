@@ -8,6 +8,7 @@ import { platform } from "@/web/data/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { Activity, useCallback, useMemo, useState } from "react";
+import { createSettingWrites } from "@/v2/app/use-composer-settings";
 import { createReplyDrafts } from "@/v2/app/reply-drafts";
 import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
@@ -53,6 +54,7 @@ export default function MedV2App() {
   const [comments] = useState(createDocumentDrafts);
   const [positions] = useState<ReadingPositions>(() => new Map());
   const [drafts] = useState(createReplyDrafts);
+  const [settingWrites] = useState(createSettingWrites);
   const { theme, toggleTheme } = useThemeMode();
   const compact = useCompactWorkspace();
   // Keep the desktop layout when the window returns from a narrow split.
@@ -584,6 +586,7 @@ export default function MedV2App() {
               positions={positions}
               comments={comments}
               drafts={drafts}
+              settingWrites={settingWrites}
               thread={activeThread}
               onReadFile={files.open}
               hidden={mainMode.kind !== "thread"}

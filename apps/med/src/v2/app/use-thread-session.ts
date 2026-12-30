@@ -25,7 +25,7 @@ const NOOP_FETCH: typeof fetch = () => Promise.resolve(new Response(null, { stat
  * the agent inbox, and the spend, as the state that `SessionThreadView` draws.
  * `commands` is the session's slash commands, for the composer.
  */
-export function useThreadSession(thread: Thread) {
+export function useThreadSession(thread: Thread, refreshSettings = false) {
   const isSession = thread.kind === "session";
   const sessionFetch = isSession ? browserFetch : NOOP_FETCH;
   const sessionStore = useMemo(
@@ -58,8 +58,19 @@ export function useThreadSession(thread: Thread) {
   }, [sessionStore, thread.id]);
 
   // Non-session (review-only) threads receive NOOP_FETCH so zero network calls fire.
-  const owned = useOwnedSession(thread.id, sessionFetch);
   const inbox = useAgentInbox(isSession ? thread.id : null, browserFetch);
+  // A first reply can resume a transcript that returned 404 for /owned.
+  // Start following the runner at that boundary, without opening a second
+  // stream on the initial inbox snapshot or for each message.
+  const running = inbox.state ? inbox.state.owned.length > 0 : null;
+  const [presence, remember] = useState({ running, generation: 0 });
+  if (running !== null && running !== presence.running)
+    remember({ running, generation: presence.generation + (presence.running === null ? 0 : 1) });
+  const owned = useOwnedSession(
+    thread.id,
+    sessionFetch,
+    `${presence.generation}:${refreshSettings}`,
+  );
   const usage = useThreadUsage(
     thread.id,
     `${sessionSnapshot.items.length}:${thread.updatedAt}`,

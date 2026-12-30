@@ -185,7 +185,7 @@ export function NewThreadPage({
                       ? { ...picker.options.effort, value: picker.effort, options: picker.efforts }
                       : undefined
                   }
-                  disabled={() => starting}
+                  disabled={() => starting || !picker.verified}
                   onChoose={(setting, value) =>
                     picker.choose(
                       setting.category === "model" ? { model: value } : { effort: value },
@@ -248,7 +248,12 @@ export function NewThreadPage({
             No agents are available on this computer.
           </div>
         )}
-        {agent && picker.unavailable && (picker.options || picker.failed) && (
+        {agent && picker.last && picker.options && !picker.verified && (
+          <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
+            Checking saved model…
+          </div>
+        )}
+        {agent && picker.last && (picker.failed || (picker.unavailable && picker.verified)) && (
           <div role="alert" {...stylex.props(styles.hint)}>
             {picker.failed
               ? "Couldn’t check the saved model."
