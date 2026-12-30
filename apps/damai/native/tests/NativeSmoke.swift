@@ -10,9 +10,10 @@ extension Browser {
         done(folder ? [url] : [url.appendingPathComponent("nested/test.md")])
     }
 
-    func save(_ file: URL, _ done: @escaping @MainActor (Any?, String?) -> Void) {
-        let data = try? Data(contentsOf: file)
-        done(file.lastPathComponent == "native-export.zip" && data == NativeSmoke.sample, nil)
+    func save(_ file: Documents.Export, _ done: @escaping @MainActor (Any?, String?) -> Void) {
+        let data = try? Data(contentsOf: file.url)
+        let expected = file.journalBackup ? "Journal.tar" : "native-export.zip"
+        done(file.url.lastPathComponent == expected && data == NativeSmoke.sample, nil)
     }
 }
 
@@ -121,21 +122,46 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             fail("truncated Journal backup accepted")
         } catch TransferError.invalid {}
         let destination = root.appendingPathComponent("saved.tar")
+        func mode(_ url: URL) throws -> Int {
+            let values = try manager.attributesOfItem(atPath: url.path)
+            return (values[.posixPermissions] as? NSNumber)?.intValue ?? -1
+        }
+        let directoryMode = try mode(root)
         for byte: UInt8 in [0x61, 0x62] {
-            try writer.begin("Journal.tar")
+            if byte == 0x62 {
+                try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: destination.path)
+            }
+            try writer.begin("Journal.tar", journalBackup: true)
             let data = Data([byte])
             try writer.write(data.base64EncodedString())
-            try Documents.publish(writer.finish(expected: data.count), to: destination)
+            let staged = try writer.finish(expected: data.count)
+            check(try mode(staged.url) == 0o600, "Journal staging permissions")
+            try Documents.publish(staged, to: destination, privateFolders: [Self.folder])
             let result = try Data(contentsOf: destination)
             check(result == data, "Journal backup replacement")
+            check(try mode(destination) == 0o600, "Journal backup permissions")
+            check(accepted([destination]), "saved backup rejected by picker")
+            for url in [alias, root.appendingPathComponent(".hidden.tar"), root.appendingPathComponent("other.zip"),
+                        Self.folder.appendingPathComponent("private.tar")] {
+                do {
+                    try Documents.publish(staged, to: url, privateFolders: [Self.folder])
+                    fail("unrestorable destination accepted")
+                } catch {}
+            }
         }
+        check(try mode(root) == directoryMode, "destination directory permissions changed")
+        check(try manager.destinationOfSymbolicLink(atPath: alias.path) == archive.path, "backup replaced a link")
         do {
-            try Documents.publish(root.appendingPathComponent("missing.tar"), to: destination)
+            let missing = Documents.Export(url: root.appendingPathComponent("missing.tar"), journalBackup: true)
+            try Documents.publish(missing, to: destination, privateFolders: [Self.folder])
             fail("missing backup accepted")
         } catch {
             let intact = try Data(contentsOf: destination)
             check(intact == Data([0x62]), "failed copy replaced existing backup")
         }
+        try writer.begin("ordinary.tar")
+        let ordinary = try writer.finish(expected: 0)
+        try Documents.publish(ordinary, to: root.appendingPathComponent("ordinary.bin"), privateFolders: [root])
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -260,6 +286,7 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         const file = received.find(f => f.webkitRelativePath === "Synthetic/nested/test.md");
         check(file?.size === 3145747 && file.name === "test.md", "input bytes or path");
         check(await native.saveBlob(file, "native-export.zip"), "native export bytes");
+        check(await native.saveJournalBackup(file, "Journal.tar"), "native Journal export bytes");
         let refused = false;
         try { await native.saveBlob(file, "../outside.md"); } catch { refused = true; }
         check(refused, "unsafe filename accepted");

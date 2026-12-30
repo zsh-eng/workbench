@@ -355,18 +355,23 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
             background(reply) { try $0.read() }
         case "begin":
             let filename = body["filename"] as? String ?? ""
-            background(reply) { try $0.begin(filename); return true }
+            let journalBackup = body["journalBackup"] as? Bool == true
+            background(reply) { try $0.begin(filename, journalBackup: journalBackup); return true }
         case "write":
             let encoded = body["data"] as? String ?? ""
             background(reply) { try $0.write(encoded); return true }
         case "save":
             guard let size = body["size"] as? Int, size >= 0 else { reply(nil, "Invalid export size."); return }
             background({ [weak self] result, error in
-                guard let self, current == generation, let url = result as? URL else {
+                guard let self, current == generation, let file = result as? Documents.Export else {
                     reply(nil, error ?? "Export interrupted.")
                     return
                 }
-                browser.save(url, reply)
+                #if os(macOS)
+                browser.save(file, reply)
+                #else
+                browser.save(file.url, reply)
+                #endif
             }) { try $0.finish(expected: size) }
         case "reset":
             reset()

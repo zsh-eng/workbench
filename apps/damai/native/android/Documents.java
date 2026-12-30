@@ -15,6 +15,10 @@ import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 import android.util.Base64;
 import android.util.Size;
 import org.json.JSONArray;
@@ -82,6 +86,7 @@ final class Documents implements Closeable {
     private File staged;
     private FileOutputStream output;
     private String filename;
+    private boolean journalExport;
     private long exportSize;
 
     Documents(ContentResolver resolver, File cache) {
@@ -125,23 +130,42 @@ final class Documents implements Closeable {
             uri = selected;
         }
         requireDocument(context, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        long reported = backupMetadata(uri);
+        try (ParcelFileDescriptor file = resolver.openFileDescriptor(uri, "r")) {
+            long size = regularSize(file);
+            if (size <= 0 || (reported >= 0 && size != reported)) throw new IOException("Invalid backup size.");
+        }
+        return uri;
+    }
+
+    private static long regularSize(ParcelFileDescriptor file) throws IOException {
+        if (file == null) throw new IOException("Choose a regular local file.");
+        try {
+            StructStat stat = Os.fstat(file.getFileDescriptor());
+            if (!OsConstants.S_ISREG(stat.st_mode)) throw new IOException("Choose a regular local file.");
+            return stat.st_size;
+        } catch (ErrnoException error) {
+            throw new IOException("Couldn’t check the backup file.", error);
+        }
+    }
+
+    static void requireBackupName(String name) throws IOException {
+        if (name == null || name.startsWith(".") || name.contains("/") || name.contains("\\") ||
+            name.indexOf('\0') >= 0 || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".tar")) {
+            throw new IOException("Choose a visible file with a .tar extension.");
+        }
+    }
+
+    private long backupMetadata(Uri uri) throws IOException {
         String[] columns = { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE,
                              Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS };
         try (Cursor row = resolver.query(uri, columns, null, null, null)) {
             if (row == null || !row.moveToFirst() || row.getCount() != 1 ||
                 Document.MIME_TYPE_DIR.equals(row.getString(2)) ||
                 (row.getInt(3) & Document.FLAG_VIRTUAL_DOCUMENT) != 0) throw new IOException("Invalid backup.");
-            String name = row.getString(0);
-            if (name == null || name.startsWith(".") || name.contains("/") || name.contains("\\") ||
-                name.indexOf('\0') >= 0 || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".tar")) {
-                throw new IOException("Choose a .tar backup.");
-            }
-            try (ParcelFileDescriptor file = resolver.openFileDescriptor(uri, "r")) {
-                long size = file == null ? -1 : file.getStatSize();
-                if (size <= 0 || (!row.isNull(1) && size != row.getLong(1))) throw new IOException("Invalid backup size.");
-            }
+            requireBackupName(row.getString(0));
+            return row.isNull(1) ? -1 : row.getLong(1);
         }
-        return uri;
     }
 
     void photos(List<Uri> urls, boolean camera) throws IOException {
@@ -287,11 +311,13 @@ final class Documents implements Closeable {
             .put("type", item.mime).put("size", size).put("error", description);
     }
 
-    void begin(String name) throws IOException {
+    void begin(String name, boolean journalBackup) throws IOException {
         if (name.isEmpty() || name.startsWith(".") || name.contains("/") || name.contains("\\") ||
             name.indexOf('\0') >= 0) throw new IOException("Choose a valid file name.");
+        if (journalBackup) requireBackupName(name);
         close();
         filename = name;
+        journalExport = journalBackup;
         staged = File.createTempFile("damai-export-", ".tmp", cache);
         output = new FileOutputStream(staged);
     }
@@ -306,7 +332,8 @@ final class Documents implements Closeable {
         if (output == null) throw new IOException("No active export.");
         output.close();
         output = null;
-        if (expected < 0 || staged.length() != expected) throw new IOException("The export was interrupted.");
+        if (expected < 0 || (journalExport && expected == 0) || staged.length() != expected)
+            throw new IOException("The export was interrupted.");
         exportSize = expected;
         return filename;
     }
@@ -315,36 +342,58 @@ final class Documents implements Closeable {
         if (!ContentResolver.SCHEME_CONTENT.equals(destination.getScheme())) {
             throw new IOException("Invalid export destination.");
         }
-        if (filename.toLowerCase(java.util.Locale.ROOT).endsWith(".tar")) {
+        if (journalExport) {
             // ACTION_CREATE_DOCUMENT should supply a new, empty file. Open
             // without truncation so a faulty provider cannot destroy an old backup.
             requireDocument(context, destination, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            // EXTRA_TITLE is only a suggestion. Check the actual provider name
+            // using the same rules as Restore before writing any private bytes.
+            if (backupMetadata(destination) > 0) throw new IOException("Choose a new empty local file.");
             try (InputStream from = new FileInputStream(staged);
                  ParcelFileDescriptor file = resolver.openFileDescriptor(destination, "rw")) {
-                if (file == null || file.getStatSize() != 0) throw new IOException("Choose a new empty local file.");
+                if (regularSize(file) != 0) throw new IOException("Choose a new empty local file.");
                 try (FileOutputStream stream = new ParcelFileDescriptor.AutoCloseOutputStream(file)) {
-                    copyTo(from, stream);
-                    stream.getFD().sync();
-                    if (file.getStatSize() != exportSize) throw new IOException("The backup was not fully written.");
+                    writeBackup(from, stream, exportSize);
                 }
             }
         } else {
             try (InputStream from = new FileInputStream(staged);
                  OutputStream to = resolver.openOutputStream(destination, "wt")) {
                 if (to == null) throw new IOException("The file provider did not allow writing.");
-                copyTo(from, to);
+                copyTo(from, to, exportSize);
             }
         }
     }
 
-    private void copyTo(InputStream from, OutputStream to) throws IOException {
+    void writeBackup(InputStream from, FileOutputStream to, long expected) throws IOException {
+        if (expected <= 0 || to.getChannel().size() != 0 || to.getChannel().position() != 0)
+            throw new IOException("Choose a new empty local file.");
+        try {
+            copyTo(from, to, expected);
+            to.getFD().sync();
+            if (to.getChannel().size() != expected) throw new IOException("The backup was not fully written.");
+        } catch (IOException | RuntimeException failure) {
+            // Only clear this open, previously empty file. Never reopen the
+            // provider URI or remove a document the user may have replaced.
+            try {
+                to.getChannel().truncate(0);
+                to.getFD().sync();
+                if (to.getChannel().size() != 0) throw new IOException("Incomplete cleanup.");
+            } catch (IOException | RuntimeException cleanup) {
+                throw new IOException("Couldn’t clear the partial backup. Check the selected file.", cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    private void copyTo(InputStream from, OutputStream to, long expected) throws IOException {
         long copied = 0;
         int n;
         while ((n = from.read(buffer)) != -1) {
             to.write(buffer, 0, n);
             copied += n;
         }
-        if (copied != exportSize) throw new IOException("The export was interrupted.");
+        if (copied != expected) throw new IOException("The export was interrupted.");
     }
 
     @Override public void close() {

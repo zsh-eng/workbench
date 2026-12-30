@@ -257,7 +257,10 @@ public final class DamaiActivity extends Activity {
                 background(port, documents::read);
                 break;
             case "begin":
-                background(port, () -> { documents.begin(request.getString("filename")); return true; });
+                background(port, () -> {
+                    documents.begin(request.getString("filename"), request.optBoolean("journalBackup"));
+                    return true;
+                });
                 break;
             case "write":
                 background(port, () -> { documents.write(request.getString("data")); return true; });

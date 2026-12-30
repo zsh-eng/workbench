@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 @MainActor
 extension Browser {
@@ -17,10 +18,19 @@ extension Browser {
         }
     }
 
-    func save(_ file: URL, _ done: @escaping @MainActor (Any?, String?) -> Void) {
+    func save(_ file: Documents.Export, _ done: @escaping @MainActor (Any?, String?) -> Void) {
         guard let window = web.window, window.attachedSheet == nil else { done(false, nil); return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = file.lastPathComponent
+        panel.nameFieldStringValue = file.url.lastPathComponent
+        if file.journalBackup {
+            guard let tar = UTType(filenameExtension: "tar") else {
+                done(nil, TransferError.backupDestination.localizedDescription)
+                return
+            }
+            panel.allowedContentTypes = [tar]
+            panel.allowsOtherFileTypes = false
+            panel.isExtensionHidden = false
+        }
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let destination = panel.url else { done(false, nil); return }
             DispatchQueue.global(qos: .userInitiated).async {

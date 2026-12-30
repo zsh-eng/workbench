@@ -160,6 +160,8 @@
     return files;
   }
 
+  const backupName = (name) => !name.includes("\0") && /^[^./\\][^/\\]*\.tar$/i.test(name);
+
   // Keep the WebView's disk-backed File. Large backups must be sliceable
   // without first sending the entire archive over the document bridge.
   async function pickJournalBackup(signal) {
@@ -186,8 +188,7 @@
       const file = files[0];
       if (
         files.length !== 1 ||
-        file.name.includes("\0") ||
-        !/^[^./\\][^/\\]*\.tar$/i.test(file.name) ||
+        !backupName(file.name) ||
         !Number.isSafeInteger(file.size) ||
         file.size <= 0
       )
@@ -202,13 +203,15 @@
     }
   }
 
-  async function saveBlob(blob, filename, signal) {
+  async function save(blob, filename, signal, journalBackup) {
     signal?.throwIfAborted();
     const size = blob.size;
     if (!Number.isSafeInteger(size) || size < 0) throw new Error("Invalid export size.");
+    if (journalBackup && (!backupName(filename) || !size))
+      throw new Error("Choose one nonempty .tar Journal backup.");
     begin();
     try {
-      await request("begin", { filename });
+      await request("begin", journalBackup ? { filename, journalBackup } : { filename });
       const step = 192 * 1024;
       for (let offset = 0; offset < size; offset += step) {
         signal?.throwIfAborted();
@@ -272,12 +275,15 @@
           return collect(false, !!camera);
         },
       }),
-      ...(platform !== "ios" && { pickJournalBackup }),
+      ...(platform !== "ios" && {
+        pickJournalBackup,
+        saveJournalBackup: (blob, name, signal) => save(blob, name, signal, true),
+      }),
       pickFolder: () => collect(true),
       pickFiles: () => collect(false),
       pickFolderBatches: (signal) => pick(true, signal),
       pickFileBatches: (signal) => pick(false, signal),
-      saveBlob,
+      saveBlob: (blob, name, signal) => save(blob, name, signal, false),
     }),
   });
 })();

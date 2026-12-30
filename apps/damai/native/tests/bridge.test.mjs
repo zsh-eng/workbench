@@ -18,7 +18,14 @@ await test("only opted-in web surfaces expose their own immutable Journal origin
         });
         const bridge = window.damaiNative;
         assert(Object.isFrozen(bridge));
-        assert.equal(typeof bridge.pickJournalBackup, platform === "ios" ? "undefined" : "function");
+        assert.equal(
+          typeof bridge.pickJournalBackup,
+          platform === "ios" ? "undefined" : "function",
+        );
+        assert.equal(
+          typeof bridge.saveJournalBackup,
+          platform === "ios" ? "undefined" : "function",
+        );
         assert.equal(bridge.hubOrigin ?? "", hubOrigin);
         assert.equal(bridge.journalOrigin ?? "", platform === "ios" ? "" : journalOrigin);
       }
@@ -310,6 +317,24 @@ await test("cancelling a staged export resets the native writer before opening S
   assert.deepEqual(operations.slice(3), ["begin", "write", "save", "reset"]);
 });
 
+await test("only explicit Journal exports use backup protections, even for identical tar files", async (t) => {
+  const calls = [];
+  const native = android(t, (message) => {
+    if (message.op === "begin") calls.push(message);
+    return { result: true };
+  });
+  const tar = new Blob(["content"], { type: "application/x-tar" });
+  await assert.rejects(native.saveJournalBackup(tar, "Holiday.backup"), /nonempty/);
+  await assert.rejects(native.saveJournalBackup(tar, ".private.tar"), /nonempty/);
+  await assert.rejects(native.saveJournalBackup(new Blob(), "Journal.tar"), /nonempty/);
+  await native.saveBlob(tar, "Journal.tar");
+  await native.saveJournalBackup(tar, "Journal.tar");
+  assert.deepEqual(calls, [
+    { op: "begin", filename: "Journal.tar" },
+    { op: "begin", filename: "Journal.tar", journalBackup: true },
+  ]);
+});
+
 await test("a short archive read never opens Save and releases the writer", async (t) => {
   const operations = [];
   const native = android(t, ({ op }) => {
@@ -317,7 +342,7 @@ await test("a short archive read never opens Save and releases the writer", asyn
     return { result: op !== "save" };
   });
   const short = { size: 193, slice: () => new Blob(["truncated"]) };
-  await assert.rejects(native.saveBlob(short, "Journal.tar"), /interrupted/);
+  await assert.rejects(native.saveJournalBackup(short, "Journal.tar"), /interrupted/);
   assert.deepEqual(operations, ["begin", "reset"]);
   assert.equal(await native.saveBlob(new Blob(["again"]), "Journal.tar"), false);
   assert.deepEqual(operations.slice(2), ["begin", "write", "save", "reset"]);
@@ -358,7 +383,7 @@ await test("backup export offsets and the final length cross 2 GiB without wrapp
       }
     },
   });
-  assert.equal(await window.damaiNative.saveBlob(blob, "Journal.tar"), true);
+  assert.equal(await window.damaiNative.saveJournalBackup(blob, "Journal.tar"), true);
   assert.equal(written, size);
   assert.equal(saved, size);
 });
