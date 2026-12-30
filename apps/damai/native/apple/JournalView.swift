@@ -44,7 +44,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var pendingComposer: Task<Void, Never>?
     private var writer: JournalWriter
     private var parked: JournalWriter?
-    private var currentKind: JournalKind?
+    private var landedMessage: String?
+    private var currentKind: JournalKind? {
+        didSet { if oldValue != currentKind { landedMessage = nil } }
+    }
     private var original = JournalBody(kind: .text, text: "")
     private var sending = false
     private var session: JournalSession?
@@ -572,6 +575,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             self.jump.transform = show ? .identity : CGAffineTransform(translationX: 0, y: 10)
         }, duration: 0.2)
     }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { landedMessage = nil }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard ready, !layingOut else { return }
         updateJump()
@@ -614,6 +619,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
     private func latest() {
+        landedMessage = nil
         if !later {
             table.setContentOffset(CGPoint(x: 0, y: newestOffset), animated: JournalChrome.moving)
         } else { refresh(force: true) }
@@ -647,6 +653,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 }
                 apply(Array(entries), pin: pinned, reveal: target?.message)
                 if indicate, let target, let index = rows.firstIndex(where: { $0.id == target.message }) {
+                    landedMessage = target.message
                     let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
                     (hit as? JournalCell)?.indicate()
                     (hit as? JournalDocumentRow)?.indicate()
@@ -893,7 +900,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if syncIssue { sync.subtitle = "Needs attention" }
         heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil
         heading.menu = UIMenu(children: [
-            UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
+            UIMenu(options: .displayInline, children: [
+                UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
+                UIAction(title: "Jump to date", image: UIImage(systemName: "calendar")) { [weak self] _ in self?.jumpToDate() }
+            ]),
             UIMenu(options: .displayInline, children: items),
             sync
         ])
@@ -940,6 +950,25 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         showSheet(results)
     }
 
+    private func jumpToDate() {
+        guard ready, session == nil, presentedViewController == nil else { return }
+        let middle = (header.frame.maxY + footer.minY) / 2
+        // A result at the first or last scroll position may not be centered.
+        // Keep its month selected until the reader starts another scroll.
+        let focused = landedMessage.flatMap { message in
+            table.indexPathsForVisibleRows?.first { path in
+                guard rows.indices.contains(path.row), rows[oppositeIndex(path.row)].id == message else { return false }
+                let frame = table.rectForRow(at: path).offsetBy(dx: 0, dy: -table.contentOffset.y)
+                return frame.maxY > header.frame.maxY && frame.minY < footer.minY
+            }
+        }
+        let visible = focused ?? table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: middle + table.contentOffset.y))
+        let anchor = visible.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil }
+        let picker = JournalCalendar(store: store, kind: currentKind, anchor: anchor ?? rows.last?.event)
+        picker.pick = { [weak self] record in self?.revealResult(record) }
+        showSheet(picker)
+    }
+
     private func history(_ entry: JournalEntry) {
         let details = JournalSheet(store: store, item: entry)
         details.pick = { [weak self] item in
@@ -958,8 +987,15 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         nav.navigationBar.tintColor = .label
         nav.modalPresentationStyle = .pageSheet
         if let sheet = nav.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.selectedDetentIdentifier = .medium
+            if let calendar = screen as? JournalCalendar {
+                let measured = calendar.preferredHeight(in: view.bounds.width)
+                let date = UISheetPresentationController.Detent.Identifier("journal.date")
+                sheet.detents = [.custom(identifier: date) { min(measured, $0.maximumDetentValue) }, .large()]
+                sheet.selectedDetentIdentifier = date
+            } else {
+                sheet.detents = [.medium(), .large()]
+                sheet.selectedDetentIdentifier = .medium
+            }
             sheet.prefersGrabberVisible = true
         }
         present(nav, animated: true)
