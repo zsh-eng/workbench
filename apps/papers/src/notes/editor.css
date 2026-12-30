@@ -226,25 +226,53 @@
 .writing-space .cm-editor .cm-content:focus-visible {
   outline: none;
 }
+.cm-line.live-heading,
+.writing-preview :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 500;
+  line-height: 1.34;
+  letter-spacing: -0.026em;
+  text-wrap: pretty;
+}
+.writing-space .cm-editor .cm-line.live-heading {
+  padding-block: 0.32em 0.08em;
+}
+.writing-space .cm-editor .cm-line.live-h1 {
+  padding-top: 0.14em;
+}
+.cm-line.live-after-heading {
+  line-height: 1.06;
+}
 .cm-line.live-h1,
 .writing-preview h1 {
-  font-size: 1.75em;
-  font-weight: 600;
-  line-height: 1.22;
-  letter-spacing: -0.049em;
+  font-size: 1.86em;
+  line-height: 1.2;
+  letter-spacing: -0.033em;
 }
 .cm-line.live-h2,
 .writing-preview h2 {
-  font-size: var(--read-heading);
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.035em;
+  font-size: 1.26em;
 }
-.cm-line:is(.live-h3, .live-h4, .live-h5, .live-h6),
+.cm-line.live-h3,
 .writing-preview h3 {
-  font-size: 1.05em;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-size: 1.12em;
+}
+.cm-line.live-h4,
+.writing-preview h4 {
+  font-size: 1.06em;
+}
+.cm-line.live-h5,
+.writing-preview h5 {
+  font-size: 1em;
+}
+.cm-line.live-h6,
+.writing-preview h6 {
+  font-size: 0.94em;
+  color: var(--secondary);
+}
+.live-syntax {
+  color: var(--muted);
+  font-weight: 400;
+  font-style: normal;
 }
 .cm-line.live-quote {
   border-left: 2px solid var(--line);
@@ -264,7 +292,12 @@
 .live-link {
   color: var(--blue);
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.19em;
+}
+.live-link:hover {
+  text-decoration-color: currentColor;
 }
 .live-mono,
 .live-code {
@@ -279,16 +312,9 @@
   padding: 2px 3px;
   border-radius: 4px;
 }
-/* The list marker remains editable text. The inset lines wrapped prose
-   up with its first word, including when editing halfway through a list. */
-.writing-space .cm-editor .cm-line.live-bullet-line {
-  padding-inline-start: 1.42em;
-  text-indent: -1.42em;
-}
-.live-bullet {
+.cm-md-bullet.live-bullet {
   color: transparent;
   position: relative;
-  padding-inline: 0.34em;
 }
 .live-bullet::after {
   content: "";
@@ -301,29 +327,13 @@
   border-radius: 50%;
   background: var(--secondary);
 }
-.live-number {
-  font-variant-numeric: tabular-nums;
-  color: var(--secondary);
-  padding: 0 0.12em 0 0.17em;
-}
-.writing-space .cm-editor .cm-line.live-number-line {
-  padding-inline-start: 1.6em;
-  text-indent: -1.6em;
-}
 .live-divider {
   color: transparent;
   background: linear-gradient(var(--line), var(--line)) no-repeat center / 100% 1px;
 }
-.live-task {
-  width: 0.97em;
-  height: 0.97em;
-  accent-color: var(--blue);
-  margin: 0 0.3em 0 0.1em;
-  cursor: pointer;
-  vertical-align: -0.08em;
-}
 .live-complete {
   color: var(--muted);
+  text-decoration: line-through;
 }
 .live-block {
   padding: 0.7em 0;

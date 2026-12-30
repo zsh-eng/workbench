@@ -10,40 +10,6 @@ export type RichBlock =
   | { kind: "math"; source: string; tex: string }
   | { kind: "embed"; source: string; ref: Reference };
 
-export class Task extends WidgetType {
-  constructor(
-    readonly checked: boolean,
-    readonly readOnly: boolean,
-  ) {
-    super();
-  }
-  eq(other: Task) {
-    return this.checked === other.checked && this.readOnly === other.readOnly;
-  }
-  toDOM(view: EditorView) {
-    const input = element("input", "dm-task");
-    input.type = "checkbox";
-    input.checked = this.checked;
-    input.disabled = view.state.readOnly;
-    input.setAttribute("aria-label", this.checked ? "Reopen task" : "Complete task");
-    input.onmousedown = (e) => e.preventDefault();
-    input.onchange = () => {
-      if (view.composing || view.state.readOnly) {
-        input.checked = this.checked;
-        return;
-      }
-      const from = view.posAtDOM(input);
-      const text = view.state.sliceDoc(from, Math.min(view.state.doc.length, from + 3));
-      if (!/^\[[ xX]\]$/.test(text)) return;
-      view.dispatch({
-        changes: { from: from + 1, to: from + 2, insert: this.checked ? " " : "x" },
-        userEvent: "input.task",
-      });
-    };
-    return input;
-  }
-}
-
 export class Badge extends WidgetType {
   constructor(
     readonly symbol: SymbolName,

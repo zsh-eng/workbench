@@ -1,12 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
-import { StateEffect, type StateField, type Range } from "@codemirror/state";
-import {
-  Decoration,
-  EditorView,
-  ViewPlugin,
-  type DecorationSet,
-  type ViewUpdate,
-} from "@codemirror/view";
+import type { StateField, Range } from "@codemirror/state";
+import { Decoration, type EditorView } from "@codemirror/view";
+import { liveSyntax, inlinePresentation } from "@workbench/markdown-editor/syntax";
 import type { LiveApi } from "../live";
 import type { Blocks } from "./blocks";
 import {
@@ -19,7 +14,7 @@ import {
   wikiTokens,
   type LinkToken,
 } from "./links";
-import { Badge, Preview, Task } from "./widgets";
+import { Badge, Preview } from "./widgets";
 import type { SymbolName } from "./render";
 
 const styles: Record<string, string> = {
@@ -64,26 +59,13 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
     doc = state.doc,
     tree = syntaxTree(state);
   const ranges: Range<Decoration>[] = [];
-  const editing = view.hasFocus && !state.readOnly;
-  const active = (from: number, to: number) =>
-    editing && state.selection.ranges.some((r) => r.from <= to && r.to >= from);
-  const mark = (from: number, to: number, cls: string, attributes?: Record<string, string>) => {
-    if (to > from) ranges.push(Decoration.mark({ class: cls, attributes }).range(from, to));
-  };
+  const { active, mark, replace, delimiter, heading, list, quote } = liveSyntax(view, ranges, "dm");
   const lineStyle = (from: number, cls: string) => {
     ranges.push(Decoration.line({ class: cls }).range(from));
   };
-  const replace = (from: number, to: number, widget?: Preview | Task | Badge) => {
-    if (to > from && doc.lineAt(from).to >= to)
-      ranges.push(Decoration.replace({ widget }).range(from, to));
-  };
-  const delimiter = (from: number, to: number, reveal: boolean) => {
-    if (reveal) mark(from, to, "dm-syntax");
-    else replace(from, to);
-  };
   const link = (ref: LinkToken) => {
     const { from, to, labelFrom, labelTo } = ref;
-    const reveal = active(from, to - 1);
+    const reveal = active(from, to);
     if (ref.image && !reveal) {
       replace(
         from,
@@ -142,8 +124,7 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
           )
             continue;
           reserved.push(formula);
-          if (active(formula.from, formula.to - 1))
-            mark(formula.from, formula.to, "dm-math-source");
+          if (active(formula.from, formula.to)) mark(formula.from, formula.to, "dm-math-source");
           else
             replace(
               formula.from,
@@ -212,42 +193,20 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
           return;
         }
         if (name === "QuoteMark") {
-          const stop = end + (state.sliceDoc(end, end + 1) === " " ? 1 : 0);
-          delimiter(start, stop, active(start, end));
+          quote(line, start, end);
           return;
         }
         if (/^(?:ATX|Setext)Heading\d$/.test(name)) {
-          lineStyle(line.from, "dm-heading dm-h" + name.at(-1));
+          if (!heading(line, start, name)) return false;
           const next = doc.lineAt(end).number + 1;
           if (next <= doc.lines && !doc.line(next).length)
             lineStyle(doc.line(next).from, "dm-after-heading");
         }
-        if (name === "HeaderMark") {
-          const stop = end + (state.sliceDoc(end, end + 1) === " " ? 1 : 0);
-          const reveal = active(start, end);
-          if (reveal && line.from === start && state.sliceDoc(start, start + 1) === "#") {
-            mark(start, stop, "dm-syntax dm-heading-marker", {
-              style: "--marker-width:" + (stop - start) + "ch",
-            });
-          } else delimiter(start, stop, reveal);
-        }
-        if (name === "HorizontalRule" && !active(start, end)) lineStyle(line.from, "dm-rule");
+        if (name === "HeaderMark" && start !== ref.node.parent?.from)
+          delimiter(start, end, active(line.from, line.to + 1));
+        if (name === "HorizontalRule" && !active(start, end + 1)) lineStyle(line.from, "dm-rule");
         if (name === "ListMark") {
-          const task = ref.node.parent?.getChild("Task")?.getChild("TaskMarker");
-          if (task) {
-            if (!active(task.from, task.to - 1)) replace(start, task.from);
-            lineStyle(line.from, "dm-task-line");
-          } else if (!active(start, end - 1)) {
-            const ordered = end - start > 1;
-            mark(start, end, ordered ? "dm-number" : "dm-bullet");
-            lineStyle(line.from, ordered ? "dm-number-line" : "dm-bullet-line");
-          }
-          return;
-        }
-        if (name === "TaskMarker" && !active(start, end - 1)) {
-          const checked = state.sliceDoc(start + 1, start + 2) !== " ";
-          replace(start, end, new Task(checked, state.readOnly));
-          if (checked) lineStyle(line.from, "dm-complete");
+          list(line, start, end, ref.node.parent?.getChild("Task")?.getChild("TaskMarker"));
           return;
         }
         if (specials.get(line.from)?.some((r) => r.from <= start && r.to >= end)) return false;
@@ -262,7 +221,7 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
         const cls = styles[name];
         if (cls) {
           mark(start, end, cls);
-          const reveal = active(start, end - 1);
+          const reveal = active(start, end);
           for (let child = ref.node.firstChild; child; child = child.nextSibling)
             if (child.name.endsWith("Mark")) delimiter(child.from, child.to, reveal);
           if (name === "InlineCode") return false;
@@ -274,44 +233,10 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
 }
 
 export function inlinePreview(api: LiveApi, field: StateField<Blocks>) {
-  const refresh = StateEffect.define<null>();
-  const plugin = ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet;
-      constructor(view: EditorView) {
-        this.decorations = inline(view, api, view.state.field(field));
-      }
-      update(update: ViewUpdate) {
-        if (update.view.composing) {
-          this.decorations = this.decorations.map(update.changes);
-          return;
-        }
-        if (
-          update.docChanged ||
-          update.selectionSet ||
-          update.viewportChanged ||
-          update.focusChanged ||
-          update.state.readOnly !== update.startState.readOnly ||
-          update.state.field(field) !== update.startState.field(field, false) ||
-          syntaxTree(update.state) !== syntaxTree(update.startState) ||
-          update.transactions.some((tr) => tr.effects.some((e) => e.is(refresh)))
-        ) {
-          this.decorations = inline(update.view, api, update.state.field(field));
-        }
-      }
-    },
-    { decorations: (plugin) => plugin.decorations },
+  return inlinePresentation(
+    (view) => inline(view, api, view.state.field(field)),
+    (update) =>
+      update.state.field(field) !== update.startState.field(field, false) ||
+      syntaxTree(update.state) !== syntaxTree(update.startState),
   );
-  return [
-    plugin,
-    EditorView.domEventObservers({
-      compositionend(_, view) {
-        // A compositionend can precede the final DOM mutation, especially on mobile.
-        // Wait for the editor to reconcile it before replacing any Markdown.
-        requestAnimationFrame(() => {
-          if (view.plugin(plugin) && !view.composing) view.dispatch({ effects: refresh.of(null) });
-        });
-      },
-    }),
-  ];
 }

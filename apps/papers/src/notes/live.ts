@@ -1,45 +1,14 @@
 import { syntaxTree } from "@codemirror/language";
 import { Facet, StateField, type EditorState, type Range } from "@codemirror/state";
-import {
-  EditorView,
-  ViewPlugin,
-  Decoration,
-  WidgetType,
-  type DecorationSet,
-  type ViewUpdate,
-} from "@codemirror/view";
+import { EditorView, Decoration, WidgetType, type DecorationSet } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { liveSyntax, inlinePresentation } from "@workbench/markdown-editor/syntax";
 import { formula, decorate } from "./embeds";
 import { noteContent } from "./render";
 import { showFigures } from "./figures";
 import type { Media } from "./figures";
 export const figures = Facet.define<Media>();
 
-class Task extends WidgetType {
-  constructor(readonly checked: boolean) {
-    super();
-  }
-  eq(other: Task) {
-    return other.checked === this.checked;
-  }
-  toDOM(view: EditorView) {
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = this.checked;
-    input.className = "live-task";
-    input.setAttribute("aria-label", this.checked ? "Reopen task" : "Complete task");
-    input.onmousedown = (e) => e.preventDefault();
-    input.onchange = () => {
-      const start = view.posAtDOM(input);
-      if (!/^\[[ xX]\]$/.test(view.state.sliceDoc(start, start + 3))) return;
-      view.dispatch({
-        changes: { from: start + 1, to: start + 2, insert: this.checked ? " " : "x" },
-        userEvent: "input.task",
-      });
-    };
-    return input;
-  }
-}
 class Equation extends WidgetType {
   constructor(readonly tex: string) {
     super();
@@ -178,7 +147,6 @@ const styles: Record<string, string> = {
   StrongEmphasis: "strong",
   Emphasis: "em",
   Strikethrough: "strike",
-  Link: "link",
   InlineCode: "code",
 };
 function literal(node: SyntaxNode | null) {
@@ -194,18 +162,34 @@ function decorations(view: EditorView) {
   const { state } = view;
   const title = (pos: number, cls: string) =>
     marks.push(Decoration.line({ class: "live-" + cls }).range(pos));
-  const hide = (node: SyntaxNode) => {
-    if (node.to > node.from && state.doc.lineAt(node.from).to >= node.to)
-      marks.push(Decoration.replace({}).range(node.from, node.to));
-  };
+  const { active, mark, replace, delimiter, heading, list, quote } = liveSyntax(
+    view,
+    marks,
+    "live",
+  );
   const inner = (node: SyntaxNode, cls: string) => {
     const { from, to } = node;
-    if (to <= from) return;
-    marks.push(Decoration.mark({ class: "live-" + cls }).range(from, to));
-    if (touches(state, from, to)) return;
+    const reveal = active(from, to);
+    mark(from, to, "live-" + cls);
     for (let child = node.firstChild; child; child = child.nextSibling)
-      if (child.name.endsWith("Mark") || child.name === "URL" || child.name === "LinkTitle")
-        hide(child);
+      if (child.name.endsWith("Mark")) delimiter(child.from, child.to, reveal);
+  };
+  const link = (node: SyntaxNode) => {
+    // Bare brackets are ordinary prose. Only style a parsed destination,
+    // and keep any title or whitespace out of the visible label.
+    const url = node.getChild("URL");
+    if (!url || state.doc.lineAt(node.from).to < node.to) return;
+    const [open, close] = node.getChildren("LinkMark");
+    if (!open || !close || open.to >= close.from) return;
+    const reveal = active(node.from, node.to);
+    mark(
+      open.to,
+      close.from,
+      "live-link",
+      reveal ? undefined : { title: state.sliceDoc(url.from, url.to) },
+    );
+    delimiter(node.from, open.to, reveal);
+    delimiter(close.from, node.to, reveal);
   };
   const tree = syntaxTree(state);
   for (const { from, to } of view.visibleRanges) {
@@ -215,9 +199,14 @@ function decorations(view: EditorView) {
       enter(ref) {
         const { name, from: start, to: end } = ref;
         const line = state.doc.lineAt(start);
-        if (name.startsWith("ATXHeading")) title(line.from, "h" + name.at(-1));
-        if (name === "HeaderMark" && !touches(state, line.from, line.to))
-          marks.push(Decoration.replace({}).range(start, Math.min(end + 1, line.to)));
+        if (/^(?:ATX|Setext)Heading\d$/.test(name)) {
+          if (!heading(line, start, name)) return false;
+          const next = state.doc.lineAt(end).number + 1;
+          if (next <= state.doc.lines && !state.doc.line(next).length)
+            title(state.doc.line(next).from, "after-heading");
+        }
+        if (name === "HeaderMark" && start !== ref.node.parent?.from)
+          delimiter(start, end, active(line.from, line.to + 1));
         if (name === "Blockquote") {
           for (
             let n = state.doc.lineAt(Math.max(from, start)).number;
@@ -226,35 +215,12 @@ function decorations(view: EditorView) {
           )
             title(state.doc.line(n).from, "quote");
         }
-        if (name === "QuoteMark" && !touches(state, line.from, line.to)) hide(ref.node);
-        if (name === "HorizontalRule" && !touches(state, start, end)) title(line.from, "divider");
-        if (name === "ListMark") {
-          const marker = state.sliceDoc(start, end);
-          const after = line.text.slice(end - line.from);
-          const task = after.match(/^[ \t]+(\[[ xX]\])(?:\s|$)/);
-          // Leave the source characters in the text node for Vim, IME,
-          // Backspace and copy. Only the dash itself is painted as a dot.
-          if (/^[-*+]$/.test(marker) && !task && /^\s/.test(after)) {
-            marks.push(Decoration.mark({ class: "live-bullet" }).range(start, end));
-            title(line.from, "bullet-line");
-          } else if (/^\d+[.)]$/.test(marker)) {
-            marks.push(Decoration.mark({ class: "live-number" }).range(start, end));
-            title(line.from, "number-line");
-          }
-          if (
-            task &&
-            !touches(state, end + after.indexOf("["), end + after.indexOf("]") + 1) &&
-            ref.node.parent?.getChild("Task")
-          ) {
-            marks.push(Decoration.replace({}).range(start, end + after.indexOf("[")));
-          }
-        }
+        if (name === "QuoteMark") quote(line, start, end);
+        if (name === "HorizontalRule" && !active(start, end + 1)) title(line.from, "divider");
+        if (name === "ListMark")
+          list(line, start, end, ref.node.parent?.getChild("Task")?.getChild("TaskMarker"));
+        if (name === "Link") link(ref.node);
         if (styles[name]) inner(ref.node, styles[name]);
-        if (name === "TaskMarker" && !touches(state, start, end)) {
-          const done = state.sliceDoc(start + 1, start + 2) !== " ";
-          marks.push(Decoration.replace({ widget: new Task(done) }).range(start, end));
-          if (done) title(line.from, "complete");
-        }
         if (name === "FencedCode" || name === "CodeBlock" || name === "Table") {
           for (
             let n = state.doc.lineAt(Math.max(from, start)).number;
@@ -271,29 +237,17 @@ function decorations(view: EditorView) {
       if (!line.text.includes("$")) continue;
       for (const m of line.text.matchAll(/(?<![\\$])\$(?![\s$])([^$\n]+?)(?<!\s)\$(?![$\d])/g)) {
         const a = line.from + m.index;
-        if (touches(state, a, a + m[0].length) || literal(tree.resolveInner(a, 1))) continue;
-        marks.push(Decoration.replace({ widget: new Equation(m[1]) }).range(a, a + m[0].length));
+        if (active(a, a + m[0].length) || literal(tree.resolveInner(a, 1))) continue;
+        replace(a, a + m[0].length, new Equation(m[1]));
       }
     }
   }
   return Decoration.set(marks, true);
 }
-const inline = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-    constructor(view: EditorView) {
-      this.decorations = decorations(view);
-    }
-    update(update: ViewUpdate) {
-      if (
-        update.docChanged ||
-        update.selectionSet ||
-        update.viewportChanged ||
-        syntaxTree(update.startState) !== syntaxTree(update.state)
-      )
-        this.decorations = decorations(update.view);
-    }
-  },
-  { decorations: (v) => v.decorations },
-);
-export const livePreview = [blocks, inline];
+export const livePreview = [
+  blocks,
+  inlinePresentation(
+    decorations,
+    (update) => syntaxTree(update.startState) !== syntaxTree(update.state),
+  ),
+];

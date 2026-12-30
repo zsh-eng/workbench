@@ -91,9 +91,11 @@ const theme = EditorView.theme({
   ".cm-gutters": {
     border: "none",
     background: "var(--canvas)",
-    marginLeft: "-16px",
-    marginRight: "12px",
+    marginRight: "16px",
   },
+  // The sticky gutter needs its own space, including in narrow source
+  // panes. Shrink wrapped content to fit beside it without covering column 0.
+  ".cm-gutters ~ .cm-content.cm-lineWrapping": { flexShrink: "1" },
   ".cm-foldGutter": { color: "var(--faint)" },
   ".cm-placeholder": { color: "var(--faint)" },
   ".cm-searchMatch": { background: "var(--hit)", borderRadius: "2px" },
