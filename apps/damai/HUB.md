@@ -161,6 +161,8 @@ Run from the repository root with the pinned Node version. A failing test
 prints its seed. Specify that seed to run the same schedule again.
 
 ```sh
+DAMAI_NATIVE_SEED=13 bun run heavy bun run test:damai tests/native-dst.test.ts
+DAMAI_NATIVE_EDITS_SEED=72611 bun run heavy bun run test:damai tests/native-edits.test.ts
 DAMAI_MODEL_SEED=45 bun run heavy bun run test:damai tests/reconcile-model.test.ts
 DAMAI_RECONCILE_SEED=9101 bun run heavy bun run test:damai tests/reconcile-dst.test.ts
 DAMAI_AGENT_SEED=7304 bun run heavy bun run test:damai tests/agent-convergence.test.ts
@@ -173,13 +175,21 @@ DAMAI_JOURNAL_SEED=1330 bun run heavy bun run test:damai tests/journal-dst.test.
 For a wider sweep, run the suites in sequence.
 
 ```sh
+DAMAI_NATIVE_CASES=200 DAMAI_NATIVE_EDITS_CASES=64 \
 DAMAI_AGENT_CASES=128 DAMAI_OVERLAP_CASES=128 DAMAI_PRESENCE_CASES=128 \
 DAMAI_JOURNAL_CASES=1400 DAMAI_TRANSPORT_CASES=300 DAMAI_RECONCILE_CASES=64 \
 bun run heavy bun run test:damai --maxWorkers=1 tests/transport-dst.test.ts \
   tests/agent-convergence.test.ts tests/overlap-dst.test.ts tests/reconcile-dst.test.ts \
-  tests/presence-dst.test.ts tests/journal-dst.test.ts tests/journal-failure.test.ts
+  tests/presence-dst.test.ts tests/journal-dst.test.ts tests/journal-failure.test.ts \
+  tests/native-dst.test.ts tests/native-edits.test.ts
 ```
 
+- [iPhone edits](tests/native-edits.test.ts) compare Unicode text and
+  caret boundaries with a separate character model. [Delivery tests](tests/native-dst.test.ts)
+  replace or move identical lines while a phone is typing. The live
+  editor and a disconnected Loro replica must agree after a skipped
+  update, a checkpoint or a restart. [Browser tests](e2e/native-writing.spec.ts)
+  drop and replay acknowledgements and fail the final database write.
 - [Whole-note edits](tests/reconcile-dst.test.ts) add or remove a large
   passage around retained Unicode text. Both delivery orders must keep
   the original character IDs, an offline edit and a saved cursor. The

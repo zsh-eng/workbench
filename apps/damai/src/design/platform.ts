@@ -22,6 +22,7 @@ type AppleEnvironment = Window & {
     messageHandlers?: {
       damaiChrome?: { postMessage(state: PhoneChrome): Promise<boolean> };
       damaiPalette?: ApplePalette;
+      damaiWriting?: { postMessage(request: Record<string, unknown>): Promise<boolean> };
       damaiSidebar?: AppleSidebar;
     };
   };
@@ -42,4 +43,9 @@ export type AppleSidebar = { postMessage(message: Record<string, unknown>): Prom
 export function appleSidebar() {
   if (window.damaiNative?.platform !== "ios") return;
   return (window as AppleEnvironment).webkit?.messageHandlers?.damaiSidebar;
+}
+
+export function appleWriting() {
+  if (typeof window === "undefined" || window.damaiNative?.platform !== "ios") return;
+  return (window as AppleEnvironment).webkit?.messageHandlers?.damaiWriting;
 }

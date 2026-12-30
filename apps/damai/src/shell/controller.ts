@@ -391,6 +391,13 @@ export class Controller extends Files {
         await w.documents.flush();
         void w.sync.now();
         return;
+      case "editor.native": {
+        const { id: pane, current: tab } = w.pane;
+        const { writeOnPhone } = await import("./writing");
+        if (entry?.id === w.current?.id && pane === w.pane.id && tab === w.pane.current)
+          return writeOnPhone(this);
+        return;
+      }
       case "editor.live":
         w.settings({ live: !settings.live, reading: false });
         break;

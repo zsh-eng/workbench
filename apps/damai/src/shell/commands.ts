@@ -1,3 +1,4 @@
+import { appleWriting } from "../design/platform";
 import {
   AlignLeft,
   BookOpen,
@@ -213,6 +214,19 @@ export const commands = [
   command("Writing", "editor.lines", "Toggle line numbers", AlignLeft),
   command("Writing", "editor.spell", "Toggle spell checking", TextCursorInput),
   command("Writing", "editor.wrap", "Toggle word wrap", WrapText),
+  ...(appleWriting()
+    ? [
+        command(
+          "Writing",
+          "editor.native",
+          "Focus writing",
+          Pencil,
+          undefined,
+          "iOS keyboard native editor",
+          "note",
+        ),
+      ]
+    : []),
   command("Writing", "editor.read", "Toggle reading mode", BookOpen, "Mod+Shift+r", "read only"),
   command("Vault", "file.open", "Open files", FileText, "Mod+o", "import markdown"),
   command(
@@ -341,7 +355,14 @@ export function commandHits(query: string, options: CommandDef[]) {
 export function paneActions(kind: "note" | "asset" | undefined, reading: boolean, pinned: boolean) {
   const groups = kind
     ? [
-        kind === "note" ? ["editor.find", "note.history", "editor.read"] : [],
+        kind === "note"
+          ? [
+              ...(!reading && registry.has("editor.native") ? ["editor.native"] : []),
+              "editor.find",
+              "note.history",
+              "editor.read",
+            ]
+          : [],
         [
           "note.pin",
           "note.rename",
