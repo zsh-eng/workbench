@@ -844,19 +844,20 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
    * session thread's, by its key, or the session that handed off a review.
    * Undefined for a review that no session handed off.
    */
-  const threadSession = async (id: string): Promise<AgentSession | undefined> => {
+  type LocatedSession = { session: AgentSession; path?: string };
+  const locateSession = async (id: string): Promise<LocatedSession | undefined> => {
     const parsed = parseSessionKey(id);
     if (!parsed) {
       if (!REVIEW_ID.test(id))
         throw new HostError("thread-not-found", "Med has no thread with this ID.", 404);
       const review = await savedReviews.get(id);
-      return review.session && threadSession(sessionKey(review.session));
+      return review.session && locateSession(sessionKey(review.session));
     }
     // If this session key names an inner agent ID owned by a canonical ACP/Pi
     // runner (e.g. `pi-<pi-uuid>` -> `acp-<med-uuid>`), route to the canonical
     // session so SSE streams and messages never split or spawn a duplicate Pi.
     const canonical = ownedSessions.sessionOfAgentId(parsed.agent, parsed.id);
-    if (canonical && canonical.id !== parsed.id) return canonical;
+    if (canonical && canonical.id !== parsed.id) return { session: canonical };
     // Only a session that Med lists: one it keeps or runs, one that handed
     // off a review, or one it found. Med does not read other transcripts.
     const kept = store.entry(id)?.session ?? ownedSessions.get(parsed.id)?.session;
@@ -872,14 +873,27 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         : await found.session({ agent: parsed.agent, id: parsed.id }).catch(() => undefined);
     const base = kept ?? (read && { agent: read.agent, id: read.id, cwd: read.cwd });
     if (!base) throw new HostError("thread-not-found", "Med has no thread with this ID.", 404);
-    return read?.cwd ? { ...base, cwd: read.cwd } : base;
+    return { session: read?.cwd ? { ...base, cwd: read.cwd } : base, path: read?.path };
   };
-  /** A thread's session, which a session route needs. */
-  const requireSession = async (id: string) => {
-    const session = await threadSession(id);
-    if (!session)
+  const threadSession = async (id: string) => (await locateSession(id))?.session;
+  const requireLocation = async (id: string) => {
+    const location = await locateSession(id);
+    if (!location)
       throw new HostError("session-not-found", "This thread has no agent session.", 404);
-    return session;
+    return location;
+  };
+  const requireSession = async (id: string) => (await requireLocation(id)).session;
+
+  // The session index just checked the transcript while resolving cwd. Reuse
+  // that path within the request so a page, a stream and an agent read don't
+  // each walk every day of Codex history again. If the file moved, locate it
+  // from scratch. The path stays out of the AgentSession we give to clients.
+  const sessionFile = async (id: string) => {
+    const { session, path } = await requireLocation(id);
+    return {
+      session,
+      path: path ?? (session.agent === "acp" ? undefined : await findTranscript(session)),
+    };
   };
 
   /** The key that a thread's agent hands its reviews off with: its newest
@@ -1779,7 +1793,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         const readRoute = /^\/api\/sessions\/([A-Za-z0-9_-]+)\/read$/.exec(url.pathname);
         if (readRoute && request.method === "GET") {
           const threadId = readRoute[1]!;
-          const session = await requireSession(threadId);
+          const { session, path } = await sessionFile(threadId);
           const last = url.searchParams.get("last");
           const choice = {
             ...(last !== null
@@ -1791,7 +1805,6 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           if (session.agent === "acp")
             read = { events: await ownedSessions.events(session.id), complete: true };
           else {
-            const path = await findTranscript(session);
             if (!path)
               throw new HostError(
                 "transcript-not-found",
@@ -1821,15 +1834,12 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           url.pathname,
         );
         if (sessionPage && request.method === "GET") {
-          const session = await requireSession(sessionPage[1]!);
-          const own = session && session.agent !== "acp" && (await findTranscript(session));
+          const { session, path: own } = await sessionFile(sessionPage[1]!);
           // A fork before its first prompt reads the session that it forks.
           const fork =
-            session && !own && sessionPage[2] !== "transcript"
-              ? await forkSource(session)
-              : undefined;
+            !own && sessionPage[2] !== "transcript" ? await forkSource(session) : undefined;
           const path = own || fork?.path;
-          if (!session || !path)
+          if (!path)
             throw new HostError(
               "transcript-not-found",
               "The session's transcript is not on this computer.",
@@ -1869,9 +1879,9 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         // as the agent writes them.
         const sessionRoute = /^\/api\/sessions\/([A-Za-z0-9_-]+)\/events$/.exec(url.pathname);
         if (sessionRoute && request.method === "GET") {
-          const session = await requireSession(sessionRoute[1]!);
+          const { session, path: own } = await sessionFile(sessionRoute[1]!);
           const runner = ownedSessions.get(session.id);
-          let path = session.agent === "acp" ? undefined : await findTranscript(session);
+          let path = own;
           if (!path && session.agent !== "acp" && !runner)
             throw new HostError(
               "transcript-not-found",

@@ -1,10 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, realpath, rm, utimes, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { runReviewCommand } from "../../src/cli/review";
 import { runThreadCommand } from "../../src/cli/thread";
+import * as transcripts from "../../src/host/agent-transcripts";
 import { claudeProjectFolder } from "../../src/host/session-index";
 import { startHost, type RunningHost } from "../../src/host/server";
 import type { SessionEntry } from "../../src/shared/found-sessions";
@@ -462,6 +472,29 @@ test("read prints another agent's thread as Markdown, the newest turns first to 
     "Use --last or --all, not both.",
   );
   await expect(run("list", "--all")).rejects.toThrow("Use --last and --all with read.");
+});
+
+test("a known transcript is located once and an archived rollout can move", async () => {
+  const { run, api, adopted, archivedPath } = await fixture();
+  const { id } = adopted(await run("adopt", ids.archived));
+  const route = `/api/sessions/${id}`;
+  const transcript = async () => (await api<{ path: string }>(route + "/transcript")).data.path;
+  expect(await transcript()).toBe(archivedPath);
+  const find = vi.spyOn(transcripts, "findTranscript");
+  try {
+    expect((await api(route + "/turns")).status).toBe(200);
+    expect((await api(route + "/page?before=1024")).status).toBe(200);
+    expect(await run("read", id, "--last", "1")).toContain("Show the moon phase beside each tide.");
+    expect(find.mock.calls.filter(([session]) => session.id === ids.archived)).toEqual([]);
+    const directory = join(dirname(dirname(archivedPath)), "sessions", "2026", "07", "20");
+    await mkdir(directory, { recursive: true });
+    const moved = join(directory, basename(archivedPath));
+    await rename(archivedPath, moved);
+    expect(await transcript()).toBe(moved);
+    expect(await run("read", id)).toContain("Show the moon phase beside each tide.");
+  } finally {
+    find.mockRestore();
+  }
 });
 
 test("list, close, reopen, open, and delete tabs from the command line", async () => {
