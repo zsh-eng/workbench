@@ -126,8 +126,8 @@ export function History({
           <>
             {conflict && (
               <div {...stylex.props(s.note)}>
-                Two edits were made independently. Choose a version to edit and keep. Both stay in
-                history.
+                {data.tips.length === 2 ? "Two" : data.tips.length} edits were made independently.
+                Choose a version to edit. All versions stay in history.
               </div>
             )}
             {(all || conflict ? data.rows : [latest]).map((row, i) => {
