@@ -651,10 +651,15 @@ try {
       key: row.key.replace(id, createHash("sha256").update(peerURL).digest("hex")),
       value: row.value.replace(url, peerURL),
     }));
+    const favouriteURL = article + "-favourite";
+    const unseen = archived.map((row) => ({
+      key: row.key.replace(id, createHash("sha256").update(favouriteURL).digest("hex")),
+      value: row.value.replace(url, favouriteURL),
+    }));
     const seed = await ctx.request.post(api + "/api/apps/arctic/sync/v3/push", {
       headers: { ...headers, "X-Device-ID": "iphone", "X-Sync-Scope": await scope("arctic") },
       data: {
-        changes: [...archived, history, visitedMetadata, ...peer].map((row) => ({
+        changes: [...archived, history, visitedMetadata, ...peer, ...unseen].map((row) => ({
           ...row,
           schemaVersion: 1,
           isDeleted: false,
@@ -673,17 +678,30 @@ try {
     await wait(480);
     await click(".wb-toast-action");
     await removed();
+    await open("-favourite");
+    await sw.evaluate(async (url) => {
+      const send = (request, lease) =>
+        chrome.runtime.sendMessage({ target: "store", url, request, lease });
+      const { lease } = await send({ op: "read" });
+      const edited = await send({ op: "favourite", kept: true }, lease);
+      if (!edited.value?.shelf.kept) throw Error("Offline favourite failed");
+    }, favouriteURL);
     await open("-visited");
     await ctx.setOffline(false);
     await wake();
     await poll(
-      async () => (await rows("arctic-content")).length === 2,
+      async () => (await rows("arctic-content")).length === 3,
       "offline cancellation left the remote archive intact",
     );
     await wake();
     const all = await rows("arctic");
     for (const row of [...archived, ...peer])
       assert.equal(all.find((item) => item.key === row.key)?.value, row.value);
+    const merged = JSON.parse(all.find((r) => r.key === unseen[1].key).value);
+    assert(merged.favourite && merged.favouritedAt);
+    const { favourite, favouritedAt, ...preserved } = merged;
+    assert.deepEqual(preserved, JSON.parse(unseen[1].value));
+    console.log("Offline favourite preserved the phone archive, visit and original save date");
     const savedVisit = JSON.parse(all.find((row) => row.key === historyKey).value);
     assert(savedVisit.saved && savedVisit.read && savedVisit.savedAt);
     assert.equal(savedVisit.lastVisitedAt, 700000000);
@@ -699,7 +717,7 @@ try {
     await open("-archived");
     assert(!(await rect(".wb-toast-action")), "Filling a missing copy must not offer Save Undo");
     await wake();
-    assert.equal((await rows("arctic-content")).length, 3);
+    assert.equal((await rows("arctic-content")).length, 4);
     console.log("Offline Undo preserved remote archive, history save preserved previous visit");
     const names = await sw.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
     assert(names.includes("arctic:" + user) && names.includes("arctic:" + b));

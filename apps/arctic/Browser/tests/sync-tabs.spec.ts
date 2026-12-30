@@ -168,3 +168,35 @@ declare global {
     store: import("../src/sync/storage").RecordStorage;
   }
 }
+
+test("late acceptance of a Chrome save preserves a subsequent Undo or favourite", async ({
+  page,
+}) => {
+  const profile = crypto.randomUUID();
+  await open(page, profile);
+  await page.evaluate(async () => {
+    const { store } = window;
+    const value = JSON.stringify({ saved: true, savedAt: 12 });
+    await store.write([
+      { key: "library/remove", value, initialOnly: true },
+      { key: "library/keep", value, initialOnly: true },
+    ]);
+    const batch = await store.getPendingChanges();
+    await store.write([{
+      key: "library/remove", value, isDeleted: true, undoInitialBy: "same",
+    }]);
+    await store.edit("library/keep", { favourite: true });
+    await store.reconcilePushResults(
+      batch,
+      batch.map((item, i) => ({ ...item, deviceId: "same", serverSeq: i + 1 })),
+    );
+  });
+  await open(page, profile);
+  const pending = await page.evaluate(() => window.store.getPendingChanges());
+  expect(pending).toHaveLength(2);
+  expect(pending.find((r) => r.key === "library/remove")?.isDeleted).toBe(true);
+  const keep = pending.find((r) => r.key === "library/keep")!;
+  expect(JSON.parse(keep.value)).toEqual({
+    saved: true, savedAt: 12, favourite: true,
+  });
+});
