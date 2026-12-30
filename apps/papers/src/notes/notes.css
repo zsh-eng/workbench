@@ -190,7 +190,7 @@
   margin: 10px 0;
   display: flex;
   align-items: flex-start;
-  background: var(--accent);
+  background: var(--accent-soft);
   border-radius: 12px;
 }
 .recovered-draft svg.lucide {

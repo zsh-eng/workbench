@@ -116,6 +116,7 @@ export function Menu({
   className = "",
   align = "right",
   keepOpen = false,
+  inScroller = false,
 }: {
   label: string;
   children: ReactNode;
@@ -123,6 +124,7 @@ export function Menu({
   className?: string;
   align?: "left" | "right";
   keepOpen?: boolean;
+  inScroller?: boolean;
 }) {
   const [open, set] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -156,6 +158,9 @@ export function Menu({
       }
     }
     const panel = options.current!;
+    // A menu inside a scrollable note must clear the scrollport without
+    // detaching from its trigger for focus handling and keyboard navigation.
+    if (inScroller) panel.showPopover?.();
     const trigger = button.current!.getBoundingClientRect();
     const above =
       trigger.bottom + panel.offsetHeight + 13 > innerHeight &&
@@ -166,18 +171,32 @@ export function Menu({
     const width = panel.offsetWidth;
     const left = align === "right" ? trigger.right - width : trigger.left;
     const clipped = Math.max(8, Math.min(left, innerWidth - width - 8));
-    panel.style.translate = clipped - left + "px";
+    if (inScroller) {
+      panel.style.left = clipped + "px";
+      panel.style.top = (above ? trigger.top - panel.offsetHeight - 5 : trigger.bottom + 5) + "px";
+    } else {
+      panel.style.translate = clipped - left + "px";
+    }
     panel.style.transformOrigin =
       trigger.left + trigger.width / 2 - clipped + "px " + (above ? "bottom" : "top");
+    const dismiss = () => set(false);
+    const scroll = (e: Event) => {
+      if (e.target instanceof Element && e.target.contains(button.current)) dismiss();
+    };
+    window.addEventListener("resize", dismiss);
+    document.addEventListener("scroll", scroll, true);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     document.addEventListener("keydown", key, true);
     return () => {
+      if (inScroller && panel.isConnected) panel.hidePopover?.();
+      window.removeEventListener("resize", dismiss);
+      document.removeEventListener("scroll", scroll, true);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
       document.removeEventListener("keydown", key, true);
     };
-  }, [open, align]);
+  }, [open, align, inScroller]);
   return (
     <div ref={root} className={"menu " + (open ? "is-open" : "")}>
       <button
@@ -194,6 +213,7 @@ export function Menu({
       {open && (
         <div
           ref={options}
+          popover={inScroller ? "manual" : undefined}
           role={keepOpen ? "menu" : undefined}
           aria-label={keepOpen ? label : undefined}
           className={"menu-options " + align}
