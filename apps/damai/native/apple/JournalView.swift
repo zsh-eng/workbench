@@ -143,6 +143,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         navigationController?.setNavigationBarHidden(true, animated: animated)
         navigationController?.interactivePopGestureRecognizer?.delegate = self
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        if #available(iOS 26, *) { navigationController?.interactiveContentPopGestureRecognizer?.delegate = self }
         table.scrollsToTop = true
     }
 
@@ -187,6 +188,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer.view !== table, let editor = navigationController?.topViewController as? JournalDocument {
+            return editor.canSwipeBack()
+        }
+        if #available(iOS 26, *), gestureRecognizer === navigationController?.interactiveContentPopGestureRecognizer {
+            return (navigationController?.viewControllers.count ?? 0) >= 2 && !sending
+        }
         if gestureRecognizer === navigationController?.interactivePopGestureRecognizer {
             return (navigationController?.viewControllers.count ?? 0) >= 2 && !sending
         }

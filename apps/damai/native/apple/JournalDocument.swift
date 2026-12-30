@@ -11,6 +11,8 @@ final class JournalWriter {
     private var token: String?
     private var queued: Task<Void, Never>?
     private var version = 0
+    private(set) var failed: Error?
+    var saving: Bool { queued != nil }
     var onError: ((Error) -> Void)?
 
     init(store: JournalLocal, initial: JournalDraft, restored: Bool = false) {
@@ -27,6 +29,7 @@ final class JournalWriter {
         queued = Task {
             await previous?.value
             guard version == ticket else { return }
+            defer { if ticket == version { queued = nil } }
             do {
                 if discard {
                     try await store.discard(data.key, token: token)
@@ -38,7 +41,13 @@ final class JournalWriter {
                     // stage. A caption edit doesn't duplicate the media.
                     if ticket == version { files.removeAll() }
                 }
-            } catch { onError?(error) }
+                failed = nil
+            } catch {
+                if ticket == version {
+                    failed = error
+                    onError?(error)
+                }
+            }
         }
     }
 
@@ -47,10 +56,13 @@ final class JournalWriter {
         await queued?.value
         let result = try await store.send(value, replacing: token, files: files)
         token = nil
+        failed = nil
         files.removeAll()
         return result
     }
-    func flush() async { await queued?.value }
+    func flush() async {
+        while let saving = queued { await saving.value }
+    }
 }
 
 final class JournalDocument: UIViewController, UITextFieldDelegate {
@@ -65,6 +77,7 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
     private let record: JournalRecord?
     private var pending: Task<Void, Never>?
     private var sending = false
+    private var closing = false
     private var dirty = false
     private var live = true
     var sent: ((JournalEntry) -> Void)?
@@ -124,9 +137,13 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
             guard let url = Browser.webURL(target) else { return }
             self?.present(Browser.preview(url), animated: true)
         }
-        writer.onError = { [weak self] error in self?.journalError(error) }
+        writer.onError = { [weak self] error in
+            guard let self, !sending else { return }
+            dirty = true
+            if !closing { journalError(error) }
+        }
         let close = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in
-            self?.navigationController?.popViewController(animated: true)
+            self?.close()
         })
         close.accessibilityIdentifier = "journal.back"
         close.accessibilityLabel = "Back to Journal"
@@ -183,7 +200,7 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if !sending { surface.finishComposition(); saveIfNeeded() }
+        if !sending && !closing { surface.finishComposition(); saveIfNeeded() }
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -197,11 +214,11 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
     private func refresh() {
         let empty = surface.textView.textStorage.length == 0
         hint.isHidden = !empty || readOnly
-        submit.isEnabled = !sending && !empty && name.text?.trimmingCharacters(in: .journalSpaces).isEmpty == false
+        submit.isEnabled = !sending && !closing && !empty && name.text?.trimmingCharacters(in: .journalSpaces).isEmpty == false
     }
 
     @objc private func edited() {
-        guard !readOnly, !sending else { return }
+        guard !readOnly, !sending, !closing else { return }
         dirty = true
         refresh()
         pending?.cancel()
@@ -225,14 +242,63 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
         writer.save(discard: !changed)
     }
 
+    // A gesture may start before the capture of the last keystroke. Let
+    // UIKit drive it normally once that keystroke has reached SQLite.
+    func canSwipeBack() -> Bool {
+        guard !sending && !closing else { return false }
+        if readOnly { return true }
+        if name.markedTextRange != nil || surface.textView.markedTextRange != nil { return false }
+        surface.finishComposition()
+        saveIfNeeded()
+        return !dirty && !writer.saving && writer.failed == nil
+    }
+
+    private func close() {
+        guard !sending && !closing else { return }
+        if readOnly {
+            navigationController?.popViewController(animated: true)
+            return
+        }
+        if name.markedTextRange != nil { name.unmarkText() }
+        surface.finishComposition()
+        saveIfNeeded()
+        guard !dirty else { return }
+        closing = true
+        if !writer.saving && writer.failed == nil {
+            navigationController?.popViewController(animated: true)
+            return
+        }
+        view.isUserInteractionEnabled = false
+        refresh()
+        Task { [self] in
+            await writer.flush()
+            guard let error = writer.failed else {
+                if navigationController?.topViewController === self { navigationController?.popViewController(animated: true) }
+                return
+            }
+            closing = false
+            dirty = true
+            view.isUserInteractionEnabled = true
+            refresh()
+            guard presentedViewController == nil else { return }
+            let alert = UIAlertController(title: "Draft couldn’t be saved", message: error.localizedDescription, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Keep writing", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Discard unsaved changes", style: .destructive) { [weak self] _ in
+                self?.closing = true
+                self?.navigationController?.popViewController(animated: true)
+            })
+            present(alert, animated: true)
+        }
+    }
+
     private func commit() {
-        guard !sending, !readOnly, name.markedTextRange == nil else { return }
+        guard !sending, !closing, !readOnly, name.markedTextRange == nil else { return }
         surface.finishComposition()
         pending?.cancel()
         if !collect() {
             writer.save(discard: true)
             dirty = false
-            navigationController?.popViewController(animated: true)
+            close()
             return
         }
         guard writer.draft.markdown?.trimmingCharacters(in: .journalSpaces).isEmpty == false else {
