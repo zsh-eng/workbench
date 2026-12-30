@@ -31,7 +31,7 @@ function encoded(bytes, offset) {
   return bytes.subarray(offset, offset + chunk).toString("base64");
 }
 
-test("capture is inert and confined to the iOS host", (t) => {
+await test("capture is inert and confined to the iOS host", (t) => {
   assert.equal(appleCapture(), false);
   const calls = phone(t, assert.fail);
   assert.equal(appleCapture(), true);
@@ -40,7 +40,7 @@ test("capture is inert and confined to the iOS host", (t) => {
   assert.deepEqual(calls, []);
 });
 
-test("ordered photos keep original bytes, date, type, name and separate JPEG preview", async (t) => {
+await test("ordered photos keep original bytes, date, type, name and separate JPEG preview", async (t) => {
   const photos = [Buffer.alloc(chunk * 2 + 1, 203), Buffer.alloc(23, 8)];
   const preview = Buffer.alloc(57, 42);
   let index = -1;
@@ -79,7 +79,7 @@ test("ordered photos keep original bytes, date, type, name and separate JPEG pre
   assert.equal(new Set(calls.map((p) => p.session)).size, 1);
 });
 
-test("photo rejection, bad chunks and cancelled pickers always release their own session", async (t) => {
+await test("photo rejection, bad chunks and cancelled pickers always release their own session", async (t) => {
   let count = 0;
   let size = 32 * 1024 * 1024 + 1;
   const calls = phone(t, ({ op }) => {
@@ -101,7 +101,7 @@ test("photo rejection, bad chunks and cancelled pickers always release their own
   assert.equal(calls.filter((p) => p.op === "read").length, 1);
 });
 
-test("a frozen microphone reports interruption once and Stop returns the partial clip", async (t) => {
+await test("a frozen microphone reports interruption once and Stop returns the partial clip", async (t) => {
   const clip = Buffer.alloc(chunk + 51, 12);
   let level = 1.3;
   const calls = phone(t, ({ op, offset }) => {
@@ -129,7 +129,7 @@ test("a frozen microphone reports interruption once and Stop returns the partial
   assert.equal(calls.filter((p) => p.op === "cancel").length, 1);
 });
 
-test("voice denial, page exit and size failures do not leak a live session", async (t) => {
+await test("voice denial, page exit and size failures do not leak a live session", async (t) => {
   let denied = true;
   const calls = phone(t, ({ op }) => {
     if (op === "record" && denied) throw "Allow Microphone access for Damai in Settings.";
@@ -154,7 +154,7 @@ test("voice denial, page exit and size failures do not leak a live session", asy
   assert.equal(calls.filter((p) => p.op === "cancel").length, 3);
 });
 
-test("late meter replies do not leak into a new recording", async (t) => {
+await test("late meter replies do not leak into a new recording", async (t) => {
   const stale = Promise.withResolvers();
   const calls = phone(t, ({ op }) => {
     if (op === "record") return true;
@@ -174,7 +174,7 @@ test("late meter replies do not leak into a new recording", async (t) => {
   assert.notEqual(sessions[0], sessions[1]);
 });
 
-test("manual pin, one fix, location cancellation and invalid coordinates", async (t) => {
+await test("manual pin, one fix, location cancellation and invalid coordinates", async (t) => {
   const pin = { latitude: 1, longitude: 2 };
   const fix = { ...pin, accuracy: 10 };
   const results = [pin, fix, null, { ...pin, latitude: 91 }];
@@ -189,7 +189,7 @@ test("manual pin, one fix, location cancellation and invalid coordinates", async
   assert.equal(calls.filter((p) => p.op === "cancel").length, 4);
 });
 
-test("cancellation while the permission prompt is open retires the native session before it can meter", async (t) => {
+await test("cancellation while the permission prompt is open retires the native session before it can meter", async (t) => {
   const permission = Promise.withResolvers();
   const calls = phone(t, ({ op }) => {
     assert.equal(op, "record");
