@@ -3,6 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { appleWriteAtPoint, appleWriting } from "../design/platform";
 import { displayName } from "../vault/records";
+import { localBlockImage } from "../editor/rich/media";
 import type { Controller } from "./controller";
 
 type Packet = {
@@ -63,6 +64,60 @@ function launchRange(view: EditorView, direct: boolean, at?: number) {
   const rect = direct && view.coordsAtPos(start);
   const y = rect ? (rect.top + rect.bottom) / 2 : -1;
   return { start, end, ...(y >= 0 && y < window.innerHeight ? { caretY: y } : {}) };
+}
+
+// Carry over just the visible standalone local images. WebKit has already
+// resolved and decoded these, including sandboxed SVG. Never send URLs or
+// original files, run another lookup or hold up opening on a network request.
+function visibleImages(view: EditorView) {
+  const pictures = [];
+  for (const root of view.contentDOM.querySelectorAll<HTMLElement>(".dm-block.dm-embed-preview")) {
+    const image = root.querySelector("img");
+    if (!image?.complete || !localBlockImage(image) || !image.naturalWidth || !image.naturalHeight)
+      continue;
+    const box = image.getBoundingClientRect();
+    if (
+      box.bottom <= 0 ||
+      box.top >= window.innerHeight ||
+      box.width < 1 ||
+      box.height < 1 ||
+      box.width > 1024 ||
+      box.height > 720
+    )
+      continue;
+    try {
+      const line = view.state.doc.lineAt(view.posAtDOM(root));
+      if (line.length > 2048 || !line.text.startsWith("![")) continue;
+      const { naturalWidth: w, naturalHeight: h } = image;
+      const scale = Math.min(
+        1,
+        (box.width * 2) / w,
+        (box.height * 2) / h,
+        960 / Math.max(w, h),
+        Math.sqrt(160000 / (w * h)),
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.floor(w * scale));
+      canvas.height = Math.max(1, Math.floor(h * scale));
+      const context = canvas.getContext("2d");
+      if (!context) continue;
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL("image/png");
+      const header = "data:image/png;base64,";
+      if (!url.startsWith(header) || url.length > 900000) continue;
+      pictures.push({
+        from: line.from,
+        to: line.to,
+        width: box.width,
+        height: box.height,
+        png: url.slice(header.length),
+      });
+      if (pictures.length === 2) break;
+    } catch {
+      // A stale widget or tainted canvas leaves ordinary, editable Markdown.
+    }
+  }
+  return pictures;
 }
 
 // Called only from the signed app's local main frame. There is one
@@ -227,7 +282,9 @@ export async function writeOnPhone(c: Controller, at?: number) {
     }
   };
   try {
+    const images = direct && settings.live ? visibleImages(view) : [];
     const opened = await bridge.postMessage({
+      ...(images.length ? { images } : {}),
       session,
       title: displayName(entry.path),
       text,

@@ -444,14 +444,47 @@ import UIKit
 private extension NSAttributedString.Key {
     static let noteBullet = Self("dev.damai.bullet")
     static let noteCallout = Self("dev.damai.callout")
+    static let noteImage = Self("dev.damai.image")
 }
 
 @MainActor
 final class NoteTypography {
     private struct Style: Equatable {
         let font: String
-        let size, lineHeight: CGFloat
+        let size, lineHeight, imageWidth: CGFloat
         let live: Bool
+    }
+
+    struct Illustration {
+        var start: Int
+        let source: String
+        let size: CGSize
+        let image: UIImage
+    }
+
+    private struct Picture: Hashable {
+        let index: Int
+        let width, height, padding: CGFloat
+    }
+
+    private var illustrations: [Illustration]
+    private let preferredImageWidth: CGFloat
+
+    // Track only the few resolved source anchors from the launch viewport.
+    // A later identical line (e.g. in a code fence) is never a second image.
+    func shiftImages(_ edited: NSRange, delta: Int) {
+        let oldEnd = NSMaxRange(edited) - delta
+        for index in illustrations.indices {
+            let start = illustrations[index].start
+            if start >= oldEnd { illustrations[index].start += delta }
+            else if start >= edited.location { illustrations[index].start = edited.location }
+        }
+    }
+
+    private func imageWidth(in view: UITextView) -> CGFloat {
+        guard preferredImageWidth > 0 else { return 0 }
+        let width = view.bounds.width - view.textContainerInset.left - view.textContainerInset.right
+        return width > 0 ? min(preferredImageWidth, width) : preferredImageWidth
     }
 
     private weak var owner: UITextView?
@@ -464,7 +497,7 @@ final class NoteTypography {
     private(set) var openingInset: CGFloat = 0
     private static let owned: Set<NSAttributedString.Key> = [
         .font, .kern, .paragraphStyle, .foregroundColor, .backgroundColor,
-        .underlineStyle, .underlineColor, .strikethroughStyle, .strikethroughColor, .link, .noteBullet, .noteCallout
+        .underlineStyle, .underlineColor, .strikethroughStyle, .strikethroughColor, .link, .noteBullet, .noteCallout, .noteImage
     ]
     private static let action = URL(string: "damai://link")!
     private static let prose = color(0x353b3c, 0xd6d9d8)
@@ -481,8 +514,10 @@ final class NoteTypography {
         let size: CGFloat
     }
 
-    init(drawsBullets: Bool = false) {
+    init(drawsBullets: Bool = false, illustrations: [Illustration] = []) {
         self.drawsMarks = drawsBullets
+        self.illustrations = illustrations
+        preferredImageWidth = illustrations.map(\.size.width).max() ?? 0
     }
 
     struct CalloutBox {
@@ -507,7 +542,8 @@ final class NoteTypography {
 
     // UIKit owns the text layout delegate. An edit can invalidate a fragment
     // during this layout pass. Resolve only the visible range before drawing.
-    static func paintMarks(in view: UITextView, on layer: CAShapeLayer) -> [CalloutBox] {
+    static func paintMarks(in view: UITextView, on layer: CAShapeLayer,
+                           image: ((Int, Int, CGRect) -> Void)? = nil) -> [CalloutBox] {
         guard let manager = view.textLayoutManager,
               let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
         let inset = view.textContainerInset
@@ -519,6 +555,14 @@ final class NoteTypography {
                   fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
             guard frame.maxY + inset.top > view.bounds.minY,
                   let text = (fragment.textElement as? NSTextParagraph)?.attributedString, text.length > 0 else { return true }
+            if let picture = text.attribute(.noteImage, at: 0, effectiveRange: nil) as? Picture,
+               let content = manager.textContentManager {
+                let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+                let rect = CGRect(x: (view.bounds.width - picture.width) / 2,
+                                  y: inset.top + frame.minY + picture.padding, width: picture.width, height: picture.height)
+                image?(picture.index, start, rect)
+                return true
+            }
             if let mark = text.attribute(.noteCallout, at: 0, effectiveRange: nil) as? Mark,
                let first = fragment.textLineFragments.first,
                let last = fragment.textLineFragments.last(where: { $0.characterRange.length > 0 }) {
@@ -624,6 +668,25 @@ final class NoteTypography {
         if font == "serif" { descriptor = descriptor.withDesign(.serif) ?? descriptor }
         if italic { descriptor = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) ?? descriptor }
         return font == "serif" || italic ? UIFont(descriptor: descriptor, size: size) : base
+    }
+
+    // Reserve the reader's image box (including its .35em vertical padding)
+    // without inserting an attachment character or touching the plain text.
+    private func picture(_ source: String, raw: String, at start: Int, style: Style) -> NSMutableAttributedString? {
+        guard !illustrations.isEmpty, style.live, raw.hasPrefix("!["),
+              let index = illustrations.firstIndex(where: { $0.start == start && $0.source.utf16.elementsEqual(raw.utf16) })
+        else { return nil }
+        let size = illustrations[index].size
+        let width = min(style.imageWidth, size.width)
+        let image = Picture(index: index, width: width, height: width * size.height / size.width,
+                            padding: 0.35 * style.size)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = image.height + 2 * image.padding
+        paragraph.maximumLineHeight = paragraph.minimumLineHeight
+        return NSMutableAttributedString(string: source, attributes: [
+            .font: UIFont.systemFont(ofSize: 0.001), .foregroundColor: UIColor.clear,
+            .paragraphStyle: paragraph, .noteImage: image
+        ])
     }
 
     private func render(_ source: String, line: NoteLine, style: Style, afterHeading: Bool,
@@ -751,7 +814,9 @@ final class NoteTypography {
     }
 
     func needsViewport(in view: UITextView) -> Bool {
-        guard !applying, view.markedTextRange == nil, let visible = viewport(in: view) else { return false }
+        guard !applying, view.markedTextRange == nil else { return false }
+        if !illustrations.isEmpty && style?.imageWidth != imageWidth(in: view) { return true }
+        guard let visible = viewport(in: view) else { return false }
         return window.missing(in: visible) != nil
     }
 
@@ -791,7 +856,7 @@ final class NoteTypography {
         }
         applying = true
         defer { applying = false }
-        let next = Style(font: font, size: size, lineHeight: lineHeight, live: live)
+        let next = Style(font: font, size: size, lineHeight: lineHeight, imageWidth: imageWidth(in: view), live: live)
         let reset = force || owner !== view || style != next
         let selected = !reading && live && view.isFirstResponder ? view.selectedRange : nil
         let storage = view.textStorage
@@ -874,8 +939,10 @@ final class NoteTypography {
                     let prefix = NSRange(location: prior.location, length: min(prior.length, 10))
                     compact = NoteLine(text.substring(with: prefix)).level > 0
                 }
-                let desired = render(text.substring(with: range), line: line, style: next,
-                                     afterHeading: compact, callout: callout)
+                let source = text.substring(with: range)
+                let image = cursor == nil && selected?.location != contentEnd
+                    ? picture(source, raw: raw, at: start, style: next) : nil
+                let desired = image ?? render(source, line: line, style: next, afterHeading: compact, callout: callout)
                 changes.append(contentsOf: NotePaint.changes(desired, at: start, in: storage, owning: Self.owned))
                 start = end
             }
@@ -897,6 +964,7 @@ final class NoteTypography {
            text.length == 0 || (caret.location > 0 && text.character(at: caret.location - 1) == 10)
             || view.typingAttributes[.noteBullet] != nil
             || view.typingAttributes[.noteCallout] != nil
+            || view.typingAttributes[.noteImage] != nil
             || (view.typingAttributes[.foregroundColor] as? UIColor)?.cgColor.alpha == 0
             || ((view.typingAttributes[.font] as? UIFont)?.pointSize ?? size) < 1 {
             view.typingAttributes = body

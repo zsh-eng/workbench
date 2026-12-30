@@ -9,6 +9,7 @@ type Launch = {
   start: number;
   end: number;
   caretY?: number;
+  images?: { from: number; to: number; width: number; height: number; png: string }[];
   session: string;
 };
 type Phone = Window & {
@@ -122,6 +123,37 @@ test("tap enters native writing on the intended source character and Done checkp
   await expect(editor(page)).toContainText("quiet refrigerator");
   await page.reload();
   await expect(editor(page)).toContainText("quiet refrigerator");
+});
+
+test("only decoded local block images accompany the original source into native writing", async ({
+  page,
+}) => {
+  await setup(page);
+  const image = editor(page).locator(".dm-block.dm-embed-preview img").first();
+  await image.evaluate((node: HTMLImageElement) => node.decode());
+  const bounds = await image.boundingBox();
+  const tap = await letter(page, "refrigerator");
+  await page.touchscreen.tap(tap.x, tap.y);
+  const first = await launch(page);
+  expect(first.images).toHaveLength(1);
+  const preview = first.images![0];
+  expect(first.text.slice(preview.from, preview.to)).toBe("![[Soundings.svg]]");
+  expect(preview.width).toBeCloseTo(bounds!.width);
+  expect(preview.height).toBeCloseTo(bounds!.height);
+  expect(preview.png.startsWith("iVBORw0KGgo")).toBe(true);
+  expect(preview.png.length).toBeLessThan(900000);
+  await finish(page, first);
+  // A DOM clone has the very same blob URL, but no live local renderer.
+  await image.evaluate(async (node: HTMLImageElement) => {
+    const clone = node.cloneNode() as HTMLImageElement;
+    node.replaceWith(clone);
+    await clone.decode();
+  });
+  await page.touchscreen.tap(tap.x, tap.y);
+  const second = await launch(page, 2);
+  expect(second.images).toBeUndefined();
+  expect(second.text).toBe(first.text);
+  await finish(page, second);
 });
 
 test("new notes start in UIKit and a formatted tap maps past hidden Markdown and UTF-16", async ({

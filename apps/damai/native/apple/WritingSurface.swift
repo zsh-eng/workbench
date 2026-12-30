@@ -71,12 +71,32 @@ private final class CalloutView: UIView {
 private final class WritingMarks: UIView {
     override class var layerClass: AnyClass { CAShapeLayer.self }
     private var boxes: [CalloutView] = []
+    var images: [UIImage] = []
+    private var previews: [UIImageView] = []
 
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let editor = superview as? UITextView, let dots = layer as? CAShapeLayer else { return }
-        let visible = NoteTypography.paintMarks(in: editor, on: dots)
+        var count = 0
+        let visible = NoteTypography.paintMarks(in: editor, on: dots) { [self] index, start, frame in
+            guard images.indices.contains(index) else { return }
+            if count == previews.count {
+                let image = UIImageView()
+                image.contentMode = .scaleAspectFit
+                image.clipsToBounds = true
+                image.layer.cornerRadius = 7
+                image.accessibilityIdentifier = "note.image"
+                addSubview(image)
+                previews.append(image)
+            }
+            let preview = previews[count]
+            if preview.image !== images[index] { preview.image = images[index] }
+            preview.frame = frame
+            preview.tag = start + 2
+            count += 1
+        }
         UIView.performWithoutAnimation {
+            while previews.count > count { previews.removeLast().removeFromSuperview() }
             while boxes.count > visible.count { boxes.removeLast().removeFromSuperview() }
             for (index, box) in visible.enumerated() {
                 if boxes.count == index {
@@ -90,6 +110,7 @@ private final class WritingMarks: UIView {
     }
 
     func marker(at point: CGPoint) -> Int? {
+        for image in previews where image.frame.contains(point) { return image.tag }
         for box in boxes {
             if let position = box.marker(at: point) { return position }
         }
@@ -138,7 +159,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     var onScroll: ((CGFloat) -> Void)?
     var onLink: ((String, String, NSRange) -> Void)?
 
-    private let typography = NoteTypography(drawsBullets: true)
+    private let typography: NoteTypography
     private let font: String
     private let size, lineHeight: CGFloat
     private var live: Bool
@@ -151,10 +172,13 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     }
     private var pendingTap: Tap?
 
-    init(text: String, selection: NSRange, font: String, size: CGFloat, lineHeight: CGFloat, live: Bool) {
+    init(text: String, selection: NSRange, font: String, size: CGFloat, lineHeight: CGFloat, live: Bool,
+         illustrations: [NoteTypography.Illustration] = []) {
         // A nil container creates a TextKit 2 stack. Accessing layoutManager
         // anywhere on this view would switch it to TextKit 1.
         let editor = WritingTextView(frame: .zero, textContainer: nil)
+        self.typography = NoteTypography(drawsBullets: true, illustrations: illustrations)
+        editor.marks.images = illustrations.map(\.image)
         self.textView = editor
         self.font = font
         self.size = size
@@ -249,6 +273,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
               storage.editedMask.contains(.editedCharacters) else { return }
         pendingTap = nil
         let edit = storage.editedRange
+        typography.shiftImages(edit, delta: storage.changeInLength)
         onReplacement?(edit, storage.changeInLength, storage.mutableString)
         // Accumulate post-edit UTF-16 offsets, including multiple replacements
         // from one paste, autocorrection, dictation, undo or input method.

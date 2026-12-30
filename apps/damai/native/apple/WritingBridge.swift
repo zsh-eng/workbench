@@ -2,6 +2,34 @@
 import UIKit
 import WebKit
 import SafariServices
+import ImageIO
+import UniformTypeIdentifiers
+
+// Only small WebKit-rasterized PNGs are accepted. Never resolve a path,
+// decode caller-supplied SVG, or store an image with the document.
+private extension NoteTypography.Illustration {
+    init?(_ item: [String: Any], in text: NSString) {
+        guard let start = item["from"] as? Int, let end = item["to"] as? Int,
+              start >= 0, start < end, end <= text.length, end - start <= 2048,
+              start == 0 || text.character(at: start - 1) == 10,
+              end == text.length || text.character(at: end) == 10,
+              let width = item["width"] as? Double, (1...1024).contains(width),
+              let height = item["height"] as? Double, (1...720).contains(height),
+              let png = item["png"] as? String, png.utf8.count <= 900_000 else { return nil }
+        let raw = text.substring(with: NSRange(location: start, length: end - start))
+        guard raw.hasPrefix("!["), !raw.contains("\n"),
+              let bytes = Data(base64Encoded: png),
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              CGImageSourceGetType(source) as String? == UTType.png.identifier,
+              CGImageSourceGetCount(source) == 1,
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = info[kCGImagePropertyPixelWidth] as? Int, (1...960).contains(w),
+              let h = info[kCGImagePropertyPixelHeight] as? Int, (1...960).contains(h),
+              w * h <= 160_000, let raster = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        self.init(start: start, source: raw, size: CGSize(width: width, height: height),
+                  image: UIImage(cgImage: raster))
+    }
+}
 
 /// A native writing session over one live Damai buffer. TextKit owns
 /// composition, selection and undo. The shared buffer owns persistence.
@@ -96,9 +124,14 @@ final class FocusWriting: UIViewController {
         }
         self.live = live
         edits = WritingEdits(text)
+        var pictures: [NoteTypography.Illustration] = []
+        if direct, live, let images = body["images"] as? [[String: Any]], images.count <= 2 {
+            let source = text as NSString
+            pictures = images.compactMap { NoteTypography.Illustration($0, in: source) }
+        }
         surface = WritingSurface(text: text, selection: NSRange(location: start, length: end - start),
                                  font: font, size: CGFloat(size.doubleValue),
-                                 lineHeight: CGFloat(leading.doubleValue), live: live)
+                                 lineHeight: CGFloat(leading.doubleValue), live: live, illustrations: pictures)
         super.init(nibName: nil, bundle: nil)
         title = name
         nameLabel.font = .preferredFont(forTextStyle: .headline)
