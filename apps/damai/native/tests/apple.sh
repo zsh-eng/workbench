@@ -11,6 +11,9 @@ xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modul
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/SidebarTravel.swift" "$base/tests/SidebarTravelTests.swift" -o "$test/SidebarTravel"
 "$test/SidebarTravel"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/HistoryDial.swift" "$base/tests/HistoryDialTests.swift" -o "$test/HistoryDial"
+"$test/HistoryDial"
 app="$test/Smoke.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 cat > "$app/Info.plist" <<'PLIST'
