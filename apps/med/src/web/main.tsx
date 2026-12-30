@@ -1,22 +1,12 @@
-import { Tooltip } from "@base-ui/react/tooltip";
-import { lazy, memo, Suspense } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { tokens } from "./theme.stylex";
 import { createRoot } from "react-dom/client";
-import { WorkerPoolContextProvider } from "@pierre/diffs/react";
-import PierreWorker from "@pierre/diffs/worker/worker.js?worker";
 import { applyWindowTheme, readInitialTheme } from "../v2/app/use-theme-mode";
-import { initializeTheme, themeController } from "./themes";
-import { VaultWorkspace } from "./components/VaultWorkspace";
-import { LocalFiles } from "./components/LocalFiles";
-import { App } from "./App";
-import { CodeSizeSync, HIGHLIGHTER, PierreThemeSync } from "./pierre-theme";
-import { AppTooltip } from "./components/ToolButton";
-import { UpdateNotice } from "./components/UpdateNotice";
-import { WorkspaceHost, WorkspaceViews } from "./components/Workspaces";
+import { initializeTheme } from "./themes";
 import { authorizeBrowser } from "./data/auth";
 import { startSettingsFile } from "./data/settings-file";
 import { watchTitleBar } from "./data/title-bar";
 import { routeFirstRun } from "./data/setup";
-import { createPatchParser } from "./workers/client";
 import "./reset.css";
 import "./components/TitleRow.css";
 
@@ -39,93 +29,67 @@ const isClassicRoute =
   location.pathname.startsWith("/file/") ||
   (import.meta.env.DEV &&
     (location.pathname === "/screens" || location.pathname.startsWith("/screens/prototype/")));
-const isV2Route = !isDesignRoute && !isClassicRoute;
-if (isDesignRoute) document.title = "Med · Design";
-if (!isDesignRoute) {
+// Fetch one window while the browser exchanges its launch token. Neither
+// window mounts until authorization and any first-run redirect have settled.
+const entry = isDesignRoute
+  ? import("../v2/design/DesignPage")
+  : isClassicRoute
+    ? import("./ClassicWindow")
+    : import("../v2/app/MedV2App");
+
+async function prepare() {
+  if (isDesignRoute) {
+    document.title = "Med · Design";
+    return;
+  }
   watchTitleBar();
   await authorizeBrowser().catch(() => {});
   if (!isClassicRoute && location.pathname === "/") await routeFirstRun();
 }
-if (isV2Route) applyWindowTheme(readInitialTheme());
-else initializeTheme();
-// Classic manages its own global settings file stream; v2 pages open theirs on demand.
-if (isClassicRoute && location.pathname !== "/elements") startSettingsFile();
-const controllerOptions = {};
-const poolOptions = {
-  workerFactory: () => new PierreWorker(),
-  poolSize: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1)),
-  totalASTLRUCacheSize: 80,
-};
-const highlighterOptions = {
-  theme: themeController.getSnapshot().active.pierreTheme,
-  preferredHighlighter: HIGHLIGHTER,
-  // Each token in a diff is its own element, so a name that the pointer rests
-  // on can show its definition (SymbolHover.tsx).
-  useTokenTransformer: true,
-};
-// The workspace list renders its views again on every switch. A review renders
-// again only for its own state, so showing a hidden one does not render it.
-const WorkspaceApp = memo(App);
-const ElementsPage = lazy(() => import("./components/elements/ElementsPage"));
-const DesignPage = lazy(() => import("../v2/design/DesignPage"));
-const MedV2App = lazy(() => import("../v2/app/MedV2App"));
-const ScreensPage = lazy(() => import("./components/screens/ScreensPage"));
-const Prototype = lazy(() => import("./components/screens/prototypes/Prototype"));
 
-function Root() {
-  if (location.pathname === "/elements")
-    return (
-      <Suspense fallback={null}>
-        <ElementsPage />
-      </Suspense>
-    );
-  // A design tool, like Storybook: its frames need the dev server's demo page.
-  if (import.meta.env.DEV && location.pathname === "/screens")
-    return (
-      <Suspense fallback={null}>
-        <ScreensPage />
-      </Suspense>
-    );
-  if (import.meta.env.DEV && location.pathname.startsWith("/screens/prototype/"))
-    return (
-      <Suspense fallback={null}>
-        <Prototype />
-      </Suspense>
-    );
-  return (
-    <WorkspaceHost>
-      <VaultWorkspace>
-        <LocalFiles>
-          <WorkspaceViews options={controllerOptions} createParser={createPatchParser}>
-            {(controller) => <WorkspaceApp controller={controller} />}
-          </WorkspaceViews>
-        </LocalFiles>
-      </VaultWorkspace>
-    </WorkspaceHost>
-  );
-}
+// The host can restart with a new set of assets between index.html and
+// the first import. Leave the address intact and let the reader retry.
+const [loaded] = await Promise.all([entry.catch(() => null), prepare()]);
+if (isDesignRoute || isClassicRoute) initializeTheme();
+else applyWindowTheme(readInitialTheme());
+// Classic manages its own settings stream. Other windows read on demand.
+if (loaded && isClassicRoute && location.pathname !== "/elements") startSettingsFile();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Application root is missing");
-createRoot(root).render(
-  isDesignRoute ? (
-    <Suspense fallback={null}>
-      <DesignPage />
-    </Suspense>
-  ) : isV2Route ? (
-    <Suspense fallback={null}>
-      <MedV2App />
-    </Suspense>
-  ) : (
-    <WorkerPoolContextProvider poolOptions={poolOptions} highlighterOptions={highlighterOptions}>
-      <Tooltip.Provider delay={400} closeDelay={80} timeout={500}>
-        <div className="med-titlebar-band" aria-hidden="true" />
-        <PierreThemeSync />
-        <CodeSizeSync />
-        <UpdateNotice />
-        <AppTooltip />
-        <Root />
-      </Tooltip.Provider>
-    </WorkerPoolContextProvider>
-  ),
-);
+const MedWindow = loaded?.default ?? WindowUnavailable;
+createRoot(root).render(<MedWindow />);
+
+function WindowUnavailable() {
+  return (
+    <main {...stylex.props(styles.window)}>
+      <span role="alert">Med could not load this window.</span>
+      <button type="button" onClick={() => location.reload()} {...stylex.props(styles.retry)}>
+        Reload Med
+      </button>
+    </main>
+  );
+}
+
+const styles = stylex.create({
+  window: {
+    height: "100%",
+    display: "grid",
+    placeContent: "center",
+    justifyItems: "center",
+    gap: 12,
+    backgroundColor: tokens.canvas,
+    color: tokens.muted,
+    fontFamily: "system-ui, sans-serif",
+    fontSize: 14,
+  },
+  retry: {
+    color: tokens.text,
+    backgroundColor: tokens.hover,
+    borderWidth: 0,
+    borderRadius: 8,
+    paddingInline: 16,
+    minHeight: 40,
+    cursor: "pointer",
+  },
+});

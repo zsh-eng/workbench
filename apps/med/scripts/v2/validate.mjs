@@ -126,6 +126,20 @@ const groups = {
       await input.waitFor();
     }
     await page.setViewportSize({ width: 1440, height: 780 });
+    // Keep the two built entry modules separate. Opening a thread used
+    // to download Classic's workspace and editor first, even on a phone.
+    const loadedWindows = () =>
+      page.evaluate(() => {
+        const resources = performance.getEntriesByType("resource");
+        const loaded = (name) =>
+          resources.some(
+            (r) =>
+              new URL(r.name).pathname.startsWith(`/assets/${name}-`) && r.name.endsWith(".js"),
+          );
+        return { classic: loaded("ClassicWindow"), current: loaded("MedV2App") };
+      });
+    const threadWindow = await loadedWindows();
+    check("a thread downloads only its own window", threadWindow.current && !threadWindow.classic);
     // Both link forms use the same authenticated host as the review.
     await page.goto(origin + "/files");
     const files = page.getByRole("region", { name: "Standalone files" });
@@ -133,6 +147,11 @@ const groups = {
     check(
       "standalone file workspace",
       await files.getByText("Drop a file to preview it.").isVisible(),
+    );
+    const fileWindow = await loadedWindows();
+    check(
+      "a standalone file opens Classic without fetching the thread window",
+      fileWindow.classic && !fileWindow.current,
     );
     for (const path of ["README.md", "src/format.ts"]) {
       for (const address of [
@@ -150,6 +169,29 @@ const groups = {
       }
     }
     await page.screenshot({ path: join(out, "file-link.png") });
+    const bundle = "**/assets/ClassicWindow-*.js";
+    await page.route(bundle, (route) => route.abort());
+    const fileAddress = page.url();
+    try {
+      await page.reload();
+      await page.getByRole("button", { name: "Reload Med" }).waitFor({ timeout: 5000 });
+    } finally {
+      await page.unroute(bundle);
+    }
+    await page.getByRole("button", { name: "Reload Med" }).click();
+    await page.locator(".cm-content").first().waitFor({ timeout: 8000 });
+    check("missing window assets can be retried at the original file", page.url() === fileAddress);
+    await page.route("**/api/service/setup", (route) =>
+      route.fulfill({ json: { sources: [], login: { enabled: false, available: true } } }),
+    );
+    try {
+      await page.evaluate(() => localStorage.removeItem("med:welcomed"));
+      await page.goto(origin + "/");
+      await page.getByLabel("Folder path").waitFor();
+      check("an empty first run still opens Sources", new URL(page.url()).pathname === "/sources");
+    } finally {
+      await page.unroute("**/api/service/setup");
+    }
   },
   async reviewer({ page, row, check, panel, world, origin, selected }) {
     await page.setViewportSize({ width: 1280, height: 800 });
