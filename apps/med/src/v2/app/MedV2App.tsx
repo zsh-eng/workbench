@@ -1,11 +1,11 @@
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useMemo, useState } from "react";
+import { Activity, useCallback, useMemo, useState } from "react";
 import type { TokenInputState } from "@/v2/behaviors/token-input";
 import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
 import { EmptyWorkspace } from "@/v2/app/EmptyWorkspace";
 import { LeftSidebar } from "@/v2/app/LeftSidebar";
-import { NewThreadDialog } from "@/v2/app/NewThreadDialog";
+import { NewThreadPage } from "@/v2/app/pages/NewThreadPage";
 import { NoteView } from "@/v2/app/NoteView";
 import { createPalettePlugins } from "@/v2/app/palette-plugins";
 import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
@@ -26,7 +26,7 @@ import { useUpdateNotice } from "@/v2/app/use-update-notice";
 import { useVaultNotes } from "@/v2/app/use-vault-notes";
 import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
-import { modeOfPath, reviewIdOfPath } from "@/v2/behaviors/main-mode";
+import { isDraftPage, pageOver, modeOfPath, reviewIdOfPath } from "@/v2/behaviors/main-mode";
 import { threadOfOpenedReview } from "@/v2/behaviors/pull-inbox";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
@@ -73,19 +73,21 @@ export default function MedV2App() {
   );
   const [requestedReview, setRequestedReview] = useState<{ id: string; seq: number } | null>(null);
   const shownPage = mainMode.kind === "page" ? mainMode.page : null;
+  const previous = mainMode.kind === "page" ? mainMode.previous : undefined;
+  const covered = previous ?? mainMode;
   const openPage = useCallback(
     (page: PageName) => {
       if (compact) setLeftSidebarOpen(false);
       setPendingReviewId(null);
       setRequestedReview(null);
       setSidebarView("threads");
-      setMainMode({ kind: "page", page });
+      setMainMode((current) => pageOver(current, page));
     },
     [compact, setLeftSidebarOpen, setSidebarView],
   );
   const backToThread = () => {
     setPendingReviewId(null);
-    setMainMode({ kind: "thread" });
+    setMainMode(previous ?? { kind: "thread" });
   };
   usePageAddress(
     shownPage,
@@ -94,7 +96,9 @@ export default function MedV2App() {
       if (compact) setLeftSidebarOpen(false);
       setPendingReviewId(null);
       setSidebarView("threads");
-      setMainMode(page ? { kind: "page", page } : { kind: "thread" });
+      setMainMode((current) =>
+        page ? pageOver(current, page) : previous?.kind === "note" ? previous : { kind: "thread" },
+      );
     },
     (reviewId) => {
       setPendingReviewId(reviewId);
@@ -109,7 +113,6 @@ export default function MedV2App() {
   };
   // The open palette and the list it opened on; null while it is closed.
   const [palette, setPalette] = useState<{ pluginId?: string } | null>(null);
-  const [newThreadOpen, setNewThreadOpen] = useState(false);
   // A notice leaves after 5 seconds.
   const [statusNotice, setStatusNotice] = useExpiringState<string>(5000);
   const updateNotice = useUpdateNotice();
@@ -169,23 +172,6 @@ export default function MedV2App() {
   );
   const hasOpenThread = liveSidebarItems.some((item) => !item.archived);
 
-  // The threads that Back and Forward can go to; null while the list is unknown.
-  const openThreadIds = useMemo(
-    () =>
-      threadList
-        ? new Set(liveSidebarItems.filter((item) => !item.archived).map((item) => item.id))
-        : null,
-    [threadList, liveSidebarItems],
-  );
-  const history = useThreadHistory(activeThread?.id, openThreadIds, (id) => {
-    setPendingReviewId(null);
-    setRequestedReview(null);
-    setSidebarView("threads");
-    returnToThread();
-    dispatchSidebar({ type: "select", id });
-    setMainMode({ kind: "thread" });
-  });
-
   // A panel can fill the workspace while a thread shows it. The inspector is a
   // narrow list and stays beside the thread.
   const canExpandRight =
@@ -216,6 +202,52 @@ export default function MedV2App() {
     setSidebarView("threads");
   };
 
+  const newThread = useNewThread({
+    page: shownPage,
+    repos: threadList?.repositories ?? [],
+    suggested: activeThread?.repository?.id,
+    onOpen: openPage,
+    onStarted: (id) => selectThread(id, true),
+    onNotice: setStatusNotice,
+  });
+  const begin = newThread.begin;
+
+  // The threads that Back and Forward can go to; null while the list is unknown.
+  const openThreadIds = useMemo(
+    () =>
+      threadList
+        ? new Set([
+            ...liveSidebarItems.filter((item) => !item.archived).map((item) => item.id),
+            ...newThread.pages,
+            // The current page stays in history if its last character was erased.
+            ...(newThread.open ? [newThread.id] : []),
+          ])
+        : null,
+    [threadList, liveSidebarItems, newThread.pages, newThread.open, newThread.id],
+  );
+  const history = useThreadHistory(
+    newThread.open ? newThread.id : activeThread?.id,
+    openThreadIds,
+    (id) => {
+      const draftPage = newThread.pages.find((page) => page === id);
+      if (draftPage) {
+        openPage(draftPage);
+        return;
+      }
+      if (previous && id === activeThread?.id) {
+        backToThread();
+        newThread.restoreFocus();
+        return;
+      }
+      setPendingReviewId(null);
+      setRequestedReview(null);
+      setSidebarView("threads");
+      returnToThread();
+      dispatchSidebar({ type: "select", id });
+      setMainMode({ kind: "thread" });
+    },
+  );
+
   // Notifications (live needs-you threads + comment replies).
   const notifications = useNotifications(liveThreads, sidebarView === "notifications");
 
@@ -231,7 +263,7 @@ export default function MedV2App() {
   // ⌘K opens the palette on its commands, or closes it; ⌘E expands the open
   // panel or restores the thread. Native dialogs handle their own Escape.
   useWindowEvent("keydown", (event) => {
-    if (newThreadOpen || event.isComposing || event.defaultPrevented) return;
+    if (event.isComposing || event.defaultPrevented) return;
     if (
       !palette &&
       ((event.altKey &&
@@ -243,7 +275,7 @@ export default function MedV2App() {
         (event.metaKey && event.key.toLowerCase() === "n"))
     ) {
       event.preventDefault();
-      setNewThreadOpen(true);
+      begin();
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e" && canExpandRight) {
@@ -254,6 +286,22 @@ export default function MedV2App() {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       setPalette((open) => (open ? null : {}));
+      return;
+    }
+    if (
+      event.key === "Escape" &&
+      newThread.open &&
+      !palette &&
+      !(compact && leftSidebarOpen) &&
+      !(
+        event.target instanceof Element &&
+        event.target.closest("select, input, [contenteditable=true]")
+      ) &&
+      !document.querySelector('[role="dialog"], [role="menu"]')
+    ) {
+      event.preventDefault();
+      backToThread();
+      newThread.restoreFocus();
       return;
     }
     if (
@@ -308,7 +356,7 @@ export default function MedV2App() {
               : "/",
         onOpenArchived: () => openPage("archived"),
         onOpenSources: () => openPage("sources"),
-        onNewThread: () => setNewThreadOpen(true),
+        onNewThread: () => begin(),
         onRestart: updateNotice.restart,
         customRootItems: customPalettes.rootItems,
         customPlugins: customPalettes.scopePlugins,
@@ -329,20 +377,11 @@ export default function MedV2App() {
       mainMode,
       updateNotice.restart,
       openPage,
+      begin,
       customPalettes.rootItems,
       customPalettes.scopePlugins,
     ],
   );
-
-  // New Thread dialog state.
-  const newThread = useNewThread({
-    open: newThreadOpen,
-    repos: threadList?.repositories ?? [],
-    onStarted: (threadId) => {
-      setNewThreadOpen(false);
-      selectThread(threadId, true);
-    },
-  });
 
   return (
     <ThemeScope theme={theme} data-slot="med-v2-app" xstyle={styles.app}>
@@ -358,9 +397,11 @@ export default function MedV2App() {
           history={history}
           notifications={notifications}
           page={shownPage}
+          drafts={newThread.drafts}
+          onOpenDraft={newThread.resume}
           onTogglePage={togglePage}
           onHide={() => setLeftSidebarOpen(false)}
-          onNewThread={() => setNewThreadOpen(true)}
+          onNewThread={() => begin()}
           onSelectThread={selectThread}
           onUnreadChange={seenMarks.markUnread}
         />
@@ -372,15 +413,15 @@ export default function MedV2App() {
           leftSidebarOpen={leftSidebarOpen}
           onShowLeftSidebar={() => setLeftSidebarOpen(true)}
           mainMode={mainMode}
-          onBackToThread={backToThread}
+          onBackToThread={() => {
+            backToThread();
+            if (newThread.open) newThread.restoreFocus();
+          }}
           activeThread={activeThread}
           statusNotice={statusNotice}
           onDismissNotice={() => setStatusNotice(null)}
           onNotice={setStatusNotice}
-          onNewThreadInRepo={(repoId) => {
-            newThread.setNewRepoId(repoId);
-            setNewThreadOpen(true);
-          }}
+          onNewThreadInRepo={begin}
           onOpenPulls={() => openPage("pulls")}
           onOpenPalette={() => openPalette(undefined)}
           theme={theme}
@@ -396,26 +437,35 @@ export default function MedV2App() {
         />
 
         {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}
-        {mainMode.kind === "note" && (
-          <NoteView
-            key={`${mainMode.vaultId}\0${mainMode.path}`}
-            note={mainMode}
-            onFollowLink={followNoteLink}
-            onNotice={setStatusNotice}
-          />
-        )}
-        {mainMode.kind === "page" && (
-          <PageView
-            page={mainMode.page}
-            threads={liveThreads}
-            theme={theme}
-            onThemeChange={(next) => next !== theme && toggleTheme()}
-            threadOfReview={(reviewId, withAgent) =>
-              threadOfOpenedReview(liveThreads, reviewId, withAgent)
-            }
-            onOpenThread={(threadId) => selectThread(threadId, true)}
+        <Activity mode={previous ? "hidden" : "visible"}>
+          {covered.kind === "note" && (
+            <NoteView
+              key={`${covered.vaultId}\0${covered.path}`}
+              note={covered}
+              onFollowLink={followNoteLink}
+              onNotice={setStatusNotice}
+            />
+          )}
+          {covered.kind === "page" && covered.page !== "new" && !isDraftPage(covered.page) && (
+            <PageView
+              page={covered.page}
+              threads={liveThreads}
+              theme={theme}
+              onThemeChange={(next) => next !== theme && toggleTheme()}
+              threadOfReview={(reviewId, withAgent) =>
+                threadOfOpenedReview(liveThreads, reviewId, withAgent)
+              }
+              onOpenThread={(threadId) => selectThread(threadId, true)}
+              onOpenSources={() => openPage("sources")}
+              onOpenNotes={() => openPalette("obsidian")}
+            />
+          )}
+        </Activity>
+        {newThread.open && (
+          <NewThreadPage
+            key={newThread.id}
+            form={newThread}
             onOpenSources={() => openPage("sources")}
-            onOpenNotes={() => openPalette("obsidian")}
           />
         )}
 
@@ -428,7 +478,7 @@ export default function MedV2App() {
                 !!pendingReviewId || threadList === null || activeThreadId !== null || hasOpenThread
               }
               rightSidebarOpen={rightSidebarOpen}
-              onNewThread={() => setNewThreadOpen(true)}
+              onNewThread={() => begin()}
             />
           )
         ) : (
@@ -471,11 +521,6 @@ export default function MedV2App() {
             setPalette(null);
           }}
         />
-      )}
-
-      {/* Quiet New Thread Modal */}
-      {newThreadOpen && (
-        <NewThreadDialog form={newThread} onClose={() => setNewThreadOpen(false)} />
       )}
 
       <UpdateNotice state={updateNotice} />

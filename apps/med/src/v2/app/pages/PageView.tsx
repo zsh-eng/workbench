@@ -1,5 +1,6 @@
 import type { Thread } from "@/shared/threads";
 import { ArchivedPage } from "@/v2/app/pages/ArchivedPage";
+import type { DraftPage } from "@/v2/behaviors/main-mode";
 import type { PageName } from "@/v2/app/types";
 import { DashboardsPage } from "@/v2/app/pages/dashboards/DashboardsPage";
 import { PullRequestsPage } from "@/v2/app/pages/pulls/PullRequestsPage";
@@ -9,7 +10,7 @@ import { UsagePage } from "@/v2/app/pages/UsagePage";
 import type { MedThemeMode } from "@/v2/theme/tokens";
 
 interface PageViewProps {
-  page: PageName;
+  page: Exclude<PageName, "new" | DraftPage>;
   threads: readonly Thread[];
   /** The window's theme, which Settings shows and changes, and classic's charts take. */
   theme: MedThemeMode;

@@ -1,0 +1,310 @@
+import * as stylex from "@stylexjs/stylex";
+import { type KeyboardEvent, useState } from "react";
+import { useDraftEditor, type NewThreadForm } from "@/v2/app/use-new-thread";
+import { focusOnMount } from "@/v2/effects/focus";
+import { Button, IconButton } from "@/v2/primitives/controls";
+import { V2Icon } from "@/v2/theme/icons";
+import { radius, tokens } from "@/v2/theme/tokens.stylex";
+
+export function NewThreadPage({
+  form,
+  onOpenSources,
+}: {
+  form: NewThreadForm;
+  onOpenSources: () => void;
+}) {
+  const { loading, availablePresets, repos } = form;
+  const { draft, ready, starting, edit, start, repository, agent, focusEditor } =
+    useDraftEditor(form);
+  const [confirmation, setConfirmation] = useState<typeof draft>();
+  const hasText = Boolean(draft.prompt.trim());
+  function keep(button: HTMLButtonElement) {
+    setConfirmation(undefined);
+    button.closest("main")?.querySelector("textarea")?.focus({ preventScroll: true });
+  }
+  function cancelDiscard(e: KeyboardEvent<HTMLButtonElement>) {
+    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    keep(e.currentTarget);
+  }
+  return (
+    <main aria-label="New thread" data-slot="v2-page" {...stylex.props(styles.page)}>
+      <div {...stylex.props(styles.column)}>
+        <div {...stylex.props(styles.heading)}>
+          <h1 {...stylex.props(styles.title)}>New thread</h1>
+          {hasText &&
+            !starting &&
+            (confirmation === draft ? (
+              <>
+                <Button
+                  variant="ghost"
+                  ref={focusOnMount}
+                  onKeyDown={cancelDiscard}
+                  onClick={(e) => keep(e.currentTarget)}
+                >
+                  Keep
+                </Button>
+                <Button variant="danger" onKeyDown={cancelDiscard} onClick={form.discard}>
+                  Discard
+                </Button>
+              </>
+            ) : (
+              <>
+                {draft.saved && <span {...stylex.props(styles.saved)}>Saved locally</span>}
+                <IconButton
+                  shape="pill"
+                  aria-label="Discard draft"
+                  xstyle={styles.discard}
+                  onClick={() => setConfirmation(draft)}
+                >
+                  <V2Icon name="trash" size={14} />
+                </IconButton>
+              </>
+            ))}
+        </div>
+        <div {...stylex.props(styles.composer)}>
+          <textarea
+            ref={focusEditor}
+            data-slot="task-editor"
+            aria-label="Task"
+            rows={4}
+            value={draft.prompt}
+            readOnly={starting}
+            onChange={(e) => {
+              setConfirmation(undefined);
+              edit({ prompt: e.target.value });
+            }}
+            onKeyDown={(e) => {
+              if (!e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                if (!e.repeat) void start();
+              }
+            }}
+            placeholder="What would you like to work on?"
+            {...stylex.props(styles.prompt)}
+          />
+          <div {...stylex.props(styles.actions)}>
+            <label {...stylex.props(styles.picker)}>
+              <V2Icon name="repo" size={14} />
+              <select
+                aria-label="Repository"
+                value={repository?.id ?? ""}
+                disabled={starting || !repos.length}
+                onChange={(e) => edit({ repositoryId: e.target.value })}
+                {...stylex.props(styles.select)}
+              >
+                {!repository && (
+                  <option value="" disabled>
+                    {repos.length ? "Choose repository" : "No repositories"}
+                  </option>
+                )}
+                {repos.map((repo) => (
+                  <option key={repo.id} value={repo.id}>
+                    {repo.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label {...stylex.props(styles.picker)}>
+              <V2Icon
+                name={
+                  agent?.id === "codex" ? "codex" : agent?.id === "claude" ? "sparkle" : "terminal"
+                }
+                size={14}
+              />
+              <select
+                aria-label="Agent"
+                value={agent?.id ?? ""}
+                disabled={starting || !availablePresets.length}
+                onChange={(e) => edit({ preset: e.target.value })}
+                {...stylex.props(styles.select)}
+              >
+                {!agent && (
+                  <option value="" disabled>
+                    {form.agentsFailed
+                      ? "Unavailable"
+                      : loading
+                        ? "Loading agents…"
+                        : availablePresets.length
+                          ? "Choose agent"
+                          : "No agents"}
+                  </option>
+                )}
+                {availablePresets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label {...stylex.props(styles.picker)}>
+              <V2Icon name="branch" size={14} />
+              <select
+                aria-label="Where to work"
+                value={draft.worktree ? "new" : "local"}
+                disabled={starting}
+                onChange={(e) => edit({ worktree: e.target.value === "new" })}
+                {...stylex.props(styles.select)}
+              >
+                <option value="new">New worktree</option>
+                <option value="local">
+                  {repository?.branch ? `Checkout · ${repository.branch}` : "Local checkout"}
+                </option>
+              </select>
+            </label>
+            <IconButton
+              aria-label="Start thread"
+              keys="⌘↵"
+              shape="pill"
+              xstyle={styles.start}
+              disabled={!ready}
+              onClick={() => void start()}
+            >
+              <V2Icon name={starting ? "clock" : "arrow-up"} size={16} />
+            </IconButton>
+          </div>
+        </div>
+        {starting && (
+          <div role="status" {...stylex.props(styles.hint)}>
+            Starting thread…
+          </div>
+        )}
+        {!repos.length && (
+          <Button variant="ghost" xstyle={styles.add} onClick={onOpenSources}>
+            <V2Icon name="plus" size={14} />
+            Add a repository
+          </Button>
+        )}
+        {form.agentsFailed && (
+          <div role="alert" {...stylex.props(styles.hint)}>
+            Couldn’t load agents.{" "}
+            <Button variant="ghost" onClick={form.retryAgents}>
+              Try again
+            </Button>
+          </div>
+        )}
+        {!loading && !availablePresets.length && (
+          <div role="status" {...stylex.props(styles.hint)}>
+            No agents are available on this computer.
+          </div>
+        )}
+        {hasText && !draft.saved && (
+          <div role="alert" {...stylex.props(styles.hint)}>
+            Draft kept in this window only. Browser storage is unavailable.
+          </div>
+        )}
+        {draft.prompt.trim().length > 100_000 && (
+          <div role="alert" {...stylex.props(styles.error)}>
+            Shorten the task to 100,000 characters to start.
+          </div>
+        )}
+        {form.error && (
+          <div role="alert" {...stylex.props(styles.error)}>
+            {form.error}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+const styles = stylex.create({
+  page: {
+    flex: "1",
+    minWidth: 0,
+    minHeight: 0,
+    overflowY: "auto",
+    backgroundColor: tokens.canvas,
+    color: tokens.text,
+  },
+  column: {
+    maxWidth: 680,
+    boxSizing: "content-box",
+    marginInline: "auto",
+    paddingInline: { default: 36, "@media (max-width: 640px)": 14 },
+    paddingTop: {
+      default: "clamp(48px, 22dvh, 250px)",
+      "@media (max-width: 640px)": "clamp(20px, 9dvh, 88px)",
+      "@media (max-height: 480px)": 14,
+    },
+    paddingBottom: 24,
+  },
+  heading: { display: "flex", alignItems: "center", gap: 4, minHeight: 40, marginBottom: 12 },
+  title: {
+    margin: 0,
+    marginRight: "auto",
+    fontSize: { default: 24, "@media (max-width: 480px)": 21 },
+    fontWeight: 550,
+    letterSpacing: "-0.022em",
+    lineHeight: 1.25,
+  },
+  saved: { fontSize: 12, color: tokens.faint },
+  discard: { width: 34, height: 34, transform: "none" },
+  composer: {
+    padding: 8,
+    borderRadius: radius.xl,
+    backgroundColor: tokens.raised,
+    boxShadow: { default: tokens.shadowComposer, ":focus-within": tokens.shadowComposerFocus },
+  },
+  prompt: {
+    display: "block",
+    width: "100%",
+    boxSizing: "border-box",
+    fieldSizing: "content",
+    minHeight: "clamp(76px, 14dvh, 132px)",
+    maxHeight: "max(100px, 44dvh)",
+    paddingBlock: 10,
+    paddingInline: 10,
+    resize: "none",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    color: tokens.text,
+    fontFamily: "inherit",
+    fontSize: { default: 15, "@media (pointer: coarse)": 16 },
+    lineHeight: 1.55,
+    outline: "none",
+    "::placeholder": { color: tokens.faint },
+  },
+  actions: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 2, marginTop: 6 },
+  picker: {
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    paddingInline: 9,
+    minWidth: 0,
+    maxWidth: "100%",
+    height: { default: 34, "@media (pointer: coarse)": 42 },
+    borderRadius: radius.pill,
+    color: tokens.muted,
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.fill,
+      ":focus-within": tokens.fillStrong,
+    },
+  },
+  select: {
+    minWidth: 0,
+    maxWidth: "min(184px, 62vw)",
+    fieldSizing: "content",
+    textOverflow: "ellipsis",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    color: "inherit",
+    fontSize: 12.5,
+    fontFamily: "inherit",
+    cursor: "pointer",
+    height: "100%",
+  },
+  start: {
+    marginLeft: "auto",
+    marginRight: 2,
+    width: { default: 34, "@media (pointer: coarse)": 40 },
+    height: { default: 34, "@media (pointer: coarse)": 40 },
+    backgroundColor: { default: tokens.text, ":hover": tokens.text },
+    color: { default: tokens.canvas, ":hover": tokens.canvas },
+    transform: "none",
+  },
+  hint: { padding: 10, fontSize: 13, color: tokens.muted },
+  add: { marginTop: 12 },
+  error: { color: tokens.red, padding: 10, fontSize: 13, overflowWrap: "anywhere" },
+});

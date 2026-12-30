@@ -16,6 +16,7 @@ import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
+import { newThread } from "./validate-new-thread.mjs";
 import { continuity } from "./validate-continuity.mjs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -36,6 +37,7 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 await mkdir(out, { recursive: true });
 
 const groups = {
+  newThread,
   continuity,
   async combinations({ page, panel, check, row, world, origin }) {
     await row("Daylight saving times").click();
@@ -918,7 +920,12 @@ const groups = {
 
     // New thread: the prompt has the focus; the new thread takes the selection and keeps it.
     await page.getByRole("button", { name: "New", exact: true }).click();
-    await page.waitForTimeout(300);
+    const newPage = page.getByRole("main", { name: "New thread" });
+    await newPage.waitFor();
+    check(
+      "New has a page of its own",
+      (await dialog.count()) === 0 && new URL(page.url()).pathname === "/new",
+    );
     check(
       "new thread: the prompt has the focus",
       (await active()).startsWith("textarea|"),
@@ -926,7 +933,10 @@ const groups = {
     );
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
-    check("new thread: Escape closes it", (await dialog.count()) === 0);
+    check(
+      "new thread: Escape returns to the thread",
+      (await newPage.count()) === 0 && new URL(page.url()).pathname === "/",
+    );
     check(
       "new thread: returns focus to New",
       await page
@@ -938,16 +948,18 @@ const groups = {
     await page.keyboard.type("Probe thread: say hello");
     await page.waitForTimeout(1500);
     // Only the world's fake Claude may start: a real agent must not run here.
-    const agent = dialog.getByLabel("Agent");
+    const agent = newPage.getByLabel("Agent");
     const chosen = `${await agent.inputValue()} of ${(await agent.locator("option").allInnerTexts()).join(", ")}`;
     check("new thread: the demo's Claude is the agent", chosen.startsWith("claude of"), chosen);
     if (chosen.startsWith("claude of")) {
-      await dialog.getByRole("button", { name: "Start thread", exact: true }).click();
+      await newPage.getByRole("button", { name: "Start thread", exact: true }).click();
       await page.waitForTimeout(3500);
       const now = await selected();
       check(
         "new thread: it takes the selection",
-        !now.includes("Forgiving station search") && (await dialog.count()) === 0,
+        !now.includes("Forgiving station search") &&
+          (await newPage.count()) === 0 &&
+          (await page.locator('[data-slot="thread-draft"]').count()) === 0,
         now.replace(/\s+/g, " ").slice(0, 60),
       );
       await page.waitForTimeout(2500);

@@ -4378,6 +4378,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         throw new HostError("invalid-path", "This URL path is not valid.");
       }
       const appRoute =
+        /^\/new(?:\/[a-zA-Z0-9_-]+)?\/?$/.test(path) ||
         path === "/sources" ||
         path === "/settings" ||
         path.startsWith("/settings/") ||

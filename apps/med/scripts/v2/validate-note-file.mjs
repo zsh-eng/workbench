@@ -74,7 +74,15 @@ export async function noteFileChecks({ page, check, world, out }) {
     await startBtn.waitFor();
     await startBtn.click();
     await page.keyboard.type("Verify tide gauge source");
-    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByLabel("Task", { exact: true }).press("Escape");
+    const unfinished = view.locator('[data-slot="comment-draft"] input');
+    await unfinished.waitFor();
+    check(
+      "New returns to the unsent note comment",
+      (await unfinished.inputValue()) === "Verify tide gauge source",
+    );
+    await unfinished.press("Enter");
 
     const saved = await until(async () => (await onDisk()).includes("Verify tide gauge source"));
     const written = await onDisk();

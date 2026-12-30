@@ -36,6 +36,10 @@ describe("v2 page addresses", () => {
     expect(pageOfPath("/v2/settings")).toBe("settings");
     expect(pageOfPath("/v2/dashboards/personal/tides")).toBe("dashboards");
     expect(pageOfPath("/v2/sources")).toBe("sources");
+    expect(pageOfPath("/new")).toBe("new");
+    expect(pageOfPath("/v2/new/draft-1")).toBe("new/draft-1");
+    expect(modeOfPath(pathOfPage("new/draft-1"))).toEqual({ kind: "page", page: "new/draft-1" });
+    expect(pageOfPath("/new/draft-1/file")).toBeNull();
     expect(pageOfPath("/")).toBeNull();
     expect(pageOfPath("/v2")).toBeNull();
     expect(pageOfPath("/v2/")).toBeNull();

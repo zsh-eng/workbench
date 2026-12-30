@@ -21,13 +21,48 @@ interface NoteMode {
   loading?: boolean;
 }
 
-/** A page of its own, as the sidebar's footer or Settings opens it. */
-export type PageName = "pulls" | "dashboards" | "usage" | "settings" | "sources" | "archived";
+/** Only an opaque local identifier goes in a draft's URL. */
+export type DraftPage = `new/${string}`;
+export function isDraftPage(page: PageName | null): page is DraftPage {
+  return page?.startsWith("new/") === true;
+}
+
+/** A page of its own in the workspace. */
+export type PageName =
+  | "new"
+  | DraftPage
+  | "pulls"
+  | "dashboards"
+  | "usage"
+  | "settings"
+  | "sources"
+  | "archived";
 
 const PAGES: readonly PageName[] = ["pulls", "dashboards", "usage", "settings", "sources"];
 
 /** What the main column shows: the active thread, or an Obsidian note or a page over it. */
-export type MainMode = { kind: "thread" } | NoteMode | { kind: "page"; page: PageName };
+export type MainMode =
+  | { kind: "thread" }
+  | NoteMode
+  | {
+      kind: "page";
+      page: PageName;
+      previous?: NoteMode | { kind: "page"; page: Exclude<PageName, "new" | DraftPage> };
+    };
+
+/** A task may interrupt a note or a settings page. Keep just that view while
+ * switching drafts, never a growing stack of covered pages. */
+export function pageOver(mode: MainMode, page: PageName): MainMode {
+  if (mode.kind === "thread" || (page !== "new" && !isDraftPage(page)))
+    return { kind: "page", page };
+  const previous =
+    mode.kind === "note"
+      ? mode
+      : mode.page === "new" || isDraftPage(mode.page)
+        ? mode.previous
+        : { kind: "page" as const, page: mode.page };
+  return previous ? { kind: "page", page, previous } : { kind: "page", page };
+}
 
 /** Legacy prefix still accepted as an alias for the root window. */
 export const V2_PATH = "/v2";
@@ -42,6 +77,9 @@ export function stripV2Prefix(pathname: string): string {
 /** The page that an address names: `/usage`, `/dashboards/<id>`, or `/v2/usage`. */
 export function pageOfPath(pathname: string): PageName | null {
   const clean = stripV2Prefix(pathname);
+  const draft = /^\/new\/([a-zA-Z0-9_-]+)\/?$/.exec(clean);
+  if (draft) return `new/${draft[1]}`;
+  if (clean === "/new" || clean === "/new/") return "new";
   if (isArchivedPath(clean)) return "archived";
   const part = clean.split("/")[1] ?? "";
   return PAGES.find((page) => page === part) ?? null;

@@ -70,6 +70,13 @@ export function WorkspaceBar({
   rightExpanded,
   onToggleRightExpanded,
 }: WorkspaceBarProps) {
+  const previous = mainMode.kind === "page" ? mainMode.previous : undefined;
+  const backLabel =
+    previous?.kind === "note"
+      ? "Back to note"
+      : previous
+        ? "Back to previous page"
+        : "Back to thread";
   const panelName = RIGHT_PANELS.find((panel) => panel.id === rightPanel)?.label.toLowerCase();
   const [menuState, setMenuState] = useState<{
     kind: "repo" | "branch";
@@ -152,16 +159,16 @@ export function WorkspaceBar({
       {mainMode.kind === "page" ? (
         // The page says its own name under the bar.
         <div {...stylex.props(styles.crumbs)}>
-          {activeThread && (
+          {(activeThread || previous) && (
             <Button
               variant="ghost"
               pill
-              aria-label="Back to thread"
+              aria-label={backLabel}
               xstyle={styles.backButton}
               onClick={onBackToThread}
             >
               <V2Icon name="arrow-left" size={14} />
-              <span {...stylex.props(styles.backLabel)}>Back to thread</span>
+              <span {...stylex.props(styles.backLabel)}>{backLabel}</span>
             </Button>
           )}
         </div>

@@ -38,6 +38,13 @@ export function optionChoice(option: OwnedSetting["options"][number]) {
 
 /** The agents that Med can start on this computer, once `enabled`. */
 export function useAgentPresets(enabled: boolean, fetcher: typeof fetch = browserFetch) {
+  return useAgentPresetRequest(enabled, fetcher).agents;
+}
+
+/** A full page can offer a retry without losing the task being written. */
+export function useAgentPresetRequest(enabled: boolean, fetcher: typeof fetch = browserFetch) {
+  const [attempt, retry] = useState(0);
+  const [failure, setFailure] = useState<number>();
   const [agents, setAgents] = useState<AgentPreset[] | null>(null);
   useEffect(() => {
     if (!enabled || agents) return;
@@ -47,10 +54,12 @@ export function useAgentPresets(enabled: boolean, fetcher: typeof fetch = browse
         signal: controller.signal,
       })
       .then((result) => setAgents(result.agents))
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setFailure(attempt);
+      });
     return () => controller.abort();
-  }, [enabled, agents, fetcher]);
-  return agents;
+  }, [enabled, agents, fetcher, attempt]);
+  return { agents, failed: !agents && failure === attempt, retry: () => retry((n) => n + 1) };
 }
 
 // Kept for the window: Claude Code answers in about a second the first time.

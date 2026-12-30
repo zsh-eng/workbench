@@ -32,6 +32,7 @@ export type V2IconName =
   | "stop"
   | "check"
   | "x"
+  | "trash"
   | "expand"
   | "restore"
   | "alert"
@@ -88,6 +89,7 @@ const MAP: Record<V2IconName, IconName> = {
   stop: "stop",
   check: "check",
   x: "close",
+  trash: "trash",
   alert: "alert",
   plus: "plus",
   sparkle: "claude",

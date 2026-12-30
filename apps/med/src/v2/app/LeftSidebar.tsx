@@ -1,5 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
-import type { Dispatch, SetStateAction } from "react";
+import { useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import { threadTitle } from "@/shared/threads";
+import type { ThreadDrafts } from "@/v2/app/thread-drafts";
+import type { DraftPage } from "@/v2/behaviors/main-mode";
+import { text } from "@/v2/theme/shared";
 import type { PageName, SidebarView } from "@/v2/app/types";
 import type { Notifications } from "@/v2/app/use-notifications";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
@@ -29,6 +33,8 @@ interface LeftSidebarProps {
   onTogglePage: (page: PageName) => void;
   onHide: () => void;
   onNewThread: () => void;
+  drafts: ThreadDrafts;
+  onOpenDraft: (page: DraftPage) => void;
   /** `awaitDelivery` keeps the selection for a thread that the stream has not sent yet. */
   onSelectThread: (id: string, awaitDelivery?: boolean) => void;
   onUnreadChange: (item: SidebarItem, unread: boolean) => void;
@@ -58,6 +64,8 @@ export function LeftSidebar({
   onTogglePage,
   onHide,
   onNewThread,
+  drafts,
+  onOpenDraft,
   onSelectThread,
   onUnreadChange,
 }: LeftSidebarProps) {
@@ -90,7 +98,13 @@ export function LeftSidebar({
       </div>
 
       {/* The top actions: rows like the threads under them. */}
-      <Button variant="ghost" xstyle={styles.navRow} onClick={onNewThread}>
+      <Button
+        variant="ghost"
+        data-slot="new-thread"
+        aria-current={page === "new" ? "page" : undefined}
+        xstyle={[styles.navRow, page === "new" && styles.navRowActive]}
+        onClick={onNewThread}
+      >
         <V2Icon name="plus" size={14} xstyle={styles.navIcon} />
         <span>New</span>
       </Button>
@@ -106,6 +120,7 @@ export function LeftSidebar({
 
       {/* Sidebar body: Threads or Notifications */}
       <div {...stylex.props(styles.body)}>
+        {view === "threads" && <Drafts source={drafts} page={page} onOpenDraft={onOpenDraft} />}
         {view === "notifications" ? (
           <NotificationsView
             items={notifications.notifications}
@@ -162,6 +177,37 @@ export function LeftSidebar({
       ))}
     </aside>
   );
+}
+
+function Drafts({
+  source,
+  page,
+  onOpenDraft,
+}: {
+  source: ThreadDrafts;
+  page: PageName | null;
+  onOpenDraft: (page: DraftPage) => void;
+}) {
+  const drafts = useSyncExternalStore(source.subscribe, source.all);
+  return drafts.length ? (
+    <section aria-label="Drafts" {...stylex.props(styles.drafts)}>
+      <div {...stylex.props(styles.draftsLabel)}>Drafts</div>
+      {drafts.map((draft) => (
+        <Button
+          key={draft.page}
+          variant="ghost"
+          data-slot="thread-draft"
+          aria-current={page === draft.page ? "page" : undefined}
+          xstyle={[styles.navRow, page === draft.page && styles.navRowActive]}
+          onClick={() => onOpenDraft(draft.page)}
+        >
+          <span {...stylex.props(text.truncate)}>
+            {threadTitle(draft.prompt.trimStart().slice(0, 128))}
+          </span>
+        </Button>
+      ))}
+    </section>
+  ) : null;
 }
 
 const styles = stylex.create({
@@ -229,6 +275,15 @@ const styles = stylex.create({
     marginInline: -8,
     paddingBlock: 0,
     paddingInline: 8,
+  },
+  drafts: { display: "flex", flexDirection: "column" },
+  draftsLabel: {
+    marginTop: 18,
+    marginBottom: 4,
+    marginInline: 10,
+    fontSize: 12.5,
+    fontWeight: 500,
+    color: tokens.muted,
   },
   // In the place of the list's first section label.
   connecting: {

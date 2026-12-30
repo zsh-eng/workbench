@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import {
+  isDraftPage,
   pageOfPath,
   pathOfPage,
   reviewIdOfPath,
@@ -35,7 +36,12 @@ export function usePageAddress(
       history.replaceState(history.state, "", "/");
       return;
     }
-    if (pageOfPath(location.pathname) !== page) {
+    const current = pageOfPath(location.pathname);
+    if (current === "new" && isDraftPage(page)) {
+      // The first word gives this page a durable address. Back should go to
+      // where the writer came from, without an empty prompt in between.
+      history.replaceState(null, "", pathOfPage(page));
+    } else if (current !== page) {
       history.pushState(null, "", pathOfPage(page));
     }
   }, [page, pendingReviewId]);
