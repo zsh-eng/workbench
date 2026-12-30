@@ -311,8 +311,13 @@ export function descendants(folders: Folder[], root: string) {
   for (const id of ids) for (const f of folders) if (f.parentId === id) ids.add(f.id);
   return ids;
 }
-export const dateLabel = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+// Reuse the calendar and locale data across every item in a search.
+const entryDate = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+});
+export const dateLabel = (at: number) => entryDate.format(at);
 export const sizeLabel = (bytes: number) =>
   bytes >= 1024 ** 3
     ? (bytes / 1024 ** 3).toFixed(2) + " GB"

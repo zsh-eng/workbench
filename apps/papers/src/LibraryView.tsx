@@ -12,27 +12,21 @@ import {
 import {
   Archive,
   ArchiveRestore,
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
   BookOpen,
   ChevronRight,
   Clock3,
   Ellipsis,
   FilePlus2,
-  SquarePen,
   FolderInput,
   FolderPlus,
-  LayoutGrid,
-  List,
   Menu as MenuIcon,
-  PanelLeftOpen,
   Pencil,
   Plus,
-  Search,
   Star,
   Trash2,
   X,
 } from "lucide-react";
+import { Compose, Grid, Magnifier, Rows, SidebarLeft, Sort } from "@workbench/workspace-icons";
 import { PaperTable, useColumns } from "./PaperTable";
 import { defaultOrder, orderPapers, sorts, type Field } from "./ordering";
 import { Cover } from "./Cover";
@@ -159,7 +153,7 @@ function EmptyShelf({ page, search, reset }: { page: string; search: boolean; re
   if (search)
     return (
       <div className="blank">
-        <Search />
+        <Magnifier />
         <h2>No matching papers</h2>
         <p>Try a title, author, tag, passage or note.</p>
         <button className="secondary" onClick={reset}>
@@ -462,110 +456,32 @@ function Shelf({ view, tree }: { view: Route; tree: ReturnType<typeof useNavigat
         onPointerLeave={() => point(null)}
         onScroll={() => point(null)}
       >
-        <div className={"shelf" + (!grid && !history && !articles ? " table-shelf" : "")}>
-          {parent && (
-            <a className="crumb" href={folderPath(parent.id)}>
-              {parent.name}
-              <ChevronRight />
-            </a>
-          )}
+        <div
+          className={
+            "shelf" + (history ? " history-shelf" : !grid && !articles ? " table-shelf" : "")
+          }
+        >
           <header className="lib-head">
-            {(phone || wide === "none") && (
-              <IconButton label="Show sidebar" onClick={collapse}>
-                {phone ? <MenuIcon /> : <PanelLeftOpen />}
-              </IconButton>
-            )}
-            <h1>{title}</h1>
-            {!history && <span className="total">{result.length.toLocaleString()}</span>}
-            {folder && <FolderActions folder={folder} />}
-            <div className="lib-tools">
-              {(phone || wide === "none") && (
-                <IconButton label="Search" onClick={search}>
-                  <Search />
-                </IconButton>
-              )}
-              {!history && (
-                <>
-                  <div className="view-settings">
-                    <SelectMenu
-                      label="Sort papers"
-                      value={sort}
-                      options={sorts}
-                      onChange={order}
-                      trigger={
-                        <>
-                          {direction === "desc" ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
-                          {grid && <span>{sorts.find(([key]) => key === sort)?.[1]}</span>}
-                        </>
-                      }
-                    />
-                    {!grid && !articles && columns.menu}
-                  </div>
-                  {phone ? (
-                    <IconButton
-                      label={grid ? "List view" : "Grid view"}
-                      onClick={() => setMode(grid ? "list" : "grid")}
-                    >
-                      {grid ? <List /> : <LayoutGrid />}
-                    </IconButton>
-                  ) : (
-                    <div className="segmented">
-                      <IconButton
-                        label="Grid view"
-                        aria-pressed={grid}
-                        onClick={() => setMode("grid")}
-                      >
-                        <LayoutGrid />
-                      </IconButton>
-                      <IconButton
-                        label="List view"
-                        aria-pressed={!grid}
-                        onClick={() => setMode("list")}
-                      >
-                        <List />
-                      </IconButton>
-                    </div>
-                  )}
-                </>
-              )}
-              {!phone && <span className="tool-divider" />}
-              {(!phone || history) && (
-                <IconButton
-                  label="New note"
-                  title="New note (⇧N)"
-                  onClick={() => show({ type: "write" })}
-                >
-                  <SquarePen />
-                </IconButton>
-              )}
-              <button
-                className="primary add"
-                aria-label="Add papers"
-                onClick={() => show({ type: "add" })}
-              >
-                <Plus />
-                <span>Add</span>
-              </button>
-            </div>
-          </header>
-          {searching && (
-            <div className="search-field">
-              <Search />
-              <input
-                ref={input}
-                aria-label="Search library"
-                placeholder={
-                  history
-                    ? "Search highlights and notes"
-                    : articles
+            {searching && !history ? (
+              <div className="search-field">
+                <Magnifier />
+                <input
+                  ref={input}
+                  aria-label="Search library"
+                  placeholder={
+                    articles
                       ? "Find a phrase in articles"
                       : "Titles, authors, tags, highlights and notes"
-                }
-                maxLength={500}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {!history && (
+                  }
+                  maxLength={500}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {!articles && (
+                  <span className="matched-count" aria-live="polite">
+                    {result.length.toLocaleString()}
+                  </span>
+                )}
                 <SelectMenu
                   label="Search in"
                   options={
@@ -580,14 +496,111 @@ function Shelf({ view, tree }: { view: Route; tree: ReturnType<typeof useNavigat
                     input.current?.focus();
                   }}
                 />
-              )}
-              <IconButton label="Close search" onClick={clear}>
-                <X />
-              </IconButton>
-            </div>
-          )}
+                <IconButton label="Close search" onClick={clear}>
+                  <X />
+                </IconButton>
+              </div>
+            ) : (
+              <>
+                {(phone || wide === "none") && (
+                  <IconButton label="Show sidebar" onClick={collapse}>
+                    {phone ? <MenuIcon /> : <SidebarLeft />}
+                  </IconButton>
+                )}
+                {parent && (
+                  <a className="crumb" href={folderPath(parent.id)} title={parent.name}>
+                    <span>{parent.name}</span>
+                    <ChevronRight />
+                  </a>
+                )}
+                <h1 title={title}>{title}</h1>
+                {!history && <span className="total">{result.length.toLocaleString()}</span>}
+                {folder && <FolderActions folder={folder} />}
+                <div className="lib-tools">
+                  {!history && (phone || wide === "none") && (
+                    <IconButton label="Search" onClick={search}>
+                      <Magnifier />
+                    </IconButton>
+                  )}
+                  {!history && (
+                    <>
+                      <div className="view-settings">
+                        <SelectMenu
+                          label="Sort papers"
+                          value={sort}
+                          options={sorts}
+                          onChange={order}
+                          trigger={
+                            <>
+                              <Sort className={direction === "asc" ? "ascending" : ""} />
+                              {grid && <span>{sorts.find(([key]) => key === sort)?.[1]}</span>}
+                            </>
+                          }
+                        />
+                        {!grid && !articles && columns.menu}
+                      </div>
+                      <IconButton
+                        label={grid ? "List view" : "Grid view"}
+                        onClick={() => setMode(grid ? "list" : "grid")}
+                        title={grid ? "Show as list" : "Show covers"}
+                      >
+                        {grid ? <Rows /> : <Grid />}
+                      </IconButton>
+                    </>
+                  )}
+                  {!phone && <span className="tool-divider" />}
+                  {(!phone || history) && (
+                    <IconButton
+                      label="New note"
+                      title="New note (⇧N)"
+                      onClick={() => show({ type: "write" })}
+                    >
+                      <Compose />
+                    </IconButton>
+                  )}
+                  <button
+                    className="secondary add"
+                    aria-label="Add papers"
+                    onClick={() => show({ type: "add" })}
+                  >
+                    <Plus />
+                    <span>Add</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </header>
           {history ? (
-            <Margins ix={ix} query={deferred} />
+            <Margins
+              ix={ix}
+              query={deferred}
+              search={
+                <div className="search-field">
+                  <Magnifier />
+                  <input
+                    ref={input}
+                    aria-label="Search highlights and notes"
+                    placeholder={phone ? "Search" : "Search highlights and notes"}
+                    maxLength={500}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  {query ? (
+                    <IconButton
+                      label="Clear search"
+                      onClick={() => {
+                        clear();
+                        input.current?.focus();
+                      }}
+                    >
+                      <X />
+                    </IconButton>
+                  ) : (
+                    <kbd>/</kbd>
+                  )}
+                </div>
+              }
+            />
           ) : articles ? (
             <ArticleSearch query={deferred} papers={result} />
           ) : !result.length ? (

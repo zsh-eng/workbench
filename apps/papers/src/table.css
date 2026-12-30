@@ -1,11 +1,5 @@
 /* One native scrolling table. Fixed tracks keep the title, years and
    counts aligned across every row, independent of the sort order. */
-.table-shelf {
-  padding-inline: clamp(30px, 4.25cqw, 72px);
-}
-.table-shelf .lib-head {
-  margin-bottom: var(--space-6);
-}
 .list {
   margin-inline: calc(-1 * var(--space-2));
   width: calc(100% + var(--space-4));
@@ -17,7 +11,7 @@
 }
 .list thead {
   position: sticky;
-  top: 0;
+  top: var(--library-bar);
   z-index: 6;
   background: var(--bg);
 }
@@ -90,7 +84,7 @@
 }
 .list .paper-item {
   position: relative;
-  scroll-margin-top: var(--space-10);
+  scroll-margin-top: calc(var(--library-bar) + var(--space-10));
 }
 .list .paper-item:is([data-pointed], :focus-within) {
   background: var(--rail);
@@ -139,7 +133,7 @@
   height: calc(var(--row-height) - 1px);
   gap: 6px;
   position: static;
-  scroll-margin-block: var(--space-10);
+  scroll-margin-block: calc(var(--library-bar) + var(--space-10));
 }
 .list .paper-link::after {
   content: "";
@@ -204,9 +198,6 @@
   }
 }
 @container (width < 550px) {
-  .table-shelf {
-    padding-inline: var(--space-4);
-  }
   .list {
     margin-inline: -4px;
     width: calc(100% + 8px);

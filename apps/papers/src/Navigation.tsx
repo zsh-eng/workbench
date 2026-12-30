@@ -1,28 +1,25 @@
 import { useLayoutEffect, useRef, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
 import {
-  Archive,
-  ChevronDown,
-  ChevronRight,
-  Clock3,
-  Highlighter,
-  LibraryBig,
-  PanelLeftClose,
-  Plus,
-  Search,
-  Star,
-  X,
-} from "lucide-react";
+  Annotate,
+  ArchiveBox,
+  Books,
+  BookmarkStar,
+  Magnifier,
+  Recent,
+  SidebarLeft,
+} from "@workbench/workspace-icons";
 import { sortFolders } from "./model";
 import { IconButton } from "./ui";
 import { folderPath, usePapers, type Index } from "./context";
 import type { SyncStatus } from "@zsh-eng/local-sync";
 import type { Route } from "./LibraryView";
 export const views = [
-  ["library", "Library", LibraryBig],
-  ["recent", "Recently read", Clock3],
-  ["starred", "Starred", Star],
-  ["notes", "Highlights & notes", Highlighter],
-  ["archive", "Archive", Archive],
+  ["library", "Library", Books],
+  ["recent", "Recently read", Recent],
+  ["starred", "Starred", BookmarkStar],
+  ["notes", "Highlights & notes", Annotate],
+  ["archive", "Archive", ArchiveBox],
 ] as const;
 export const headings = Object.fromEntries(views.map(([id, label]) => [id, label]));
 export function syncLabel(status?: SyncStatus) {
@@ -109,7 +106,39 @@ export function Navigation({
           aria-label="Library settings"
           aria-haspopup="dialog"
         >
-          Papers
+          <svg
+            className="library-seal"
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M3.45 6.4 11.2 2.7a1.4 1.4 0 0 1 1.85.67l4.8 10.08a1.4 1.4 0 0 1-.65 1.85L9.45 19a1.4 1.4 0 0 1-1.85-.66L2.8 8.25a1.4 1.4 0 0 1 .65-1.85Z"
+              fill="currentColor"
+              opacity=".24"
+            />
+            <rect
+              x="2.5"
+              y="4"
+              width="11.6"
+              height="14.6"
+              rx="1.65"
+              transform="rotate(-13 2.5 4)"
+              fill="currentColor"
+            />
+            <rect
+              x="8.3"
+              y="1.5"
+              width="10.4"
+              height="13.7"
+              rx="1.55"
+              transform="rotate(8 8.3 1.5)"
+              className="seal-sheet"
+            />
+          </svg>
+          <span>Papers</span>
           <ChevronDown aria-hidden />
           {(status?.failure || status?.auth.status === "expired") && (
             <span className="sync-alert" role="status" aria-label={syncLabel(status)} />
@@ -121,11 +150,11 @@ export function Navigation({
             title={"Search  " + (/Mac|iPad|iPhone/.test(navigator.platform) ? "⌘K" : "Ctrl K")}
             onClick={search}
           >
-            <Search />
+            <Magnifier />
           </IconButton>
         )}
         <IconButton label={drawer ? "Close navigation" : "Hide sidebar"} onClick={toggle}>
-          {drawer ? <X /> : <PanelLeftClose />}
+          {drawer ? <X /> : <SidebarLeft />}
         </IconButton>
       </div>
       <nav ref={list}>
@@ -176,7 +205,7 @@ export function Navigation({
               <div
                 key={f.id}
                 className={"tree-row " + (chosen ? "chosen" : "")}
-                style={{ paddingLeft: Math.min(depth, 6) * 13 }}
+                style={{ paddingLeft: Math.min(depth, 6) * 15 }}
               >
                 {parents.has(f.id) ? (
                   <button
