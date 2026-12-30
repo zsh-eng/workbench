@@ -7,6 +7,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { getCM } from "@replit/codemirror-vim";
+import { watchGraphemes } from "./vim-grapheme";
 
 // CodeMirror and Vim draw separate cursor layers. Match the specificity of
 // CodeMirror's *focused* selection rule as well as its inactive one. Without
@@ -250,6 +251,7 @@ export function watchVim(view: EditorView, mode: (value: string) => void) {
   const cm = getCM(view);
   mode(cm ? "normal" : "");
   if (!cm) return;
+  const stopGraphemes = watchGraphemes(cm);
   const change = (e: { mode: string }) => {
     mode(e.mode);
     view.plugin(cursor)?.refresh();
@@ -312,6 +314,7 @@ export function watchVim(view: EditorView, mode: (value: string) => void) {
   return () => {
     stopped = true;
     clearTimeout(timer);
+    stopGraphemes();
     cm.openNotification = notify;
     cm.getRange = range;
     cm.off("vim-keypress", key);
