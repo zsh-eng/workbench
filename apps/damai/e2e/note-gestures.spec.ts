@@ -143,6 +143,107 @@ test("the focused editor accepts a slow right swipe without a software keyboard"
   await expect(app.locator('div[role="dialog"]')).toHaveCount(0);
 });
 
+test("UIKit owns eligible pulls and the drawer still tracks non-cancelable moves", async ({
+  app,
+}) => {
+  const trace = await editor(app).evaluate(async (note) => {
+    const messages: Record<string, unknown>[] = [],
+      haptics: string[] = [];
+    const damaiPan = {
+      postMessage: async (body: Record<string, unknown>) => {
+        messages.push(body);
+        return true;
+      },
+    };
+    Object.assign(window, {
+      damaiNative: { platform: "ios", haptic: async (kind: string) => haptics.push(kind) },
+    });
+    Object.defineProperty(window, "webkit", {
+      configurable: true,
+      value: { messageHandlers: { damaiPan } },
+    });
+    const send = (type: string, dx = 0, dy = 0) => {
+      const touches =
+        type === "touchcancel" || type === "touchend"
+          ? []
+          : [{ clientX: 128 + dx, clientY: 186 + dy }];
+      const event = new Event(type, { bubbles: true, cancelable: false });
+      Object.assign(event, { touches, targetTouches: touches, changedTouches: touches });
+      note.dispatchEvent(event);
+    };
+    send("touchstart");
+    await Promise.resolve();
+    send("touchmove", 2, 100);
+    const cue = document.querySelector<HTMLElement>("[data-search-pull]")!;
+    const armed = cue.hasAttribute("data-armed");
+    send("touchend");
+    const range = window.getSelection()!;
+    range.selectAllChildren(note);
+    send("touchstart");
+    send("touchcancel");
+    range.removeAllRanges();
+    const scroller = note.closest<HTMLElement>(".cm-scroller")!;
+    scroller.scrollTop = 70;
+    send("touchstart");
+    await Promise.resolve();
+    send("touchmove", 144, 6);
+    const body = document.querySelector('[role="dialog"][aria-label="Files"]');
+    const extent = body?.getBoundingClientRect().right;
+    send("touchcancel");
+    return { messages, armed, haptics, extent };
+  });
+  expect(trace.messages).toHaveLength(3);
+  expect(trace.messages[0]).toMatchObject({ atTop: true, x: 128, y: 186 });
+  expect(trace.messages[1]).toMatchObject({ atTop: false });
+  expect(trace.messages[2]).toEqual({ cancel: trace.messages[1]!.id });
+  expect(trace.armed).toBe(false);
+  expect(trace.haptics).toEqual([]);
+  expect(trace.extent).toBeCloseTo(144, -1);
+  await expect(app.locator('div[role="dialog"]')).toHaveCount(0);
+  await expect(field(app)).toHaveCount(0);
+  await app.evaluate(
+    (target) =>
+      window.dispatchEvent(
+        new CustomEvent("damai:command", { detail: { id: "view.quickOpen", target } }),
+      ),
+    trace.messages[0]!.file,
+  );
+  await expect(field(app)).toBeFocused();
+});
+
+test("a table keeps its own horizontal gesture in the iPhone shell", async ({ app }) => {
+  await button(app, "Quick open").tap();
+  await field(app).fill("Field recordings");
+  await app.getByRole("option").filter({ hasText: "Field recordings" }).first().tap();
+  const table = focus(app).locator(".md-table-scroll").first();
+  await expect(table).toBeVisible();
+  const state = await table.evaluate((node) => {
+    let grants = 0;
+    const damaiPan = {
+      postMessage: async () => {
+        grants++;
+        return true;
+      },
+    };
+    Object.assign(window, { damaiNative: { platform: "ios" } });
+    Object.defineProperty(window, "webkit", {
+      configurable: true,
+      value: { messageHandlers: { damaiPan } },
+    });
+    const emit = (type: string, x: number) => {
+      const touches = type === "touchcancel" ? [] : [{ clientX: x, clientY: 280 }];
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { touches, targetTouches: touches, changedTouches: touches });
+      return !node.dispatchEvent(event);
+    };
+    emit("touchstart", 95);
+    const prevented = emit("touchmove", 262);
+    emit("touchcancel", 262);
+    return { prevented, grants };
+  });
+  expect(state).toEqual({ prevented: false, grants: 0 });
+});
+
 test("a swipe follows the finger, allows reversal and only arms Quick open at the top", async ({
   app,
   browserName,

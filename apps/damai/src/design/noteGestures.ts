@@ -9,7 +9,41 @@ type Actions = {
   settle: (surface: Surface, open: boolean) => void;
   search: () => void;
   cue: HTMLElement;
+  file: () => string | undefined;
 };
+
+type PanHandler = { postMessage: (body: Record<string, unknown>) => Promise<boolean> };
+let sequence = 0;
+
+// Only the editor can identify a table, a selection or a nested scroll position.
+// Grant one matching UIKit touch, never a blanket permission for the whole view.
+function nativePan(file: string | undefined, x: number, y: number, atTop: boolean) {
+  if (!file || window.damaiNative?.platform !== "ios") return;
+  const handler = (window as Window & { webkit?: { messageHandlers?: { damaiPan?: PanHandler } } })
+    .webkit?.messageHandlers?.damaiPan;
+  if (!handler) return;
+  const id = ++sequence;
+  const root = document.documentElement;
+  const top = parseFloat(root.style.getPropertyValue("--native-top")) || 44;
+  const accepted = handler.postMessage({
+    id,
+    file,
+    x,
+    y,
+    atTop,
+    top,
+    dark: root.dataset.theme === "dark",
+  });
+  let pending = true;
+  return {
+    accepted,
+    cancel() {
+      if (!pending) return;
+      pending = false;
+      void handler.postMessage({ cancel: id }).catch(() => {});
+    },
+  };
+}
 const reduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 const arm = 72,
   disarm = 46;
@@ -18,7 +52,7 @@ const excluded =
 
 // Attach a cancellable listener only for the direction decision. Vertical
 // swipes outside the very top of a note are immediately returned to WebKit.
-export function noteGestures({ eligible, reveal, settle, search, cue }: Actions) {
+export function noteGestures({ eligible, reveal, settle, search, cue, file }: Actions) {
   const owner = new AbortController();
   let end: (() => void) | undefined;
   let settleNote: Animation | undefined, fade: Animation | undefined;
@@ -54,8 +88,9 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
       const edge = x0 <= 20 || innerWidth - x0 <= 20;
       if (keyboard && !edge) return;
       const atTop = scroller.scrollTop <= 2 && !keyboard;
+      const native = nativePan(file(), x0, y0, atTop);
       const still = reduced();
-      let axis: "search" | "drawer" | undefined;
+      let axis: "search" | "native" | "drawer" | undefined;
       let surface: Surface | null = null;
       let armed = false,
         ticked = false,
@@ -69,6 +104,7 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
       const scope = new AbortController();
       const config = { capture: true, passive: false, signal: scope.signal };
       function cancel() {
+        native?.cancel();
         finish();
       }
       function finish(event?: TouchEvent) {
@@ -77,6 +113,7 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
         end = undefined;
         if (!axis) return;
         if (event?.cancelable) event.preventDefault();
+        if (axis === "native") return;
         const v = event && event.timeStamp - time < 85 ? speed : 0;
         if (axis === "drawer" && surface) {
           coast(surface.panel, -v);
@@ -100,37 +137,54 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
         if (committed) search();
       }
       end = cancel;
+      void native?.accepted.then(
+        (ok) => {
+          if (!ok) finish();
+        },
+        () => finish(),
+      );
       function track(event: TouchEvent) {
-        if (!event.cancelable || event.touches.length !== 1) return cancel();
+        if (event.touches.length !== 1) return cancel();
+        if (!event.cancelable && !native) return cancel();
         const touch = event.touches[0]!;
-        const dx = touch.clientX - x0,
-          dy = touch.clientY - y0,
+        // UIKit can already be translating the web view. Classify against
+        // the stationary screen so its motion never changes the chosen axis.
+        const screen = native && start.screenX !== undefined;
+        const dx = screen ? touch.screenX - start.screenX : touch.clientX - x0,
+          dy = screen ? touch.screenY - start.screenY : touch.clientY - y0,
           ax = Math.abs(dx),
           ay = Math.abs(dy);
         if (!axis) {
+          if (!ax && !ay) return;
           if (window.getSelection()?.isCollapsed === false || !eligible(scroller!)) return cancel();
           const sideways =
             ax > ay && (!keyboard || (x0 <= 20 && dx > 0) || (innerWidth - x0 <= 20 && dx < 0));
           const down = atTop && dy > 0 && scroller!.scrollTop <= 2;
-          if (!sideways && !down) return cancel();
+          if (!sideways && !down) return finish();
           // WebKit can give the first uncancelled move to scrolling. Reserve
           // eligible pulls immediately, then resolve small diagonal drift.
-          event.preventDefault();
+          if (event.cancelable) event.preventDefault();
           const travel = Math.max(ax, ay);
           if (travel < 6 || (travel < 18 && travel < Math.min(ax, ay) * 1.25)) return;
           if (sideways) {
+            // Live DOM tracking owns this swipe. UIKit only rescues swipes
+            // for which WebKit never delivered directional moves.
+            native?.cancel();
             sign = dx > 0 ? 1 : -1;
             surface = reveal(dx > 0 ? "left" : "right", cancel);
             if (!surface) return cancel();
             extent = Math.max(1, surface.panel.offsetWidth);
             axis = "drawer";
+          } else if (native) {
+            axis = "native";
           } else {
             axis = "search";
             settleNote?.cancel();
             fade?.cancel();
             haptic("prepare");
           }
-        } else event.preventDefault();
+        } else if (event.cancelable) event.preventDefault();
+        if (axis === "native") return;
         distance = Math.max(0, axis === "drawer" ? dx * sign : dy);
         if (event.timeStamp > time)
           speed = 0.3 * speed + (0.7 * (distance - previous)) / (event.timeStamp - time);
@@ -156,7 +210,17 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
       }
       document.addEventListener("touchmove", track, config);
       document.addEventListener("touchend", finish, config);
-      document.addEventListener("touchcancel", cancel, config);
+      // The nested WebKit scroll view can cancel the DOM stream while the
+      // one-finger UIKit observer keeps tracking. Selection still wins.
+      document.addEventListener("touchcancel", () => finish(), config);
+      document.addEventListener("compositionstart", cancel, config);
+      document.addEventListener(
+        "selectionchange",
+        () => {
+          if (window.getSelection()?.isCollapsed === false) cancel();
+        },
+        config,
+      );
       window.addEventListener("blur", cancel, config);
       window.addEventListener("resize", cancel, config);
     },

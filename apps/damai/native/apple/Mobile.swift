@@ -217,6 +217,7 @@ private final class WorkspaceController: UIViewController {
     let browser = Browser()
     private var shortcuts: [UIKeyCommand] = []
     private var bars: WorkspaceBars?
+    private var pan: NotePan?
     private var colorObserver: NSKeyValueObservation?
     private var status: UIStatusBarStyle = .default
     override var preferredStatusBarStyle: UIStatusBarStyle { status }
@@ -245,6 +246,7 @@ private final class WorkspaceController: UIViewController {
             web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
         bars = WorkspaceBars(browser, in: view)
+        pan = NotePan(browser)
         browser.onBindings = { [weak self] in self?.updateShortcuts($0) }
         browser.onReady = { [weak self] in self?.bars?.updateInsets(force: true) }
         browser.onFailure = { [weak self] message in

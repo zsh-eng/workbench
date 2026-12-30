@@ -73,6 +73,7 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
     if (!state.mobile || !cue.current) return;
     return noteGestures({
       cue: cue.current,
+      file: () => c.w.current?.id,
       eligible: (el) => {
         const now = c.w.state;
         return (
