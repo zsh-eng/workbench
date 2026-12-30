@@ -85,14 +85,14 @@ const s = stylex.create({
   },
 });
 type Editor = ReturnType<typeof writer>;
-type Props = { c: Controller; file: string; pane: string; settings: SettingsValue };
-export function Note({ c, file, pane, settings }: Props) {
+type Props = { c: Controller; file: string; pane: string; tab: string; settings: SettingsValue };
+export function Note({ c, file, pane, tab, settings }: Props) {
   const root = useRef<HTMLDivElement>(null),
     editor = useRef<Editor | null>(null);
   const [mode, showMode] = useState("");
   const [find, setFind] = useState<{ view: EditorView; start: string }>();
   useLayoutEffect(() => {
-    const current = writer(root.current!, c, pane, file, showMode);
+    const current = writer(root.current!, c, pane, file, tab, showMode);
     editor.current = current;
     const reveal = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== pane) return;
@@ -109,7 +109,7 @@ export function Note({ c, file, pane, settings }: Props) {
       editor.current = null;
       current.destroy();
     };
-  }, [c, file, pane]);
+  }, [c, file, pane, tab]);
   useLayoutEffect(() => editor.current?.configure(settings), [settings]);
   return (
     <div {...stylex.props(s.root)} data-note={file}>

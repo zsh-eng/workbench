@@ -423,6 +423,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
             "pane.down",
             "pane.zoom",
             "pane.balance",
+            "tab.duplicate",
             "pane.close",
             "pane.remove",
           ].map(command)}
@@ -500,6 +501,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
               {command("pane.remove")}
             </>
           )}
+          {menu.kind === "more" && entry && command("tab.duplicate")}
           {menu.kind === "more" && command("pane.close")}
           {entry && (
             <>

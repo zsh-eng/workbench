@@ -18,12 +18,14 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { SidebarLeft, SidebarRight, More, Magnifier } from "@workbench/workspace-icons";
-import { d, t } from "../design/tokens.stylex";
+import { d, t, tabMarker } from "../design/tokens.stylex";
 import { Icon, Keys, ui, DocIcon, Label } from "../design/ui";
 import { Note } from "../editor/Note";
 import { displayName } from "../vault/records";
 import {
   dockAt,
+  fileIn,
+  tabSuffixes,
   geometry,
   resize,
   type Box,
@@ -74,14 +76,15 @@ const s = stylex.create({
     display: "flex",
     alignItems: "center",
     height: d.top,
-    paddingInline: 11,
+    paddingInline: 9,
     flexShrink: 0,
-    gap: 3,
+    gap: 2,
     userSelect: "none",
     WebkitUserSelect: "none",
   },
   shoulder: { display: "flex", alignItems: "center", gap: 2, flexShrink: 0, width: 60 },
   end: { justifyContent: "flex-end" },
+  fitControls: { width: "auto" },
   slim: { width: 29 },
   trio: { width: 89 },
   tabs: {
@@ -97,16 +100,17 @@ const s = stylex.create({
   tab: {
     display: "flex",
     alignItems: "center",
-    paddingInline: 10,
+    paddingInlineStart: 8,
+    paddingInlineEnd: 5,
     paddingBlock: 0,
-    gap: 7,
-    flex: "0 1 197px",
+    gap: 4,
+    flex: "0 1 auto",
     minWidth: 96,
     maxWidth: 207,
     height: 31,
     alignSelf: "center",
     fontSize: "12.5px",
-    fontWeight: 450,
+    fontWeight: 470,
     borderRadius: d.m,
     backgroundColor: { default: "transparent", ":hover": t.hover },
     color: t.muted,
@@ -116,7 +120,6 @@ const s = stylex.create({
     backgroundColor: { default: t.hover, ":hover": t.hover },
     boxShadow: "none",
     color: t.ink,
-    fontWeight: 500,
   },
   singleTab: {
     fontSize: d.ui,
@@ -127,7 +130,10 @@ const s = stylex.create({
     maxWidth: 420,
     flex: "1 1 230px",
   },
-  activeIcon: { color: t.muted },
+  activeIcon: { color: t.muted, flexShrink: 0 },
+  ordinal: { flexShrink: 0, color: t.muted, fontSize: "11px", fontVariantNumeric: "tabular-nums" },
+  named: { display: "flex", alignItems: "baseline", minWidth: 0, gap: 4 },
+  numberTab: { minWidth: 127, gap: 3 },
   close: {
     height: 18,
     width: 18,
@@ -140,7 +146,18 @@ const s = stylex.create({
     backgroundColor: { default: "transparent", ":hover": t.hover },
     opacity: { default: 0.65, ":hover": 1 },
   },
-  plus: { alignSelf: "center", marginInlineStart: 4 },
+  idleClose: {
+    opacity: {
+      default: 0.65,
+      "@media (hover: hover) and (pointer: fine)": {
+        default: 0,
+        [stylex.when.ancestor(":hover", tabMarker)]: 0.75,
+        [stylex.when.ancestor(":focus-visible", tabMarker)]: 0.75,
+        ":hover": 1,
+      },
+    },
+  },
+  plus: { alignSelf: "center", marginInlineStart: 2 },
   crumb: {
     display: "flex",
     minWidth: 0,
@@ -280,6 +297,7 @@ function Empty({ c }: { c: Controller }) {
 }
 function Tabs({ c, pane, compact }: { c: Controller; pane: Pane; compact: boolean }) {
   const scroll = useRef<HTMLDivElement>(null);
+  const suffixes = tabSuffixes(pane);
   useLayoutEffect(() => {
     const active = scroll.current?.querySelector("[aria-selected=true]") as HTMLElement | undefined;
     if (active && scroll.current) {
@@ -310,9 +328,12 @@ function Tabs({ c, pane, compact }: { c: Controller; pane: Pane; compact: boolea
         handleDrop(c, pane.id, e, undefined, target?.dataset.tab);
       }}
     >
-      {pane.tabs.map((id) => {
-        const info = c.w.vault.entries.get(id);
+      {pane.tabs.map(({ id, file }) => {
+        const info = c.w.vault.entries.get(file);
         if (!info || info.deleted) return null;
+        const title = displayName(info.path);
+        const suffix = suffixes.get(id);
+        const label = title + (suffix ?? "");
         const chosen = id === pane.current;
         return (
           <button
@@ -322,18 +343,29 @@ function Tabs({ c, pane, compact }: { c: Controller; pane: Pane; compact: boolea
             data-tab={id}
             draggable
             aria-selected={chosen}
-            aria-label={displayName(info.path)}
+            aria-label={label}
             tabIndex={chosen ? 0 : -1}
             title={info.path}
-            {...stylex.props(s.tab, chosen && s.current, compact && s.singleTab)}
+            {...stylex.props(
+              tabMarker,
+              s.tab,
+              chosen && s.current,
+              compact && s.singleTab,
+              !!suffix && s.numberTab,
+            )}
             onDragStart={(e) => dragTab(e, id, pane.id)}
-            onClick={() => c.open(id, { pane: pane.id })}
+            onClick={() => c.selectTab(id, pane.id)}
             onAuxClick={(e) => {
               if (e.button === 1) c.closeTab(id, pane.id);
             }}
             onContextMenu={(e) => {
               e.preventDefault();
-              c.w.layer({ type: "actions", kind: "file", id, at: { x: e.clientX, y: e.clientY } });
+              c.w.layer({
+                type: "actions",
+                kind: "file",
+                id: file,
+                at: { x: e.clientX, y: e.clientY },
+              });
             }}
             onKeyDown={(e) => {
               if (e.key === "Delete") c.closeTab(id, pane.id);
@@ -347,13 +379,22 @@ function Tabs({ c, pane, compact }: { c: Controller; pane: Pane; compact: boolea
               }
             }}
           >
-            <span {...stylex.props(s.activeIcon)}>
-              <DocIcon path={info.path} size={14} />
+            {(compact || info.kind !== "note") && (
+              <span {...stylex.props(s.activeIcon)}>
+                <DocIcon path={info.path} size={14} />
+              </span>
+            )}
+            <span {...stylex.props(s.named)}>
+              <span {...stylex.props(ui.truncate)}>{title}</span>
+              {suffix && (
+                <span aria-hidden="true" {...stylex.props(s.ordinal)}>
+                  {suffix}
+                </span>
+              )}
             </span>
-            <Label>{displayName(info.path)}</Label>
             {!compact && (
               <span
-                {...stylex.props(s.close)}
+                {...stylex.props(s.close, !chosen && s.idleClose)}
                 data-close-tab
                 data-hint="Close tab"
                 onClick={(e) => {
@@ -395,7 +436,8 @@ const Title = memo(function Title({
   band,
 }: Omit<PaneProps, "box"> & { pane: Pane; band: number }) {
   const { layout, sidebar } = state;
-  const entry = c.w.vault.entries.get(pane.current);
+  const entry = c.w.vault.entries.get(fileIn(pane));
+  const title = entry ? displayName(entry.path) + (tabSuffixes(pane).get(pane.current) ?? "") : "";
   const side = leading && !sidebar.open;
   const arrows = band === 2;
   const wide = arrows && side;
@@ -409,7 +451,14 @@ const Title = memo(function Title({
         if (e.target === e.currentTarget && layout.root.type === "split") c.zoom();
       }}
     >
-      <div {...stylex.props(s.shoulder, narrow && s.slim, wide && s.trio)}>
+      <div
+        {...stylex.props(
+          s.shoulder,
+          narrow && s.slim,
+          wide && s.trio,
+          sidebar.tabBar && s.fitControls,
+        )}
+      >
         {side && (
           <Icon
             label="Show sidebar"
@@ -446,11 +495,11 @@ const Title = memo(function Title({
               {...stylex.props(s.crumb, focused && s.activeTitle)}
               data-hint={entry.path}
               aria-haspopup="dialog"
-              aria-label={"Open tabs, " + displayName(entry.path)}
+              aria-label={"Open tabs, " + title}
               draggable
-              onDragStart={(e) => dragTab(e, entry.id, pane.id)}
+              onDragStart={(e) => dragTab(e, pane.current, pane.id)}
               onAuxClick={(e) => {
-                if (e.button === 1) c.closeTab(entry.id, pane.id);
+                if (e.button === 1) c.closeTab(pane.current, pane.id);
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -463,12 +512,20 @@ const Title = memo(function Title({
               }}
               onClick={() => c.run("view.tabs")}
             >
-              <span {...stylex.props(ui.truncate)}>{displayName(entry.path)}</span>
+              <span {...stylex.props(ui.truncate)}>{title}</span>
             </button>
           )}
         </div>
       )}
-      <div {...stylex.props(s.shoulder, s.end, narrow && s.slim, wide && s.trio)}>
+      <div
+        {...stylex.props(
+          s.shoulder,
+          s.end,
+          narrow && s.slim,
+          wide && s.trio,
+          sidebar.tabBar && s.fitControls,
+        )}
+      >
         {layout.zoomed && !narrow && (
           <Icon label="Restore panes" icon={Minimize2} onClick={() => c.zoom()} />
         )}
@@ -502,7 +559,7 @@ function Leaf(props: PaneProps) {
     state,
   } = props;
   const [dock, setDock] = useState<Side | "center">();
-  const entry = c.w.vault.entries.get(pane.current);
+  const entry = c.w.vault.entries.get(fileIn(pane));
   const focused = state.layout.focused === pane.id;
   const activate = () => {
     if (!focused) c.focus(pane.id);
@@ -560,9 +617,16 @@ function Leaf(props: PaneProps) {
         {!entry || entry.deleted ? (
           <Empty c={c} />
         ) : entry.kind === "note" ? (
-          <MemoNote c={c} key={entry.id} file={entry.id} pane={pane.id} settings={state.settings} />
+          <MemoNote
+            c={c}
+            key={pane.current}
+            tab={pane.current}
+            file={entry.id}
+            pane={pane.id}
+            settings={state.settings}
+          />
         ) : (
-          <Asset key={entry.id} entry={entry} c={c} />
+          <Asset key={pane.current} entry={entry} c={c} pane={pane.id} tab={pane.current} />
         )}
       </div>
       {dock && <div {...stylex.props(s.dock, dock !== "center" && s[dock])} />}

@@ -141,7 +141,7 @@ const currentFlash = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-const running = new WeakMap<EditorView, { c: Controller; pane: string; file: string }>();
+const running = new WeakMap<EditorView, { c: Controller; pane: string; tab: string }>();
 for (const [name, short, id] of [
   ["write", "w", "editor.save"],
   ["quit", "q", "pane.close"],
@@ -159,10 +159,10 @@ for (const [name, short, id] of [
 Vim.defineEx("wq", undefined, (cm) => {
   const source = running.get(cm.cm6);
   if (!source) return;
-  const { c, file, pane } = source;
+  const { c, tab, pane } = source;
   void c.w.documents
     .flush()
-    .then(() => c.closeTab(file, pane))
+    .then(() => c.closeTab(tab, pane))
     .catch(c.w.error);
 });
 function surround(view: EditorView, prefix: string, suffix = prefix) {
@@ -238,11 +238,12 @@ export function writer(
   c: Controller,
   pane: string,
   file: string,
+  tab: string,
   onMode: (mode: string) => void,
 ) {
   const entry = c.w.vault.entries.get(file)!;
   const buffer = c.w.documents.get(entry);
-  const initial = c.initial(pane, file);
+  const initial = c.initial(pane, file, tab);
   const opts = new Compartment(),
     mode = new Compartment(),
     rich = new Compartment();
@@ -289,7 +290,7 @@ export function writer(
         rich.of(formatted(current)),
         markdownSupport,
         history(),
-        c.undoMemory.resume(pane, file, buffer.doc),
+        c.undoMemory.resume(pane, tab, buffer.doc),
         bracketMatching(),
         indentUnit.of("  "),
         EditorState.tabSize.of(2),
@@ -349,14 +350,30 @@ export function writer(
       ],
     }),
   });
-  if (initial) {
-    view.scrollDOM.scrollTop = initial.scroll;
+  if (initial?.snapshot && initial.size === buffer.doc.length)
+    view.dispatch({ effects: initial.snapshot });
+  else if (initial) {
+    const { line, offset } = initial;
+    if (line !== undefined && offset !== undefined && initial.size === buffer.doc.length) {
+      // Before the first measure, cached line heights are estimates. A
+      // 1px error per line is a completely different page in a long note.
+      const state = view.state;
+      view.requestMeasure({
+        read: (v) =>
+          v.state.doc === state.doc && v.state.selection.eq(state.selection)
+            ? v.lineBlockAt(line).top - offset
+            : undefined,
+        write: (top, v) => {
+          if (top !== undefined) v.scrollDOM.scrollTop = top;
+        },
+      });
+    } else view.scrollDOM.scrollTop = initial.scroll;
     view.scrollDOM.scrollLeft = initial.left;
   }
   const { detach, rebind } = buffer.attach(view),
-    unregister = c.register(pane, file, view);
+    unregister = c.register(pane, file, tab, view);
   const detachAgents = c.w.agents.attach(buffer, view);
-  running.set(view, { c, pane, file });
+  running.set(view, { c, pane, tab });
   let stop = watchVim(view, onMode);
   return {
     view,
@@ -398,7 +415,7 @@ export function writer(
     },
     destroy() {
       clearTimeout(timer);
-      c.undoMemory.remember(pane, file, view.state);
+      c.parkUndo(pane, tab, view, file);
       detachAgents();
       unregister();
       stop?.();

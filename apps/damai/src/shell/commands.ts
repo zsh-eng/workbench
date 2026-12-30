@@ -157,6 +157,15 @@ export const commands = [
   command("Layout", "pane.right", "Split right", Columns2, "Mod+\\", "side by side vertical"),
   command("Layout", "pane.down", "Split below", Rows2, "Mod+Shift+\\", "bottom horizontal"),
   command("Layout", "pane.zoom", "Toggle pane zoom", Maximize, "Mod+Shift+m", "maximise"),
+  command(
+    "Layout",
+    "tab.duplicate",
+    "Duplicate tab",
+    SquareStack,
+    undefined,
+    "same note new tab second view",
+    "file",
+  ),
   command("Layout", "pane.close", "Close tab", X, "Mod+w"),
   command("Layout", "pane.remove", "Close pane", Delete, undefined, "close group"),
   command(

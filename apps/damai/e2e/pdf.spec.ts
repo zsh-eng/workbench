@@ -90,6 +90,9 @@ test("offline PDF jumps, keyboard navigation, zoom and independent split panes",
   await zoom.selectOption("width");
   await key(app, "Mod+Backslash");
   await expect(panes(app)).toHaveCount(2);
+  await checkPage(app, 2);
+  await expect(focus(app).getByLabel("PDF zoom")).toHaveValue("width");
+  await focus(app).getByRole("button", { name: "Previous page" }).click();
   await checkPage(app, 1);
   await expect(panes(app).first().getByLabel("Page number")).toHaveValue("2");
   const canvas = pdf(app).locator("canvas");
@@ -110,6 +113,128 @@ test("offline PDF jumps, keyboard navigation, zoom and independent split panes",
     .toBeLessThan(initial);
   await expect(app.locator("canvas")).toHaveCount(2);
   await expect(pdf(app).locator("[data-blank]")).toHaveCount(0);
+});
+
+test("PDF copies inherit a reading position, then remember independent pages, zoom and pan", async ({
+  app,
+}) => {
+  await attach(app, sample(8));
+  await checkPage(app, 1);
+  // The PDF zoom select is also a combobox.
+  const command = async (name: string) => {
+    await key(app, "Mod+k");
+    const field = app.getByRole("combobox", { name: "Commands" });
+    await field.fill(name);
+    await app.getByRole("option").filter({ hasText: name }).first().click();
+  };
+  await command("Show tab bar");
+  const tab = (n: number) =>
+    focus(app).getByRole("tab", { name: "Sheets.pdf · " + n, exact: true });
+  const zoom = focus(app).getByLabel("PDF zoom");
+  const page = focus(app).getByLabel("Page number");
+  const goto = async (number: number) => {
+    await page.fill(String(number));
+    await page.press("Enter");
+    await checkPage(app, number);
+  };
+  const checkPlace = async (x = 1 / 3, y = 2 / 3) => {
+    await checkPage(app, 4);
+    await expect(zoom).toHaveValue("300");
+    await expect
+      .poll(() =>
+        pdf(app).evaluate(
+          (el, target) =>
+            Math.max(
+              Math.abs(el.scrollLeft / (el.scrollWidth - el.clientWidth) - target.x),
+              Math.abs(el.scrollTop / (el.scrollHeight - el.clientHeight) - target.y),
+            ),
+          { x, y },
+        ),
+      )
+      .toBeLessThan(0.01);
+  };
+  await goto(4);
+  // Pan as soon as the zoomed sheet has geometry, before the first
+  // ResizeObserver callback. That callback must not undo the user's pan.
+  await pdf(app).evaluate((el) => {
+    const changed = new MutationObserver(() => {
+      const w = el.scrollWidth - el.clientWidth,
+        h = el.scrollHeight - el.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      changed.disconnect();
+      el.scrollTo(w / 3, (2 * h) / 3);
+    });
+    changed.observe(el, { attributes: true, attributeFilter: ["style"], subtree: true });
+  });
+  await zoom.selectOption("300");
+  await checkPlace();
+  await command("Duplicate tab");
+  await expect(tab(2)).toHaveAttribute("aria-selected", "true");
+  await checkPlace();
+  await goto(7);
+  await expect.poll(() => pdf(app).evaluate((el) => el.scrollTop + el.scrollLeft)).toBe(0);
+  await zoom.selectOption("width");
+  await tab(1).click();
+  await checkPlace();
+  await tab(2).click();
+  await checkPage(app, 7);
+  await expect(zoom).toHaveValue("width");
+  await command("Close tab");
+  await checkPlace();
+  await command("Reopen closed tab");
+  await checkPage(app, 7);
+  await expect(zoom).toHaveValue("width");
+  // A backgrounded mobile process can disappear without a pagehide.
+  const saved = await app.evaluate(() => {
+    const key = "damai.pdf." + localStorage.getItem("damai.v1.current");
+    localStorage.removeItem(key);
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    return (
+      JSON.parse(localStorage.getItem(key) ?? "[]") as [string, { page: number; zoom: unknown }][]
+    ).map(([, pos]) => [pos.page, pos.zoom]);
+  });
+  expect(saved).toEqual(
+    expect.arrayContaining([
+      [4, 300],
+      [7, "width"],
+    ]),
+  );
+  await app.reload();
+  await checkPage(app, 7);
+  await expect(zoom).toHaveValue("width");
+  await tab(1).click();
+  await checkPlace();
+
+  // Closing the last tab removes its pane. Reopening transfers the place
+  // to a fresh tab in the original pane, which already has this PDF twice.
+  await key(app, "Mod+Backslash");
+  await expect(panes(app)).toHaveCount(2);
+  await checkPlace();
+  await goto(8);
+  await zoom.selectOption("150");
+  await command("Close tab");
+  await expect(panes(app)).toHaveCount(1);
+  await checkPlace();
+  await command("Reopen closed tab");
+  await expect(tab(3)).toHaveAttribute("aria-selected", "true");
+  await checkPage(app, 8);
+  await expect(zoom).toHaveValue("150");
+
+  // A native command can arrive while the scroll event is still queued.
+  await tab(1).click();
+  await checkPlace();
+  await pdf(app).evaluate((el) => {
+    el.scrollTo(
+      (2 * (el.scrollWidth - el.clientWidth)) / 3,
+      (el.scrollHeight - el.clientHeight) / 3,
+    );
+    window.dispatchEvent(new CustomEvent("damai:command", { detail: { id: "tab.duplicate" } }));
+  });
+  await expect(tab(2)).toHaveAttribute("aria-selected", "true");
+  await checkPlace(2 / 3, 1 / 3);
 });
 
 test("the PDF parser can fall back to the main thread", async ({ app }) => {

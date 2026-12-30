@@ -191,3 +191,4 @@ export const phoneType = stylex.createTheme(d, {
 });
 
 export const keyMarker = stylex.defineMarker();
+export const tabMarker = stylex.defineMarker();

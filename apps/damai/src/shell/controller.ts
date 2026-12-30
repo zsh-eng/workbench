@@ -1,4 +1,3 @@
-import { UndoMemory } from "../editor/undo";
 import { getCM } from "@workbench/markdown-editor";
 import { directory } from "../vault/records";
 import type { AgentCommand } from "../vault/types";
@@ -22,7 +21,6 @@ const leaders: Record<string, string> = {
   x: "pane.close",
 };
 export class Controller extends Files {
-  readonly undoMemory = new UndoMemory();
   private leader = false;
   private hintTimer?: number;
   private cancelTimer?: number;
@@ -69,16 +67,28 @@ export class Controller extends Files {
     });
   }
   mount() {
+    const release = this.w.documents.observeChanges((file, changes) => {
+      this.undoMemory.map(file, changes);
+      this.remapPositions(file, changes);
+    });
+    // On a phone the OS can reclaim a background app without pagehide.
+    const rememberReading = () => {
+      if (document.hidden) this.saveState();
+    };
+    document.addEventListener("visibilitychange", rememberReading);
+    window.addEventListener("pagehide", this.saveState);
     document.addEventListener("keydown", this.keydown, true);
     window.addEventListener("damai:command", this.native);
     window.addEventListener("damai:back", this.back);
     window.addEventListener("blur", this.stopLeader);
     return () => {
+      release();
       this.stopLeader();
       document.removeEventListener("keydown", this.keydown, true);
       window.removeEventListener("damai:command", this.native);
       window.removeEventListener("damai:back", this.back);
       window.removeEventListener("blur", this.stopLeader);
+      document.removeEventListener("visibilitychange", rememberReading);
       window.removeEventListener("pagehide", this.saveState);
     };
   }
@@ -357,17 +367,14 @@ export class Controller extends Files {
         w.update({ layout });
         return;
       }
+      case "tab.duplicate":
+        return this.duplicateTab();
       case "tab.next":
       case "tab.prev":
         this.nextTab(id === "tab.next" ? 1 : -1);
         return;
-      case "tab.reopen": {
-        while (this.closed.length) {
-          const match = w.vault.entries.get(this.closed.shift()!);
-          if (match && !match.deleted) return this.open(match.id);
-        }
-        return;
-      }
+      case "tab.reopen":
+        return this.reopen();
       case "vault.import":
         return this.choose(true);
       case "vault.export":

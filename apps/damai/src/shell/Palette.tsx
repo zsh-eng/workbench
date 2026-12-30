@@ -32,7 +32,7 @@ import { ActionIcon } from "../design/ActionIcon";
 import { Keys, fileIcon, ui } from "../design/ui";
 import { directory, displayName } from "../vault/records";
 import { commandHits } from "./commands";
-import { panes } from "./layout";
+import { panes, tabSuffixes } from "./layout";
 import type { Controller } from "./controller";
 import type { Mode, State } from "./workspace";
 import type { SearchHit, Span } from "../search/types";
@@ -369,6 +369,7 @@ export type Option = {
   keymap?: string;
   file?: string;
   pane?: string;
+  tab?: string;
   command?: string;
   span?: Span;
   hit?: SearchHit;
@@ -573,7 +574,7 @@ export function Palette({
     ) {
       const data: Option[] = [];
       const match = query.trim().toLowerCase();
-      const add = (file: string, pane?: string) => {
+      const add = (file: string, pane?: string, tab?: string, suffix = "") => {
         const entry = w.vault.entries.get(file);
         if (
           !entry ||
@@ -584,11 +585,15 @@ export function Palette({
         data.push({
           file,
           pane,
-          key: (pane ?? "") + file,
-          name: displayName(entry.path),
+          tab,
+          key: (pane ?? "") + (tab ?? file),
+          name: displayName(entry.path) + suffix,
           Icon: fileIcon(entry.path),
           extra: directory(entry.path),
-          chosen: mode !== "trash" && w.active === file && (!pane || pane === w.pane.id),
+          chosen:
+            mode !== "trash" &&
+            w.active === file &&
+            (!pane || (pane === w.pane.id && tab === w.pane.current)),
         });
       };
       if (mode === "open") {
@@ -606,7 +611,10 @@ export function Palette({
       } else if (mode === "pins") {
         for (const id of state.sidebar.pins) add(id);
       } else if (mode === "tabs") {
-        for (const p of panes(state.layout.root)) for (const id of p.tabs) add(id, p.id);
+        for (const p of panes(state.layout.root)) {
+          const suffixes = tabSuffixes(p);
+          for (const { id, file } of p.tabs) add(file, p.id, id, suffixes.get(id));
+        }
       } else for (const e of w.catalog(state.revision)) if (e.deleted) add(e.id);
       return data;
     }
@@ -716,7 +724,13 @@ export function Palette({
         void c.trash(w.vault.entries.get(row.file)!, false).catch(w.error);
         return;
       }
-      c.open(row.file, { side: beside ? "right" : undefined, seek: row.span, pane: row.pane });
+      if (row.tab && !beside) return c.selectTab(row.tab, row.pane);
+      c.open(row.file, {
+        side: beside ? "right" : undefined,
+        seek: row.span,
+        pane: row.pane,
+        tab: row.tab,
+      });
     },
     [c, w, mode, waiting],
   );

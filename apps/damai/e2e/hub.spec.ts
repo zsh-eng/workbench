@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { expect, test, type Page } from "@playwright/test";
-import { button, editor, field, key, run } from "./steps";
+import { button, editor, field, key, open, run } from "./steps";
 
 async function connect(page: Page) {
   await run(page, "New vault");
@@ -49,8 +49,8 @@ async function start(args: string[], port = "0") {
 
 // The editor always shows the latest keystrokes. Read the committed row,
 // pending upload and crash journal to distinguish the two durable states.
-function saved(page: Page) {
-  return page.evaluate(async () => {
+function saved(page: Page, name?: string) {
+  return page.evaluate(async (name) => {
     const key = localStorage.getItem("damai.v1.current");
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open("damai.v1." + key);
@@ -70,11 +70,12 @@ function saved(page: Page) {
         read(tx.objectStore("entries").getAll()),
         read(tx.objectStore("pending").count()),
       ]);
-      return { draft: drafts[0]?.text ?? null, text: entries[0]?.entry.text, pending };
+      const row = name ? entries.find((r) => r.entry.path === name) : entries[0];
+      return { draft: drafts[0]?.text ?? null, text: row?.entry.text, pending };
     } finally {
       db.close();
     }
-  });
+  }, name);
 }
 
 async function evictWasm(page: Page) {
@@ -357,6 +358,52 @@ test("agent cursors track actual edits across splits without stealing focus or l
     await expect(ranges).toHaveCount(0);
     await expect.poll(() => saved(page)).toEqual({ draft: null, text: merged, pending: 0 });
     expect(issues).toEqual([]);
+  } finally {
+    await hub.stop();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("undo in a parked tab preserves both sides of a whole-note agent edit", async ({ page }) => {
+  const home = await mkdtemp(join(tmpdir(), "damai-buffer-"));
+  const args = ["scripts/cli.ts", "--home", home];
+  const hub = await start(args);
+  const name = "Soundings.md";
+  const agent = (...input: string[]) => {
+    const out = spawnSync("bun", [...args, ...input], { encoding: "utf8" });
+    if (out.status !== 0) throw Error(out.stderr || "Agent command failed");
+    return JSON.parse(out.stdout) as { text?: string; revision: string };
+  };
+  try {
+    agent("new", name, "--text", "XabcY");
+    agent("new", "Beach.md", "--text", "At low tide");
+    await page.goto(hub.url);
+    await expect(editor(page)).toBeVisible();
+    await connect(page);
+    await key(page, "Escape");
+    await open(page, "Soundings");
+    await expect(editor(page)).toBeFocused();
+    await key(page, "Mod+a");
+    await key(page, "ArrowLeft");
+    for (let i = 0; i < 3; i++) await key(page, "ArrowRight");
+    await page.keyboard.insertText("!");
+    await key(page, "Mod+s");
+    await expect.poll(() => agent("read", name).text).toBe("Xab!cY");
+    await open(page, "Beach");
+    await expect(editor(page)).toHaveText("At low tide");
+    agent("patch", name, "--if-revision", agent("read", name).revision, "--text", "Zab!cW");
+    await expect.poll(async () => (await saved(page, name)).text).toBe("Zab!cW");
+    await open(page, "Soundings");
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page)).toHaveText("Zab!cW");
+    await key(page, "Mod+z");
+    await expect(editor(page)).toHaveText("ZabcW");
+    await key(page, "Mod+Shift+z");
+    await expect(editor(page)).toHaveText("Zab!cW");
+    await page.keyboard.insertText("?");
+    await expect(editor(page)).toHaveText("Zab!?cW");
+    await key(page, "Mod+s");
+    await expect.poll(() => agent("read", name).text).toBe("Zab!?cW");
   } finally {
     await hub.stop();
     await rm(home, { recursive: true, force: true });

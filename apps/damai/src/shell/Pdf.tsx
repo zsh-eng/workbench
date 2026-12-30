@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
   ChevronDown,
@@ -18,6 +18,12 @@ import { fileBlob } from "../vault/transfer";
 import type { Vault } from "../vault/store";
 import type { Entry } from "../vault/types";
 import { paintPage } from "./pdfPaint";
+import {
+  pdfZoomLevels as levels,
+  type PdfZoom as Zoom,
+  type PdfPositions,
+  type PdfReading,
+} from "./pdfPositions";
 
 const s = stylex.create({
   viewer: {
@@ -101,15 +107,28 @@ const s = stylex.create({
 type Props = {
   entry: Entry;
   vault: Vault;
+  positions: PdfPositions;
+  pane: string;
+  tab: string;
   size: string;
   download: () => void;
   children: ReactNode;
 };
 
-export default function Pdf({ entry, vault, size, download, children }: Props) {
+export default function Pdf({
+  entry,
+  vault,
+  positions,
+  pane,
+  tab,
+  size,
+  download,
+  children,
+}: Props) {
   // The parent keys this preview by digest. Pinning or renaming a file
   // must not reopen its parser or discard the current page.
   const [source] = useState(entry);
+  const [reading] = useState(() => positions.open(pane, tab, entry));
   const [doc, setDoc] = useState<PDFDocumentProxy | null>();
   useEffect(() => {
     let stopped = false;
@@ -150,22 +169,18 @@ export default function Pdf({ entry, vault, size, download, children }: Props) {
       </p>
     );
   if (!doc) return children;
-  return <Pages doc={doc} size={size} download={download} />;
+  return <Pages doc={doc} reading={reading} size={size} download={download} />;
 }
 
-const levels = [100, 125, 150, 200, 300, 400];
-type Zoom = number | "width";
+type Preview = { doc: PDFDocumentProxy; reading: PdfReading };
 
-function Pages({
-  doc,
-  size,
-  download,
-}: Pick<Props, "size" | "download"> & { doc: PDFDocumentProxy }) {
+function Pages({ doc, reading, size, download }: Pick<Props, "size" | "download"> & Preview) {
   const viewport = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ clientX: number; clientY: number } | null>(null);
-  const [number, setNumber] = useState(1);
-  const [zoom, setZoom] = useState<Zoom>(100);
   const count = doc.numPages;
+  const [number, setNumber] = useState(() => Math.min(count, reading.position.page));
+  const [zoom, setZoom] = useState<Zoom>(() => reading.position.zoom);
+  useLayoutEffect(() => reading.show(number, zoom), [number, zoom, reading]);
   const go = (page: number) => setNumber(Math.max(1, Math.min(count, page)));
   const step = (delta: number) => {
     // Percentages are relative to the fitted page. In width mode a tall
@@ -248,7 +263,7 @@ function Pages({
           event.preventDefault();
         }}
       >
-        <Page key={number} doc={doc} number={number} zoom={zoom} />
+        <Page key={number} doc={doc} number={number} zoom={zoom} reading={reading} />
       </div>
       <div {...stylex.props(ui.row, s.controls)}>
         {control("Previous page", ChevronLeft, "arrow_back", () => go(number - 1), number === 1)}
@@ -326,7 +341,7 @@ function Pages({
   );
 }
 
-function Page({ doc, number, zoom }: { doc: PDFDocumentProxy; number: number; zoom: Zoom }) {
+function Page({ doc, number, zoom, reading }: Preview & { number: number; zoom: Zoom }) {
   const sheet = useRef<HTMLDivElement>(null);
   const [aspect, setAspect] = useState<number>();
   const [text, setText] = useState("");
@@ -348,7 +363,6 @@ function Page({ doc, number, zoom }: { doc: PDFDocumentProxy; number: number; zo
         page = next;
         const view = page.getViewport({ scale: 1 });
         setAspect(view.width / view.height);
-        sheet.current!.parentElement?.scrollTo(0, 0);
         cancel = paintPage(sheet.current!, page, fail);
         void page
           .getTextContent()
@@ -364,6 +378,53 @@ function Page({ doc, number, zoom }: { doc: PDFDocumentProxy; number: number; zo
       page?.cleanup();
     };
   }, [doc, number]);
+  useLayoutEffect(() => {
+    const page = sheet.current;
+    const area = page?.parentElement;
+    if (!aspect || !page || !area) return;
+    // The sheet has its final aspect ratio now. Store fractions of the
+    // available pan so narrower splits and reopened tabs follow the page.
+    let width = 0,
+      height = 0;
+    const restore = () => {
+      const w = area.scrollWidth - area.clientWidth;
+      const h = area.scrollHeight - area.clientHeight;
+      if (width === w && height === h) return;
+      width = w;
+      height = h;
+      const { x, y } = reading.position;
+      area.scrollTo(x * width, y * height);
+    };
+    const remember = () => {
+      // A resize can clamp the old scroll offsets before ResizeObserver.
+      if (
+        width !== area.scrollWidth - area.clientWidth ||
+        height !== area.scrollHeight - area.clientHeight
+      )
+        return;
+      const { x, y } = reading.position;
+      // Don't accumulate rounding error as a divider moves by single pixels.
+      if (Math.abs(area.scrollLeft - x * width) < 1 && Math.abs(area.scrollTop - y * height) < 1)
+        return;
+      reading.pan(
+        width ? Math.max(0, Math.min(1, area.scrollLeft / width)) : x,
+        height ? Math.max(0, Math.min(1, area.scrollTop / height)) : y,
+      );
+    };
+    // Apply an explicit zoom in this layout pass. If we waited for the
+    // observer, a first pan at the new zoom could be reset to the old place.
+    restore();
+    const resize = new ResizeObserver(restore);
+    resize.observe(area);
+    resize.observe(page);
+    area.addEventListener("scroll", remember, { passive: true });
+    const release = reading.mount(remember);
+    return () => {
+      release();
+      resize.disconnect();
+      area.removeEventListener("scroll", remember);
+    };
+  }, [aspect, error, reading, zoom]);
   if (error)
     return (
       <p role="status" {...stylex.props(ui.empty)}>

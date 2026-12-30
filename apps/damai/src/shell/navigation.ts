@@ -1,5 +1,8 @@
+import { positions, saveView } from "./viewStorage";
+import { PdfPositions } from "./pdfPositions";
+import { UndoMemory } from "../editor/undo";
 import { EditorView } from "@codemirror/view";
-import { StateEffect } from "@codemirror/state";
+import { StateEffect, type ChangeSet } from "@codemirror/state";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { destination, external, stem } from "../search/links";
 import { displayName, directory } from "../vault/records";
@@ -10,9 +13,15 @@ import {
   clean,
   closePane,
   closeTab,
+  duplicateTab,
+  fileIn,
+  selectTab,
+  tabIn,
+  type Tab,
   drop,
   focus,
   openTab,
+  reopenTab,
   panes,
   split,
   travel,
@@ -25,73 +34,137 @@ import {
 import type { Mode, Workspace } from "./workspace";
 
 type Seek = { from: number; to?: number };
-type Position = { anchor: number; head: number; scroll: number; left: number };
-type Arrival = { file: string; seek?: Seek; focus: boolean };
+type Position = {
+  size?: number;
+  file?: string;
+  snapshot?: ReturnType<EditorView["scrollSnapshot"]>;
+  line?: number;
+  offset?: number;
+  anchor: number;
+  head: number;
+  scroll: number;
+  left: number;
+};
+type Arrival = { file: string; tab: string; seek?: Seek; focus: boolean };
 export const pulse = StateEffect.define<Seek>();
-function getPosition(view: EditorView): Position {
+function getPosition(view: EditorView, file: string): Position {
   const { anchor, head } = view.state.selection.main;
-  return { anchor, head, scroll: view.scrollDOM.scrollTop, left: view.scrollDOM.scrollLeft };
+  const snapshot = view.scrollDOM.scrollTop ? view.scrollSnapshot() : undefined;
+  return {
+    anchor,
+    head,
+    size: view.state.doc.length,
+    file,
+    scroll: view.scrollDOM.scrollTop,
+    left: view.scrollDOM.scrollLeft,
+    snapshot,
+    line: snapshot?.value.range.head,
+    offset: snapshot?.value.yMargin,
+  };
 }
 export class Navigation {
-  readonly views = new Map<string, { file: string; view: EditorView }>();
+  readonly pdfPositions: PdfPositions;
+  readonly undoMemory = new UndoMemory();
+  private transferred = new WeakSet<EditorView>();
+  parkUndo(pane: string, tab: string, view: EditorView, file: string) {
+    if (!this.transferred.delete(view)) this.undoMemory.remember(pane, tab, view.state, file);
+  }
+  readonly views = new Map<string, { file: string; tab: string; view: EditorView }>();
   readonly positions = new Map<string, Position>();
   protected boxes: Box[] = [];
   setBoxes(next: Box[]) {
     this.boxes = next;
   }
-  protected closed: string[] = [];
+  private closed: { pane: string; tab: Tab }[] = [];
   private pending = new Map<string, Arrival>();
   private positionKey: string;
   constructor(readonly w: Workspace) {
+    this.pdfPositions = new PdfPositions(w.vault.key);
     this.positionKey = "damai.carets." + w.vault.key;
-    try {
-      const values = JSON.parse(localStorage.getItem(this.positionKey) ?? "[]");
-      if (Array.isArray(values))
-        for (const [key, pos] of values)
-          if (pos && [pos.anchor, pos.head, pos.scroll, pos.left].every(Number.isFinite))
-            this.positions.set(key, pos);
-    } catch {
-      /* A missing saved cursor is harmless. */
-    }
-    window.addEventListener("pagehide", this.saveState);
+    const valid = (pos: Position) =>
+      !!pos && [pos.anchor, pos.head, pos.scroll, pos.left].every(Number.isFinite);
+    for (const [key, pos] of positions(this.positionKey, 160, valid))
+      this.positions.set(key, {
+        file: pos.file ?? key.split("/").at(-1),
+        anchor: pos.anchor,
+        head: pos.head,
+        scroll: pos.scroll,
+        left: pos.left,
+        size: pos.size,
+        line:
+          typeof pos.line === "number" &&
+          Number.isSafeInteger(pos.line) &&
+          pos.line >= 0 &&
+          pos.line <= (pos.size ?? -1)
+            ? pos.line
+            : undefined,
+        offset: Number.isFinite(pos.offset) ? pos.offset : undefined,
+      });
   }
   saveState = () => {
-    for (const [pane, { view, file }] of this.views) this.record(pane, file, view);
-    try {
-      localStorage.setItem(this.positionKey, JSON.stringify([...this.positions].slice(-160)));
-    } catch {
-      /* no room */
-    }
+    this.pdfPositions.save();
+    for (const [pane, { view, file, tab }] of this.views) this.record(pane, file, tab, view);
+    const value = JSON.stringify([...this.positions].slice(-160), (k, v) =>
+      k === "snapshot" ? undefined : v,
+    );
+    saveView(this.positionKey, value);
   };
-  record(pane: string, file: string, view: EditorView) {
-    const pos = getPosition(view);
-    for (const key of [pane + "/" + file, file]) {
+  record(pane: string, file: string, tab: string, view: EditorView) {
+    const pos = getPosition(view, file);
+    for (const key of [pane + "/" + tab, file]) {
       this.positions.delete(key);
       this.positions.set(key, pos);
     }
     if (this.positions.size > 300)
       for (const k of [...this.positions.keys()].slice(0, 90)) this.positions.delete(k);
   }
-  initial(pane: string, file: string) {
-    return this.positions.get(pane + "/" + file) ?? this.positions.get(file);
+  initial(pane: string, file: string, tab: string) {
+    return this.positions.get(pane + "/" + tab) ?? this.positions.get(file);
+  }
+  protected remapPositions(file: string, changes: ChangeSet) {
+    // The same reading position is also the fallback for a new split.
+    // Map shared objects exactly once. Persistent entries can predate a
+    // buffer eviction, so clip them to the old document before mapping.
+    const seen = new Set<Position>();
+    for (const pos of this.positions.values()) {
+      if (pos.file !== file || seen.has(pos)) continue;
+      seen.add(pos);
+      const { anchor, head } = pos;
+      const a = changes.mapPos(
+        Math.max(0, Math.min(anchor, changes.length)),
+        anchor < head ? 1 : -1,
+      );
+      const b =
+        anchor === head
+          ? a
+          : changes.mapPos(Math.max(0, Math.min(head, changes.length)), head < anchor ? 1 : -1);
+      pos.head = b;
+      pos.anchor = (a - b) * (anchor - head) < 0 ? b : a;
+      pos.snapshot = pos.size === changes.length ? pos.snapshot?.map(changes) : undefined;
+      // The effect lives only in memory. Persist its reading anchor too,
+      // so a reload after an edit above it keeps the same line in view.
+      if (pos.line !== undefined)
+        pos.line = pos.size === changes.length ? changes.mapPos(pos.line, 1) : undefined;
+      pos.size = changes.newLength;
+    }
   }
   get view() {
     return this.views.get(this.w.state.layout.focused)?.view;
   }
-  register(pane: string, file: string, view: EditorView) {
-    this.views.set(pane, { file, view });
+  register(pane: string, file: string, tab: string, view: EditorView) {
+    this.views.set(pane, { file, tab, view });
     const next = this.pending.get(pane);
-    if (next && next.file === file) this.arrive(pane, next);
+    if (next && next.file === file && next.tab === tab) this.arrive(pane, next);
     return () => {
-      this.record(pane, file, view);
-      this.views.delete(pane);
+      this.record(pane, file, tab, view);
+      if (this.views.get(pane)?.view === view) this.views.delete(pane);
     };
   }
   private arrive(pane: string, next: Arrival) {
     requestAnimationFrame(() => {
       if (this.pending.get(pane) !== next) return;
       const info = this.views.get(pane);
-      if (!info || info.file !== next.file) return;
+      if (!info || info.file !== next.file || info.tab !== next.tab) return;
       this.pending.delete(pane);
       const { view } = info;
       if (next.seek) {
@@ -117,14 +190,14 @@ export class Navigation {
     });
   }
   bring(layout: Layout, seek?: Seek, focus = !this.w.state.mobile) {
-    const file = active(layout).current;
+    const file = fileIn(active(layout));
     if (this.w.vault.entries.get(file)?.kind !== "note") return;
-    const next = { file, seek, focus };
+    const next = { file, tab: active(layout).current, seek, focus };
     this.pending.set(layout.focused, next);
     this.arrive(layout.focused, next);
   }
   protected visit(layout: Layout, seek?: Seek, keyboard = !this.w.state.mobile) {
-    const file = active(layout).current;
+    const file = fileIn(active(layout));
     const recents = file
       ? [file, ...this.w.state.recents.filter((x) => x !== file).slice(0, 49)]
       : this.w.state.recents;
@@ -133,7 +206,7 @@ export class Navigation {
   }
   open = (
     file: string,
-    opts: { pane?: string; side?: Side; seek?: Seek; keyboard?: boolean } = {},
+    opts: { pane?: string; tab?: string; side?: Side; seek?: Seek; keyboard?: boolean } = {},
   ) => {
     const { vault, state } = this.w,
       entry = vault.entries.get(file);
@@ -147,7 +220,16 @@ export class Navigation {
       if (next === state.layout)
         return this.w.notify("Up to " + MAX_PANES + " panes fit in one window.");
       const info = this.views.get(target);
-      if (info && info.file === file) this.record(target, file, info.view);
+      const pane = panes(state.layout.root).find((p) => p.id === target);
+      const source = opts.tab ?? (pane && fileIn(pane) === file ? pane.current : undefined);
+      if (source) {
+        this.pdfPositions.copy(target, source, next.focused, active(next).current);
+        const pos =
+          info?.tab === source && info.file === file
+            ? getPosition(info.view, file)
+            : this.initial(target, file, source);
+        if (pos) this.positions.set(next.focused + "/" + active(next).current, { ...pos });
+      }
       this.visit(next, opts.seek, opts.keyboard);
     } else this.visit(openTab(state.layout, file, target), opts.seek, opts.keyboard);
   };
@@ -160,31 +242,99 @@ export class Navigation {
     if (this.w.state.layout !== layout) this.w.update({ layout });
     if (place) this.bring(layout);
   }
-  closeTab = (file = this.w.active, id = this.w.pane.id) => {
+  selectTab(key: string, id = this.w.pane.id) {
     const { layout } = this.w.state;
-    if (!file && panes(layout.root).length > 1) return this.closePane(id);
-    const next = closeTab(layout, file, id);
+    const next = selectTab(layout, key, id);
+    if (next !== layout) this.visit(next);
+  }
+  duplicateTab() {
+    const { layout } = this.w.state;
+    const source = tabIn(active(layout));
+    if (!source) return;
+    const next = duplicateTab(layout);
+    const view = this.views.get(layout.focused);
+    const initial =
+      view?.tab === source.id
+        ? getPosition(view.view, source.file)
+        : this.initial(layout.focused, source.file, source.id);
+    this.pdfPositions.copy(layout.focused, source.id, next.focused, active(next).current);
+    if (initial) this.positions.set(layout.focused + "/" + active(next).current, { ...initial });
+    this.visit(next);
+  }
+  closeTab = (key = this.w.pane.current, id = this.w.pane.id) => {
+    const { layout } = this.w.state;
+    if (!key && panes(layout.root).length > 1) return this.closePane(id);
+    const pane = panes(layout.root).find((p) => p.id === id);
+    const tab = pane && tabIn(pane, key);
+    if (!tab) return;
+    const next = closeTab(layout, key, id);
     // A delayed :wq may finish after its tab moved or closed. A background
     // close must leave the current pane, editor and any open palette alone.
     if (next === layout) return;
-    this.closed = [file, ...this.closed.slice(0, 24)];
-    if (id === layout.focused && file === this.w.active) this.visit(next);
+    this.closed = [
+      { pane: id, tab },
+      ...this.closed.filter((item) => item.pane !== id || item.tab.id !== key).slice(0, 24),
+    ];
+    if (id === layout.focused && key === this.w.pane.current) this.visit(next);
     else this.w.update({ layout: next });
   };
+  protected reopen() {
+    const { layout } = this.w.state;
+    while (this.closed.length) {
+      const { pane, tab } = this.closed.shift()!;
+      const file = this.w.vault.entries.get(tab.file);
+      if (!file || file.deleted) continue;
+      const destination = focus(layout, pane);
+      if (destination.focused === pane) return this.visit(reopenTab(destination, tab));
+      // Closing the final tab may have removed its pane. Its primary key
+      // can already belong to a different view in the remaining pane.
+      const next = { file: tab.file, id: crypto.randomUUID() };
+      const pos = this.positions.get(pane + "/" + tab.id);
+      if (pos) this.positions.set(destination.focused + "/" + next.id, pos);
+      this.pdfPositions.copy(pane, tab.id, destination.focused, next.id);
+      this.undoMemory.move(pane, tab.id, destination.focused, next.id);
+      return this.visit(reopenTab(destination, next));
+    }
+  }
   closePane(id = this.w.pane.id) {
     this.visit(closePane(this.w.state.layout, id));
   }
   nextTab(delta: number) {
     const { tabs, current } = this.w.pane;
-    if (tabs.length) this.open(tabs[(tabs.indexOf(current) + delta + tabs.length) % tabs.length]);
+    if (tabs.length)
+      this.selectTab(
+        tabs[(tabs.findIndex((t) => t.id === current) + delta + tabs.length) % tabs.length].id,
+      );
   }
   zoom() {
     this.visit(zoom(this.w.state.layout));
   }
-  drop(src: string, dst: string, file: string, where?: Side, copy = false, before?: string) {
-    const entry = this.w.vault.entries.get(file);
+  drop(src: string, dst: string, key: string, where?: Side, copy = false, before?: string) {
+    const { layout } = this.w.state;
+    const from = panes(layout.root).find((p) => p.id === src);
+    const file = from ? tabIn(from, key)?.file : key;
+    const entry = file && this.w.vault.entries.get(file);
     if (!entry || entry.deleted) return;
-    this.visit(drop(this.w.state.layout, src, dst, file, where, copy, before));
+    const next = drop(layout, src, dst, key, where, copy, before);
+    if (next === layout) return;
+    if (from) {
+      const view = this.views.get(src);
+      const pos =
+        view?.tab === key ? getPosition(view.view, entry.id) : this.initial(src, entry.id, key);
+      const target = active(next);
+      this.pdfPositions.copy(src, key, next.focused, target.current);
+      if (pos) this.positions.set(next.focused + "/" + target.current, { ...pos });
+      if (!copy && next.focused !== src) {
+        // The outgoing editor is still attached. Transfer its history before
+        // the destination mounts, and leave it out of the source's Back stack.
+        if (view?.tab === key) {
+          this.undoMemory.remember(src, key, view.view.state, entry.id);
+          this.transferred.add(view.view);
+        }
+        this.undoMemory.move(src, key, next.focused, target.current);
+      }
+    }
+    this.visit(next);
   }
   travel(dir: "back" | "forward") {
     const layout = travel(this.w.state.layout, dir, (id) => {

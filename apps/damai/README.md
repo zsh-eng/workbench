@@ -39,6 +39,14 @@ edge to split, or in its center to open it there. Resize at the seam. When
 space runs out, the focused pane stays available and the split layout returns
 when space permits.
 
+Use **Duplicate tab** to keep a second reading position in the same note or
+PDF. Select a tab in **Open tabs** and press ⌘ Return to open its position in
+a split. Each view has its own selection. Note edits appear in every open
+view. Undo belongs to the view that made the edit. Damai keeps the 16 most
+recent inactive undo histories in memory, subject to a document size budget.
+Reloading preserves the layout and positions but clears the undo histories.
+PDF views remember the page, zoom and pan until the file changes.
+
 | Mac keys | Action                                                          |
 | -------- | --------------------------------------------------------------- |
 | ⌘ P      | Open a file. Press ⌘ Return to open it beside the current pane. |
