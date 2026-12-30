@@ -1,3 +1,4 @@
+import type { BrowseSource } from "@/shared/browse";
 import { useEffect, useRef, useState } from "react";
 import type { RegisteredRepository } from "@/shared/protocol";
 import type { MainMode } from "@/v2/app/types";
@@ -8,7 +9,7 @@ import { browserFetch } from "@/web/data/live";
 
 export interface Picker {
   mode: "files" | "content";
-  path?: string;
+  source?: BrowseSource;
   label?: string;
 }
 export interface ReadingFile {
@@ -21,7 +22,12 @@ export interface ReadingFile {
 /** Reading a file covers exactly the page that opened it. Neither a file
  * nor a late read can follow the reader into a different thread. */
 export function useFileWindow(mode: MainMode, thread: string | null) {
-  const [picker, setPicker] = useState<Picker | null>(null);
+  const [request, setPicker] = useState<{
+    picker: Picker;
+    mode: MainMode;
+    thread: string | null;
+  } | null>(null);
+  if (request && (request.mode !== mode || request.thread !== thread)) setPicker(null);
   const [reading, setReading] = useState<{
     file: ReadingFile;
     mode: MainMode;
@@ -34,11 +40,11 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
       trigger.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const current = reading?.file;
-    setPicker(
+    const picker =
       current && current.source.kind !== "vault"
-        ? { ...next, path: current.source.repo, label: current.label }
-        : next,
-    );
+        ? { ...next, source: current.source, label: current.label }
+        : next;
+    setPicker({ picker, mode, thread });
   }
   function close() {
     setReading(null);
@@ -50,7 +56,7 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     });
   }
   return {
-    picker,
+    picker: request?.picker ?? null,
     find,
     file: reading?.file,
     close,

@@ -44,10 +44,7 @@ function FindFile({
   file,
 }: FileWindowProps & { picker: Picker; api: Api }) {
   const repos = useFileRepositories();
-  const source = useMemo(
-    () => (picker.path ? { kind: "worktree" as const, repo: picker.path } : null),
-    [picker.path],
-  );
+  const source = picker.source ?? null;
   const list = useBrowseFiles(source, !!source, 0, { api });
   const name = picker.label ?? "Sources";
   const here = file?.source.kind !== "vault" && file?.source.repo === source?.repo;
@@ -58,7 +55,7 @@ function FindFile({
         if (!open) onCancel();
       }}
       source={source}
-      sourceLabel={name}
+      sourceLabel={source?.kind === "commit" ? name + " · " + source.oid.slice(0, 8) : name}
       entries={list.entries}
       loading={list.loading}
       error={list.error}

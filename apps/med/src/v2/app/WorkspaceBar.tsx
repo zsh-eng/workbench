@@ -24,7 +24,7 @@ interface WorkspaceBarProps {
   leftSidebarOpen: boolean;
   onShowLeftSidebar: () => void;
   mainMode: MainMode;
-  file?: { label: string; path: string };
+  file?: { label: string; path: string; source: { kind: string; oid?: string } };
   onCloseFile: () => void;
   onFindFile: () => void;
   onBackToThread: () => void;
@@ -173,6 +173,7 @@ export function WorkspaceBar({
             <V2Icon name="files" size={14} />
             <span {...stylex.props(text.truncate)}>
               <span {...stylex.props(styles.fileLocation)}>{file.label} / </span>
+              {file.source.oid && file.source.oid.slice(0, 8) + " / "}
               {file.path}
             </span>
           </Button>

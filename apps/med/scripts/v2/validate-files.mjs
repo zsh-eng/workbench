@@ -1,6 +1,8 @@
+import { appendFile } from "node:fs/promises";
+import { join } from "node:path";
 // The CLI serves a temporary checkout and vault. Open real files and read the
 // text rendered by Pierre, not a mocked list or a shortcut dispatch log.
-export async function files({ page, check, panel, dialog, count }) {
+export async function files({ page, world, check, panel, dialog, count }) {
   page.setDefaultTimeout(5000);
   const key = (key) => page.keyboard.press(key);
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -95,17 +97,29 @@ export async function files({ page, check, panel, dialog, count }) {
   await find.waitFor();
   await reset();
   check("palette to picker and back preserves the selection", await verifyDraft());
+  // The working checkout is the disposable demo repository.
+  await appendFile(join(world.repo, "src/stations.ts"), "\n// Narrow harbour channel\n");
   await key("Meta+Shift+f");
+  await content.fill("Narrow harbour channel");
+  await option.first().waitFor();
+  check(
+    "search identifies an uncommitted working edit",
+    (await option.first().innerText()).includes("Narrow harbour channel") &&
+      (await page.getByText("Working files", { exact: false }).first().isVisible()),
+  );
   await content.fill("Atlantic");
+  await option.nth(1).waitFor();
   await option.first().waitFor();
   await key("ArrowDown");
   await key("Enter");
   await pane.locator('[data-line="12"]').waitFor();
   check(
-    "content search opens the committed match",
+    "content search opens the selected match",
     (await pane.locator('[data-line="12"]').textContent()).includes("Atlantic"),
   );
-  await reset();
+  await key("Meta+[");
+  await page.waitForFunction(() => document.activeElement?.matches('[data-slot="task-editor"]'));
+  check("Back returns to the draft before traversing thread history", await verifyDraft());
   await key("Meta+Shift+k");
   await files("Harbour list");
   await key("Enter");
@@ -149,6 +163,9 @@ export async function files({ page, check, panel, dialog, count }) {
   );
   check(
     "no file writes or thread submissions",
-    count((r) => r.method === "POST" && /\/(write|send|start|new)$/.test(r.path)) === 0,
+    count(
+      (r) =>
+        r.method === "POST" && /\/(threads|messages|write|send|start|new|rename)$/.test(r.path),
+    ) === 0,
   );
 }

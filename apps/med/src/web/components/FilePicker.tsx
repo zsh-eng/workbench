@@ -658,7 +658,7 @@ function PickerContents({
                       ? scopedRepository
                         ? `Find a file in ${scopedRepository.name}…`
                         : "Find a file…"
-                      : "Search committed text…"
+                      : "Search file contents…"
                   }
                   onKeyDown={(event) => {
                     if (event.nativeEvent.isComposing) return;
@@ -884,7 +884,9 @@ function PickerContents({
               </div>
             ) : (
               <p {...stylex.props(ui.paletteChips, styles.searchNotice)}>
-                Committed files · uncommitted changes excluded
+                {(resultSource ?? source)?.kind === "commit"
+                  ? "Committed files · uncommitted changes excluded"
+                  : "Working files"}
                 {resultSource?.kind === "commit" && ` · ${resultSource.oid.slice(0, 8)}`}
                 {displayedSearch?.engine &&
                   ` · ${displayedSearch.engine === "zoekt" ? "Zoekt" : "Git search"}`}

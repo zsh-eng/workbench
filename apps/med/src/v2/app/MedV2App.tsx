@@ -1,3 +1,4 @@
+import { fileTarget } from "@/v2/behaviors/file-target";
 import { useFileWindow, type Picker } from "@/v2/app/use-file-window";
 import { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { windowAction } from "@/v2/behaviors/window-keys";
@@ -236,7 +237,7 @@ export default function MedV2App() {
         : null,
     [threadList, liveSidebarItems, newThread.pages, newThread.open, newThread.id],
   );
-  const history = useThreadHistory(
+  const threadHistory = useThreadHistory(
     newThread.open ? newThread.id : activeThread?.id,
     openThreadIds,
     (id) => {
@@ -259,6 +260,9 @@ export default function MedV2App() {
     },
   );
 
+  const history = files.file
+    ? { ...threadHistory, canGoBack: true, goBack: files.close }
+    : threadHistory;
   // Notifications (live needs-you threads + comment replies).
   const notifications = useNotifications(liveThreads, sidebarView === "notifications");
 
@@ -278,15 +282,12 @@ export default function MedV2App() {
     const draft = newThread.open
       ? (newThread.drafts.find(newThread.id) ?? newThread.blank)
       : undefined;
-    const repoId = draft?.repositoryId || newThread.suggested;
-    const repo = newThread.repos.find((r) => r.id === repoId) ?? newThread.repos[0];
-    const here = !draft && activeThread?.repository;
-    const path = here ? (activeThread?.checkout ?? here.path) : repo?.path;
-    const label = here
-      ? activeThread?.linked
-        ? here.name + " · " + path?.split("/").pop()
-        : here.name
-      : repo?.name;
+    const target = fileTarget(newThread.repos, activeThread, draft);
+    if (!target && draft?.repositoryId) {
+      setStatusNotice("Choose a repository for this draft before opening its files.");
+      return;
+    }
+    const path = target?.path;
     if (!path && !vaults.length) {
       setStatusNotice("Add a repository or vault in Sources to find files.");
       return;
@@ -295,7 +296,11 @@ export default function MedV2App() {
       setStatusNotice("Add a repository in Sources to search file contents.");
       return;
     }
-    files.find({ mode, path, label });
+    files.find({
+      mode,
+      source: path ? { kind: "worktree", repo: path } : undefined,
+      label: target?.label,
+    });
   }
   const threadShown = !files.file && Boolean(activeThread) && mainMode.kind === "thread";
   const toggleThreads = () => {
