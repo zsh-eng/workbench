@@ -194,7 +194,16 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
                 images[digest] = preview
                 refresh()
             }
-            host.present(viewer, animated: JournalChrome.moving)
+            viewer.open(from: host) { [weak self, weak writer] page in
+                // Look up the current slot each time. Duplicate images are distinct
+                // pages, and scrolling or replacing a draft can recycle a tile.
+                let path = IndexPath(item: page, section: 0)
+                guard let self, let writer, self.writer === writer, current, self.photos == photos,
+                      strip.indexPathsForVisibleItems.contains(path),
+                      let tile = strip.cellForItem(at: path) as? Tile,
+                      tile.picture.image === images[photos[page].preview.digest] else { return nil }
+                return tile.picture
+            }
         }
     }
 

@@ -42,7 +42,10 @@ private actor JournalImages {
 
 @MainActor
 final class JournalGallery: UIView {
-    private var tiles = [UIButton]()
+    private final class Tile: UIButton {
+        let cover = UIImageView()
+    }
+    private var tiles = [Tile]()
     private var requests = [Int: Task<Void, Never>]()
     private var pending = [Int: () -> Void]()
     private var place: JournalPlaceCard?
@@ -93,7 +96,7 @@ final class JournalGallery: UIView {
             guard let photos = body.photos, (1...12).contains(photos.count) else { return }
             widePair = photos.count == 2 && photos.allSatisfy { $0.width * 2 > $0.height * 3 }
             for (i, photo) in photos.prefix(5).enumerated() {
-                let tile = UIButton(type: .custom)
+                let tile = Tile(type: .custom)
                 tile.frame = bounds
                 tile.accessibilityIdentifier = "journal.photo.\(i)"
                 tile.accessibilityLabel = "Photo \(i + 1) of \(photos.count)"
@@ -103,7 +106,8 @@ final class JournalGallery: UIView {
                 tile.setImage(JournalChrome.symbol("photo"), for: .normal)
                 addSubview(tile)
                 tiles.append(tile)
-                let cover = UIImageView(frame: tile.bounds)
+                let cover = tile.cover
+                cover.frame = tile.bounds
                 cover.contentMode = .scaleAspectFill
                 cover.clipsToBounds = true
                 cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -123,12 +127,17 @@ final class JournalGallery: UIView {
                     cover?.image = image
                     tile?.setImage(nil, for: .normal)
                 }
-                tile.addAction(UIAction { [weak host] _ in
-                    guard let host, host.presentedViewController == nil else { return }
+                tile.addAction(UIAction { [weak self, weak tile, weak host] _ in
+                    guard let host else { return }
                     let viewer = JournalLightbox(photos: photos, index: i, store: store)
                     // The preview may have arrived between initial display and the tap.
                     viewer.restorePreview = showPreview
-                    host.present(viewer, animated: JournalChrome.moving)
+                    viewer.open(from: host) { [weak self, weak tile] page in
+                        // Reuse replaces every tile. Page six and beyond have no visible source.
+                        guard let self, let tile, tiles.indices.contains(i), tiles[i] === tile,
+                              tiles.indices.contains(page) else { return nil }
+                        return tiles[page].cover
+                    }
                 }, for: .touchUpInside)
                 loadTile(i, photo.preview, store: store, show: showPreview)
             }
@@ -185,6 +194,8 @@ final class JournalLightbox: UIPageViewController, UIPageViewControllerDataSourc
     private let store: JournalLocal
     private var index: Int
     private let initialIndex: Int
+    private weak var initialPreview: UIImage?
+    private var paging = false
     private let count = UILabel()
     private let close = JournalChrome.button("xmark", "Close", "journal.gallery.close")
     private let share = JournalChrome.button("square.and.arrow.up", "Share photo", "journal.gallery.share")
@@ -201,6 +212,59 @@ final class JournalLightbox: UIPageViewController, UIPageViewControllerDataSourc
     }
 
     required init?(coder: NSCoder) { fatalError() }
+    // The source is a verified local thumbnail, never a snapshot of the composer
+    // or the whole message. A full-screen presenter may be detached until dismissal.
+    func open(from host: UIViewController, thumbnail: @escaping (Int) -> UIImageView?) {
+        guard host.presentedViewController == nil, host.viewIfLoaded?.window != nil else { return }
+        let source: (Int) -> UIImageView? = { [weak host] page in
+            guard let root = host?.viewIfLoaded, let tile = thumbnail(page), tile.image != nil,
+                  !tile.bounds.isEmpty, tile.isDescendant(of: root) else { return nil }
+            var ancestor: UIView? = tile
+            while let view = ancestor {
+                guard !view.isHidden, view.alpha > 0.01 else { return nil }
+                if view === root || view.clipsToBounds {
+                    let visible = (view as? UIScrollView).map { view.bounds.inset(by: $0.adjustedContentInset) } ?? view.bounds
+                    guard visible.contains(tile.convert(tile.bounds, to: view).insetBy(dx: 0.5, dy: 0.5)) else { return nil }
+                }
+                if view === root { return tile }
+                ancestor = view.superview
+            }
+            return nil
+        }
+        if #available(iOS 18, *), JournalChrome.moving, let tile = source(index) {
+            initialPreview = tile.image
+            let options = UIViewController.Transition.ZoomOptions()
+            options.interactiveDismissShouldBegin = { [weak self] context in
+                context.willBegin && self?.canDismiss(context.velocity) == true
+            }
+            options.alignmentRectProvider = { [weak self] _ in
+                guard let self, let page = currentPage else { return nil }
+                return page.photoFrame(in: view)
+            }
+            preferredTransition = .zoom(options: options) { [weak self] _ in
+                guard let self, JournalChrome.moving, !paging else { return nil }
+                return source(index)
+            }
+        }
+        host.present(self, animated: JournalChrome.moving)
+    }
+
+    private var currentPage: JournalPhotoPage? { viewControllers?.first as? JournalPhotoPage }
+
+    private func canDismiss(_ velocity: CGVector) -> Bool {
+        JournalChrome.moving && !paging && presentedViewController == nil && velocity.dy > abs(velocity.dx)
+            && currentPage?.atRest == true
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeViewer))]
+    }
+
+    @objc private func closeViewer() {
+        guard presentedViewController == nil, !isBeingDismissed else { return }
+        dismiss(animated: JournalChrome.moving)
+    }
+
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var prefersStatusBarHidden: Bool { close.alpha == 0 }
 
@@ -217,7 +281,7 @@ final class JournalLightbox: UIPageViewController, UIPageViewControllerDataSourc
         count.clipsToBounds = true
         count.backgroundColor = UIColor.black.withAlphaComponent(0.46)
         for control in [close, count, share] { view.addSubview(control) }
-        close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: JournalChrome.moving) }, for: .touchUpInside)
+        close.addAction(UIAction { [weak self] _ in self?.closeViewer() }, for: .touchUpInside)
         share.showsMenuAsPrimaryAction = true
         share.menu = UIMenu(children: [
             UIAction(title: "Share a copy", subtitle: "Up to 3,072 pixels", image: UIImage(systemName: "photo")) { [weak self] _ in
@@ -238,18 +302,21 @@ final class JournalLightbox: UIPageViewController, UIPageViewControllerDataSourc
     }
 
     override func accessibilityPerformEscape() -> Bool {
-        dismiss(animated: JournalChrome.moving)
+        closeViewer()
         return true
     }
 
     private func update() {
         count.text = "\(index + 1) of \(photos.count)"
-        share.isEnabled = (viewControllers?.first as? JournalPhotoPage)?.picture != nil
+        share.isEnabled = currentPage?.picture != nil
     }
 
     private func page(_ i: Int) -> JournalPhotoPage {
         let page = JournalPhotoPage(photo: photos[i], index: i, store: store)
-        if i == initialIndex { page.previewReady = restorePreview }
+        if i == initialIndex {
+            page.previewReady = restorePreview
+            page.seed(initialPreview)
+        }
         page.ready = { [weak self] in self?.update() }
         page.toggle = { [weak self] in
             guard let self, !UIAccessibility.isVoiceOverRunning else { return }
@@ -272,14 +339,19 @@ final class JournalLightbox: UIPageViewController, UIPageViewControllerDataSourc
         return page(current.index + 1)
     }
 
+    func pageViewController(_ pager: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]) {
+        paging = true
+    }
+
     func pageViewController(_ pager: UIPageViewController, didFinishAnimating finished: Bool,
                             previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
-        if let current = viewControllers?.first as? JournalPhotoPage { index = current.index }
+        paging = false
+        if let currentPage { index = currentPage.index }
         update()
     }
 
     private func sharePhoto(original: Bool) {
-        guard let current = viewControllers?.first as? JournalPhotoPage, current.index == index,
+        guard !paging, let current = currentPage, current.index == index,
               let picture = current.picture else { return }
         if !original {
             presentShare(UIActivityViewController(activityItems: [picture], applicationActivities: nil))
@@ -377,12 +449,25 @@ private final class JournalPhotoPage: UIViewController, UIScrollViewDelegate {
         scroll.zoomScale = 1
     }
 
+    // Show the tapped preview during presentation. It never enables sharing.
+    func seed(_ preview: UIImage?) { image.image = preview }
+
+    var atRest: Bool {
+        scroll.zoomScale == scroll.minimumZoomScale && !scroll.isZooming && !scroll.isZoomBouncing
+            && !scroll.isDragging && !scroll.isDecelerating
+    }
+
+    func photoFrame(in container: UIView) -> CGRect? {
+        guard atRest, image.image != nil, !image.bounds.isEmpty, image.isDescendant(of: container) else { return nil }
+        return image.convert(image.bounds, to: container)
+    }
+
     private func loadPhoto() {
         loading?.cancel()
         retry.isHidden = true
         if image.image == nil { spinner.startAnimating() }
         loading = Task { [weak self, photo, store] in
-            if self?.image.image == nil, let preview = try? await JournalImages.shared.image(photo.preview, in: store, preview: true) {
+            if let preview = try? await JournalImages.shared.image(photo.preview, in: store, preview: true) {
                 guard !Task.isCancelled else { return }
                 self?.display(preview)
                 self?.previewReady?(preview)
