@@ -115,7 +115,7 @@ export function DocumentView({
    * has another text by then (`behaviors/document-edit.ts`). Without it the
    * threads are read only.
    */
-  onChange?: (markdown: string, again: DocumentEdit, base: string) => void;
+  onChange?: (markdown: string, again: DocumentEdit, base: string, body?: string) => void;
   /** The diff of each changed file of a review, by its path. */
   diffs?: ReadonlyMap<string, FileDiffMetadata>;
   /** The diffs are not read yet: a file with none is not out of the change. */
@@ -359,6 +359,7 @@ export function DocumentView({
       edit.markdown,
       wordsCommentEdit(markdown, words, message, { kind, wikiLinks }),
       markdown,
+      body,
     );
     drafts?.editComment();
     setDraft(undefined);
@@ -409,7 +410,7 @@ export function DocumentView({
     if (!thread) return;
     const again = replyEdit(thread, { author, at: commentTime(new Date()), body });
     const next = again(markdown);
-    if (next !== undefined) onChange?.(next, again, markdown);
+    if (next !== undefined) onChange?.(next, again, markdown, body);
   };
   const resolve = (id: string, resolved: boolean) => {
     const thread = page.threads.find((given) => given.id === id);
@@ -432,7 +433,7 @@ export function DocumentView({
     const code = { anchor, ...(quote === undefined ? {} : { quote }) };
     const edit = addBlockComment(markdown, block.end, message, code);
     if (!edit.ok) return;
-    onChange?.(edit.markdown, blockCommentEdit(markdown, block, message, code), markdown);
+    onChange?.(edit.markdown, blockCommentEdit(markdown, block, message, code), markdown, body);
     close(edit.id);
   };
   const wiring: Omit<DiffThreads, "onComment"> = {

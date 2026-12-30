@@ -53,6 +53,7 @@ const fileMessage = (path: string) =>
  * page is as high as it and scrolls itself.
  */
 export function ReviewPanel(props: ReviewPanelProps) {
+  const saved = props.as === "file" ? props.file : props.review;
   const { file, as, onAs, expanded, isSession, agentLabel, inbox, onNotice } = props;
   const { path } = file;
   const [sending, setSending] = useState(false);
@@ -79,8 +80,8 @@ export function ReviewPanel(props: ReviewPanelProps) {
           <button
             type="button"
             data-slot="review-send"
-            disabled={sending}
-            aria-busy={sending}
+            disabled={sending || file.saving}
+            aria-busy={sending || file.saving}
             onClick={() => {
               setSending(true);
               void inbox
@@ -97,6 +98,32 @@ export function ReviewPanel(props: ReviewPanelProps) {
           </button>
         )}
       </div>
+      {saved.unconfirmed.length > 0 && (
+        <div {...stylex.props(styles.unconfirmed)}>
+          <div role="alert" {...stylex.props(styles.message)}>
+            Med couldn’t confirm the save. Copy the text before closing this window.
+          </div>
+          {saved.unconfirmed.map(({ id, body, reason }) => (
+            <div key={id} {...stylex.props(styles.recovery)}>
+              <input
+                type="text"
+                value={body}
+                readOnly
+                aria-label={`Unconfirmed comment. ${reason}`}
+                onFocus={(event) => event.currentTarget.select()}
+                {...stylex.props(styles.retained)}
+              />
+              <button
+                type="button"
+                onClick={() => saved.discard(id)}
+                {...stylex.props(styles.view, styles.discard)}
+              >
+                Discard
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {as === "file" ? (
         <FileView
           key={props.review.activeReviewId}
@@ -302,6 +329,26 @@ const styles = stylex.create({
   viewChosen: { color: tokens.text },
   send: { color: { default: tokens.muted, ":hover": tokens.text } },
   file: { flex: "1", minHeight: 0 },
+  unconfirmed: {
+    maxHeight: "38%",
+    overflowY: "auto",
+    paddingBlock: 10,
+    paddingInline: 14,
+    boxShadow: `inset 0 -1px 0 0 ${tokens.line}`,
+  },
+  recovery: { display: "flex", alignItems: "center", gap: 12, marginTop: 8 },
+  retained: {
+    flex: "1",
+    minWidth: 0,
+    height: 34,
+    backgroundColor: tokens.fill,
+    color: tokens.text,
+    fontSize: 13,
+    borderWidth: 0,
+    borderRadius: 6,
+    paddingInline: 8,
+  },
+  discard: { minHeight: 36, color: tokens.muted },
   error: { display: "flex", alignItems: "center", gap: 8, paddingBlock: 8 },
   message: { fontSize: 12.5, color: tokens.muted },
   messageFile: { padding: 14 },

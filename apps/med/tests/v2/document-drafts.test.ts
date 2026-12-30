@@ -3,6 +3,17 @@ import { createDocumentDrafts, replyKey } from "@/v2/behaviors/document-drafts";
 import { readComments } from "@/v2/behaviors/markdown-comments";
 
 describe("unsubmitted comments in a window", () => {
+  it("holds Send until every writer of that file has finished, including after remount", () => {
+    const drafts = createDocumentDrafts();
+    const first = drafts("review:a").beginWrite();
+    expect(drafts("review:a").saving()).toBe(true);
+    expect(drafts("review:b").saving()).toBe(false);
+    const second = drafts("review:a").beginWrite();
+    first();
+    expect(drafts("review:a").saving()).toBe(true);
+    second();
+    expect(drafts("review:a").saving()).toBe(false);
+  });
   it("retains the matching reply, even if a different note or a newer review reuses the number", () => {
     const drafts = createDocumentDrafts();
     const thread = (body: string) =>
@@ -34,4 +45,28 @@ describe("unsubmitted comments in a window", () => {
     expect(drafts("a").line(anchor.path)).toBeUndefined();
     expect(drafts("a").comment()).toBeUndefined();
   });
+});
+
+it("keeps each unconfirmed write in its own file, apart from a newer draft", () => {
+  const drafts = createDocumentDrafts();
+  const here = drafts("review:1");
+  const other = drafts("review:2");
+  let updates = 0;
+  const stop = here.subscribe(() => {
+    updates++;
+  });
+  here.editReply("c1", "One more question");
+  here.keep("First comment", "Read only");
+  here.keep("Second comment", "Review changed");
+  const list = here.unconfirmed();
+  expect(list.map((item) => item.body)).toEqual(["First comment", "Second comment"]);
+  expect(drafts("review:1").unconfirmed()).toBe(list);
+  expect(other.unconfirmed()).toHaveLength(0);
+  here.discard(list[0]!.id);
+  expect(here.unconfirmed()).toEqual([list[1]]);
+  expect(here.reply("c1")).toBe("One more question");
+  stop();
+  here.discard(list[1]!.id);
+  expect(here.unconfirmed()).toHaveLength(0);
+  expect(updates).toBe(3);
 });

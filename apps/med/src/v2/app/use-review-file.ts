@@ -1,7 +1,8 @@
 import type { FileDiffMetadata } from "@pierre/diffs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { diffsOfPatch } from "@/v2/behaviors/diff-lines";
+import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import type { DocumentEdit } from "@/v2/behaviors/document-edit";
 import { createApi, HttpError, reviewSchema } from "@/web/data/api";
 import { readBrowserToken } from "@/web/data/auth";
@@ -52,7 +53,11 @@ export function useReviewFile(
   reviewId: string | null,
   asks: boolean,
   onNotice: (message: string | null) => void,
+  comments: ReturnType<typeof createDocumentDrafts>,
 ) {
+  const drafts = useMemo(() => comments("review:" + (reviewId ?? "")), [comments, reviewId]);
+  const saving = useSyncExternalStore(drafts.subscribe, drafts.saving);
+  const unconfirmed = useSyncExternalStore(drafts.subscribe, drafts.unconfirmed);
   const [shown, setShown] = useState<Shown | null>(null);
   const [diffs, setDiffs] = useState<{
     of: string;
@@ -166,12 +171,19 @@ export function useReviewFile(
 
   const change = useCallback(
     /** `next` is the edit `again`, made on `base`: the text on the page. */
-    (next: string, again: DocumentEdit, base: string) => {
-      if (!reviewId || host.current?.reviewId !== reviewId) return;
+    (next: string, again: DocumentEdit, base: string, body?: string) => {
+      if (!reviewId) return;
+      if (host.current?.reviewId !== reviewId) {
+        const reason = "The review changed before this edit could be saved.";
+        if (body) drafts.keep(body, reason);
+        onNotice(reason);
+        return;
+      }
       setShown((previous) =>
         previous?.reviewId === reviewId && previous.file ? { ...previous, ahead: next } : previous,
       );
       waiting.current++;
+      const finish = drafts.beginWrite();
       const api = createApi(browserFetch, readBrowserToken());
       const url = `/api/reviews/${encodeURIComponent(reviewId)}/file`;
       /** Writes the edit. Gives why it could not be written, if so. */
@@ -180,7 +192,8 @@ export function useReviewFile(
           let waits = 0;
           for (let tries = 0; ;) {
             const before = host.current;
-            if (before?.reviewId !== reviewId) return undefined;
+            if (before?.reviewId !== reviewId)
+              return "The review changed before this edit could be saved.";
             // The hash names the host's text: `next` goes with it only when
             // the edit was made on that text.
             const text = before.file.text === base ? next : again(before.file.text);
@@ -219,23 +232,30 @@ export function useReviewFile(
         const failure = await send();
         written.current++;
         waiting.current--;
+        finish();
         const now = host.current;
         // The last write is done: the page shows the file as the host has it.
         if (waiting.current === 0 && now?.reviewId === reviewId)
           setShown((previous) =>
             previous?.reviewId === reviewId ? { reviewId, file: now.file } : previous,
           );
-        if (failure) onNotice(failure);
+        if (failure) {
+          if (body) drafts.keep(body, failure);
+          onNotice(failure);
+        }
       };
       writes.current = writes.current.then(write, write);
     },
-    [reviewId, onNotice],
+    [reviewId, onNotice, drafts],
   );
 
   return {
     /** The first read of the file is not done. */
     loading: reviewId !== null && !current,
     failure: current?.failure,
+    saving: saving || current?.ahead !== undefined,
+    unconfirmed,
+    discard: drafts.discard,
     text: current?.ahead ?? file?.text,
     /** Where the file is, for an agent to read and edit. */
     path: file?.path,

@@ -1,4 +1,4 @@
-import { noteRecovery } from "./validate-note-recovery.mjs";
+import { fileRecovery, noteRecovery } from "./validate-note-recovery.mjs";
 
 // Real interactions in the validator's generated world. Hold the worker
 // download to separate reading the patch from adding syntax and controls.
@@ -96,6 +96,7 @@ export async function stability({ page, check, origin }) {
     await page.unroute(patch);
   }
   await noteRecovery({ page, check });
+  await fileRecovery({ page, check });
 
   // Registration always stays in the browser. A late response describes
   // the submitted folder, never the next path that the reader is typing.

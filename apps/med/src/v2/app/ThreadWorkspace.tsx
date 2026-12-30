@@ -116,7 +116,13 @@ export function ThreadWorkspace({
   // The Review panel shows a review as its Markdown file, or as classic's
   // guide: each is read only while it shows.
   const reviewShows = rightSidebarOpen && rightPanel === "review";
-  const review = useGuidedReview(thread, reviewShows && reviewAs === "guide", rightPanel, onNotice);
+  const review = useGuidedReview(
+    thread,
+    reviewShows && reviewAs === "guide",
+    rightPanel,
+    onNotice,
+    comments,
+  );
   const [appliedReviewSeq, setAppliedReviewSeq] = useState(0);
   if (
     requestedReview &&
@@ -139,6 +145,7 @@ export function ThreadWorkspace({
     // Not under a note or a page that covers the thread.
     fileShows && !hidden,
     onNotice,
+    comments,
   );
   const openReview = (reviewId: string) => {
     review.setSelectedReviewId(reviewId);

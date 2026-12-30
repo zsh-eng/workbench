@@ -91,7 +91,11 @@ export function HunkBlock({
   if (current !== kept) setKept(current);
   const picked = useMemo(() => (draft ? rangeOf(draft) : null), [draft]);
 
-  const { writing, saving, submit } = useCommentSave();
+  const { writing, saving, submit, leave, discard } = useCommentSave();
+  const cancelDraft = () => {
+    discard();
+    setDraft(undefined);
+  };
   const canComment =
     commentMode === "agent"
       ? Boolean(onAddAgentComment)
@@ -100,10 +104,11 @@ export function HunkBlock({
   const startComment = useCallback(
     (range: SelectedLineRange) => {
       if (writing.current) return;
+      leave();
       setDraft(anchorOfRange(path, range));
       setDraftBody("");
     },
-    [path, writing],
+    [path, writing, leave],
   );
   const submitDraft = () => {
     const body = draftBody.trim();
@@ -188,7 +193,7 @@ export function HunkBlock({
                     onKeyDown={(event) => {
                       if (saving || event.repeat || event.nativeEvent.isComposing) return;
                       if (event.key === "Enter") submitDraft();
-                      if (event.key === "Escape") setDraft(undefined);
+                      if (event.key === "Escape") cancelDraft();
                     }}
                     placeholder={
                       github
@@ -204,7 +209,7 @@ export function HunkBlock({
                   >
                     {github ? "Add pending" : "Add note"}
                   </Button>
-                  <Button variant="ghost" disabled={saving} onClick={() => setDraft(undefined)}>
+                  <Button variant="ghost" disabled={saving} onClick={cancelDraft}>
                     Cancel
                   </Button>
                 </div>

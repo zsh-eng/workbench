@@ -11,6 +11,7 @@ export async function noteRecovery({ page, check }) {
     reads = 0;
   const gate = Promise.withResolvers();
   const writing = Promise.withResolvers();
+  const leaving = Promise.withResolvers();
   const refresh = Promise.withResolvers();
   await page.route(inbox, async (route) => {
     if (route.request().method() === "GET") return route.continue();
@@ -34,7 +35,8 @@ export async function noteRecovery({ page, check }) {
       posts++;
       if (posts === 1) await gate.promise;
       if (posts === 4) await writing.promise;
-      if (posts % 2 === 0) return route.continue();
+      if (posts === 5) await leaving.promise;
+      if (posts === 2 || posts === 4) return route.continue();
     }
     await route.fulfill({
       status: 500,
@@ -150,12 +152,136 @@ export async function noteRecovery({ page, check }) {
         (await input.inputValue()) === "Draft after reopening" &&
         (await reply.inputValue()) === "Reply after reopening",
     );
+    await input.press("Enter");
+    await file.locator('input[aria-busy="true"]').waitFor();
+    await button("File").click();
+    const rejectedAway = page.waitForResponse(
+      (r) => r.url().endsWith("/notes") && r.status() === 500,
+    );
+    leaving.resolve();
+    await rejectedAway;
+    const retained = page.getByRole("textbox", { name: /Unconfirmed comment/ });
+    check("guide: no recovery is shown in the wrong view", (await retained.count()) === 0);
+    await button("Guide").click();
+    await retained.waitFor();
+    check(
+      "guide: returning after a refusal recovers the submitted words",
+      posts === 5 && (await retained.inputValue()) === "Draft after reopening",
+    );
+    await button("Discard").click();
+    await startOnLine(file, line);
+    const late = "Keep the second submission";
+    await input.fill(late);
+    const denied = page.waitForResponse((r) => r.url().endsWith("/notes") && r.status() === 500);
+    await input.press("Enter");
+    await denied;
+    await file.locator('input[aria-busy="false"]').waitFor();
+    await button("File").click();
+    await button("Guide").click();
+    await retained.waitFor();
+    check(
+      "guide: leaving after a refusal also recovers just that submission",
+      posts === 6 && (await retained.inputValue()) === late,
+    );
+    await button("Discard").click();
+    await startOnLine(file, line);
+    await input.fill("Discard this refusal");
+    const refused = page.waitForResponse((r) => r.url().endsWith("/notes") && r.status() === 500);
+    await input.press("Enter");
+    await refused;
+    await file.locator('input[aria-busy="false"]').waitFor();
+    await input.press("Escape");
+    await input.waitFor({ state: "detached" });
+    await button("File").click();
+    await button("Guide").click();
+    await line.waitFor();
+    check(
+      "guide: an explicit cancel leaves no recovery copy",
+      posts === 7 && (await retained.count()) === 0,
+    );
     await button("File").click();
   } finally {
+    leaving.resolve();
     writing.resolve();
     refresh.resolve();
     gate.resolve();
     await page.unroute(endpoint);
     await page.unroute(inbox);
+  }
+}
+
+// Reject an edit of the Markdown file, which has its own optimistic writer.
+// The next draft and a late failure belong to different fields.
+export async function fileRecovery({ page, check }) {
+  const endpoint = "**/api/reviews/*/file";
+  const pending = Promise.withResolvers();
+  let writes = 0;
+  const responded = Promise.withResolvers();
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    ++writes;
+    await pending.promise;
+    await route.fulfill({
+      status: 403,
+      json: { error: { code: "DENIED", message: "The review is read only." } },
+    });
+    responded.resolve();
+  });
+  try {
+    const file = page.locator('[data-slot="review-file"] [data-slot="diff-file"]').first();
+    const line = file.locator('[data-line][data-line-type="change-addition"]').first();
+    const field = file.locator('[data-slot="comment-draft"] input');
+    const retained = page.getByRole("textbox", { name: /Unconfirmed comment/ });
+    const submit = page.locator('[data-slot="review-send"]');
+    const body = "Check the UTC offset before release.";
+    const next = "Use the local time shown above.";
+    await startOnLine(file, line);
+    await field.fill(body);
+    const posted = page.waitForRequest((r) => r.url().endsWith("/file") && r.method() === "POST");
+    await field.press("Enter");
+    await posted;
+    check("file: send waits for the comment to reach the file", await submit.isDisabled());
+    const visit = async (name) => {
+      await page
+        .getByRole("button", { name: "Show sidebar", exact: true })
+        .first()
+        .click({ timeout: 3000 });
+      await page.getByRole("option", { name }).first().click({ timeout: 3000 });
+    };
+    await visit(/Daylight saving times/);
+    await file.waitFor({ state: "detached", timeout: 5000 });
+    await visit(/week-view-b/);
+    if (!(await submit.isVisible()))
+      await page
+        .getByRole("button", { name: "Review", exact: true })
+        .first()
+        .click({ timeout: 4000 });
+    await file.waitFor({ timeout: 6000 });
+    check("file: returning during a write keeps Send disabled", await submit.isDisabled());
+    await startOnLine(file, line);
+    await field.fill(next);
+    pending.resolve();
+    await retained.waitFor({ timeout: 5000 });
+    check(
+      "file: a refusal leaves the text available without replacing the new draft",
+      writes === 1 && (await retained.inputValue()) === body && (await field.inputValue()) === next,
+    );
+    const button = (name) => page.getByRole("button", { name, exact: true }).first();
+    await button("Guide").click();
+    await button("File").click();
+    await retained.waitFor();
+    check(
+      "file: recovery survives returning to the review",
+      (await retained.inputValue()) === body,
+    );
+    await button("Discard").click();
+    check(
+      "file: only the selected recovery was discarded",
+      (await retained.count()) === 0 && (await field.inputValue()) === next && writes === 1,
+    );
+  } finally {
+    pending.resolve();
+    if (writes) await responded.promise;
+    await page.unroute(endpoint);
   }
 }

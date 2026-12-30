@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { z } from "zod";
 import { savedReviewSchema, type SavedReview } from "@/shared/saved-review";
 import type { Thread } from "@/shared/threads";
@@ -9,6 +9,7 @@ import {
 import type { RightPanel } from "@/v2/app/types";
 import type { AgentCommentThread } from "@/v2/behaviors/comments";
 import { diffsOfPatchAfter, type PatchDiffs } from "@/v2/behaviors/diff-lines";
+import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { createRevisionChain, type RevisionChain } from "@/v2/behaviors/revision-chain";
 import type { DiffFile, GuidedReviewData } from "@/v2/primitives/DiffViewer";
 import { createApi, HttpError, notesSchema, reviewSchema } from "@/web/data/api";
@@ -48,9 +49,15 @@ export function useGuidedReview(
   shows: boolean,
   rightPanel: RightPanel,
   onNotice: (message: string | null) => void,
+  comments: ReturnType<typeof createDocumentDrafts>,
 ) {
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
   const activeReviewId = selectedReviewId ?? thread.reviews[0]?.id ?? null;
+  const drafts = useMemo(
+    () => comments("guide:" + (activeReviewId ?? "")),
+    [comments, activeReviewId],
+  );
+  const unconfirmed = useSyncExternalStore(drafts.subscribe, drafts.unconfirmed);
   const [loaded, setLoaded] = useState<LoadedReview | null>(null);
   const [attempt, setAttempt] = useState(0);
   // The writes of each notes URL, in order. A chain lasts past a new read of
@@ -215,11 +222,12 @@ export function useGuidedReview(
         show();
         return true;
       } catch (err: unknown) {
-        onNotice(err instanceof Error ? err.message : "Could not save review comment.");
-        return false;
+        const reason = err instanceof Error ? err.message : "Could not save review comment.";
+        onNotice(reason);
+        return { recover: () => drafts.keep(mutation.note.text, reason) };
       }
     },
-    [notesUrl, onNotice],
+    [notesUrl, onNotice, drafts],
   );
 
   /**
@@ -245,6 +253,8 @@ export function useGuidedReview(
   }, []);
 
   return {
+    unconfirmed,
+    discard: drafts.discard,
     activeReviewId,
     setSelectedReviewId,
     guidedReview: current?.review ?? null,
