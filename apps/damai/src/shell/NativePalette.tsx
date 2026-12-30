@@ -16,7 +16,7 @@ type Props = NativePresentation & {
   dismiss: () => void;
 };
 
-function row(option: Option) {
+function row(option: Option, mode: Mode) {
   const { hit, nameMatch } = option;
   // Keep offsets in UTF-16, the same unit as NSAttributedString.
   const start = hit?.highlights[0]?.from ?? 0;
@@ -24,6 +24,7 @@ function row(option: Option) {
   const snippet = hit?.snippet.slice(offset, offset + 192).replace(/[\r\n]/g, " ") ?? "";
   return {
     key: option.key,
+    navigate: !!option.file && !option.command && !option.create && mode !== "trash",
     name: option.name.slice(0, 512),
     extra: snippet || (option.extra ?? "").slice(-256),
     folder: snippet ? (option.extra ?? "").slice(-256) : "",
@@ -121,7 +122,7 @@ export function NativePalette({
       dark: document.documentElement.dataset.theme === "dark",
       revision: ++revision.current,
       more: !waiting && choices.length > count,
-      rows: waiting ? [] : choices.slice(0, count).map(row),
+      rows: waiting ? [] : choices.slice(0, count).map((option) => row(option, mode)),
     };
     void bridge.postMessage(state).then((ok) => {
       if (!ok) failed();

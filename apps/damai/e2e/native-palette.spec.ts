@@ -11,6 +11,7 @@ type State = {
   revision: number;
   rows: {
     key: string;
+    navigate: boolean;
     name: string;
     folder: string;
     extra: string;
@@ -69,6 +70,7 @@ test("iOS Quick open, text search and commands share a session without opening a
     .toMatchObject({ mode: "search", query: "tidal pool", waiting: false, session });
   const results = (await current(page))!;
   const hit = results.rows.find((row) => row.name === "Field recordings")!;
+  expect(hit.navigate).toBe(true);
   expect(hit.folder).toBe("Coast");
   expect(hit.extra).toMatch(/Tidal pool/i);
   const { from, to } = hit.matches[0]!;
@@ -92,9 +94,36 @@ test("iOS Quick open, text search and commands share a session without opening a
     query: result.query,
     revision: result.revision,
   });
+  expect(result.rows[index]!.navigate).toBe(true);
   await expect(focus(page)).toHaveAttribute("aria-label", /Field recordings.md/);
   await expect.poll(() => current(page)).toMatchObject({ op: "close", session });
   await expect(page.locator("dialog")).toHaveCount(0);
+});
+
+test("native Open tabs can start rendering the selected note during dismissal", async ({
+  page,
+}) => {
+  await install(page);
+  const first = await focus(page).getAttribute("aria-label");
+  await command(page, "view.quickOpen");
+  await expect.poll(() => current(page)).toMatchObject({ mode: "open", waiting: false });
+  const files = (await current(page))!;
+  const index = files.rows.findIndex((r) => r.name === "Field recordings");
+  expect(index).toBeGreaterThanOrEqual(0);
+  await action(page, { ...files, op: "pick", index, key: files.rows[index]!.key });
+  await expect(focus(page)).toHaveAttribute("aria-label", /Field recordings.md/);
+  await command(page, "view.tabs");
+  await expect.poll(() => current(page)).toMatchObject({ mode: "tabs", waiting: false });
+  const tabs = (await current(page))!;
+  const previous = tabs.rows.findIndex((r) => first?.endsWith(r.name + ".md"));
+  expect(previous).toBeGreaterThanOrEqual(0);
+  expect(tabs.rows.every((row) => row.navigate)).toBe(true);
+  const pick = { ...tabs, op: "pick", index: previous, key: tabs.rows[previous]!.key };
+  await action(page, pick);
+  await expect(focus(page)).toHaveAttribute("aria-label", first!);
+  await expect.poll(() => current(page)).toMatchObject({ op: "close", session: tabs.session });
+  await action(page, { ...pick, index: 0, key: tabs.rows[0]!.key });
+  await expect(focus(page)).toHaveAttribute("aria-label", first!);
 });
 
 for (const [title, id, mode] of [
@@ -113,6 +142,7 @@ for (const [title, id, mode] of [
     const result = (await current(page))!;
     const index = result.rows.findIndex((row) => row.key === id);
     expect(index).toBeGreaterThanOrEqual(0);
+    expect(result.rows[index]!.navigate).toBe(false);
     await action(page, {
       op: "pick",
       session,

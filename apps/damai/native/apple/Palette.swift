@@ -327,19 +327,22 @@ private final class PaletteController: UIViewController, UITableViewDataSource, 
     private func pick(_ index: Int) {
         guard ready, state.rows.indices.contains(index), let key = state.rows[index]["key"] as? String else { return }
         finish(["session": session, "op": "pick", "index": index, "key": key, "mode": mode,
-                "revision": state.revision, "query": state.query])
+                "revision": state.revision, "query": state.query],
+               navigate: state.rows[index]["navigate"] as? Bool == true)
     }
 
-    private func finish(_ event: [String: Any]?) {
+    private func finish(_ event: [String: Any]?, navigate: Bool = false) {
         guard !ended else { return }
         ended = true
         let callback = send
         let resume = onFinish
-        // A result can start another native presentation. Wait until UIKit
-        // gives the presenter back before invoking the matching command.
+        // Render an existing destination underneath the moving sheet. Keep
+        // the keyboard guide pinned until UIKit hands back the presenter.
+        // Commands, creation, and Trash can present their own controllers.
+        if navigate, let event { callback(event) }
         dismiss(animated: !UIAccessibility.isReduceMotionEnabled) {
             resume?()
-            if let event { callback(event) }
+            if !navigate, let event { callback(event) }
         }
     }
     @objc private func cancel() { finish(["session": session, "op": "dismiss"]) }
