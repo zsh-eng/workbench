@@ -44,6 +44,9 @@ it("offers four distinct timelines on an existing Fieldwork install without writ
         expect(rows.slice(0, -1).every((r) => r.source === "sample" && r.at === undefined)).toBe(
           true,
         );
+        const stamps = rows.map((row) => row.exampleAt ?? row.at!);
+        expect(stamps.at(-1)).toBe(note.createdAt);
+        for (let i = 1; i < stamps.length; i++) expect(stamps[i]).toBeGreaterThan(stamps[i - 1]!);
         expect(rows.every((r) => r.magnitude > 0)).toBe(true);
         const bodies = await Promise.all(rows.map((row) => read(row.key)));
         expect(new Set(bodies).size).toBe(rows.length);

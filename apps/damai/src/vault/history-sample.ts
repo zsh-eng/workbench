@@ -39,3 +39,13 @@ export function sampleDrafts(vault: Vault, entry: Entry): string[] {
   const example = historyExamples.find(({ path }) => path === entry.path);
   return example && example.edits && originalPage(vault, entry) ? example.drafts(entry.text) : [];
 }
+
+// A few short writing sessions ending at the seed date. These labels live
+// only in the sample viewer. They never become note or Loro timestamps.
+export function exampleTime(createdAt: number, stepsBack: number) {
+  const gaps = [4, 7, 3, 11, 6, 2, 13, 8];
+  const days = Math.floor(stepsBack / gaps.length);
+  let minutes = days * 1440;
+  for (let i = 0; i < stepsBack % gaps.length; i++) minutes += gaps[i];
+  return createdAt - minutes * 60_000;
+}

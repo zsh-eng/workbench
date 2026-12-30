@@ -129,7 +129,8 @@ function groupVersions(rows: Props["rows"], stamps: Props["stamps"]) {
     const row = rows[index];
     const { title, caption } = stamps[index];
     const [day, zone] = caption.split(" · ");
-    const date = row.at === undefined ? "" : new Date(row.at).toDateString();
+    const at = row.source === "sample" ? row.exampleAt : row.at;
+    const date = at === undefined ? "" : new Date(at).toDateString();
     const heading = !date
       ? caption
       : date === currentDay
@@ -145,11 +146,13 @@ function groupVersions(rows: Props["rows"], stamps: Props["stamps"]) {
     const current = row.source === "current";
     const detail = current
       ? "Current version"
-      : repeated.has(keys[index])
-        ? "Version " + (index + 1)
-        : row.source === "local"
-          ? "Saved on this device"
-          : "";
+      : row.source === "sample"
+        ? "Sample edit"
+        : repeated.has(keys[index])
+          ? "Version " + (index + 1)
+          : row.source === "local"
+            ? "Saved on this device"
+            : "";
     group.options.push({
       index,
       title: current && !date ? detail : zone ? title + " " + zone : title,

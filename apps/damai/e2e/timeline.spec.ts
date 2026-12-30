@@ -24,7 +24,7 @@ test("time travel displays actual Loro changes and leaves the live note and undo
   await expect(rows.nth(2)).toBeVisible();
   await expect(preview).toHaveText(latest);
   await expect(rows.first()).toHaveAttribute("aria-selected", "true");
-  await expect(rows.first()).toHaveAccessibleName(/\d\d:\d\d:\d\d/);
+  await expect(rows.first()).toHaveAccessibleName(/\d{1,2}:\d\d(:\d\d)?.*\d{4}/);
   const left = await preview.boundingBox(),
     right = await list.boundingBox();
   expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x);
@@ -188,7 +188,7 @@ test.describe("phone", () => {
     await expect(preview).toContainText("Pool 3, falling tide");
     await expect(button(app, "Earlier version")).toBeDisabled();
     await button(app, "Later version").tap();
-    await expect(track).toHaveAttribute("aria-valuetext", /Draft 02/);
+    await expect(track).toHaveAttribute("aria-valuetext", /\d{1,2}:\d{2}.*\d{4}.*Sample/);
     await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBe(25);
     await expect(preview).toContainText("eyes shut");
     await app.setViewportSize({ width: 320, height: 568 });
@@ -200,6 +200,6 @@ test.describe("phone", () => {
     await expect(edit).toBeVisible();
     await open();
     await expect(preview).toContainText("The shape of silence");
-    await expect(sheet.getByText("Fieldwork sample")).toHaveCount(0);
+    await expect(track).not.toHaveAttribute("aria-valuetext", /Sample|Draft/);
   });
 });

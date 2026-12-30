@@ -1,6 +1,6 @@
 import type { HistoryInput, HistoryResponse } from "./history-index";
 import { knownTime } from "./records";
-import { sampleDrafts } from "./history-sample";
+import { exampleTime, sampleDrafts } from "./history-sample";
 import type { Vault } from "./store";
 import type { Entry } from "./types";
 
@@ -8,6 +8,7 @@ export type HistoryRow = {
   key: string;
   source: "loro" | "local" | "sample" | "current";
   at?: number;
+  exampleAt?: number;
   magnitude: number;
 };
 type Source = {
@@ -190,6 +191,7 @@ export async function openHistory(
         ...drafts.map((draft, i): HistoryRow => ({
           key: "sample:" + i,
           source: "sample",
+          exampleAt: exampleTime(createdAt, drafts.length - i),
           magnitude: span(drafts[i - 1] ?? "", draft),
         })),
       );
