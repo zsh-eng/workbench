@@ -318,6 +318,87 @@ test("choosing a newer document asks before replacing a local draft from another
   await b.close();
 });
 
+test("new document leaves a saved editor and keeps conflicting text on screen", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await attach(app, "Document");
+  await title(app).fill("First");
+  await doc(app).click();
+  await app.keyboard.insertText("The first flight out.");
+  await app.keyboard.press("Control+s");
+  await expect(button(app, "Document history")).toBeVisible();
+  await button(app, "New document").click();
+  await expect(title(app)).toHaveValue("");
+  await expect(doc(app)).not.toContainText("first flight");
+  await button(app, "Back to Journal").click();
+  const other = await context.newPage();
+  await other.goto("/");
+  await journal(other);
+  for (const p of [app, other]) {
+    await button(p, "Open First").click();
+    await expect(doc(p)).toContainText("first flight");
+  }
+  await title(app).fill("First window");
+  await button(app, "Back to Journal").click();
+  await expect(title(app)).not.toBeVisible();
+  await title(other).fill("Second window");
+  await button(other, "New document").click();
+  await expect(other.getByRole("alert").filter({ hasText: "another window" })).toBeVisible();
+  await expect(title(other)).toHaveValue("Second window");
+  await button(other, "Save").click();
+  await expect(button(app, "Open Second window")).toBeVisible();
+  await other.close();
+});
+
+test("changing the selected starting version while History is open replaces the mounted writer", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await create(app, "Tides", "A morning walk.");
+  const other = await context.newPage();
+  await other.goto("/");
+  await journal(other);
+  for (const page of [app, other]) {
+    await button(page, "Open Tides").click();
+    await expect(doc(page)).toContainText("A morning walk.");
+  }
+  await title(other).fill("North");
+  await button(other, "Save").click();
+  await expect(button(other, "Open North")).toBeVisible();
+  await title(app).fill("South");
+  await button(app, "Save").click();
+  await expect(rows(app).first()).toContainText("Concurrent edits");
+  const actions = rows(app).first().getByRole("button", { name: "Entry actions" });
+  const versions = app.getByRole("dialog");
+  const from = async (text: string) => {
+    const item = versions.getByText(text, { exact: true }).locator("../../..");
+    await item.getByRole("button", { name: "Edit from here" }).click();
+  };
+  await actions.click();
+  await from("North");
+  await expect(title(app)).toHaveValue("North");
+  await title(app).fill("Combined draft");
+  await button(app, "Back to Journal").click();
+  await actions.click();
+  await from("South");
+  await button(app, "Resume draft").click();
+  await expect(title(app)).toHaveValue("Combined draft");
+  await button(app, "Document history").click();
+  await from("South");
+  await button(app, "Replace draft").click();
+  await expect(title(app)).toHaveValue("South", { timeout: 2300 });
+  await title(app).fill("Decided");
+  await button(app, "Save").click();
+  await expect(button(other, "Open Decided")).toBeVisible();
+  await expect(rows(app).first()).not.toContainText("Concurrent edits");
+  await button(app, "Open Decided").click();
+  await expect(title(app)).toHaveValue("Decided");
+  await other.close();
+});
+
 test("Vim document writes stay in Journal, including a second write after :w", async ({ app }) => {
   const before = await editor(app).innerText();
   await run(app, "Turn Vim on");

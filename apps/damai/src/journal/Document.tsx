@@ -195,6 +195,7 @@ export class DocumentView extends PureComponent<Props, State> {
   };
   private store = () => {
     clearTimeout(this.timer);
+    this.timer = 0;
     const ed = this.editor;
     if (!ed || !this.writer || this.committed || this.pending) return;
     if (!this.state.dirty && !this.writer.current) return;
@@ -213,16 +214,28 @@ export class DocumentView extends PureComponent<Props, State> {
     e.preventDefault();
     void this.close();
   };
-  private close = async () => {
+  private close = () => this.leaveTo(this.props.close);
+  async leaveTo(next: () => void) {
     if (this.pending) return;
     this.store();
+    const writer = this.writer;
+    const draft = writer?.current;
     try {
-      await this.writer?.flush();
-      if (this.live) this.props.close();
+      await writer?.flush();
+      // A later keystroke or in-place save wins over navigation while the
+      // IndexedDB write is in flight. Keep the editor on screen on failure.
+      if (
+        this.live &&
+        !this.pending &&
+        this.writer === writer &&
+        writer?.current === draft &&
+        !this.timer
+      )
+        next();
     } catch (e) {
       this.error(e);
     }
-  };
+  }
   private save = async (leave = true) => {
     const view = this.editor,
       writer = this.writer;
@@ -342,11 +355,7 @@ export class DocumentView extends PureComponent<Props, State> {
                 glyph={History}
                 label="Document history"
                 onClick={() => {
-                  this.store();
-                  void this.writer
-                    ?.flush()
-                    .then(() => history(current.message))
-                    .catch(this.error);
+                  void this.leaveTo(() => history(current.message));
                 }}
               />
             )}

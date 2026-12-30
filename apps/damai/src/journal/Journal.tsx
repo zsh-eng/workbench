@@ -207,7 +207,7 @@ export default function JournalView(props: Props) {
     ) : null;
   return <Workspace db={handle} {...props} />;
 }
-type Edit = Selection & { writer: DraftWriter };
+type Edit = Selection & { writer: DraftWriter; session: number };
 function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: Journal }) {
   const { mobile, sidebar } = state;
   const active = !!state.journal;
@@ -222,7 +222,14 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     show(false);
     pairing(true);
   };
-  const [doc, write] = useState<Target>();
+  // A revision identifies content, not an editor session. Opening the same
+  // revision again can replace a resumed draft with a different writer.
+  const session = useRef(0);
+  const workspace = useRef<DocumentView>(null);
+  const [doc, setDocument] = useState<Target & { session: number }>();
+  const write = useCallback((target?: Target) => {
+    setDocument(target ? { ...target, session: ++session.current } : undefined);
+  }, []);
   const [edit, change] = useState<Edit>();
   const [selection, select] = useState<Selection>();
   const index = kind === "document";
@@ -259,18 +266,22 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   const closePhoto = useCallback(() => view(undefined), []);
   const open = useCallback((head: Head) => select({ row: head.event }), []);
   const cancelSelection = useCallback(() => select(undefined), []);
-  const editSelected = useCallback((selected: Selection, writer: DraftWriter) => {
-    select(undefined);
-    if (selected.row.body.kind === "document") write({ ...selected, writer });
-    else change({ ...selected, writer });
-  }, []);
+  const editSelected = useCallback(
+    (selected: Selection, writer: DraftWriter) => {
+      select(undefined);
+      if (selected.row.body.kind === "document") write({ ...selected, writer });
+      else change({ ...selected, writer, session: ++session.current });
+    },
+    [write],
+  );
   const actions = useCallback((head: Head) => versions({ id: head.event.message }), []);
   const cancel = useCallback(() => change(undefined), []);
   const compose = useCallback(() => {
     show(false);
     find(false);
-    write({});
-  }, []);
+    if (workspace.current) void workspace.current.leaveTo(() => write({}));
+    else write({});
+  }, [write]);
   const goAll = useCallback(() => {
     show(false);
     find(false);
@@ -511,7 +522,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             {edit && (
               <div {...stylex.props(index && s.inactive)}>
                 <Composer
-                  key={edit.row.id + (edit.parents?.map((v) => v.id).join(",") ?? "")}
+                  key={edit.session}
                   db={db}
                   edit={edit.row}
                   writer={edit.writer}
@@ -531,11 +542,8 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
         </div>
         {doc && (
           <DocumentView
-            key={
-              doc.row?.id +
-              (doc.readOnly ? "view" : "edit") +
-              (doc.parents?.map((v) => v.id).join(",") ?? "")
-            }
+            ref={workspace}
+            key={doc.session}
             db={db}
             target={doc}
             mobile={mobile}
