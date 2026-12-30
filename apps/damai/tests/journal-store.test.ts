@@ -33,6 +33,17 @@ const id = (n: number) => "16ac865b-6f88-412f-b565-" + n.toString(16).padStart(1
 const actor = crypto.randomUUID();
 const now = { at: Date.UTC(2026, 11, 30, 18), offset: 480 };
 
+it("keeps recorded days parseable at both ends of the permitted clock range", () => {
+  for (const [createdAt, offset] of [
+    [0, -840],
+    [253402300799999, 840],
+  ]) {
+    expect(Date.parse(localDay({ createdAt, offset }))).toBe(
+      Math.floor((createdAt + offset * 60_000) / 86_400_000) * 86_400_000,
+    );
+  }
+});
+
 it("anchors an edit on the original calendar day across a clock rollback and travel", async () => {
   const store = await db();
   const first = await store.send(note("Lunch"), { when: now });

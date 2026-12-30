@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { button, editor, key, run, test } from "./steps";
 
 import {
@@ -224,7 +224,7 @@ test("Documents opens newest first and keeps an unsent thought separate from a w
   await expect(input(app)).toHaveValue("Catch the ferry");
 });
 
-test("the document index pages both ways without moving the visible entry", async ({ app }) => {
+async function dailyDocuments(app: Page) {
   await journal(app);
   await create(app, "Notebook", "Same body, different days");
   // Reuse one verified source with different message dates to cross the
@@ -243,13 +243,15 @@ test("the document index pages both ways without moving the visible entry", asyn
         const source = read.result[0].event;
         for (let i = 1; i <= 140; i++) {
           const id = crypto.randomUUID();
-          const at = source.createdAt - i * 86400000;
+          // The oldest document was written on leap day, just after midnight UTC.
+          const at = Date.UTC(2024, 2, 1, 1) + (140 - i) * 86400000;
           const event = {
             ...source,
             id,
             message: id,
             createdAt: at,
             editedAt: at,
+            offset: -300,
             body: { ...source.body, title: "Notebook " + i },
           };
           tx.objectStore("events").add(event);
@@ -265,8 +267,61 @@ test("the document index pages both ways without moving the visible entry", asyn
     }
   });
   await button(app, "Documents").click();
-  const list = app.locator("[data-stream]");
   await expect(rows(app)).toHaveCount(40);
+}
+
+test("date navigation follows the recorded day outside the loaded window and keeps the list clear", async ({
+  app,
+}) => {
+  await dailyDocuments(app);
+  const open = button(app, "Jump to date");
+  await open.click();
+  const cal = app.getByRole("dialog", { name: "Jump to date" });
+  const date = (iso: string) => cal.locator('[data-day="' + iso + '"]');
+  await cal.getByLabel("Year", { exact: true }).selectOption("2024");
+  await cal.getByLabel("Month", { exact: true }).selectOption("1");
+  const leap = date("2024-02-29");
+  await expect(leap).toHaveAccessibleName(/1 entry$/);
+  await expect(date("2024-02-28")).toHaveAccessibleName(/No entries$/);
+  await leap.focus();
+  await cal.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished.then(() => undefined))),
+  );
+  const bounds = await cal.boundingBox();
+  await app.keyboard.press("ArrowRight");
+  await expect(date("2024-03-01")).toBeFocused();
+  await app.keyboard.press("PageDown");
+  await expect(date("2024-04-01")).toBeFocused();
+  await app.keyboard.press("Home");
+  await expect(date("2024-04-01")).toBeFocused();
+  await app.keyboard.press("PageUp");
+  await app.keyboard.press("ArrowLeft");
+  await expect(leap).toBeFocused();
+  await expect(leap).toHaveAccessibleName(/1 entry$/);
+  expect(await cal.boundingBox()).toEqual(bounds);
+  await app.keyboard.press("Enter");
+  await expect(cal).not.toBeVisible();
+  const target = button(app, "Open Notebook 140");
+  await expect(target).toBeInViewport({ ratio: 0.99 });
+  await expect(button(app, "Latest entries")).toBeVisible();
+  expect(
+    await target.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    }),
+  ).toBe(true);
+  await open.press("Enter");
+  await expect(leap).toBeFocused();
+  await app.keyboard.press("Escape");
+  await expect(cal).not.toBeVisible();
+  await expect(open).toBeFocused();
+  await button(app, "Latest entries").click();
+  await expect(button(app, "Open Notebook")).toBeInViewport();
+});
+
+test("the document index pages both ways without moving the visible entry", async ({ app }) => {
+  await dailyDocuments(app);
+  const list = app.locator("[data-stream]");
   await expect(button(app, "Open Notebook")).toBeInViewport();
   for (const n of [39, 79, 119]) {
     const anchor = button(app, "Open Notebook " + n);

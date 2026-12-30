@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react
 import * as stylex from "@stylexjs/stylex";
 import {
   ArrowLeft,
+  CalendarDays,
   ChevronDown,
   RefreshCw,
   FileText,
@@ -30,6 +31,7 @@ import { Timeline } from "./Timeline";
 import { ViewingJournal } from "./Media";
 import { DocumentView, type Target } from "./Document";
 import { Search } from "./Search";
+import { JournalCalendar } from "./Calendar";
 import { Pull } from "./Pull";
 import { History } from "./History";
 import { JournalConnection, Pair } from "./Pair";
@@ -110,6 +112,8 @@ const s = stylex.create({
     position: "relative",
   },
   phone: { paddingInline: 6, height: 50, touchAction: "pan-x" },
+  toStart: { display: "contents" },
+  phoneStart: { display: "flex", position: "absolute", left: 8, top: 3 },
   shortcut: {
     position: "absolute",
     right: 8,
@@ -215,6 +219,8 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   const [menu, show] = useState(false),
     [search, find] = useState(false);
   const [photo, view] = useState<Photo>();
+  const [calendar, showCalendar] = useState<string>();
+  const [startSlot, setStartSlot] = useState<HTMLDivElement | null>(null);
   const [wire] = useState(() => new JournalConnection(db));
   useEffect(() => wire.start(), [wire]);
   const [pair, pairing] = useState(false);
@@ -255,7 +261,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
 
   const list = useRef<Timeline>(null);
   const current = filters.find((f) => f.kind === kind)!.name;
-  const overlay = !!(history || photo || doc || search || pair || selection);
+  const overlay = !!(history || photo || doc || search || pair || selection || calendar);
   const error = useCallback(
     (message: string) => {
       if (c) c.w.notify(message, true);
@@ -317,15 +323,21 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     find(false);
     filter(k);
   }, []);
+  const dates = useCallback((iso?: string) => {
+    show(false);
+    find(false);
+    showCalendar(iso ?? list.current?.recordedDate() ?? "today");
+  }, []);
   const jump = useCallback((head: Head) => {
+    showCalendar(undefined);
     find(false);
     requestAnimationFrame(() => void list.current?.jump(head));
   }, []);
   const startSearch = useCallback(() => {
-    if (doc || photo || history || selection) return;
+    if (doc || photo || history || selection || calendar) return;
     show(false);
     find(true);
-  }, [doc, photo, history, selection]);
+  }, [doc, photo, history, selection, calendar]);
   // Each completion owns only its own editor. A slow media send can
   // finish underneath a newer edit, search, or Markdown document.
   const revealNew = (e: JournalEvent) => {
@@ -346,7 +358,8 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     };
     const back = (e: Event) => {
       if (e.defaultPrevented) return;
-      if (selection) select(undefined);
+      if (calendar) showCalendar(undefined);
+      else if (selection) select(undefined);
       else if (pair) pairing(false);
       else if (photo) view(undefined);
       else if (history) versions(undefined);
@@ -358,7 +371,16 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       e.preventDefault();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || doc || photo || history || pair || selection)
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        doc ||
+        photo ||
+        history ||
+        pair ||
+        selection ||
+        calendar
+      )
         return;
       if (e.key === "Escape") {
         if (menu || search) back(e);
@@ -393,6 +415,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   }, [
     active,
     cancel,
+    calendar,
     index,
     compose,
     doc,
@@ -491,6 +514,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                   <div {...stylex.props(s.panel)}>
                     <Options label="Browse Journal" dismiss={() => show(false)}>
                       <Option glyph={Magnifier} label="Search Journal" onClick={startSearch} />
+                      <Option glyph={CalendarDays} label="Jump to date" onClick={() => dates()} />
                       {categories}
                       {retryNotes && (
                         <Option glyph={ArrowLeft} label="Retry Notes" onClick={retryNotes} />
@@ -518,6 +542,18 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                 Continue writing
               </button>
             )}
+            {index && !search && (
+              <div ref={setStartSlot} {...stylex.props(s.toStart, mobile && s.phoneStart)} />
+            )}
+            {!mobile && !search && (
+              <Icon
+                glyph={CalendarDays}
+                size={17}
+                label="Jump to date"
+                aria-haspopup="dialog"
+                onClick={() => dates()}
+              />
+            )}
           </header>
           <div {...stylex.props(s.column, search && s.parked)} inert={search}>
             <ViewingJournal.Provider value={active && !doc && !search}>
@@ -531,6 +567,10 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                 error={error}
                 kind={kind}
                 goAll={goAll}
+                dates={dates}
+                startSlot={startSlot}
+                compose={compose}
+                unfinished={unfinished}
               />
             </ViewingJournal.Provider>
             <div {...stylex.props((!!edit || index) && s.inactive)}>
@@ -608,6 +648,16 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
           open={editSelected}
           cancel={cancelSelection}
           fault={error}
+        />
+      )}
+      {active && calendar && (
+        <JournalCalendar
+          db={db}
+          mobile={mobile}
+          kind={kind}
+          anchor={calendar}
+          close={() => showCalendar(undefined)}
+          jump={jump}
         />
       )}
       {active && pair && <Pair wire={wire} mobile={mobile} close={() => pairing(false)} />}

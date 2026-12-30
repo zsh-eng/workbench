@@ -1,8 +1,10 @@
 import { PureComponent, createRef, memo, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowDown, ArrowUp, Ellipsis, FileText, MessageCircle, PenLine } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { Attachment, type ViewPhoto } from "./Media";
+import { Icon } from "./controls";
 import { localDay, now } from "./model";
 import type { Journal, Head, Notice } from "./store";
 import {
@@ -54,10 +56,14 @@ const s = stylex.create({
     paddingBottom: 24,
   },
   group: {
+    alignSelf: "flex-start",
+    textAlign: "left",
     color: t.faint,
     fontSize: d.small,
     fontWeight: 530,
-    margin: "22px 9px 6px",
+    margin: "14px 0 0",
+    padding: "8px 9px 6px",
+    borderRadius: d.l,
     letterSpacing: "-.006em",
   },
   item: {
@@ -139,6 +145,11 @@ const s = stylex.create({
     padding: "5px 11px",
     borderRadius: 18,
     marginBlock: 16,
+  },
+  dayButton: {
+    cursor: "pointer",
+    backgroundColor: { default: "transparent", ":hover": t.hover, ":active": t.chosen },
+    ":hover": { color: t.ink },
   },
   row: {
     display: "flex",
@@ -308,6 +319,7 @@ type Actions = {
   db: Journal;
   photo: ViewPhoto;
   actions: (head: Head) => void;
+  dates: (iso: string) => void;
   edit: (head: Head) => void;
 };
 type Item = Actions & {
@@ -322,6 +334,7 @@ const Message = memo(function Message({
   db,
   photo,
   actions,
+  dates,
   edit,
   head,
   date,
@@ -336,7 +349,15 @@ const Message = memo(function Message({
   const label = conflicted ? "Concurrent edits" : head.count > 1 || e.clock > 1 ? "Edited" : "";
   return (
     <>
-      {date && <div {...stylex.props(s.date)}>{date}</div>}
+      {date && (
+        <button
+          {...stylex.props(s.date, s.dayButton)}
+          aria-haspopup="dialog"
+          onClick={() => dates(localDay(e))}
+        >
+          {date}
+        </button>
+      )}
       <article
         data-message={e.message}
         aria-label={body.kind + " at " + timeOf(e)}
@@ -397,10 +418,13 @@ const Message = memo(function Message({
   );
 });
 type Props = Actions & {
+  startSlot: HTMLDivElement | null;
   kind?: Kind;
   active: boolean;
   error: (msg: string) => void;
   goAll: () => void;
+  compose: () => void;
+  unfinished: boolean;
   onReady?: () => void;
 };
 type State = Slice & {
@@ -421,13 +445,22 @@ function DocumentRow({
   marked,
   edit,
   actions,
-}: Pick<Item, "head" | "date" | "marked" | "edit" | "actions">) {
+  dates,
+}: Pick<Item, "head" | "date" | "marked" | "edit" | "actions" | "dates">) {
   const { event, tips } = head;
   const { body } = event;
   if (body.kind !== "document") return null;
   return (
     <>
-      {date && <div {...stylex.props(s.group)}>{date}</div>}
+      {date && (
+        <button
+          {...stylex.props(s.group, s.dayButton)}
+          aria-haspopup="dialog"
+          onClick={() => dates(localDay(event))}
+        >
+          {date}
+        </button>
+      )}
       <article
         data-message={event.message}
         {...stylex.props(s.item, marked && s.result)}
@@ -491,6 +524,36 @@ export class Timeline extends PureComponent<Props, State> {
   refresh = 0;
   target?: Head;
   anchor?: Anchor;
+  private landed?: string;
+  // Measure only when the user asks for a month. A result at the
+  // edge of a page may not be able to scroll all the way to center.
+  recordedDate() {
+    const el = this.port.current;
+    if (!el) return;
+    const { top, bottom } = el.getBoundingClientRect();
+    let nearest = Infinity,
+      found: string | undefined;
+    for (const node of el.querySelectorAll<HTMLElement>("[data-message]")) {
+      const box = node.getBoundingClientRect();
+      if (box.bottom <= top || box.top >= bottom) continue;
+      const id = node.dataset.message;
+      const distance = Math.abs(box.top + box.bottom - top - bottom);
+      if (id === this.landed) {
+        found = id;
+        break;
+      }
+      if (distance < nearest) {
+        nearest = distance;
+        found = id;
+      }
+    }
+    const head =
+      this.state.rows.find((row) => row.event.message === found) ?? this.state.rows.at(-1);
+    return head && localDay(head.event);
+  }
+  private moved = () => {
+    this.landed = undefined;
+  };
 
   componentDidMount() {
     this.disposed = false;
@@ -590,7 +653,11 @@ export class Timeline extends PureComponent<Props, State> {
     try {
       const slice = await action();
       if (this.epoch !== ticket || this.disposed) return;
-      if (mode === "end") this.sticky = true;
+      if (mode === "end") {
+        this.sticky = true;
+        this.landed = undefined;
+      }
+      if (mode === "jump") this.landed = message;
       if (mode === "jump") this.sticky = false;
       this.setState({ ...slice, ready: true, message, flash: message, fresh }, () => {
         if (this.epoch === ticket) {
@@ -662,6 +729,12 @@ export class Timeline extends PureComponent<Props, State> {
           ref={this.port}
           tabIndex={0}
           onScroll={this.scrolled}
+          onWheel={this.moved}
+          onTouchMove={this.moved}
+          onKeyDown={(e) => {
+            if (["PageDown", "PageUp", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key))
+              this.moved();
+          }}
         >
           <div {...stylex.props(s.stack, index && s.index)}>
             {ready && !rows.length && (
@@ -676,7 +749,11 @@ export class Timeline extends PureComponent<Props, State> {
                 <span {...stylex.props(s.lead)}>
                   {kind ? "No " + collection[kind] + " yet" : "What’s on your mind?"}
                 </span>
-                {kind ? (
+                {index ? (
+                  <button onClick={this.props.compose}>
+                    {this.props.unfinished ? "Open writing draft" : "Write a document"}
+                  </button>
+                ) : kind ? (
                   <button onClick={this.props.goAll}>All entries</button>
                 ) : (
                   <span>A space for you, one thought at a time.</span>
@@ -697,6 +774,7 @@ export class Timeline extends PureComponent<Props, State> {
                     head={head}
                     actions={actions}
                     edit={edit}
+                    dates={this.props.dates}
                     date={group}
                     marked={id === flash}
                   />
@@ -713,6 +791,7 @@ export class Timeline extends PureComponent<Props, State> {
                   arrival={id === fresh}
                   before={sameRun(a, head)}
                   after={sameRun(head, b)}
+                  dates={this.props.dates}
                   date={group}
                 />
               );
@@ -720,13 +799,25 @@ export class Timeline extends PureComponent<Props, State> {
             {edge(!index)}
           </div>
         </div>
-        {!pinned && (
+        {!pinned &&
+          index &&
+          this.props.startSlot &&
+          createPortal(
+            <Icon
+              label="Latest entries"
+              glyph={ArrowUp}
+              size={17}
+              onClick={() => void this.newest()}
+            />,
+            this.props.startSlot,
+          )}
+        {!pinned && !index && (
           <button
             aria-label="Latest entries"
             {...stylex.props(s.floating)}
             onClick={() => void this.newest()}
           >
-            {index ? <ArrowUp size={17} /> : <ArrowDown size={17} />}
+            <ArrowDown size={17} />
           </button>
         )}
       </section>

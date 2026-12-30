@@ -94,6 +94,19 @@ const s = stylex.create({
     "::backdrop": { backgroundColor: t.shade },
     "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
   },
+  compact: {
+    width: "min(94vw,340px)",
+    borderRadius: 18,
+    marginTop: "calc(47px + env(safe-area-inset-top))",
+    marginRight: "calc(16px + env(safe-area-inset-right))",
+    maxHeight: "calc(100dvh - 60px - env(safe-area-inset-top))",
+    transformOrigin: "top right",
+    animationName: appear,
+    animationDuration: "135ms",
+    "::backdrop": { backgroundColor: "transparent" },
+    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
+  },
+  custom: { flex: 1, minWidth: 0 },
   mobile: {
     width: "100%",
     marginBottom: 0,
@@ -190,12 +203,16 @@ export function Options({
   );
 }
 export function Sheet({
+  heading,
+  compact,
   title,
   mobile,
   children,
   close,
 }: {
   title: string;
+  heading?: ReactNode;
+  compact?: boolean;
   mobile: boolean;
   children: ReactNode;
   close: () => void;
@@ -209,7 +226,7 @@ export function Sheet({
   return (
     <dialog
       aria-label={title}
-      {...stylex.props(s.sheet, mobile && s.mobile)}
+      {...stylex.props(s.sheet, compact && !mobile && s.compact, mobile && s.mobile)}
       ref={panel}
       onCancel={(e) => {
         e.preventDefault();
@@ -229,7 +246,7 @@ export function Sheet({
       }}
     >
       <div {...stylex.props(s.head)}>
-        <span {...stylex.props(s.label)}>{title}</span>
+        <span {...stylex.props(s.label, !!heading && s.custom)}>{heading ?? title}</span>
         <Icon glyph={X} size={17} label="Close" onClick={close} />
       </div>
       {children}

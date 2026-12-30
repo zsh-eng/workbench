@@ -175,5 +175,5 @@ export function compareMessages(a: JournalEvent, b: JournalEvent) {
   return a.createdAt - b.createdAt || (a.message < b.message ? -1 : a.message > b.message ? 1 : 0);
 }
 export function localDay(e: Pick<JournalEvent, "createdAt" | "offset">) {
-  return new Date(e.createdAt + e.offset * 60000).toISOString().slice(0, 10);
+  return new Date(e.createdAt + e.offset * 60000).toISOString().split("T")[0];
 }
