@@ -44,7 +44,7 @@ export type LoadOptions = {
   limit?: number;
   kind?: JournalBody["kind"];
 };
-type Need = { ref: ObjectRef; priority: number };
+type Need = { ref: ObjectRef; priority: number; repair?: string };
 interface Schema extends DBSchema {
   events: { key: string; value: JournalEvent; indexes: { message: string; parent: string } };
   heads: { key: string; value: Head; indexes: { time: Order; kind: [string, number, string] } };
@@ -332,29 +332,49 @@ export class Journal {
   // A damaged object stays in place until its replacement has been verified.
   // Never send an unsaved draft's digest to the hub.
   private async verified(ref: ObjectRef) {
+    let failure = "Journal attachment check failed.";
+    async function check(stored: Blob | ArrayBuffer) {
+      const size = stored instanceof ArrayBuffer ? stored.byteLength : stored.size;
+      if (size !== ref.size) return;
+      let bytes: ArrayBuffer;
+      try {
+        bytes = stored instanceof ArrayBuffer ? stored : await stored.arrayBuffer();
+      } catch {
+        failure = "This journal attachment could not be read.";
+        return;
+      }
+      if ((await sha(bytes)) === ref.digest) return bytes;
+    }
     const stored = await this.db.get("files", ref.digest);
     if (stored) {
-      const size = stored instanceof ArrayBuffer ? stored.byteLength : stored.size;
-      if (size === ref.size) {
-        let bytes: ArrayBuffer;
-        try {
-          bytes = stored instanceof ArrayBuffer ? stored : await stored.arrayBuffer();
-        } catch {
-          throw new InvalidAttachment("This journal attachment could not be read.");
-        }
-        if ((await sha(bytes)) === ref.digest) return bytes;
-      }
-    }
-    // The ordinary not-yet-downloaded path already has a durable request.
-    if (!stored && (await this.db.getKey("missing", ref.digest))) return;
-    await write(this.db, async (tx) => {
+      const bytes = await check(stored);
+      if (bytes) return bytes;
+    } else if (await this.db.getKey("missing", ref.digest)) return;
+
+    // A second window may have replaced the file during the read. Queue
+    // the repair and snapshot the current file together. A later install
+    // already clears this request atomically with its verified bytes.
+    const repair = crypto.randomUUID();
+    const current = await write(this.db, async (tx) => {
       if ((await tx.objectStore("sizes").get(ref.digest)) !== ref.size) return;
       const requests = tx.objectStore("missing");
-      if (!(await requests.getKey(ref.digest))) {
-        await requests.add({ ref, priority: ref.type === "text/markdown" ? 0 : 1 }, ref.digest);
-      }
+      if (await requests.getKey(ref.digest)) return;
+      const priority = ref.type === "text/markdown" ? 0 : 1;
+      await requests.add({ ref, priority, repair }, ref.digest);
+      return tx.objectStore("files").get(ref.digest);
     });
-    if (stored) throw new InvalidAttachment("Journal attachment check failed.");
+    if (current) {
+      const bytes = await check(current);
+      if (bytes) {
+        await write(this.db, async (tx) => {
+          const requests = tx.objectStore("missing");
+          if ((await requests.get(ref.digest))?.repair === repair)
+            await requests.delete(ref.digest);
+        });
+        return bytes;
+      }
+    }
+    if (stored || current) throw new InvalidAttachment(failure);
   }
   async object(ref: ObjectRef) {
     const bytes = await this.verified(ref);

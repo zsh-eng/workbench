@@ -1,6 +1,15 @@
 import "fake-indexeddb/auto";
+import { openDB } from "idb";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { Journal, order, pack, packMarkdown, type Draft, type Head } from "../src/journal/store";
+import {
+  InvalidAttachment,
+  Journal,
+  order,
+  pack,
+  packMarkdown,
+  type Draft,
+  type Head,
+} from "../src/journal/store";
 import {
   createEvent,
   localDay,
@@ -387,5 +396,133 @@ it("reads an exact reverse page on engines without getAllRecords, even at repeat
   } finally {
     if (prev) Object.defineProperty(IDBIndex.prototype, "getAllRecords", prev);
     else Reflect.deleteProperty(IDBIndex.prototype, "getAllRecords");
+  }
+});
+
+const notReadable = () => new DOMException("unavailable", "NotReadableError");
+
+it("queues unreadable committed originals and keeps them until a verified replacement arrives", async () => {
+  const name = crypto.randomUUID();
+  const store = await db(name);
+  const voice = await pack(new Blob(["voice"]), "audio/mp4");
+  const photo = await pack(new Blob(["photo"]), "image/jpeg");
+  const thumb = await pack(new Blob(["thumb"]), "image/jpeg");
+  await store.send(
+    { kind: "voice", text: "Lunch", file: voice.ref, duration: 500, peaks: [] },
+    { files: [voice] },
+  );
+  await store.send(
+    {
+      kind: "photos",
+      text: "",
+      photos: [{ file: photo.ref, preview: thumb.ref, width: 1, height: 1, name: "bay.jpg" }],
+    },
+    { files: [photo, thumb] },
+  );
+  const raw = await openDB(name);
+  try {
+    for (const { ref } of [voice, photo]) {
+      await raw.put("files", new Blob(["xxxxx"]), ref.digest);
+      const read = vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValue(notReadable());
+      await expect(store.object(ref)).rejects.toThrow(InvalidAttachment);
+      await expect(store.object(ref)).rejects.toThrow(InvalidAttachment);
+      read.mockRestore();
+      await expect(store.download(ref, new Blob(["yyyyy"]))).rejects.toThrow(InvalidAttachment);
+      const retained: unknown = await raw.get("files", ref.digest);
+      expect(retained instanceof Blob && (await retained.text())).toBe("xxxxx");
+    }
+    store.close();
+    const reopened = await db(name);
+    expect(await reopened.needs()).toHaveLength(2);
+    for (const { ref, blob } of [voice, photo]) {
+      expect(await reopened.needs()).toContainEqual(ref);
+      await reopened.download(ref, blob);
+      expect(await (await reopened.object(ref))?.text()).toBe(await blob.text());
+    }
+    expect(await reopened.missing()).toBe(0);
+    expect(await reopened.unsent()).toBe(2);
+  } finally {
+    raw.close();
+  }
+});
+
+it.each(["read", "digest"])(
+  "ignores a stale %s failure after a second window repairs the file",
+  async (failure) => {
+    const name = crypto.randomUUID();
+    const reader = await db(name);
+    const writer = await db(name);
+    const clip = await pack(new Blob(["voice"]), "audio/mp4");
+    const body = { kind: "voice" as const, text: "", file: clip.ref, duration: 500, peaks: [] };
+    await writer.send(body, { files: [clip] });
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementationOnce(async () => {
+      await writer.send(body, { files: [clip] });
+      if (failure === "read") throw notReadable();
+      return new Uint8Array(clip.ref.size).buffer;
+    });
+    expect(await (await reader.object(clip.ref))?.text()).toBe("voice");
+    read.mockRestore();
+    expect(await reader.count()).toBe(2);
+    expect(await reader.needs()).toEqual([]);
+    expect(await (await reader.object(clip.ref))?.text()).toBe("voice");
+  },
+);
+
+it("never asks the hub for a draft, even when an unreadable orphan exists at its digest", async () => {
+  const name = crypto.randomUUID();
+  const store = await db(name);
+  const clip = await pack(new Blob(["voice"]), "audio/mp4");
+  const draft: Draft = {
+    id: "compose",
+    token: "mine",
+    text: "Keep this caption",
+    updatedAt: 1,
+    attachment: { kind: "voice", text: "", file: clip.ref, duration: 500, peaks: [] },
+  };
+  await store.saveDraft(draft, {}, [clip]);
+  expect(await store.object(clip.ref)).toBeUndefined();
+  const raw = await openDB(name);
+  try {
+    await raw.put("files", clip.blob, clip.ref.digest);
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValue(notReadable());
+    await expect(store.object(clip.ref)).rejects.toThrow(InvalidAttachment);
+    read.mockRestore();
+    expect(await store.needs()).toEqual([]);
+    expect(await store.draft(draft.id)).toEqual(draft);
+    expect(await store.pending()).toEqual([]);
+  } finally {
+    raw.close();
+  }
+});
+
+it("a successful recheck cannot cancel a newer repair for the same file", async () => {
+  const name = crypto.randomUUID();
+  const reader = await db(name),
+    other = await db(name);
+  const clip = await pack(new Blob(["voice"]), "audio/mp4");
+  const bytes = await clip.blob.arrayBuffer();
+  await reader.send(
+    { kind: "voice", text: "", file: clip.ref, duration: 400, peaks: [] },
+    { files: [clip] },
+  );
+  const raw = await openDB(name);
+  try {
+    vi.spyOn(Blob.prototype, "arrayBuffer")
+      .mockRejectedValueOnce(notReadable())
+      .mockImplementationOnce(async () => {
+        expect(await other.needs()).toEqual([clip.ref]);
+        await other.download(clip.ref, clip.blob);
+        expect(await other.needs()).toEqual([]);
+        await raw.put("files", new Blob(["wrong"]), clip.ref.digest);
+        await expect(other.object(clip.ref)).rejects.toThrow(/check failed/);
+        expect(await other.needs()).toEqual([clip.ref]);
+        return bytes;
+      });
+    expect(await (await reader.object(clip.ref))?.text()).toBe("voice");
+    expect(await reader.needs()).toEqual([clip.ref]);
+    await reader.download(clip.ref, clip.blob);
+    expect(await other.needs()).toEqual([]);
+  } finally {
+    raw.close();
   }
 });
