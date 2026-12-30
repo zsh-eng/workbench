@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { sha } from "../vault/records";
+import type { BackupInfo, BackupOptions } from "./archive";
 import {
   compareRevisions,
   createEvent,
@@ -58,7 +59,7 @@ interface Schema extends DBSchema {
   missing: { key: string; value: Need; indexes: { priority: number } };
   outbox: { key: Order; value: string };
   drafts: { key: string; value: Draft };
-  state: { key: string; value: Cursor };
+  state: { key: string; value: Cursor | string };
 }
 type DB = IDBPDatabase<Schema>;
 const writing = (db: DB) =>
@@ -105,6 +106,10 @@ export async function pack(blob: Blob, type = blob.type): Promise<Packed> {
   };
 }
 
+function readCursor(state?: Cursor | string) {
+  if (typeof state === "string") throw historyError();
+  return state;
+}
 const complete = (cursor: Cursor) => cursor.after !== undefined && cursor.before === undefined;
 
 // A newest-first backfill may stop between an edit and its parents. Seal
@@ -200,6 +205,17 @@ async function write<T>(db: DB, fn: (tx: Write) => Promise<T>) {
     throw error;
   }
 }
+// Recheck inside the final transaction. A send, saved draft or pairing in
+// another tab between the file picker and confirmation always wins.
+async function requireEmpty(tx: Write) {
+  for (const name of tx.objectStoreNames) {
+    if (await tx.objectStore(name).count())
+      throw Error(
+        "Restore needs an empty Journal that has never been paired. Your entries and drafts are unchanged.",
+      );
+  }
+}
+
 // Unsent media uses a separate key namespace. Neither the outbox nor
 // the content-addressed object API can discover it. Replacing, discarding
 // or sending a draft removes only the tokens and bytes that writer saw.
@@ -280,6 +296,108 @@ export class Journal {
     if (broadcast) this.channel?.postMessage(n);
     for (const fn of this.listeners) fn(n);
   }
+  async backup(options: BackupOptions = {}) {
+    const { makeArchive, maxRecords, maxMetadata } = await import("./archive");
+    options.signal?.throwIfAborted();
+    const tx = this.db.transaction(["state", "events", "missing"]);
+    const source = tx.objectStore("events");
+    const cursor = readCursor(await tx.objectStore("state").get("sync"));
+    if ((cursor && !complete(cursor)) || (await tx.objectStore("missing").count()))
+      throw Error("Finish downloading earlier entries and files before backing up.");
+    const count = await source.count();
+    if (!count) throw Error("There are no saved entries yet.");
+    if (count > maxRecords) throw Error("This journal is too large for one backup.");
+    const entries: JournalEvent[] = [];
+    const encoder = new TextEncoder();
+    let bytes = 0;
+    // One consistent read transaction. No draft files are ever enumerated.
+    while (entries.length < count) {
+      options.signal?.throwIfAborted();
+      const prev = entries.at(-1);
+      const page = await source.getAll(
+        prev ? IDBKeyRange.lowerBound(prev.id, true) : undefined,
+        128,
+      );
+      if (!page.length) throw historyError();
+      for (const e of page) {
+        bytes += encoder.encode(JSON.stringify(e)).length + 1;
+        if (bytes > maxMetadata) throw Error("This journal is too large for one backup.");
+        entries.push(e);
+      }
+    }
+    await tx.done;
+    return makeArchive(entries, (ref) => this.verified(ref), options);
+  }
+
+  async inspectBackup(file: Blob, signal?: AbortSignal) {
+    await write(this.db, requireEmpty);
+    const { openArchive } = await import("./archive");
+    return (await openArchive(file, signal)).info;
+  }
+
+  async restoreBackup(file: Blob, expected: BackupInfo, options: BackupOptions = {}) {
+    const { openArchive } = await import("./archive");
+    const archive = await openArchive(file, options.signal);
+    if (archive.info.digest !== expected.digest)
+      throw Error("This backup changed. Choose it again.");
+    const blobs = new Map<string, Blob | ArrayBuffer>();
+    // Finish IO, hashing and conversion before the transaction. A changed
+    // file can never substitute unverified bytes after the user confirms.
+    for await (const { ref, data, markdown } of archive.objects(options)) {
+      blobs.set(
+        ref.digest,
+        markdown ? data : await this.storage(new Blob([data], { type: ref.type })),
+      );
+    }
+    const { events, heads } = archive.contents;
+    const signal = options.signal;
+    signal?.throwIfAborted();
+    await write(this.db, async (tx) => {
+      await requireEmpty(tx);
+      signal?.throwIfAborted();
+      const abort = () => {
+        try {
+          tx.abort();
+        } catch {
+          /* Already committed. */
+        }
+      };
+      signal?.addEventListener("abort", abort, { once: true });
+      try {
+        const records = tx.objectStore("events"),
+          pending = tx.objectStore("outbox");
+        const files = tx.objectStore("files"),
+          sizes = tx.objectStore("sizes");
+        const latest = tx.objectStore("heads");
+        await tx.objectStore("state").add(crypto.randomUUID(), "restored");
+        for (const [digest, object] of blobs) {
+          await files.add(object, digest);
+          await sizes.add(object instanceof ArrayBuffer ? object.byteLength : object.size, digest);
+        }
+        let batch: Promise<unknown>[] = [];
+        for (const event of events.values()) {
+          batch.push(records.add(event), pending.add(event.id, [event.clock, event.id]));
+          if (batch.length >= 256) {
+            await Promise.all(batch);
+            batch = [];
+          }
+        }
+        for (const [id, head] of heads) {
+          batch.push(latest.add({ ...head, tips: [...head.tips].sort() }, id));
+          if (batch.length >= 256) {
+            await Promise.all(batch);
+            batch = [];
+          }
+        }
+        await Promise.all(batch);
+        await tx.done;
+      } finally {
+        signal?.removeEventListener("abort", abort);
+      }
+    });
+    this.emit({ messages: [...heads.keys()], objects: [], local: true });
+  }
+
   async page({ edge, newer = false, limit = 40, kind }: LoadOptions = {}) {
     const tx = this.db.transaction("heads");
     const since = edge ?? [newer ? 0 : Number.MAX_SAFE_INTEGER, newer ? "" : "~"];
@@ -638,13 +756,22 @@ export class Journal {
       await this.db.getAllFromIndex("missing", "priority", previewsOnly ? 0 : undefined, limit)
     ).map((n) => n.ref);
   }
-  cursor() {
-    return this.db.get("state", "sync");
+  async cursor() {
+    return readCursor(await this.db.get("state", "sync"));
   }
-  async bind(hub: string) {
+  async restored() {
+    const id = await this.db.get("state", "restored");
+    if (id !== undefined && typeof id !== "string") throw historyError();
+    return id;
+  }
+  async bind(hub: string, restored?: string) {
     return write(this.db, async (tx) => {
       const state = tx.objectStore("state"),
-        prior = await state.get("sync");
+        prior = readCursor(await state.get("sync"));
+      // An offline or suspended window may still hold a request to connect
+      // an empty Journal. Never let that request upload a restored diary.
+      if ((await state.get("restored")) !== restored)
+        throw Error("Journal was restored. Disconnect and connect again to sync these entries.");
       if (prior && prior.hub !== hub) throw Error("This journal is paired with a different hub.");
       // A legacy sync watermark alone cannot prove which SQLite log is
       // attached. Empty and strictly local journals can still start safely.
@@ -658,7 +785,7 @@ export class Journal {
         throw historyError();
       if (prior && complete(prior)) {
         // Recheck cursors written by builds that could finalize an orphan.
-        const verified = await state.get("verifiedParents");
+        const verified = readCursor(await state.get("verifiedParents"));
         if (verified?.after !== prior.after || verified?.hub !== hub)
           await verifyParents(tx, prior);
       }
@@ -671,7 +798,7 @@ export class Journal {
     const changed = new Set<string>();
     await write(this.db, async (tx) => {
       const state = tx.objectStore("state"),
-        before = await state.get("sync");
+        before = readCursor(await state.get("sync"));
       if (!before || next.hub !== cursor.hub || !sameCursor(before, cursor))
         throw Error("Another window advanced journal sync.");
       const forward = complete(before);
@@ -692,7 +819,7 @@ export class Journal {
   ): Promise<Cursor> {
     return write(this.db, async (tx) => {
       const state = tx.objectStore("state"),
-        current = await state.get("sync");
+        current = readCursor(await state.get("sync"));
       if (!current || current.hub !== cursor.hub) throw Error("Journal connection changed.");
       // Never let a stale receipt replace a newer one. If another tab
       // advanced first, retain the batch for an idempotent retry.

@@ -23,7 +23,11 @@ function checked(pair: Pairing) {
   )
     throw Error("Use HTTPS for a remote journal hub.");
   if (!/^[a-zA-Z0-9_-]{32,256}$/.test(token)) throw Error("Check the journal pairing key.");
-  return { address, token };
+  return {
+    address,
+    token,
+    ...(typeof pair.restored === "string" ? { restored: pair.restored } : {}),
+  };
 }
 
 // Authentication is opt-in per window. Only the identity and cursors are
@@ -219,18 +223,35 @@ export function Pair({
 }) {
   const native = window.damaiNative;
   const state = useSyncExternalStore(wire.subscribe, wire.read);
-  const [counts, update] = useState<{ entries: number; waiting: number; objects: number }>();
+  const [counts, update] = useState<{
+    entries: number;
+    waiting: number;
+    objects: number;
+    restored?: string;
+    paired: boolean;
+    earlier: boolean;
+  }>();
   const [message, warn] = useState("");
   useEffect(() => {
     let alive = true;
     const read = async () => {
       const db = wire.db;
-      const [entries, waiting, objects] = await Promise.all([
+      const [entries, waiting, objects, restored, cursor] = await Promise.all([
         db.count(),
         db.unsent(),
         db.missing(),
+        db.restored(),
+        db.cursor(),
       ]);
-      if (alive) update({ entries, waiting, objects });
+      if (alive)
+        update({
+          entries,
+          waiting,
+          objects,
+          restored,
+          paired: !!cursor,
+          earlier: !!cursor && (cursor.before !== undefined || cursor.after === undefined),
+        });
     };
     let timer = 0;
     const stop = wire.db.subscribe(() => {
@@ -253,6 +274,7 @@ export function Pair({
       wire.connect({
         address: typeof origin === "string" ? origin : "",
         token: typeof token === "string" ? token : "",
+        restored: counts?.restored,
       });
       warn("");
     } catch (err) {
@@ -269,7 +291,10 @@ export function Pair({
           {counts && (
             <div {...stylex.props(s.hint)}>
               {counts.entries.toLocaleString()} {counts.entries === 1 ? "entry" : "entries"}
-              {address && counts.waiting > 0 ? " · " + counts.waiting + " to upload" : ""}
+              {(address || counts.paired) && counts.waiting > 0
+                ? " · " + counts.waiting + " to upload"
+                : ""}
+              {counts.earlier ? " · Earlier entries to download" : ""}
               {counts.objects > 0 ? " · " + counts.objects + " to download" : ""}
             </div>
           )}

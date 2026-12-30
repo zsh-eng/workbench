@@ -2,7 +2,7 @@ import { z } from "zod/mini";
 import { references, type JournalEvent } from "./model";
 import { InvalidAttachment, historyError, sameCursor, type Cursor, type Journal } from "./store";
 
-export type Pairing = { address: string; token: string };
+export type Pairing = { address: string; token: string; restored?: string };
 const limit = 48;
 const invalid = () => Error("Invalid response from the journal hub.");
 
@@ -162,7 +162,7 @@ export async function syncJournal(
   if (hello.version !== 2 || !identity.success) throw invalid();
   signal?.throwIfAborted();
   const hub = identity.data;
-  let cursor: Cursor = await journal.bind(hub);
+  let cursor: Cursor = await journal.bind(hub, pairing.restored);
 
   async function pull(direction: Direction) {
     const edge = direction === "newest" ? undefined : cursor[direction];
