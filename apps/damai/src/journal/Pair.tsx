@@ -48,30 +48,50 @@ export class JournalConnection {
     this.status = next;
     for (const fn of this.listeners) fn();
   }
-  start = () => {
-    const life = new AbortController();
-    this.life = life;
-    const { signal } = life;
+  // A cached page can return after another document in this tab has
+  // disconnected. Suspend all work and re-read the tab's current pairing
+  // before a visibility or online event can upload anything.
+  private suspend = () => {
+    clearTimeout(this.timer);
+    this.queued = false;
+    this.pair = undefined;
+    this.pass?.abort();
+    this.pass = undefined;
+  };
+  private resume = () => {
+    this.suspend();
     try {
       const encoded = sessionStorage.getItem(sessionKey);
       if (encoded) this.pair = checked(JSON.parse(encoded));
     } catch {
-      this.pair = undefined;
+      /* A missing or unreadable key means local only. */
     }
     if (this.pair) this.wake();
+    else this.publish({ phase: "private" });
+  };
+  start = () => {
+    const life = new AbortController();
+    this.life = life;
+    const { signal } = life;
+    this.resume();
     const stop = this.db.subscribe(({ local }) => {
       if (local && this.pair) this.schedule(360);
     });
     window.addEventListener("online", this.wake, { signal });
     document.addEventListener("visibilitychange", this.wake, { signal });
-    window.addEventListener("pageshow", this.wake, { signal });
+    window.addEventListener("pagehide", this.suspend, { signal });
+    window.addEventListener(
+      "pageshow",
+      (event) => {
+        if (event.persisted) this.resume();
+        else this.wake();
+      },
+      { signal },
+    );
     return () => {
       stop();
       life.abort();
-      clearTimeout(this.timer);
-      this.pass?.abort();
-      this.pass = undefined;
-      this.queued = false;
+      this.suspend();
       this.life = undefined;
     };
   };
@@ -82,11 +102,7 @@ export class JournalConnection {
     void this.run();
   };
   pause = () => {
-    clearTimeout(this.timer);
-    this.queued = false;
-    this.pair = undefined;
-    this.pass?.abort();
-    this.pass = undefined;
+    this.suspend();
     try {
       sessionStorage.removeItem(sessionKey);
     } catch {

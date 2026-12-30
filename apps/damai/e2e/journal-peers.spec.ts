@@ -198,3 +198,28 @@ test("two offline writers reconcile in place and keep documents and original med
     }
   });
 });
+
+test("a restored page cannot reconnect a pairing disconnected in the same tab", async ({ app }) => {
+  const origin = new URL(app.url()).origin;
+  await withHub(origin, async (address, token) => {
+    await journal(app);
+    await connect(app, address, token);
+    const seen: string[] = [];
+    app.on("request", (r) => {
+      if (r.url().startsWith(address)) seen.push(r.method());
+    });
+    await app.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      sessionStorage.removeItem("damai.journal.session.1");
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    await send(app, "In this window only");
+    const panel = await openSync(app);
+    await expect(panel).toContainText("Sync off in this window");
+    expect(await app.evaluate(() => sessionStorage.getItem("damai.journal.session.1"))).toBeNull();
+    await button(app, "Close").click();
+    expect(seen).toEqual([]);
+  });
+});
