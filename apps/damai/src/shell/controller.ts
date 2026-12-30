@@ -1,5 +1,5 @@
 import { UndoMemory } from "../editor/undo";
-import { getCM } from "@replit/codemirror-vim";
+import { getCM } from "@workbench/markdown-editor";
 import { directory } from "../vault/records";
 import type { AgentCommand } from "../vault/types";
 import { Files } from "./files";

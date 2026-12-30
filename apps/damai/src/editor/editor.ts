@@ -21,15 +21,13 @@ import { completionStatus, closeBrackets, closeBracketsKeymap } from "@codemirro
 import {
   Decoration,
   EditorView,
-  drawSelection,
   keymap,
   lineNumbers,
   placeholder,
   type DecorationSet,
   type KeyBinding,
 } from "@codemirror/view";
-import { Vim } from "@replit/codemirror-vim";
-import { cursor, watchVim, vimEditing } from "@workbench/markdown-editor";
+import { Vim, editorSelection, watchVim, vimEditing } from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
@@ -121,11 +119,6 @@ const theme = EditorView.theme({
     borderRadius: "9px",
     boxShadow: "var(--shadow)",
     overflow: "hidden",
-  },
-  ".yank-flash": {
-    backgroundColor: "var(--accent-soft)",
-    borderRadius: "3px",
-    animation: "dm-yank 245ms var(--ease) forwards",
   },
   ".dm-pulse": { animation: "dm-hit 1100ms var(--ease) both", borderRadius: "3px" },
   ".cm-matchingBracket": { backgroundColor: "var(--accent-soft)", color: "var(--accent)" },
@@ -254,7 +247,6 @@ export function writer(
     rich = new Compartment();
   const local = livePreview(c.live(entry));
   const touch = matchMedia("(pointer:coarse)").matches;
-  const selection = [drawSelection({ cursorBlinkRate: 1100 }), cursor];
   // readOnly prevents browser input but individual commands and extensions
   // can still dispatch transactions. Keep incoming vault edits in sync.
   const reading = [
@@ -276,7 +268,7 @@ export function writer(
   const input = (s: SettingsValue) =>
     s.reading
       ? reading
-      : [s.vim ? Prec.highest(vimEditing()) : [], touch && !s.vim ? [] : selection, writing];
+      : [s.vim ? Prec.highest(vimEditing()) : [], touch && !s.vim ? [] : editorSelection, writing];
   const formatted = (s: SettingsValue) => (s.live || s.reading ? local : []);
   let current = c.settings;
   let timer: number | undefined;

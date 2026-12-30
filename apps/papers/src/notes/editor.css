@@ -205,24 +205,6 @@
 .writing-space .cm-editor .cm-placeholder {
   color: var(--muted);
 }
-.writing-space .yank-flash {
-  background-color: color-mix(in srgb, var(--blue) 17%, transparent);
-  border-radius: 3px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .writing-space .yank-flash {
-    animation: copy-range 245ms var(--ease) forwards;
-  }
-}
-@keyframes copy-range {
-  0%,
-  32% {
-    background-color: color-mix(in srgb, var(--blue) 20%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
 .writing-space .cm-editor .cm-content:focus-visible {
   outline: none;
 }

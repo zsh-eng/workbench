@@ -17,12 +17,11 @@ import {
 } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { search, searchKeymap, searchPanelOpen, closeSearchPanel } from "@codemirror/search";
-import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { completionStatus, acceptCompletion } from "@codemirror/autocomplete";
 import { markdownLanguage } from "@workbench/markdown-editor/language";
 import { safeSelection } from "@workbench/markdown-editor/selection";
-import { cursor, vimEditing, watchVim } from "@workbench/markdown-editor";
-import { Vim } from "@replit/codemirror-vim";
+import { Vim, editorSelection, vimEditing, watchVim } from "@workbench/markdown-editor";
 import type { LoroEventBatch } from "loro-crdt/web";
 import { livePreview, figures } from "./live";
 import type { Media } from "./figures";
@@ -77,8 +76,7 @@ export function editor(
         figures.of(callbacks.media),
         imageInput(callbacks.images, callbacks.media, callbacks.notice),
         placeholder("Write a note…"),
-        drawSelection({ cursorBlinkRate: 1100 }),
-        cursor,
+        editorSelection,
         keys.of(Prec.highest(vi(useVim))),
         keymap.of([
           {
