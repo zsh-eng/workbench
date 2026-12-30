@@ -841,7 +841,8 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       if (params !== startingTurn || store.get().status !== "working") return;
       startingTurn = undefined;
       if (error) {
-        if (params?.sandboxPolicy && params.approvalPolicy) modeChanged = true;
+        if (params?.sandboxPolicy && params.approvalPolicy && chosen.mode !== "full-access")
+          modeChanged = true;
         fail(error);
         store.set({ status: "idle", ...clearTurn() });
       } else if (!turnId && result?.turn?.id) {
@@ -912,7 +913,16 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
         startingTurn = params;
         turnModel = params.model ?? defaults.model;
         turnEffort = params.effort ?? defaults.effort;
-        if (params.sandboxPolicy && params.approvalPolicy) modeChanged = false;
+        if (params.sandboxPolicy && params.approvalPolicy) {
+          // Older logs can replay a Full access request that predates the
+          // saved restriction. Only a matching policy fulfilled that choice.
+          const pending = modeChanged ? modePolicy(chosen.mode) : undefined;
+          modeChanged =
+            !!pending &&
+            pending.sandbox !== "danger-full-access" &&
+            (params.approvalPolicy !== pending.approvalPolicy ||
+              params.sandboxPolicy.type !== sandboxPolicy(pending.sandbox).type);
+        }
       }
       if (
         message.method === "turn/start" ||
@@ -963,10 +973,15 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     effortDisabled = checkpoint.effortDisabled ?? false;
     // Old checkpoints lost pending mode changes. Reassert restrictions on
     // upgrade, never infer a request for Full access from missing metadata.
-    if (checkpoint.modeChanged === undefined && wanted.mode === "read-only")
+    const restricted = (mode?: string) =>
+      mode === "read-only" || mode === "auto" || mode === "untrusted";
+    if (
+      checkpoint.modeChanged === undefined &&
+      chosen.mode !== "read-only" &&
+      restricted(wanted.mode)
+    )
       chosen.mode = wanted.mode;
-    modeChanged =
-      checkpoint.modeChanged ?? ["read-only", "auto", "untrusted"].includes(chosen.mode);
+    modeChanged = checkpoint.modeChanged ?? restricted(chosen.mode);
     ownPolicy = checkpoint.ownPolicy ?? ownPolicy;
     if (typeof checkpoint.thread === "string" && !session.id)
       (session as { id: string }).id = checkpoint.thread;

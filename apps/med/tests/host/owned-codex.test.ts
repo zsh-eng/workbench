@@ -339,46 +339,61 @@ test("Model and read-only selections made during an approval survive restart and
   expect(await log("turn/settings/update")).toEqual([]);
 });
 
-test("An older checkpoint cannot silently keep full access after choosing read-only", async () => {
-  vi.stubEnv("MED_HOLDER_COMPACT_BYTES", "1");
-  const { session, send, restart, finish, holders, log } = await codex();
-  const mode = (value: string) => session.act({ action: "setting", id: "mode", value });
-  await mode("full-access");
-  await send();
-  const { permission } = await session.until((state) => !!state.permission);
-  await mode("read-only");
-  await finish(permission!.id);
-  await restart({
-    closed: async () => {
-      // Reproduce an upgraded holder with its old, compacted checkpoint.
-      const file = join(
-        holders,
-        (await readdir(holders)).find((name) => name.endsWith(".log"))!,
-      );
-      const lines = (await readFile(file, "utf8")).trimEnd().split("\n");
-      const entry = parseEntry(lines.at(-1)!)!;
-      const { checkpoint } = JSON.parse(entry.text);
-      expect(checkpoint.chosen.mode).toBe("read-only");
-      delete checkpoint.modeChanged;
-      delete checkpoint.ownPolicy;
-      await writeFile(
-        file,
-        lines.slice(0, -1).join("\n") +
-          "\n" +
-          formatEntry({ ...entry, text: JSON.stringify({ checkpoint }) }),
-      );
-    },
-  });
-  await send();
-  expect((await log("turn/start")).map((params) => params.sandboxPolicy?.type)).toEqual([
-    "dangerFullAccess",
-    "readOnly",
-  ]);
-  expect((await mode("default")).status).toBe(409);
-  expect((await session.state()).settings.find((setting) => setting.id === "mode")?.value).toBe(
-    "read-only",
-  );
-});
+test.each(["during", "after"])(
+  "An older holder restored %s approval cannot silently keep full access after choosing read-only",
+  async (when) => {
+    vi.stubEnv("MED_HOLDER_COMPACT_BYTES", "1");
+    const during = when === "during";
+    const { session, send, restart, finish, holders, log } = await codex({ completeFirst: during });
+    const mode = (value: string) => session.act({ action: "setting", id: "mode", value });
+    if (during) {
+      await send();
+      await session.until((state) => state.status === "idle" && state.turns === 1);
+    }
+    await mode("full-access");
+    await send();
+    const { permission } = await session.until((state) => !!state.permission);
+    await mode("read-only");
+    if (!during) await finish(permission!.id);
+    await restart({
+      closed: async () => {
+        // Older holders recorded neither pending modes nor opening policy.
+        const file = join(
+          holders,
+          (await readdir(holders)).find((name) => name.endsWith(".log"))!,
+        );
+        const lines = (await readFile(file, "utf8")).trimEnd().split("\n");
+        let found = false;
+        const older = lines.map((line) => {
+          const entry = parseEntry(line)!;
+          if (entry.kind !== "m") return formatEntry(entry);
+          const data = JSON.parse(entry.text);
+          if (data.mode) return "";
+          if (data.checkpoint) {
+            found = true;
+            delete data.checkpoint.modeChanged;
+            delete data.checkpoint.ownPolicy;
+          }
+          return formatEntry({ ...entry, text: JSON.stringify(data) });
+        });
+        expect(found).toBe(true);
+        await writeFile(file, older.join(""));
+      },
+    });
+    if (during) {
+      await session.until((state) => !!state.permission);
+      await finish(permission!.id);
+    }
+    await send();
+    expect((await log("turn/start")).slice(-2).map((params) => params.sandboxPolicy?.type)).toEqual(
+      ["dangerFullAccess", "readOnly"],
+    );
+    expect((await mode("default")).status).toBe(409);
+    expect((await session.state()).settings.find((setting) => setting.id === "mode")?.value).toBe(
+      "read-only",
+    );
+  },
+);
 
 test("A new checkpoint can restore Codex's own policy without changing an outstanding approval", async () => {
   vi.stubEnv("MED_HOLDER_COMPACT_BYTES", "1");
