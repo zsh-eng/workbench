@@ -60,3 +60,35 @@ it("skips only saved echoes that include no unseen work from a racing tab", asyn
   isolated.dispose();
   local.dispose();
 });
+
+it("retries a failed or interrupted read without applying an edit mid-composition", async () => {
+  const local = await Writing.open("Morning");
+  const remote = local.fork();
+  remote.text.insert(0, "Early ");
+  const file = new Blob([new Uint8Array(remote.snapshot())]);
+  const row: NoteHead = {
+    ...newRow("writer"),
+    noteId: "note",
+    revision: "remote",
+    state: { id: "xxh64:0011223344556677", name: "history.loro", type: file.type, size: file.size },
+  };
+  let ready = true;
+  const events: string[] = [];
+  const listener = { ready: () => ready, update: ({ by }: { by: string }) => events.push(by) };
+  await expect(local.receive(inline, [row], listener)).rejects.toThrow("Unexpected file read");
+  const reader = { file: async () => file };
+  const loading = local.receive(reader, [row], listener);
+  ready = false;
+  await loading;
+  expect(local.value()).toBe("Morning");
+  expect(local.needs(row)).toBe(true);
+  ready = true;
+  await local.receive(reader, [row], listener);
+  expect(local.needs(row)).toBe(false);
+  local.text.insert(local.text.length, " light");
+  local.doc.commit();
+  expect(local.value()).toBe("Early Morning light");
+  expect(events).toEqual(["import"]);
+  remote.dispose();
+  local.dispose();
+});

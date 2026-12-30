@@ -153,7 +153,7 @@ export function editor(
     view.dispatch({ effects: EditorView.scrollIntoView(restored.head, { y: "nearest" }) });
   actions.set(view, callbacks);
   let unwatch = watchVim(view, callbacks.mode);
-  const stop = writing.doc.subscribe((batch: LoroEventBatch) => {
+  const incoming = (batch: LoroEventBatch) => {
     if (batch.by !== "import") return;
     for (const event of batch.events) {
       if (event.target !== writing.text.id || event.diff.type !== "text") continue;
@@ -177,9 +177,10 @@ export function editor(
           ],
         });
     }
-  });
+  };
   return {
     view,
+    incoming,
     source(value: boolean) {
       view.dispatch({ effects: visual.reconfigure(live(value)) });
     },
@@ -190,7 +191,6 @@ export function editor(
     },
     destroy() {
       unwatch?.();
-      stop();
       actions.delete(view);
       view.destroy();
     },

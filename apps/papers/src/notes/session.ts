@@ -51,13 +51,26 @@ export class Session {
   private checkpointed = "";
   private retired = false;
   private draftWrite: Promise<unknown> = Promise.resolve();
-  private composing = false;
+  private input: EventTarget;
+  private compositionTimer?: number;
+  private get composing() {
+    return this.editor.view.compositionStarted;
+  }
+  private compositionEnd = () => {
+    // CodeMirror may still have a final DOM mutation to apply after the end
+    // event. Don't move the composing text while that change is settling.
+    clearTimeout(this.compositionTimer);
+    this.compositionTimer = window.setTimeout(() => {
+      this.compositionTimer = undefined;
+      this.receive();
+      if (this.revision) this.plan();
+    }, 20);
+  };
   private checkpointTimer?: number;
   private timer?: number;
   private reviewTimer?: number;
   private jobs = Promise.resolve();
   private closeRequested = false;
-  private previous = "";
   private failed = false;
   private detached = false;
   private warn = (e: BeforeUnloadEvent) => {
@@ -103,13 +116,9 @@ export class Session {
       options.vim,
       target.draft?.selection,
     );
-    this.editor.view.contentDOM.addEventListener("compositionstart", () => {
-      this.composing = true;
-    });
-    this.editor.view.contentDOM.addEventListener("compositionend", () => {
-      this.composing = false;
-      if (this.revision) this.plan();
-    });
+    const content = this.editor.view.contentDOM as HTMLElement & { editContext?: EventTarget };
+    this.input = content.editContext ?? content;
+    this.input.addEventListener("compositionend", this.compositionEnd);
     this.updateEmpty();
     this.review();
     callbacks.status(target.creating ? "Draft" : "Saved");
@@ -131,8 +140,10 @@ export class Session {
       }
     });
   }
+  private ready = () =>
+    !this.retired && !this.detached && !this.composing && this.compositionTimer === undefined;
   private receive = () => {
-    if (this.startNew || this.detached) return;
+    if (this.startNew || !this.ready()) return;
     const snapshot = this.library.snapshot();
     if (!snapshot.notes.some((n) => n.id === this.target.id)) {
       // A local save can lead the rendered snapshot. Confirm the actual
@@ -163,13 +174,21 @@ export class Session {
     const heads = snapshot.noteHeads.filter(
       (h) =>
         h.noteId === this.target.id &&
+        this.value.needs(h) &&
         noteFiles(h).every((file) => snapshot.available.has(file.id)),
     );
-    const version = heads.map((h) => h.revision).join("/");
-    if (this.previous === version) return;
-    this.previous = version;
+    if (!heads.length) return;
     this.enqueue(async () => {
-      if (!this.retired) await this.value.receive(this.library, heads);
+      if (!this.ready()) return;
+      await this.value.receive(this.library, heads, {
+        ready: this.ready,
+        update: this.editor.incoming,
+      });
+      // A transient read failure may have shown "Unsaved" on a clean note.
+      if (this.ready() && !this.revision) {
+        this.callbacks.error("");
+        this.callbacks.status("Saved");
+      }
     });
   };
   addImages(files: File[], at?: number) {
@@ -297,7 +316,7 @@ export class Session {
     }
     this.closeRequested ||= close;
     this.enqueue(async () => {
-      if (this.retired) return;
+      if (this.retired || this.composing) return;
       const key = this.revision;
       if (key) {
         this.checkpoint();
@@ -403,6 +422,8 @@ export class Session {
     this.retired = true;
     clearTimeout(this.timer);
     clearTimeout(this.reviewTimer);
+    clearTimeout(this.compositionTimer);
+    this.input.removeEventListener("compositionend", this.compositionEnd);
     this.unwatch();
     window.removeEventListener("pagehide", this.checkpoint);
     window.removeEventListener("beforeunload", this.warn);

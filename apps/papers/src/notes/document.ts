@@ -1,4 +1,4 @@
-import type { ImportStatus, LoroDoc } from "loro-crdt/web";
+import type { ImportStatus, LoroDoc, LoroEventBatch } from "loro-crdt/web";
 import type init from "loro-crdt/web/loro_wasm.js";
 import type { Library } from "../library";
 import { noteFiles, type NoteHead, type Catalog, type FileRef } from "../model";
@@ -81,12 +81,26 @@ export class Writing {
   needs(head: NoteHead) {
     return !head.isDeleted && !this.seen.has(head.revision);
   }
-  async receive(library: Reader, heads: NoteHead[]) {
+  async receive(
+    library: Reader,
+    heads: NoteHead[],
+    editor?: { ready: () => boolean; update: (event: LoroEventBatch) => void },
+  ) {
     const fresh = heads.filter((head) => this.needs(head));
     if (!fresh.length) return;
     const packets = await Promise.all(fresh.map((h) => bytes(library, h)));
-    requireComplete(this.doc.importBatch(packets.flat()));
-    for (const head of fresh) this.seen.add(head.revision);
+    // An IME session can start while we are reading a file. Leave these
+    // revisions unseen until the editor can apply their text changes.
+    if (editor && !editor.ready()) return;
+    // Import emits events synchronously. Avoid computing and copying text
+    // deltas back out of WASM on every local keystroke, paste and undo.
+    const stop = editor && this.doc.subscribe(editor.update);
+    try {
+      requireComplete(this.doc.importBatch(packets.flat()));
+      for (const head of fresh) this.seen.add(head.revision);
+    } finally {
+      stop?.();
+    }
   }
   // A full update contains every operation and imports on its own. Private
   // checkpoints don't need the extra materialized state in a sync snapshot.
