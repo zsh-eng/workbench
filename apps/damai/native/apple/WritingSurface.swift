@@ -131,6 +131,7 @@ private final class WritingTextView: UITextView {
 @MainActor
 final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDelegate {
     let textView: UITextView
+    var onReplacement: ((NSRange, Int, NSString) -> Void)?
     var onEdit: (() -> Void)?
     var onLink: ((String, String, NSRange) -> Void)?
 
@@ -240,6 +241,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
               storage.editedMask.contains(.editedCharacters) else { return }
         pendingTap = nil
         let edit = storage.editedRange
+        onReplacement?(edit, storage.changeInLength, storage.mutableString)
         // Accumulate post-edit UTF-16 offsets, including multiple replacements
         // from one paste, autocorrection, dictation, undo or input method.
         if let previous = dirty {
