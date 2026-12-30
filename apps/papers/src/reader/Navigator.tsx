@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
-import { PanelsTopLeft, ListTree, X } from "lucide-react";
+import { X } from "lucide-react";
+import { Magnifier } from "@workbench/workspace-icons";
 import { IconButton } from "../ui";
 import { Contents, type Source } from "./Contents";
 import type { Navigation } from "./types";
+import "./outline.css";
 
 function Thumbnail({ doc, page }: { doc: PDFDocumentProxy; page: number }) {
   const host = useRef<HTMLSpanElement>(null);
@@ -122,16 +124,26 @@ export function Navigator({ nav, source }: { nav: Navigation; source: Source }) 
   return createPortal(
     <>
       <div className="rail-top">
-        {source.pdf && (
-          <button aria-pressed={pages} onClick={() => show(false)}>
-            <PanelsTopLeft />
-            Pages
-          </button>
+        {source.pdf ? (
+          <>
+            <button aria-pressed={!pages} onClick={() => show(true)}>
+              Outline
+            </button>
+            <button aria-pressed={pages} onClick={() => show(false)}>
+              Pages
+            </button>
+          </>
+        ) : (
+          <strong className="outline-heading">Outline</strong>
         )}
-        <button aria-pressed={!pages} onClick={() => show(true)}>
-          <ListTree />
-          Outline
-        </button>
+        <IconButton
+          className="outline-find"
+          label={source.pdf ? "Find a section or page" : "Find a section"}
+          title={source.pdf ? "Find a section or page (O)" : "Find a section (O)"}
+          onClick={nav.find}
+        >
+          <Magnifier />
+        </IconButton>
         <IconButton className="end" label="Close navigator" onClick={nav.close}>
           <X />
         </IconButton>
@@ -141,7 +153,7 @@ export function Navigator({ nav, source }: { nav: Navigation; source: Source }) 
           <Pages doc={source.doc} page={nav.page} jump={source.jump} close={nav.picked} />
         )
       ) : (
-        <Contents source={source} close={nav.picked} inline />
+        <Contents source={source} close={nav.picked} page={nav.page} />
       )}
     </>,
     nav.host,

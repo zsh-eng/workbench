@@ -3,15 +3,16 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  width: clamp(433px, 36vw, 610px);
+  width: var(--desk-width, 100%);
   border-left: 1px solid var(--line);
   min-height: 0;
   background: var(--bg);
   color: var(--text);
   container: writing / inline-size;
-  --inset: clamp(22px, 2.4vw, 39px);
-  --writing-font: var(--read-size);
-  --body-width: 680px;
+  --inset: clamp(22px, 2vw, 34px);
+  --writing-font: 15px;
+  --body-width: 61ch;
+  --read-leading: 1.5;
 }
 .reader.writing .notes-toggle,
 .reader.writing .reader-right .info {
@@ -27,59 +28,75 @@
   z-index: 10;
   width: 100%;
   border: none;
-  --writing-font: var(--read-size);
 }
 .write-bar,
 .write-buttons,
+.write-done,
+.write-back,
 .write-bottom,
-.write-status {
+.vim-toggle {
   display: flex;
   align-items: center;
-  gap: 6px;
 }
 .write-bar {
-  padding: max(13px, env(safe-area-inset-top)) 16px 10px;
-  gap: 11px;
+  padding: env(safe-area-inset-top) 10px 0;
+  flex: none;
+  height: var(--head-height, calc(42px + env(safe-area-inset-top)));
+  box-shadow: inset 0 -1px var(--line);
+  gap: 8px;
 }
-.write-heading {
-  min-width: 0;
+.write-back {
   margin-right: auto;
-  display: flex;
-  flex-direction: column;
-}
-.write-heading > span {
+  min-width: 0;
+  height: var(--action-height);
+  padding: 0 8px 0 3px;
+  border-radius: var(--radius-sm);
   font-size: var(--type-ui);
-  font-weight: 550;
-  letter-spacing: -0.02em;
-}
-.write-heading small {
-  font-size: var(--type-micro);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.write-bar .primary {
-  border-radius: 18px;
-  height: 32px;
-  padding-inline: 13px;
-  font-size: var(--type-ui);
-  gap: 5px;
-}
-.write-bar .primary svg.lucide {
-  width: 14px;
-  height: 14px;
-  stroke-width: 2.2;
-}
-.write-buttons {
+  font-weight: 500;
   gap: 3px;
 }
+.write-back span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.write-bar .icon,
+.write-bar .quiet {
+  height: var(--action-height);
+  font-size: var(--type-ui);
+}
 .write-bar .icon {
-  border-radius: 50%;
+  width: 30px;
 }
 .write-bar svg.lucide {
-  width: 17px;
-  height: 17px;
+  height: var(--icon-ui);
+  width: var(--icon-ui);
+  color: var(--secondary);
+}
+.write-done {
+  height: var(--action-height);
+  padding-inline: 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--type-ui);
+  font-weight: var(--weight-heading);
+  color: var(--accent);
+  margin-left: 4px;
+}
+.write-done:disabled {
+  color: var(--muted);
+  opacity: 0.72;
+}
+@media (hover: hover) and (pointer: fine) {
+  .write-back:hover,
+  .vim-toggle:hover {
+    background: var(--hover);
+  }
+  .write-done:enabled:hover {
+    background: var(--accent-soft);
+  }
+}
+.write-buttons {
+  gap: 1px;
 }
 .write-buttons .menu.is-open {
   z-index: 10;
@@ -90,61 +107,41 @@
 .write-bar .menu-options button {
   min-height: var(--control);
 }
-.write-bar {
-  min-height: var(--bar-height);
-  border-bottom: 1px solid var(--line);
+.write-bar .menu-options kbd {
+  color: var(--muted);
+  margin-left: auto;
+  font: 400 var(--type-caption)/1.2 var(--font-ui);
 }
 .writing-desk.expanded .write-bar {
-  padding: max(12px, env(safe-area-inset-top)) var(--space-6) var(--space-3);
+  padding-inline: var(--space-5);
 }
 .write-bottom {
-  border-top: 1px solid var(--line);
-  padding: 9px 17px max(9px, env(safe-area-inset-bottom));
+  padding: 4px var(--inset) max(8px, env(safe-area-inset-bottom));
   font-size: var(--type-caption);
   color: var(--muted);
-  gap: 14px;
+  gap: 12px;
   white-space: nowrap;
+  flex: none;
+  min-height: calc(40px + env(safe-area-inset-bottom));
 }
-.write-buttons .quiet {
-  font-size: 12px;
-  height: 29px;
-  padding-inline: 8px;
-}
-.write-bottom .write-buttons {
-  margin-left: auto;
-  gap: 7px;
-}
-.write-bottom .write-buttons svg.lucide {
-  width: 14px;
-  height: 14px;
+.vim-toggle {
+  margin-inline-start: -7px;
+  padding: 0 7px;
+  height: 28px;
+  border-radius: var(--radius-sm);
 }
 .write-status {
-  min-width: 6ch;
-}
-.write-status:has(.mode) {
-  min-width: 15ch;
+  font-variant-numeric: tabular-nums;
 }
 .word-count {
   font-variant-numeric: tabular-nums;
-}
-.write-bottom .quiet[aria-label="Source mode"] {
-  min-width: 79px;
+  margin-left: auto;
 }
 .mode {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 8ch;
-
-  font:
-    600 10.5px/1.45 ui-monospace,
-    monospace;
-  letter-spacing: 0.025em;
+  color: var(--accent);
+  font: 500 var(--type-micro)/1.25 var(--font-mono);
   text-transform: uppercase;
-  color: var(--secondary);
-  background: var(--subtle);
-  border-radius: 4px;
-  padding: 2px 5px;
+  letter-spacing: 0.025em;
 }
 .desk-error {
   margin: 12px 20px;
@@ -179,7 +176,7 @@
   outline: none;
 }
 .writing-space .cm-editor .cm-scroller {
-  font-family: Inter, -apple-system, sans-serif;
+  font-family: var(--font-ui);
   line-height: var(--read-leading);
   font-size: var(--writing-font);
   letter-spacing: -0.014em;
@@ -208,8 +205,6 @@
 .writing-space .cm-editor .cm-placeholder {
   color: var(--muted);
 }
-/* Invert the actual glyph under the block. Moving the letter copied by the
-   Vim overlay gives double text, particularly with italic and combining marks. */
 .writing-space .yank-flash {
   background-color: color-mix(in srgb, var(--blue) 17%, transparent);
   border-radius: 3px;
@@ -227,10 +222,6 @@
   to {
     background-color: transparent;
   }
-}
-.writing-space .cm-editor.cm-focused .cm-selectionBackground,
-.writing-space .cm-editor .cm-selectionBackground {
-  background: color-mix(in srgb, var(--blue) 20%, var(--bg));
 }
 .writing-space .cm-editor .cm-content:focus-visible {
   outline: none;
@@ -429,18 +420,17 @@
 .writing-space .cm-editor .cm-searchMatch-selected {
   background: #ffa50077;
 }
-@container writing (max-width:410px) {
+@container writing (max-width:360px) {
+  .write-bottom {
+    gap: 7px;
+  }
   .write-bottom .word-count {
     display: none;
   }
-  .write-bottom {
-    gap: 5px;
-    padding-inline: 12px;
-  }
 }
-@container writing (max-width:356px) {
-  .write-bottom .quiet svg {
-    display: none;
+@media (min-width: 851px) {
+  .reader .writing-desk:not(.expanded) {
+    margin-block-start: calc(-1 * var(--head-height));
   }
 }
 @media (max-width: 850px) {
@@ -459,7 +449,28 @@
   }
   .writing-desk .write-bar,
   .writing-desk.expanded .write-bar {
-    padding: max(13px, env(safe-area-inset-top)) 13px 11px;
+    height: calc(48px + env(safe-area-inset-top));
+    padding-inline: 8px;
+  }
+  .write-bar .icon,
+  .write-bar .write-done,
+  .write-bar .quiet,
+  .write-bar .write-back,
+  .write-bottom .vim-toggle {
+    height: 44px;
+    min-width: 40px;
+  }
+  .write-bar .write-back {
+    min-width: 0;
+  }
+  .write-bar .menu-options button {
+    min-height: 41px;
+  }
+  .write-bar .menu-options kbd {
+    display: none;
+  }
+  .write-bottom {
+    padding-block: 0 env(safe-area-inset-bottom);
   }
   .writing-desk .expand-editor {
     display: none;
@@ -534,7 +545,7 @@
   line-height: 1.45;
 }
 .picked-text mark {
-  background: var(--accent);
+  background: var(--accent-soft);
   color: var(--blue);
   border-radius: 2px;
 }

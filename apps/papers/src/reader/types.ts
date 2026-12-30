@@ -17,6 +17,7 @@ export interface Navigation {
   page: number;
   close: () => void;
   picked: () => void;
+  find: () => void;
 }
 export interface Surface {
   nav: Navigation;

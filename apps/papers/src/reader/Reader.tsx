@@ -1,25 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Command,
   Download,
-  Ellipsis,
   FileText,
   FolderInput,
   Highlighter,
   Info,
-  PanelLeft,
   Scan,
-  NotebookPen,
   Minus,
-  PanelRight,
   Plus,
-  Search,
   Star,
   X,
 } from "lucide-react";
+import { Back, SidebarLeft, SidebarRight, Magnifier, More } from "@workbench/workspace-icons";
 import { usePapers, primary, route, type Marginalia } from "../context";
 import {
   mergeBookmarks,
@@ -36,7 +31,7 @@ import {
 } from "../model";
 import { PDFOptions } from "../PDFOptions";
 import { IconButton, Menu, useExit } from "../ui";
-import { Notes, Details, SelectionMenu } from "./Rail";
+import { Notes, Details, SelectionMenu, RailHeader } from "./Rail";
 import { FloatingTools } from "./FloatingTools";
 import { steppedZoom, type ZoomControls } from "./pageZoom";
 import type { Bubble, Jump, Panel, Surface } from "./types";
@@ -292,6 +287,7 @@ export default function Reader({ paper, back, view }: Props) {
     [marks, edition?.id],
   );
   function gotoSection() {
+    picked();
     close();
     resetFind();
     if (innerWidth <= 850) setPanel(null);
@@ -405,7 +401,7 @@ export default function Reader({ paper, back, view }: Props) {
 
   const surface: Omit<Surface, "edition"> = {
     contents,
-    nav: { host: navHost, page, close: closeNav, picked },
+    nav: { host: navHost, page, close: closeNav, picked, find: gotoSection },
     closeContents,
     paper,
     library,
@@ -421,7 +417,7 @@ export default function Reader({ paper, back, view }: Props) {
     report: flash,
   };
   const modes = edition?.pdf && (
-    <div className="segmented modes">
+    <div className="modes" role="group" aria-label="Reading view">
       <button className="quiet" aria-pressed={pdf} onClick={() => changeMode("pdf")}>
         PDF
       </button>
@@ -499,12 +495,12 @@ export default function Reader({ paper, back, view }: Props) {
       className={
         "reader " +
         (pdf ? "pdf-open " : "") +
-        (panel ? "with-rail " : "") +
+        (panel && !desk ? "with-rail " : "") +
         (desk ? (wide ? "writing focus-writing" : "writing") : "")
       }
     >
       <header className="reader-top">
-        <div className="reader-left">
+        <div className="reader-leading">
           <a
             className="icon"
             href={back}
@@ -512,9 +508,9 @@ export default function Reader({ paper, back, view }: Props) {
             title="Back to library"
             aria-label="Back to library"
           >
-            <ArrowLeft />
+            <Back />
           </a>
-          {documentFile && !waiting && (
+          {documentFile && !waiting && !desk && (
             <IconButton
               label="Page navigator"
               title="Toggle navigator"
@@ -527,12 +523,14 @@ export default function Reader({ paper, back, view }: Props) {
                 openNav(!navOpen);
               }}
             >
-              <PanelLeft />
+              <SidebarLeft />
             </IconButton>
           )}
+        </div>
+        <div className="reader-left">
           {query !== null && (
             <div className="reader-find" role="search">
-              <Search />
+              <Magnifier />
               <input
                 aria-label="Find in paper"
                 autoFocus
@@ -603,19 +601,10 @@ export default function Reader({ paper, back, view }: Props) {
               aria-pressed={query !== null}
               onClick={() => (query === null ? search("") : resetFind())}
             >
-              <Search />
+              <Magnifier />
             </IconButton>
           )}
-          <IconButton
-            label="Paper information"
-            className="info"
-            disabled={!!desk}
-            aria-pressed={panel === "details"}
-            onClick={() => toggle("details")}
-          >
-            <Info />
-          </IconButton>
-          <Menu label="Paper menu" trigger={<Ellipsis />}>
+          <Menu label="Paper menu" trigger={<More />}>
             <button
               onClick={() =>
                 void run(library.patch("papers", paper.id, { starred: !paper.starred }))
@@ -651,7 +640,7 @@ export default function Reader({ paper, back, view }: Props) {
             )}
             <hr />
             <button onClick={() => show({ type: "switch" })}>
-              <Search />
+              <Magnifier />
               Switch paper
             </button>
             <button onClick={() => show({ type: "commands" })}>
@@ -663,15 +652,17 @@ export default function Reader({ paper, back, view }: Props) {
               Library settings
             </button>
           </Menu>
-          <IconButton
-            label="Highlights and notes"
-            className="notes-toggle"
-            aria-pressed={panel === "notes"}
-            disabled={!!desk}
-            onClick={() => toggle("notes")}
-          >
-            <PanelRight />
-          </IconButton>
+          {!desk && (
+            <IconButton
+              label="Highlights and notes"
+              className="notes-toggle"
+              aria-pressed={!!panel}
+              title="Highlights and notes (N)"
+              onClick={() => toggle("notes")}
+            >
+              <SidebarRight />
+            </IconButton>
+          )}
         </div>
       </header>
       <div className="reader-body">
@@ -781,19 +772,9 @@ export default function Reader({ paper, back, view }: Props) {
               onClick={() => setPanel(null)}
             />
             <aside className="rail" aria-label="Highlights and details" inert={!panel}>
-              <div className="rail-top">
-                <button aria-pressed={shownPanel === "notes"} onClick={() => setPanel("notes")}>
-                  <NotebookPen /> Notes <span>{notes.length + marks.length}</span>
-                </button>
-                <button aria-pressed={shownPanel === "details"} onClick={() => setPanel("details")}>
-                  <Info /> Details
-                </button>
-                <IconButton className="end" label="Close panel" onClick={() => setPanel(null)}>
-                  <X />
-                </IconButton>
-              </div>
               {shownPanel === "notes" ? (
                 <Notes
+                  switchPanel={setPanel}
                   marks={marks}
                   editingMark={editingMark}
                   notes={notes}
@@ -804,12 +785,15 @@ export default function Reader({ paper, back, view }: Props) {
                   standalone={!readable}
                 />
               ) : (
-                <Details
-                  paper={paper}
-                  editions={editions}
-                  active={edition}
-                  choose={changeEdition}
-                />
+                <>
+                  <RailHeader panel="details" switchPanel={setPanel} />
+                  <Details
+                    paper={paper}
+                    editions={editions}
+                    active={edition}
+                    choose={changeEdition}
+                  />
+                </>
               )}
             </aside>
           </>

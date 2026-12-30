@@ -22,6 +22,7 @@ async function begin(page: Page) {
 }
 async function markdown(page: Page) {
   const promise = page.waitForEvent("download");
+  await button(page, "Editor options").click();
   await button(page, "Download Markdown").click();
   return readFile(await (await promise).path(), "utf8");
 }
@@ -47,9 +48,11 @@ test("live Markdown, tasks, table columns, inline and display math, and Pele rem
   await expect(page.locator(".cm-line").filter({ hasText: "| Replicas | Quorum |" })).toBeVisible();
   const result = source.replace("- [ ]", "- [x]");
   expect(await markdown(page)).toBe(result);
+  await button(page, "Editor options").click();
   await button(page, "Source mode").click();
   await expect(page.locator(".cm-editor .note-diagram")).toHaveCount(0);
   await expect(edit(page)).toContainText("flowchart LR");
+  await button(page, "Editor options").click();
   await button(page, "Preview note").click();
   const preview = page.locator(".writing-preview");
   await expect(preview.locator(".katex")).toHaveCount(2);
@@ -67,6 +70,7 @@ test("live Markdown, tasks, table columns, inline and display math, and Pele rem
   await expect(page.locator(".rail-entry")).toHaveCount(1);
   await page.reload();
   await button(page, "Highlights and notes").click();
+  await button(page, "Entry actions").first().click();
   await button(page, "Open full note").click();
   await expect(page.locator(".note-window .note-diagram svg").first()).toBeAttached();
   expect(errors).toEqual([]);
@@ -131,8 +135,10 @@ test("quote links return to the original passage and keep the draft in place whi
   await button(page, "Quote in note").click();
   await expect(edit(page)).toContainText("A short introduction");
   await page.keyboard.type("An observation");
+  await button(page, "Editor options").click();
   await button(page, "Expand editor").click();
   await expect(page.locator(".writing-desk.expanded")).toBeVisible();
+  await button(page, "Editor options").click();
   await button(page, "Write beside paper").click();
   await button(page, "Save note").click();
   const quote = page.locator('.rail-entry .note-prose a[href*="?mark="]');
@@ -300,6 +306,7 @@ test("double bracket completion creates a stable paper link, with a backlink out
   await page.getByRole("link", { name: "Back to library" }).click();
   await page.locator('.paper-link[title="A small library"]').click();
   await page.locator(".note-page").getByRole("link", { name: "Computing in context" }).click();
+  await button(page, "Paper menu").click();
   await button(page, "Paper information").click();
   await expect(page.locator(".backlink")).toHaveCount(1);
   await expect(page.locator(".backlink")).toContainText("A small library");
@@ -390,6 +397,7 @@ test("an open saved note deleted in another tab remains recoverable without revi
   await other.goto(page.url());
   await button(other, "Highlights and notes").click();
   await expect(other.locator(".rail-entry")).toContainText("Original field notes");
+  await button(other, "Entry actions").first().click();
   await button(other, "Remove entry").click();
   await button(other, "Remove").click();
   await expect(page.getByRole("alert")).toContainText("removed elsewhere");
@@ -546,6 +554,7 @@ test("a pasted screenshot survives an interrupted draft, an offline read and a c
   await button(page, "Highlights and notes").click();
   await page.getByRole("button", { name: /Resume local draft/ }).click();
   await preview(page, ".live-block img");
+  await button(page, "Editor options").click();
   await button(page, "Preview note").click();
   await preview(page, ".writing-preview img");
   const text = await markdown(page);
@@ -573,6 +582,7 @@ test("a pasted screenshot survives an interrupted draft, an offline read and a c
     await button(other, "Highlights and notes").click();
     await other.locator(".rail-entry .jump").first().click();
     await preview(other, ".rail-entry .note-prose img");
+    await button(other, "Entry actions").first().click();
     await button(other, "Edit note").click();
     await preview(other, ".live-block img");
     expect(await markdown(other)).toBe(text);
@@ -615,6 +625,7 @@ test("paste over prose creates a link, while code and source mode keep plain tex
   await page.keyboard.press("Shift+ArrowLeft");
   await paste();
   expect(await markdown(page)).toBe("`litera" + url + "`");
+  await button(page, "Editor options").click();
   await button(page, "Source mode").click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("Source");
@@ -700,6 +711,7 @@ test("images can move between notebooks before saving and remain available by li
   await page.evaluate(async () => await navigator.serviceWorker.ready);
   await begin(page);
   await addPicture(page);
+  await button(page, "Editor options").click();
   await button(page, "Source mode").click();
   await page.keyboard.press("ControlOrMeta+a");
   const transfer = await edit(page).evaluate((el) => {
@@ -727,6 +739,7 @@ test("images can move between notebooks before saving and remain available by li
     }, value);
   }
   await paste(transfer);
+  await button(page, "Editor options").click();
   await button(page, "Source mode").click();
   await expect(page.locator(".live-block img")).toHaveAttribute("src", /^blob:/);
   const saved = await markdown(page);

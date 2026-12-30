@@ -115,6 +115,7 @@ test("note previews keep authored alignment, formatting, captions and merged cel
       '<tr><td rowspan="2">West</td><td>5</td></tr><tr><td>7</td></tr></table>',
   );
   await expect(page.locator(".live-block table").first()).toBeVisible();
+  await page.getByRole("button", { name: "Editor options" }).click();
   await page.getByRole("button", { name: "Preview note" }).click();
   const preview = page.locator(".writing-preview");
   const table = preview.locator("table").first();

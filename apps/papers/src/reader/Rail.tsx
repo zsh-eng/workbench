@@ -1,5 +1,14 @@
 import { linksTo } from "../notes/render";
-import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+} from "react";
 import {
   Check,
   Copy,
@@ -7,13 +16,12 @@ import {
   ExternalLink,
   FileDown,
   FolderInput,
-  Highlighter,
+  ListFilter,
   MessageSquarePlus,
   Link2,
   Maximize2,
   TextQuote,
   Pencil,
-  Plus,
   Trash2,
   Upload,
   X,
@@ -41,11 +49,12 @@ import { attribution, contentOf, entryLabel, excerpt } from "../Marginalia";
 import { NoteBody, NotePage } from "../notes/NoteBody";
 import { Drafts, type Draft } from "../notes/drafts";
 import { Desk } from "../views";
-import { FilterField, IconButton, Modal, download, external } from "../ui";
+import { Menu, IconButton, Modal, download, external } from "../ui";
 import { single } from "../ingest";
 import { readProjection } from "../projection";
 import { reference } from "../files";
-import type { Bubble } from "./types";
+import { Compose, Magnifier, SidebarRight, More } from "@workbench/workspace-icons";
+import type { Bubble, Panel } from "./types";
 
 function useRemoveMark() {
   const { run, library } = usePapers();
@@ -318,7 +327,95 @@ function Comment({ item, close }: { item: Mark; close: () => void }) {
   );
 }
 
+type SwitchPanel = (panel: Panel) => void;
+
+export function RailHeader({
+  panel,
+  switchPanel,
+  children,
+}: {
+  panel: Exclude<Panel, null>;
+  switchPanel: SwitchPanel;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="rail-top notes-head">
+      <button aria-pressed={panel === "notes"} onClick={() => switchPanel("notes")}>
+        Notes
+      </button>
+      <button aria-pressed={panel === "details"} onClick={() => switchPanel("details")}>
+        Details
+      </button>
+      <div className="rail-buttons">
+        {children}
+        <IconButton label="Close panel" onClick={() => switchPanel(null)}>
+          <SidebarRight className="rail-hide" />
+          <X className="sheet-hide" />
+        </IconButton>
+      </div>
+    </div>
+  );
+}
+
+const leaf = (item: Marginalia) =>
+  "quote" in item ? item.pageLabel?.trim() || item.anchors[0]?.page?.toString() : undefined;
+
+function groupLabel(item: Marginalia, byDate: boolean) {
+  if (byDate) return dateLabel(item.createdAt);
+  const page = leaf(item);
+  return page ? "Page " + page : "";
+}
+
+function NotesFilter({
+  value,
+  find,
+  dismiss,
+}: {
+  value: string;
+  find: (value: string) => void;
+  dismiss: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="rail-top note-filter" role="search">
+      <Magnifier aria-hidden />
+      <input
+        aria-label="Search notes"
+        placeholder="Search notes"
+        ref={input}
+        type="search"
+        autoFocus
+        autoComplete="off"
+        value={value}
+        onChange={(e) => find(e.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (value) find("");
+          else dismiss();
+        }}
+      />
+      {value && (
+        <IconButton
+          label="Clear search notes"
+          onClick={() => {
+            find("");
+            input.current?.focus();
+          }}
+        >
+          <X />
+        </IconButton>
+      )}
+      <button className="filter-done" onClick={dismiss}>
+        Done
+      </button>
+    </div>
+  );
+}
+
 export function Notes({
+  switchPanel,
   paper,
   marks,
   editingMark,
@@ -336,6 +433,7 @@ export function Notes({
   focused: string | null;
   write: (note?: Note, draft?: Draft) => void;
   standalone: boolean;
+  switchPanel: SwitchPanel;
 }) {
   const { library, run } = usePapers();
   const [edit, set] = useState<Mark>();
@@ -343,6 +441,7 @@ export function Notes({
   const open = notes.find((n) => n.id === reading);
   const [remove, ask] = useState<Note>();
   const removeMark = useRemoveMark();
+  const [searching, setSearching] = useState(false);
   const [filter, find] = useState("");
   const [order, orderBy] = useState("page");
   const active = useRef<HTMLDivElement>(null);
@@ -359,114 +458,183 @@ export function Notes({
   );
   return (
     <>
-      <div className="rail-commands">
-        <button
-          className="secondary"
-          onPointerEnter={Desk.warm}
-          onFocus={Desk.warm}
-          onClick={() => write()}
-        >
-          <Plus />
-          New note
-        </button>
-        <select aria-label="Note order" value={order} onChange={(e) => orderBy(e.target.value)}>
-          <option value="page">Page order</option>
-          <option value="date">Newest first</option>
-        </select>
-      </div>
-      <FilterField label="Search notes" value={filter} change={find} />
-      <div className="rail-scroll">
+      {searching ? (
+        <NotesFilter
+          value={filter}
+          find={find}
+          dismiss={() => {
+            find("");
+            setSearching(false);
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLButtonElement>(".notes-head .menu > button")
+                ?.focus({ preventScroll: true }),
+            );
+          }}
+        />
+      ) : (
+        <RailHeader panel="notes" switchPanel={switchPanel}>
+          {notes.length + marks.length > 0 && (
+            <Menu label="Note options" trigger={<ListFilter />}>
+              <button onClick={() => setSearching(true)}>
+                <Magnifier />
+                Search notes
+              </button>
+              <hr />
+              <button onClick={() => orderBy("page")}>
+                Page order {order === "page" && <Check className="end" />}
+              </button>
+              <button onClick={() => orderBy("date")}>
+                Newest first {order === "date" && <Check className="end" />}
+              </button>
+            </Menu>
+          )}
+          <IconButton
+            label="New note"
+            title="New note (⇧N)"
+            onPointerEnter={Desk.warm}
+            onFocus={Desk.warm}
+            onClick={() => write()}
+          >
+            <Compose />
+          </IconButton>
+        </RailHeader>
+      )}
+      <div className="rail-scroll rail-notes">
         <Drafts paperId={paper.id} write={write} notes={notes} />
         {!entries.length && (
           <div className="rail-empty">
-            <Highlighter />
-            <p>
-              {filter
-                ? "No matching notes"
-                : "Select a passage to highlight it, or write a note about the paper."}
-            </p>
+            {filter ? (
+              <p>No matching notes</p>
+            ) : (
+              <>
+                <button onClick={() => write()} onPointerEnter={Desk.warm} onFocus={Desk.warm}>
+                  Write a note
+                </button>
+                <p>Highlights and comments will appear here.</p>
+              </>
+            )}
           </div>
         )}
-        {entries.map((item) => {
+        {entries.map((item, index) => {
           const isMark = "quote" in item;
           const chosen = focused === item.id;
           const editing = isMark && editingMark === item.id;
+          const day = order === "date";
+          const group = groupLabel(item, day);
+          const boundary = group && (!index || groupLabel(entries[index - 1], day) !== group);
+          const origin = attribution(item);
+          const body = !isMark && chosen && !standalone;
           return (
-            <div
-              key={(isMark ? "m" : "n") + item.id}
-              ref={chosen ? active : null}
-              className={"rail-entry " + (chosen ? "focused" : "")}
-            >
-              <button className="jump" disabled={editing} onClick={() => visit(item)}>
-                <span className="note-label">
-                  {isMark && <i style={{ background: ink(item.color) }} />}
-                  {entryLabel(item)}
-                </span>
-                {isMark && item.kind === "area" ? (
-                  <AreaPreview item={item} />
-                ) : !chosen || (standalone && !isMark) ? (
-                  <span className="clipped">{excerpt(item)}</span>
-                ) : isMark ? (
-                  <span className="full-entry">{excerpt(item)}</span>
-                ) : null}
-                {isMark && (item.quote || item.kind === "area") && item.comment && (
-                  <span className="note-comment">{item.comment}</span>
-                )}
-              </button>
-              {chosen && !isMark && !standalone && <NoteBody note={item} paperId={paper.id} />}
-              <div className="note-footer">
-                <span title={new Date(item.createdAt).toLocaleString()}>{attribution(item)}</span>
-                <IconButton
-                  label="Copy link to entry"
-                  onClick={() =>
-                    void run(
-                      navigator.clipboard.writeText(
-                        new URL(routeTo(paper.id, item), location.href).href,
-                      ),
-                      "Link copied",
-                    )
-                  }
-                >
-                  <Link2 />
-                </IconButton>
-                {!isMark && item.original && (
-                  <IconButton
-                    label="Download original note"
-                    onClick={() =>
-                      void run(
-                        library
-                          .file(item.original!)
-                          .then((blob) => download(blob, item.original!.name)),
-                      )
-                    }
-                  >
-                    <FileDown />
-                  </IconButton>
-                )}
-                {!isMark && !standalone && (
-                  <IconButton label="Open full note" onClick={() => read(item.id)}>
-                    <Maximize2 />
-                  </IconButton>
-                )}
-                <IconButton
+            <Fragment key={(isMark ? "m" : "n") + item.id}>
+              {boundary && <h3 className="note-group">{group}</h3>}
+              <div
+                ref={chosen ? active : null}
+                className={
+                  "rail-entry " +
+                  (isMark ? "annotation" : "writing-entry") +
+                  (chosen ? " focused" : "")
+                }
+                style={isMark ? ({ "--mark-color": ink(item.color) } as CSSProperties) : undefined}
+              >
+                <button
+                  className="jump"
                   disabled={editing}
-                  label={isMark ? "Edit comment" : "Edit note"}
-                  onPointerEnter={() => {
-                    if (!isMark) void Desk.warm();
-                  }}
-                  onClick={() => (isMark ? set(item) : write(item))}
+                  onClick={() => visit(item)}
+                  title={entryLabel(item) + " · " + origin}
                 >
-                  <Pencil />
-                </IconButton>
-                <IconButton
-                  label="Remove entry"
-                  disabled={editing}
-                  onClick={() => (isMark ? void removeMark(item) : ask(item))}
-                >
-                  <Trash2 />
-                </IconButton>
+                  {isMark ? (
+                    <>
+                      <span className="entry-kind">{entryLabel(item)}</span>
+                      <span className="source-quote">
+                        {item.kind === "area" ? (
+                          <AreaPreview item={item} />
+                        ) : (
+                          <span className={chosen ? "full-entry" : "clipped"}>{excerpt(item)}</span>
+                        )}
+                      </span>
+                      {(item.quote || item.kind === "area") && item.comment && (
+                        <span className="note-comment">{item.comment}</span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="entry-kind">Note</span>
+                      {!body && <span className="clipped note-summary">{excerpt(item)}</span>}
+                      {body && <span className="entry-time">{origin}</span>}
+                    </>
+                  )}
+                </button>
+                {body && <NoteBody note={item} paperId={paper.id} />}
+                {((!isMark && !body) || (isMark && chosen)) && (
+                  <span className="entry-time" title={new Date(item.createdAt).toLocaleString()}>
+                    {origin}
+                  </span>
+                )}
+                <div className="entry-actions">
+                  <Menu label="Entry actions" trigger={<More />} inScroller>
+                    <small
+                      className="entry-source"
+                      title={new Date(item.createdAt).toLocaleString()}
+                    >
+                      {entryLabel(item)} · {origin}
+                    </small>
+                    <button
+                      disabled={editing}
+                      onPointerEnter={() => {
+                        if (!isMark) void Desk.warm();
+                      }}
+                      onClick={() => (isMark ? set(item) : write(item))}
+                    >
+                      <Pencil />
+                      {isMark ? "Edit comment" : "Edit note"}
+                    </button>
+                    {!isMark && !standalone && (
+                      <button onClick={() => read(item.id)}>
+                        <Maximize2 />
+                        Open full note
+                      </button>
+                    )}
+                    <button
+                      onClick={() =>
+                        void run(
+                          navigator.clipboard.writeText(
+                            new URL(routeTo(paper.id, item), location.href).href,
+                          ),
+                          "Link copied",
+                        )
+                      }
+                    >
+                      <Link2 />
+                      Copy link to entry
+                    </button>
+                    {!isMark && item.original && (
+                      <button
+                        onClick={() =>
+                          void run(
+                            library
+                              .file(item.original!)
+                              .then((blob) => download(blob, item.original!.name)),
+                          )
+                        }
+                      >
+                        <FileDown />
+                        Download original note
+                      </button>
+                    )}
+                    <hr />
+                    <button
+                      className="remove-entry"
+                      disabled={editing}
+                      onClick={() => (isMark ? void removeMark(item) : ask(item))}
+                    >
+                      <Trash2 />
+                      Remove entry
+                    </button>
+                  </Menu>
+                </div>
               </div>
-            </div>
+            </Fragment>
           );
         })}
       </div>

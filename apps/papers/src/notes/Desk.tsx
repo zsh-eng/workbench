@@ -1,16 +1,6 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
-import {
-  Check,
-  Download,
-  Eye,
-  FilePenLine,
-  Focus,
-  Maximize2,
-  Minimize2,
-  Plus,
-  WrapText,
-  X,
-} from "lucide-react";
+import { ChevronLeft, Download, Maximize2, Minimize2, Plus, X } from "lucide-react";
+import { More } from "@workbench/workspace-icons";
 import type { Mark, Paper } from "../model";
 import { usePapers } from "../context";
 import { Delayed, IconButton, Menu, usePreference, download } from "../ui";
@@ -162,17 +152,23 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
       }}
     >
       <div className="write-bar">
-        <IconButton
-          label={blank ? "Cancel" : "Close note"}
+        <button
+          className="write-back"
+          aria-label={blank ? "Cancel" : "Close note"}
           title={blank ? "Close without saving empty text" : "Save and close"}
           onClick={close}
         >
-          <X />
-        </IconButton>
-        <div className="write-heading">
-          <span>{target.draft ? "Recovered draft" : target.notebook ? "New note" : "Note"}</span>
-          {!target.notebook && <small title={paper.title}>{paper.title}</small>}
-        </div>
+          {target.notebook ? <X /> : <ChevronLeft />}
+          <span>
+            {target.draft
+              ? "Recovered draft"
+              : target.notebook
+                ? "New note"
+                : wide
+                  ? paper.title
+                  : "Notes"}
+          </span>
+        </button>
         <div className="write-buttons">
           {!reading && (
             <Menu label="Insert block" trigger={<Plus />}>
@@ -196,33 +192,73 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
               ))}
             </Menu>
           )}
-          {expand && (
-            <IconButton
-              label={wide ? "Write beside paper" : "Expand editor"}
-              title={(wide ? "Write beside paper" : "Expand editor") + " (⇧⌘↵)"}
-              className="expand-editor"
-              onClick={() => expand(!wide)}
+          {reading && (
+            <button
+              className="quiet"
+              onClick={togglePreview}
+              aria-label="Return to writing"
+              title="Return to writing (⌘E)"
             >
-              {wide ? <Minimize2 /> : <Maximize2 />}
-            </IconButton>
+              Edit
+            </button>
           )}
-          <IconButton
-            label={reading ? "Return to writing" : "Preview note"}
-            title={reading ? "Return to writing (⌘E)" : "Preview note (⌘E)"}
-            aria-pressed={reading}
-            disabled={!session}
-            onClick={togglePreview}
-          >
-            {reading ? <FilePenLine /> : <Eye />}
-          </IconButton>
+          <Menu label="Editor options" trigger={<More />}>
+            {!reading && (
+              <button disabled={!session} onClick={togglePreview} aria-label="Preview note">
+                Preview <kbd>⌘E</kbd>
+              </button>
+            )}
+            {expand && (
+              <button
+                className="expand-editor"
+                aria-label={wide ? "Write beside paper" : "Expand editor"}
+                onClick={() => {
+                  expand(!wide);
+                  if (!reading) view?.focus();
+                }}
+              >
+                {wide ? <Minimize2 /> : <Maximize2 />}
+                {wide ? "Write beside paper" : "Expand editor"} <kbd>⇧⌘↵</kbd>
+              </button>
+            )}
+            {!reading && (
+              <button
+                aria-label="Source mode"
+                aria-pressed={format === "source"}
+                onClick={() => {
+                  const source = format !== "source";
+                  setFormat(source ? "source" : "live");
+                  editor?.source(source);
+                  view?.focus();
+                }}
+              >
+                {format === "source" ? "Show live preview" : "Show Markdown source"}
+              </button>
+            )}
+            <hr />
+            <button
+              aria-label="Download Markdown"
+              disabled={!view}
+              onClick={() => {
+                if (view)
+                  download(
+                    new Blob([view.state.doc.toString()], { type: "text/markdown" }),
+                    "Note " + target.id + ".md",
+                  );
+              }}
+            >
+              <Download />
+              Download Markdown
+            </button>
+          </Menu>
           <button
-            className="primary"
+            className="write-done"
             aria-label="Save note"
             title="Save note and close (⌘↵)"
             disabled={!session || blank}
             onClick={() => session?.save(true)}
           >
-            <Check /> Done
+            Done
           </button>
         </div>
       </div>
@@ -298,74 +334,35 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
         </div>
       )}
       <div className="write-bottom">
+        {!reading && (
+          <button
+            className="vim-toggle"
+            title={vim === "on" ? "Turn off Vim" : "Turn on Vim"}
+            aria-label="Vim mode"
+            aria-pressed={vim === "on"}
+            onClick={() => {
+              const enabled = vim !== "on";
+              setVim(enabled ? "on" : "off");
+              editor?.vim(enabled);
+              view?.focus();
+            }}
+          >
+            {mode && vim === "on" ? <span className="mode">{mode}</span> : "Vim"}
+          </button>
+        )}
+        {!reading && format === "source" && <span className="source-tag">Source</span>}
         <span
           className="write-status"
           title="Drafts stay on this device. Notes save after a short pause."
           role="status"
         >
-          {mode && !reading && <b className="mode">{mode}</b>}
-          {status}
+          {status === "Draft" && blank ? "" : status}
         </span>
-        <span className="word-count">
-          {words.toLocaleString()} {words === 1 ? "word" : "words"}
-        </span>
-        <div className="write-buttons">
-          {!reading && (
-            <button
-              className="quiet"
-              title="Toggle Vim key bindings"
-              aria-label="Vim mode"
-              aria-pressed={vim === "on"}
-              onClick={() => {
-                const enabled = vim !== "on";
-                setVim(enabled ? "on" : "off");
-                editor?.vim(enabled);
-                view?.focus();
-              }}
-            >
-              Vim
-            </button>
-          )}
-          {!reading && (
-            <button
-              className="quiet"
-              title="Switch between source and live preview"
-              aria-label="Source mode"
-              aria-pressed={format === "source"}
-              onClick={() => {
-                const source = format !== "source";
-                setFormat(source ? "source" : "live");
-                editor?.source(source);
-                view?.focus();
-              }}
-            >
-              {format === "source" ? (
-                <>
-                  <WrapText />
-                  Source
-                </>
-              ) : (
-                <>
-                  <Focus />
-                  Live
-                </>
-              )}
-            </button>
-          )}
-          <IconButton
-            label="Download Markdown"
-            disabled={!view}
-            onClick={() => {
-              if (view)
-                download(
-                  new Blob([view.state.doc.toString()], { type: "text/markdown" }),
-                  "Note " + target.id + ".md",
-                );
-            }}
-          >
-            <Download />
-          </IconButton>
-        </div>
+        {words > 0 && (
+          <span className="word-count">
+            {words.toLocaleString()} {words === 1 ? "word" : "words"}
+          </span>
+        )}
       </div>
       {picking && view && (
         <HighlightPicker

@@ -373,6 +373,7 @@ test("phone WebKit keeps local blobs after reload and reflows on a narrow screen
     await page.keyboard.insertText(
       "Touch note $x^2$\n\n```mermaid\nflowchart LR\nA --> B\n```\n\nA second line.",
     );
+    await control(page, "Editor options").tap();
     await control(page, "Preview note").tap();
     await expect(page.locator(".writing-preview .katex")).toHaveCount(1);
     await expect(page.locator(".writing-preview .note-diagram svg").first()).toBeVisible();
@@ -381,6 +382,7 @@ test("phone WebKit keeps local blobs after reload and reflows on a narrow screen
     await page.reload();
     await control(page, "Highlights and notes").tap();
     await expect(page.locator(".rail-entry")).toContainText("Touch note");
+    await control(page, "Entry actions").first().tap();
     await control(page, "Edit note").tap();
     await expect(page.getByLabel("Note", { exact: true })).toContainText("A second line.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -405,6 +407,7 @@ test("article search opens the hit offline, and a reader can switch back to the 
   await page.locator(".passages a").click();
   await expect(page.locator(".reader-find span")).toHaveText("1 / 1");
   await control(page, "Close find").click();
+  await control(page, "Paper menu").click();
   await control(page, "Paper information").click();
   await page.locator('.details input[accept^=".md"]').setInputFiles({
     name: "v2.md",
@@ -553,10 +556,12 @@ test("saving a long note from the keyboard preserves every line and blocks empty
   await page.keyboard.insertText(long);
   await edit.press("Control+Enter");
   await expect(page.locator(".rail-entry")).toHaveCount(1);
+  await control(page, "Entry actions").first().click();
   await control(page, "Edit note").click();
   await expect(edit).toBeVisible();
   {
     const saveCopy = page.waitForEvent("download");
+    await control(page, "Editor options").click();
     await control(page, "Download Markdown").click();
     expect(
       await (await saveCopy).createReadStream().then(async (stream) => {
@@ -572,10 +577,12 @@ test("saving a long note from the keyboard preserves every line and blocks empty
   await edit.press("Control+Enter");
   await expect(control(page, "Save note")).toBeDisabled();
   await control(page, "Cancel").click();
+  await control(page, "Entry actions").first().click();
   await control(page, "Edit note").click();
   await expect(edit).toBeVisible();
   {
     const saveCopy = page.waitForEvent("download");
+    await control(page, "Editor options").click();
     await control(page, "Download Markdown").click();
     expect(
       await (await saveCopy).createReadStream().then(async (stream) => {
@@ -668,6 +675,7 @@ test("a PDF without bookmarks offers marked pages and only uniquely aligned arti
   await control(page, "Go to section").click();
   await expect(page.getByRole("option")).toContainText("Page 1 · 1 annotation");
   await page.keyboard.press("Escape");
+  await control(page, "Paper menu").click();
   await control(page, "Paper information").click();
   await page.locator('.details input[accept^=".md"]').setInputFiles({
     name: "Outline.md",
@@ -729,6 +737,7 @@ test("attachments keep distinct article and PDF positions, including after an of
   const ninth = page.locator(".prose section[data-page='9']");
   await ninth.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await expect(ninth).toBeInViewport();
+  await control(page, "Paper menu").click();
   await control(page, "Paper information").click();
   await expect(select).toHaveValue("draft");
   await select.selectOption("published");
@@ -750,6 +759,7 @@ test("attachments keep distinct article and PDF positions, including after an of
   await page.reload();
   await page.locator(".paper-link").click();
   await expect(current).toHaveValue("9");
+  await control(page, "Paper menu").click();
   await control(page, "Paper information").click();
   await select.selectOption("published");
   await expect(current).toHaveValue("4");
@@ -767,6 +777,7 @@ test("one tab keeps the bookmark saved for a different attachment in another tab
     if (tab === page) await tab.getByRole("link", { name: "Library", exact: true }).click();
     await tab.locator(".paper-link").first().click();
     await expect(tab.locator(".sheet canvas").first()).toBeVisible();
+    await control(tab, "Paper menu").click();
     await control(tab, "Paper information").click();
   }
   const save = async (tab: Page, number: string) => {
@@ -785,6 +796,7 @@ test("one tab keeps the bookmark saved for a different attachment in another tab
   await expect(other.locator(".paper-item")).toContainText("Page 5");
   await page.locator(".paper-link").first().click();
   await expect(page.getByLabel("Page", { exact: true })).toHaveValue("5");
+  await control(page, "Paper menu").click();
   await control(page, "Paper information").click();
   const choose = page.getByLabel("Attachment", { exact: true });
   await choose.selectOption("published");
@@ -885,6 +897,7 @@ test("a figure stays visible offline in a paper note and a second notebook", asy
   await expect(edit).toBeFocused();
   await visibleCrop(".live-block img");
   await page.keyboard.insertText("The region in green.");
+  await control(page, "Editor options").click();
   await control(page, "Preview note").click();
   await visibleCrop(".writing-preview img");
   await control(page, "Save note").click();
@@ -920,6 +933,7 @@ test("a figure stays visible offline in a paper note and a second notebook", asy
   await search.press("Enter");
   await expect(edit).toBeFocused();
   const download = page.waitForEvent("download");
+  await control(page, "Editor options").click();
   await control(page, "Download Markdown").click();
   const source = await (await download).createReadStream();
   let md = "";
@@ -1068,11 +1082,17 @@ test("a highlight draws once, removal is immediate, and Undo restores the same a
   await expect(mark.locator(":scope > div > div").first()).toHaveCSS("clip-path", /^path\(/);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await control(page, "Highlights and notes").click();
+  await control(page, "Entry actions").first().click();
   await control(page, "Remove entry").click();
   await expect(mark).toHaveCount(0);
   await expect(root).toHaveAttribute("data-erased", count!);
   await control(page, "Undo").click();
   await expect(mark).toHaveAttribute("data-mark", id!);
+  const notesSearch = page.getByRole("searchbox", { name: "Search notes" });
+  await expect(notesSearch).toHaveCount(0);
+  await control(page, "Note options").click();
+  await control(page, "Search notes").click();
+  await expect(notesSearch).toBeFocused();
   await expect(page.getByRole("searchbox", { name: "Search notes" })).toBeVisible();
 });
 
@@ -1206,6 +1226,7 @@ test("resizing with Find open preserves an unsaved comment and compact panel con
   await highlight(page);
   await control(page, "Find in paper").click();
   await control(page, "Highlights and notes").click();
+  await control(page, "Entry actions").first().click();
   await control(page, "Edit comment").click();
   const draft = page.getByRole("textbox", { name: "Comment" });
   await draft.fill("Keep this while resizing");
@@ -1253,7 +1274,7 @@ test("navigator follows pages and find keeps its width as results change", async
   await control(page, "Outline").click();
   await page.locator(".outline-list button").first().click();
   await expect(page.locator(".navigator")).toBeVisible();
-  await control(page, "Close navigator").click();
+  await control(page, "Page navigator").click();
   await page.keyboard.press("ControlOrMeta+f");
   const input = page.locator(".reader-find input");
   const bounds = await input.boundingBox();
@@ -1386,12 +1407,14 @@ test("successive removals survive another notice and restore the original commen
   await control(page, "Highlights and notes").click();
   await expect(page.locator(".rail-entry")).toHaveCount(2);
   for (const remaining of [1, 0]) {
+    await control(page, "Entry actions").first().click();
     await control(page, "Remove entry").first().click();
     await expect(page.locator(".rail-entry")).toHaveCount(remaining);
   }
   await expect(control(page, "Undo")).toHaveText("Undo (2)");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.locator(".rail-entry")).toHaveCount(1);
+  await control(page, "Entry actions").first().click();
   await control(page, "Copy link to entry").click();
   await expect(page.getByText("Link copied", { exact: true })).toBeVisible();
   await control(page, "Undo").click();
@@ -1717,10 +1740,12 @@ test("the sidebar cannot discard a page comment being edited", async ({ page }) 
   await control(page, "Comment").click();
   await page.getByRole("textbox", { name: "Comment" }).fill("I want to keep these words");
   await expect(control(page, "Remove annotation")).toBeDisabled();
+  await control(page, "Entry actions").first().click();
   await expect(control(page, "Remove entry")).toBeDisabled();
   await expect(control(page, "Edit comment")).toBeDisabled();
   await control(page, "Save").click();
   await expect(page.locator(".rail-entry .note-comment")).toHaveText("I want to keep these words");
+  await control(page, "Entry actions").first().click();
   await expect(control(page, "Remove entry")).toBeEnabled();
   await control(page, "Remove entry").click();
   await expect(page.locator(".rail-entry")).toHaveCount(0);
