@@ -15,6 +15,16 @@ and local development files. Shared packages must not import app code.
   `reader.zsheng.app`). Read
   [Reader architecture](../apps/reader/docs/ARCHITECTURE.md) before changing
   data loading, storage, caches, or Reader lifecycle.
+- **Papers** owns PDF and reflow reading, annotations, folders, Markdown
+  notes with Loro histories over device-scoped record keys, and portable
+  library preparation. The local integration uses the `papers` namespace,
+  scoped file storage, and browser sign-in. The standalone build is device-only.
+  See [Papers storage and sync](../apps/papers/README.md#storage-and-sync).
+- **Damai** owns Markdown vaults, split panes, file import and export, full-text
+  search and native companions. Browser data lives in IndexedDB. Its optional
+  local hub uses SQLite for files, revisions and agent access. Loro merges
+  note text. The hub is independent of hosted Workbench accounts and sync.
+  See [Damai](../apps/damai/README.md) and [local hub](../apps/damai/HUB.md).
 - **Spaced** owns flashcards, FSRS, review UI, and local operation storage
   (`apps/spaced2`, static Cloudflare Worker at `spaced2.zsheng.app`). Read
   [Spaced architecture](../apps/spaced2/ARCHITECTURE.md).
@@ -39,6 +49,10 @@ and local development files. Shared packages must not import app code.
 - **local-sync** (`packages/local-sync`) owns the generic record protocol,
   HLC, sync engine, and IndexedDB/Hono adapters. See
   [local-sync README](../packages/local-sync/README.md).
+- **markdown-editor** shares CodeMirror cursor motion and Vim yank feedback
+  between Damai and Papers. Each app owns its own document and preview logic.
+- **pdf-runtime** bundles the PDF.js parser, renderer, compatibility code
+  and offline resources for Damai and Papers. The readers own page layout.
 - **text-highlighter** (`packages/text-highlighter`) owns DOM selection,
   highlight restoration, and the highlighter pen (`/pen`).
 - **activity-time** (`packages/activity-time`) owns the reading/study time
