@@ -11,7 +11,7 @@ export interface JournalOptions {
 }
 const route = "/api/journal";
 const binary = /^\/api\/journal\/objects\/([a-f0-9]{64})$/;
-const allowed = ["authorization", "content-type", "x-damai", "x-damai-hub"];
+const allowed = ["authorization", "content-type", "x-damai", "x-damai-hub", "x-damai-history"];
 const denied = () => new Fault(403, "Access denied.");
 
 function pairing(options: JournalOptions) {
@@ -168,22 +168,28 @@ export function serveJournal(options: JournalOptions) {
             throw denied();
           if (!methods.includes(req.method) || (!changes && search))
             throw new Fault(404, "Unknown route.");
-          if (discovery) return reply({ id: db.id, version: 1 });
+          if (discovery) return reply({ id: db.id, version: 2 });
           if (req.headers.get("x-damai-hub") !== db.id)
             throw new Fault(409, "Journal identity changed.");
+          const history = req.headers.get("X-Damai-History");
           if (changes) {
             const { after, before, limit } = cursor(searchParams);
-            return reply(db.changes(after, before, limit));
+            return reply(db.changes(after, before, limit, history));
           }
-          if (events) db.append(await batch(req));
-          else if (digest && req.method !== "PUT") {
+          db.checkHistory(history);
+          if (events) return reply({ ok: true, history: db.append(await batch(req), history) });
+          if (digest && req.method !== "PUT") {
             headers.set("Content-Type", "application/octet-stream");
             if (req.method === "HEAD") {
               headers.set("Content-Length", String(db.verifiedSize(digest)));
               return new Response(null, { headers });
             }
             return new Response(db.object(digest), { headers });
-          } else if (digest) db.put(digest, new Uint8Array(await req.arrayBuffer()));
+          } else if (digest) {
+            const bytes = new Uint8Array(await req.arrayBuffer());
+            db.checkHistory(history);
+            db.put(digest, bytes);
+          }
           return reply({ ok: true });
         } catch (error) {
           const fault = error instanceof Fault ? error : new Fault(500, "Journal request failed.");

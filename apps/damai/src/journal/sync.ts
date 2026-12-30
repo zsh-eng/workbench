@@ -1,6 +1,6 @@
 import { z } from "zod/mini";
 import { references, type JournalEvent } from "./model";
-import { InvalidAttachment, type Cursor, type Journal } from "./store";
+import { InvalidAttachment, historyError, sameCursor, type Cursor, type Journal } from "./store";
 
 export type Pairing = { address: string; token: string };
 const limit = 48;
@@ -56,6 +56,19 @@ async function json(response: Response, maximum = 1024) {
   throw invalid();
 }
 
+// The receipt is the log tip observed in the transaction that served the
+// page or committed the batch. It never substitutes for a fetched cursor.
+function receipt(value: unknown, prior: string | undefined, minimum: number) {
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d{0,15}:[a-f0-9]{32})$/.test(value))
+    throw invalid();
+  const seq = Number(value.split(":")[0]),
+    previous = Number(prior?.split(":")[0] ?? 0);
+  if (!Number.isSafeInteger(seq)) throw invalid();
+  if (seq < previous || (seq === previous && prior && value !== prior)) throw historyError();
+  if (seq < minimum) throw invalid();
+  return value;
+}
+
 type Direction = "newest" | "before" | "after";
 function checkPage(value: Record<string, unknown>, direction: Direction, edge: number | undefined) {
   const { events, low, high, more } = value;
@@ -83,7 +96,7 @@ function checkPage(value: Record<string, unknown>, direction: Direction, edge: n
     throw invalid();
   // Journal.receive parses each event and validates parent links in both
   // directions, so newest-first pages can safely include a child first.
-  return { events: events as JournalEvent[], low, high, more };
+  return { events: events as JournalEvent[], low, high, more, history: value.history };
 }
 
 export async function syncJournal(
@@ -102,7 +115,14 @@ export async function syncJournal(
     method = body === undefined ? "GET" : typeof body === "string" ? "POST" : "PUT",
   ) {
     const headers = new Headers({ "X-Damai": "1", Authorization: "Bearer " + token });
-    if (hub) headers.set("X-Damai-Hub", hub);
+    if (hub) {
+      // Another window can advance the receipt while this tab is reading
+      // an attachment. Fence every request with the latest durable value.
+      const current = await journal.cursor();
+      if (!current || current.hub !== hub) throw Error("Journal connection changed.");
+      headers.set("X-Damai-Hub", hub);
+      headers.set("X-Damai-History", current.history ?? "0");
+    }
     if (body !== undefined)
       headers.set(
         "Content-Type",
@@ -125,6 +145,7 @@ export async function syncJournal(
     if (method === "HEAD" && response.status === 404) return response;
     if (response.status !== 200) {
       await response.body?.cancel();
+      if (response.status === 412) throw historyError();
       const message = "Journal hub refused the request (HTTP " + response.status + ").";
       if (
         path.startsWith("/objects/") &&
@@ -137,7 +158,8 @@ export async function syncJournal(
   }
   const hello = await json(await request(""));
   const identity = z.uuid().safeParse(hello.id);
-  if (hello.version !== 1 || !identity.success) throw invalid();
+  if (hello.version === 1) throw Error("Update the journal hub before syncing.");
+  if (hello.version !== 2 || !identity.success) throw invalid();
   signal?.throwIfAborted();
   const hub = identity.data;
   let cursor: Cursor = await journal.bind(hub);
@@ -152,12 +174,22 @@ export async function syncJournal(
       edge,
     );
     signal?.throwIfAborted();
-    if (!page.events.length && direction === "after") return false;
+    const history = receipt(page.history, cursor.history, Math.max(page.high, cursor.after ?? 0));
+    // A complete forward page and every newest page must end at the
+    // witnessed tip. A partial forward page must still have unread rows.
+    const tip = Number(history.split(":")[0]);
+    if (
+      (direction === "newest" && tip !== page.high) ||
+      (direction === "after" && tip > (page.high || edge!) !== page.more)
+    )
+      throw invalid();
+    if (!page.events.length && direction === "after" && history === cursor.history) return false;
     const next: Cursor =
       direction === "after"
-        ? { ...cursor, after: page.high }
+        ? { ...cursor, after: page.high || edge, history }
         : {
             hub,
+            history,
             after: direction === "newest" ? page.high : cursor.after,
             before: page.more ? page.low : undefined,
           };
@@ -168,12 +200,7 @@ export async function syncJournal(
       // A slower window can finish a request against an older cursor.
       // Restart from the durable pair, never apply stale bounds.
       const latest = await journal.cursor();
-      if (
-        !latest ||
-        latest.hub !== hub ||
-        (latest.after === cursor.after && latest.before === cursor.before)
-      )
-        throw error;
+      if (!latest || latest.hub !== hub || sameCursor(latest, cursor)) throw error;
       cursor = latest;
       return true;
     }
@@ -192,8 +219,10 @@ export async function syncJournal(
     mediaError ??= error;
   }
   async function confirm(path: string, body: string | Blob) {
-    if ((await json(await request(path, hub, body))).ok !== true) throw invalid();
+    const reply = await json(await request(path, hub, body));
+    if (reply.ok !== true) throw invalid();
     signal?.throwIfAborted();
+    return reply;
   }
   async function push() {
     const pending = await journal.pending(64, held);
@@ -250,8 +279,9 @@ export async function syncJournal(
       batch.push(event);
     }
     if (batch.length) {
-      await confirm("/events", JSON.stringify({ events: batch }));
-      await journal.acknowledge(hub, batch);
+      const reply = await confirm("/events", JSON.stringify({ events: batch }));
+      const history = receipt(reply.history, cursor.history, 1);
+      cursor = await journal.acknowledge(cursor, batch, history);
       onProgress?.();
     }
     return true;

@@ -88,7 +88,12 @@ export class JournalDB {
     try {
       db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
         CREATE TABLE IF NOT EXISTS identity(singleton INTEGER PRIMARY KEY CHECK(singleton=1),id TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,payload TEXT NOT NULL);`);
+        CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,payload TEXT NOT NULL,receipt TEXT NOT NULL);`);
+      db.transaction(() => {
+        if (!db.query("SELECT 1 FROM pragma_table_info('events') WHERE name='receipt'").get())
+          db.exec(`ALTER TABLE events ADD COLUMN receipt TEXT NOT NULL DEFAULT '';
+                   UPDATE events SET receipt=lower(hex(randomblob(16)));`);
+      }).immediate();
       db.query("INSERT OR IGNORE INTO identity VALUES(1,?)").run(crypto.randomUUID());
       this.id = db.query<{ id: string }, []>("SELECT id FROM identity").get()!.id;
     } catch (error) {
@@ -101,7 +106,44 @@ export class JournalDB {
     this.db.close();
   }
 
-  changes(after: number | undefined, before: number | undefined, limit: number) {
+  // The token belongs to this commit, not its event ID. Replaying the
+  // same event at the same sequence on a restored branch gets a new token.
+  private history() {
+    const tip = this.db
+      .query<{ seq: number; receipt: string }, []>(
+        "SELECT seq,receipt FROM events ORDER BY seq DESC LIMIT 1",
+      )
+      .get();
+    return tip ? tip.seq + ":" + tip.receipt : "0";
+  }
+
+  checkHistory(value: string | null) {
+    if (value === "0") return;
+    if (!value) throw new Fault(428, "Journal history receipt required.");
+    const match = /^([1-9]\d{0,15}):([a-f0-9]{32})$/.exec(value);
+    if (!match || !Number.isSafeInteger(Number(match[1])))
+      throw new Fault(400, "Invalid journal history receipt.");
+    if (
+      !this.db
+        .query("SELECT 1 FROM events WHERE seq=? AND receipt=?")
+        .get(Number(match[1]), match[2])
+    )
+      throw new Fault(412, "Journal history changed.");
+  }
+
+  changes(
+    after: number | undefined,
+    before: number | undefined,
+    limit: number,
+    history: string | null,
+  ) {
+    return this.db.transaction(() => {
+      this.checkHistory(history);
+      return { ...this.page(after, before, limit), history: this.history() };
+    })();
+  }
+
+  private page(after: number | undefined, before: number | undefined, limit: number) {
     const ascending = after !== undefined;
     if (
       ascending &&
@@ -130,7 +172,7 @@ export class JournalDB {
     };
   }
 
-  append(values: unknown) {
+  append(values: unknown, history: string | null) {
     if (!Array.isArray(values) || values.length > 128)
       throw new Fault(400, "Expected up to 128 journal events.");
     let events: JournalEvent[];
@@ -150,9 +192,12 @@ export class JournalDB {
     const find = this.db.query<{ payload: string }, [string]>(
       "SELECT payload FROM events WHERE id=?",
     );
-    const add = this.db.query("INSERT INTO events(id,payload) VALUES(?,?)");
-    this.db
+    const add = this.db.query(
+      "INSERT INTO events(id,payload,receipt) VALUES(?,?,lower(hex(randomblob(16))))",
+    );
+    return this.db
       .transaction(() => {
+        this.checkHistory(history);
         for (const event of events) {
           const payload = JSON.stringify(event);
           const old = find.get(event.id);
@@ -174,6 +219,7 @@ export class JournalDB {
           if (!Number.isSafeInteger(Number(added.lastInsertRowid)))
             throw new Fault(500, "Journal sequence exhausted.");
         }
+        return this.history();
       })
       .immediate();
   }

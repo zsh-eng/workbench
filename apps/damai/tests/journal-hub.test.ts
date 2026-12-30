@@ -77,9 +77,9 @@ function fixture() {
     const hello = await fetch(url, { headers: auth });
     expect(hello.status).toBe(200);
     const { id, version } = await hello.json();
-    expect(version).toBe(1);
+    expect(version).toBe(2);
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    const headers = { ...auth, "X-Damai-Hub": id };
+    const headers = { ...auth, "X-Damai-Hub": id, "X-Damai-History": "0" };
     const call = (path: string, init: RequestInit = {}) => fetch(url + path, { headers, ...init });
     async function post(events: unknown, status = 200) {
       const res = await call("/events", {
@@ -88,12 +88,17 @@ function fixture() {
         body: JSON.stringify({ events }),
       });
       expect(res.status).toBe(status);
-      if (status === 200) expect(await res.json()).toEqual({ ok: true });
+      if (status !== 200) return;
+      const reply = await res.json();
+      expect(reply.ok).toBe(true);
+      return reply.history as string;
     }
     async function page(query = "") {
       const res = await call("/changes" + query);
       expect(res.status).toBe(200);
-      return res.json();
+      const { history, ...page } = await res.json();
+      expect(history).toMatch(/^(0|\d+:[a-f0-9]{32})$/);
+      return page;
     }
     return { id, headers, call, post, page, stop };
   }
@@ -198,7 +203,7 @@ it("gates discovery, CORS, journal identity and object access separately from th
         "Access-Control-Request-Headers": names,
       },
     });
-  const allowed = "authorization,content-type,x-damai,x-damai-hub";
+  const allowed = "authorization,content-type,x-damai,x-damai-hub,x-damai-history";
   expect((await preflight(allowed)).status).toBe(204);
   expect((await preflight(allowed + ",x-agent")).status).toBe(403);
   expect((await preflight("content-type")).status).toBe(403);
@@ -249,6 +254,69 @@ it("commits a parent-first batch atomically and replays exact IDs only", async (
   });
   expect(await page("?before=1")).toEqual(empty);
   expect(await page("?after=4")).toEqual(empty);
+});
+
+it("migrates legacy event rows once, issuing durable receipts even for a replayed event", async () => {
+  const { home, start } = fixture();
+  const event = revision(1);
+  const setup = spawnSync(
+    "bun",
+    [
+      "-e",
+      `
+    import { Database } from "bun:sqlite";
+    import { chmodSync } from "node:fs";
+    const db=new Database("journal.sqlite");
+    db.exec("CREATE TABLE events(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,payload TEXT NOT NULL)");
+    db.query("INSERT INTO events(id,payload) VALUES(?,?)").run(${JSON.stringify(event.id)},${JSON.stringify(JSON.stringify(event))});
+    db.close();
+    chmodSync("journal.sqlite",0o600);
+  `,
+    ],
+    { cwd: home, encoding: "utf8" },
+  );
+  expect(setup.status, setup.stderr).toBe(0);
+  const hub = await start();
+  const history = await hub.post([event]);
+  expect(history).toMatch(/^1:[a-f0-9]{32}$/);
+  const reopened = await start();
+  expect(await reopened.post([event])).toBe(history);
+  const later = await reopened.post([revision(2)]);
+  expect(later).toMatch(/^2:/);
+  const resumed = await reopened.call("/changes?after=1", {
+    headers: { ...reopened.headers, "X-Damai-History": history! },
+  });
+  expect(await resumed.json()).toMatchObject({ history: later, events: [revision(2)] });
+});
+
+it("refuses stale receipts on metadata and object operations before publishing anything", async () => {
+  const hub = await fixture().start();
+  const history = await hub.post([revision(1)]);
+  const headers = { ...hub.headers, "X-Damai-History": "1:" + "0".repeat(32) };
+  const bytes = Buffer.from("Private bytes");
+  const path = "/objects/" + createHash("sha256").update(bytes).digest("hex");
+  expect((await hub.call("/changes", { headers })).status).toBe(412);
+  expect((await hub.call(path, { method: "PUT", headers, body: bytes })).status).toBe(412);
+  expect((await hub.call(path, { method: "HEAD", headers })).status).toBe(412);
+  expect((await hub.call(path)).status).toBe(404);
+  expect(
+    (
+      await hub.call("/events", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ events: [revision(2)] }),
+      })
+    ).status,
+  ).toBe(412);
+  for (const [value, status] of [
+    ["", 428],
+    ["not a receipt", 400],
+    ["2:" + history!.split(":")[1], 412],
+  ] as const)
+    expect(
+      (await hub.call("/changes", { headers: { ...headers, "X-Damai-History": value } })).status,
+    ).toBe(status);
+  expect(await hub.post([])).toBe(history);
 });
 
 it("publishes verified immutable Markdown separately, survives restart and refuses corrupt files", async () => {

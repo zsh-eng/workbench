@@ -3,8 +3,9 @@ import { IDBFactory } from "fake-indexeddb";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { backup, DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
@@ -16,8 +17,18 @@ const uuid = (i: number) => "00000000-0000-4000-8000-" + i.toString(16).padStart
 const note = (text: string) => ({ kind: "text" as const, text });
 const realFetch = globalThis.fetch;
 
-async function hub() {
+async function hub(copy?: string) {
   const home = mkdtempSync(join(tmpdir(), "journal-client-"));
+  if (copy) {
+    const source = new DatabaseSync(join(copy, "journal.sqlite"), { readOnly: true });
+    const target = join(home, "journal.sqlite");
+    try {
+      await backup(source, target);
+      chmodSync(target, 0o600);
+    } finally {
+      source.close();
+    }
+  }
   const token = randomBytes(32).toString("hex");
   const tokenFile = join(home, "pairing");
   writeFileSync(tokenFile, token, { mode: 0o600 });
@@ -95,7 +106,10 @@ it("resumes two offline journals against SQLite through a lost receipt, partial 
     if (failure === "backfill" && searchParams.has("before")) throw Error("Lost connection");
     const response = await realFetch(url, { ...init, headers });
     if (failure === "ack" && init.method === "POST") {
-      expect(await response.json()).toEqual({ ok: true });
+      expect(await response.json()).toMatchObject({
+        ok: true,
+        history: expect.stringMatching(/^57:/),
+      });
       throw Error("Reply lost");
     }
     if (failure === "preview" && pathname.endsWith(preview.ref.digest)) {
@@ -128,7 +142,12 @@ it("resumes two offline journals against SQLite through a lost receipt, partial 
   failure = "backfill";
   await expect(syncJournal(phone, pair, undefined, progress)).rejects.toThrow("Lost connection");
   expect(progress).toHaveBeenCalled();
-  expect(await phone.cursor()).toEqual({ hub: id, after: 55, before: 8 });
+  expect(await phone.cursor()).toEqual({
+    hub: id,
+    after: 55,
+    before: 8,
+    history: expect.stringMatching(/^55:/),
+  });
   expect(await phone.missing()).toBe(3);
   expect(await phone.count()).toBe(47);
   phone.close();
@@ -163,7 +182,12 @@ it("resumes two offline journals against SQLite through a lost receipt, partial 
   ]);
   await syncJournal(writer, pair);
   for (const db of [writer, phone]) {
-    expect(await db.cursor()).toEqual({ hub: id, after: 57, before: undefined });
+    expect(await db.cursor()).toEqual({
+      hub: id,
+      after: 57,
+      before: undefined,
+      history: expect.stringMatching(/^57:/),
+    });
     expect(await db.versions(root.message)).toEqual([right, left, root]);
     expect((await db.head(root.message))?.tips).toEqual([left.id, right.id]);
     expect(await db.markdown(doc)).toBe(full);
@@ -253,6 +277,102 @@ it("replicates healthy branches and history past a corrupt SQLite photo, retryin
   expect((await writer.event(uuid(99)))?.body).toEqual(note("During upload"));
   expect((await writer.event(uuid(350)))?.parents).toEqual([uuid(99)]);
   expect(await writer.versions(album.id)).toEqual(await phone.versions(album.id));
+});
+
+it.each(["pull", "ack"])(
+  "detects an SQLite fork after %s and a client restart even with the identical last event",
+  async (phase) => {
+    const main = await hub();
+    let client = await open("phone");
+    let interrupt = false;
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set("Origin", origin);
+      const route = new URL(url).pathname;
+      calls.push(route);
+      if (interrupt && route.endsWith("/changes") && calls.includes("/api/journal/events"))
+        throw Error("Stopped before the next pull");
+      return realFetch(url, { ...init, headers });
+    });
+    await client.send(note("Shared"), { id: uuid(1) });
+    await syncJournal(client, main.pair);
+    const fork = await hub(main.home);
+    expect(fork.id).toBe(main.id);
+    const author = phase === "ack" ? client : await open("desk");
+    const original = await author.send(note("Original"), { id: uuid(2) });
+    const last = await author.send(note("Replayed"), { id: uuid(3) });
+    calls.length = 0;
+    if (phase === "ack") {
+      interrupt = true;
+      await expect(syncJournal(client, main.pair)).rejects.toThrow("Stopped before");
+      interrupt = false;
+    } else {
+      await syncJournal(author, main.pair);
+      await syncJournal(client, main.pair);
+    }
+    const saved = await client.cursor();
+    expect(saved).toMatchObject({
+      after: phase === "ack" ? 1 : 3,
+      history: expect.stringMatching(/^3:/),
+    });
+    expect(await client.unsent()).toBe(0);
+    // The restored hub reuses both sequence numbers. Even comparing the
+    // entire final event cannot reveal the different preceding entry.
+    const other = { ...original, body: note("Different") };
+    const forged = await realFetch(fork.pair.address + "/api/journal/events", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Authorization: "Bearer " + fork.pair.token,
+        "Content-Type": "application/json",
+        "X-Damai": "1",
+        "X-Damai-Hub": main.id,
+        "X-Damai-History": "0",
+      },
+      body: JSON.stringify({ events: [other, last] }),
+    });
+    expect(forged.status).toBe(200);
+    const reply = await forged.json();
+    expect(reply.history).toMatch(/^3:/);
+    expect(reply.history).not.toBe(saved!.history);
+
+    client.close();
+    client = await open("phone");
+    const privateEntry = await client.send(note("Only for original"), { id: uuid(4) });
+    calls.length = 0;
+    await expect(syncJournal(client, fork.pair)).rejects.toThrow(/history.*recover/i);
+    expect(calls).toEqual(["/api/journal", "/api/journal/changes"]);
+    expect(await client.cursor()).toEqual(saved);
+    expect(await client.event(original.id)).toEqual(original);
+    expect(await client.pending()).toEqual([privateEntry]);
+    await syncJournal(client, main.pair);
+    expect((await client.cursor())?.after).toBe(4);
+    expect(await client.unsent()).toBe(0);
+  },
+);
+
+it("accepts unsynced legacy journals, but refuses to infer history for an unverified cursor", async () => {
+  const { pair, id } = await hub();
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    headers.set("Origin", origin);
+    return realFetch(url, { ...init, headers });
+  });
+  const local = await open("local");
+  const empty = await local.bind(id);
+  await local.receive(empty, [], { ...empty, after: 0 });
+  const first = await local.send(note("Only local"));
+  await syncJournal(local, pair);
+  expect((await local.cursor())?.history).toMatch(/^1:/);
+
+  const old = await open("legacy");
+  const oldCursor = await old.bind(id);
+  await old.receive(oldCursor, [first], { ...oldCursor, after: 1 });
+  const held = await old.send(note("Pending"));
+  await expect(syncJournal(old, pair)).rejects.toThrow(/history.*recover/i);
+  expect(await old.pending()).toEqual([held]);
+  expect(await old.cursor()).toEqual({ ...oldCursor, after: 1 });
 });
 
 it("never uploads pending writing to a replacement hub even at the same address", async () => {

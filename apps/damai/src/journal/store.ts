@@ -16,7 +16,14 @@ import {
 // A subscription only transports IDs, never private text or attachments.
 export type Head = { event: JournalEvent; count: number; tips: string[] };
 export type Order = [number, string];
-export type Cursor = { hub: string; after?: number; before?: number };
+// The receipt can be ahead of the last fetched page after a local upload.
+export type Cursor = { hub: string; after?: number; before?: number; history?: string };
+export const sameCursor = (a: Cursor, b: Cursor) =>
+  a.hub === b.hub && a.after === b.after && a.before === b.before && a.history === b.history;
+export const historyError = () =>
+  Error(
+    "Journal history cannot be verified. Sync stopped. Keep this device’s copy and recover the matching hub history.",
+  );
 export type Notice = { messages: string[]; objects: string[]; local: boolean };
 export type Packed = { ref: ObjectRef; blob: Blob };
 export type Staged = { body: Exclude<JournalBody, { kind: "text" | "document" }>; files: Packed[] };
@@ -458,6 +465,16 @@ export class Journal {
       const state = tx.objectStore("state"),
         prior = await state.get("sync");
       if (prior && prior.hub !== hub) throw Error("This journal is paired with a different hub.");
+      // A legacy sync watermark alone cannot prove which SQLite log is
+      // attached. Empty and strictly local journals can still start safely.
+      if (
+        prior &&
+        !prior.history &&
+        (prior.after ||
+          prior.before ||
+          (await tx.objectStore("events").count()) !== (await tx.objectStore("outbox").count()))
+      )
+        throw historyError();
       if (!prior) await state.add({ hub }, "sync");
       return prior ?? { hub };
     });
@@ -468,24 +485,29 @@ export class Journal {
     await write(this.db, async (tx) => {
       const state = tx.objectStore("state"),
         before = await state.get("sync");
-      if (
-        !before ||
-        before.hub !== cursor.hub ||
-        next.hub !== cursor.hub ||
-        before.after !== cursor.after ||
-        before.before !== cursor.before
-      )
+      if (!before || next.hub !== cursor.hub || !sameCursor(before, cursor))
         throw Error("Another window advanced journal sync.");
       for (const event of batch) if (await append(tx, event, false)) changed.add(event.message);
       await state.put(next, "sync");
     });
     if (changed.size) this.emit({ messages: [...changed], objects: [], local: false });
   }
-  async acknowledge(hub: string, events: readonly JournalEvent[]) {
-    await write(this.db, async (tx) => {
-      if ((await tx.objectStore("state").get("sync"))?.hub !== hub)
-        throw Error("Journal connection changed.");
+  async acknowledge(
+    cursor: Cursor,
+    events: readonly JournalEvent[],
+    history: string,
+  ): Promise<Cursor> {
+    return write(this.db, async (tx) => {
+      const state = tx.objectStore("state"),
+        current = await state.get("sync");
+      if (!current || current.hub !== cursor.hub) throw Error("Journal connection changed.");
+      // Never let a stale receipt replace a newer one. If another tab
+      // advanced first, retain the batch for an idempotent retry.
+      if (!sameCursor(current, cursor)) return current;
+      const next = { ...cursor, history };
+      await state.put(next, "sync");
       for (const e of events) await tx.objectStore("outbox").delete([e.clock, e.id]);
+      return next;
     });
   }
   async download(ref: ObjectRef, blob: Blob) {
