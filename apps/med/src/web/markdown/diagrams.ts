@@ -176,6 +176,9 @@ const SHAPE_TAGS = new Set(["rect", "polygon", "circle", "ellipse", "path"]);
 const TEXT_TAGS = new Set(["text", "tspan"]);
 
 function isDarkAppearance(element: HTMLElement): boolean {
+  // Side-by-side previews can have opposite palettes in one document.
+  const local = element.closest<HTMLElement>("[data-figure-theme]")?.dataset.figureTheme;
+  if (local === "light" || local === "dark") return local === "dark";
   const root = element.ownerDocument?.documentElement;
   if (root?.dataset.appearance) return root.dataset.appearance === "dark";
   return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;

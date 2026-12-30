@@ -47,12 +47,21 @@ const DiagramDialog = preloadable(async () => ({
 }));
 
 /** A standalone fence inside another Markdown layout, without page gutters. */
-export function MermaidDiagram({ source, streaming }: { source: string; streaming: boolean }) {
+export function MermaidDiagram({
+  source,
+  streaming,
+  appearance,
+}: {
+  source: string;
+  streaming: boolean;
+  appearance: "light" | "dark";
+}) {
   return (
     <div className="med-md-prose med-md-figure" data-slot="mermaid-diagram" data-md-skip>
       <DiagramBlock
         block={{ diagram: source, diagramStreaming: streaming }}
         streaming={streaming}
+        appearance={appearance}
       />
     </div>
   );
@@ -67,7 +76,9 @@ export function MermaidDiagram({ source, streaming }: { source: string; streamin
 export function DiagramBlock({
   block,
   streaming,
+  appearance,
 }: {
+  appearance?: "light" | "dark";
   block: Pick<MarkdownBlock, "diagram" | "diagramStreaming"> &
     Partial<Pick<MarkdownBlock, "start" | "end">>;
   /** `true` while a parent reply is streaming in, `false` once settled/static
@@ -185,7 +196,7 @@ export function DiagramBlock({
     [],
   );
   // A theme can change the font, which sizes the labels; colors follow by CSS.
-  useEffect(() => mounted.current?.refresh(), [theme]);
+  useEffect(() => mounted.current?.refresh(), [theme, appearance]);
   // Right-click on the drawing opens the copies; on its source, the
   // browser's menu. The listener is the element's own, so it runs before a
   // page's listener above it (MarkdownPreview), which leaves a handled event.

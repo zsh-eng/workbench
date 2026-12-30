@@ -1,3 +1,5 @@
+import { ThemeScope } from "../../src/v2/theme/ThemeScope";
+import { MermaidDiagram } from "../../src/v2/theme/diagram";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
@@ -742,6 +744,35 @@ test("warm mermaid diagrams draw synchronously before paint with no loading stat
   expect(pre.dataset.rendered).toBe("true");
   expect(pre.dataset.diagramLoading).toBeUndefined();
   expect(pre.querySelector(".med-md-diagram > svg")).not.toBeNull();
+});
+
+test("explicit diagram colors follow their own reading surface", async () => {
+  initializeTheme();
+  frame = document.createElement("div");
+  document.body.append(frame);
+  root = createRoot(frame);
+  const source =
+    "flowchart TD\n  A[Gateway] --> B[Worker]\n  style A fill:#e8f5e9,stroke:#2e7d32,color:#111";
+  const showPair = (first: "light" | "dark") => {
+    root!.render(
+      <>
+        <ThemeScope theme={first}>
+          <MermaidDiagram source={source} streaming={false} />
+        </ThemeScope>
+        <ThemeScope theme={first === "dark" ? "light" : "dark"}>
+          <MermaidDiagram source={source} streaming={false} />
+        </ThemeScope>
+      </>,
+    );
+  };
+  const fills = () =>
+    [...frame!.querySelectorAll('.pele-node[data-id="A"] rect')].map(
+      (node) => rgbLuminance(getComputedStyle(node).fill) > 0.7,
+    );
+  showPair("dark");
+  await expect.poll(fills).toEqual([false, true]);
+  showPair("light");
+  await expect.poll(fills).toEqual([true, false]);
 });
 
 test("mermaid dark mode lifts node surfaces and adapts light pastel styles losslessly", async () => {

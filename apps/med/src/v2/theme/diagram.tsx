@@ -9,7 +9,7 @@ export function MermaidDiagram({ source, streaming }: { source: string; streamin
   const theme = useScopeTheme();
   return (
     <div data-figure-theme={theme} {...stylex.props(styles.palette)}>
-      <Figure source={source} streaming={streaming} />
+      <Figure source={source} streaming={streaming} appearance={theme} />
     </div>
   );
 }
