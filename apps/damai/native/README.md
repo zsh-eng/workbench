@@ -132,7 +132,7 @@ its temporary export when the operation ends.
 ## Verify
 
 ```sh
-node --test apps/damai/native/tests/bridge.test.mjs
+node --test apps/damai/native/tests/bridge.test.mjs apps/damai/native/tests/JournalCapture.test.mjs
 python3 -B apps/damai/native/tests/test_prepare.py
 bun run heavy sh apps/damai/native/build.sh test-macos "$out"
 # After the Android build above, with Playwright Chromium installed

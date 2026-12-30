@@ -223,6 +223,7 @@ private final class WorkspaceController: UIViewController {
     private var palette: PaletteBridge?
     private var history: HistoryBridge?
     private var writing: WritingBridge?
+    private var capture: JournalCapture?
     private var colorObserver: NSKeyValueObservation?
     private var status: UIStatusBarStyle = .default
     override var preferredStatusBarStyle: UIStatusBarStyle { status }
@@ -264,6 +265,7 @@ private final class WorkspaceController: UIViewController {
         history = HistoryBridge(browser)
         palette = PaletteBridge(browser)
         writing = WritingBridge(browser)
+        capture = JournalCapture(browser)
         // A sheet owns its keyboard. Keep the underlying note at rest while
         // changing input modes, expanding, or dragging the sheet away.
         let adjustPage: (Bool) -> Void = { presenting in
@@ -279,6 +281,7 @@ private final class WorkspaceController: UIViewController {
         writing?.onPresentation = adjustPage
         browser.onBindings = { [weak self] in self?.updateShortcuts($0) }
         browser.onReset = { [weak self] in
+            self?.capture?.reset()
             self?.sidebar?.reset()
             self?.history?.clear(animated: false)
         }

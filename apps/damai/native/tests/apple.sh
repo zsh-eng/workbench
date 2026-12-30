@@ -9,6 +9,9 @@ xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modul
     "$base/apple/NoteTypography.swift" "$base/tests/NoteTypographyTests.swift" -o "$test/Typography"
 "$test/Typography"
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalCapture.swift" "$base/tests/JournalCaptureTests.swift" -o "$test/JournalCapture"
+"$test/JournalCapture"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/WritingEdits.swift" "$base/tests/WritingEditsTests.swift" -o "$test/WritingEdits"
 "$test/WritingEdits"
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
