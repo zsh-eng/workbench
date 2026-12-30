@@ -806,3 +806,107 @@ test("saving a document after undoing changes retires the auto-saved draft", asy
   await expect(title(app)).toHaveValue("Breakwater");
   await expect(button(app, "Save")).toBeDisabled();
 });
+
+for (const damage of ["missing", "corrupt"] as const) {
+  test(`a ${damage} private photo keeps the caption and the rest of its unsent album`, async ({
+    app,
+  }) => {
+    await app.setViewportSize({ width: 375, height: 744 });
+    await journal(app);
+    const colors = await app.evaluate(() =>
+      ["#217f70", "#82afd7"].map((color) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 84;
+        canvas.height = 48;
+        const ctx = canvas.getContext("2d")!;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 84, 48);
+        return canvas.toDataURL().split(",")[1];
+      }),
+    );
+    const files = ["First.png", "Second.png", "Third.png"].map((name, i) => ({
+      name,
+      mimeType: "image/png",
+      buffer: Buffer.from(colors[i % 2], "base64"),
+    }));
+    const [chooser] = await Promise.all([app.waitForEvent("filechooser"), attach(app, "Photos")]);
+    await chooser.setFiles(files);
+    await expect(button(app, "Remove photo")).toHaveCount(3);
+    await input(app).fill("On the last ferry");
+    const snapshot = (breakFile?: typeof damage) =>
+      app.evaluate(async (problem) => {
+        const store = await new Promise<IDBDatabase>((resolve, reject) => {
+          const req = indexedDB.open("damai.personal.journal.1");
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        try {
+          const tx = store.transaction(
+            ["drafts", "files", "missing", "outbox", "heads"],
+            problem ? "readwrite" : "readonly",
+          );
+          const draft = tx.objectStore("drafts").get("message:new"),
+            files = tx.objectStore("files");
+          const needs = tx.objectStore("missing").count(),
+            pending = tx.objectStore("outbox").count(),
+            heads = tx.objectStore("heads").count();
+          draft.onsuccess = () => {
+            const entry = draft.result?.attachment?.photos?.[1];
+            if (!problem || !entry || draft.result.text !== "On the last ferry") return;
+            const key = "draft:message:new:";
+            if (problem === "missing") {
+              files.delete(key + entry.file.digest);
+              files.delete(key + entry.preview.digest);
+            } else {
+              files.put(new ArrayBuffer(entry.file.size), key + entry.file.digest);
+            }
+          };
+          await new Promise<void>((resolve, reject) => {
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error);
+          });
+          return [draft.result?.text, needs.result, pending.result, heads.result];
+        } finally {
+          store.close();
+        }
+      }, breakFile);
+    await expect.poll(() => snapshot(damage)).toEqual(["On the last ferry", 0, 0, 0]);
+    await app.reload();
+    await journal(app);
+    if (damage === "corrupt") await button(app, "Send message").click();
+    await expect(app.getByText("File unavailable", { exact: true })).toBeVisible();
+    await expect(app.getByText("Second.png", { exact: true })).toBeVisible();
+    await expect(button(app, "Send message")).toHaveCount(0);
+    await input(app).fill("Last ferry to the island");
+    await expect.poll(() => snapshot()).toEqual(["Last ferry to the island", 0, 0, 0]);
+    await button(app, "Retry attachment").click();
+    await expect(app.getByText(/Still unavailable/)).toBeVisible();
+    if (damage === "missing") {
+      await app.reload();
+      await journal(app);
+      await expect(input(app)).toHaveValue("Last ferry to the island");
+      const pick = async (index: number) => {
+        const [choice] = await Promise.all([
+          app.waitForEvent("filechooser", { timeout: 5000 }),
+          button(app, "Choose original…").click(),
+        ]);
+        await choice.setFiles(files[index]);
+      };
+      await pick(0);
+      await expect(app.getByText(/same original file/)).toBeVisible();
+      await expect(button(app, "Send message")).toHaveCount(0);
+      await pick(1);
+    } else await button(app, "Remove unavailable photo").click();
+    await expect(button(app, "Remove photo")).toHaveCount(damage === "missing" ? 3 : 2);
+    expect(await snapshot()).toEqual(["Last ferry to the island", 0, 0, 0]);
+    await app.reload();
+    await journal(app);
+    await expect(input(app)).toHaveValue("Last ferry to the island");
+    await button(app, "Send message").click();
+    await expect(rows(app)).toHaveCount(1);
+    await expect(rows(app).first()).toContainText("Last ferry to the island");
+    await expect(button(app, "View First.png")).toBeEnabled();
+    await expect(button(app, "View Third.png")).toBeEnabled();
+    await expect(button(app, "View Second.png")).toHaveCount(damage === "missing" ? 1 : 0);
+  });
+}

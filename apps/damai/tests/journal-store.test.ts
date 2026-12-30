@@ -526,3 +526,70 @@ it("a successful recheck cannot cancel a newer repair for the same file", async 
     raw.close();
   }
 });
+
+it("preserves a private caption until an explicit same-file restore succeeds", async () => {
+  const name = crypto.randomUUID();
+  const store = await db(name);
+  const clip = await pack(new Blob(["voice"]), "audio/mp4");
+  const draft: Draft = {
+    id: "compose",
+    token: "one",
+    text: "Lunch",
+    updatedAt: 1,
+    attachment: { kind: "voice", text: "", file: clip.ref, duration: 500, peaks: [] },
+  };
+  await store.saveDraft(draft, {}, [clip]);
+  const key = "draft:" + draft.id + ":" + clip.ref.digest;
+  const raw = await openDB(name);
+  try {
+    const state = (reason: string) => ({
+      status: "damaged",
+      draft,
+      damage: [{ index: 0, ref: clip.ref, reason }],
+    });
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValue(notReadable());
+    expect(await store.inspectDraft(draft.id)).toEqual(state("unreadable"));
+    read.mockRestore();
+    await raw.put("files", new Blob(["wrong"]), key);
+    expect(await store.inspectDraft(draft.id)).toEqual(state("digest"));
+    await raw.put("files", new Blob(["x"]), key);
+    expect(await store.inspectDraft(draft.id)).toEqual(state("size"));
+    await raw.delete("files", key);
+    await expect(store.resume(draft.id)).rejects.toThrow(/unsent/);
+    expect(await store.inspectDraft(draft.id)).toEqual(state("missing"));
+  } finally {
+    raw.close();
+  }
+  const caption = { ...draft, token: "two", text: "Lunch at the pier" };
+  await store.saveDraft(caption, { token: draft.token });
+  await expect(
+    store.saveDraft(draft, { token: draft.token, restore: true }, [clip]),
+  ).rejects.toThrow(/window/);
+  expect(await store.draft(draft.id)).toEqual(caption);
+  const restored = { ...caption, token: "three" };
+  const option = { token: caption.token, restore: true } as const;
+  const wrong = await pack(new Blob(["wrong"]), "audio/mp4");
+  await expect(store.saveDraft(restored, option, [wrong])).rejects.toThrow(/attachment/);
+  expect(await store.draft(draft.id)).toEqual(caption);
+  await store.saveDraft(restored, option, [clip]);
+  expect(await store.inspectDraft(draft.id)).toEqual({
+    status: "ready",
+    draft: restored,
+    damage: [],
+  });
+  const resumed = await store.resume(draft.id);
+  expect(resumed.draft?.text).toBe(caption.text);
+  expect(await resumed.staged?.files[0].blob.text()).toBe("voice");
+  expect(await store.pending()).toEqual([]);
+  expect(await store.needs()).toEqual([]);
+  expect(await store.object(clip.ref)).toBeUndefined();
+});
+
+it("retries a transient failed read of the same attachment without changing its bytes", async () => {
+  const blob = new Blob(["ocean"]);
+  vi.spyOn(blob, "arrayBuffer").mockRejectedValueOnce(notReadable());
+  await expect(pack(blob, "audio/mp4")).rejects.toThrow();
+  expect((await pack(blob, "audio/mp4")).ref).toEqual(
+    (await pack(new Blob(["ocean"]), "audio/mp4")).ref,
+  );
+});

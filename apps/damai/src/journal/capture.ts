@@ -31,12 +31,12 @@ function foreground(leave: () => void) {
 }
 
 type Picker = { pickJournalPhotos?(camera: boolean): Promise<PickedPhoto[]> };
-function choose(camera: boolean): Promise<File[]> {
+function choose(camera: boolean, accept = "image/*", multiple = !camera): Promise<File[]> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/*";
-    input.multiple = !camera;
+    input.accept = accept;
+    input.multiple = multiple;
     if (camera) input.setAttribute("capture", "environment");
     input.hidden = true;
     const finish = () => {
@@ -55,6 +55,16 @@ function choose(camera: boolean): Promise<File[]> {
       reject(error);
     }
   });
+}
+
+export async function pickOriginal(voice: boolean) {
+  initiated();
+  const native = window.damaiNative;
+  const files = native?.pickFiles
+    ? await native.pickFiles()
+    : await choose(false, voice ? "audio/*,video/mp4,video/webm" : "image/*", false);
+  if (files.length > 1) throw Error("Choose one original file.");
+  return files[0];
 }
 
 export async function pickPhotos(camera: boolean): Promise<PickedPhoto[]> {

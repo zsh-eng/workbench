@@ -1,4 +1,6 @@
 import "fake-indexeddb/auto";
+import { openDB } from "idb";
+import { recoverAttachment } from "../src/journal/recovery";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   DraftWriter,
@@ -319,4 +321,39 @@ it("saves text retyped while discarding the old copy", async () => {
   const next = writer.write("A");
   await Promise.all([pending, next]);
   expect((await db.draft(entryKey()))?.text).toBe("A");
+});
+
+it("accepts a new caption even when checking a removed voice attachment is interrupted", async () => {
+  const name = crypto.randomUUID(),
+    db = await Journal.open(name),
+    key = entryKey();
+  handles.push(db);
+  const writer = await resumeDraft(db, key);
+  const audio = await pack(new Blob(["sound"]), "audio/mp4");
+  await writer.attach({
+    body: { kind: "voice", text: "", peaks: [], file: audio.ref, duration: 500 },
+    files: [audio],
+  });
+  await writer.write("Before");
+  const raw = await openDB(name);
+  try {
+    await raw.delete("files", "draft:" + key + ":" + audio.ref.digest);
+  } finally {
+    raw.close();
+  }
+  const broken = await resumeDraft(db, key);
+  await expect(broken.sending()).rejects.toThrow(/restore or remove/i);
+  await expect(broken.attach()).rejects.toThrow(/missing/);
+  const inspect = vi.spyOn(db, "inspectDraft").mockRejectedValueOnce(Error("interrupted"));
+  await expect(recoverAttachment(broken, "remove")).rejects.toThrow(/interrupted/);
+  expect(broken.needsRecheck).toBe(true);
+  await broken.write("After");
+  expect((await db.draft(key))?.attachment).toBeUndefined();
+  await expect(recoverAttachment(broken, "remove")).rejects.toThrow(/Reopen/);
+  const checked = await recoverAttachment(broken, "retry");
+  expect(checked?.unavailable).toBeUndefined();
+  expect(checked?.current?.text).toBe("After");
+  expect(await db.pending()).toEqual([]);
+  expect(await db.needs()).toEqual([]);
+  inspect.mockRestore();
 });

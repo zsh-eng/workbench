@@ -1,8 +1,15 @@
-import type { Draft, Journal, Staged } from "./store";
+import type { Draft, DraftDamage, Journal, Packed, Staged } from "./store";
 import type { JournalEvent } from "./model";
 
 export const documentKey = (row?: JournalEvent) => "document:" + (row?.message ?? "new");
 export const entryKey = (row?: JournalEvent) => "message:" + (row?.message ?? "new");
+
+// Never hand a partial album to the preview or the send path. An
+// unavailable file still belongs to the draft when only its text changes.
+export type UnavailableMedia = {
+  body: Extract<Staged["body"], { kind: "photos" | "voice" }>;
+  damage: DraftDamage[];
+};
 
 // Serialise just this writer's local drafts. A stale tab must not erase
 // another tab’s draft when it sends or closes a message.
@@ -16,7 +23,7 @@ export class DraftWriter {
     previous?: Draft,
     readonly base?: JournalEvent,
     readonly parents?: JournalEvent[],
-    private media?: Staged,
+    private media?: Staged | UnavailableMedia,
   ) {
     this.saved = previous;
     this.value = previous;
@@ -35,18 +42,29 @@ export class DraftWriter {
     return this.value;
   }
   get staged() {
-    return this.media;
+    return this.media && "files" in this.media ? this.media : undefined;
+  }
+  get unavailable() {
+    return this.media && "damage" in this.media ? this.media : undefined;
+  }
+  get needsRecheck() {
+    return !!this.unavailable && this.value?.attachment !== this.unavailable.body;
   }
   attach(media?: Staged) {
+    if (this.unavailable)
+      return Promise.reject(Error("Check the missing attachment before adding another."));
     this.media = media;
     return this.write(this.value?.text ?? "");
   }
   write(text: string, title?: string, base: string | undefined = this.base?.id) {
+    // A removal may be durable even if the following inspection failed.
+    // A keystroke must never reattach the file the author just removed.
+    const attachment = this.unavailable ? this.value?.attachment : this.media?.body;
     if (
       this.value?.text === text &&
       this.value?.title === title &&
       this.value?.base === base &&
-      this.value.attachment === this.media?.body
+      this.value.attachment === attachment
     )
       return this.serial;
     const draft: Draft = {
@@ -54,7 +72,7 @@ export class DraftWriter {
       token: crypto.randomUUID(),
       updatedAt: Date.now(),
       text,
-      attachment: this.media?.body,
+      attachment,
       title,
       base,
       parents: this.parents?.map((r) => r.id),
@@ -69,7 +87,7 @@ export class DraftWriter {
         if (this.value !== draft || this.saved === draft) return;
         // A caption keystroke changes only the small record. The original
         // attachment is written once and stays private until Send.
-        const files = this.saved?.attachment === draft.attachment ? undefined : this.media?.files;
+        const files = this.saved?.attachment === draft.attachment ? undefined : this.staged?.files;
         await this.db.saveDraft(draft, { token: this.saved?.token }, files);
         this.saved = draft;
       });
@@ -84,6 +102,8 @@ export class DraftWriter {
   // An explicit Send remains possible even after a conflicting draft.
   // The transaction will only clear the exact token it has written.
   async sending() {
+    if (this.unavailable)
+      throw Error("Restore or remove the unavailable attachment before sending.");
     // A failed save can leave the last durable version behind. Retire the
     // version we really wrote, never an unpersisted token or a newer tab's.
     const submitted = this.value;
@@ -100,6 +120,21 @@ export class DraftWriter {
       },
     };
   }
+  // Keep this writer's token in step with a repair, even if the next
+  // read fails. A retry must not overwrite changes in another window.
+  async repair(body: Draft["attachment"], files?: Packed[]) {
+    const current = await this.flush();
+    if (!current || !this.unavailable || this.current !== current || this.needsRecheck)
+      throw Error("Reopen this draft to continue.");
+    const next = {
+      ...current,
+      token: crypto.randomUUID(),
+      updatedAt: Date.now(),
+      attachment: body,
+    };
+    await this.db.saveDraft(next, { token: current.token, restore: true }, files);
+    this.value = this.saved = next;
+  }
   discard() {
     this.value = undefined;
     this.media = undefined;
@@ -114,6 +149,22 @@ export class DraftWriter {
   }
 }
 
+// Only a failed reopen or Send needs to verify all of the staged files.
+export async function inspectUnsent(db: Journal, expected?: Draft) {
+  const id = entryKey();
+  const result = await db.inspectDraft(id);
+  if (expected && (result.status === "gone" || result.draft.token !== expected.token))
+    throw Error("This draft changed in another window. Reopen Journal to see it.");
+  if (result.status !== "damaged") return;
+  const media = result.draft.attachment;
+  if (!media || media.kind === "place" || result.draft.base)
+    throw Error("This attachment belongs to another draft.");
+  return new DraftWriter(db, id, result.draft, undefined, undefined, {
+    body: media,
+    damage: result.damage,
+  });
+}
+
 // A draft belongs to the exact revision being changed. A different
 // current head cannot adopt the writer’s unsent bytes. Reopening a
 // partial conflict resolution keeps only the parents the author saw.
@@ -123,7 +174,17 @@ export async function resumeDraft(
   row?: JournalEvent,
   parents?: JournalEvent[],
 ) {
-  const { draft: previous, staged } = await db.resume(key);
+  const result = await db.resume(key).catch(async (error) => {
+    if (key === entryKey()) {
+      const damaged = await inspectUnsent(db);
+      if (damaged) return damaged;
+      // A concurrent replacement may have completed during inspection.
+      return db.resume(key);
+    }
+    throw error;
+  });
+  if (result instanceof DraftWriter) return result;
+  const { draft: previous, staged } = result;
   if (!previous) return new DraftWriter(db, key, undefined, row, parents);
   const read = async (id: string) => {
     const found = await db.event(id);

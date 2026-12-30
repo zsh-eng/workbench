@@ -1,11 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowUp, Camera, Check, FileText, Image, MapPin, Mic, Plus, X } from "lucide-react";
+import {
+  ArrowUp,
+  Camera,
+  Check,
+  FileText,
+  Image,
+  MapPin,
+  Mic,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { haptic } from "../design/haptics";
 import { Icon, Option, Options } from "./controls";
 import { locate, pickPhotos, preparePhoto, type PickedPhoto } from "./capture";
-import { type DraftWriter, entryKey, resumeDraft } from "./drafts";
+import { type DraftWriter, entryKey, resumeDraft, inspectUnsent } from "./drafts";
+import { missingItem, recoverAttachment, type RepairAction } from "./recovery";
 import { describe, excerpt } from "./stream";
 import type { JournalBody, JournalEvent, Photo } from "./model";
 import { pack, type Journal, type Packed, type Staged } from "./store";
@@ -122,6 +134,26 @@ const s = stylex.create({
     marginTop: 2,
   },
   hint: { fontSize: d.small, color: t.accent, fontWeight: 560 },
+  recovery: { gap: 2, padding: "4px 0 4px 10px" },
+  recoveryLabel: {
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    color: t.muted,
+    fontWeight: 450,
+    fontSize: d.small,
+    marginTop: 2,
+  },
+  restore: {
+    color: t.accent,
+    fontSize: d.ui,
+    fontWeight: 520,
+    padding: "7px 6px",
+    borderRadius: 8,
+    flexShrink: 0,
+    minHeight: 34,
+    backgroundColor: { default: "transparent", ":hover": t.hover },
+  },
   progress: { paddingInline: 16, paddingBlock: 8, fontSize: d.ui, color: t.faint },
   alert: { paddingInline: 16, paddingBlock: 6, fontSize: d.ui, color: t.muted, lineHeight: "1.4" },
   discard: { color: t.danger, fontWeight: 510, paddingBlock: 4, marginLeft: 8 },
@@ -243,6 +275,9 @@ export function Composer({
   const resumed = !!draft && !draft.matches(requested, resolving);
   const [text, type] = useState(requested?.body.text ?? "");
   const [menu, reveal] = useState(false);
+  const [retried, setRetried] = useState(false);
+  const missing = draft?.unavailable;
+  const problem = missing && missingItem(missing);
   const [staged, showAttachment] = useState<Staged>();
   const stage = (next?: Staged) => {
     showAttachment(next);
@@ -313,8 +348,27 @@ export function Composer({
     return () => window.removeEventListener("damai:journal-back", escape);
   }, [active, cancel, edit, field, menu, mobile, recording]);
 
+  const repair = async (action: RepairAction) => {
+    if (!draft || !missing || busy.current) return;
+    busy.current = true;
+    setWork("recovering");
+    try {
+      const next = await recoverAttachment(draft, action);
+      if (!alive.current || !next) return;
+      keep(next);
+      showAttachment(next.staged);
+      setRetried(!!next.unavailable && action === "retry");
+      warn("");
+    } catch (e) {
+      if (alive.current && !(e instanceof DOMException && e.name === "AbortError"))
+        warn(describe(e));
+    } finally {
+      busy.current = false;
+      if (alive.current) setWork("");
+    }
+  };
   const attach = async (kind: "camera" | "photos" | "place", pasted?: File[]) => {
-    if (busy.current || edit || recording || staged) return;
+    if (busy.current || edit || recording || staged || missing || !draft) return;
     busy.current = true;
     reveal(false);
     try {
@@ -341,7 +395,7 @@ export function Composer({
   };
   const content = !!text.trim() || !!staged || (!!edit && edit.body.kind !== "text");
   const submit = async () => {
-    if (!draft || !content || busy.current || recording) return;
+    if (!draft || !content || busy.current || recording || missing) return;
     busy.current = true;
     setWork("sending");
     try {
@@ -366,6 +420,17 @@ export function Composer({
       sent(result);
       if (!mobile && !edit) focus();
     } catch (e) {
+      // A stored Blob can become unreadable after the initial size check.
+      // Only inspect the same private draft, never a peer's newer text.
+      if (staged && draft.current && alive.current) {
+        const damaged = await inspectUnsent(db, draft.current).catch(() => undefined);
+        if (damaged && alive.current) {
+          keep(damaged);
+          setRetried(false);
+          showAttachment(undefined);
+          return;
+        }
+      }
       fault(describe(e));
     } finally {
       busy.current = false;
@@ -423,13 +488,55 @@ export function Composer({
             <Preview staged={staged} stage={stage} />
           </div>
         )}
-        {working && working !== "sending" && (
+        {problem && missing && (
+          <div {...stylex.props(s.edit, s.recovery)} inert={!!working}>
+            <div {...stylex.props(s.bar)} role="status">
+              <div {...stylex.props(s.message)} title={problem.label}>
+                {problem.label}
+              </div>
+              <div {...stylex.props(s.recoveryLabel)}>
+                {draft.needsRecheck
+                  ? "Check again"
+                  : retried
+                    ? "Still unavailable"
+                    : "File unavailable"}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={draft.needsRecheck}
+              aria-label="Choose original…"
+              title="Choose original…"
+              {...stylex.props(s.restore)}
+              onClick={() => void repair("restore")}
+            >
+              Restore…
+            </button>
+            <Icon
+              glyph={RefreshCw}
+              size={16}
+              label="Retry attachment"
+              onClick={() => void repair("retry")}
+            />
+            <Icon
+              glyph={X}
+              disabled={draft.needsRecheck}
+              label={
+                missing.body.kind === "photos"
+                  ? "Remove unavailable photo"
+                  : "Remove unavailable recording"
+              }
+              onClick={() => void repair("remove")}
+            />
+          </div>
+        )}
+        {working && working !== "sending" && working !== "recovering" && (
           <div role="status" {...stylex.props(s.progress)}>
             {working}
           </div>
         )}
         <div {...stylex.props(s.line)}>
-          {!edit && !recording && !staged && (
+          {!edit && !recording && !staged && !missing && (
             <div {...stylex.props(s.icon)}>
               <button
                 type="button"
@@ -479,13 +586,17 @@ export function Composer({
             maxLength={32768}
             aria-label={edit ? "Edit entry" : "Journal message"}
             placeholder={
-              staged || (edit && edit.body.kind !== "text") ? "Add a caption" : "Message"
+              missing || staged || (edit && edit.body.kind !== "text") ? "Add a caption" : "Message"
             }
             autoCapitalize="sentences"
             enterKeyHint={mobile ? "enter" : "send"}
-            {...stylex.props(s.form, recording && s.hide, (!!edit || !!staged) && s.indent)}
+            {...stylex.props(
+              s.form,
+              recording && s.hide,
+              (!!edit || !!staged || !!missing) && s.indent,
+            )}
             value={text}
-            readOnly={!draft || working === "sending"}
+            readOnly={!draft || working === "sending" || working === "recovering"}
             onChange={(e) => {
               const v = e.currentTarget.value;
               type(v);
@@ -502,7 +613,7 @@ export function Composer({
               );
             }}
             onPaste={(e) => {
-              if (!e.clipboardData.files.length || edit || staged) return;
+              if (!e.clipboardData.files.length || edit || staged || missing) return;
               e.preventDefault();
               void attach("photos", Array.from(e.clipboardData.files));
             }}
@@ -520,12 +631,12 @@ export function Composer({
               }
             }}
           />
-          {!edit && !staged && !working && draft && (
+          {!edit && !staged && !working && !missing && draft && (
             <div {...stylex.props(content && !recording && s.hide, recording && s.preview)}>
               <Recorder recording={record} trigger={trigger} done={stage} fail={fault} />
             </div>
           )}
-          {!recording && (content || edit) && (
+          {!recording && !missing && (content || edit) && (
             <div {...stylex.props(s.icon)}>
               <button
                 type="button"

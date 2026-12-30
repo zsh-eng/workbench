@@ -28,6 +28,11 @@ export const historyError = () =>
 export type Notice = { messages: string[]; objects: string[]; local: boolean };
 export type Packed = { ref: ObjectRef; blob: Blob };
 export type Staged = { body: Exclude<JournalBody, { kind: "text" | "document" }>; files: Packed[] };
+export type DraftDamage = {
+  index: number;
+  ref: ObjectRef;
+  reason: "missing" | "size" | "unreadable" | "digest";
+};
 export type Draft = {
   attachment?: Staged["body"];
   id: string;
@@ -79,7 +84,11 @@ function hash(blob: Blob) {
   const old = hashes.get(blob);
   if (old) return old;
   const bytes = encoded.get(blob);
-  const digest = bytes ? sha(bytes) : blob.arrayBuffer().then(sha);
+  const digest = (bytes ? sha(bytes) : blob.arrayBuffer().then(sha)).catch((error) => {
+    // The same Blob can be readable again on a later explicit Send.
+    hashes.delete(blob);
+    throw error;
+  });
   hashes.set(blob, digest);
   return digest;
 }
@@ -481,7 +490,41 @@ export class Journal {
     );
     return { draft, staged: { body: draft.attachment, files } };
   }
-  async saveDraft(draft: Draft, expected?: { token?: string }, media?: Packed[]) {
+  // Recovery only. Inspect one file at a time after resume or Send fails.
+  // Do not turn an incomplete album into a smaller, sendable draft.
+  async inspectDraft(id: string) {
+    const draft = await this.draft(id);
+    if (!draft) return { status: "gone" as const };
+    const damage: DraftDamage[] = [];
+    for (const [index, ref] of draftRefs(draft).entries()) {
+      const stored = await this.db.get("files", localKey(id, ref));
+      if (!stored) {
+        damage.push({ index, ref, reason: "missing" });
+        continue;
+      }
+      if ((stored instanceof ArrayBuffer ? stored.byteLength : stored.size) !== ref.size) {
+        damage.push({ index, ref, reason: "size" });
+        continue;
+      }
+      let bytes: ArrayBuffer;
+      try {
+        bytes = stored instanceof ArrayBuffer ? stored : await stored.arrayBuffer();
+      } catch {
+        damage.push({ index, ref, reason: "unreadable" });
+        continue;
+      }
+      if ((await sha(bytes)) !== ref.digest) damage.push({ index, ref, reason: "digest" });
+    }
+    if ((await this.draft(id))?.token !== draft.token)
+      throw Error("This draft changed in another window. Open the latest draft to continue.");
+    if (damage.length) return { status: "damaged" as const, draft, damage };
+    return { status: "ready" as const, draft, damage };
+  }
+  async saveDraft(
+    draft: Draft,
+    expected?: { token?: string; restore?: false } | { token: string; restore: true },
+    media?: Packed[],
+  ) {
     const next = draftRefs(draft);
     const incoming = new Map<string, Blob | ArrayBuffer>();
     for (const { ref, blob } of media ?? []) {
@@ -504,8 +547,11 @@ export class Journal {
           await files.delete(localKey(draft.id, item));
       }
       for (const ref of next) {
-        if (before.some((f) => f.digest === ref.digest && f.size === ref.size)) continue;
+        // Ordinary album edits reuse the staged originals. An explicit
+        // restore can replace just the verified files the owner reselected.
         const bytes = incoming.get(ref.digest);
+        const retained = before.some((f) => f.digest === ref.digest && f.size === ref.size);
+        if (retained && !(expected?.restore && bytes)) continue;
         if (!bytes) throw Error("Missing unsent attachment.");
         await files.put(bytes, localKey(draft.id, ref));
         incoming.delete(ref.digest);
