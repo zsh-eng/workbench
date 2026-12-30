@@ -38,6 +38,15 @@ describe("v2 palette search", () => {
     expect(ids("e")).toEqual(["new", "note", "review", "threads", "theme"]);
   });
 
+  it("puts a complete shortcut before scattered letters", () => {
+    const commands = [
+      { id: "palette", title: "Command palette", keywords: "cmd k" },
+      { id: "symbols", title: "Find symbol", keywords: "cmd shift o" },
+      { id: "find", title: "Find file", keywords: "cmd shift k cmd o" },
+    ];
+    expect(searchPalette(commands, "cmd o").rows[0]?.item.id).toBe("find");
+  });
+
   it("puts a query in one list without sections", () => {
     const results = searchPalette(items, "o");
     expect(results.sections).toHaveLength(1);

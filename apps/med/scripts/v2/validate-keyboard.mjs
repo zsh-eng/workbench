@@ -39,6 +39,17 @@ export async function keyboard({ page, check, dialog, panel, count }) {
     "question mark opens the shortcut guide outside the editor",
     (await isActive(query)) && (await dialog.getAttribute("aria-label")) === "Keyboard shortcuts",
   );
+  const findFile = options.filter({ hasText: "Find file" });
+  check(
+    "one Find file action lists both shortcuts",
+    (await findFile.count()) === 1 && (await findFile.locator("kbd").count()) === 5,
+  );
+  await query.fill("cmd o");
+  check(
+    "both shortcuts are searchable",
+    (await selectedOption().innerText()).includes("Find file"),
+  );
+  await query.fill("");
   await press("End");
   check(
     "End selects the last result",

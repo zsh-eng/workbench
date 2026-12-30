@@ -14,6 +14,10 @@ export type FileRead =
       source: { kind: "drop"; id: string };
     });
 export type FileWrite = (file: FileRead, text: string) => Promise<FileRead>;
+export function isMarkdownPath(path: string) {
+  return /\.(md|markdown|mdown|mkd)$/i.test(path);
+}
+
 export function isBrowseFile(file: FileRead): file is BrowseRead {
   return file.source.kind === "worktree" || file.source.kind === "commit";
 }

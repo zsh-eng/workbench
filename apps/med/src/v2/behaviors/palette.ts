@@ -13,6 +13,8 @@ export interface PaletteCommandItem<Icon extends string = string> {
   readonly aside?: string;
   /** A shortcut in the window’s shared key notation, such as "Mod+K". */
   readonly shortcut?: string;
+  /** A second binding for this same action. */
+  readonly alternate?: string;
   /** A key that only works in its own context, never run by the palette. */
   readonly reference?: boolean;
   /** More words that find the row. They do not show. */
@@ -96,7 +98,9 @@ function rank(item: PaletteCommandItem, wanted: string): number | undefined {
   const words = wanted.split(/\s+/);
   if (words.length > 1 && words.every((word) => title.includes(word))) return 3;
   const more = `${item.aside ?? ""} ${item.keywords ?? ""}`.toLowerCase();
-  if (words.every((word) => title.includes(word) || more.includes(word))) return 4;
+  // "cmd o" should reach Open before other commands containing an O.
+  if (more.includes(wanted)) return 4;
+  if (words.every((word) => title.includes(word) || more.includes(word))) return 5;
   return undefined;
 }
 

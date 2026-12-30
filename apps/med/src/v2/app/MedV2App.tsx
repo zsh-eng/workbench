@@ -424,6 +424,7 @@ export default function MedV2App() {
         draftShown: !files.file && newThread.open,
         onFindFile: findFile,
         onResumeSearch: resumeSearch,
+        filePath: files.file?.path,
         onCloseFile: files.file ? closeFile : undefined,
         history,
         rightSidebarOpen,

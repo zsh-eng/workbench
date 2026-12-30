@@ -234,6 +234,7 @@ export function CommandPalette({
                   {item.shortcut && (
                     <span hidden id={`${id}-keys-${index}`}>
                       {spokenKeys(item.shortcut)}
+                      {item.alternate && " or " + spokenKeys(item.alternate)}
                     </span>
                   )}
                   <span {...stylex.props(styles.rowIcon, selected && styles.rowIconOn)}>
@@ -250,7 +251,17 @@ export function CommandPalette({
                   ) : (
                     <>
                       {item.aside && <span {...stylex.props(styles.aside)}>{item.aside}</span>}
-                      {item.shortcut && <Keycaps chord={item.shortcut} active={selected} />}
+                      {item.shortcut && (
+                        <span aria-hidden="true" {...stylex.props(styles.action)}>
+                          <Keycaps chord={item.shortcut} active={selected} />
+                          {item.alternate && (
+                            <>
+                              or
+                              <Keycaps chord={item.alternate} active={selected} />
+                            </>
+                          )}
+                        </span>
+                      )}
                     </>
                   )}
                 </button>

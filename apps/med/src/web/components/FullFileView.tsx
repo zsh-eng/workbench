@@ -29,7 +29,12 @@ import "./MarkdownPreview.css";
 import { preloadable } from "./preloadable";
 import { useSyntaxSupport } from "../highlighting/support";
 import { createEditorDrafts, type EditorDrafts } from "../data/editor-drafts";
-import { isBrowseFile, type FileRead as BrowseRead, type FileWrite } from "../../shared/local-file";
+import {
+  isBrowseFile,
+  isMarkdownPath,
+  type FileRead as BrowseRead,
+  type FileWrite,
+} from "../../shared/local-file";
 import type { BlameLoader, CommitLoader } from "../data/blame";
 import { tokens, ui } from "../theme.stylex";
 import { useTheme } from "../themes";
@@ -1036,8 +1041,7 @@ export const FullFileView = memo(function FullFileView(props: FullFileViewProps)
   // stands in for it, so a Markdown file shows its page in the first frame
   // rather than its source or an empty page.
   const shown = props.file ?? (props.loading && draft?.editing ? draft.file : undefined);
-  const markdown =
-    !props.compact && shown?.kind === "text" && /\.(md|markdown|mdown|mkd)$/i.test(shown.path);
+  const markdown = !props.compact && shown?.kind === "text" && isMarkdownPath(shown.path);
   const sourceKey = shown ? JSON.stringify(shown.source) + shown.path : "";
   // A Markdown file shows one view at a time: rendered to read, or its source
   // to edit. It opens rendered, unless it has unsaved changes or the reader
@@ -1165,13 +1169,7 @@ export const FullFileView = memo(function FullFileView(props: FullFileViewProps)
   // A Markdown file reads as its page alone: its tools sit at the page's top
   // corner, and while it first loads the page stays empty, with nothing that
   // flashes.
-  if (
-    props.loading &&
-    !shown &&
-    !props.error &&
-    !props.compact &&
-    /\.(md|markdown|mdown|mkd)$/i.test(props.path ?? "")
-  )
+  if (props.loading && !shown && !props.error && !props.compact && isMarkdownPath(props.path ?? ""))
     return (
       <div className="med-markdown-reader" aria-busy="true">
         <div className="med-markdown" />

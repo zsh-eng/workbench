@@ -1,3 +1,4 @@
+import { isMarkdownPath } from "@/shared/local-file";
 import { threadTitle } from "@/shared/threads";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
 import type { ThreadDrafts } from "@/v2/app/thread-drafts";
@@ -14,23 +15,29 @@ import type { Vault } from "@/web/data/browse";
 
 type Command = PaletteCommandItem<V2IconName>;
 
-function indexShortcut(item: Command): Command {
-  if (!item.shortcut) return item;
-  const chord = item.shortcut;
+function shortcutTerms(chord: string) {
   const spoken = spokenKeys(chord);
   const symbols = chordKeys(chord)
     .map((key) => keyLabel(key))
     .join("");
+  return [
+    chord,
+    ariaKeys(chord),
+    symbols,
+    spoken,
+    spoken.replace("Command", "cmd").replace("Control", "ctrl"),
+  ].join(" ");
+}
+
+function indexShortcut(item: Command): Command {
+  if (!item.shortcut) return item;
   return {
     ...item,
     keywords: [
       item.keywords,
       item.group,
-      chord,
-      ariaKeys(chord),
-      symbols,
-      spoken,
-      spoken.replace("Command", "cmd").replace("Control", "ctrl"),
+      shortcutTerms(item.shortcut),
+      item.alternate && shortcutTerms(item.alternate),
     ].join(" "),
   };
 }
@@ -60,6 +67,7 @@ interface PalettePluginOptions {
   onOpenSources: () => void;
   onFindFile: (mode: "files" | "content" | "symbols") => void;
   onResumeSearch?: () => void;
+  filePath?: string;
   onCloseFile?: () => void;
   classicPath?: string;
   onOpenArchived: () => void;
@@ -101,6 +109,7 @@ export function createPalettePlugins({
   onOpenSources,
   onFindFile,
   onResumeSearch,
+  filePath,
   onCloseFile,
   classicPath = "/",
   onOpenArchived,
@@ -132,7 +141,8 @@ export function createPalettePlugins({
       id: "find-file",
       icon: "files",
       title: "Find file",
-      keywords: "open file path cmd o ctrl o ⌘O",
+      keywords: "open file path",
+      alternate: "Mod+O",
       shortcut: "Mod+Shift+K",
       run: () => onFindFile("files"),
     },
@@ -243,6 +253,8 @@ export function createPalettePlugins({
       local.push({ id: "help:" + title, group, title, shortcut, reference: true });
     if (onCloseFile) {
       help("File", "Find in file", "Mod+F");
+      if (filePath && isMarkdownPath(filePath))
+        help("File", "Toggle Markdown source", "Mod+Shift+V");
       help("File", "Close file after dismissing search", "Escape");
     }
     if (draftShown) {
@@ -278,14 +290,6 @@ export function createPalettePlugins({
         .filter((item) => item.shortcut && item.id !== "guide")
         .map((item) => ({ ...item, group: "Window" })),
       ...view.map((item) => ({ ...item, group: "Window" })),
-      {
-        id: "open-file",
-        title: "Find file",
-        icon: "files" as const,
-        group: "Window",
-        shortcut: "Mod+O",
-        run: () => onFindFile("files"),
-      },
       ...local,
     ].map(indexShortcut);
   };

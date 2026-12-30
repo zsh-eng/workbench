@@ -94,6 +94,16 @@ export async function files({ page, world, check, panel, dialog, count }) {
   await reader.getByLabel("Find in page", { exact: true }).waitFor();
   await key("Escape");
   check("Command O opens Markdown with its own Find", await reader.isVisible());
+  await key("Meta+k");
+  const searchKeys = dialog.getByRole("combobox");
+  await searchKeys.fill("keyboard shortcuts");
+  await key("Enter");
+  await searchKeys.fill("markdown source");
+  check(
+    "the guide includes the Markdown shortcut here",
+    await dialog.getByRole("option", { name: "Toggle Markdown source" }).isVisible(),
+  );
+  await key("Escape");
   await key("Meta+Shift+v");
   await pane.locator('[data-line="1"]').waitFor();
   check(
