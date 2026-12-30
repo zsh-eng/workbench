@@ -1,3 +1,4 @@
+import { agentChoicesSchema } from "@/shared/owned-session";
 import { threadTitle } from "@/shared/threads";
 import { z } from "zod";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
@@ -10,6 +11,7 @@ const fields = z.object({
   images: z.array(z.string().uuid()).max(10).optional(),
   repositoryId: z.string(),
   preset: z.string(),
+  choices: z.record(z.string(), agentChoicesSchema.pick({ model: true, effort: true })).optional(),
   worktree: z.boolean(),
   updatedAt: z.number(),
 });

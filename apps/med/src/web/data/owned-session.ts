@@ -6,6 +6,7 @@ import {
   applyOwnedStreamEvent,
   ownedStateSchema,
   sessionForkedSchema,
+  type AgentChoices,
   type AgentOptions,
   type AgentPreset,
   type OwnedAction,
@@ -62,17 +63,46 @@ export function useAgentPresetRequest(enabled: boolean, fetcher: typeof fetch = 
   return { agents, failed: !agents && failure === attempt, retry: () => retry((n) => n + 1) };
 }
 
+/**
+ * The model and effort for a new session: the last choice where the agent
+ * still offers it, or Med's default. An effort shows only where the model has
+ * efforts.
+ */
+export function sessionChoices(options: AgentOptions | undefined, last: AgentChoices = {}) {
+  const pick = (options: { value: string }[], value: string | undefined, fallback: string) =>
+    options.some((option) => option.value === value) ? value! : fallback;
+  const model = options?.model && pick(options.model.options, last.model, options.model.value);
+  const levels = model ? options?.efforts?.[model] : undefined;
+  const efforts =
+    options?.effort?.options.filter(
+      (option) => !options.efforts || option.value === "default" || levels?.includes(option.value),
+    ) ?? [];
+  const effort = efforts.some((option) => option.value !== "default")
+    ? pick(efforts, last.effort, pick(efforts, options!.effort!.value, efforts[0]!.value))
+    : undefined;
+  return { model, effort, efforts };
+}
+
 // Kept for the window: Claude Code answers in about a second the first time.
 const agentOptions = new Map<string, AgentOptions>();
 
 /** The models and efforts that an agent offers for a new session. */
 export function useAgentOptions(preset: string | undefined, fetcher: typeof fetch = browserFetch) {
-  const [options, setOptions] = useState(() => (preset ? agentOptions.get(preset) : undefined));
-  const [shown, setShown] = useState(preset);
-  if (shown !== preset) {
-    setShown(preset);
-    setOptions(preset ? agentOptions.get(preset) : undefined);
-  }
+  return useAgentOptionRequest(preset, fetcher).options;
+}
+
+/** A draft may require a specific model. A failed lookup must not leave
+ * it waiting forever or silently turn it into a request for the default. */
+export function useAgentOptionRequest(
+  preset: string | undefined,
+  fetcher: typeof fetch = browserFetch,
+) {
+  const [attempt, retry] = useState(0);
+  const [response, setResponse] = useState<{
+    preset: string;
+    attempt: number;
+    options?: AgentOptions;
+  }>();
   useEffect(() => {
     if (!preset) return;
     const controller = new AbortController();
@@ -80,14 +110,23 @@ export function useAgentOptions(preset: string | undefined, fetcher: typeof fetc
       .json(`/api/agents/${encodeURIComponent(preset)}/choices`, agentOptionsSchema, {
         signal: controller.signal,
       })
-      .then((result) => {
-        agentOptions.set(preset, result);
-        setOptions(result);
+      .then((options) => {
+        if (controller.signal.aborted) return;
+        agentOptions.set(preset, options);
+        setResponse({ preset, attempt, options });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setResponse({ preset, attempt });
+      });
     return () => controller.abort();
-  }, [preset, fetcher]);
-  return options;
+  }, [preset, fetcher, attempt]);
+  const result =
+    response?.preset === preset && response?.attempt === attempt ? response : undefined;
+  return {
+    options: result?.options ?? (preset ? agentOptions.get(preset) : undefined),
+    failed: !!result && !result.options,
+    retry: () => retry((n) => n + 1),
+  };
 }
 
 export interface OwnedSession {

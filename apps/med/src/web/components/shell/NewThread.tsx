@@ -4,8 +4,8 @@ import { z } from "zod";
 import { threadSlug, threadTitle, type Thread, type ThreadList } from "../../../shared/threads";
 import { createApi } from "../../data/api";
 import { readBrowserToken } from "../../data/auth";
-import type { AgentChoices, AgentOptions } from "../../../shared/owned-session";
-import { useAgentOptions, useAgentPresets } from "../../data/owned-session";
+import type { AgentChoices } from "../../../shared/owned-session";
+import { sessionChoices, useAgentOptions, useAgentPresets } from "../../data/owned-session";
 import { tokens, ui } from "../../theme.stylex";
 import { ActionMenu, FlipChoice, type Choice as Option } from "../Controls";
 import { ModelPicker } from "../ModelPicker";
@@ -66,26 +66,6 @@ function recentRepositories(threads: readonly Thread[], repositories: readonly R
 function repositoryOrder(threads: readonly Thread[], repositories: readonly Repository[]) {
   const recent = recentRepositories(threads, repositories);
   return [...recent, ...repositories.filter((entry) => !recent.includes(entry))];
-}
-
-/**
- * The model and effort for a new session: the last choice where the agent
- * still offers it, or Med's default. An effort shows only where the model has
- * efforts.
- */
-export function sessionChoices(options: AgentOptions | undefined, last: AgentChoices = {}) {
-  const pick = (options: { value: string }[], value: string | undefined, fallback: string) =>
-    options.some((option) => option.value === value) ? value! : fallback;
-  const model = options?.model && pick(options.model.options, last.model, options.model.value);
-  const levels = model ? options?.efforts?.[model] : undefined;
-  const efforts =
-    options?.effort?.options.filter(
-      (option) => !options.efforts || option.value === "default" || levels?.includes(option.value),
-    ) ?? [];
-  const effort = efforts.some((option) => option.value !== "default")
-    ? pick(efforts, last.effort, pick(efforts, options!.effort!.value, efforts[0]!.value))
-    : undefined;
-  return { model, effort, efforts };
 }
 
 /**

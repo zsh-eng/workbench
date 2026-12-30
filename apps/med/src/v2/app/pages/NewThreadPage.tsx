@@ -1,3 +1,4 @@
+import { ComposerModel } from "@/v2/app/ComposerModel";
 import { AddImages, Pictures } from "@/v2/primitives/PromptImages";
 import { motion } from "@/v2/theme/shared";
 import { composing } from "@/v2/effects/keyboard";
@@ -17,7 +18,7 @@ export function NewThreadPage({
   onOpenSources: () => void;
 }) {
   const { loading, availablePresets, repos, waitingForRepos } = form;
-  const { draft, ready, starting, edit, start, repository, agent, focusEditor, pictures } =
+  const { draft, ready, starting, edit, start, repository, agent, focusEditor, pictures, picker } =
     useDraftEditor(form);
   const [confirmation, setConfirmation] = useState<typeof draft>();
   const hasDraft = Boolean(draft.prompt.trim() || draft.images?.length);
@@ -155,9 +156,6 @@ export function NewThreadPage({
                 ))}
               </select>
             </label>
-            <div {...stylex.props(styles.attachment)}>
-              <AddImages pictures={pictures} />
-            </div>
             <label {...stylex.props(styles.picker, styles.worktree)}>
               <V2Icon name="branch" size={14} />
               <select
@@ -173,6 +171,42 @@ export function NewThreadPage({
                 </option>
               </select>
             </label>
+            <div data-slot="draft-model" {...stylex.props(styles.model)}>
+              {picker.options ? (
+                <ComposerModel
+                  key={agent?.id}
+                  model={
+                    picker.model && picker.options.model
+                      ? { ...picker.options.model, value: picker.model }
+                      : undefined
+                  }
+                  effort={
+                    picker.effort && picker.options.effort
+                      ? { ...picker.options.effort, value: picker.effort, options: picker.efforts }
+                      : undefined
+                  }
+                  disabled={() => starting}
+                  onChoose={(setting, value) =>
+                    picker.choose(
+                      setting.category === "model" ? { model: value } : { effort: value },
+                    )
+                  }
+                />
+              ) : picker.failed ? (
+                <Button variant="ghost" onClick={picker.retry} disabled={starting}>
+                  Retry models
+                </Button>
+              ) : (
+                agent && (
+                  <span role="status" {...stylex.props(styles.waiting, motion.delayed)}>
+                    Loading models…
+                  </span>
+                )
+              )}
+            </div>
+            <div {...stylex.props(styles.attachment)}>
+              <AddImages pictures={pictures} />
+            </div>
             <IconButton
               aria-label="Start thread"
               keys="Mod+Enter"
@@ -214,6 +248,16 @@ export function NewThreadPage({
             No agents are available on this computer.
           </div>
         )}
+        {agent && picker.unavailable && (picker.options || picker.failed) && (
+          <div role="alert" {...stylex.props(styles.hint)}>
+            {picker.failed
+              ? "Couldn’t check the saved model."
+              : `The saved choice (${[picker.last?.model, picker.last?.effort].filter(Boolean).join(", ")}) is unavailable.`}{" "}
+            <Button variant="ghost" onClick={() => picker.choose()} disabled={starting}>
+              Use default
+            </Button>
+          </div>
+        )}
         {hasDraft && !draft.saved && (
           <div role="alert" {...stylex.props(styles.hint)}>
             Draft kept in this window only. Browser storage is unavailable.
@@ -234,7 +278,7 @@ export function NewThreadPage({
   );
 }
 
-const narrow = "@container (max-width: 476px)";
+const narrow = "@container (max-width: 581px)";
 const styles = stylex.create({
   page: {
     flex: "1",
@@ -302,8 +346,8 @@ const styles = stylex.create({
   actions: {
     display: "grid",
     gridTemplateColumns: {
-      default: "minmax(0, 1fr) minmax(0, 0.88fr) minmax(0, 1.24fr) 44px 44px",
-      [narrow]: "minmax(0, 1fr) minmax(0, 1fr) 44px",
+      default: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.16fr) minmax(0, 1.57fr) 44px 44px",
+      [narrow]: "minmax(0, 1fr) minmax(0, 1.14fr) 44px",
     },
     alignItems: "center",
     gap: 2,
@@ -311,12 +355,26 @@ const styles = stylex.create({
   },
   agent: { gridColumn: "2" },
   attachment: {
-    gridColumn: { default: "4", [narrow]: "3" },
+    gridColumn: { default: "5", [narrow]: "3" },
     gridRow: "1",
     display: "flex",
     justifyContent: "center",
   },
-  worktree: { gridColumn: { default: "auto", [narrow]: "1 / 3" } },
+  worktree: { gridColumn: { default: "3", [narrow]: "1" } },
+  model: {
+    minWidth: 0,
+    gridColumn: { default: "4", [narrow]: "2" },
+    display: "flex",
+    alignItems: "center",
+  },
+  waiting: {
+    color: tokens.faint,
+    fontSize: 12,
+    paddingInline: 8,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
   picker: {
     display: "flex",
     alignItems: "center",
@@ -354,7 +412,7 @@ const styles = stylex.create({
     color: { default: tokens.canvas, ":hover": tokens.canvas },
     transform: "none",
   },
-  hint: { padding: 10, fontSize: 13, color: tokens.muted },
+  hint: { overflowWrap: "anywhere", padding: 10, fontSize: 13, color: tokens.muted },
   add: { marginTop: 12 },
   error: { color: tokens.red, padding: 10, fontSize: 13, overflowWrap: "anywhere" },
 });

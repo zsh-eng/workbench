@@ -64,6 +64,8 @@ export function ModelPicker({
   align = "end",
   side,
   trigger,
+  compact = false,
+  modelsDisabled,
 }: {
   label?: string;
   models: ModelChoice[];
@@ -95,6 +97,10 @@ export function ModelPicker({
   align?: "start" | "center" | "end";
   side?: "top" | "bottom";
   trigger?: stylex.StyleXStyles;
+  /** A composer can have room for two short lines inside the hit area. */
+  compact?: boolean;
+  /** A running provider can lock the model and still accept effort. */
+  modelsDisabled?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const names = useMemo(() => new Map(models.map((entry) => [entry.value, entry])), [models]);
@@ -117,12 +123,27 @@ export function ModelPicker({
     if (next && next.value !== levels.value) levels.onChange(next.value);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (query || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (
+      event.nativeEvent.isComposing ||
+      query ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey
+    )
+      return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       step(event.key === "ArrowLeft" ? -1 : 1);
     }
   };
+  const wrapLevels =
+    levels &&
+    levels.options.some(
+      (entry) => (shortName(entry).length * 7.5 + 8) * levels.options.length > 278,
+    );
+  const display = chosen?.name ?? (model || placeholder);
+  const showLevel = level && level.value !== "default";
   const levelIndex = levels
     ? Math.max(
         0,
@@ -135,7 +156,7 @@ export function ModelPicker({
       items={groups}
       value={model}
       onValueChange={(next) => {
-        if (next !== null && next !== model) onModel(next);
+        if (!modelsDisabled && next !== null && next !== model) onModel(next);
       }}
       inputValue={query}
       onInputValueChange={setQuery}
@@ -152,16 +173,19 @@ export function ModelPicker({
     >
       <Combobox.Trigger
         aria-label={label}
-        {...stylex.props(ui.button, ui.strong, styles.trigger, trigger)}
+        aria-description={[display, showLevel && level.name].filter(Boolean).join(", ")}
+        {...stylex.props(ui.button, ui.strong, styles.trigger, trigger, compact && styles.compact)}
       >
         {icon}
         {harness && (chosen || model) && <span {...stylex.props(styles.harness)}>{harness}</span>}
-        <span data-choice-value="" {...stylex.props(styles.name)}>
-          {chosen?.name ?? (model || placeholder)}
+        <span {...stylex.props(styles.labels, compact && styles.stack)}>
+          <span data-choice-value="" {...stylex.props(styles.name)}>
+            {display}
+          </span>
+          {showLevel && (
+            <span {...stylex.props(styles.level, compact && styles.shortLevel)}>{level.name}</span>
+          )}
         </span>
-        {level && level.value !== "default" && (
-          <span {...stylex.props(styles.level)}>{level.name}</span>
-        )}
         <Combobox.Icon {...stylex.props(styles.chevron)}>
           <Icon name="chevron" size={14} />
         </Combobox.Icon>
@@ -229,6 +253,7 @@ export function ModelPicker({
                         <Combobox.Item
                           key={item}
                           value={item}
+                          disabled={modelsDisabled}
                           title={name}
                           className={(state) =>
                             stylex.props(
@@ -258,15 +283,17 @@ export function ModelPicker({
                 role="radiogroup"
                 aria-label={levels.label}
                 aria-disabled={levels.disabled || undefined}
-                {...stylex.props(styles.levels)}
+                {...stylex.props(styles.levels, wrapLevels && styles.wrapLevels)}
               >
-                <span
-                  aria-hidden="true"
-                  {...stylex.props(
-                    styles.levelPill,
-                    styles.levelPosition(levels.options.length, levelIndex),
-                  )}
-                />
+                {!wrapLevels && (
+                  <span
+                    aria-hidden="true"
+                    {...stylex.props(
+                      styles.levelPill,
+                      styles.levelPosition(levels.options.length, levelIndex),
+                    )}
+                  />
+                )}
                 {levels.options.map((option) => (
                   <button
                     key={option.value}
@@ -281,6 +308,8 @@ export function ModelPicker({
                     onClick={() => option.value !== levels.value && levels.onChange(option.value)}
                     {...stylex.props(
                       styles.levelButton,
+                      wrapLevels && styles.wrapLevel,
+                      wrapLevels && option.value === levels.value && styles.chosenLevel,
                       option.value === levels.value && styles.levelOn,
                     )}
                   >
@@ -299,7 +328,28 @@ export function ModelPicker({
 const styles = stylex.create({
   // In a narrow toolbar the name truncates before the trigger overflows.
   trigger: { gap: 5, minWidth: 0, paddingInlineEnd: 5 },
-  name: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  compact: { containerType: "inline-size", width: "100%" },
+  labels: { display: "inline-flex", minWidth: 0, alignItems: "center", gap: 5 },
+  stack: {
+    flexDirection: { default: "row", "@container (max-width: 146px)": "column" },
+    alignItems: { default: "center", "@container (max-width: 146px)": "flex-start" },
+    lineHeight: 1.15,
+    gap: { default: 5, "@container (max-width: 146px)": 0 },
+    overflow: "hidden",
+  },
+  shortLevel: {
+    overflow: "hidden",
+    maxWidth: "100%",
+    textOverflow: "ellipsis",
+    fontSize: { default: "inherit", "@container (max-width: 146px)": 11 },
+  },
+  name: {
+    maxWidth: "100%",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   level: { flexShrink: 0, color: tokens.faint, fontWeight: 400 },
   harness: { flexShrink: 0, color: tokens.muted, fontWeight: 400 },
   chevron: { display: "inline-flex", color: tokens.faint },
@@ -337,7 +387,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 8,
     flexShrink: 0,
-    height: 32,
+    height: { default: 32, "@media (pointer: coarse)": 40 },
     marginBottom: 4,
     paddingInline: 8,
     borderRadius: `calc(7px * ${tokens.round})`,
@@ -354,7 +404,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: tokens.text,
     font: "inherit",
-    fontSize: 13,
+    fontSize: { default: 13, "@media (pointer: coarse)": 16 },
   },
   empty: {
     margin: 0,
@@ -385,7 +435,12 @@ const styles = stylex.create({
     fontSize: 11.5,
     fontWeight: 500,
   },
-  item: { justifyContent: "flex-start", gap: 12 },
+  item: {
+    justifyContent: "flex-start",
+    gap: 12,
+    minHeight: { default: 28, "@media (pointer: coarse)": 40 },
+    opacity: { default: 1, ":is([data-disabled])": 0.55 },
+  },
   itemName: {
     flex: "1",
     minWidth: 0,
@@ -406,6 +461,13 @@ const styles = stylex.create({
     backgroundColor: tokens.fill,
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,
   },
+  wrapLevels: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(70px,1fr))",
+    gap: 1,
+  },
+  wrapLevel: { overflow: "hidden", textOverflow: "ellipsis" },
+  chosenLevel: { backgroundColor: tokens.segment, boxShadow: `0 0 0 1px ${tokens.lineStrong}` },
   levelPill: {
     position: "absolute",
     top: 2,
@@ -427,7 +489,7 @@ const styles = stylex.create({
     position: "relative",
     flex: "1",
     minWidth: 0,
-    height: 24,
+    height: { default: 28, "@media (pointer: coarse)": 40 },
     paddingInline: 2,
     borderWidth: 0,
     borderRadius: `calc(6px * ${tokens.round})`,

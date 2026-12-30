@@ -29,6 +29,7 @@ import { diagrams } from "./validate-diagrams.mjs";
 import { keyboard } from "./validate-keyboard.mjs";
 import { windowChecks } from "./validate-window.mjs";
 import { newThread } from "./validate-new-thread.mjs";
+import { newModel } from "./validate-settings.mjs";
 import { continuity } from "./validate-continuity.mjs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -58,6 +59,7 @@ const groups = {
   window: windowChecks,
   columns,
   newThread,
+  newModel,
   stability,
   continuity,
   async combinations({ page, panel, check, row, world, origin }) {

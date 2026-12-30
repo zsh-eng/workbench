@@ -6,6 +6,7 @@ import {
   promptImages,
   usePromptImages,
 } from "@/v2/effects/use-prompt-images";
+import type { AgentChoices } from "@/shared/owned-session";
 import type { ThreadList } from "@/shared/threads";
 import {
   createThreadDrafts,
@@ -21,7 +22,11 @@ import { useLatest } from "@/v2/effects/use-latest";
 import { createApi } from "@/web/data/api";
 import { readBrowserToken } from "@/web/data/auth";
 import { browserFetch } from "@/web/data/live";
-import { useAgentPresetRequest } from "@/web/data/owned-session";
+import {
+  sessionChoices,
+  useAgentOptionRequest,
+  useAgentPresetRequest,
+} from "@/web/data/owned-session";
 
 interface NewThreadOptions {
   page: PageName | null;
@@ -145,7 +150,12 @@ export function useNewThread({
     setFailure(null);
     begin();
   }
-  async function start(draft: ThreadDraft, repositoryId: string, preset: string) {
+  async function start(
+    draft: ThreadDraft,
+    repositoryId: string,
+    preset: string,
+    choices?: AgentChoices,
+  ) {
     if (pending) return;
     if (!drafts.canStart(draft)) {
       setFailure({ page: id, message: "The draft changed in another window. Nothing was sent." });
@@ -163,6 +173,7 @@ export function useNewThread({
           body: JSON.stringify({
             repositoryId,
             preset,
+            choices,
             prompt: draft.prompt.trim(),
             ...(draft.images?.length ? { images: promptImages("task", draft.images) } : {}),
             worktree: draft.worktree,
@@ -226,6 +237,15 @@ export function useDraftEditor(form: NewThreadForm) {
     preset || availablePresets.find((p) => p.id === "claude")?.id || availablePresets[0]?.id || "";
   const repository = repos.find((r) => r.id === repoId);
   const agent = availablePresets.find((p) => p.id === agentId);
+  const request = useAgentOptionRequest(agent?.id);
+  const last = draft.choices?.[agentId];
+  const { model, effort, efforts } = sessionChoices(request.options, last);
+  // Compare the stored request with what this agent currently offers.
+  // A missing choice requires an explicit replacement, even on Mod+Enter.
+  const unavailable = !!(
+    (last?.model && last.model !== model) ||
+    (last?.effort && last.effort !== effort)
+  );
   const starting = form.pending === id;
   const length = prompt.trim().length;
 
@@ -253,6 +273,7 @@ export function useDraftEditor(form: NewThreadForm) {
       images: draft.images,
       repositoryId: repoId,
       preset: agentId,
+      choices: draft.choices,
       worktree,
       updatedAt: Date.now(),
       ...patch,
@@ -264,13 +285,26 @@ export function useDraftEditor(form: NewThreadForm) {
     starting,
     (imageId) => readDrafts().some((entry) => entry.images?.includes(imageId)),
   );
+  function choose(next?: Pick<AgentChoices, "model" | "effort">) {
+    const choices = { ...draft.choices };
+    if (next) {
+      const actual = sessionChoices(request.options, { model, effort, ...next });
+      choices[agentId] = { model: actual.model, effort: actual.effort };
+    } else delete choices[agentId];
+    edit({ choices });
+  }
   const ready =
+    !unavailable &&
     !!repository &&
     !!agent &&
     length > 0 &&
     length <= 100_000 &&
     !form.pending &&
     !pictures.blocked;
-  const start = () => (ready ? form.start(draft, repoId, agentId) : undefined);
-  return { draft, repository, agent, edit, ready, start, starting, focusEditor, pictures };
+  const start = () =>
+    ready
+      ? form.start(draft, repoId, agentId, model || effort ? { model, effort } : undefined)
+      : undefined;
+  const picker = { ...request, model, effort, efforts, choose, unavailable, last };
+  return { draft, repository, agent, edit, ready, start, starting, focusEditor, pictures, picker };
 }
