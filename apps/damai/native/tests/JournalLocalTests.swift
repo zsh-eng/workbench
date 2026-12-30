@@ -92,6 +92,7 @@ struct JournalLocalTests {
             try check(try Data(contentsOf: sentinel) == marker)
             try await delayedFile(JournalLocal(home: root.appendingPathComponent("late")))
             try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
+            try await damagedAlbum(JournalLocal(home: root.appendingPathComponent("album")))
             try await calendar(JournalLocal(home: root.appendingPathComponent("calendar")))
             try await limits(JournalLocal(home: root.appendingPathComponent("limits")))
             try await collisions(JournalLocal(home: root.appendingPathComponent("collisions")))
@@ -132,6 +133,45 @@ struct JournalLocalTests {
         try await db.receiveFile(invalid, malformed)
         try await rejects(.invalid) { _ = try await db.markdown(bad) }
         try check(try await db.page(query: "Lighthouse").map(\.id) == [record.id], "late Markdown must become searchable")
+    }
+
+    static func damagedAlbum(_ db: JournalLocal) async throws {
+        var files: [String: Data] = [:]
+        let photos = [UInt8(1), 2, 3].map { n in
+            let data = Data([1, n]), thumb = Data([2, n])
+            let file = JournalFile(data: data, type: "image/heic"), preview = JournalFile(data: thumb, type: "image/jpeg")
+            files[file.digest] = data
+            files[preview.digest] = thumb
+            return JournalPhoto(file: file, preview: preview, name: "\(n).heic", width: 10, height: 20, takenAt: nil, modifiedAt: nil)
+        }
+        let draft = JournalDraft(body: JournalBody(kind: .photos, text: "At the waterfront", photos: photos))
+        try await db.save(draft, replacing: nil, files: files)
+        let second = photos[1]
+        try await db.inject("UPDATE objects SET content=zeroblob(length(content)) WHERE digest='\(second.preview.digest)'")
+        try await db.inject("DELETE FROM objects WHERE digest='\(second.file.digest)'")
+        do {
+            _ = try await db.send(draft, replacing: draft.token, at: now, rebuildPreview: { _ in Data([9]) })
+            throw Failure(reason: "Sent incomplete album")
+        } catch let issue as JournalPhotoIssue {
+            try check(issue.index == 1 && issue.count == 3 && issue.originalUnavailable)
+        }
+        try check(try await db.page().isEmpty)
+        try check(try await db.draft(draft.key) == draft)
+        try check(try await db.value("SELECT count(*) FROM needed") == "0")
+        let original = files[second.file.digest]!
+        let jpeg = Data([7, 8, 9])
+        try await db.save(draft, replacing: draft.token, files: [second.file.digest: original])
+        let sent = try await db.send(draft, replacing: draft.token, at: now, rebuildPreview: { bytes in
+            try check(bytes == original)
+            return jpeg
+        })
+        let repaired = sent.body.photos!
+        try check(repaired.count == 3 && repaired[0] == photos[0] && repaired[2] == photos[2])
+        try check(repaired[1].file == second.file && repaired[1].name == second.name)
+        try check(try await db.bytes(repaired[1].preview) == jpeg)
+        try check(try await db.bytes(repaired[1].file) == original)
+        try check(sent.body.text == draft.body.text)
+        try check(try await db.draft(draft.key) == nil)
     }
 
     static func damagedDraft(_ db: JournalLocal) async throws {

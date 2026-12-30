@@ -124,12 +124,23 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
                 let file = photo.preview
                 if self?.images[file.digest] != nil { continue }
                 let staged = writer?.files[file.digest]
-                let image = try? await thumbnails.decode(file, staged: staged, store: store)
+                var image = try? await thumbnails.decode(file, staged: staged, store: store)
+                if image == nil, !Task.isCancelled {
+                    // A display fallback only. Do not rewrite the draft on open.
+                    image = try? await thumbnails.decode(photo.file, staged: writer?.files[photo.file.digest], store: store)
+                }
                 guard !Task.isCancelled, let self, photos.contains(where: { $0.preview.digest == file.digest }) else { continue }
                 images[file.digest] = image
                 refresh()
             }
         }
+    }
+
+    func revealIssue(at index: Int) {
+        guard current, photos.indices.contains(index) else { return }
+        layoutIfNeeded()
+        strip.layoutIfNeeded()
+        strip.scrollToItem(at: IndexPath(item: index, section: 0), at: .centeredHorizontally, animated: false)
     }
 
     private var current: Bool {

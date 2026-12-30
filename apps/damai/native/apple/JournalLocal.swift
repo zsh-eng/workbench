@@ -90,6 +90,21 @@ final class JournalSQL {
     }
 }
 
+struct JournalPhotoIssue: LocalizedError {
+    let index: Int
+    let count: Int
+    let originalUnavailable: Bool
+
+    var errorDescription: String? {
+        let subject = count == 1 ? "This photo" : "Photo \(index + 1) of \(count)"
+        if !originalUnavailable {
+            return "\(subject) couldn’t be previewed. The original is still in your draft. Nothing was sent."
+        }
+        let next = count == 1 ? "Keep the draft, or remove this photo before adding it again." : "Remove that photo to send the others."
+        return "\(subject) has no readable original. Nothing was sent. \(next)"
+    }
+}
+
 actor JournalLocal {
     static let personal = JournalLocal(home: URL.applicationSupportDirectory.appending(path: "Journal", directoryHint: .isDirectory))
     let home: URL
@@ -431,7 +446,7 @@ actor JournalLocal {
     }
 
     func send(_ draft: JournalDraft, replacing token: String?, files: [String: Data] = [:],
-              at now: Date = .now) throws -> JournalEntry {
+              at now: Date = .now, rebuildPreview: (@Sendable (Data) throws -> Data)? = nil) throws -> JournalEntry {
         let db = try database()
         var body = draft.body
         var attachments = files
@@ -459,7 +474,41 @@ actor JournalLocal {
         else { throw JournalProblem.invalid }
         // Keep recovery independent of a failed send. Existing objects are
         // immutable by digest. append checks their presence again under lock.
-        for ref in body.files where attachments[ref.digest] == nil { _ = try bytes(ref) }
+        if draft.base == nil, body.kind == .photos, var photos = body.photos, let rebuildPreview {
+            guard body.valid() else { throw JournalProblem.invalid }
+            func verified(_ file: JournalFile) throws -> Data {
+                guard let data = files[file.digest] else { return try bytes(file) }
+                guard data.count == file.size, JournalFile.hash(data) == file.digest else { throw JournalProblem.corrupt }
+                return data
+            }
+
+            // A camera capture may exist only in this draft. Verify one original
+            // at a time. Never substitute a preview, mutate the stored draft, or
+            // rewrite an existing message to repair its caption.
+            for (index, photo) in photos.enumerated() {
+                let original: Data
+                do { original = try verified(photo.file) }
+                catch JournalProblem.missing, JournalProblem.corrupt {
+                    throw JournalPhotoIssue(index: index, count: photos.count, originalUnavailable: true)
+                }
+                do { _ = try verified(photo.preview) }
+                catch JournalProblem.missing, JournalProblem.corrupt {
+                    guard let jpeg = try? rebuildPreview(original) else {
+                        throw JournalPhotoIssue(index: index, count: photos.count, originalUnavailable: false)
+                    }
+                    // Encoders may change across OS versions. The new bytes
+                    // and reference enter SQLite only with the outgoing event.
+                    let preview = JournalFile(data: jpeg, type: "image/jpeg")
+                    attachments[preview.digest] = jpeg
+                    photos[index] = JournalPhoto(file: photo.file, preview: preview, name: photo.name,
+                                                width: photo.width, height: photo.height,
+                                                takenAt: photo.takenAt, modifiedAt: photo.modifiedAt)
+                }
+            }
+            body.photos = photos
+        } else {
+            for ref in body.files where attachments[ref.digest] == nil { _ = try bytes(ref) }
+        }
         return try db.transaction {
             for ref in body.files {
                 if let data = attachments[ref.digest] { try put(db, ref, data) }

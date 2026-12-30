@@ -57,7 +57,8 @@ final class JournalWriter {
     func send() async throws -> JournalEntry {
         let value = draft
         await queued?.value
-        let result = try await store.send(value, replacing: token, files: files)
+        let result = try await store.send(value, replacing: token, files: files,
+                                          rebuildPreview: { try JournalAttachment.thumbnail($0) })
         token = nil
         failed = nil
         files.removeAll()

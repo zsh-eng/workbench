@@ -894,6 +894,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 composer.busy(false)
                 composer.configure(writer.draft)
                 persist()
+                if let issue = error as? JournalPhotoIssue { composer.album.revealIssue(at: issue.index) }
                 journalError(error)
             }
         }

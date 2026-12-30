@@ -129,6 +129,14 @@ struct JournalAttachment {
         return bytes as Data
     }
 
+    static func thumbnail(_ original: Data) throws -> Data {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(original as CFData, options) else {
+            throw JournalCaptureError("This photo has no readable preview.")
+        }
+        return try thumbnail(source)
+    }
+
     static func thumbnail(_ source: CGImageSource) throws -> Data {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
