@@ -75,11 +75,12 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
 
 ## Comments, PRs, and threads
 
-- **Delivery**. A queued message has no delivery confirmation yet. Check
-  the named thread (`med thread read <id> --last 1`) before retrying a handoff.
-  Read the channel the reviewer used. Guide notes and the Markdown review
-  file can diverge after creation. A browser's unconfirmed text is private
-  to that window.
+- **Delivery**. A queued message can still arrive. `med thread read <id>
+  --last 1` shows the transcript and omits the pending queue. Never resend
+  just because a message is absent there. A new send creates a new message.
+  Check the channel the reviewer used. Guide notes and the Markdown review
+  file can diverge after creation. A window's recovery copy is local even
+  when the original write reached the host.
 - **Comments (`## <id> · path:line`)**: check current source first. Answer
   questions without editing code; reply inline with `med reply <id> <<'END'`
   (add `--resolve` when the comment is on a file outside the review diff).

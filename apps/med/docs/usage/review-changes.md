@@ -11,16 +11,19 @@ Open **Review** and choose where to leave feedback.
   replies here belong to the comparison. Sending a note shares that note.
   Later edits do not copy between Guide and File.
 
-If a read fails, use **Retry**. You can still read a patch already on screen.
-If a Guide note fails to save, its words stay in the field. Check whether
-the note arrived before retrying. A lost confirmation can look like a failed
-write. If you leave the field or a File save fails, look above the review for
-unconfirmed text. Select the text to copy it, then **Discard** the copy when
-you no longer need it. These copies live only in this window. Reloading or
-closing it clears them.
+If Guide cannot read the review or its notes, use **Retry**. A failed
+submission stays in the field. Check the latest notes before retrying.
+The original write may have succeeded even if the confirmation went missing.
 
-**Queued** means the agent has yet to confirm delivery. Check the thread
-before sending again.
+Switching views keeps a copy of an unconfirmed Guide submission above the
+review when you return. Copy any later edits before switching. **Cancel**
+or Escape on a new Guide note discards it. File keeps unconfirmed comment
+text separately from your next draft. Select the text to copy it, then
+**Discard** the copy when you no longer need it. Recovery copies live only
+in this window. Reloading or closing it clears them.
+
+**Queued** means delivery is still pending. The message may arrive later.
+Sending it again can give the agent the same task twice.
 
 ## Classic comparisons
 
