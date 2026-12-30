@@ -99,10 +99,10 @@ export const commands = [
   command(
     "Navigate",
     "view.today",
-    "Open today’s note",
+    "Open today’s note in this vault",
     CalendarDays,
     "Mod+Alt+d",
-    "journal daily",
+    "daily calendar",
   ),
   command(
     "Navigate",

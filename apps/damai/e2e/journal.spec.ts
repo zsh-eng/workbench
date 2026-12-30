@@ -16,6 +16,34 @@ import {
 } from "./journal-steps";
 
 const sample = "A quiet minute before the first ferry.";
+test("an iPhone waits for the native Journal and never opens a second data store", async ({
+  app,
+}) => {
+  await app.evaluate(() => {
+    Object.defineProperty(window, "damaiNative", {
+      configurable: true,
+      value: { platform: "ios" },
+    });
+  });
+  await tabs(app, "Journal").click();
+  await expect(app.getByText(/Can’t reach Journal on this device/)).toBeVisible();
+  await expect(input(app)).toHaveCount(0);
+  await expect(editor(app)).toBeVisible();
+  await app.evaluate(() => {
+    const WK = window as Window & { webkit?: { messageHandlers?: Record<string, unknown> } };
+    WK.webkit ??= {};
+    WK.webkit.messageHandlers ??= {};
+    WK.webkit.messageHandlers.damaiJournal = {
+      postMessage: async ({ open }: { open: boolean }) => {
+        if (open) document.body.dataset.nativeChat = "open";
+      },
+    };
+  });
+  await tabs(app, "Journal").click();
+  await expect(app.locator("body")).toHaveAttribute("data-native-chat", "open");
+  await expect(input(app)).toHaveCount(0);
+});
+
 test("a private timeline keeps dates, captions, named Markdown, drafts and prior versions on reload", async ({
   app,
 }) => {
