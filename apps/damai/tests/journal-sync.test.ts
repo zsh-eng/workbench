@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
+import { openDB } from "idb";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -9,7 +10,7 @@ import { backup, DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { Journal, pack } from "../src/journal/store";
+import { InvalidAttachment, Journal, pack } from "../src/journal/store";
 import { syncJournal } from "../src/journal/sync";
 
 const origin = "https://journal.example";
@@ -492,4 +493,59 @@ it("publishes completed prefixes and resumes an album with one successful PUT pe
   }
   expect(uploaded.sort()).toEqual(media.map((m) => m.ref.digest).sort());
   expect((await writer.cursor())?.after).toBe(3);
+});
+
+it("holds a corrupted offline file, sends independent messages and repairs it from a real peer", async () => {
+  const { pair } = await hub();
+  const writer = await open("damaged");
+  const reader = await open("healthy");
+  const doc = await pack(new Blob(["Blue hour"]), "text/markdown");
+  const body = { kind: "document" as const, file: doc.ref, text: "", title: "The bay" };
+  const broken = await writer.send(body, { files: [doc], id: uuid(1) });
+  const other = await writer.send(note("Made the last bus"), { id: uuid(2) });
+  const damage = async (bytes: string | null) => {
+    const db = await openDB("damaged");
+    try {
+      if (bytes === null) await db.delete("files", doc.ref.digest);
+      else await db.put("files", new TextEncoder().encode(bytes).buffer, doc.ref.digest);
+    } finally {
+      db.close();
+    }
+  };
+  const uploads: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    headers.set("Origin", origin);
+    if (init.method === "PUT") uploads.push(url);
+    return realFetch(url, { ...init, headers });
+  });
+  await damage("Gray hour"); // same length
+  await expect(syncJournal(writer, pair)).rejects.toThrow(InvalidAttachment);
+  expect(uploads).toEqual([]);
+  await expect(writer.markdown(broken)).rejects.toThrow(InvalidAttachment);
+  expect(await writer.unsent()).toBe(1);
+  expect(await writer.missing()).toBe(1);
+  await syncJournal(reader, pair);
+  expect(await reader.event(other.id)).toEqual(other);
+  expect(await reader.event(broken.id)).toBeUndefined();
+  await reader.send(body, { files: [doc], id: uuid(3) });
+  await syncJournal(reader, pair);
+  expect(uploads.length).toBe(1);
+  await syncJournal(writer, pair);
+  expect(await writer.unsent()).toBe(0);
+  expect(await writer.markdown(broken)).toBe("Blue hour");
+  await damage("x");
+  await expect(writer.object(doc.ref)).rejects.toThrow(InvalidAttachment);
+  await syncJournal(writer, pair);
+  expect(await writer.markdown(broken)).toBe("Blue hour");
+  await damage(null);
+  expect(await writer.object(doc.ref)).toBeUndefined();
+  expect(await writer.missing()).toBe(1);
+  const privateFile = await pack(new Blob(["Unsent"]), "text/markdown");
+  expect(await writer.object(privateFile.ref)).toBeUndefined();
+  expect(await writer.missing()).toBe(1);
+  await syncJournal(writer, pair);
+  expect(await writer.markdown(broken)).toBe("Blue hour");
+  expect(await writer.missing()).toBe(0);
+  expect(uploads.length).toBe(1);
 });

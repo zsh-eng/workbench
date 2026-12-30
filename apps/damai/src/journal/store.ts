@@ -327,18 +327,42 @@ export class Journal {
   count() {
     return this.db.count("heads");
   }
-  async object(ref: ObjectRef) {
+  // Confirm committed bytes at the point of use, including before a PUT.
+  // A damaged object stays in place until its replacement has been verified.
+  // Never send an unsaved draft's digest to the hub.
+  private async verified(ref: ObjectRef) {
     const stored = await this.db.get("files", ref.digest);
-    if (!stored) return;
-    return asBlob(stored, ref);
+    if (stored) {
+      const size = stored instanceof ArrayBuffer ? stored.byteLength : stored.size;
+      if (size === ref.size) {
+        let bytes: ArrayBuffer;
+        try {
+          bytes = stored instanceof ArrayBuffer ? stored : await stored.arrayBuffer();
+        } catch {
+          throw new InvalidAttachment("This journal attachment could not be read.");
+        }
+        if ((await sha(bytes)) === ref.digest) return bytes;
+      }
+    }
+    // The ordinary not-yet-downloaded path already has a durable request.
+    if (!stored && (await this.db.getKey("missing", ref.digest))) return;
+    await write(this.db, async (tx) => {
+      if ((await tx.objectStore("sizes").get(ref.digest)) !== ref.size) return;
+      const requests = tx.objectStore("missing");
+      if (!(await requests.getKey(ref.digest))) {
+        await requests.add({ ref, priority: ref.type === "text/markdown" ? 0 : 1 }, ref.digest);
+      }
+    });
+    if (stored) throw new InvalidAttachment("Journal attachment check failed.");
+  }
+  async object(ref: ObjectRef) {
+    const bytes = await this.verified(ref);
+    return bytes ? asBlob(bytes, ref) : undefined;
   }
   async documentText(ref: ObjectRef) {
     if (ref.type !== "text/markdown") throw Error("This entry is not a document.");
-    const stored = await this.db.get("files", ref.digest);
-    if (!stored) return;
-    const bytes = stored instanceof ArrayBuffer ? stored : await stored.arrayBuffer();
-    if (bytes.byteLength !== ref.size) throw Error("Incomplete journal document.");
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    const bytes = await this.verified(ref);
+    if (bytes) return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   }
   async markdown(event: JournalEvent) {
     if (event.body.kind !== "document") throw Error("This entry is not a document.");
@@ -408,8 +432,9 @@ export class Journal {
     }
     await write(this.db, async (tx) => {
       for (const [key, bytes] of data) {
-        if (!(await tx.objectStore("files").getKey(key)))
-          await tx.objectStore("files").add(bytes, key);
+        // These bytes have been verified above. They can also repair a
+        // damaged local copy of an existing file.
+        await tx.objectStore("files").put(bytes, key);
         await tx.objectStore("missing").delete(key);
       }
       for (const merged of partial) await append(tx, merged, true);
