@@ -153,11 +153,18 @@ export async function startHost({ world, port, cli = builtCli }, started = {}) {
   });
   started.host = host;
   // An interrupt must not leave the host behind.
-  for (const signal of ["SIGINT", "SIGTERM"])
-    process.once(signal, () => {
-      host.kill("SIGTERM");
-      process.exit(1);
-    });
+  const interrupt = () => {
+    host.kill("SIGTERM");
+    process.exit(1);
+  };
+  process.once("SIGINT", interrupt);
+  process.once("SIGTERM", interrupt);
+  // A full validation starts a new host for every group. Release this
+  // one's log and process handle when it stops.
+  host.once("exit", () => {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  });
   let hostLog = "";
   host.stdout.on("data", (chunk) => (hostLog += chunk));
   host.stderr.on("data", (chunk) => (hostLog += chunk));
