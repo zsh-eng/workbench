@@ -229,6 +229,21 @@ struct JournalDraft: Codable, Equatable, Sendable {
     }
     var base: String?
     var following: String?
+
+    // After a failed send the next thought lives beside the failed one.
+    // Only a completely cleared new message may give up its place to it.
+    var canResumeFollowing: Bool {
+        following != nil && base == nil && parents.isEmpty && markdown == nil &&
+            body.kind == .text && body.text.isEmpty
+    }
+
+    @discardableResult
+    mutating func resumeFollowing() -> Bool {
+        guard canResumeFollowing, let following else { return false }
+        body.text = following
+        self.following = nil
+        return true
+    }
 }
 
 enum JournalProblem: LocalizedError {

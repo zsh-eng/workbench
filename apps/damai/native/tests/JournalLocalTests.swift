@@ -503,7 +503,19 @@ extension JournalLocalTests {
     static func following(_ home: URL) async throws {
         let db = JournalLocal(home: home)
         let next = "Second thought · 🌧\n另一行"
+        let blank = JournalDraft(body: text(""), following: next)
+        let restart = home.appendingPathComponent("reopen")
+        let interrupted = JournalLocal(home: restart)
+        try await interrupted.save(blank, replacing: nil)
+        guard var cancelled = try await JournalLocal(home: restart).draft(blank.key) else {
+            try check(false, "missing pending continuation")
+            return
+        }
+        let token = blank.token
+        try check(cancelled.resumeFollowing() && cancelled.token == token && cancelled.body.text == next)
+        try check(cancelled.following == nil && !cancelled.resumeFollowing())
         let draft = JournalDraft(body: text("First thought"), following: next)
+        try check(!draft.canResumeFollowing)
         try await db.save(draft, replacing: nil)
         // A failed handoff must leave the first entry unsent and both thoughts intact.
         try await db.inject("CREATE TEMP TRIGGER cut BEFORE INSERT ON drafts BEGIN SELECT raise(ABORT,'cut'); END")

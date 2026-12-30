@@ -268,7 +268,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 #endif
                 let recent = try await store.page()
                 let saved = try await store.draft("message:new")
-                if let saved { writer = JournalWriter(store: store, initial: saved, restored: true) }
+                if var saved {
+                    saved.resumeFollowing()
+                    writer = JournalWriter(store: store, initial: saved, restored: true)
+                }
                 watchWriter()
                 composer.configure(writer.draft, animated: false)
                 earlier = recent.count > 40
@@ -811,8 +814,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func typed(_ text: String) {
-        guard ready, !journalSameText(text, writer.draft.body.text) else { return }
-        writer.draft.body.text = text
+        guard ready else { return }
+        // Cancelling a marked replacement can leave exactly the last saved
+        // (empty) text. It still releases the thought waiting behind it.
+        if journalSameText(text, writer.draft.body.text) {
+            guard parked == nil, !composer.composing, writer.draft.canResumeFollowing else { return }
+        } else {
+            writer.draft.body.text = text
+        }
         scheduleDraft()
     }
 
@@ -828,10 +837,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         pendingComposer = nil
         guard ready, !sending else { return }
         if composer.field.markedTextRange == nil { writer.draft.body.text = composer.field.text }
-        if !composer.composing, writer.draft.body.matchesDraft(original), parked == nil,
-           let following = writer.draft.following {
-            writer.draft.following = nil
-            writer.draft.body.text = following
+        if !composer.composing, parked == nil, writer.draft.resumeFollowing() {
             composer.configure(writer.draft)
         }
         writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1
