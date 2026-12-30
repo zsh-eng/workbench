@@ -4,6 +4,8 @@ import {
   edits,
   original,
   pasteMarkdown,
+  repeatSource,
+  visualRepeats,
 } from "../../../packages/markdown-editor/test/edits";
 
 test("Vim edits survive live and source mode, preview and reopening a note, seed 8053", async ({
@@ -58,4 +60,17 @@ test("Vim edits survive live and source mode, preview and reopening a note, seed
   await expect(page.locator(".mode")).toHaveText("normal");
   expect(await copy()).toBe(expected);
   expect(errors).toEqual([]);
+});
+
+test("dot repeats visual edits by grapheme and undoes each edit separately", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New note" }).click();
+  const editor = page.getByRole("textbox", { name: "Note", exact: true });
+  await expect(editor).toBeFocused();
+  await page.keyboard.insertText(repeatSource);
+  await page.getByRole("button", { name: "Vim mode" }).click();
+  for (const { row, keys, text } of visualRepeats()) {
+    for (const key of keys) await page.keyboard.press(key);
+    expect(await editor.locator(".cm-line").nth(row).textContent(), keys.join("")).toBe(text);
+  }
 });

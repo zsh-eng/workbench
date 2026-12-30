@@ -122,3 +122,28 @@ export function copyMarkdown(content: Element) {
   );
   return clipboardData.getData("text/plain");
 }
+
+// Dot repeats a characterwise visual edit at the new cursor. Verify each
+// undo separately so a repeat can't accidentally absorb the original edit.
+const repeats = [
+  // Text, edit, after edit, move and repeat, after repeat.
+  ["🌊abcdefghi", "vld", "bcdefghi", ".", "defghi"],
+  ["👩🏽‍💻abcdefghi", "lvhd", "bcdefghi", ".", "defghi"],
+  ["ab🇸🇬cdefghi", "vld", "🇸🇬cdefghi", ".", "defghi"],
+  ["abcE\u0301de🌊fg", "2lv2hd", "E\u0301de🌊fg", ".", "🌊fg"],
+  ["x🌊abcdefghi", "lvlcZ", "xZbcdefghi", "l.", "xZZdefghi"],
+  ["ab👩🏽‍💻cdefghi", "lvhrZ", "ZZ👩🏽‍💻cdefghi", "ll.", "ZZZZdefghi"],
+];
+export const repeatSource = repeats.map(([text]) => text).join("\n");
+
+export function* visualRepeats() {
+  for (const [row, [original, edit, changed, dot, repeated]] of repeats.entries()) {
+    const start = row + 1 + "G0";
+    const keys = (start + edit).split("");
+    if (edit.includes("c")) keys.push("Escape");
+    yield { row, keys, text: changed };
+    yield { row, keys: dot.split(""), text: repeated };
+    yield { row, keys: ["u"], text: changed };
+    yield { row, keys: ["u"], text: original };
+  }
+}

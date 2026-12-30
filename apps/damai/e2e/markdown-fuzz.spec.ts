@@ -4,6 +4,8 @@ import {
   edits,
   original,
   pasteMarkdown,
+  repeatSource,
+  visualRepeats,
 } from "../../../packages/markdown-editor/test/edits";
 import { addNote, editor, focus, key, panes, run, test } from "./steps";
 
@@ -47,5 +49,14 @@ test("Vim edits round-trip through live split panes and the vault, seed 7301", a
     await expect(editor(app)).toBeFocused();
     // Reload may paint the previous checkpoint while the draft is replayed.
     await expect.poll(copy).toBe(expected);
+  }
+});
+
+test("dot repeats visual edits by grapheme and undoes each edit separately", async ({ app }) => {
+  await addNote(app, "Repeat", repeatSource);
+  await run(app, "Turn Vim on");
+  for (const { row, keys, text } of visualRepeats()) {
+    for (const key of keys) await app.keyboard.press(key);
+    expect(await editor(app).locator(".cm-line").nth(row).textContent(), keys.join("")).toBe(text);
   }
 });

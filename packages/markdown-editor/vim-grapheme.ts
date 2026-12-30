@@ -1,5 +1,5 @@
 import { EditorSelection, findClusterBreak, Transaction } from "@codemirror/state";
-import { Vim, type CodeMirror, type Pos } from "@replit/codemirror-vim";
+import { Vim, type CodeMirror, type InputStateInterface, type Pos } from "@replit/codemirror-vim";
 
 function advance(text: string, ch: number, repeat: number, forward = true) {
   let count = 0;
@@ -18,10 +18,15 @@ Vim.defineMotion("moveByCharacters", (cm, { line, ch }, { forward = true, repeat
   return { line, ch: advance(cm.getLine(line), ch, repeat, forward).ch };
 });
 
+// Replit Vim 6.4 reuses the original input object for dot. A visual edit's
+// character count survives both cursor moves and repeats on shorter lines.
+const visualWidths = new WeakMap<InputStateInterface, number>();
+
 // r is a separate Vim action. Keep line endings, a single newline for
 // r<Enter>, and blockwise tab expansion, counting visible characters.
 Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat }, vim) => {
   if (!key || cm.getOption("readOnly")) return;
+  const edit = vim.lastEditInputState;
   if (vim.visualMode) {
     if (key === "\n") {
       cm.execCommand("newlineAndIndent");
@@ -32,7 +37,16 @@ Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat }, vim) => {
     const start = cm.indexFromPos(anchor) < cm.indexFromPos(head) ? anchor : head;
     const replaceLine = (line: string) => {
       if (vim.visualBlock) line = line.replaceAll("\t", " ".repeat(cm.getOption("tabSize")));
-      return key.repeat(advance(line, 0, line.length).count);
+      const { count } = advance(line, 0, line.length);
+      if (
+        edit &&
+        !vim.visualBlock &&
+        !vim.visualLine &&
+        anchor.line === head.line &&
+        !Vim.getVimGlobalState_().macroModeState.isPlaying
+      )
+        visualWidths.set(edit, count);
+      return key.repeat(count);
     };
     cm.replaceSelections(cm.getSelections().map((text) => text.replace(/[^\n]+/g, replaceLine)));
     cm.setCursor(start);
@@ -40,11 +54,12 @@ Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat }, vim) => {
     return;
   }
   const from = cm.getCursor();
-  const { ch, count } = advance(cm.getLine(from.line), from.ch, repeat);
+  const width = edit && vim.lastEditActionCommand?.action === "replace" && visualWidths.get(edit);
+  const { ch, count } = advance(cm.getLine(from.line), from.ch, width || repeat);
   if (!count) return;
   cm.replaceRange(key === "\n" ? "" : key.repeat(count), from, { line: from.line, ch });
   if (key === "\n") cm.execCommand("newlineAndIndent");
-  else cm.setCursor(from.line, from.ch + (count - 1) * key.length);
+  else cm.setCursor(from.line, width ? from.ch : from.ch + (count - 1) * key.length);
 });
 
 export function watchGraphemes(cm: CodeMirror) {
@@ -84,6 +99,22 @@ export function watchGraphemes(cm: CodeMirror) {
   input.addEventListener("paste", beginPaste, true);
   input.addEventListener("paste", endPaste);
 
+  // The adapter signals a completed key sequence just before evaluating
+  // its operator. Dot adds the saved UTF-16 distance to the new cursor.
+  // Translate the original width here, before Vim creates either range.
+  const prepareRepeat = () => {
+    const edit = cm.state.vim?.lastEditInputState;
+    const saved = edit?.operatorArgs?.lastSel;
+    if (!edit || !saved || !Vim.getVimGlobalState_().macroModeState.isPlaying) return;
+    const width = visualWidths.get(edit);
+    if (!width) return;
+    const anchor = cm.getCursor("anchor");
+    const { ch } = advance(cm.getLine(anchor.line), anchor.ch, width - 1);
+    saved.anchor = anchor;
+    saved.head = { line: anchor.line, ch };
+  };
+  cm.on("vim-command-done", prepareRepeat);
+
   // Escape after inserting an emoji, $ and vertical motion can land
   // inside the last glyph. Vim stores the *start* of the active block.
   cm.setCursor = function (line: number | Pos, ch: number = 0) {
@@ -111,6 +142,22 @@ export function watchGraphemes(cm: CodeMirror) {
       }
     }
     const first = ranges[0];
+    const edit = vim?.lastEditInputState;
+    const saved = edit?.operatorArgs?.lastSel;
+    if (
+      edit &&
+      saved &&
+      !saved.visualLine &&
+      !saved.visualBlock &&
+      saved.anchor.line === saved.head.line &&
+      first.anchor.line === first.head.line &&
+      !visualWidths.has(edit)
+    ) {
+      // Use the expanded, exclusive range. substring clips at line end and
+      // orders the endpoints of a backwards selection.
+      const span = cm.getLine(first.anchor.line).substring(first.anchor.ch, first.head.ch);
+      visualWidths.set(edit, advance(span, 0, span.length).count);
+    }
     if (ranges.length === 1 && same(first.anchor, first.head) && placeForChange(first.head)) return;
     setSelections.call(this, ranges, primary);
   };
@@ -145,6 +192,7 @@ export function watchGraphemes(cm: CodeMirror) {
     );
   };
   return () => {
+    cm.off("vim-command-done", prepareRepeat);
     input.removeEventListener("paste", beginPaste, true);
     input.removeEventListener("paste", endPaste);
     cm.overWriteSelection = overWriteSelection;
