@@ -1,0 +1,193 @@
+import "fake-indexeddb/auto";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { Journal, order, pack, type Draft, type Head } from "../src/journal/store";
+import { createEvent, localDay, type JournalEvent } from "../src/journal/model";
+
+const open: Journal[] = [];
+async function db(name: string = crypto.randomUUID()) {
+  const handle = await Journal.open(name);
+  open.push(handle);
+  return handle;
+}
+afterEach(() => {
+  for (const handle of open.splice(0)) handle.close();
+  vi.restoreAllMocks();
+});
+const note = (text: string) => ({ kind: "text" as const, text });
+const actor = crypto.randomUUID();
+const now = { at: Date.UTC(2026, 11, 30, 18), offset: 480 };
+
+it("anchors an edit on the original calendar day across a clock rollback and travel", async () => {
+  const store = await db();
+  const first = await store.send(note("Lunch"), { when: now });
+  const second = await store.send(note("Supper"), { when: { at: now.at + 1, offset: -240 } });
+  const early = { at: now.at - 86400000, offset: -300 };
+  const changed = await store.send(note("Brunch"), { parents: [first], when: early });
+  expect(localDay(changed)).toBe("2026-12-31");
+  expect(changed.editedAt).toBe(early.at);
+  expect((await store.page()).rows.map((r) => r.event)).toEqual([changed, second]);
+  expect(await store.versions(first.id)).toEqual([changed, first]);
+  expect(await store.unsent()).toBe(3);
+});
+
+it("pages backwards and forwards using a stable tie-break without reading file bodies", async () => {
+  const store = await db();
+  const doc = await pack(new Blob(["# Quiet\n\nMy longer entry"]), "text/markdown");
+  const entry = await store.send(
+    { kind: "document", title: "Quiet", text: "My longer entry", file: doc.ref },
+    { files: [doc], when: now },
+  );
+  const ids = [entry.id];
+  for (let i = 0; i < 41; i++) ids.push((await store.send(note(String(i)), { when: now })).id);
+  ids.sort();
+  const read = vi.spyOn(IDBObjectStore.prototype, "get");
+  const one = await store.page({ limit: 20 });
+  const two = await store.page({ limit: 20, edge: order(one.rows[0]) });
+  const last = await store.page({ limit: 20, edge: order(two.rows[0]) });
+  const next = await store.page({ limit: 20, edge: order(two.rows.at(-1)!), newer: true });
+  expect(last.more).toBe(false);
+  expect([...last.rows, ...two.rows, ...one.rows].map((h) => h.event.message)).toEqual(ids);
+  expect(next.rows).toEqual(one.rows);
+  expect((await store.page({ kind: "document" })).rows.map((h) => h.event)).toEqual([entry]);
+  expect(read).not.toHaveBeenCalled();
+  expect(await store.markdown(entry)).toBe("# Quiet\n\nMy longer entry");
+});
+it("rolls back missing or mismatched media and never clears a replacement draft", async () => {
+  const store = await db();
+  const original = await pack(new Blob(["original"]), "image/jpeg");
+  const thumb = await pack(new Blob(["small"]), "image/jpeg");
+  const body = {
+    kind: "photos" as const,
+    text: "A caption",
+    photos: [
+      {
+        file: original.ref,
+        preview: thumb.ref,
+        name: "Cam.jpg",
+        width: 300,
+        height: 200,
+        takenAt: now.at,
+      },
+    ],
+  };
+  const draft: Draft = { id: "compose", updatedAt: 1, text: "Draft", token: "old" };
+  await store.saveDraft(draft);
+  await expect(store.send(body, { files: [thumb], draft })).rejects.toThrow(/attachment/);
+  await expect(
+    store.send(body, { files: [thumb, { ...original, blob: new Blob(["tampered"]) }], draft }),
+  ).rejects.toThrow();
+  expect(await store.count()).toBe(0);
+  expect(await store.unsent()).toBe(0);
+  expect(await store.object(thumb.ref)).toBeUndefined();
+  expect(await store.draft("compose")).toEqual(draft);
+  const fresh = { ...draft, token: "new" };
+  await store.saveDraft(fresh);
+  const message = await store.send(body, { files: [thumb, original], draft });
+  expect(await store.draft("compose")).toEqual(fresh);
+  const edited = await store.send(
+    { ...body, text: "At dawn" },
+    { parents: [message], draft: fresh },
+  );
+  expect(await store.draft("compose")).toBeUndefined();
+  const isolated = await db();
+  expect(await isolated.count()).toBe(0);
+  expect((await store.head(message.id))?.event).toEqual(edited);
+  expect((await store.page({ kind: "photos" })).rows).toHaveLength(1);
+  expect((await store.page({ kind: "place" })).rows).toHaveLength(0);
+  const wrong = { ...original.ref, size: original.ref.size + 1 };
+  await expect(
+    store.send({ ...body, photos: [{ ...body.photos[0], file: wrong }] }),
+  ).rejects.toThrow(/size/);
+  expect(await store.count()).toBe(1);
+  expect(await (await store.object(original.ref))?.text()).toBe("original");
+});
+
+it("rejects an inconsistent event with its entire page, cursor included", async () => {
+  const store = await db();
+  const cursor = await store.bind("private");
+  const first = createEvent(note("First"), actor);
+  const clash = { ...first, body: note("Something else") };
+  await expect(store.receive(cursor, [first, clash], { ...cursor, after: 2 })).rejects.toThrow();
+  expect(await store.count()).toBe(0);
+  expect(await store.cursor()).toEqual(cursor);
+  await store.receive(cursor, [first], { ...cursor, after: 1 });
+  await expect(store.receive(cursor, [first], { ...cursor, after: 2 })).rejects.toThrow();
+  await expect(store.bind("another")).rejects.toThrow();
+  expect((await store.cursor())?.after).toBe(1);
+});
+
+const seedStart = Number(process.env.JOURNAL_SEED ?? 171);
+const cases = Number(process.env.JOURNAL_CASES ?? (process.env.JOURNAL_SEED ? 1 : 8));
+if (seedStart >>> 0 !== seedStart || !Number.isInteger(cases) || cases < 1 || cases > 4096)
+  throw Error("Invalid Journal test seed or case count");
+for (let k = 0; k < cases; k++) {
+  const seed = (seedStart + k) >>> 0;
+  it(
+    "converges with forks, missed parents, duplicate deliveries and restarts, seed " + seed,
+    async () => {
+      let state = seed;
+      const pick = (limit: number) => {
+        state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+        return Math.floor((state / 4294967296) * limit);
+      };
+      const id = (n: number) => "16ac865b-6f88-412f-b565-" + n.toString(16).padStart(12, "0");
+      const all: JournalEvent[] = [];
+      for (let i = 0; i < 18; i++) {
+        const parents = all.length
+          ? [...new Set([all[pick(i)], ...(pick(3) === 0 ? [all[pick(i)]] : [])])]
+          : [];
+        all.push(
+          createEvent(
+            note("海 🌊 " + i),
+            id(100 + pick(3)),
+            parents,
+            { at: now.at + pick(4), offset: 0 },
+            id(i + 1),
+          ),
+        );
+      }
+      const expected = (items: JournalEvent[]): Head => {
+        const superseded = new Set(items.flatMap((r) => r.parents));
+        const tips = items
+          .filter((e) => !superseded.has(e.id))
+          .map((e) => e.id)
+          .sort();
+        const ranked = items
+          .slice()
+          .sort(
+            (a, b) =>
+              b.clock - a.clock ||
+              b.editedAt - a.editedAt ||
+              Number.parseInt(b.id.slice(-4), 16) - Number.parseInt(a.id.slice(-4), 16),
+          );
+        return { event: ranked[0], tips, count: items.length };
+      };
+      const key = crypto.randomUUID();
+      let store = await db(key);
+      let cursor = await store.bind("personal");
+      const shuffled = all.concat(all.slice(0, 7));
+      const delivered = new Map<string, JournalEvent>();
+      for (let i = 0; shuffled.length; i++) {
+        const batch: JournalEvent[] = [];
+        for (let n = 1 + pick(6); n > 0 && shuffled.length; n--)
+          batch.push(...shuffled.splice(pick(shuffled.length), 1));
+        const next = { ...cursor, after: i + 1 };
+        await store.receive(cursor, batch, next);
+        for (const e of batch) delivered.set(e.id, e);
+        if (pick(4) === 0) {
+          store.close();
+          store = await db(key);
+          expect(await store.cursor()).toEqual(next);
+        }
+        cursor = next;
+        expect(await store.head(all[0].id)).toEqual(expected([...delivered.values()]));
+      }
+      const result = await store.head(all[0].id);
+      const merged = await store.send(note("Final"), {
+        parents: all.filter((e) => result?.tips.includes(e.id)),
+      });
+      expect((await store.head(all[0].id))?.tips).toEqual([merged.id]);
+      expect(await store.unsent()).toBe(1);
+    },
+  );
+}

@@ -1,0 +1,389 @@
+import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { sha } from "../vault/records";
+import {
+  compareRevisions,
+  createEvent,
+  parseEvent,
+  references,
+  validateParents,
+  type JournalBody,
+  type JournalEvent,
+  type ObjectRef,
+  type Instant,
+} from "./model";
+
+// Heads are a projection. The immutable event set is the source of truth.
+// A subscription only transports IDs, never private text or attachments.
+export type Head = { event: JournalEvent; count: number; tips: string[] };
+export type Order = [number, string];
+export type Cursor = { hub: string; after?: number; before?: number };
+export type Notice = { messages: string[]; objects: string[]; local: boolean };
+export type Packed = { ref: ObjectRef; blob: Blob };
+export type Draft = {
+  id: string;
+  token: string;
+  updatedAt: number;
+  text: string;
+  title?: string;
+  base?: string;
+};
+export type LoadOptions = {
+  edge?: Order;
+  newer?: boolean;
+  limit?: number;
+  kind?: JournalBody["kind"];
+};
+type Need = { ref: ObjectRef; priority: number };
+interface Schema extends DBSchema {
+  events: { key: string; value: JournalEvent; indexes: { message: string; parent: string } };
+  heads: { key: string; value: Head; indexes: { time: Order; kind: [string, number, string] } };
+  files: { key: string; value: Blob | ArrayBuffer };
+  sizes: { key: string; value: number };
+  missing: { key: string; value: Need; indexes: { priority: number } };
+  outbox: { key: Order; value: string };
+  drafts: { key: string; value: Draft };
+  state: { key: string; value: Cursor };
+}
+type DB = IDBPDatabase<Schema>;
+const writing = (db: DB) =>
+  db.transaction(
+    ["events", "heads", "files", "outbox", "sizes", "drafts", "state", "missing"],
+    "readwrite",
+  );
+type Write = ReturnType<typeof writing>;
+export const order = (head: Head): Order => [head.event.createdAt, head.event.message];
+const hashes = new WeakMap<Blob, Promise<string>>();
+function hash(blob: Blob) {
+  const old = hashes.get(blob);
+  if (old) return old;
+  const digest = blob.arrayBuffer().then(sha);
+  hashes.set(blob, digest);
+  return digest;
+}
+export async function pack(blob: Blob, type = blob.type): Promise<Packed> {
+  if (blob.size > 64 * 1024 * 1024) throw Error("Choose a file smaller than 64 MB.");
+  const digest = await hash(blob);
+  return {
+    ref: {
+      digest,
+      type: type.split(";")[0].trim().toLowerCase() || "application/octet-stream",
+      size: blob.size,
+    },
+    blob,
+  };
+}
+
+async function append(tx: Write, e: JournalEvent, local: boolean) {
+  const events = tx.objectStore("events"),
+    heads = tx.objectStore("heads");
+  const known = await events.get(e.id);
+  if (known) {
+    if (JSON.stringify(known) !== JSON.stringify(e))
+      throw Error("A journal revision changed after it was saved.");
+    return false;
+  }
+  const parents = await Promise.all(e.parents.map((key) => events.get(key)));
+  const existing = parents.filter((p) => p !== undefined);
+  // Historical pages can arrive in reverse. Check both sides of every
+  // edge as soon as they meet. A local commit must have every parent.
+  if (local || existing.length === parents.length) validateParents(e, existing);
+  else for (const p of existing) checkLink(p, e);
+  const children = await events.index("parent").getAll(e.id);
+  for (const child of children) {
+    checkLink(e, child);
+    const row = await Promise.all(
+      child.parents.map((key) => (key === e.id ? Promise.resolve(e) : events.get(key))),
+    );
+    const here = row.filter((p) => p !== undefined);
+    if (here.length === row.length) validateParents(child, here);
+  }
+  const last = await heads.get(e.message);
+  if (
+    last &&
+    (last.event.createdAt !== e.createdAt ||
+      last.event.offset !== e.offset ||
+      last.event.source?.key !== e.source?.key)
+  )
+    throw Error("The original journal date cannot change.");
+  const tips = last?.tips.filter((key) => !e.parents.includes(key)) ?? [];
+  if (!children.length) tips.push(e.id);
+  const event = last && compareRevisions(last.event, e) > 0 ? last.event : e;
+  await events.add(e);
+  await heads.put({ event, count: (last?.count ?? 0) + 1, tips: tips.sort() }, e.message);
+  if (local) await tx.objectStore("outbox").add(e.id, [e.clock, e.id]);
+  const files = tx.objectStore("files"),
+    missing = tx.objectStore("missing");
+  for (const ref of references(e)) {
+    const sizes = tx.objectStore("sizes");
+    const length = await sizes.get(ref.digest);
+    if (length !== undefined && length !== ref.size) throw Error("Inconsistent attachment size.");
+    if (length === undefined) await sizes.add(ref.size, ref.digest);
+    if (await files.getKey(ref.digest)) continue;
+    if (local) throw Error("Wait for this attachment to finish downloading.");
+    const priority =
+      e.body.kind === "document" ||
+      (e.body.kind === "photos" && e.body.photos.some((p) => p.preview.digest === ref.digest))
+        ? 0
+        : 1;
+    const need = await missing.get(ref.digest);
+
+    if (!need || priority < need.priority) await missing.put({ ref, priority }, ref.digest);
+  }
+  return true;
+}
+function checkLink(a: JournalEvent, b: JournalEvent) {
+  if (a.message !== b.message || a.clock >= b.clock) throw Error("Invalid journal revision order.");
+}
+async function write<T>(db: DB, fn: (tx: Write) => Promise<T>) {
+  const tx = writing(db);
+  try {
+    const result = await fn(tx);
+    await tx.done;
+    return result;
+  } catch (error) {
+    try {
+      tx.abort();
+    } catch {
+      /* already aborted */
+    }
+    await tx.done.catch(() => {});
+    throw error;
+  }
+}
+export class Journal {
+  private listeners = new Set<(note: Notice) => void>();
+  private channel?: BroadcastChannel;
+  private blobs?: Promise<boolean>;
+  readonly actor = crypto.randomUUID();
+  private constructor(private db: DB) {
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel(db.name);
+      this.channel = channel;
+      channel.onmessage = ({ data }) => {
+        if (data && Array.isArray(data.messages) && Array.isArray(data.objects))
+          this.emit({ ...data, local: false }, false);
+      };
+    }
+  }
+  static async open(name = "damai.personal.journal.1") {
+    const db = await openDB<Schema>(name, 1, {
+      upgrade(db) {
+        const events = db.createObjectStore("events", { keyPath: "id" });
+        events.createIndex("message", "message");
+        events.createIndex("parent", "parents", { multiEntry: true });
+        const heads = db.createObjectStore("heads");
+        heads.createIndex("time", ["event.createdAt", "event.message"]);
+        heads.createIndex("kind", ["event.body.kind", "event.createdAt", "event.message"]);
+        db.createObjectStore("files");
+        db.createObjectStore("sizes");
+        db.createObjectStore("outbox");
+        db.createObjectStore("drafts");
+        db.createObjectStore("state");
+        db.createObjectStore("missing").createIndex("priority", "priority");
+      },
+      blocking() {
+        db.close();
+      },
+    });
+    return new Journal(db);
+  }
+  close() {
+    this.listeners.clear();
+    this.channel?.close();
+    this.channel = undefined;
+    this.db.close();
+  }
+  subscribe(fn: (n: Notice) => void) {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+  private emit(n: Notice, broadcast = true) {
+    if (broadcast) this.channel?.postMessage(n);
+    for (const fn of this.listeners) fn(n);
+  }
+  async page({ edge, newer = false, limit = 40, kind }: LoadOptions = {}) {
+    const tx = this.db.transaction("heads");
+    const since = edge ?? [newer ? 0 : Number.MAX_SAFE_INTEGER, newer ? "" : "~"];
+    const range = kind
+      ? IDBKeyRange.bound(
+          [kind, ...(newer ? since : [0, ""])],
+          [kind, ...(newer ? [Number.MAX_SAFE_INTEGER, "~"] : since)],
+          newer,
+          !newer,
+        )
+      : newer
+        ? IDBKeyRange.lowerBound(since, true)
+        : IDBKeyRange.upperBound(since, true);
+    let cursor = await tx.store
+      .index(kind ? "kind" : "time")
+      .openCursor(range, newer ? "next" : "prev");
+    const rows: Head[] = [];
+    while (cursor && rows.length < limit) {
+      rows.push(cursor.value);
+      cursor = await cursor.continue();
+    }
+    return { rows: newer ? rows : rows.reverse(), more: !!cursor };
+  }
+  head(message: string) {
+    return this.db.get("heads", message);
+  }
+  event(id: string) {
+    return this.db.get("events", id);
+  }
+  async versions(message: string) {
+    return (await this.db.getAllFromIndex("events", "message", message)).sort((a, b) =>
+      compareRevisions(b, a),
+    );
+  }
+  count() {
+    return this.db.count("heads");
+  }
+  async object(ref: ObjectRef) {
+    const stored = await this.db.get("files", ref.digest);
+    if (!stored) return;
+    const data =
+      stored instanceof ArrayBuffer
+        ? new Blob([stored], { type: ref.type })
+        : stored.slice(0, stored.size, ref.type);
+    if (data.size !== ref.size) throw Error("Incomplete journal attachment.");
+    return data;
+  }
+  async markdown(event: JournalEvent) {
+    if (event.body.kind !== "document") throw Error("This entry is not a document.");
+    const file = await this.object(event.body.file);
+    if (!file) throw Error("This document hasn’t downloaded yet.");
+    return file.text();
+  }
+  private async probe() {
+    const key = "probe-" + this.actor;
+    try {
+      await this.db.put("files", new Blob(["."]), key);
+      await this.db.delete("files", key);
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && ["UnknownError", "DataCloneError"].includes(error.name))
+        return false;
+      throw error;
+    }
+  }
+  private async storage(file: Blob) {
+    return (await (this.blobs ??= this.probe())) ? file : file.arrayBuffer();
+  }
+  async send(
+    body: JournalBody,
+    options: {
+      parents?: readonly JournalEvent[];
+      files?: Packed[];
+      draft?: Draft;
+      when?: Instant;
+      id?: string;
+    } = {},
+  ) {
+    const event = createEvent(body, this.actor, options.parents, options.when, options.id);
+    const expected = references(event);
+    const data = new Map<string, Blob | ArrayBuffer>();
+    for (const { ref, blob } of options.files ?? []) {
+      if (
+        !expected.some((r) => r.digest === ref.digest && r.size === blob.size) ||
+        (await hash(blob)) !== ref.digest
+      )
+        throw Error("Unexpected journal attachment.");
+      data.set(ref.digest, await this.storage(blob));
+    }
+    await write(this.db, async (tx) => {
+      for (const [key, bytes] of data) {
+        if (!(await tx.objectStore("files").getKey(key)))
+          await tx.objectStore("files").add(bytes, key);
+        await tx.objectStore("missing").delete(key);
+      }
+      await append(tx, event, true);
+      const draft = options.draft,
+        drafts = tx.objectStore("drafts");
+      if (draft && (await drafts.get(draft.id))?.token === draft.token)
+        await drafts.delete(draft.id);
+    });
+    this.emit({ messages: [event.message], objects: [...data.keys()], local: true });
+    return event;
+  }
+  draft(id: string) {
+    return this.db.get("drafts", id);
+  }
+  saveDraft(draft: Draft) {
+    return this.db.put("drafts", draft, draft.id);
+  }
+  discard(draft: Draft) {
+    return write(this.db, async (tx) => {
+      const drafts = tx.objectStore("drafts");
+      if ((await drafts.get(draft.id))?.token === draft.token) await drafts.delete(draft.id);
+    });
+  }
+  unsent() {
+    return this.db.count("outbox");
+  }
+  missing() {
+    return this.db.count("missing");
+  }
+  async pending(limit = 24) {
+    const tx = this.db.transaction(["outbox", "events"]);
+    const ids = await tx.objectStore("outbox").getAll(undefined, limit);
+    return Promise.all(ids.map(async (id) => (await tx.objectStore("events").get(id))!));
+  }
+  async needs(limit = 12) {
+    return (await this.db.getAllFromIndex("missing", "priority", undefined, limit)).map(
+      (n) => n.ref,
+    );
+  }
+  cursor() {
+    return this.db.get("state", "sync");
+  }
+  async bind(hub: string) {
+    return write(this.db, async (tx) => {
+      const state = tx.objectStore("state"),
+        prior = await state.get("sync");
+      if (prior && prior.hub !== hub) throw Error("This journal is paired with a different hub.");
+      if (!prior) await state.add({ hub }, "sync");
+      return prior ?? { hub };
+    });
+  }
+  async receive(cursor: Cursor, events: readonly JournalEvent[], next: Cursor) {
+    const batch = events.map(parseEvent);
+    const changed = new Set<string>();
+    await write(this.db, async (tx) => {
+      const state = tx.objectStore("state"),
+        before = await state.get("sync");
+      if (
+        !before ||
+        before.hub !== cursor.hub ||
+        next.hub !== cursor.hub ||
+        before.after !== cursor.after ||
+        before.before !== cursor.before
+      )
+        throw Error("Another window advanced journal sync.");
+      for (const event of batch) if (await append(tx, event, false)) changed.add(event.message);
+      await state.put(next, "sync");
+    });
+    if (changed.size) this.emit({ messages: [...changed], objects: [], local: false });
+  }
+  async acknowledge(hub: string, events: readonly JournalEvent[]) {
+    await write(this.db, async (tx) => {
+      if ((await tx.objectStore("state").get("sync"))?.hub !== hub)
+        throw Error("Journal connection changed.");
+      for (const e of events) await tx.objectStore("outbox").delete([e.clock, e.id]);
+    });
+  }
+  async download(ref: ObjectRef, blob: Blob) {
+    if (blob.size !== ref.size || (await sha(await blob.arrayBuffer())) !== ref.digest)
+      throw Error("Journal attachment check failed.");
+    const data = await this.storage(blob);
+    await write(this.db, async (tx) => {
+      const pending = await tx.objectStore("missing").get(ref.digest);
+      if (!pending) return;
+      if (pending.ref.size !== blob.size) throw Error("Inconsistent attachment size.");
+      await tx.objectStore("files").put(data, ref.digest);
+      await tx.objectStore("missing").delete(ref.digest);
+    });
+    this.emit({ messages: [], objects: [ref.digest], local: false });
+  }
+}
