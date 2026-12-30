@@ -27,6 +27,7 @@ import { profiles, type Layer as LayerType, type State } from "./workspace";
 import type { Controller } from "./controller";
 import { displayName } from "../vault/records";
 import { Palette } from "./Palette";
+import { Timeline } from "./Timeline";
 import { Preferences } from "./Preferences";
 
 const enter = stylex.keyframes({
@@ -635,7 +636,7 @@ function Versions({ c, id }: { c: Controller; id: string }) {
   return (
     <div {...stylex.props(s.sheet, s.history, c.w.state.mobile && s.phoneSheet)}>
       <div {...stylex.props(ui.row, s.row)}>
-        <h2 {...stylex.props(s.title)}>Version history</h2>
+        <h2 {...stylex.props(s.title)}>Restore a previous version</h2>
         <Label>{entry && displayName(entry.path)}</Label>
         <Icon label="Close" icon={X} onClick={c.dismiss} />
       </div>
@@ -666,7 +667,7 @@ function Versions({ c, id }: { c: Controller; id: string }) {
               {...stylex.props(ui.tip, ui.fill)}
             >
               {changed
-                ? "This note changed. Reopen version history to review it."
+                ? "This note changed. Reopen this window to review it."
                 : failure || "Saved on this device"}
             </span>
             <Button
@@ -776,9 +777,11 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
             ? "Actions"
             : palette
               ? "Quick actions"
-              : layer.type === "preferences"
-                ? "Settings"
-                : "Damai"
+              : layer.type === "timeline"
+                ? "Version history"
+                : layer.type === "preferences"
+                  ? "Settings"
+                  : "Damai"
         }
         {...stylex.props(
           s.dialog,
@@ -789,7 +792,9 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
           exiting && s.exiting,
           mobile && android && s.materialSheet,
           mobile && menu && s.actionSheet,
-          mobile && (palette || layer.type === "preferences") && s.full,
+          mobile &&
+            (palette || layer.type === "timeline" || layer.type === "preferences") &&
+            s.full,
           mobile && android && (palette || layer.type === "preferences") && s.screen,
         )}
         onMouseDown={outside}
@@ -806,6 +811,8 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
           <Prompt c={c} layer={layer} />
         ) : layer.type === "preferences" ? (
           <Preferences c={c} state={state} page={layer.page} />
+        ) : layer.type === "timeline" ? (
+          <Timeline c={c} key={layer.id} id={layer.id} mobile={mobile} />
         ) : layer.type === "versions" ? (
           <Versions c={c} id={layer.id} />
         ) : (

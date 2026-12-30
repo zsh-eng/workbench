@@ -412,3 +412,5 @@ export function writer(
     },
   };
 }
+
+export { theme as editorTheme };

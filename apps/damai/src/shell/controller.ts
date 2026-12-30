@@ -256,9 +256,15 @@ export class Controller extends Files {
         this.reveal(entry!.path);
         return;
       case "note.history":
+      case "note.recover": {
+        const current = w.active;
         await w.documents.flush();
-        w.layer({ type: "versions", id: entry!.id });
+        if (w.state.layer || current !== w.active) return;
+        const source = w.vault.entries.get(entry!.id);
+        if (!source || source.deleted || source.kind !== "note") return;
+        w.layer({ type: id === "note.history" ? "timeline" : "versions", id: source.id });
         return;
+      }
       case "note.attach":
         if (entry?.id !== w.active || settings.reading)
           return w.notify("Open the note for editing to add attachments.");

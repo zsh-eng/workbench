@@ -45,6 +45,7 @@ export type Layer =
       path?: string;
       at: { x: number; y: number };
     }
+  | { type: "timeline"; id: string }
   | { type: "versions"; id: string }
   | { type: "report"; result: Outcome };
 export type Sidebar = {

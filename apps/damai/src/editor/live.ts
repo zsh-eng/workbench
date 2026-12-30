@@ -24,7 +24,12 @@ export type LiveApi = {
 
 /** Rich presentation is a view over the Markdown document. Only explicit
  * commands, such as toggling a checkbox, write to the editor state. */
-export function livePreview(api: LiveApi): Extension {
+export function livePreview(api: LiveApi, passive = false): Extension {
   const blocks = blockPreview(api);
-  return [blocks.extension, inlinePreview(api, blocks.field), navigation(api), previewTheme];
+  return [
+    blocks.extension,
+    inlinePreview(api, blocks.field),
+    passive ? [] : navigation(api),
+    previewTheme,
+  ];
 }

@@ -11,12 +11,12 @@ async function replace(page: Page, text: string) {
 
 async function review(page: Page) {
   await replace(page, "Revision B");
-  await run(page, "Version history");
+  await run(page, "Restore a previous version");
   await expect(page.locator("dialog pre")).toContainText("The shape of silence");
   await expect(button(page, "Restore version")).toBeEnabled();
 }
 
-test("version history stays pinned when a second tab saves a newer edit", async ({
+test("recovery preview stays pinned when a second tab saves a newer edit", async ({
   app,
   context,
 }) => {
@@ -41,7 +41,7 @@ test("restore immediately checkpoints what it replaces and Undo restores that te
   await expect(editor(app)).toContainText("The shape of silence");
   await button(app, "Undo").click();
   await expect(editor(app)).toHaveText("Revision B");
-  await run(app, "Version history");
+  await run(app, "Restore a previous version");
   await expect(app.locator("dialog pre")).toContainText("The shape of silence");
   await app.getByRole("dialog").getByRole("button", { name: /\d/ }).nth(1).click();
   await expect(app.locator("dialog pre")).toHaveText("Revision B");
