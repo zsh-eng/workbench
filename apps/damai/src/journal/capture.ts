@@ -102,13 +102,15 @@ export async function locate(): Promise<Place> {
       if (done) return;
       done = true;
       cleanup();
+      window.removeEventListener("damai:journal-stop", cancel);
       if (id !== undefined) geo.clearWatch(id);
       if (place) resolve(place);
       else reject(error ?? Error("Couldn’t get your location. Try again outdoors."));
     };
-    const cleanup = foreground(() =>
-      end(undefined, new DOMException("Location cancelled.", "AbortError")),
-    );
+    const cancel = () => end(undefined, new DOMException("Location cancelled.", "AbortError"));
+    // A workspace switch can hide the composer without hiding the page.
+    const cleanup = foreground(cancel);
+    window.addEventListener("damai:journal-stop", cancel);
     try {
       id = geo.watchPosition(
         ({ coords: { latitude, longitude, accuracy } }) => {

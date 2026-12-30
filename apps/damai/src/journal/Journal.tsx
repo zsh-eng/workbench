@@ -371,11 +371,14 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     selection,
   ]);
   useLayoutEffect(() => {
-    if (active && !overlay)
+    // Documents keeps the composer mounted to preserve its unsent draft.
+    // Leaving it out of sight must retire permission requests, recording
+    // and preview audio just like leaving Journal altogether.
+    if (active && !overlay && !index)
       return () => {
         window.dispatchEvent(new Event("damai:journal-stop"));
       };
-  }, [active, overlay]);
+  }, [active, overlay, index]);
   const categories = filters.map(({ kind: k, name, icon }, i) => (
     <Option
       glyph={icon}

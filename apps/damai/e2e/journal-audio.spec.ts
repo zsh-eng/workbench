@@ -111,6 +111,60 @@ test("sliding left discards, sliding up locks and leaving Journal stops capture 
   await expect(button(app, "Record voice message")).toBeVisible();
 });
 
+test("opening Documents stops a locked recording and pauses the unsent preview", async ({
+  app,
+}) => {
+  await journal(app);
+  await sound(app);
+  const p = await held(app);
+  await app.mouse.move(p.x, p.y - 90, { steps: 4 });
+  await app.mouse.up();
+  await expect.poll(() => inputs(app)).toBe(1);
+  await button(app, "Documents").click();
+  await expect.poll(() => inputs(app)).toBe(0);
+  await button(app, "All entries").and(app.locator("[aria-pressed]")).click();
+  await button(app, "Play recording").click();
+  await expect(button(app, "Pause recording")).toBeVisible();
+  await button(app, "Documents").click();
+  await expect
+    .poll(() =>
+      app
+        .locator("[data-composer] audio")
+        .evaluateAll((nodes) => nodes.every((a) => a instanceof HTMLAudioElement && a.paused)),
+    )
+    .toBe(true);
+  await button(app, "All entries").and(app.locator("[aria-pressed]")).click();
+  await expect(button(app, "Play recording")).toBeEnabled();
+  await expect(rows(app)).toHaveCount(0);
+});
+
+test("accepting a pending microphone request after switching to Documents cannot record", async ({
+  app,
+}) => {
+  await journal(app);
+  await sound(app);
+  await app.evaluate(() => {
+    const mic = navigator.mediaDevices;
+    const open = mic.getUserMedia.bind(mic);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    Reflect.set(window, "grant", resolve);
+    mic.getUserMedia = async (...args) => {
+      const stream = await open(...args);
+      await promise;
+      return stream;
+    };
+  });
+  await attach(app, "Voice");
+  await expect.poll(() => inputs(app)).toBe(1);
+  await button(app, "Documents").click();
+  await expect(input(app)).not.toBeVisible();
+  await app.evaluate(() => Reflect.get(window, "grant")());
+  await expect.poll(() => inputs(app)).toBe(0);
+  await button(app, "All entries").and(app.locator("[aria-pressed]")).click();
+  await expect(button(app, "Record voice message")).toBeEnabled();
+  await expect(rows(app)).toHaveCount(0);
+});
+
 test("releasing while permission is pending cannot start a late recording or interrupt a new one", async ({
   app,
 }) => {
@@ -152,4 +206,36 @@ test("releasing while permission is pending cannot start a late recording or int
   await button(app, "Discard recording").click();
   await expect.poll(() => inputs(app)).toBe(0);
   await expect(rows(app)).toHaveCount(0);
+});
+
+test("leaving Journal cancels a pending place and ignores a late position", async ({ app }) => {
+  await journal(app);
+  await app.evaluate(() => {
+    Object.defineProperty(navigator, "geolocation", {
+      value: {
+        watchPosition(done: (v: unknown) => void) {
+          Reflect.set(window, "givePosition", () =>
+            done({ coords: { latitude: 1.25, longitude: 103.8, accuracy: 17 } }),
+          );
+          return 73;
+        },
+        clearWatch(id: number) {
+          Reflect.set(window, "released", id);
+        },
+      },
+    });
+  });
+  await input(app).fill("Before the walk");
+  await attach(app, "Location");
+  await expect(app.getByText("Finding location…")).toBeVisible();
+  await tabs(app, "Notes").click();
+  await expect.poll(() => app.evaluate(() => Reflect.get(window, "released"))).toBe(73);
+  await app.evaluate(() => Reflect.get(window, "givePosition")());
+  await journal(app);
+  await expect(button(app, "Remove attachment")).not.toBeVisible();
+  await expect(input(app)).toHaveValue("Before the walk");
+  await app.reload();
+  await journal(app);
+  await expect(input(app)).toHaveValue("Before the walk");
+  await expect(button(app, "Remove attachment")).not.toBeVisible();
 });
