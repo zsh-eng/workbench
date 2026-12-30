@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { button, key, run, test } from "./steps";
+import { button, editor, key, run, test } from "./steps";
 import {
   attach,
   doc,
@@ -101,10 +101,7 @@ test("a vault switch keeps the message, edit and open document unsent", async ({
   await expect(doc(app)).toContainText("The last crossing.");
 });
 
-test("a vault switch waits for the last recording bytes before unloading Journal", async ({
-  app,
-}) => {
-  await journal(app);
+async function record(app: Page) {
   await app.evaluate(() => {
     // A synthetic microphone and a held Blob read put the switch between Stop and save.
     Object.defineProperty(navigator, "mediaDevices", {
@@ -137,6 +134,13 @@ test("a vault switch waits for the last recording bytes before unloading Journal
   });
   await attach(app, "Voice");
   await expect(app.locator("[data-composer]")).toContainText(/0:0[1-9]/);
+}
+
+test("a vault switch waits for the last recording bytes before unloading Journal", async ({
+  app,
+}) => {
+  await journal(app);
+  await record(app);
   await tabs(app, "Notes").click();
   await expect(app.locator("body")).toHaveAttribute("data-audio", "held");
   await switchVault(app);
@@ -146,4 +150,74 @@ test("a vault switch waits for the last recording bytes before unloading Journal
   await journal(app);
   await expect(button(app, "Play recording")).toBeEnabled();
   await expect(rows(app)).toHaveCount(0);
+});
+
+async function fallback(app: Page) {
+  // Block only the next Notes launch. Retry will have a working vault.
+  await app.addInitScript(() => {
+    if (sessionStorage.getItem("retry-ready")) return;
+    sessionStorage.setItem("retry-ready", "yes");
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name, version) {
+      if (!name.startsWith("damai.personal.journal.")) throw Error("Test vault unavailable");
+      return open.call(this, name, version);
+    };
+  });
+  await app.reload();
+  await button(app, "Open Journal").click();
+  await expect(input(app)).toBeEditable();
+}
+
+test("Retry Notes stops and keeps a live fallback recording before reloading", async ({ app }) => {
+  await fallback(app);
+  await record(app);
+  await button(app, "Retry Notes").click();
+  await expect(app.locator("body")).toHaveAttribute("data-audio", "held");
+  await app.evaluate(() => window.dispatchEvent(new Event("release-audio")));
+  await expect(editor(app)).toBeVisible();
+  await journal(app);
+  await expect(button(app, "Play recording")).toBeEnabled();
+  await expect(rows(app)).toHaveCount(0);
+});
+
+test("writing during Retry Notes cancels that reload without losing the clip", async ({ app }) => {
+  await fallback(app);
+  await record(app);
+  await button(app, "New document").click();
+  await expect(app.locator("body")).toHaveAttribute("data-audio", "held");
+  await title(app).fill("Before retry");
+  await button(app, "Retry Notes").click();
+  await title(app).fill("Still writing");
+  await app.evaluate(() => window.dispatchEvent(new Event("release-audio")));
+  await expect(app.locator('[aria-label="Play recording"]')).toBeEnabled();
+  await expect(title(app)).toHaveValue("Still writing");
+  await button(app, "Retry Notes").click();
+  await expect(editor(app)).toBeVisible();
+  await journal(app);
+  await expect(button(app, "Play recording")).toBeEnabled();
+  await button(app, "New document").click();
+  await expect(title(app)).toHaveValue("Still writing");
+});
+
+test("the phone Retry Notes menu keeps a conflicting fallback message editable", async ({
+  app,
+  context,
+}) => {
+  await app.setViewportSize({ width: 390, height: 840 });
+  await fallback(app);
+  const peer = await context.newPage();
+  await peer.goto("/");
+  await journal(peer);
+  await input(peer).fill("Other window");
+  await tabs(peer, "Notes").click();
+  await Promise.all([peer.waitForURL("**/?vault=*"), switchVault(peer)]);
+  await input(app).fill("Keep this one");
+  await expect(app.getByText(/another window/).first()).toBeVisible();
+  await button(app, "Journal").click();
+  await button(app, "Retry Notes").click();
+  const warning = app.getByRole("alert").getByRole("button", { name: /another window/ });
+  await expect(warning).toBeVisible();
+  await expect(input(app)).toHaveValue("Keep this one");
+  await expect(input(app)).toBeEditable();
+  await peer.close();
 });

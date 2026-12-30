@@ -299,16 +299,14 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     [c, fault],
   );
   const closePhoto = useCallback(() => view(undefined), []);
-  useLayoutEffect(() => {
-    if (!c) return;
-    const { w } = c;
-    w.prepareJournalForSwitch = async () => {
+  const prepareForUnload = useCallback(
+    async (signal?: AbortSignal) => {
       const ticket = session.current;
-      const current = () => ticket === session.current && !w.state.journal;
+      const current = () => !signal?.aborted && ticket === session.current && !c?.w.state.journal;
       // A short edit, a new message and a Markdown document may all
       // have their own writer, even when none is currently visible.
       if (workspace.current && !(await workspace.current.leaveTo())) {
-        if (current()) c.run("journal.open");
+        if (current()) c?.run("journal.open");
         return false;
       }
       for (const composer of [revision, message]) {
@@ -323,18 +321,40 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             find(false);
             filter((k) => (k === "document" ? undefined : k));
             if (composer === message) change(undefined);
-            c.run("journal.open");
+            c?.run("journal.open");
             error(describe(e));
           }
           return false;
         }
       }
       return current();
-    };
+    },
+    [c, error, write],
+  );
+  useLayoutEffect(() => {
+    if (!c) return;
+    const { w } = c;
+    w.prepareJournalForSwitch = prepareForUnload;
     return () => {
       w.prepareJournalForSwitch = undefined;
     };
-  }, [c, error, write]);
+  }, [c, prepareForUnload]);
+  const retry = async () => {
+    show(false);
+    // The fallback stays interactive while saving. A later keystroke or
+    // action can change an editor we've already flushed. Cancel that reload.
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    for (const type of ["pointerdown", "click", "keydown", "beforeinput", "input", "paste"])
+      window.addEventListener(type, cancel, { capture: true, signal: request.signal });
+    try {
+      if ((await prepareForUnload(request.signal)) && !request.signal.aborted) retryNotes?.();
+    } catch (e) {
+      error(describe(e));
+    } finally {
+      cancel();
+    }
+  };
   const open = useCallback((head: Head) => select({ row: head.event }), [select]);
   const cancelSelection = useCallback(() => select(), [select]);
   const actions = useCallback(
@@ -581,7 +601,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
           ) : (
             retryNotes && (
               <div {...stylex.props(s.filters, s.recover)}>
-                <Option glyph={ArrowLeft} label="Retry Notes" onClick={retryNotes} />
+                <Option glyph={ArrowLeft} label="Retry Notes" onClick={() => void retry()} />
               </div>
             )
           )}
@@ -608,7 +628,11 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                       <Option glyph={CalendarDays} label="Jump to date" onClick={() => dates()} />
                       {categories}
                       {retryNotes && (
-                        <Option glyph={ArrowLeft} label="Retry Notes" onClick={retryNotes} />
+                        <Option
+                          glyph={ArrowLeft}
+                          label="Retry Notes"
+                          onClick={() => void retry()}
+                        />
                       )}
                       <Option glyph={RefreshCw} label="Journal sync" onClick={sync} />
                     </Options>

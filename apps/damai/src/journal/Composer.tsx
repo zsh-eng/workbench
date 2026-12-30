@@ -319,7 +319,7 @@ export function Composer({
   const focus = () => field.current?.focus({ preventScroll: true });
   useImperativeHandle(ref, () => ({
     async flush() {
-      if (busy.current) throw Error("Finish the current Journal action before switching vaults.");
+      if (busy.current) throw Error("Finish the current Journal action before leaving.");
       // Leaving Journal stops the microphone immediately, but encoding and
       // staging its last bytes can still be in progress behind Notes.
       await trigger.current?.flush();
