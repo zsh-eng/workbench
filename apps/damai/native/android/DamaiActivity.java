@@ -1,6 +1,7 @@
 package app.zsheng.damai;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -25,6 +26,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 import org.json.JSONArray;
@@ -156,6 +158,26 @@ public final class DamaiActivity extends Activity {
 
     private void receive(WebMessagePort port, JSONObject request) throws JSONException {
         switch (request.getString("op")) {
+            case "web":
+                // A Custom Tab uses the user's browser outside the local WebView.
+                // Keep this request off the outstanding document reply channel.
+                if (!web.hasWindowFocus()) break;
+                String url = request.optString("url");
+                if (url.length() > 8192) break;
+                Uri uri = Uri.parse(url);
+                if (!("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+                        || uri.getHost() == null || uri.getHost().isEmpty()
+                        || uri.getUserInfo() != null) break;
+                Intent tab = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+                Bundle options = new Bundle();
+                options.putBinder("android.support.customtabs.extra.SESSION", null);
+                tab.putExtras(options);
+                try {
+                    startActivity(tab);
+                } catch (ActivityNotFoundException | SecurityException error) {
+                    Toast.makeText(this, "Unable to open this link", Toast.LENGTH_SHORT).show();
+                }
+                break;
             case "haptic":
                 // The platform owns intensity and the user's touch feedback preferences.
                 if (!web.hasWindowFocus()) break;

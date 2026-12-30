@@ -16,6 +16,7 @@ import type { Vault } from "./store";
 interface Native {
   platform: "ios" | "macos" | "android";
   hubOrigin?: string;
+  openWeb?(url: string): Promise<boolean>;
   haptic?(kind: "prepare" | "tick" | "snap" | "success"): Promise<void>;
   setBindings?(bindings: { id: string; title: string; chord: string }[]): Promise<void>;
   pickFolderBatches?(signal?: AbortSignal): AsyncIterable<File[]>;

@@ -1,6 +1,9 @@
 import WebKit
 #if os(iOS)
 import UIKit
+import SafariServices
+#else
+import AppKit
 #endif
 
 struct Shortcut {
@@ -213,6 +216,31 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         let current = generation
         switch op {
+        case "web":
+            // Keep every external document out of the privileged workspace.
+            guard let text = body["url"] as? String, text.utf8.count <= 8192,
+                  let url = URL(string: text, encodingInvalidCharacters: false),
+                  let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+                  url.host?.isEmpty == false, url.user == nil, url.password == nil else {
+                reply(false, nil)
+                return
+            }
+            #if os(iOS)
+            guard let host = browser.host, host.presentedViewController == nil,
+                  browser.web.window?.windowScene?.activationState == .foregroundActive else {
+                reply(false, nil)
+                return
+            }
+            browser.web.endEditing(true)
+            let sheet = SFSafariViewController(url: url)
+            sheet.dismissButtonStyle = .close
+            sheet.modalPresentationStyle = .pageSheet
+            sheet.sheetPresentationController?.prefersGrabberVisible = true
+            host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
+            reply(true, nil)
+            #else
+            reply(NSWorkspace.shared.open(url), nil)
+            #endif
         #if os(iOS)
         case "haptic":
             guard browser.web.window?.windowScene?.activationState == .foregroundActive else {

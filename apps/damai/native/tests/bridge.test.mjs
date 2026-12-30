@@ -9,6 +9,7 @@ const source = readFileSync(new URL("../bridge.js", import.meta.url), "utf8");
 function android(t, receive) {
   const window = new EventTarget();
   window.top = window;
+  window.navigator = { userActivation: { isActive: true } };
   const { port1, port2 } = new MessageChannel();
   t.after(() => {
     port1.close();
@@ -22,6 +23,7 @@ function android(t, receive) {
   runInNewContext(source, {
     window,
     document: { currentScript: { dataset: { platform: "android" } } },
+    URL,
     atob,
     btoa,
     Blob,
@@ -113,7 +115,7 @@ await test("Android releases a picker after cancel, early exit, transfer error o
 });
 
 await test(
-  "haptics and shortcut updates cannot consume an outstanding picker reply",
+  "web links, haptics and shortcut updates cannot consume an outstanding picker reply",
   { timeout: 3000 },
   async (t) => {
     const pending = Promise.withResolvers();
@@ -122,6 +124,10 @@ await test(
     const native = android(t, (packet) => {
       calls.push(packet.op);
       if (packet.op === "pick") return pending.promise;
+      if (packet.op === "web") {
+        assert.equal(packet.url, "https://example.org/post#part");
+        return;
+      }
       if (packet.op === "haptic") {
         assert.equal(packet.kind, "tick");
         return;
@@ -136,9 +142,10 @@ await test(
     const picking = native.pickFiles();
     await native.haptic("prepare");
     await native.haptic("tick");
+    assert.equal(await native.openWeb("https://example.org/post#part"), true);
     await native.setBindings(bindings);
     assert.equal((await picking).length, 0);
-    assert.deepEqual(calls, ["pick", "haptic", "bindings", "reset"]);
+    assert.deepEqual(calls, ["pick", "haptic", "web", "bindings", "reset"]);
   },
 );
 
@@ -180,4 +187,47 @@ await test("cancelling while reading a large file discards the partial file and 
   });
   await assert.rejects(native.pickFileBatches(controller.signal).next(), { name: "AbortError" });
   assert.deepEqual(operations, ["pick", "read", "reset"]);
+});
+
+await test("iOS sends only a user-initiated absolute web URL to the system browser", async () => {
+  const calls = [];
+  const userActivation = { isActive: false };
+  const window = {
+    navigator: { userActivation },
+    webkit: {
+      messageHandlers: {
+        damai: {
+          postMessage(packet) {
+            calls.push(packet);
+            return true;
+          },
+        },
+      },
+    },
+  };
+  window.top = window;
+  runInNewContext(source, {
+    window,
+    document: { currentScript: { dataset: { platform: "ios" } } },
+    URL,
+  });
+  const visit = window.damaiNative.openWeb;
+  assert.equal(await visit("https://example.org"), false);
+  userActivation.isActive = true;
+  for (const target of [
+    "javascript:alert(1)",
+    "data:,text",
+    "/private",
+    "file:///private",
+    "//example.org",
+    "https://",
+    "https://user:x@host",
+    "https://example.org/" + "a".repeat(8192),
+  ])
+    assert.equal(await visit(target), false);
+  assert.equal(await visit("https://EXAMPLE.org/reading?q=sea level#five"), true);
+  assert.deepEqual(
+    calls.map(({ op, url }) => [op, url]),
+    [["web", "https://example.org/reading?q=sea%20level#five"]],
+  );
 });

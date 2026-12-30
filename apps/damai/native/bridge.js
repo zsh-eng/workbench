@@ -170,6 +170,23 @@
     value: Object.freeze({
       platform,
       ...(hubOrigin ? { hubOrigin } : {}),
+      async openWeb(text) {
+        // No navigation or prefetched links while rendering untrusted Markdown.
+        if (!window.navigator.userActivation.isActive || !/^https?:\/\//i.test(text)) return false;
+        let url;
+        try {
+          url = new URL(text);
+        } catch {
+          return false;
+        }
+        if (!url.hostname || url.username || url.password || url.href.length > 8192) return false;
+        if (connection) {
+          // The shared port may be waiting on a file transfer. This is one-way.
+          (await connection).postMessage(JSON.stringify({ op: "web", url: url.href }));
+          return true;
+        }
+        return request("web", { url: url.href });
+      },
       async haptic(kind) {
         if (connection) {
           // This must not take the outstanding file picker's reply slot.
