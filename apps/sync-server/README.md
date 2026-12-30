@@ -25,6 +25,7 @@ This builds shared packages, applies local migrations, and starts:
 | Reader                | http://localhost:5175 |
 | Spaced                | http://localhost:5180 |
 | Arctic Browser        | http://localhost:5186 |
+| Papers                | http://localhost:5291 |
 | Auth, sync, and files | http://localhost:8792 |
 
 Use `localhost` for all services. Create a local account in Spaced or at
@@ -41,7 +42,12 @@ EPUB or create cards to try this profile.
 
 ## Data contract
 
-Requests use `/api/apps/<namespace>`: `reader`, `spaced`, `arctic`,
+[Papers](../papers/README.md) has a local integration on the same stack.
+`bun run dev:papers:shared` starts just Papers on 5291 and the API on 8896.
+Papers has no production origin configured. It uses the browser session.
+The existing `wb` CLI scopes and namespace discovery exclude Papers.
+
+Requests use `/api/apps/<namespace>` for `reader`, `papers`, `spaced`, `arctic`,
 `arctic-content`, `arctic-annotations` or `arctic-reading`. The server authenticates
 the user and validates the namespace. Record uniqueness, pull cursors, winner
 lookups, files, and device records all use the user and namespace. Both apps can
@@ -59,12 +65,12 @@ The CLI uses `/api/events` with a bearer credential.
 See [connection management](../../packages/local-sync/docs/ENGINE.md#connection-plan).
 
 Files use scoped R2 paths and verified `xxh64:` IDs. Upload limits are 100 MiB for
-Reader and 2 MiB for Spaced and Arctic article text. Delete hides the file
+Reader and Papers and 2 MiB for Spaced and Arctic article text. Delete hides the file
 immediately. [Scheduled cleanup](#scheduled-file-cleanup) can reclaim its
 bytes and catalogue row later. Native Arctic media stays on the device.
 
 `POST /api/apps/<namespace>/files/batch` sends up to 32 of a namespace's files
-in one streamed answer, for `spaced` and `arctic-content` only
+in one streamed answer for `papers`, `spaced` and `arctic-content`
 ([format](../../packages/file-batch/README.md),
 [measurements](../../docs/FILE_BATCH.md)). It authenticates once, reads the
 rows with one D1 query and at most six R2 objects at a time, and stops at

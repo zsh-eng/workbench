@@ -10,6 +10,7 @@ export const NAMESPACES = [
   "arctic-content",
   "arctic-annotations",
   "arctic-reading",
+  "papers",
 ] as const;
 /** Namespaces that sync records only. */
 export const RECORDS_ONLY: readonly Namespace[] = [

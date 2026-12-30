@@ -1,0 +1,25 @@
+/* The wrapper is sized once in em. Only top-level tables may use the
+   article margins. Nested lists, the notes rail and editor stay local. */
+.prose .table-scroll {
+  --natural: calc(var(--table-width, 0) * var(--read-small));
+  --table-size: 100%;
+  width: var(--table-size);
+  --table-bg: var(--bg);
+  --table-heading: var(--secondary);
+}
+.prose .table-scroll[data-size="small"] {
+  --table-size: min(100%, var(--natural));
+}
+.article-scroll .article .prose > .table-scroll[data-size="wide"],
+.article-scroll .article .prose > section[data-page] > .table-scroll[data-size="wide"] {
+  --table-size: min(var(--natural), var(--limit, 1120px), max(100%, 100cqi - 64px));
+  max-width: none;
+  margin-inline: calc((100% - var(--table-size)) / 2);
+}
+.prose .table-scroll[data-dense] {
+  --limit: 1440px;
+}
+
+:is(.note-prose, .live-block).prose .table-scroll {
+  --table-head-bg: var(--subtle);
+}

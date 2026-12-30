@@ -1,0 +1,152 @@
+# Damai on one computer
+
+The optional hub lets a browser and local agents edit the same library. It stores
+entries, editing histories, attachments and settings in a private SQLite database.
+The browser keeps its own working copy in IndexedDB and can edit offline. Connecting
+a browser can upload its existing library, including Trash. Choose the intended
+library and hub before connecting.
+
+## Start a private hub
+
+Run from the Workbench root. Use a new, dedicated directory outside the app build
+and outside any folder you plan to import. The hub creates it with mode `0700`.
+It checks permissions on existing directories and files without changing them.
+
+```sh
+export DAMAI_HOME="$HOME/.local/share/damai/example"
+bun run heavy bun run build:damai
+bun run damai serve --port 4277
+```
+
+Open [the local app](http://127.0.0.1:4277/) and connect it to the hub.
+Keep using the same browser profile, host and port. Switching from `127.0.0.1`
+to `localhost` opens a different browser store. Stop the server with Control-C.
+The CLI also works with the server stopped. Pass `--home DIR` to override
+`DAMAI_HOME` for one command. There is no default directory.
+
+The listener binds only to IPv4 loopback. It serves the app build and its API.
+The browser request checks protect against unrelated web pages. Other processes
+on this computer can imitate those headers. Use this on a trusted machine.
+Data is stored locally in plaintext. The hub does not publish a service, expose
+a LAN address, monitor a folder or mirror a remote account.
+
+## Agent commands
+
+Every command emits JSON. Errors go to stderr with a nonzero exit code.
+Prefer `--stdin` for private text because command arguments can appear in logs.
+The CLI uses vault-relative paths or stable file IDs. An ambiguous path requires
+an ID. Use the exact `revision` returned by the preceding read or successful edit.
+
+```sh
+bun run damai list
+bun run damai list --all
+printf '%s\n' '# Sample' 'One line.' | bun run damai new Notes/Sample.md --stdin
+bun run damai read Notes/Sample.md
+bun run damai search 'path:Notes "one line" -tag:archive'
+bun run damai search Sample --open --limit 10
+bun run damai links Notes/Sample.md
+```
+
+Each edit below assumes the caller has read the current `id` and `revision`.
+Update the revision after each write. A conflict returns status `409`. Read
+again, inspect intervening edits and decide how to reconcile them.
+
+```sh
+bun run damai patch "$id" --if-revision "$revision" --find 'One line.' --replace 'First line.'
+printf '%s\n' 'Another line.' | bun run damai append "$id" --if-revision "$revision" --stdin
+bun run damai rename "$id" Notes/Renamed.md --if-revision "$revision"
+bun run damai trash "$id" --if-revision "$revision"
+bun run damai restore "$id" --if-revision "$revision"
+```
+
+A literal patch must match exactly once. `patch --stdin` replaces the full text.
+`append` adds precisely the supplied text. Both also accept `--text`, and may use
+`--expected-digest` to check the SHA-256 of the current UTF-8 note text instead.
+The revision checks path, content and deletion together. Rename, trash and restore
+require it. Trash retains the item. There is no permanent-delete command.
+
+## Settings
+
+`bun run damai config read` returns `{version:1,revision,settings}`. Only publish
+changes when requested. `config set` replaces the whole settings object. Preserve
+the other keys that should survive. For example, with a new hub at revision zero,
+
+```sh
+printf '%s' '{"theme":"light","fontSize":16,"vim":false}' | bun run damai config set --if-revision 0 --stdin
+```
+
+The shared [settings validator](src/vault/settings.ts) accepts declarative
+appearance, editing and keymap preferences. No shell commands, paths or
+credentials belong in settings. A client chooses when to apply them.
+
+## Pair a second local origin
+
+The static app needs no token. To authorize a second browser origin on this
+computer, create a private random token file outside the build. The following
+command refuses to replace an existing file. Run it after the first startup
+has created the private directory.
+
+```sh
+bun -e 'import {randomBytes} from "node:crypto"; import {writeFileSync} from "node:fs"; writeFileSync(process.env.DAMAI_HOME + "/pair-token", randomBytes(32).toString("hex"), {flag:"wx",mode:0o600})'
+bun run damai serve --port 4277 --allow-origin http://127.0.0.1:5277 --token-file "$DAMAI_HOME/pair-token"
+```
+
+Restart the listener with the flags above. Give the paired client the token
+privately. Never put it in a URL. Repeat `--allow-origin` for each trusted exact
+origin. HTTPS and loopback HTTP are accepted. No wildcard, path or trailing
+slash is allowed. Browser local-network restrictions still apply. Restart
+without both flags to disable pairing. A paired client has full hub access.
+
+## HTTP contract
+
+Use `X-Damai: 1` with the browser's `Sec-Fetch-Site: same-origin` for local
+requests. A paired origin instead sends `Authorization: Bearer TOKEN`. The
+hub answers CORS preflight only for explicitly enabled origins. Read
+`GET /api/hub` first and pin the returned `id` in `X-Damai-Hub` on every
+subsequent request. Missing or mismatched pins return `409`. Do not transfer
+a cursor or pending writes to a replacement hub automatically.
+
+| Method and path                      | Behavior                                                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/changes?after=N`           | Returns `{items,cursor,more}` in sequence order. Start at zero. Commit items locally before advancing. A page contains up to 100 entries or about 2 MiB, with one larger item allowed. |
+| `POST /api/changes`                  | Send `{items}` with up to 256 distinct IDs and 32 MiB of JSON. All entries commit together. After `{ok:true}`, pull again to learn the merged revisions.                               |
+| `PUT /api/blob/DIGEST`               | Upload raw bytes first. The hub verifies lowercase SHA-256 and allows up to 128 MiB per object.                                                                                        |
+| `GET /api/blob/DIGEST`               | Returns verified bytes. No path-based file access.                                                                                                                                     |
+| `GET /api/config`, `PUT /api/config` | Read or replace a version-1 settings envelope using the current revision. Maximum request size is 64 KiB.                                                                              |
+
+Changes contain the latest state per ID. A newer update moves to a later
+sequence, and a repeated unchanged upload leaves the sequence alone. The hub
+retains assets, including unreferenced uploads. Stop writers and copy the
+entire private directory to preserve SQLite and its journal files. Protect
+that copy like the original and keep independent exports of important notes.
+
+## Verify locally
+
+The browser smoke test starts two disposable loopback origins, exercises
+same-origin and paired access, then merges offline edits from separate
+IndexedDB replicas in Chromium and WebKit. It transfers a synthetic attachment
+and checks both outboxes. It uses temporary persistent browser profiles and
+warms the Loro module explicitly. The installed app's service-worker cache
+needs its own offline test.
+
+```sh
+bun run heavy bun apps/damai/scripts/hub-smoke.ts
+```
+
+To check a folder round trip, use an isolated, stable copy containing only
+the files intended for import. Set `DAMAI_VERIFY_FOLDER` to that copy.
+Optionally set `DAMAI_VERIFY_MANIFEST` to an existing JSON array of
+`[relativePath, byteLength, modifiedTime, lowercaseSha256]` rows. Without
+it the checker computes reference hashes directly from the copy. Use the
+pinned Node release.
+
+```sh
+bun run heavy node apps/damai/scripts/verify-vault.ts
+```
+
+The checker uses an offline Chromium context and an in-memory app build.
+It imports through a browser directory picker, reloads IndexedDB, checks
+links and search, and verifies the ZIP against every expected path, size
+and SHA-256. It reports aggregate JSON and exits unsuccessfully on any
+file mismatch. It never starts a file server or saves the archive. It can
+still use substantial temporary browser storage while running.

@@ -16,6 +16,7 @@ const apps = [
   ["reader", "5175"],
   ["spaced2", "5180"],
   ["arctic/Browser", "5186"],
+  ["papers", "5291"],
 ]
   .filter(([app]) => !process.env.SHARED_APPS || process.env.SHARED_APPS.split(",").includes(app!))
   .map(([app, port]) => [app!, process.env.SHARED_APP_PORT ?? port!]);
@@ -76,7 +77,7 @@ const children = [
       stderr: "inherit",
     },
   ),
-  // SHARED_APPS=arctic/Browser starts one app; the default starts all three.
+  // SHARED_APPS=arctic/Browser starts one app; the default starts all four.
   ...apps.map(([app, port]) =>
     Bun.spawn(["bun", "run", "vp", "dev", "--host", "localhost", "--port", port, "--strictPort"], {
       cwd: `${root}apps/${app}`,

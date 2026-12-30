@@ -1,0 +1,16 @@
+{
+  "name": "@workbench/pdf-runtime",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./build": "./build.ts"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.2",
+    "vite": "catalog:"
+  }
+}

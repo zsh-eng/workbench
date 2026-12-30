@@ -1,0 +1,171 @@
+import { haptic } from "./haptics";
+import { resist, spring } from "./spring";
+import { coast, place, released, type Surface } from "./panelMotion";
+
+type Side = "left" | "right";
+type Actions = {
+  eligible: (scroller: HTMLElement) => boolean;
+  reveal: (side: Side, cancel: () => void) => Surface | null;
+  settle: (surface: Surface, open: boolean) => void;
+  search: () => void;
+  cue: HTMLElement;
+};
+const reduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+const arm = 72,
+  disarm = 46;
+const excluded =
+  "button,a,input,select,textarea,video,audio,[role=slider],[role=link],.md-table-scroll,.dm-code-preview,.dm-diagram-preview,.dm-math-preview,.cm-panels,.cm-gutters";
+
+// Attach a cancellable listener only for the direction decision. Vertical
+// swipes outside the very top of a note are immediately returned to WebKit.
+export function noteGestures({ eligible, reveal, settle, search, cue }: Actions) {
+  const owner = new AbortController();
+  let end: (() => void) | undefined;
+  let settleNote: Animation | undefined, fade: Animation | undefined;
+  const clear = () => {
+    cue.style.opacity = "0";
+    cue.removeAttribute("data-armed");
+  };
+  document.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1) {
+        end?.();
+        return;
+      }
+      end?.();
+      const target = e.target;
+      if (!(target instanceof Element) || target.closest(excluded)) return;
+      const scroller = target.closest<HTMLElement>(".cm-scroller");
+      if (
+        !scroller ||
+        !eligible(scroller) ||
+        (window.visualViewport && window.visualViewport.scale !== 1)
+      )
+        return;
+      if (window.getSelection()?.isCollapsed === false) return;
+      const start = e.touches[0]!;
+      const x0 = start.clientX,
+        y0 = start.clientY;
+      // A hardware keyboard or a dismissed software keyboard can leave
+      // CodeMirror focused. Only reserve the note while the keyboard is up.
+      if (document.activeElement?.matches("input,textarea,select")) return;
+      const keyboard = (window.visualViewport?.height ?? innerHeight) < innerHeight - 110;
+      const edge = x0 <= 20 || innerWidth - x0 <= 20;
+      if (keyboard && !edge) return;
+      const atTop = scroller.scrollTop <= 2 && !keyboard;
+      const still = reduced();
+      let axis: "search" | "drawer" | undefined;
+      let surface: Surface | null = null;
+      let armed = false,
+        ticked = false,
+        distance = 0,
+        extent = 0,
+        sign = 1,
+        speed = 0,
+        height = 0;
+      let previous = 0,
+        time = e.timeStamp;
+      const scope = new AbortController();
+      const config = { capture: true, passive: false, signal: scope.signal };
+      function cancel() {
+        finish();
+      }
+      function finish(event?: TouchEvent) {
+        if (scope.signal.aborted) return;
+        scope.abort();
+        end = undefined;
+        if (!axis) return;
+        if (event?.cancelable) event.preventDefault();
+        const v = event && event.timeStamp - time < 85 ? speed : 0;
+        if (axis === "drawer" && surface) {
+          coast(surface.panel, -v);
+          settle(surface, !!event && released(distance, v, extent));
+          return;
+        }
+        scroller!.style.removeProperty("transform");
+        const committed = !!event && armed;
+        const opacity = Number(cue.style.opacity);
+        clear();
+        if (!still) {
+          const duration = committed ? 186 : 250;
+          const path = spring(height, 0, Math.min(1, Math.max(-1, v * 0.26)), duration);
+          settleNote = scroller!.animate(
+            path.points.map((t) => ({ transform: "translate3d(0," + t + "px,0)" })),
+            { duration },
+          );
+          if (opacity > 0)
+            fade = cue.animate([{ opacity }, { opacity: 0 }], { duration: committed ? 80 : 110 });
+        }
+        if (committed) search();
+      }
+      end = cancel;
+      function track(event: TouchEvent) {
+        if (!event.cancelable || event.touches.length !== 1) return cancel();
+        const touch = event.touches[0]!;
+        const dx = touch.clientX - x0,
+          dy = touch.clientY - y0,
+          ax = Math.abs(dx),
+          ay = Math.abs(dy);
+        if (!axis) {
+          if (window.getSelection()?.isCollapsed === false || !eligible(scroller!)) return cancel();
+          const sideways =
+            ax > ay && (!keyboard || (x0 <= 20 && dx > 0) || (innerWidth - x0 <= 20 && dx < 0));
+          const down = atTop && dy > 0 && scroller!.scrollTop <= 2;
+          if (!sideways && !down) return cancel();
+          // WebKit can give the first uncancelled move to scrolling. Reserve
+          // eligible pulls immediately, then resolve small diagonal drift.
+          event.preventDefault();
+          const travel = Math.max(ax, ay);
+          if (travel < 6 || (travel < 18 && travel < Math.min(ax, ay) * 1.25)) return;
+          if (sideways) {
+            sign = dx > 0 ? 1 : -1;
+            surface = reveal(dx > 0 ? "left" : "right", cancel);
+            if (!surface) return cancel();
+            extent = Math.max(1, surface.panel.offsetWidth);
+            axis = "drawer";
+          } else {
+            axis = "search";
+            settleNote?.cancel();
+            fade?.cancel();
+            haptic("prepare");
+          }
+        } else event.preventDefault();
+        distance = Math.max(0, axis === "drawer" ? dx * sign : dy);
+        if (event.timeStamp > time)
+          speed = 0.3 * speed + (0.7 * (distance - previous)) / (event.timeStamp - time);
+        previous = distance;
+        time = event.timeStamp;
+        if (axis === "drawer" && surface) {
+          const rest = extent - distance;
+          place(surface, (rest < 0 ? resist(rest, extent * 0.023) : rest) / extent);
+        } else {
+          armed = distance >= (armed ? disarm : arm);
+          if (armed && !ticked) {
+            haptic("tick");
+            ticked = true;
+          }
+          if (!still) {
+            height = Math.min(distance, arm) * 0.72 + resist(Math.max(0, distance - arm), 46);
+            scroller!.style.transform = "translate3d(0," + height + "px,0)";
+            cue.style.transform = "translateY(" + (height - 24) / 2 + "px)";
+          } else cue.style.removeProperty("transform");
+          cue.style.opacity = String(Math.min(1, Math.max(0, (distance - 12) / (arm - 12))));
+          cue.toggleAttribute("data-armed", armed);
+        }
+      }
+      document.addEventListener("touchmove", track, config);
+      document.addEventListener("touchend", finish, config);
+      document.addEventListener("touchcancel", cancel, config);
+      window.addEventListener("blur", cancel, config);
+      window.addEventListener("resize", cancel, config);
+    },
+    { capture: true, passive: true, signal: owner.signal },
+  );
+  return () => {
+    owner.abort();
+    end?.();
+    settleNote?.cancel();
+    fade?.cancel();
+  };
+}

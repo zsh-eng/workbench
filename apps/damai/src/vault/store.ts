@@ -1,0 +1,530 @@
+import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { ImageFrames, readFrame, type Frame } from "./imageFrames";
+import { incomingEdits, mergeEntries, type Edit } from "./records";
+import { PathConflict, PathIndex } from "./paths";
+import type { Entry, Hub } from "./types";
+
+// Local presentation hints stay out of the file, sync payload and its revision.
+type Row = { entry: Entry; revision: number; frame?: Frame; checkpoint?: string; edits?: Edit[] };
+type Pending = { id: string; token: string };
+export type Binding = { hub: Hub; origin: string; cursor: number; generation: string };
+export type Draft = {
+  actor: string;
+  token: string;
+  id: string;
+  at: number;
+  text: string;
+  base: Entry;
+  edits?: Edit[];
+  // If the preceding checkpoint succeeds, the remainder starts there.
+  // If it fails, edits still cover the entire draft from the old base.
+  after?: { token: string; edits: Edit[] };
+};
+export function advanceDraft(draft: Draft, token: string, base: Entry): Draft {
+  const edits = draft.after?.token === token ? draft.after.edits : undefined;
+  return { ...draft, base, edits, after: undefined };
+}
+type RestorePoint = { id: string; at: number; text: string };
+interface Schema extends DBSchema {
+  entries: { key: string; value: Row };
+  objects: { key: string; value: Blob | ArrayBuffer };
+  pending: { key: string; value: Pending };
+  meta: { key: string; value: unknown };
+  drafts: { key: string; value: Draft };
+  history: { key: [string, number]; value: RestorePoint };
+}
+type DB = IDBPDatabase<Schema>;
+export class StaleFile extends Error {
+  constructor() {
+    super("A related file changed. Try again.");
+  }
+}
+type Commit = {
+  /** Text offsets in a rename and the base used for crash recovery must
+   * still be current under the same lock as the writes they authorize. */
+  unchanged?: readonly Entry[];
+  // A new local version may skip merging only while we can still
+  // prove its base is the same row in memory and on disk.
+  derivedFrom?: Entry;
+  draft?: Draft;
+  recovering?: boolean;
+  /** Explicit restores require clean editors and a pre-restore checkpoint. */
+  restore?: () => boolean;
+  origin?: "local" | "pull";
+  files?: ReadonlyMap<string, Blob>;
+  /** Compare-and-swap prevents a merge from advancing another hub's cursor. */
+  position?: { generation: string; before: number; after: number };
+};
+export type Listener = (items: readonly Entry[], local: boolean) => void;
+const historyRange = (id: string) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
+const slot = "hub-binding";
+const pathsVersion = "paths-version";
+// The hub retains immutable attachments. Only trust knowledge from this
+// connection, even when a replacement hub uses the same URL.
+const confirmedFile = (digest: string) => "hub-blob:" + digest;
+
+function mismatched() {
+  return Error("The connection changed in another window. Reopen this vault.");
+}
+
+export class Vault {
+  readonly actor = crypto.randomUUID();
+  readonly entries = new Map<string, Entry>();
+  private revisions = new Map<string, number>();
+  private listeners = new Set<Listener>();
+  private channel?: BroadcastChannel;
+  readonly images = new ImageFrames();
+  private paths = new PathIndex();
+  private pathsVersion = 0;
+  private constructor(
+    readonly key: string,
+    private db: DB,
+  ) {}
+
+  static async open(key: string, onError: (e: unknown) => void = console.error) {
+    const name = "damai.v1." + key;
+    const db = await openDB<Schema>(name, 2, {
+      upgrade(db, version) {
+        db.createObjectStore("drafts");
+        if (version >= 1) return;
+        db.createObjectStore("entries");
+        db.createObjectStore("objects");
+        db.createObjectStore("pending");
+        db.createObjectStore("meta");
+        db.createObjectStore("history");
+      },
+      blocking() {
+        db.close();
+      },
+    });
+    const vault = new Vault(key, db);
+    if (typeof BroadcastChannel !== "undefined") {
+      vault.channel = new BroadcastChannel(name);
+      vault.channel.onmessage = (e) => {
+        if (Array.isArray(e.data)) void vault.refresh(e.data).catch(onError);
+      };
+    }
+    await vault.refresh();
+    return vault;
+  }
+  close() {
+    this.channel?.close();
+    this.listeners.clear();
+    this.db.close();
+  }
+  subscribe(listener: Listener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  live() {
+    return [...this.entries.values()].filter((e) => !e.deleted);
+  }
+  byPath(path: string, except?: string) {
+    return this.paths.get(path, except);
+  }
+  conflicts(path: string, moving?: Entry) {
+    return this.paths.conflicts(path, moving);
+  }
+  // Offsets apply to one exact revision transition. A skipped broadcast,
+  // a migrated row or a busy editor must never replay them over another base.
+  private transitions = new WeakMap<Entry, { revision: number; edits: Edit[] }>();
+  private viewed = new Map<string, () => Entry | undefined>();
+  observeText(id: string, displayed: () => Entry | undefined) {
+    this.viewed.set(id, displayed);
+    return () => this.viewed.delete(id);
+  }
+  editsFrom(before: Entry) {
+    const step = this.transitions.get(before);
+    if (step && step.revision === this.revisions.get(before.id)) return step.edits;
+  }
+  // An IME can defer several pulls just as a background tab can miss
+  // broadcasts. A first snapshot can also lack a row delta. Map from the
+  // displayed note in either case, outside the IndexedDB transaction.
+  private async mapDisplayed(rows: Row[]) {
+    for (const { entry, revision, edits } of rows) {
+      if (!entry.snapshot) continue;
+      const seen = this.revisions.get(entry.id) ?? 0;
+      if (revision <= seen) continue;
+      const before = this.viewed.get(entry.id)?.();
+      if (
+        !before ||
+        before.text === entry.text ||
+        (edits && revision === seen + 1 && before === this.entries.get(entry.id))
+      )
+        continue;
+      const mapped = await incomingEdits(before, entry).catch(() => undefined);
+      if (mapped?.length && (this.revisions.get(entry.id) ?? 0) < revision)
+        this.transitions.set(before, { revision, edits: mapped });
+    }
+  }
+  private remember(rows: Row[], local = false) {
+    const changed: Entry[] = [];
+    for (const { entry, revision, frame, edits } of rows) {
+      const seen = this.revisions.get(entry.id) ?? 0;
+      if (seen >= revision) continue;
+      const prior = this.entries.get(entry.id);
+      if (prior && edits && seen + 1 === revision) this.transitions.set(prior, { revision, edits });
+      if (prior && !prior.deleted && (entry.path !== prior.path || entry.deleted))
+        this.paths.remove(prior);
+      if (!entry.deleted) this.paths.add(entry);
+      if (entry.asset) this.images.track(entry, frame);
+      this.revisions.set(entry.id, revision);
+      this.entries.set(entry.id, entry);
+      changed.push(entry);
+    }
+    if (changed.length) for (const listener of this.listeners) listener(changed, local);
+  }
+  private read(ids: readonly string[]) {
+    const tx = this.db.transaction("entries");
+    return Promise.all(ids.map((id) => tx.store.get(id)));
+  }
+  async refresh(ids?: string[]) {
+    let rows: Row[], version: number | undefined;
+    if (ids) rows = (await this.read(ids)).filter((r): r is Row => !!r);
+    else {
+      const tx = this.db.transaction(["entries", "meta"]);
+      [rows, version] = await Promise.all([
+        tx.objectStore("entries").getAll(),
+        tx.objectStore("meta").get(pathsVersion) as Promise<number | undefined>,
+      ]);
+    }
+    if (this.viewed.size) await this.mapDisplayed(rows);
+    this.pathsVersion = Math.max(this.pathsVersion, version ?? 0);
+    this.remember(rows);
+  }
+  meta<T>(name: string) {
+    return this.db.get("meta", name) as Promise<T | undefined>;
+  }
+  setMeta(name: string, value: unknown) {
+    return this.db.put("meta", value, name);
+  }
+  binding() {
+    return this.meta<Binding>(slot);
+  }
+  async connect(hub: Hub, origin: string, previous?: string) {
+    const tx = this.db.transaction(["meta", "entries", "pending"], "readwrite");
+    const m = tx.objectStore("meta");
+    const prior = (await m.get(slot)) as Binding | undefined;
+    if (prior?.generation !== previous) throw mismatched();
+    if (prior?.hub.id === hub.id && prior.origin === origin) return prior;
+    const binding: Binding = { hub, origin, generation: crypto.randomUUID(), cursor: 0 };
+    await m.put(binding, slot);
+    const queue = tx.objectStore("pending");
+    for (const id of await tx.objectStore("entries").getAllKeys())
+      void queue.put({ id, token: crypto.randomUUID() }, id);
+    await tx.done;
+    return binding;
+  }
+  async disconnect(generation: string) {
+    const tx = this.db.transaction("meta", "readwrite");
+    const prior = (await tx.store.get(slot)) as Binding | undefined;
+    if (prior?.generation !== generation) throw mismatched();
+    await tx.store.delete(slot);
+    await tx.done;
+  }
+  async queued(generation: string, limit = 96, after?: string) {
+    const tx = this.db.transaction(["meta", "entries", "pending"]);
+    if (
+      ((await tx.objectStore("meta").get(slot)) as Binding | undefined)?.generation !== generation
+    )
+      throw mismatched();
+    const range = after === undefined ? undefined : IDBKeyRange.lowerBound(after, true);
+    const pending = await tx.objectStore("pending").getAll(range, limit);
+    const entries = tx.objectStore("entries");
+    return Promise.all(
+      pending.map(async (p) => {
+        const { entry } = (await entries.get(p.id))!;
+        const uploaded =
+          !!entry.asset &&
+          (await tx.objectStore("meta").get(confirmedFile(entry.asset.digest))) === generation;
+        return { ...p, entry, uploaded };
+      }),
+    );
+  }
+  count() {
+    return this.db.count("pending");
+  }
+  async acknowledge(generation: string, receipts: (Pending & { entry?: Entry })[]) {
+    const tx = this.db.transaction(["meta", "pending"], "readwrite");
+    const current = (await tx.objectStore("meta").get(slot)) as Binding | undefined;
+    if (current?.generation !== generation) throw mismatched();
+    const pending = tx.objectStore("pending");
+    await Promise.all(
+      receipts.map(async ({ id, token, entry }) => {
+        if (entry?.asset)
+          await tx.objectStore("meta").put(generation, confirmedFile(entry.asset.digest));
+        if ((await pending.get(id))?.token === token) await pending.delete(id);
+      }),
+    );
+    await tx.done;
+  }
+  private supportsBlob?: Promise<boolean>;
+  private async checkBlob() {
+    // WKWebView and Safari may reject Blob storage in ephemeral profiles.
+    // Probe a complete transaction once, only when adding the first file.
+    const key = "probe-" + this.actor;
+    try {
+      await this.db.put("objects", new Blob(["."]), key);
+      await this.db.delete("objects", key);
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && ["UnknownError", "DataCloneError"].includes(error.name))
+        return false;
+      throw error;
+    }
+  }
+  private async prepare(file: Blob) {
+    return (await (this.supportsBlob ??= this.checkBlob())) ? file : file.arrayBuffer();
+  }
+  async object(digest: string) {
+    const value = await this.db.get("objects", digest);
+    return value instanceof ArrayBuffer ? new Blob([value]) : value;
+  }
+  async cacheObject(digest: string, file: Blob) {
+    return this.db.put("objects", await this.prepare(file), digest);
+  }
+  async has(digest: string) {
+    return !!(await this.db.getKey("objects", digest));
+  }
+  saveDraft(draft: Draft) {
+    return this.db.put("drafts", draft, draft.actor + "/" + draft.id);
+  }
+  async drafts() {
+    // A keystroke can enqueue its journal *after* a checkpoint has taken
+    // the IDB write lock, but before the editor hears it succeeded. Match
+    // its exact token on restart, never just the (possibly repeated) text.
+    const tx = this.db.transaction(["drafts", "entries"]);
+    const drafts = await tx.objectStore("drafts").getAll();
+    return Promise.all(
+      drafts.map(async (draft) => {
+        if (!draft.after) return draft;
+        const prior = await tx.objectStore("entries").get(draft.id);
+        return prior?.checkpoint === draft.after.token
+          ? advanceDraft(draft, draft.after.token, prior.entry)
+          : draft;
+      }),
+    );
+  }
+  history(id: string) {
+    return this.db.getAll("history", historyRange(id));
+  }
+  // The history panel can browse checkpoints without retaining up to 30
+  // full copies of a large note or reading unrelated entries.
+  async historyTimes(id: string) {
+    return (await this.db.getAllKeys("history", historyRange(id))).map(([, at]) => at);
+  }
+  historyAt(id: string, at: number) {
+    return this.db.get("history", [id, at]);
+  }
+  /** Per-row optimistic compare and swap. Merging Loro or hashing a blob
+   * may yield to the event loop, so do both before opening the write tx.
+   * A tab crash cannot commit a row without its blob or its retry token. */
+  async commit(items: readonly Entry[], opts: Commit = {}) {
+    const paths = new Map(
+      items.flatMap((e) => (e.asset ? [[e.asset.digest, e.path] as const] : [])),
+    );
+    const frames = new Map<string, Frame>();
+    const files = await Promise.all(
+      Array.from(opts.files ?? [], async ([key, file]) => {
+        const [stored, frame] = await Promise.all([
+          this.prepare(file),
+          readFrame(paths.get(key) ?? "", file),
+        ]);
+        if (frame) frames.set(key, frame);
+        return [key, stored] as const;
+      }),
+    );
+    const ids = items.map((e) => e.id);
+    const required = new Map<string, number>();
+    for (const value of opts.unchanged ?? []) {
+      if (this.entries.get(value.id) !== value) throw new StaleFile();
+      required.set(value.id, this.revisions.get(value.id)!);
+    }
+    const checks = required.size ? [...new Set([...ids, ...required.keys()])] : ids;
+    if (new Set(ids).size !== ids.length) throw Error("Duplicate file in transaction.");
+    for (;;) {
+      const before = await this.read(ids);
+      const rows = await Promise.all(
+        items.map(async (entry, i) => {
+          const old = before[i];
+          if (!old)
+            return { entry, revision: 1, frame: entry.asset && frames.get(entry.asset.digest) };
+          const derived = opts.derivedFrom;
+          const same =
+            derived &&
+            derived.id === entry.id &&
+            derived === this.entries.get(entry.id) &&
+            old.revision === this.revisions.get(entry.id);
+          const edits: Edit[] | undefined = same
+            ? opts.draft?.edits
+            : entry.snapshot && this.viewed.has(entry.id)
+              ? []
+              : undefined;
+          const next =
+            same && derived === entry
+              ? old.entry
+              : same
+                ? entry
+                : await mergeEntries(old.entry, entry, edits);
+          return next === old.entry
+            ? old
+            : {
+                ...old,
+                entry: next,
+                revision: old.revision + 1,
+                edits: edits?.length ? edits : undefined,
+                // An unseen concurrent edit is never a valid new draft base.
+                checkpoint: next === entry ? opts.draft?.token : undefined,
+              };
+        }),
+      );
+      const writes = rows.filter((row, i) => row !== before[i]);
+      const local = opts.origin !== "pull";
+      const moved = rows.filter(({ entry }, i) => {
+        const prior = before[i]?.entry;
+        return (
+          (prior?.deleted ? undefined : prior?.path) !== (entry.deleted ? undefined : entry.path)
+        );
+      });
+      const tx = this.db.transaction(
+        ["entries", "objects", "pending", "meta", "history", "drafts"],
+        "readwrite",
+      );
+      const entries = tx.objectStore("entries"),
+        objects = tx.objectStore("objects"),
+        meta = tx.objectStore("meta");
+      const draft = opts.draft,
+        key = draft ? draft.actor + "/" + draft.id : "";
+      const [revisions, binding, present, journal, version] = await Promise.all([
+        Promise.all(checks.map(async (id) => (await entries.get(id))?.revision)),
+        opts.position ? (meta.get(slot) as Promise<Binding | undefined>) : undefined,
+        Promise.all(
+          writes.map(({ entry }) =>
+            entry.asset && !opts.files?.has(entry.asset.digest)
+              ? objects.getKey(entry.asset.digest)
+              : Promise.resolve(true),
+          ),
+        ),
+        draft ? tx.objectStore("drafts").get(key) : undefined,
+        moved.length ? (meta.get(pathsVersion) as Promise<number | undefined>) : undefined,
+      ]);
+      if (opts.recovering && (!draft || journal?.token !== draft.token)) {
+        await tx.done;
+        return [];
+      }
+      if (
+        opts.position &&
+        (binding?.generation !== opts.position.generation ||
+          binding.cursor !== opts.position.before)
+      )
+        throw mismatched();
+      if (
+        required.size &&
+        checks.some((id, i) => required.has(id) && required.get(id) !== revisions[i])
+      )
+        throw new StaleFile();
+      if (before.some((row, i) => revisions[i] !== row?.revision)) {
+        await tx.done;
+        continue;
+      }
+      // Protect against an unseen create/rename in another tab, including
+      // a new ID which cannot be covered by the per-row revision checks.
+      // Content-only writes never load or advance the path version.
+      const priorVersion = version ?? 0;
+      if (local && moved.length) {
+        if (this.pathsVersion !== priorVersion) {
+          await tx.done;
+          await this.refresh();
+          continue;
+        }
+        const staged = moved.length > 1 ? new PathIndex() : undefined;
+        for (const { entry } of moved) {
+          if (entry.deleted) continue;
+          if (
+            this.paths.conflicts(entry.path, this.entries.get(entry.id)) ||
+            staged?.conflicts(entry.path)
+          )
+            throw new PathConflict("A file or folder already uses " + entry.path + ".");
+          staged?.add(entry);
+        }
+      }
+      if (present.some((key) => !key)) throw Error("An attachment has not arrived yet.");
+      const now = Date.now(),
+        history = tx.objectStore("history");
+      const changed = before.filter(
+        (row, i): row is Row =>
+          row !== undefined && row.entry.kind === "note" && row.entry.text !== rows[i].entry.text,
+      );
+      const versions = await Promise.all(
+        changed.map(({ entry }) => history.getAllKeys(historyRange(entry.id))),
+      );
+      if (opts.restore) {
+        // Another tab may have journaled a keystroke without advancing
+        // the entry revision yet. Check it under the same write lock.
+        const drafts = await tx.objectStore("drafts").getAllKeys();
+        if (!opts.restore() || drafts.some((key) => ids.some((id) => key.endsWith("/" + id))))
+          throw new StaleFile();
+      }
+      // All remaining writes are synchronous IDB requests in a single tx.
+      // Abort explicitly if e.g. a browser refuses to clone a large Blob.
+      const pending: Promise<unknown>[] = [];
+      try {
+        if (moved.length) pending.push(meta.put(priorVersion + 1, pathsVersion));
+        if (draft && journal?.token === draft.token)
+          pending.push(tx.objectStore("drafts").delete(key));
+        else if (
+          draft &&
+          journal &&
+          opts.derivedFrom &&
+          items[0]?.id === draft.id &&
+          journal.base.text === opts.derivedFrom.text &&
+          journal.base.snapshot === opts.derivedFrom.snapshot
+        ) {
+          // Typing continued during this checkpoint. Advance the journal to
+          // our own edit, never to a merged version with unseen remote text.
+          pending.push(
+            tx.objectStore("drafts").put(advanceDraft(journal, draft.token, items[0]), key),
+          );
+        }
+        for (const [i, { entry }] of changed.entries()) {
+          const keys = versions[i];
+          const last = keys.at(-1)?.[1];
+          if (!opts.restore && last !== undefined && now - last < 5 * 60_000) continue;
+          // Never overwrite a checkpoint in the same millisecond or after a clock rollback.
+          const at = last === undefined ? now : Math.max(now, last + 1);
+          pending.push(history.add({ id: entry.id, text: entry.text, at }, [entry.id, at]));
+          if (keys.length >= 30) pending.push(history.delete(keys[0]));
+        }
+        for (const [digest, file] of files) pending.push(objects.put(file, digest));
+        for (const row of writes) {
+          const id = row.entry.id;
+          pending.push(entries.put(row, id));
+          if (local)
+            pending.push(tx.objectStore("pending").put({ id, token: crypto.randomUUID() }, id));
+        }
+        if (opts.position) {
+          for (const { asset } of items)
+            if (asset)
+              pending.push(meta.put(opts.position.generation, confirmedFile(asset.digest)));
+          pending.push(meta.put({ ...binding, cursor: opts.position.after }, slot));
+        }
+        await Promise.all([...pending, tx.done]);
+      } catch (e) {
+        try {
+          tx.abort();
+        } catch {
+          /* already aborted */
+        }
+        await Promise.allSettled([...pending, tx.done]);
+        throw e;
+      }
+      if (this.viewed.size) await this.mapDisplayed(rows);
+      if (moved.length && priorVersion === this.pathsVersion) this.pathsVersion++;
+      this.remember(rows, local);
+      if (writes.length) this.channel?.postMessage(writes.map((r) => r.entry.id));
+      return rows.map((row) => row.entry);
+    }
+  }
+}

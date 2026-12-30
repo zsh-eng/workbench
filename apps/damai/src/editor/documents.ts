@@ -1,0 +1,472 @@
+import { Annotation, type ChangeDesc, ChangeSet, Text, Transaction } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
+import type { EditorView } from "@codemirror/view";
+import {
+  displayName,
+  type Edit,
+  EngineUnavailable,
+  incomingEdits,
+  newNote,
+} from "../vault/records";
+import { advanceDraft, StaleFile, type Draft, type Vault } from "../vault/store";
+import type { Entry } from "../vault/types";
+import { WriterClient, type Writer } from "./writer";
+
+export const mirrored = Annotation.define<boolean>();
+type Problems = (e: unknown) => void;
+
+export function textChange(before: string, after: string) {
+  let from = 0,
+    a = before.length,
+    b = after.length;
+  while (from < a && from < b && before.charCodeAt(from) === after.charCodeAt(from)) from++;
+  if (from > 0 && /[\ud800-\udbff]/.test(before[from - 1])) from--;
+  while (a > from && b > from && before.charCodeAt(a - 1) === after.charCodeAt(b - 1)) {
+    a--;
+    b--;
+  }
+  if (a < before.length && /[\udc00-\udfff]/.test(before[a])) {
+    a++;
+    b++;
+  }
+  return ChangeSet.of({ from, to: a, insert: after.slice(from, b) }, before.length);
+}
+function ranges(changes: ChangeDesc) {
+  const result: Edit[] = [];
+  changes.iterChangedRanges((from, to, start, end) => result.push([from, to, start, end]));
+  return result;
+}
+
+// Mapping a single replacement through CodeMirror's history can discard
+// a local undo between two unrelated remote changes. Use precise ranges
+// only if they reproduce the authoritative text from this exact editor.
+function project(before: Text, after: string, edits?: Edit[]) {
+  if (edits?.length) {
+    try {
+      const changes = ChangeSet.of(
+        edits.map(([from, to, start, end]) => ({ from, to, insert: after.slice(start, end) })),
+        before.length,
+      );
+      const doc = changes.apply(before);
+      if (doc.toString() === after) return { changes, doc };
+    } catch {
+      // An invalid local hint must not prevent a committed note from opening.
+    }
+  }
+  const changes = textChange(before.toString(), after);
+  return { changes, doc: changes.apply(before) };
+}
+
+export class Buffer {
+  private views = new Set<EditorView>();
+  private unobserve?: () => void;
+  private base: Entry;
+  private content: Text;
+  private draft?: Draft;
+  private edits?: ChangeDesc;
+  private merged?: { latest: Entry; edits: Edit[] };
+  private following?: { token: string; edits: ChangeDesc };
+  private checkpoint?: Promise<void>;
+  private timer?: ReturnType<typeof setTimeout>;
+  private deadline?: ReturnType<typeof setTimeout>;
+  private composing = new Set<EditorView>();
+  private pendingIO?: Promise<IDBValidKey>;
+  private journalError?: unknown;
+  constructor(
+    private vault: Vault,
+    entry: Entry,
+    private write: Writer,
+    private problem: Problems,
+    private retry: () => void,
+    private prepare?: () => void,
+  ) {
+    this.base = entry;
+    this.content = Text.of(entry.text.split("\n"));
+  }
+  get doc() {
+    return this.content;
+  }
+  get busy() {
+    return !!this.checkpoint || !!this.draft;
+  }
+  matches(entry: Entry) {
+    return !this.busy && !this.composing.size && this.base === entry;
+  }
+  get open() {
+    return this.views.size > 0;
+  }
+  attach(view: EditorView) {
+    this.views.add(view);
+    this.unobserve ??= this.vault.observeText(this.base.id, () =>
+      this.busy ? undefined : this.base,
+    );
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      clearTimeout(settling);
+      this.composing.add(view);
+    };
+    const end = () => {
+      // CodeMirror delivers the final DOM change after compositionend.
+      // Keep deferring remote updates during that gap and any new composition.
+      clearTimeout(settling);
+      settling = setTimeout(() => {
+        this.composing.delete(view);
+        this.accept();
+      }, 20);
+    };
+    // Android Chrome routes IME events through EditContext. CodeMirror
+    // attaches it to the content element only while the pane is editable.
+    const content = view.contentDOM as HTMLElement & { editContext?: EventTarget };
+    let input: EventTarget | undefined;
+    const unbind = () => {
+      input?.removeEventListener("compositionstart", start);
+      input?.removeEventListener("compositionend", end);
+    };
+    const rebind = () => {
+      const next = content.editContext ?? content;
+      if (input === next) return;
+      unbind();
+      if (this.composing.has(view)) end();
+      input = next;
+      input.addEventListener("compositionstart", start);
+      input.addEventListener("compositionend", end);
+    };
+    rebind();
+    const detach = () => {
+      unbind();
+      clearTimeout(settling);
+      this.views.delete(view);
+      if (!this.open) {
+        this.unobserve?.();
+        this.unobserve = undefined;
+      }
+      this.composing.delete(view);
+      this.accept();
+      this.save();
+    };
+    return { rebind, detach };
+  }
+  private send(changes: ChangeSet, except?: EditorView) {
+    for (const view of this.views) {
+      if (view === except) continue;
+      view.dispatch({
+        changes,
+        annotations: [
+          mirrored.of(true),
+          isolateHistory.of("full"),
+          Transaction.addToHistory.of(false),
+        ],
+      });
+    }
+  }
+  edit(view: EditorView | undefined, changes: ChangeSet, next: Text) {
+    this.content = next;
+    this.merged = undefined;
+    const delta = changes.desc;
+    this.edits = this.edits?.composeDesc(delta) ?? delta;
+    const after = this.following;
+    if (after) after.edits = after.edits.composeDesc(delta);
+    const draft = (this.draft = {
+      actor: this.vault.actor,
+      id: this.base.id,
+      base: this.base,
+      token: crypto.randomUUID(),
+      at: Date.now(),
+      text: next.toString(),
+      edits: ranges(this.edits),
+      after: after && { token: after.token, edits: ranges(after.edits) },
+    });
+    this.pendingIO = this.vault.saveDraft(draft);
+    this.prepare?.();
+    void this.pendingIO.then(
+      () => {
+        this.journalError = undefined;
+      },
+      (e) => {
+        if (!this.journalError) this.problem(e);
+        this.journalError = e;
+      },
+    );
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.save(), 280);
+    this.deadline ??= setTimeout(() => this.save(), 1800);
+    this.send(changes, view);
+  }
+  replace(text: string) {
+    const changes = textChange(this.content.toString(), text);
+    if (!changes.empty) this.edit(undefined, changes, changes.apply(this.content));
+  }
+  accept() {
+    // Never replace an unfinished composition, nor treat unseen remote
+    // insertions as deletions by local typing. The next idle checkpoint
+    // merges with durable state using its own exact Loro base.
+    if (this.busy || this.composing.size) return;
+    const latest = this.vault.entries.get(this.base.id);
+    if (!latest || latest === this.base) return;
+    const edits =
+      this.merged?.latest === latest ? this.merged.edits : this.vault.editsFrom(this.base);
+    this.merged = undefined;
+    if (latest.text !== this.base.text) {
+      const { changes, doc } = project(this.content, latest.text, edits);
+      this.content = doc;
+      this.send(changes);
+    }
+    this.base = latest;
+  }
+  save() {
+    void this.flush().catch(this.problem);
+  }
+  async flush(): Promise<void> {
+    clearTimeout(this.timer);
+    clearTimeout(this.deadline);
+    this.deadline = undefined;
+    if (this.checkpoint) {
+      await this.checkpoint;
+      if (this.draft) return this.flush();
+      return;
+    }
+    const draft = this.draft;
+    if (!draft) return;
+    const pending = this.pendingIO;
+    // Track keystrokes during the write against both possible outcomes.
+    // These are descriptions only, without another copy of the inserted text.
+    const following = (this.following = {
+      token: draft.token,
+      edits: ChangeSet.empty(draft.text.length).desc,
+    });
+    this.checkpoint = (async () => {
+      const entry = await this.write(draft);
+      await pending?.catch(() => undefined);
+      await this.vault.commit([entry], { derivedFrom: this.base, draft });
+      // A pull may finish while the editor waits for its checkpoint or
+      // maps the merge. Use the current row and retry only the mapping.
+      while (this.open && this.draft === draft) {
+        const latest = this.vault.entries.get(entry.id);
+        if (!latest || latest.text === entry.text || this.vault.editsFrom(entry)) break;
+        const edits = await incomingEdits(entry, latest).catch(() => undefined);
+        if (this.vault.entries.get(entry.id) !== latest) continue;
+        if (edits?.length && this.draft === draft) this.merged = { latest, edits };
+        break;
+      }
+      this.base = entry;
+      // Keep typing on our chain until all edits are durable. No
+      // concurrent input may be cleared by an older acknowledgement.
+      if (this.draft === draft) {
+        this.draft = undefined;
+        this.edits = undefined;
+      } else if (this.draft) {
+        this.draft = advanceDraft(this.draft, draft.token, entry);
+        this.edits = following.edits;
+      }
+    })();
+    try {
+      await this.checkpoint;
+    } catch (error) {
+      if (error instanceof EngineUnavailable) this.retry();
+      throw error;
+    } finally {
+      this.checkpoint = undefined;
+      this.following = undefined;
+      this.accept();
+    }
+    if (this.draft) return this.flush();
+  }
+}
+
+const writerLock = (id: string) => "damai.writer." + id;
+export class Documents {
+  private writer = new WriterClient();
+  private buffers = new Map<string, Buffer>();
+  private release: () => void;
+  private unlock?: () => void;
+  private recovering?: Promise<number>;
+  private retryTimer?: ReturnType<typeof setTimeout>;
+  private retryDelay = 1000;
+  private retryRecovery = false;
+  constructor(
+    private vault: Vault,
+    private problem: Problems,
+    private write: Writer = this.writer.write,
+  ) {
+    this.release = vault.subscribe((items) => {
+      for (const item of items) this.buffers.get(item.id)?.accept();
+    });
+    if (typeof window !== "undefined") {
+      // Every edit already starts its own durable journal transaction. On
+      // pagehide a new worker request is too late and WebKit aborts the fetch.
+      // Keep the normal idle timer in background tabs, flush on return and
+      // let the next launch replay the journal after an immediate reload.
+      window.addEventListener("online", this.reconnect);
+      document.addEventListener("visibilitychange", this.save);
+    }
+  }
+  // A failed engine load leaves the journal in place. A reconnect wakes
+  // it immediately. A server restart or a transient fetch failure might
+  // produce no online event, so use one backoff timer across all panes.
+  private schedule = () => {
+    if (this.retryTimer !== undefined) return;
+    this.retryTimer = setTimeout(this.retry, this.retryDelay);
+    this.retryDelay = Math.min(30000, this.retryDelay * 2);
+  };
+  private reconnect = () => {
+    this.writer.reconnect();
+    this.retry();
+  };
+  private retry = () => {
+    if (this.retryTimer === undefined) return;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    const restore = this.retryRecovery && !this.recovering;
+    if (restore) this.retryRecovery = false;
+    void Promise.all([this.flush(), restore && this.recover()]).then(
+      () => {
+        if (this.retryTimer === undefined) this.retryDelay = 1000;
+      },
+      (e) => {
+        if (!(e instanceof EngineUnavailable)) this.problem(e);
+      },
+    );
+  };
+  recover() {
+    return (this.recovering ??= this.restoreDrafts().finally(() => {
+      this.recovering = undefined;
+      if (this.retryRecovery) this.schedule();
+    }));
+  }
+  private async restoreDrafts() {
+    const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+    // A live tab owns its journal until it closes or crashes.
+    if (locks && !this.unlock)
+      await new Promise<void>((ready, reject) => {
+        void locks
+          .request(
+            writerLock(this.vault.actor),
+            () =>
+              new Promise<void>((release) => {
+                this.unlock = release;
+                ready();
+              }),
+          )
+          .catch(reject);
+      });
+    let recovered = 0;
+    for (const draft of await this.vault.drafts()) {
+      if (draft.actor === this.vault.actor) continue;
+      const restore = async () => {
+        if (!draft.text.isWellFormed())
+          throw Error("A draft contains an incomplete character. It remains on this device.");
+        const latest = this.vault.entries.get(draft.id);
+        const options = { draft, recovering: true };
+        if (
+          latest &&
+          (latest.text === draft.text ||
+            (latest.text === draft.base.text && latest.snapshot === draft.base.snapshot))
+        ) {
+          const entry = latest.text === draft.text ? latest : await this.write(draft);
+          try {
+            if ((await this.vault.commit([entry], { ...options, unchanged: [latest] })).length)
+              recovered++;
+            return;
+          } catch (error) {
+            if (!(error instanceof StaleFile)) throw error;
+          }
+        }
+        // A preceding checkpoint or another tab could already include part
+        // of this draft. Keep both versions rather than applying it twice.
+        const path =
+          "Recovered/" + displayName(draft.base.path) + " " + draft.token.slice(0, 8) + ".md";
+        const copy = newNote(path, draft.text, this.vault.actor, draft.at);
+        if ((await this.vault.commit([copy], options)).length) recovered++;
+      };
+      try {
+        if (locks)
+          await locks.request(writerLock(draft.actor), { ifAvailable: true }, (lock) =>
+            lock ? restore() : undefined,
+          );
+        else if (Date.now() - draft.at > 120_000) await restore();
+      } catch (error) {
+        // The journal survives a failed restore. Other drafts remain independent.
+        if (error instanceof EngineUnavailable) this.retryRecovery = true;
+        this.problem(error);
+      }
+    }
+    return recovered;
+  }
+  get(entry: Entry) {
+    let buffer = this.buffers.get(entry.id);
+    if (!buffer) {
+      buffer = new Buffer(
+        this.vault,
+        this.vault.entries.get(entry.id) ?? entry,
+        this.write,
+        this.problem,
+        this.schedule,
+        this.write === this.writer.write ? this.writer.prepare : undefined,
+      );
+      if (this.buffers.size >= 18) {
+        for (const [id, b] of this.buffers)
+          if (!b.busy && !b.open) {
+            this.buffers.delete(id);
+            break;
+          }
+      }
+      this.buffers.set(entry.id, buffer);
+    }
+    return buffer;
+  }
+  async restoreVersion(base: Entry, text: string) {
+    const current = () =>
+      !base.deleted &&
+      base.kind === "note" &&
+      this.vault.entries.get(base.id) === base &&
+      this.get(base).matches(base);
+    try {
+      if (!current()) throw new StaleFile();
+      // Prepare against the reviewed version without touching the live
+      // editor or journal. Only a successful commit updates open panes.
+      const next = await this.write({
+        base,
+        id: base.id,
+        text,
+        actor: this.vault.actor,
+        at: Date.now(),
+        token: crypto.randomUUID(),
+      });
+      const [restored] = await this.vault.commit([next], {
+        unchanged: [base],
+        derivedFrom: base,
+        restore: current,
+      });
+      return restored;
+    } catch (e) {
+      if (!(e instanceof StaleFile)) throw e;
+      await this.vault.refresh([base.id]);
+      throw Error("This note changed. Reopen version history to review it.");
+    }
+  }
+  get busy() {
+    return Array.from(this.buffers.values()).some((v) => v.busy);
+  }
+  async flush() {
+    // A second pane can dirty another buffer while a slower write is pending.
+    do {
+      await Promise.all([...this.buffers.values()].map((buffer) => buffer.flush()));
+    } while (this.busy);
+  }
+  private save = () => {
+    if (!document.hidden) void this.flush().catch(this.problem);
+  };
+  async close() {
+    await this.recovering?.catch(this.problem);
+    await this.flush();
+    this.unlock?.();
+    this.release();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.writer.close();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("online", this.reconnect);
+      document.removeEventListener("visibilitychange", this.save);
+    }
+  }
+}

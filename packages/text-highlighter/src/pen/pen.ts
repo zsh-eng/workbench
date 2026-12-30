@@ -10,7 +10,7 @@ import {
 } from "./geometry";
 import { GRAIN_HEIGHT, GRAIN_WIDTH, grainTile } from "./grain";
 import { linesOf, type PenHighlight } from "./lines";
-import { drawOn, liftOff, prefersReducedMotion } from "./motion";
+import { drawOn, liftOff, prefersReducedMotion, stopStroke } from "./motion";
 
 export interface DrawOptions {
   nib: PenNib;
@@ -82,7 +82,7 @@ export function createPen(
   { strokeClass = "text-pen-stroke", inkClass = "text-pen-ink" }: PenOptions = {},
 ): Pen {
   const strokes = new Map<string, Stroke>();
-  const lifting = new Set<HTMLElement>();
+  const lifting = new Map<string, { stroke: Stroke; batch: Stroke[] }>();
   /** The highlights drawn so far; none before the first draw. */
   let seen: Set<string> | undefined;
   let destroyed = false;
@@ -126,9 +126,12 @@ export function createPen(
       present.add(line.id);
       let drawn = strokes.get(line.key);
       if (!drawn) {
-        drawn = stroke(line.id);
+        const interrupted = lifting.get(line.key);
+        drawn = interrupted?.stroke ?? stroke(line.id);
+        lifting.delete(line.key);
         strokes.set(line.key, drawn);
-        if (moving && !known.has(line.id)) fresh.push(drawn);
+        if (moving && (!known.has(line.id) || interrupted)) fresh.push(drawn);
+        else if (interrupted) stopStroke(drawn.element);
       }
       const seed = seedOf(line.key);
       const shape = strokeShape(
@@ -171,19 +174,21 @@ export function createPen(
     for (const [key, drawn] of strokes) {
       if (keep.has(key)) continue;
       strokes.delete(key);
-      if (moving && !present.has(drawn.id)) gone.push(drawn);
-      else drawn.element.remove();
+      if (moving && !present.has(drawn.id)) {
+        gone.push(drawn);
+        lifting.set(key, { stroke: drawn, batch: gone });
+      } else drawn.element.remove();
     }
     if (gone.length) {
-      for (const drawn of gone) {
-        lifting.add(drawn.element);
-        known.delete(drawn.id);
-      }
+      for (const drawn of gone) known.delete(drawn.id);
       void liftOff(gone.sort(inReadingOrder)).then(() => {
-        for (const { element } of gone) {
-          element.remove();
-          lifting.delete(element);
-        }
+        // A rapid remove → undo → remove may have reused the same DOM.
+        // Finish only those lines still owned by this specific lift.
+        for (const [key, flight] of lifting)
+          if (flight.batch === gone) {
+            flight.stroke.element.remove();
+            lifting.delete(key);
+          }
       });
     }
 
@@ -205,7 +210,7 @@ export function createPen(
   function destroy() {
     destroyed = true;
     for (const { element } of strokes.values()) element.remove();
-    for (const element of lifting) element.remove();
+    for (const { stroke } of lifting.values()) stroke.element.remove();
     strokes.clear();
     lifting.clear();
     seen = undefined;

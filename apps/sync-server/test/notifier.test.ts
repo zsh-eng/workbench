@@ -279,8 +279,28 @@ it("binds browser signals to a trusted origin, cookie, stream and other devices"
     );
     expect(response.status).toBe(200);
   };
+  const papers = await state("papers");
+  const cli = (await call("/api/events", {
+    headers: {
+      Authorization: "Bearer " + await cliTokenFor(cookie),
+      Upgrade: "websocket",
+    },
+  })).webSocket!;
+  const paperSocket = (await call(
+    "/api/apps/papers/events?device=phone&epoch=" + JSON.parse(papers).epoch,
+    { headers },
+  )).webSocket!;
+  cli.accept();
+  paperSocket.accept();
   try {
+    // The browser sees its own Papers stream, but a CLI subscriber cannot
+    // learn even the device and cursor of a namespace it cannot read.
+    const cliHint = nextMessage(cli);
+    const paperHint = nextMessage(paperSocket);
+    await push(papers, "mac");
+    expect(await paperHint).toBe("sync");
     await push(spaced, "mac");
+    expect(JSON.parse(await cliHint).namespace).toBe("spaced");
     await push(reader, "phone");
     const remote = nextMessage(ws);
     await push(reader, "mac");
@@ -290,6 +310,8 @@ it("binds browser signals to a trusted origin, cookie, stream and other devices"
     expect(await fence).toBe("pong");
     expect(messages).toEqual(["sync", "pong"]);
   } finally {
+    cli.close();
+    paperSocket.close();
     ws.close();
   }
 });

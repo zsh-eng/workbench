@@ -17,6 +17,7 @@ let hasher: ReturnType<typeof xxhash> | undefined;
 const MiB = 1024 * 1024;
 const MAX_BYTES: Record<Namespace, number> = {
   reader: 100 * MiB,
+  papers: 100 * MiB,
   spaced: 2 * MiB,
   arctic: 0,
   "arctic-content": 2 * MiB,
@@ -31,9 +32,9 @@ function refuseArcticContent(mediaType: string, bytes: ArrayBuffer) {
     return "Article text cannot contain scripts";
   return undefined;
 }
-/** Namespaces of small files, which `POST /batch` serves; Reader's books
+/** Namespaces with small files, which `POST /batch` serves; Reader's books
  * stay one request each. */
-const BATCHED: readonly Namespace[] = ["spaced", "arctic-content"];
+const BATCHED: readonly Namespace[] = ["spaced", "arctic-content", "papers"];
 /** R2 reads waiting for headers at once: the Workers limit per request. */
 const R2_AT_ONCE = 6;
 function retryUpload(c: Context<AppEnv>) {
@@ -143,7 +144,13 @@ export function createFileRoutes() {
       )
         return c.json({ error: "Invalid history envelope" }, 400);
       hasher ??= xxhash();
-      const id = `xxh64:${(await hasher).h64Raw(new Uint8Array(bytes)).toString(16).padStart(16, "0")}`;
+      // Limit the WASM scratch buffer for large documents. Each update copies
+      // its input and the Worker already holds the request body for R2.
+      const digest = (await hasher).create64();
+      const view = new Uint8Array(bytes);
+      for (let offset = 0; offset < view.length; offset += MiB)
+        digest.update(view.subarray(offset, offset + MiB));
+      const id = "xxh64:" + digest.digest().toString(16).padStart(16, "0");
       if (!history && id !== c.req.param("fileId"))
         return c.json({ error: "File ID does not match content" }, 400);
       const user = c.get("user").id,

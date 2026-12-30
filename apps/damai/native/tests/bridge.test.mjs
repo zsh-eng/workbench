@@ -1,0 +1,233 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import { MessageChannel } from "node:worker_threads";
+
+const source = readFileSync(new URL("../bridge.js", import.meta.url), "utf8");
+
+function android(t, receive) {
+  const window = new EventTarget();
+  window.top = window;
+  window.navigator = { userActivation: { isActive: true } };
+  const { port1, port2 } = new MessageChannel();
+  t.after(() => {
+    port1.close();
+    port2.close();
+  });
+  port1.onmessage = async ({ data }) => {
+    const packet = JSON.parse(data);
+    const reply = await receive(packet);
+    if (reply !== undefined) port1.postMessage(JSON.stringify(reply));
+  };
+  runInNewContext(source, {
+    window,
+    document: { currentScript: { dataset: { platform: "android" } } },
+    URL,
+    atob,
+    btoa,
+    Blob,
+    File,
+  });
+  window.dispatchEvent(
+    Object.assign(new Event("message"), { data: "damai.connect", ports: [port2] }),
+  );
+  return window.damaiNative;
+}
+
+await test("Android receives its port without requesting documents and emits a single bounded transfer", async (t) => {
+  const calls = [];
+  const exported = [];
+  const payload = Buffer.alloc(512 * 1024 + 113, 0xe3);
+  let packets = [];
+  const native = android(t, (packet) => {
+    calls.push(packet.op);
+    if (packet.op === "pick") {
+      const item = {
+        type: "application/octet-stream",
+        path: "Example/研究/binary.bin",
+        modified: 42,
+      };
+      packets = [];
+      for (let start = 0; start < payload.length; start += 16384) {
+        packets.push([
+          { ...item, data: payload.subarray(start, start + 16384).toString("base64"), more: true },
+        ]);
+      }
+      packets.push([
+        { ...item, more: false, data: "" },
+        { ...item, path: "Example/empty.md", more: false, data: "" },
+      ]);
+    }
+    if (packet.op === "read")
+      return { result: { parts: packets.shift(), done: packets.length === 0 } };
+    if (packet.op === "write") exported.push(Buffer.from(packet.data, "base64"));
+    return { result: true };
+  });
+  assert.equal(native.platform, "android");
+  assert.equal(calls.length, 0);
+  const files = await native.pickFolder();
+  assert.equal(files.length, 2);
+  assert.equal(files[0].webkitRelativePath, "Example/研究/binary.bin");
+  assert.equal(files[0].name, "binary.bin");
+  assert.equal(files[0].lastModified, 42);
+  assert.equal(files[1].size, 0);
+  assert.equal(await native.saveBlob(files[0], "export.zip"), true);
+  assert.ok(exported.every((part) => part.length <= 192 * 1024));
+  assert.deepEqual(Buffer.concat(exported), payload);
+  assert.deepEqual(calls.slice(-6), ["begin", "write", "write", "write", "save", "reset"]);
+});
+
+await test("Android releases a picker after cancel, early exit, transfer error or overlapping command", async (t) => {
+  let choice = "cancel";
+  let reset = 0;
+  const native = android(t, ({ op }) => {
+    if (op === "pick") return { result: choice !== "cancel" };
+    if (op === "read") {
+      if (choice === "error") return { error: "Provider is busy." };
+      if (choice === "broken")
+        return { result: { parts: [{ more: true, data: "YQ==" }], done: true } };
+      const file = {
+        path: "one.md",
+        type: "text/markdown",
+        modified: 14,
+        more: false,
+        data: "YQ==",
+      };
+      return { result: { parts: Array(128).fill(file), done: false } };
+    }
+    if (op === "reset") reset++;
+    return { result: true };
+  });
+  assert.equal((await native.pickFiles()).length, 0);
+  choice = "error";
+  await assert.rejects(native.pickFiles(), /Provider is busy/);
+  choice = "broken";
+  await assert.rejects(native.pickFiles(), /interrupted/);
+  choice = "normal";
+  for await (const files of native.pickFileBatches()) {
+    assert.equal(files.length, 128);
+    assert.equal(files[0].webkitRelativePath, "");
+    await assert.rejects(native.pickFolder(), /current file transfer/);
+    break;
+  }
+  assert.equal(reset, 4);
+});
+
+await test(
+  "web links, haptics and shortcut updates cannot consume an outstanding picker reply",
+  { timeout: 3000 },
+  async (t) => {
+    const pending = Promise.withResolvers();
+    const bindings = [{ id: "view.commands", title: "Commands", chord: "Mod+p" }];
+    const calls = [];
+    const native = android(t, (packet) => {
+      calls.push(packet.op);
+      if (packet.op === "pick") return pending.promise;
+      if (packet.op === "web") {
+        assert.equal(packet.url, "https://example.org/post#part");
+        return;
+      }
+      if (packet.op === "haptic") {
+        assert.equal(packet.kind, "tick");
+        return;
+      }
+      if (packet.op === "bindings") {
+        assert.deepEqual(packet.bindings, bindings);
+        pending.resolve({ result: false });
+        return;
+      }
+      return { result: true };
+    });
+    const picking = native.pickFiles();
+    await native.haptic("prepare");
+    await native.haptic("tick");
+    assert.equal(await native.openWeb("https://example.org/post#part"), true);
+    await native.setBindings(bindings);
+    assert.equal((await picking).length, 0);
+    assert.deepEqual(calls, ["pick", "haptic", "web", "bindings", "reset"]);
+  },
+);
+
+await test("a subframe does not receive a native capability", () => {
+  const window = { top: {} };
+  runInNewContext(source, {
+    window,
+    document: { currentScript: { dataset: { platform: "android" } } },
+  });
+  assert.equal("damaiNative" in window, false);
+});
+
+await test("cancelling a staged export resets the native writer before opening Save", async (t) => {
+  const operations = [];
+  const controller = new AbortController();
+  const native = android(t, ({ op }) => {
+    operations.push(op);
+    if (op === "write") controller.abort();
+    return { result: true };
+  });
+  await assert.rejects(native.saveBlob(new Blob(["last chunk"]), "One.zip", controller.signal), {
+    name: "AbortError",
+  });
+  assert.deepEqual(operations, ["begin", "write", "reset"]);
+  assert.equal(await native.saveBlob(new Blob(["next"]), "Two.zip"), true);
+  assert.deepEqual(operations.slice(3), ["begin", "write", "save", "reset"]);
+});
+
+await test("cancelling while reading a large file discards the partial file and stops requesting bytes", async (t) => {
+  const operations = [];
+  const controller = new AbortController();
+  const native = android(t, ({ op }) => {
+    operations.push(op);
+    if (op === "read") {
+      controller.abort();
+      return { result: { parts: [{ data: "YQ==", more: true }], done: false } };
+    }
+    return { result: true };
+  });
+  await assert.rejects(native.pickFileBatches(controller.signal).next(), { name: "AbortError" });
+  assert.deepEqual(operations, ["pick", "read", "reset"]);
+});
+
+await test("iOS sends only a user-initiated absolute web URL to the system browser", async () => {
+  const calls = [];
+  const userActivation = { isActive: false };
+  const window = {
+    navigator: { userActivation },
+    webkit: {
+      messageHandlers: {
+        damai: {
+          postMessage(packet) {
+            calls.push(packet);
+            return true;
+          },
+        },
+      },
+    },
+  };
+  window.top = window;
+  runInNewContext(source, {
+    window,
+    document: { currentScript: { dataset: { platform: "ios" } } },
+    URL,
+  });
+  const visit = window.damaiNative.openWeb;
+  assert.equal(await visit("https://example.org"), false);
+  userActivation.isActive = true;
+  for (const target of [
+    "javascript:alert(1)",
+    "data:,text",
+    "/private",
+    "file:///private",
+    "//example.org",
+    "https://",
+    "https://user:x@host",
+    "https://example.org/" + "a".repeat(8192),
+  ])
+    assert.equal(await visit(target), false);
+  assert.equal(await visit("https://EXAMPLE.org/reading?q=sea level#five"), true);
+  assert.deepEqual(
+    calls.map(({ op, url }) => [op, url]),
+    [["web", "https://example.org/reading?q=sea%20level#five"]],
+  );
+});

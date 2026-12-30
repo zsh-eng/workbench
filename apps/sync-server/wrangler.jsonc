@@ -24,7 +24,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncNotifier"] }],
   "vars": {
     "BASE_URL": "http://localhost:8792",
-    "APP_ORIGINS": "http://localhost:5175,http://localhost:5180,http://localhost:5186",
+    "APP_ORIGINS": "http://localhost:5175,http://localhost:5180,http://localhost:5186,http://localhost:5291",
     "BETTER_AUTH_SECRET": "local-only-shared-sync-development-secret-2026",
     "LOCAL_DEVELOPMENT": "true",
   },

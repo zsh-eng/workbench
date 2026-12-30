@@ -276,6 +276,7 @@ it("keeps Arctic's article text in arctic-content: HTML without scripts, at most
       "arctic-content",
       "arctic-annotations",
       "arctic-reading",
+      "papers",
     ],
   });
 });
@@ -581,4 +582,20 @@ it("sends many files in one streamed batch: the account's own, within its byte l
   expect(read.status).toBe(200);
   await read.body?.cancel();
   expect((await cli("reader")).status).toBe(403);
+});
+
+it("isolates Papers records and original files from Reader and other users", async () => {
+  const cookie = await user();
+  const papers = client(cookie, "papers");
+  const other = client(await user(), "papers");
+  const reader = client(cookie, "reader");
+  const content = new TextEncoder().encode("%PDF-1.7\nPapers");
+  const path = "/files/xxh64:" + (await xxhash()).h64Raw(content).toString(16).padStart(16, "0");
+  await papers.remote.push("mac", [change("reading")]);
+  await papers.request(path, { method: "PUT", body: content, headers: { "Content-Type":"application/pdf" } });
+  expect(await (await papers.request(path)).text()).toBe("%PDF-1.7\nPapers");
+  for(const c of [reader,other]){
+    await expect(c.request(path)).rejects.toThrow("404");
+    expect((await c.remote.pull("second", { cursor:0, excludeOwnDevice:false })).records).toEqual([]);
+  }
 });

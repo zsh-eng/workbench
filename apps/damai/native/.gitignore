@@ -1,0 +1,8 @@
+xcuserdata/
+*.xcuserstate
+*.xcodeproj/project.xcworkspace/
+__pycache__/
+*.apk
+*.keystore
+*.jks
+*.p12

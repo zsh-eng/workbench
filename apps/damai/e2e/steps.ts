@@ -1,0 +1,43 @@
+import { test as base, expect, type Page } from "@playwright/test";
+
+export const test = base.extend<{ app: Page }>({
+  app: async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/");
+    await expect(editor(page)).toBeVisible();
+    await use(page);
+    expect(errors).toEqual([]);
+  },
+});
+
+export const panes = (p: Page) => p.locator("[data-pane]");
+export const focus = (p: Page) => p.locator("[data-pane][data-focused]");
+export const editor = (p: Page) => focus(p).locator(".cm-content");
+export const key = (p: Page, chord: string) =>
+  p.keyboard.press(chord.replace("Mod+", "ControlOrMeta+"));
+export const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+export const field = (p: Page) => p.getByRole("combobox");
+export async function run(p: Page, name: string) {
+  await key(p, "Mod+k");
+  await field(p).fill(name);
+  const row = p.getByRole("option").first();
+  await expect(row).toContainText(name);
+  await key(p, "Enter");
+}
+export async function open(p: Page, name: string, beside = false) {
+  await key(p, "Mod+p");
+  await field(p).fill(name);
+  // Deliberately press through before worker results are necessarily ready.
+  await key(p, beside ? "Mod+Enter" : "Enter");
+  await expect(focus(p)).toHaveAttribute("aria-label", new RegExp(name + "\\.md$", "i"));
+}
+export async function addNote(p: Page, name: string, content: string) {
+  await key(p, "Mod+n");
+  await p.locator("dialog input").first().fill(name);
+  await key(p, "Enter");
+  await expect(focus(p)).toHaveAttribute("aria-label", name + ".md");
+  await expect(editor(p)).toBeFocused();
+  await p.keyboard.insertText(content);
+  await key(p, "Mod+s");
+}

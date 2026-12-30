@@ -1,0 +1,57 @@
+import { Annotation, EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import type { Controller } from "../shell/controller";
+import type { Entry } from "../vault/types";
+import { editorTheme } from "./editor";
+import { livePreview } from "./live";
+import { markdownSupport } from "./markdown";
+
+const load = Annotation.define<boolean>();
+
+// An isolated view has no input, undo, synchronization or editor registration.
+// Never check out a frontier on the note that the user is editing.
+export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry) {
+  const source = c.live(entry);
+  const view = new EditorView({
+    parent,
+    doc: entry.text,
+    extensions: [
+      editorTheme,
+      EditorView.theme({
+        ".cm-content": { paddingBlock: "16px 32px" },
+        ".cm-content [role=link]": { cursor: "text" },
+      }),
+      markdownSupport,
+      EditorView.lineWrapping,
+      EditorState.readOnly.of(true),
+      EditorView.editable.of(false),
+      EditorView.contentAttributes.of({ "aria-label": "Version preview", "aria-readonly": "true" }),
+      EditorState.changeFilter.of((tr) => !tr.docChanged || !!tr.annotation(load)),
+      livePreview({ ...source, follow: () => {}, preview: undefined, invalidate: undefined }, true),
+    ],
+  });
+  let prior = entry.text;
+  return {
+    destroy: () => view.destroy(),
+    present(text: string) {
+      if (text === prior) return;
+      // Leave shared blocks (especially illustrations) mounted. Stop exactly
+      // where the bodies diverge, even when entire paragraphs repeat.
+      let left = 0;
+      const end = Math.min(prior.length, text.length);
+      while (left < end && prior.charCodeAt(left) === text.charCodeAt(left)) left++;
+      let a = prior.length,
+        b = text.length;
+      while (a > left && b > left && prior.charCodeAt(a - 1) === text.charCodeAt(b - 1)) {
+        a--;
+        b--;
+      }
+      view.dispatch({
+        changes: { from: left, to: a, insert: text.slice(left, b) },
+        annotations: load.of(true),
+        effects: EditorView.scrollIntoView(left, { y: "nearest", yMargin: 54 }),
+      });
+      prior = text;
+    },
+  };
+}
