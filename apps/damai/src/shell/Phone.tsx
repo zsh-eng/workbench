@@ -105,10 +105,22 @@ const s = stylex.create({
     fontWeight: 530,
     fontSize: "14px",
     flexShrink: 0,
-    transitionProperty: "transform,background-color",
+    transitionProperty: "background-color",
     transitionDuration: "100ms",
     transitionTimingFunction: d.ease,
-    ":active": { backgroundColor: t.chosen, transform: "scale(.94)" },
+    ":active": { backgroundColor: t.chosen, "--phone-press": ".94" },
+  },
+  // Scale the ink only. A held or releasing button keeps its whole target.
+  glyph: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    transform: "scale(var(--phone-press, 1))",
+    pointerEvents: "none",
+    transitionProperty: "transform",
+    transitionDuration: "100ms",
+    transitionTimingFunction: d.ease,
   },
   accent: { backgroundColor: t.accent, color: t.canvas, ":active": { backgroundColor: t.accent } },
   name: {
@@ -164,7 +176,7 @@ const s = stylex.create({
     backgroundColor: t.accentSoft,
     color: "#003732",
     boxShadow: t.shadow,
-    ":active": { transform: "scale(.95)", backgroundColor: t.chosen },
+    ":active": { "--phone-press": ".95", backgroundColor: t.chosen },
   },
   fabDark: { color: "#aaefe0" },
   done: { backgroundColor: t.accent, color: t.canvas, ":active": { backgroundColor: t.accent } },
@@ -208,31 +220,33 @@ function PhoneKey({
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onPress(id)}
     >
-      {android ? (
-        <Material name={glyph} />
-      ) : id === "view.tabs" ? (
-        <svg
-          width={23}
-          height={23}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          aria-hidden
-        >
-          <rect x={8} y={3} width={13} height={13} rx={3} />
-          <path
-            d="M15.8 18.6a3 3 0 0 1-3 2.4h-7a3 3 0 0 1-3-3v-7a3 3 0 0 1 2.5-3"
-            strokeLinecap="round"
+      <span aria-hidden {...stylex.props(s.glyph)}>
+        {android ? (
+          <Material name={glyph} />
+        ) : id === "view.tabs" ? (
+          <svg
+            width={23}
+            height={23}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            aria-hidden
+          >
+            <rect x={8} y={3} width={13} height={13} rx={3} />
+            <path
+              d="M15.8 18.6a3 3 0 0 1-3 2.4h-7a3 3 0 0 1-3-3v-7a3 3 0 0 1 2.5-3"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : (
+          <Symbol
+            size={id === "view.more" ? 25 : 22}
+            strokeWidth={id === "view.more" ? 3 : 2.05}
+            aria-hidden
           />
-        </svg>
-      ) : (
-        <Symbol
-          size={id === "view.more" ? 25 : 22}
-          strokeWidth={id === "view.more" ? 3 : 2.05}
-          aria-hidden
-        />
-      )}
+        )}
+      </span>
       {children}
     </button>
   );
