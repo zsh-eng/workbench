@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,7 +18,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { pull } from "../design/panelMotion";
+import { sheetDrag, slide } from "../design/panelMotion";
 import { android } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
 import { d, t } from "../design/tokens.stylex";
@@ -33,10 +34,6 @@ const enter = stylex.keyframes({
   to: { opacity: 1, transform: "translateY(0) scale(1)" },
 });
 const show = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
-const slide = stylex.keyframes({
-  from: { transform: "translateY(24px)", opacity: 0 },
-  to: { transform: "translateY(0)", opacity: 1 },
-});
 const s = stylex.create({
   dialog: {
     position: "fixed",
@@ -85,8 +82,20 @@ const s = stylex.create({
     width: "100vw",
     maxHeight: "calc(var(--screen,100dvh) - env(safe-area-inset-top) - 14px)",
     borderRadius: "17px 17px 0 0",
-    animationName: slide,
-    "::backdrop": { backgroundColor: t.darken },
+    animationName: "none",
+    "::backdrop": { backgroundColor: "transparent", animationName: "none" },
+  },
+  shade: {
+    position: "fixed",
+    inset: 0,
+    pointerEvents: "none",
+    zIndex: 80,
+    backgroundColor: t.darken,
+  },
+  exiting: {
+    display: "block",
+    zIndex: 81,
+    pointerEvents: "none",
   },
   actionSheet: { overflow: "auto" },
   full: { height: "calc(var(--screen,100dvh) - env(safe-area-inset-top) - 14px)" },
@@ -510,18 +519,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
       }}
     >
       {mobile && (
-        <div
-          aria-hidden
-          {...stylex.props(s.grabHit)}
-          data-sheet-grab=""
-          onPointerDown={(e) => {
-            const panel = e.currentTarget.closest("dialog");
-            if (panel)
-              pull(e, { panel, edge: "bottom" }, () => {
-                if (w.state.layer === menu) c.dismiss();
-              });
-          }}
-        >
+        <div aria-hidden {...stylex.props(s.grabHit)} data-sheet-grab="">
           <div {...stylex.props(s.grab, material && s.grabMd)} />
         </div>
       )}
@@ -694,7 +692,22 @@ function Versions({ c, id }: { c: Controller; id: string }) {
     </div>
   );
 }
-export function Layer({ c, state, layer }: Props) {
+// Dismissing changes app state immediately. Keep the visual surface alive
+// until it reaches the bottom. Return keyboard focus before opening a new editor.
+export function Layers({ c, state }: { c: Controller; state: State }) {
+  const layer = state.layer?.type === "image" ? undefined : state.layer;
+  const [previous, retain] = useState(state.mobile ? layer : undefined);
+  if (!state.mobile && previous) retain(undefined);
+  else if (state.mobile && layer && layer !== previous) retain(layer);
+  const current = layer ?? (state.mobile ? previous : undefined);
+  const done = useCallback(() => retain(undefined), []);
+  if (!current) return null;
+  return (
+    <Layer key={current.type} c={c} state={state} layer={current} exiting={!layer} done={done} />
+  );
+}
+function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; done: () => void }) {
+  const shade = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const menu = layer.type === "actions",
     palette = layer.type === "palette",
@@ -707,6 +720,24 @@ export function Layer({ c, state, layer }: Props) {
     else if (mobile) dialog.focus({ preventScroll: true });
     return () => dialog.close();
   }, [layer.type, palette, mobile]);
+  useLayoutEffect(() => {
+    const panel = ref.current!;
+    if (!mobile) {
+      panel.style.removeProperty("transform");
+      return;
+    }
+    const surface = { panel, edge: "bottom" as const, shade: shade.current };
+    if (exiting) {
+      panel.close();
+      slide(surface, false, done);
+      return;
+    }
+    if (!panel.open) panel.showModal();
+    slide(surface, true);
+    return sheetDrag(surface, () => {
+      if (c.w.state.layer === layer) c.dismiss();
+    });
+  }, [mobile, exiting, c, done, layer]);
   useLayoutEffect(() => {
     if (!menu || mobile) {
       ref.current?.style.removeProperty("top");
@@ -733,72 +764,78 @@ export function Layer({ c, state, layer }: Props) {
       c.dismiss();
   };
   return (
-    <dialog
-      key={layer.type}
-      ref={ref}
-      aria-label={
-        menu
-          ? "Actions"
-          : palette
-            ? "Quick actions"
-            : layer.type === "preferences"
-              ? "Settings"
-              : "Damai"
-      }
-      {...stylex.props(
-        s.dialog,
-        palette && !mobile && s.high,
-        menu && !mobile && s.floating,
-        mobile && s.mobile,
-        mobile && s.handset,
-        mobile && android && s.materialSheet,
-        mobile && menu && s.actionSheet,
-        mobile && (palette || layer.type === "preferences") && s.full,
-        mobile && android && (palette || layer.type === "preferences") && s.screen,
-      )}
-      onMouseDown={outside}
-      onCancel={(e) => {
-        e.preventDefault();
-        c.dismiss();
-      }}
-    >
-      {menu ? (
-        <Menu c={c} menu={layer} />
-      ) : palette ? (
-        <Palette key={layer.mode} c={c} state={state} mode={layer.mode} initial={layer.query} />
-      ) : layer.type === "prompt" ? (
-        <Prompt c={c} layer={layer} />
-      ) : layer.type === "preferences" ? (
-        <Preferences c={c} state={state} page={layer.page} />
-      ) : layer.type === "versions" ? (
-        <Versions c={c} id={layer.id} />
-      ) : (
-        <div {...stylex.props(s.sheet, mobile && s.phoneSheet)}>
-          <div {...stylex.props(ui.row)}>
-            <h2 {...stylex.props(s.title, ui.fill)}>Import summary</h2>
-            <Icon label="Close" icon={X} onClick={c.dismiss} />
-          </div>
-          <p>
-            {layer.result.imported.toLocaleString()} added · {layer.result.same} unchanged ·{" "}
-            {layer.result.conflicts} conflicts · {layer.result.skipped} skipped ·{" "}
-            {layer.result.failed} failed
-          </p>
-          {layer.result.skipped > 0 && (
-            <p {...stylex.props(ui.tip)}>
-              Hidden files, plugin settings and dependency folders stay outside your vault.
+    <>
+      {mobile && <div aria-hidden {...stylex.props(s.shade)} ref={shade} />}
+      <dialog
+        inert={exiting}
+        data-sheet={mobile ? layer.type : undefined}
+        key={layer.type}
+        ref={ref}
+        aria-label={
+          menu
+            ? "Actions"
+            : palette
+              ? "Quick actions"
+              : layer.type === "preferences"
+                ? "Settings"
+                : "Damai"
+        }
+        {...stylex.props(
+          s.dialog,
+          palette && !mobile && s.high,
+          menu && !mobile && s.floating,
+          mobile && s.mobile,
+          mobile && s.handset,
+          exiting && s.exiting,
+          mobile && android && s.materialSheet,
+          mobile && menu && s.actionSheet,
+          mobile && (palette || layer.type === "preferences") && s.full,
+          mobile && android && (palette || layer.type === "preferences") && s.screen,
+        )}
+        onMouseDown={outside}
+        onCancel={(e) => {
+          e.preventDefault();
+          c.dismiss();
+        }}
+      >
+        {menu ? (
+          <Menu c={c} menu={layer} />
+        ) : palette ? (
+          <Palette key={layer.mode} c={c} state={state} mode={layer.mode} initial={layer.query} />
+        ) : layer.type === "prompt" ? (
+          <Prompt c={c} layer={layer} />
+        ) : layer.type === "preferences" ? (
+          <Preferences c={c} state={state} page={layer.page} />
+        ) : layer.type === "versions" ? (
+          <Versions c={c} id={layer.id} />
+        ) : (
+          <div {...stylex.props(s.sheet, mobile && s.phoneSheet)}>
+            <div {...stylex.props(ui.row)}>
+              <h2 {...stylex.props(s.title, ui.fill)}>Import summary</h2>
+              <Icon label="Close" icon={X} onClick={c.dismiss} />
+            </div>
+            <p>
+              {layer.result.imported.toLocaleString()} added · {layer.result.same} unchanged ·{" "}
+              {layer.result.conflicts} conflicts · {layer.result.skipped} skipped ·{" "}
+              {layer.result.failed} failed
             </p>
-          )}
-          <div {...stylex.props(s.issues)}>
-            {layer.result.issues.map((issue, index) => (
-              <div key={index}>
-                {issue.path}
-                <br />
-                <span {...stylex.props(ui.muted)}>{issue.reason}</span>
-              </div>
-            ))}
+            {layer.result.skipped > 0 && (
+              <p {...stylex.props(ui.tip)}>
+                Hidden files, plugin settings and dependency folders stay outside your vault.
+              </p>
+            )}
+            <div {...stylex.props(s.issues)}>
+              {layer.result.issues.map((issue, index) => (
+                <div key={index}>
+                  {issue.path}
+                  <br />
+                  <span {...stylex.props(ui.muted)}>{issue.reason}</span>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-    </dialog>
+        )}
+      </dialog>
+    </>
   );
 }

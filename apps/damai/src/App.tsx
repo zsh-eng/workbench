@@ -21,7 +21,7 @@ import { Divider, Panes } from "./shell/Panes";
 import { Sidebar } from "./shell/Sidebar";
 import { Inspector } from "./shell/Inspector";
 import { Lightbox } from "./shell/Lightbox";
-import { Layer } from "./shell/Layer";
+import { Layers } from "./shell/Layer";
 import type { State } from "./shell/workspace";
 
 const rise = stylex.keyframes({
@@ -376,9 +376,7 @@ export function App({ c }: { c: Controller }) {
         </div>
       )}
       <Footer c={c} state={state} />
-      {state.layer && state.layer.type !== "image" && (
-        <Layer c={c} state={state} layer={state.layer} />
-      )}
+      <Layers c={c} state={state} />
       <Lightbox
         photo={state.layer?.type === "image" ? state.layer : undefined}
         dismiss={c.dismiss}
