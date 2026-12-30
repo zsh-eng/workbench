@@ -3,6 +3,7 @@ import { sha } from "../vault/records";
 import {
   compareRevisions,
   createEvent,
+  now,
   parseEvent,
   references,
   validateParents,
@@ -358,7 +359,20 @@ export class Journal {
       id?: string;
     } = {},
   ) {
-    const event = createEvent(body, this.actor, options.parents, options.when, options.id);
+    // Resolve exactly the versions the author saw. Each extra revision uses
+    // one parent slot for the previous merge, leaving room for 63 more tips.
+    const { parents = [], when = now() } = options;
+    const limit = 64;
+    if (parents.length > limit && new Set(parents.map((p) => p.id)).size !== parents.length)
+      throw Error("Duplicate journal revision in merge.");
+    const partial: JournalEvent[] = [];
+    let group = parents.slice(0, limit);
+    for (let i = limit; i < parents.length; i += limit - 1) {
+      const merged = createEvent(body, this.actor, group, when);
+      partial.push(merged);
+      group = [merged, ...parents.slice(i, i + limit - 1)];
+    }
+    const event = createEvent(body, this.actor, group, when, options.id);
     const expected = references(event);
     const data = new Map<string, Blob | ArrayBuffer>();
     for (const { ref, blob } of options.files ?? []) {
@@ -380,6 +394,7 @@ export class Journal {
           await tx.objectStore("files").add(bytes, key);
         await tx.objectStore("missing").delete(key);
       }
+      for (const merged of partial) await append(tx, merged, true);
       await append(tx, event, true);
       if (options.draft) await dropDraft(tx, options.draft);
     });

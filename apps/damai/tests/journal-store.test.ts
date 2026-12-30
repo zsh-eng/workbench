@@ -1,7 +1,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { Journal, order, pack, packMarkdown, type Draft, type Head } from "../src/journal/store";
-import { createEvent, localDay, type JournalEvent } from "../src/journal/model";
+import {
+  createEvent,
+  localDay,
+  parseEvent,
+  validateParents,
+  type JournalEvent,
+} from "../src/journal/model";
 
 const open: Journal[] = [];
 async function db(name: string = crypto.randomUUID()) {
@@ -14,6 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const note = (text: string) => ({ kind: "text" as const, text });
+const id = (n: number) => "16ac865b-6f88-412f-b565-" + n.toString(16).padStart(12, "0");
 const actor = crypto.randomUUID();
 const now = { at: Date.UTC(2026, 11, 30, 18), offset: 480 };
 
@@ -116,6 +123,87 @@ it("rejects an inconsistent event with its entire page, cursor included", async 
   expect((await store.cursor())?.after).toBe(1);
 });
 
+function branches(count: number) {
+  const root = createEvent(note("Original"), id(1), [], now, id(2));
+  const tips = Array.from({ length: count }, (_, n) =>
+    createEvent(note("Edit " + n), id(1), [root], now, id(n + 3)),
+  );
+  return { root, tips };
+}
+
+it("merges 128 selected tips in replayable batches while preserving unseen edits", async () => {
+  const store = await db();
+  const { root, tips } = branches(129);
+  const selected = tips.slice(0, 128);
+  const cursor = await store.bind("personal");
+  await store.receive(cursor, [root, ...tips], cursor);
+  // A concurrent edit replaces one of the selected tips before the author sends.
+  const late = createEvent(note("Still editing"), id(1), [selected[0]], now, id(200));
+  await store.receive(cursor, [late], cursor);
+  const notify = vi.fn();
+  store.subscribe(notify);
+  const when = { at: now.at + 5, offset: -300 };
+  const body = note("Combined");
+  const result = await store.send(body, { parents: selected, when, id: id(201) });
+  const chain = await store.pending();
+  expect(chain.map((e) => e.parents.length)).toEqual([64, 64, 2]);
+  expect(chain.map((e) => e.clock)).toEqual([3, 4, 5]);
+  expect(result).toEqual(chain[2]);
+  expect(result.id).toBe(id(201));
+  expect(notify).toHaveBeenCalledTimes(1);
+
+  const known = [root, ...tips, late];
+  const wire = chain.map((event) => parseEvent(JSON.parse(JSON.stringify(event))));
+  const groups = [
+    selected.slice(0, 64),
+    [wire[0], ...selected.slice(64, 127)],
+    [wire[1], selected[127]],
+  ];
+  for (const [i, event] of wire.entries()) {
+    validateParents(event, groups[i]);
+    expect(event).toEqual(createEvent(body, store.actor, groups[i], when, event.id));
+  }
+  const head = {
+    event: result,
+    count: known.length + chain.length,
+    tips: [result.id, tips[128].id, late.id].sort(),
+  };
+  expect(await store.head(root.id)).toEqual(head);
+  const replica = await db();
+  const at = await replica.bind("personal");
+  await replica.receive(at, [...known, ...wire].reverse(), at);
+  await replica.receive(at, wire, at);
+  expect(await replica.head(root.id)).toEqual(head);
+  expect(await replica.versions(root.id)).toEqual(await store.versions(root.id));
+  expect(await replica.unsent()).toBe(0);
+});
+
+it("rolls back partial merges and preserves the draft if the last parent is missing", async () => {
+  const store = await db();
+  const { root, tips } = branches(65);
+  const cursor = await store.bind("personal");
+  await store.receive(cursor, [root, ...tips.slice(0, 64)], cursor);
+  const before = await store.head(root.id);
+  const file = await packMarkdown("Still a draft");
+  const body = { kind: "document" as const, title: "Merge", text: "", file: file.ref };
+  const draft = { id: "merge", token: "mine", updatedAt: 1, text: "Still a draft" };
+  await store.saveDraft(draft);
+  const send = (parents: JournalEvent[]) =>
+    store.send(body, { parents, files: [file], draft, when: now });
+  await expect(send(tips)).rejects.toThrow(/missing a parent/);
+  await expect(send([...tips.slice(0, 64), tips[0]])).rejects.toThrow(/Duplicate/);
+  expect(await store.head(root.id)).toEqual(before);
+  expect(await store.unsent()).toBe(0);
+  expect(await store.object(file.ref)).toBeUndefined();
+  expect(await store.draft(draft.id)).toEqual(draft);
+  await store.receive(cursor, [tips[64]], cursor);
+  const merged = await send(tips);
+  expect((await store.pending()).map((e) => e.parents.length)).toEqual([64, 2]);
+  expect((await store.head(root.id))?.tips).toEqual([merged.id]);
+  expect(await store.markdown(merged)).toBe(draft.text);
+  expect(await store.draft(draft.id)).toBeUndefined();
+});
+
 const seedStart = Number(process.env.JOURNAL_SEED ?? 171);
 const cases = Number(process.env.JOURNAL_CASES ?? (process.env.JOURNAL_SEED ? 1 : 8));
 if (seedStart >>> 0 !== seedStart || !Number.isInteger(cases) || cases < 1 || cases > 4096)
@@ -130,7 +218,6 @@ for (let k = 0; k < cases; k++) {
         state = (Math.imul(1664525, state) + 1013904223) >>> 0;
         return Math.floor((state / 4294967296) * limit);
       };
-      const id = (n: number) => "16ac865b-6f88-412f-b565-" + n.toString(16).padStart(12, "0");
       const all: JournalEvent[] = [];
       for (let i = 0; i < 18; i++) {
         const parents = all.length
