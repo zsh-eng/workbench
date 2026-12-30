@@ -1,0 +1,72 @@
+import Foundation
+
+private struct Failed: Error { let line: Int }
+private func check(_ value: Bool, _ line: Int = #line) throws {
+    if !value { throw Failed(line: line) }
+}
+private func highlighted(_ snippet: JournalSnippet?) throws -> String {
+    guard let snippet, let range = Range(snippet.highlight, in: snippet.text) else { throw Failed(line: #line) }
+    try check(!snippet.text.contains("\n") && snippet.text.count <= 112)
+    return String(snippet.text[range])
+}
+
+@main
+struct JournalSearchTests {
+    static func main() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = JournalLocal(home: folder)
+        let prefix = String(repeating: "Some earlier words. ", count: 600) + "👩🏽‍🔬\n\n"
+        let name = "Cafe\u{301}"
+        let snippet = JournalSnippet(prefix + name + " in the rain", query: "ＣＡＦＥ")
+        try check(try highlighted(snippet).utf8.elementsEqual(name.utf8))
+        try check(snippet?.text.hasPrefix("…") == true && snippet?.text.contains("in the rain") == true)
+        try check(try highlighted(JournalSnippet("One ① day", query: "1")) == "1")
+        try check(try highlighted(JournalSnippet("🍁" + prefix, query: "🍁")) == "🍁")
+        try check(JournalSnippet("Other", query: "missing") == nil)
+
+        let data = Data([2, 4, 6])
+        let image = JournalFile(data: data, type: "image/jpeg")
+        let audio = JournalFile(data: data, type: "audio/mp4")
+        let photo = JournalPhoto(file: image, preview: image, name: "One-Needle.jpg", width: 3, height: 2,
+                                 takenAt: nil, modifiedAt: nil)
+        for body in [
+            JournalBody(kind: .text, text: prefix + "Needle here."),
+            JournalBody(kind: .photos, text: prefix + "Lanterns at night", photos: [photo]),
+            JournalBody(kind: .voice, text: "A clip", file: audio, duration: 400, peaks: [], transcript: prefix + "Needle."),
+            JournalBody(kind: .place, text: "A location", latitude: 1, longitude: 0, label: "Needle Point")
+        ] {
+            _ = try await store.send(JournalDraft(body: body), replacing: nil, files: [image.digest: data])
+        }
+        let text = "First paragraph\n\n" + String(repeating: prefix, count: 24) + "Needle at the end."
+        let doc = try await store.send(JournalDraft(name: "A diary", markdown: text), replacing: nil)
+        let hits = try await store.search("needle", kind: nil, edge: nil, limit: 30)
+        try check(hits.count == 5)
+        for hit in hits where hit.entry.id != doc.id {
+            try check(try highlighted(hit.snippet) == "Needle")
+        }
+        // The page materializes metadata only. A visible row asks for
+        // the document body separately, retaining original spelling.
+        try check(hits.first(where: { $0.entry.id == doc.id })?.snippet == nil)
+        let passage = try await store.passage(doc.event, query: "needle")
+        try check(try highlighted(passage) == "Needle")
+        try check(passage?.text.hasSuffix("at the end.") == true)
+        let caption = try await store.search("lanterns", kind: .photos, edge: nil, limit: 30)
+        try check(try highlighted(caption.first?.snippet) == "Lanterns")
+        let title = try await store.search("diary", kind: .document, edge: nil, limit: 30)
+        try check(try highlighted(title.first?.snippet) == "diary")
+        let next = try await store.search("needle", kind: nil, edge: hits[1].entry.event, limit: 3)
+        try check(next.map(\.entry.id) == hits.suffix(3).map(\.entry.id))
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await store.search("needle", kind: nil, edge: nil, limit: 30)
+        }
+        do { _ = try await cancelled.value; throw Failed(line: #line) } catch is CancellationError {}
+        let offscreen = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await store.passage(doc.event, query: "needle")
+        }
+        do { _ = try await offscreen.value; throw Failed(line: #line) } catch is CancellationError {}
+        print("Journal search passed metadata, document, Unicode, paging and cancellation checks")
+    }
+}
