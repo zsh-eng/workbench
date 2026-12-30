@@ -92,7 +92,12 @@ const s = stylex.create({
   },
   note: { paddingInline: 20, fontSize: d.ui, color: t.faint },
 });
-export type Target = { row?: JournalEvent; readOnly?: boolean; parents?: JournalEvent[] };
+export type Target = {
+  row?: JournalEvent;
+  readOnly?: boolean;
+  parents?: JournalEvent[];
+  writer?: DraftWriter;
+};
 type Props = {
   db: Journal;
   settings: SettingsValue;
@@ -139,13 +144,13 @@ export class DocumentView extends PureComponent<Props, State> {
   private start = async () => {
     const {
       db,
-      target: { row, readOnly, parents },
+      target: { row, readOnly, parents, writer: initial },
       mobile,
       settings,
     } = this.props;
     const request = ++this.open;
     const key = documentKey(row);
-    const writer = readOnly ? undefined : await resumeDraft(db, key, row, parents);
+    const writer = readOnly ? undefined : (initial ?? (await resumeDraft(db, key, row, parents)));
     const restoring = writer?.current;
     const base = writer?.base ?? row;
     if (restoring?.base && !base) throw Error("The original document is unavailable.");
@@ -367,11 +372,15 @@ export class DocumentView extends PureComponent<Props, State> {
             {ready && (
               <>
                 {readOnly && row && <div {...stylex.props(s.detail)}>{revisionTime(row)}</div>}
-                {!readOnly && row && this.writer?.current && this.base?.id !== row.id && (
-                  <div {...stylex.props(s.detail)}>
-                    Draft based on an earlier version. Saving will keep both.
-                  </div>
-                )}
+                {!readOnly &&
+                  row &&
+                  this.writer?.current &&
+                  !this.writer.matches(row, this.props.target.parents) &&
+                  this.writer === this.props.target.writer && (
+                    <div {...stylex.props(s.detail)}>
+                      Draft based on an earlier version. Saving will keep both.
+                    </div>
+                  )}
                 <input
                   {...stylex.props(s.title)}
                   ref={this.field}

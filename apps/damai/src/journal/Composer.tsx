@@ -17,6 +17,7 @@ type Props = {
   mobile: boolean;
   active: boolean;
   edit?: JournalEvent;
+  writer?: DraftWriter;
   parents?: JournalEvent[];
   cancel: () => void;
   sent: (e: JournalEvent) => void;
@@ -225,6 +226,7 @@ export function Composer({
   mobile,
   active,
   edit: requested,
+  writer: initial,
   parents: resolving,
   cancel,
   newDocument,
@@ -235,7 +237,7 @@ export function Composer({
   const [draft, keep] = useState<DraftWriter>();
   const edit = draft?.base ?? requested;
   const parents = draft ? draft.parents : resolving;
-  const resumed = !!draft && (edit?.id !== requested?.id || !!parents !== !!resolving);
+  const resumed = !!draft && !draft.matches(requested, resolving);
   const [text, type] = useState(requested?.body.text ?? "");
   const [menu, reveal] = useState(false);
   const [staged, showAttachment] = useState<Staged>();
@@ -253,12 +255,12 @@ export function Composer({
     let live = true;
     alive.current = true;
     const key = entryKey(requested);
-    void resumeDraft(db, key, requested, resolving).then(
+    void (initial ? Promise.resolve(initial) : resumeDraft(db, key, requested, resolving)).then(
       (writer) => {
         if (!live) return;
         keep(writer);
         showAttachment(writer.staged);
-        if (writer.current) type(writer.current.text);
+        type(writer.current?.text ?? requested?.body.text ?? "");
         if (requested)
           requestAnimationFrame(() => {
             if (live) field.current?.focus({ preventScroll: true });
@@ -272,7 +274,7 @@ export function Composer({
       live = false;
       alive.current = false;
     };
-  }, [db, requested, resolving, field, fault]);
+  }, [db, requested, resolving, initial, field, fault]);
   useLayoutEffect(() => {
     const el = field.current;
     if (!el || !active || recording) return;
@@ -384,11 +386,11 @@ export function Composer({
               <div {...stylex.props(s.message)}>{excerpt(edit.body.text) || "Attachment"}</div>
             </div>
             <Icon
-              label={resumed ? "Discard saved draft" : "Cancel edit"}
+              label={resumed ? "Close and keep draft" : "Cancel edit"}
               glyph={X}
               onClick={() => {
                 if (!busy.current) {
-                  void draft?.discard().catch((e) => fault(describe(e)));
+                  if (!resumed) void draft?.discard().catch((e) => fault(describe(e)));
                   cancel();
                 }
               }}

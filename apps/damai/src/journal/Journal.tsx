@@ -19,7 +19,8 @@ import type { Controller } from "../shell/controller";
 import type { Photo, State } from "../shell/workspace";
 import { Lightbox } from "../shell/Lightbox";
 import { Journal, type Head } from "./store";
-import { documentKey } from "./drafts";
+import { documentKey, type DraftWriter } from "./drafts";
+import { ReviewDraft, type Selection } from "./ReviewDraft";
 import { Icon, Options, Option } from "./controls";
 import type { JournalEvent } from "./model";
 import { type Kind, describe } from "./stream";
@@ -206,7 +207,7 @@ export default function JournalView(props: Props) {
     ) : null;
   return <Workspace db={handle} {...props} />;
 }
-type Edit = { row: JournalEvent; parents?: JournalEvent[] };
+type Edit = Selection & { writer: DraftWriter };
 function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: Journal }) {
   const { mobile, sidebar } = state;
   const active = !!state.journal;
@@ -223,6 +224,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   };
   const [doc, write] = useState<Target>();
   const [edit, change] = useState<Edit>();
+  const [selection, select] = useState<Selection>();
   const index = kind === "document";
   const [unfinished, setUnfinished] = useState(false);
   useEffect(() => {
@@ -246,7 +248,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
 
   const list = useRef<Timeline>(null);
   const current = filters.find((f) => f.kind === kind)!.name;
-  const overlay = !!(history || photo || doc || search || pair);
+  const overlay = !!(history || photo || doc || search || pair || selection);
   const error = useCallback(
     (message: string) => {
       if (c) c.w.notify(message, true);
@@ -255,7 +257,13 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     [c, fault],
   );
   const closePhoto = useCallback(() => view(undefined), []);
-  const open = useCallback((head: Head) => write({ row: head.event }), []);
+  const open = useCallback((head: Head) => select({ row: head.event }), []);
+  const cancelSelection = useCallback(() => select(undefined), []);
+  const editSelected = useCallback((selected: Selection, writer: DraftWriter) => {
+    select(undefined);
+    if (selected.row.body.kind === "document") write({ ...selected, writer });
+    else change({ ...selected, writer });
+  }, []);
   const actions = useCallback((head: Head) => versions({ id: head.event.message }), []);
   const cancel = useCallback(() => change(undefined), []);
   const compose = useCallback(() => {
@@ -278,10 +286,10 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     requestAnimationFrame(() => void list.current?.jump(head));
   }, []);
   const startSearch = useCallback(() => {
-    if (doc || photo || history) return;
+    if (doc || photo || history || selection) return;
     show(false);
     find(true);
-  }, [doc, photo, history]);
+  }, [doc, photo, history, selection]);
   const sent = (e: JournalEvent) => {
     write(undefined);
     change(undefined);
@@ -304,7 +312,8 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     };
     const back = (e: Event) => {
       if (e.defaultPrevented) return;
-      if (pair) pairing(false);
+      if (selection) select(undefined);
+      else if (pair) pairing(false);
       else if (photo) view(undefined);
       else if (history) versions(undefined);
       else if (menu) show(false);
@@ -315,7 +324,8 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       e.preventDefault();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || doc || photo || history || pair) return;
+      if (e.defaultPrevented || e.isComposing || doc || photo || history || pair || selection)
+        return;
       if (e.key === "Escape") {
         if (menu || search) back(e);
         else if (edit) {
@@ -346,7 +356,20 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       window.removeEventListener("damai:journal-document", compose);
       window.removeEventListener("keydown", key);
     };
-  }, [active, compose, doc, edit, history, kind, menu, photo, search, startSearch, pair]);
+  }, [
+    active,
+    compose,
+    doc,
+    edit,
+    history,
+    kind,
+    menu,
+    photo,
+    search,
+    startSearch,
+    pair,
+    selection,
+  ]);
   useLayoutEffect(() => {
     if (active && !overlay)
       return () => {
@@ -488,6 +511,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                   key={edit.row.id + (edit.parents?.map((v) => v.id).join(",") ?? "")}
                   db={db}
                   edit={edit.row}
+                  writer={edit.writer}
                   parents={edit.parents}
                   mobile={mobile}
                   active={editorActive && !index}
@@ -531,9 +555,18 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
           }}
           edit={(row, parents) => {
             versions(undefined);
-            if (row.body.kind === "document") write({ row, parents });
-            else change({ row, parents });
+            select({ row, parents });
           }}
+        />
+      )}
+      {active && selection && (
+        <ReviewDraft
+          db={db}
+          selection={selection}
+          mobile={mobile}
+          open={editSelected}
+          cancel={cancelSelection}
+          fault={error}
         />
       )}
       {active && pair && <Pair wire={wire} mobile={mobile} close={() => pairing(false)} />}

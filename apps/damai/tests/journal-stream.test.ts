@@ -1,6 +1,12 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { DraftWriter, entryKey, documentKey, resumeDraft } from "../src/journal/drafts";
+import {
+  DraftWriter,
+  entryKey,
+  documentKey,
+  resumeDraft,
+  replaceDraft,
+} from "../src/journal/drafts";
 import { Journal, pack } from "../src/journal/store";
 import {
   latest,
@@ -109,6 +115,9 @@ it("preserves the observed parents when a draft resolution is reopened via a dif
   await draft.write("A", "Resolving");
   const d = await db.send({ ...body, title: "D" }, { parents: [a] });
   const resumed = await resumeDraft(db, documentKey(c), c, [b, c, d]);
+  expect(resumed.matches(b, [c, b])).toBe(true);
+  expect(resumed.matches(c, [b, c])).toBe(false);
+  expect(resumed.matches(b, [b, c, d])).toBe(false);
   expect(resumed.current?.title).toBe("Resolving");
   expect(resumed.base?.id).toBe(b.id);
   expect(resumed.parents?.map((e) => e.id)).toEqual([b.id, c.id]);
@@ -119,6 +128,35 @@ it("preserves the observed parents when a draft resolution is reopened via a dif
   );
   expect((await db.head(a.id))?.tips.sort()).toEqual([d.id, r.id].sort());
   expect(await db.draft(documentKey(b))).toBeUndefined();
+});
+
+it("keeps the only readable draft when an original is missing or another tab changes it during review", async () => {
+  const db = await open();
+  const blob = await pack(new Blob(["First body"]), "text/markdown");
+  const original = await db.send(
+    { kind: "document", title: "First", text: "First body", file: blob.ref },
+    { files: [blob] },
+  );
+  const newer = await db.send(
+    { ...original.body, kind: "document", title: "Second", file: blob.ref },
+    { parents: [original] },
+  );
+  const key = documentKey(original);
+  const editor = await resumeDraft(db, key, original);
+  await editor.write("Pending", "From first");
+  const selected = await resumeDraft(db, key, newer);
+  const read = vi.spyOn(db, "markdown").mockRejectedValueOnce(Error("Unavailable original"));
+  await expect(replaceDraft(selected, newer)).rejects.toThrow("Unavailable original");
+  expect((await db.draft(key))?.text).toBe("Pending");
+  read.mockRestore();
+  await editor.write("Unseen change", "From first");
+  await expect(replaceDraft(selected, newer)).rejects.toThrow(/another window/);
+  expect((await db.draft(key))?.text).toBe("Unseen change");
+  const fresh = await resumeDraft(db, key, newer);
+  const starting = await replaceDraft(fresh, newer);
+  expect(starting.base?.id).toBe(newer.id);
+  expect(await db.draft(key)).toBeUndefined();
+  expect((await db.versions(original.message)).map((e) => e.id)).toEqual([newer.id, original.id]);
 });
 
 it("restores a caption and files together, excluding unsent originals from the outbox", async () => {

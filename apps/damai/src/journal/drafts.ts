@@ -21,6 +21,16 @@ export class DraftWriter {
     this.saved = previous;
     this.value = previous;
   }
+  matches(row?: JournalEvent, parents?: JournalEvent[]) {
+    if (this.base?.id !== row?.id) return false;
+    // The chosen starting version matters even when two resolutions
+    // acknowledge the same frontier in a different order.
+    const seen = new Set(this.parents?.map((item) => item.id));
+    return (
+      seen.size === (parents?.length ?? 0) &&
+      (!parents || parents.every((item) => seen.has(item.id)))
+    );
+  }
   get current() {
     return this.value;
   }
@@ -126,4 +136,21 @@ export async function resumeDraft(
     throw Error("This draft belongs to another entry.");
   const seen = previous.parents?.length ? await Promise.all(previous.parents.map(read)) : undefined;
   return new DraftWriter(db, key, previous, base, seen, staged);
+}
+
+// Intentionally start again from the selected revision. An older draft may
+// be the only readable text on this device until the source arrives. Never
+// retire it on a failed open or after another tab has taken ownership.
+export async function replaceDraft(
+  writer: DraftWriter,
+  row: JournalEvent,
+  parents?: JournalEvent[],
+) {
+  const { db, id, current } = writer;
+  if (!current || writer.base?.message !== row.message)
+    throw Error("This draft belongs to another entry.");
+  if (row.body.kind === "document") await db.markdown(row);
+  if (!(await db.discard(current)))
+    throw Error("This draft changed in another window. Open the entry again.");
+  return new DraftWriter(db, id, undefined, row, parents);
 }

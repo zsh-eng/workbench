@@ -203,9 +203,10 @@ const localKey = (id: string, ref: ObjectRef) => "draft:" + id + ":" + ref.diges
 async function dropDraft(tx: Write, expected: Draft) {
   const drafts = tx.objectStore("drafts");
   const saved = await drafts.get(expected.id);
-  if (!saved || saved.token !== expected.token) return;
+  if (!saved || saved.token !== expected.token) return false;
   for (const ref of draftRefs(saved)) await tx.objectStore("files").delete(localKey(saved.id, ref));
   await drafts.delete(saved.id);
+  return true;
 }
 function asBlob(stored: Blob | ArrayBuffer, ref: ObjectRef) {
   const blob =

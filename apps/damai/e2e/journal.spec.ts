@@ -241,8 +241,20 @@ test("another window's newer draft and an independent revision both survive a se
   await expect(editing(app)).toHaveValue("North");
   await key(app, "Escape");
   await expect(editing(app)).not.toBeVisible();
-  await track(app);
+  const reopen = async () => {
+    await rows(app).first().getByRole("button", { name: "Entry actions" }).click();
+    await button(app, "Edit").click();
+    await expect(app.getByRole("dialog", { name: "Resume your draft?" })).toContainText("North");
+  };
+  await reopen();
+  await button(app, "Cancel").click();
+  await expect(editing(app)).not.toBeVisible();
+  await reopen();
+  await button(app, "Resume draft").click();
   await expect(editing(app)).toHaveValue("North");
+  await button(app, "Close and keep draft").click();
+  await reopen();
+  await button(app, "Resume draft").click();
   await button(app, "Save edit").click();
   await expect(rows(b).first()).toContainText("Concurrent edits");
   await rows(b).first().getByRole("button", { name: "Entry actions" }).click();
@@ -254,6 +266,7 @@ test("another window's newer draft and an independent revision both survive a se
   await key(b, "Escape");
   await rows(b).first().getByRole("button", { name: "Entry actions" }).click();
   await versions.getByRole("button", { name: "Edit from here" }).last().click();
+  await button(b, "Resume draft").click();
   await expect(editing(b)).toHaveValue("Both drafts");
   await button(b, "Save edit").click();
   await expect(rows(app).first()).toContainText("Both drafts");
@@ -262,6 +275,46 @@ test("another window's newer draft and an independent revision both survive a se
   await button(app, "History").click();
   for (const text of ["One", "North", "South", "Both drafts"])
     await expect(app.getByRole("dialog")).toContainText(text);
+  await b.close();
+});
+
+test("choosing a newer document asks before replacing a local draft from another revision", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await create(app, "Jetty", "The water rose.");
+  const b = await context.newPage();
+  await b.goto("/");
+  await journal(b);
+  await button(app, "Open Jetty").click();
+  await button(b, "Open Jetty").click();
+  await title(app).fill("My notes");
+  await button(app, "Back to Journal").click();
+  await expect(title(app)).not.toBeVisible();
+  await title(b).fill("High water");
+  await button(b, "Save").click();
+  await expect(button(app, "Open High water")).toBeVisible();
+  const review = async () => {
+    await button(app, "Open High water").click();
+    await expect(app.getByRole("dialog", { name: "Resume your draft?" })).toContainText("My notes");
+  };
+  await review();
+  await button(app, "Resume draft").click();
+  await expect(title(app)).toHaveValue("My notes");
+  await button(app, "Back to Journal").click();
+  await review();
+  await button(app, "Replace draft").click();
+  await expect(title(app)).toHaveValue("High water");
+  await expect(doc(app)).toContainText("The water rose.");
+  await button(app, "Back to Journal").click();
+  await button(app, "Open High water").click();
+  await expect(title(app)).toHaveValue("High water");
+  await button(app, "Document history").click();
+  const history = app.getByRole("dialog");
+  await expect(history).toContainText("Jetty");
+  await expect(history).toContainText("High water");
+  await expect(history).not.toContainText("My notes");
   await b.close();
 });
 
