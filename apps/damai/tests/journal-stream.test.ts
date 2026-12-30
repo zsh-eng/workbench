@@ -312,6 +312,22 @@ it("keeps all observed parents of a mixed-kind conflict when reopening a draft",
   await writer.write("On pier");
   const reopened = await resumeDraft(db, entryKey(text), text);
   expect(reopened.parents?.map((p) => p.id)).toEqual([text.id, place.id]);
+  const peer = await db.send({ ...place.body, text: "The jetty" }, { parents: [text, place] });
+  const local = await resumeDraft(db, entryKey(peer), peer);
+  expect(local.matches(peer)).toBe(false);
+  expect(local.current?.text).toBe("On pier");
+  expect(local.base?.id).toBe(text.id);
+  expect(local.parents?.map((p) => p.id)).toEqual([text.id, place.id]);
+  const file = await pack(new Blob(["Journal"]), "text/markdown");
+  const doc = await db.send(
+    { kind: "document", file: file.ref, title: "Log", text: "Journal" },
+    { files: [file], parents: [peer] },
+  );
+  await expect(resumeDraft(db, entryKey(doc), doc)).rejects.toThrow(/another entry/);
+  expect((await db.draft(entryKey(peer)))?.text).toBe("On pier");
+  const latest = await replaceDraft(local, peer);
+  expect(latest.base?.id).toBe(peer.id);
+  expect(latest.current).toBeUndefined();
 });
 it("saves text retyped while discarding the old copy", async () => {
   const db = await open(),

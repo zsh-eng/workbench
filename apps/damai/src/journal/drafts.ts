@@ -194,7 +194,13 @@ export async function resumeDraft(
     return found;
   };
   const base = previous.base ? await read(previous.base) : undefined;
-  if (!!base !== !!row || (base && row && base.body.kind !== row.body.kind))
+  // A peer can resolve a conflict with another kind of short entry.
+  // Keep the original draft available for review without crossing the
+  // separate Markdown/short-entry editor boundary.
+  if (
+    !!base !== !!row ||
+    (base && row && (base.body.kind === "document") !== (row.body.kind === "document"))
+  )
     throw Error("This draft belongs to another entry.");
   const seen = previous.parents?.length ? await Promise.all(previous.parents.map(read)) : undefined;
   return new DraftWriter(db, key, previous, base, seen, staged);
