@@ -16,6 +16,7 @@ import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
+import { diagrams } from "./validate-diagrams.mjs";
 import { keyboard } from "./validate-keyboard.mjs";
 import { windowChecks } from "./validate-window.mjs";
 import { newThread } from "./validate-new-thread.mjs";
@@ -39,6 +40,7 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 await mkdir(out, { recursive: true });
 
 const groups = {
+  diagrams,
   keyboard,
   window: windowChecks,
   newThread,

@@ -63,13 +63,22 @@ export function diagramCopies(
       label: "Copy text",
       letter: "t",
       // The code inside its fence, without the fence's last line break.
-      run: () =>
-        void navigator.clipboard.writeText(source.replace(/\s+$/, "")).then(
-          () => say("Mermaid copied"),
-          (cause: unknown) => say(copyFailure(cause), true),
-        ),
+      run: () => void copyDiagramSource(source, say),
     },
   ];
+}
+
+export async function copyDiagramSource(
+  source: string,
+  say: (text: string, failed?: boolean) => void,
+) {
+  try {
+    if (!navigator.clipboard?.writeText) throw new DOMException("", "NotAllowedError");
+    await navigator.clipboard.writeText(source.trimEnd());
+    say("Mermaid copied");
+  } catch (cause) {
+    say(copyFailure(cause), true);
+  }
 }
 
 /** The copies as a right-click menu's items. */

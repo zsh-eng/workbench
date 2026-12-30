@@ -26,6 +26,7 @@ import {
   CopyNoteText,
   DiagramCopyMenu,
   diagramCopies,
+  copyDiagramSource,
   pointItems,
   useCopyNote,
 } from "./DiagramCopy";
@@ -45,6 +46,15 @@ const DiagramDialog = preloadable(async () => ({
   default: (await import("./DiagramDialog")).DiagramDialog,
 }));
 
+/** A standalone fence inside another Markdown layout, without page gutters. */
+export function MermaidDiagram({ source }: { source: string }) {
+  return (
+    <div className="med-md-prose med-md-figure" data-slot="mermaid-diagram" data-md-skip>
+      <DiagramBlock block={{ diagram: source }} streaming={false} />
+    </div>
+  );
+}
+
 /** A Mermaid block from the Markdown worker. It draws when it nears the
  * viewport and shows its source until then, or when the diagram cannot draw.
  * Copy, Turn and Full screen, at its corner, show while the pointer or the
@@ -55,12 +65,14 @@ export function DiagramBlock({
   block,
   streaming,
 }: {
-  block: MarkdownBlock;
+  block: Pick<MarkdownBlock, "diagram" | "diagramStreaming"> &
+    Partial<Pick<MarkdownBlock, "start" | "end">>;
   /** `true` while a parent reply is streaming in, `false` once settled/static
    * (so truncated historical replies do not pulse forever), or `undefined` in
    * live-editable previews where an unclosed fence indicates an in-flight edit. */
   streaming?: boolean;
 }) {
+  const expand = useRef<HTMLButtonElement>(null);
   const host = useRef<HTMLPreElement>(null);
   const target = useRef<HTMLDivElement>(null);
   const mounted = useRef<Mounted>(undefined);
@@ -230,6 +242,16 @@ export function DiagramBlock({
               <span className="med-md-diagram-error-status" role="status">
                 Check syntax
               </span>
+              <button
+                type="button"
+                aria-label="Copy source"
+                {...tooltip("Copy source")}
+                {...stylex.props(styles.tool)}
+                onClick={() => void copyDiagramSource(written, say)}
+              >
+                <Icon name="copy" size={14} />
+              </button>
+              <CopyNoteText note={note} />
             </div>
             <div className="med-md-diagram-error-body">
               <code>{block.diagram}</code>
@@ -272,6 +294,7 @@ export function DiagramBlock({
             )}
             <button
               type="button"
+              ref={expand}
               aria-label="Show the diagram full screen"
               {...tooltip("Full screen")}
               {...stylex.props(styles.tool)}
@@ -293,7 +316,10 @@ export function DiagramBlock({
             source={written}
             turn={turn}
             natural={large.natural}
-            onClose={() => setLarge(null)}
+            onClose={() => {
+              setLarge(null);
+              expand.current?.focus({ preventScroll: true });
+            }}
           />
         </Suspense>
       )}

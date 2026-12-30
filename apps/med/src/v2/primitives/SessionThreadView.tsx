@@ -172,7 +172,12 @@ export function SessionThreadView({
     const review = event.altKey && !mod && event.key === "Enter" && showReviewDock && reviewDock;
     // Only the two shortcuts need a layout read. In particular, ordinary
     // typing must not force style and layout in a long conversation.
-    if ((!find && !review) || !scrollRef.current?.checkVisibility()) return;
+    if (
+      (!find && !review) ||
+      !scrollRef.current?.checkVisibility() ||
+      document.querySelector('dialog[open], [role="dialog"], [role="menu"]')
+    )
+      return;
     event.preventDefault();
     if (find) {
       dispatchAnchor({ type: "open-find" });

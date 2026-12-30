@@ -66,6 +66,14 @@
   line-height: var(--med-md-leading, 1.6);
   overflow-wrap: anywhere;
 }
+.med-md-prose.med-md-figure {
+  max-width: none;
+  padding: 0;
+  margin: 10px 0;
+}
+.med-md-figure .med-md-block > pre {
+  margin: 0;
+}
 /* A chart lays out its own headings, lists, and links (chart/Chart.tsx):
    the prose's rules give way to its styles. */
 .med-md-prose [data-chart-block] :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li, a, strong, code, img) {
@@ -515,6 +523,23 @@ pre[data-rendered="true"]:is(:hover, :focus-within) :is(.med-md-diagram-tools, .
 .med-md-diagram-tools:is([data-noted], :has([data-popup-open])) {
   opacity: 1;
 }
+/* No hover on a phone. Leave room for the buttons above the labels. */
+@media (hover: none), (pointer: coarse) {
+  .med-md-prose pre[data-rendered="true"] {
+    padding: 56px 10px 16px;
+  }
+  .med-md-diagram-tools,
+  pre .med-md-diagram .pele-zoom {
+    opacity: 1;
+  }
+  .med-md-diagram-tools > button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .med-md-prose pre[data-rendered="true"] .med-md-diagram {
+    --pele-zoom-top: 0px;
+  }
+}
 /* What a copy put on the clipboard, or why it could not, beside the buttons
  * that made it. Empty between copies, it stays as a live region. */
 .med-md-copy-note {
@@ -538,6 +563,28 @@ pre[data-rendered="true"]:is(:hover, :focus-within) :is(.med-md-diagram-tools, .
   top: 50%;
   right: calc(100% + 6px);
   translate: 0 -50%;
+}
+/* The feedback never displaces the copy or close buttons. */
+.med-diagram-feedback {
+  position: relative;
+}
+.med-diagram-feedback > .med-md-copy-note {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  translate: 0 -50%;
+  max-width: calc(100vw - 144px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 440px) {
+  .med-md-diagram-tools > .med-md-copy-note {
+    top: calc(100% + 5px);
+    right: 0;
+    translate: none;
+    max-width: 65vw;
+    white-space: normal;
+  }
 }
 /* In the full-screen dialog, on the page's color. The diagram takes the
  * whole room, so zoom grows into it, and the zoom buttons sit at its corner. */
@@ -675,6 +722,23 @@ pre[data-rendered="true"]:is(:hover, :focus-within) :is(.med-md-diagram-tools, .
   overflow: hidden;
   clip-path: inset(50%);
   box-shadow: none;
+}
+/* No hover on a phone. Leave room for the buttons above the labels. */
+@media (hover: none), (pointer: coarse) {
+  .med-md-prose pre[data-rendered="true"] {
+    padding: 56px 10px 16px;
+  }
+  .med-md-diagram-tools,
+  pre .med-md-diagram .pele-zoom {
+    opacity: 1;
+  }
+  .med-md-diagram-tools > button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .med-md-prose pre[data-rendered="true"] .med-md-diagram {
+    --pele-zoom-top: 0px;
+  }
 }
 /* What a copy put on the clipboard, briefly, at the foot of the page. */
 .med-md-copied {

@@ -329,12 +329,15 @@ function surfaceOf(svg: SVGSVGElement) {
 }
 
 export async function copyDiagram(svg: SVGSVGElement) {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
+    throw new DOMException("", "NotAllowedError");
   const { text, width, height } = standaloneSvg(svg, COPY_PAD);
   const png = svgPng(text, width, height, surfaceOf(svg));
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 }
 
 export async function copyDiagramSvg(svg: SVGSVGElement) {
+  if (!navigator.clipboard?.writeText) throw new DOMException("", "NotAllowedError");
   await navigator.clipboard.writeText(standaloneSvg(svg).text);
 }
 

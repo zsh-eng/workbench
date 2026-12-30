@@ -61,7 +61,7 @@ export function DiagramDialog({
         (room.clientWidth - 2 * SIDES) / natural.width,
         (room.clientHeight - TOP - BOTTOM) / natural.height,
       );
-      setWidth(Math.round(natural.width * Math.min(MAX_FIT, Math.max(1, scale))));
+      setWidth(Math.round(natural.width * Math.min(MAX_FIT, Math.max(0, scale))));
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -94,15 +94,21 @@ export function DiagramDialog({
           <div {...stylex.props(styles.header)}>
             <Dialog.Title {...stylex.props(styles.title)}>Diagram</Dialog.Title>
             <div {...stylex.props(styles.actions)}>
-              <CopyNoteText note={note} />
+              <div className="med-diagram-feedback">
+                <CopyNoteText note={note} />
+              </div>
               <DiagramCopyMenu
                 figure={figure}
                 source={source}
                 say={say}
                 copied={!!note && !note.failed}
                 layer="dialog"
+                trigger={styles.touchButton}
               />
-              <Dialog.Close aria-label="Close" {...stylex.props(ui.button, ui.iconButton)}>
+              <Dialog.Close
+                aria-label="Close"
+                {...stylex.props(ui.button, ui.iconButton, styles.touchButton)}
+              >
                 <Icon name="close" size={15} />
               </Dialog.Close>
             </div>
@@ -144,7 +150,9 @@ const styles = stylex.create({
   backdrop: { zIndex: 110 },
   popup: {
     position: "fixed",
-    inset: 24,
+    insetInline: "clamp(6px, 2vw, 24px)",
+    bottom: "clamp(6px, 2vw, 24px)",
+    top: "max(clamp(6px, 2vw, 24px), calc(var(--med-titlebar-height, 0px) + 4px))",
     zIndex: 111,
     display: "flex",
     flexDirection: "column",
@@ -165,6 +173,10 @@ const styles = stylex.create({
     paddingBlock: 6,
     paddingLeft: 14,
     paddingRight: 6,
+  },
+  touchButton: {
+    minWidth: { default: 30, "@media (pointer: coarse)": 40 },
+    minHeight: { default: 30, "@media (pointer: coarse)": 40 },
   },
   actions: { display: "flex", alignItems: "center", gap: 2 },
   title: {
