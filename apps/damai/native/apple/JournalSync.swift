@@ -36,10 +36,11 @@ struct JournalSyncCounts: Equatable, Sendable {
 }
 
 enum JournalSyncError: LocalizedError, Equatable {
-    case address, key, incompatible, offline, invalid, history, refused(Int)
+    case address, key, incompatible, offline, invalid, history, refused(Int), localOnly
 
     var errorDescription: String? {
         switch self {
+        case .localOnly: return "The sample journal stays on this device."
         case .address: return "Enter the HTTPS address of your Journal hub or a loopback address."
         case .key: return "Check the journal pairing key."
         case .incompatible: return "Update the Journal hub before syncing."
@@ -65,11 +66,13 @@ extension JournalLocal {
 
     @discardableResult
     func connect(_ pairing: JournalPairing) async throws -> String {
+        guard !sampleOnly else { throw JournalSyncError.localOnly }
         let exchange = try JournalExchange(self, pairing)
         return try await exchange.connect()
     }
 
     func sync(_ pairing: JournalPairing, progress: @Sendable () async -> Void = {}) async throws {
+        guard !sampleOnly else { throw JournalSyncError.localOnly }
         let exchange = try JournalExchange(self, pairing)
         try await exchange.run(progress)
     }

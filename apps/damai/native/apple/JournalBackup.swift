@@ -382,6 +382,7 @@ private struct BackupManifest {
 
 extension JournalLocal {
     func backup(to url: URL) throws -> JournalBackupInfo {
+        guard !sampleOnly else { throw JournalSyncError.localOnly }
         try Task.checkCancellation()
         let db = try database()
         // One consistent WAL snapshot. Other windows can continue to write.
@@ -434,6 +435,33 @@ extension JournalLocal {
         }
     }
 
+    // Staged directly in the app's temporary container, never in the app
+    // bundle, a shared vault, or an exported personal Journal. Restore
+    // commits the sample marker and every object in the same transaction.
+    static var stagedSample: URL { FileManager.default.temporaryDirectory.appending(path: "JournalSample.tar") }
+    static var sampleAvailable: Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: stagedSample.path) ||
+            fm.fileExists(atPath: sample.home.appending(path: "entries.sqlite").path)
+    }
+
+    func openSample(from url: URL = JournalLocal.stagedSample) throws {
+        guard sampleOnly else { throw BackupError.occupied }
+        let db = try database()
+        if try db.one("SELECT value FROM settings WHERE key='sample'") == nil {
+            let info = try inspectBackup(at: url)
+            try restoreBackup(at: url, expected: info)
+        }
+        // Leave unrelated staged files alone, including a different sample
+        // that arrived after this database was initialized.
+        if url == Self.stagedSample, FileManager.default.fileExists(atPath: url.path),
+           let digest = try db.one("SELECT value FROM settings WHERE key='sample'"),
+           let verified = try? Tar.open(url, writing: false, { try BackupManifest.read($0).info.digest }),
+           digest == verified {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     func inspectBackup(at url: URL) throws -> JournalBackupInfo {
         try importBackup(at: url, expected: nil)
     }
@@ -475,6 +503,7 @@ extension JournalLocal {
                             else { throw BackupError.damaged }
                         }
                     }
+                    if sampleOnly { try db.run("INSERT INTO settings VALUES('sample',?)", [.s(archive.info.digest)]) }
                     try Task.checkCancellation()
                 }
                 return archive.info

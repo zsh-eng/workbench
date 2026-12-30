@@ -133,6 +133,30 @@ struct JournalBackupTests {
         }.sorted { $0.0 < $1.0 }
         try check(info.digest == JournalFile.hash(json))
         try check(bytes == archive(json, at: info.savedAt, files: files))
+        // A locally provisioned sample owns separate rows and cannot enter
+        // the outbox, even after a restart, second staging or an edit.
+        let sampleHome = folder.appending(path: "sample")
+        let sample = JournalLocal(home: sampleHome, sampleOnly: true)
+        try await rejects { try await source.openSample(from: file) }
+        try await sample.openSample(from: file)
+        try check(try await sample.syncCounts() == JournalSyncCounts())
+        try check(try await sample.historyBytes() == history)
+        let reopened = JournalLocal(home: sampleHome, sampleOnly: true)
+        try await reopened.openSample(from: folder.appending(path: "no-longer-staged"))
+        try check(try await reopened.historyBytes() == history)
+        _ = try await reopened.send(JournalDraft(body: JournalBody(kind: .text, text: "Sample only")), replacing: nil)
+        try await reopened.openSample(from: file)
+        try check(try await reopened.page().count == 7)
+        try check(try await reopened.syncCounts() == JournalSyncCounts())
+        let privateCopy = folder.appending(path: "must-not-exist.tar")
+        try await rejects { _ = try await reopened.backup(to: privateCopy) }
+        try check(!fm.fileExists(atPath: privateCopy.path))
+        try await rejects { _ = try await JournalLocal(home: sampleHome).page() }
+        let endpoint = JournalPairing(address: "", token: "")
+        do { try await reopened.sync(endpoint); throw JournalProblem.invalid }
+        catch JournalSyncError.localOnly {}
+        do { _ = try await reopened.connect(endpoint); throw JournalProblem.invalid }
+        catch JournalSyncError.localOnly {}
         let target = JournalLocal(home: folder.appending(path: "restored"))
         try check(try await target.inspectBackup(at: file) == info)
         try await pristine(target)

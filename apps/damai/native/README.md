@@ -102,6 +102,16 @@ Its opt-in native sync client can reach a user-selected HTTPS endpoint.
 Allow `https://journal.damai.invalid` as its client origin at the Journal
 hub. The native client doesn't use the web content's hub settings.
 
+### Private test library
+
+For a device test, stage a Journal backup in the app container at
+`tmp/JournalSample.tar` before opening Journal. The first visit imports
+it into a separate, backup-excluded database. The Journal title menu
+can switch between **Sample Journal** and **My Journal**. Changes in
+the sample remain there across launches and never enter the sync queue.
+A second import will not replace existing entries. Never include real
+entries, raw attachments or a staged backup in the application bundle.
+
 On Mac and Android, Journal runs from the bundled web app. File pickers
 and saves use the platform bridge. Large exports need free space for a
 temporary copy as well as the final file. Pick a new file on Android.

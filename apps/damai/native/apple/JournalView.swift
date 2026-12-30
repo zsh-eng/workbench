@@ -106,6 +106,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var afterVoice: ((JournalView) -> Void)?
     private var start: ContinuousClock.Instant?
     private var samples = JournalEnvelope()
+    var switchJournal: (() -> Void)?
     private let demo: Bool
     private var ready = false
     private var preparing = false
@@ -115,7 +116,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     init(store: JournalLocal, demo: Bool = false) {
         self.store = store
-        link = store === JournalLocal.personal ? .personal : JournalLink(store: store)
+        if store === JournalLocal.personal { link = .personal }
+        else if store === JournalLocal.sample { link = .sample }
+        else { link = JournalLink(store: store) }
         writer = JournalWriter(store: store, initial: JournalDraft())
         self.demo = demo
         super.init(nibName: nil, bundle: nil)
@@ -300,6 +303,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         Task { [self] in
             defer { preparing = false }
             do {
+                if store.sampleOnly { try await store.openSample() }
                 #if targetEnvironment(simulator)
                 if demo { try await store.examples() }
                 #endif
@@ -321,6 +325,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 earlier = recent.count > opening.count
                 apply(Array(recent.suffix(opening.count)), pin: true, prepared: opening)
                 ready = true
+                if switchJournal != nil { configureTitle() }
                 checkDraft()
                 composer.busy(false)
                 composer.isUserInteractionEnabled = true
@@ -331,6 +336,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             } catch {
                 // The cached controller can outlive a transient open error,
                 // including one that happens before it is on screen.
+                if switchJournal != nil { heading.isEnabled = true; configureTitle() }
                 notice.show("Can’t open Journal · Retry", image: "arrow.clockwise", persistent: true) { [weak self] in
                     self?.prepare()
                 }
@@ -429,9 +435,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     /// A clean draft permits a synchronous UIKit selection. A pending audio or
     /// draft write resumes the original selection only if its owner is still active.
-    func canLeave(_ resume: @escaping () -> Void) -> Bool {
+    func canLeave(forNotes: Bool = true, _ resume: @escaping () -> Void) -> Bool {
         guard isCurrent, !sending, presentedViewController == nil else { return false }
-        if waitForVoice({ if $0.canLeave(resume) { resume() } }) { return false }
+        if waitForVoice({ if $0.canLeave(forNotes: forNotes, resume) { resume() } }) { return false }
         composer.finishComposition()
         if pendingComposer != nil || writer.failed != nil { persist() }
         if !writer.saving { return true }
@@ -443,6 +449,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 resume()
                 return
             }
+            guard forNotes else { journalError(error); return }
             // Mobile retains Journal across tab changes. If storage stays
             // unavailable, let the user return without destroying this copy.
             guard presentedViewController == nil else { return }
@@ -1147,7 +1154,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             (.document,"Documents","doc.text"), (.photos,"Photos","photo"),
             (.voice,"Voice","waveform"), (.place,"Locations","mappin.and.ellipse"), (.text,"Text","text.bubble")
         ]
-        let label = options.first { $0.0 == currentKind }?.1 ?? "Journal"
+        let kindName = options.first { $0.0 == currentKind }?.1 ?? "Journal"
+        let label = store.sampleOnly ? "Sample " + kindName : kindName
         heading.configuration?.title = label
         heading.accessibilityLabel = label
         heading.configuration?.image = JournalChrome.symbol("chevron.down", size: 9, weight: .semibold)
@@ -1166,17 +1174,30 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         let sync = UIAction(title: "Sync & backup", image: UIImage(systemName: syncIssue ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")) { [weak self] _ in
             guard let self else { return }
-            showSheet(JournalBackupScreen(link: link, preview: demo))
+            guard ready else { return }
+            showSheet(JournalBackupScreen(link: link, preview: demo || store.sampleOnly))
         }
         if syncIssue { sync.subtitle = "Needs attention" }
         heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil
-        heading.menu = UIMenu(children: [
+        var children: [UIMenuElement] = [
             UIMenu(options: .displayInline, children: [
                 UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() }
             ]),
-            UIMenu(options: .displayInline, children: items),
-            sync
-        ])
+            UIMenu(options: .displayInline, children: items)
+        ]
+        if !store.sampleOnly { children.append(sync) }
+        if switchJournal != nil {
+            let other = store.sampleOnly ? "My Journal" : "Sample Journal"
+            let change = UIAction(title: other, image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
+                guard let self, !sending, session == nil else { return }
+                switchJournal?()
+            }
+            change.subtitle = store.sampleOnly ? "Return to your entries" : "Separate, on this device"
+            // A failed open must leave the other library reachable.
+            if !ready { children = [] }
+            children.append(UIMenu(options: .displayInline, children: [change]))
+        }
+        heading.menu = UIMenu(children: children)
         view.setNeedsLayout()
     }
 

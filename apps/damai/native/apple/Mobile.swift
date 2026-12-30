@@ -363,6 +363,9 @@ private final class WorkspaceTabs: UITabBarController, UITabBarControllerDelegat
     private let notes = WorkspaceController()
     private lazy var files = UINavigationController(rootViewController: notes)
     private let journal = UINavigationController()
+    private var personal: JournalView?
+    private var sample: JournalView?
+    private static let preferPersonal = "Journal.preferPersonalOverSample"
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -402,9 +405,36 @@ private final class WorkspaceTabs: UITabBarController, UITabBarControllerDelegat
                 return true
             }
             #endif
-            journal.setViewControllers([JournalView(store: .personal)], animated: false)
+            if JournalLocal.sampleAvailable {
+                selectSample(!UserDefaults.standard.bool(forKey: Self.preferPersonal))
+            } else {
+                journal.setViewControllers([JournalView(store: .personal)], animated: false)
+            }
         }
         return true
+    }
+
+    // There is still only one Journal tab. A privately staged test library
+    // gets its own store, drafts, history and scroll anchor. No vault reads.
+    private func selectSample(_ useSample: Bool) {
+        let next: JournalView
+        if useSample {
+            next = sample ?? JournalView(store: .sample)
+            sample = next
+        } else {
+            next = personal ?? JournalView(store: .personal)
+            personal = next
+        }
+        next.switchJournal = { [weak self, weak next] in
+            guard let self, let next, selectedViewController === journal, journal.topViewController === next else { return }
+            let change = { [weak self, weak next] in
+                guard let self, let next, selectedViewController === journal, journal.topViewController === next else { return }
+                UserDefaults.standard.set(useSample, forKey: Self.preferPersonal)
+                selectSample(!useSample)
+            }
+            if next.canLeave(forNotes: false, change) { change() }
+        }
+        journal.setViewControllers([next], animated: false)
     }
 
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect target: UIViewController) -> Bool {

@@ -7,6 +7,7 @@ import UIKit
 @MainActor
 final class JournalLink: NSObject {
     static let personal = JournalLink(store: .personal)
+    static let sample = JournalLink(store: .sample)
     static let stateChanged = Notification.Name("DamaiJournalConnection")
     static let contentChanged = Notification.Name("DamaiJournalContent")
     let store: JournalLocal
@@ -30,6 +31,7 @@ final class JournalLink: NSObject {
     init(store: JournalLocal) {
         self.store = store
         super.init()
+        if store.sampleOnly { pairingTicket = nil }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(pause), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(resume), name: UIApplication.didBecomeActiveNotification, object: nil)

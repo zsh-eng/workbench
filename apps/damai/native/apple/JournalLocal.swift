@@ -107,13 +107,17 @@ struct JournalPhotoIssue: LocalizedError {
 
 actor JournalLocal {
     static let personal = JournalLocal(home: URL.applicationSupportDirectory.appending(path: "Journal", directoryHint: .isDirectory))
+    static let sample = JournalLocal(home: URL.applicationSupportDirectory.appending(path: "Journal Sample", directoryHint: .isDirectory),
+                                     sampleOnly: true)
     let home: URL
+    let sampleOnly: Bool
     private var connection: JournalSQL?
     private var encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init(home: URL) {
+    init(home: URL, sampleOnly: Bool = false) {
         self.home = home
+        self.sampleOnly = sampleOnly
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
     }
 
@@ -124,6 +128,12 @@ actor JournalLocal {
         attributes[.protectionKey] = FileProtectionType.completeUntilFirstUserAuthentication
         #endif
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: attributes)
+        if sampleOnly {
+            var directory = home
+            var settings = URLResourceValues()
+            settings.isExcludedFromBackup = true
+            try directory.setResourceValues(settings)
+        }
         let db = try JournalSQL(home)
         try db.run("PRAGMA journal_mode=WAL")
         try db.run("PRAGMA synchronous=FULL")
@@ -153,6 +163,9 @@ actor JournalLocal {
             default: throw JournalProblem.version
             }
             try db.run("CREATE INDEX IF NOT EXISTS needed_priority ON needed(priority,digest)")
+        }
+        if !sampleOnly, try db.one("SELECT value FROM settings WHERE key='sample'") != nil {
+            throw JournalProblem.invalid
         }
         connection = db
         return db
@@ -466,7 +479,7 @@ actor JournalLocal {
                    [.s(record.message), .i(record.createdAt), .s(winner.body.kind.rawValue), .s(winner.id), .i(count),
                     .data(try encoder.encode(tips.sorted()))])
         if indexWinner && winner.id == record.id { try index(db, winner) }
-        if local { try db.run("INSERT INTO pending VALUES(?,?)", [.i(record.clock), .s(record.id)]) }
+        if local && !sampleOnly { try db.run("INSERT INTO pending VALUES(?,?)", [.i(record.clock), .s(record.id)]) }
         return true
     }
 
