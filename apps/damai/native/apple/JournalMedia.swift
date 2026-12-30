@@ -172,6 +172,12 @@ final class JournalSound: UIView {
         configure(event.body, track: playback.track(for: event, store: store))
     }
 
+    var readingOrder: [UIView] {
+        var controls: [UIView] = [button, wave]
+        if let transcription { controls.append(transcription) }
+        return controls
+    }
+
     func setTranscription(_ event: JournalRecord, host: JournalView, expanded: Bool) {
         guard event.body.transcript != nil || JournalView.canTranscribe else { return }
         let control: UIButton
@@ -188,13 +194,13 @@ final class JournalSound: UIView {
             setNeedsLayout()
         }
         tapTranscript = { [weak host] in host?.toggleTranscript(event) }
-        let active = host.transcribing == event.message
         let exists = event.body.transcript != nil
+        let active = !exists && host.transcribing == event.message
+        let glyph = active ? "stop.fill" : (exists ? (expanded ? "chevron.up" : "chevron.down") : "text.quote")
+        control.configuration?.image = JournalChrome.symbol(glyph, size: active ? 10 : (exists ? 13 : 15), weight: .semibold)
         control.accessibilityLabel = active ? "Cancel transcription" :
             (exists ? (expanded ? "Hide transcript" : "Show transcript") : "Transcribe in English")
         control.accessibilityHint = exists || active ? nil : "Runs on this device"
-        let glyph = active ? "stop.fill" : (exists ? (expanded ? "chevron.up" : "chevron.down") : "text.quote")
-        control.configuration?.image = JournalChrome.symbol(glyph, size: active ? 10 : (exists ? 13 : 15), weight: .semibold)
         indicatorTask?.cancel()
         control.imageView?.layer.removeAnimation(forKey: "speech")
         // Most short clips finish quickly. Longer clips get a quiet pulse

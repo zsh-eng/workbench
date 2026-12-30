@@ -137,11 +137,9 @@ struct JournalLayout {
         var bodyHeight: CGFloat = measured.height
         var y: CGFloat = isMedia ? 2 : 6
         if mediaSize.height > 0 {
-            mediaFrame = CGRect(origin: CGPoint(x: isMedia ? 2 : inset, y: y), size: mediaSize)
+            // Resolve the media width after the text has been measured.
             y += mediaSize.height
             if raw.length > 0 { y += isMedia ? 6 : 4 }
-        } else {
-            mediaFrame = .zero
         }
         let bottom: CGFloat = overlay ? 2 : 6
         // Reserve only the width actually needed at the end of the final
@@ -162,6 +160,9 @@ struct JournalLayout {
         bodyWidth = ceil(max(bodyWidth, stampWidth))
         let w = max(40, bodyWidth + 2 * inset)
         let h = max(34, ceil(y + bodyHeight + bottom))
+        if kind == .voice { mediaSize.width = bodyWidth }
+        mediaFrame = mediaSize.height == 0 ? .zero : CGRect(
+            origin: CGPoint(x: isMedia ? 2 : inset, y: isMedia ? 2 : 6), size: mediaSize)
         messageFrame = CGRect(x: inset, y: y, width: bodyWidth, height: measured.height)
         stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : 9), y: h - stampHeight - (overlay ? 8 : 4.5),
                             width: stampWidth, height: stampHeight)
@@ -328,11 +329,14 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         super.prepareForReuse()
         mark?.removeFromSuperlayer()
         layout = nil
-        label.layer.removeAnimation(forKey: "speech")
+        for target in [layer, bubble.layer, shape, stamp.layer, label.layer] {
+            target.removeAnimation(forKey: "transcript")
+        }
         label.layer.removeAnimation(forKey: "speechOpacity")
         onOpen = nil
         onExpand = nil
         label.accessibilityCustomActions = nil
+        accessibilityElements = nil
         onURL = nil
         onLongPress = nil
         releaseMedia()
@@ -356,14 +360,31 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         media = nil
     }
 
-    func revealText(from offset: CGFloat) {
-        guard JournalChrome.moving, !label.isHidden else { return }
-        let rise = CABasicAnimation(keyPath: "transform.translation.y")
-        rise.fromValue = min(9, max(-9, offset))
-        rise.toValue = 0
-        rise.duration = 0.24
-        rise.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
-        label.layer.add(rise, forKey: "speech")
+    // Commit the new layout once, then let Core Animation move the visible
+    // rows together. No height measurements on animation frames.
+    func animateTranscript(from previous: JournalLayout?, shift: CGFloat) {
+        func slide(_ layer: CALayer, _ x: CGFloat, _ y: CGFloat) {
+            let motion = CABasicAnimation(keyPath: "position")
+            motion.fromValue = CGPoint(x: x, y: y)
+            motion.toValue = CGPoint.zero
+            motion.isAdditive = true
+            motion.duration = 0.24
+            motion.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            layer.add(motion, forKey: "transcript")
+        }
+        slide(layer, 0, shift)
+        guard let previous, let layout else { return }
+        slide(bubble.layer, previous.bubbleFrame.minX - layout.bubbleFrame.minX, 0)
+        let outline = CABasicAnimation(keyPath: "path")
+        outline.fromValue = previous.outline().cgPath
+        outline.toValue = shape.path
+        outline.duration = 0.24
+        outline.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        shape.add(outline, forKey: "transcript")
+        slide(stamp.layer, previous.stampFrame.midX - layout.stampFrame.midX,
+              previous.stampFrame.midY - layout.stampFrame.midY)
+        guard !label.isHidden else { return }
+        slide(label.layer, 0, layout.transcriptVisible ? 7 : -5)
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
         fade.toValue = 1
@@ -375,7 +396,11 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
 
     func display(_ layout: JournalLayout, store: JournalLocal, host: JournalView) {
         let event = layout.row.event
-        let reuse = self.layout?.row.event.id == event.id
+        let prior = self.layout?.row.event
+        let reuse = prior?.id == event.id
+        let sameRecording = event.body.kind == .voice && prior?.message == event.message &&
+            prior?.body.kind == .voice && prior?.body.file == event.body.file &&
+            prior?.body.duration == event.body.duration && prior?.body.peaks == event.body.peaks
         if !reuse || layout.bubbleFrame != self.layout?.bubbleFrame { mark?.removeFromSuperlayer() }
         self.layout = layout
         let body = event.body
@@ -396,6 +421,12 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         label.isHidden = layout.messageFrame.height == 0
         label.frame = layout.messageFrame
         label.linkRanges = layout.linkRanges
+        // A non-scrolling UITextView that delegates all its hit testing to
+        // the bubble may disappear from the accessibility tree. Keep actual
+        // links exposed as separate system text items.
+        label.accessibilityIdentifier = "journal.text"
+        label.isAccessibilityElement = layout.linkRanges.isEmpty
+        label.accessibilityLabel = layout.linkRanges.isEmpty ? layout.text.string : nil
         if let badge = layout.badge {
             label.accessibilityCustomActions = [UIAccessibilityCustomAction(name: badge) { [weak self] _ in
                 guard let self, event.id == self.layout?.row.event.id, let onExpand else { return false }
@@ -409,7 +440,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         stamp.textColor = layout.overlay ? .white : JournalChrome.time
         stamp.backgroundColor = layout.overlay ? UIColor.black.withAlphaComponent(0.58) : .clear
         stamp.layer.cornerRadius = layout.overlay ? layout.stampFrame.height / 2 : 0
-        if !reuse {
+        if !reuse && !sameRecording {
             releaseMedia()
             switch body.kind {
             case .text: break
@@ -432,7 +463,14 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         media?.frame = layout.mediaFrame
         if let player = media as? JournalSound {
             player.setTranscription(event, host: host, expanded: layout.transcriptVisible)
-        }
+            // UITableView caches the controls of a captionless recording.
+            // Rebuild the VoiceOver order when its transcript appears.
+            var reading: [UIView] = day.isHidden ? [] : [day]
+            reading.append(contentsOf: player.readingOrder)
+            if !label.isHidden { reading.append(label) }
+            reading.append(stamp)
+            accessibilityElements = reading
+        } else { accessibilityElements = nil }
         bubble.accessibilityIdentifier = "journal.bubble"
         bubble.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Entry actions") { [weak self] _ in
             self?.onOpen?(event)

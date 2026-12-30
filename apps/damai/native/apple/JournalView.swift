@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 // Distances include content insets and may go negative during overscroll.
 // A nil result also keeps any in-flight page alive.
@@ -34,6 +35,14 @@ enum JournalViewport {
             measured += size
         }
         return rows.reversed()
+    }
+
+    // A short transcript can open without losing the live end of the chat.
+    // If it would bury the start, leave the playback controls within reach.
+    static func transcriptOffset(bubble: CGRect, wasAt y: CGFloat, latest: CGFloat?,
+                                 top: CGFloat, foot: CGFloat) -> CGFloat {
+        if let latest, bubble.minY - latest >= top { return latest }
+        return bubble.minY - max(top, min(y, foot - bubble.height))
     }
 
     // Give the next page time to measure in short main-thread turns.
@@ -89,7 +98,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var earlier = false, later = false
     private var failedOlderEdge: String?
     private enum Fetch { case refresh(kind: JournalKind?), page(newer: Bool) }
-    private var fetch: Fetch?
+    private var completedSpeech = [(String, JournalEntry)]()
+    private var fetch: Fetch? {
+        didSet {
+            if fetch == nil && !completedSpeech.isEmpty {
+                Task { [weak self] in self?.renderCompletedSpeech() }
+            }
+        }
+    }
     private var fetching: Bool { fetch != nil }
     private var request = 0
     private var pendingComposer: Task<Void, Never>?
@@ -668,7 +684,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             return
         }
         guard let file = event.body.file, let resources = Bundle.main.resourceURL else { return }
-        guard !rows[index].conflict, writer.draft.base != event.message else {
+        if rows[index].conflict { history(rows[index]); return }
+        guard writer.draft.base != event.message else {
             notice.show("Finish editing this recording first", image: "pencil") {}
             return
         }
@@ -687,17 +704,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 guard let self else { return }
                 guard writer.draft.base != event.message else { throw JournalProblem.changed }
                 let saved = try await store.addTranscript(text, for: event)
+                transcribing = nil
                 link.submitted(in: self)
-                // Never navigate back to a recording after the reader moved.
-                guard isCurrent, !sending else { deferredRefresh = true; return }
-                guard !indexOpen, let i = rows.firstIndex(where: { $0.id == saved.id }) else { return }
-                if rows[i].event.id != event.id || fetching {
-                    refresh()
-                    return
-                }
-                transcripts.insert(saved.event.id)
-                rows[i] = saved
-                resizeEntry(i, speech: true)
+                completedSpeech.append((event.id, saved))
+                renderCompletedSpeech()
             } catch is CancellationError {
                 // Cancellation leaves the original voice message untouched.
             } catch {
@@ -706,6 +716,31 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             }
         }
         #endif
+    }
+
+    // Allow a page read to finish. A recognition callback cannot supersede
+    // a search result, change the user's filter or evict the reading anchor.
+    private func renderCompletedSpeech() {
+        guard !fetching else { return }
+        let completed = completedSpeech
+        completedSpeech.removeAll()
+        guard isCurrent, !sending else { deferredRefresh = true; return }
+        guard !indexOpen else { return }
+        for (source, saved) in completed {
+            guard let i = rows.firstIndex(where: { $0.id == saved.id }) else { continue }
+            guard rows[i].event.id == source || rows[i].event.id == saved.event.id else {
+                refresh()
+                continue
+            }
+            let path = IndexPath(row: i, section: 0)
+            let control = table.rectForRow(at: path).minY - table.contentOffset.y +
+                layouts[i].bubbleFrame.minY + layouts[i].mediaFrame.midY
+            let show = !table.isTracking && !table.isDecelerating &&
+                control >= header.frame.maxY && control < footer.minY - notice.clearance
+            if show { transcripts.insert(saved.event.id) }
+            rows[i] = saved
+            resizeEntry(i, speech: show, preserveReading: !show)
+        }
     }
 
     private func updateVoiceControl(_ message: String) {
@@ -720,12 +755,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         resizeEntry(index)
     }
 
-    private func resizeEntry(_ index: Int, speech: Bool = false) {
+    private func resizeEntry(_ index: Int, speech: Bool = false, preserveReading: Bool = false) {
         let path = IndexPath(row: index, section: 0)
-        let top = table.rectForRow(at: path).minY - table.contentOffset.y
+        let previous = layouts[index]
+        let start = table.contentOffset.y
+        let top = table.rectForRow(at: path).minY - start
+        let anchor = preserveReading ? readingAnchor() : nil
+        let pinned = atLatest
         layingOut = true
-        // Only this row grows. Keep the visible line and any active audio,
-        // map or photos in place, even when the last message was pinned.
         UIView.performWithoutAnimation {
             measure(rows)
             (table.cellForRow(at: path) as? JournalCell)?.display(layouts[index], store: store, host: self)
@@ -734,12 +771,27 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             updateInsets()
             table.layoutIfNeeded()
             let frame = table.rectForRow(at: path)
-            let maxTop = max(header.frame.maxY + 4, footer.minY - 10 - frame.height)
-            setOffset(frame.minY - (speech ? min(top, maxTop) : top))
+            if speech {
+                let bubble = layouts[index].bubbleFrame.offsetBy(dx: 0, dy: frame.minY)
+                setOffset(JournalViewport.transcriptOffset(
+                    bubble: bubble, wasAt: top + previous.bubbleFrame.minY, latest: pinned ? newestOffset : nil,
+                    top: header.frame.maxY + 4, foot: footer.minY - notice.clearance - 10))
+            } else if let anchor {
+                restore(anchor)
+            } else {
+                setOffset(frame.minY - top)
+            }
         }
         layingOut = false
-        if speech, let cell = table.cellForRow(at: path) as? JournalCell {
-            cell.revealText(from: layouts[index].transcriptVisible ? 7 : -5)
+        lastOffset = table.contentOffset.y
+        if speech && JournalChrome.moving {
+            let growth = layouts[index].height - previous.height
+            let delta = table.contentOffset.y - start
+            for case let cell as JournalCell in table.visibleCells {
+                guard let item = table.indexPath(for: cell)?.row else { continue }
+                cell.animateTranscript(from: item == index ? previous : nil,
+                                       shift: delta - (item > index ? growth : 0))
+            }
         }
         updateJump()
     }

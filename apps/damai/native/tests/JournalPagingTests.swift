@@ -1,8 +1,27 @@
 import Foundation
+import CoreGraphics
 
 @main
 enum JournalPagingTests {
     static func main() {
+        // Visible bounds include the safe area, toolbar and composer. When
+        // possible, retain the latest pin through both open and close.
+        for foot: CGFloat in [320, 480, 724, 1190] {
+            for h: CGFloat in [60, 140, 220, 600, 1500] {
+                let bubble = CGRect(x: 0, y: 900, width: 300, height: h)
+                for latest: CGFloat? in [nil, bubble.maxY + 120 - foot] {
+                    for old: CGFloat in [10, 120, 170, foot - 30] {
+                        let offset = JournalViewport.transcriptOffset(
+                            bubble: bubble, wasAt: old, latest: latest, top: 110, foot: foot)
+                        if let latest, bubble.minY - latest >= 110 { precondition(offset == latest) }
+                        precondition(bubble.minY - offset >= 110)
+                        if h <= foot - 110 { precondition(bubble.maxY - offset <= foot) }
+                        else { precondition(bubble.minY - offset == 110) }
+                    }
+                }
+            }
+        }
+
         // Suspend a request throughout the gesture. Returning from a bounce
         // must leave it in place, but a flick to the other edge can replace it.
         func requests(_ points: [CGFloat], span: CGFloat = 803, ahead: CGFloat = 1311,
