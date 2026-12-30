@@ -18,7 +18,6 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
     extensions: [
       editorTheme,
       EditorView.theme({
-        ".cm-content": { paddingBlock: "16px 32px" },
         ".cm-content [role=link]": { cursor: "text" },
       }),
       markdownSupport,
@@ -30,6 +29,20 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
       livePreview({ ...source, follow: () => {}, preview: undefined, invalidate: undefined }, true),
     ],
   });
+  // A history visit starts at the live reading position. The surrounding
+  // rails can change the wrap width, so preserve a text anchor and offset.
+  const live = c.w.active === entry.id ? c.view : undefined;
+  if (live && live.scrollDOM.scrollTop > 1) {
+    const top = live.scrollDOM.scrollTop;
+    const anchor = live.lineBlockAtHeight(Math.max(0, top - live.documentPadding.top));
+    const position = Math.min(anchor.from, view.state.doc.length);
+    view.dispatch({
+      effects: EditorView.scrollIntoView(position, {
+        y: "start",
+        yMargin: anchor.top + live.documentPadding.top - top,
+      }),
+    });
+  }
   let prior = entry.text;
   return {
     destroy: () => view.destroy(),

@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { haptic } from "../design/haptics";
 import { Icon, ui } from "../design/ui";
+import { DesktopTimeline } from "./DesktopTimeline";
 import { historyPreview } from "../editor/historyPreview";
 import { openHistory, type HistorySession, type HistoryRow } from "../vault/history";
 import { displayName } from "../vault/records";
@@ -377,7 +378,7 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
       page.destroy();
       surface.current = null;
     };
-  }, [c, entry]);
+  }, [c, entry, mobile]);
   useEffect(() => {
     if (entry?.kind !== "note") {
       return;
@@ -414,7 +415,7 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
     face(direct ? 0 : Math.sign(next - old));
     selected.current = next;
     setIndex(next);
-    haptic("tick");
+    if (mobile) haptic("tick");
   };
   useEffect(() => {
     if (!session || !row) return;
@@ -438,6 +439,20 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
     };
   }, [row, session, index]);
   const name = entry ? displayName(entry.path) : "Version history";
+  if (!mobile)
+    return (
+      <DesktopTimeline
+        name={name}
+        rows={session?.rows ?? []}
+        stamps={timestamps}
+        index={index}
+        limited={!!session?.limited}
+        problem={problem}
+        move={move}
+        close={c.dismiss}
+        host={host}
+      />
+    );
   const progress = index + 1 + " of " + count;
   return (
     <div {...stylex.props(s.frame, mobile && s.handset)}>

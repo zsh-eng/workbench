@@ -16,23 +16,28 @@ test("time travel displays actual Loro changes and leaves the live note and undo
   }
   await run(app, "Version history");
   const sheet = app.getByRole("dialog", { name: "Version history" });
-  const slide = sheet.getByRole("slider");
+  const list = sheet.getByRole("listbox", { name: "Versions" });
+  const rows = list.getByRole("option");
   const preview = sheet.locator(".cm-content");
-  await expect(slide).toBeVisible();
-  const entries = Number(await slide.getAttribute("aria-valuemax"));
-  expect(entries).toBeGreaterThanOrEqual(3);
+  await expect(list).toBeVisible();
+  await expect(list).toBeFocused();
+  await expect(rows.nth(2)).toBeVisible();
   await expect(preview).toHaveText(latest);
-  await expect(slide).toHaveAttribute("aria-valuetext", /\d\d:\d\d:\d\d/);
+  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+  await expect(rows.first()).toHaveAccessibleName(/\d\d:\d\d:\d\d/);
+  const left = await preview.boundingBox(),
+    right = await list.boundingBox();
+  expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x);
   await expect(sheet.getByRole("button", { name: /restore/i })).toHaveCount(0);
   await expect(preview).toHaveAttribute("contenteditable", "false");
-  await slide.press("ArrowLeft");
+  await list.press("ArrowDown");
   await expect(preview).toHaveText(first);
   await expect(editor(app)).toHaveText(latest);
-  await slide.press("Home");
+  await list.press("End");
   await expect(preview).toContainText("The shape of silence");
-  await slide.press("End");
+  await list.press("Home");
   await expect(preview).toHaveText(latest);
-  await slide.press("ArrowLeft");
+  await list.press("ArrowDown");
   await expect(preview).toHaveText(first);
   await key(app, "Escape");
   await expect(sheet).toHaveCount(0);

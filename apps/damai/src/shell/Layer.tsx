@@ -59,6 +59,19 @@ const s = stylex.create({
     transformOrigin: "50% 25%",
     "::backdrop": { backgroundColor: t.shade, animationName: show, animationDuration: "120ms" },
   },
+  timeline: {
+    inset: 0,
+    maxWidth: "100%",
+    maxHeight: "100%",
+    width: "100%",
+    height: "var(--screen,100dvh)",
+    margin: 0,
+    borderRadius: 0,
+    backgroundColor: t.canvas,
+    boxShadow: "none",
+    animationName: "none",
+    "::backdrop": { backgroundColor: "transparent", animationName: "none" },
+  },
   high: { marginTop: "min(14dvh,104px)" },
   floating: {
     position: "fixed",
@@ -724,8 +737,9 @@ export function Layers({
   fallback: () => void;
 }) {
   const layer = state.layer?.type === "image" ? undefined : state.layer;
-  const [previous, retain] = useState(state.mobile && !native ? layer : undefined);
-  if (!state.mobile || native) {
+  const sheet = state.mobile && !native && layer?.type !== "timeline";
+  const [previous, retain] = useState(sheet ? layer : undefined);
+  if (!sheet) {
     if (previous) retain(undefined);
   } else if (state.mobile && layer && layer !== previous) retain(layer);
   const current = layer ?? (state.mobile ? previous : undefined);
@@ -761,7 +775,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
   const ref = useRef<HTMLDialogElement>(null);
   const menu = layer.type === "actions",
     palette = layer.type === "palette",
-    mobile = state.mobile;
+    mobile = state.mobile && layer.type !== "timeline";
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -844,6 +858,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
         }
         {...stylex.props(
           s.dialog,
+          layer.type === "timeline" && s.timeline,
           palette && !mobile && s.high,
           menu && !mobile && s.floating,
           mobile && s.mobile,
@@ -851,9 +866,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
           exiting && s.exiting,
           mobile && android && s.materialSheet,
           mobile && menu && s.actionSheet,
-          mobile &&
-            (palette || layer.type === "timeline" || layer.type === "preferences") &&
-            s.full,
+          mobile && (palette || layer.type === "preferences") && s.full,
           mobile && android && (palette || layer.type === "preferences") && s.screen,
         )}
         onMouseDown={outside}
@@ -872,7 +885,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
           ) : layer.type === "preferences" ? (
             <Preferences c={c} state={state} page={layer.page} />
           ) : layer.type === "timeline" ? (
-            <Timeline c={c} key={layer.id} id={layer.id} mobile={mobile} />
+            <Timeline c={c} key={layer.id} id={layer.id} mobile={state.mobile} />
           ) : layer.type === "versions" ? (
             <Versions c={c} id={layer.id} />
           ) : (
