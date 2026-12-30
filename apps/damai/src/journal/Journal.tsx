@@ -302,10 +302,19 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   const prepareForUnload = useCallback(
     async (signal?: AbortSignal) => {
       const ticket = session.current;
-      const current = () => !signal?.aborted && ticket === session.current && !c?.w.state.journal;
+      // A CodeMirror transaction (e.g. external drop) can edit the document
+      // without a browser input event while another writer is still saving.
+      const document = workspace.current;
+      const version = document?.editVersion;
+      const current = () =>
+        !signal?.aborted &&
+        ticket === session.current &&
+        !c?.w.state.journal &&
+        document === workspace.current &&
+        document?.editVersion === version;
       // A short edit, a new message and a Markdown document may all
       // have their own writer, even when none is currently visible.
-      if (workspace.current && !(await workspace.current.leaveTo())) {
+      if (document && !(await document.leaveTo())) {
         if (current()) c?.run("journal.open");
         return false;
       }

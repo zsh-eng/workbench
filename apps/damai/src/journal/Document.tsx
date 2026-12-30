@@ -114,6 +114,10 @@ export class DocumentView extends PureComponent<Props, State> {
   private field = createRef<HTMLInputElement>();
   private editor?: EditorView;
   private writer?: DraftWriter;
+  private edits = 0;
+  get editVersion() {
+    return this.edits;
+  }
   private timer = 0;
   private live = false;
   private open = 0;
@@ -204,6 +208,7 @@ export class DocumentView extends PureComponent<Props, State> {
   };
   private edited = () => {
     if (this.committed || this.pending) return;
+    this.edits++;
     if (!this.state.dirty) this.setState({ dirty: true });
     clearTimeout(this.timer);
     this.timer = window.setTimeout(this.store, 145);

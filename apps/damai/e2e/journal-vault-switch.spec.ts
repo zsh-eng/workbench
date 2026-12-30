@@ -199,6 +199,59 @@ test("writing during Retry Notes cancels that reload without losing the clip", a
   await expect(title(app)).toHaveValue("Still writing");
 });
 
+test("a drop into a conflicting document cancels Retry Notes during audio staging", async ({
+  app,
+  context,
+}) => {
+  await fallback(app);
+  await record(app);
+  await button(app, "New document").click();
+  await expect(app.locator("body")).toHaveAttribute("data-audio", "held");
+  await title(app).fill("Original title");
+  await button(app, "Retry Notes").click();
+
+  const peer = await context.newPage();
+  await peer.goto("/");
+  await journal(peer);
+  await button(peer, "New document").click();
+  await expect(title(peer)).toHaveValue("Original title");
+  await title(peer).fill("Their title");
+  await button(peer, "Back to Journal").click();
+  await expect(title(peer)).not.toBeVisible();
+
+  // An external drop dispatches a CodeMirror transaction without a pointer
+  // or key event in this window. The peer now owns the stored draft.
+  await doc(app).evaluate((body) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "The last crossing.");
+    const line = body.querySelector(".cm-line")!.getBoundingClientRect();
+    body.dispatchEvent(
+      new DragEvent("drop", {
+        dataTransfer,
+        bubbles: true,
+        cancelable: true,
+        clientX: line.left + 2,
+        clientY: line.top + line.height / 2,
+      }),
+    );
+  });
+  await expect(doc(app)).toContainText("The last crossing.");
+  await expect(app.getByText(/another window/).first()).toBeVisible();
+  await app.evaluate(() => window.dispatchEvent(new Event("release-audio")));
+  await expect(app.locator('[aria-label="Play recording"]')).toBeEnabled();
+
+  // Wait for the other window to read the persisted clip before checking
+  // that the interrupted reload left this window's only copy editable.
+  await peer.reload();
+  await journal(peer);
+  await expect(button(peer, "Play recording")).toBeEnabled();
+  await expect(doc(app)).toBeEditable();
+  await expect(doc(app)).toContainText("The last crossing.");
+  await button(peer, "New document").click();
+  await expect(title(peer)).toHaveValue("Their title");
+  await peer.close();
+});
+
 test("the phone Retry Notes menu keeps a conflicting fallback message editable", async ({
   app,
   context,
