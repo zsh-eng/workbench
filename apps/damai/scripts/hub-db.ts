@@ -75,7 +75,10 @@ export class HubStore {
   readonly hub: Hub;
   readonly actor: string;
   private db: Database;
-  constructor(home: string, staticRoot = resolve(import.meta.dir, "../dist")) {
+  constructor(
+    readonly home: string,
+    staticRoot = resolve(import.meta.dir, "../dist"),
+  ) {
     const db = (this.db = openDatabase(home, staticRoot));
     db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS identity(singleton INTEGER PRIMARY KEY CHECK(singleton=1),hub TEXT NOT NULL,actor TEXT NOT NULL);
@@ -154,7 +157,7 @@ export class HubStore {
       .map(stored);
   }
 
-  private get(id: string) {
+  get(id: string) {
     const row = this.db.query<Row, [string]>("SELECT seq,payload FROM entries WHERE id=?").get(id);
     return row ? stored(row) : undefined;
   }
@@ -218,7 +221,7 @@ export class HubStore {
     return { entry, seq: Number(result.lastInsertRowid) };
   }
 
-  private unchanged(id: string, base?: Stored) {
+  unchanged(id: string, base?: Stored) {
     return (
       this.db.query<{ seq: number }, [string]>("SELECT seq FROM entries WHERE id=?").get(id)
         ?.seq === base?.seq

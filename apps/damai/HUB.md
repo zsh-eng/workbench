@@ -65,6 +65,40 @@ A literal patch must match exactly once. `patch --stdin` replaces the full text.
 The revision checks path, content and deletion together. Rename, trash and restore
 require it. Trash retains the item. There is no permanent-delete command.
 
+## Live selections
+
+An agent can point to the passage it is reading. Run these commands with
+the same `DAMAI_HOME` and port as the hub. This example selects the first
+eight UTF-16 code units of the sample note. Positions start at zero, the
+end is exclusive, and neither endpoint can split a surrogate pair. Omit
+`--head` for a single caret.
+
+```sh
+bun run damai cursor "$id" --agent Rowan --port 4277 --if-revision "$revision" --anchor 0 --head 8
+```
+
+Reuse the returned `session` UUID for a moving cursor. Passing the name and
+session to `patch` or `append` shows the edit in each open view of the note.
+Names are display labels supplied by the caller. Choose one suitable for
+everyone connected to this hub.
+
+```sh
+bun run damai patch "$id" --agent Rowan --session "$session" --port 4277 --if-revision "$revision" --find 'One line.' --replace 'First line.'
+```
+
+A pointer lasts up to 20 seconds. A reported edit lasts six. The hub holds
+up to 32 sessions in memory. The CLI uses a socket inside the private home
+directory. Inspect `presence` and, when present, `presenceHint` in the
+`serve` output. If that socket is unavailable, `cursor` fails and a successful
+edit still returns its revision with `presence: "unavailable"`. Always check
+the revision before retrying an edit.
+
+The browser waits for the indicated Loro version, resolves each end to its
+character ID in a worker and maps it through any local typing. Pointer
+reports carry the file and session IDs, label, sequence, expiry and Loro
+positions. They stay out of the change journal, undo history and backups.
+When the page goes into the background, it stops requesting positions.
+
 ## Settings
 
 `bun run damai config read` returns `{version:1,revision,settings}`. Only publish
@@ -109,6 +143,7 @@ a cursor or pending writes to a replacement hub automatically.
 | Method and path                      | Behavior                                                                                                                                                                               |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/changes?after=N`           | Returns `{items,cursor,more}` in sequence order. Start at zero. Commit items locally before advancing. A page contains up to 100 entries or about 2 MiB, with one larger item allowed. |
+| `GET /api/presence?after=VERSION`    | Optional when changes advertise `X-Damai-Presence: 1`. Omit `after` for the current snapshot, then pass its version UUID to wait up to 15 seconds for a change.                        |
 | `POST /api/changes`                  | Send `{items}` with up to 256 distinct IDs and 32 MiB of JSON. All entries commit together. After `{ok:true}`, pull again to learn the merged revisions.                               |
 | `PUT /api/blob/DIGEST`               | Upload raw bytes first. The hub verifies lowercase SHA-256 and allows up to 128 MiB per object.                                                                                        |
 | `GET /api/blob/DIGEST`               | Returns verified bytes. No path-based file access.                                                                                                                                     |
