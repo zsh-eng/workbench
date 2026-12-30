@@ -14,6 +14,7 @@ final class JournalWriter {
     private(set) var failed: Error?
     var saving: Bool { queued != nil }
     var onError: ((Error) -> Void)?
+    var draftStatus: ((Bool) -> Void)?
 
     init(store: JournalLocal, initial: JournalDraft, restored: Bool = false) {
         self.store = store
@@ -41,11 +42,14 @@ final class JournalWriter {
                     // stage. A caption edit doesn't duplicate the media.
                     if ticket == version { files.removeAll() }
                 }
+                if failed != nil { draftStatus?(true) }
                 failed = nil
             } catch {
                 if ticket == version {
+                    let repeated = failed?.localizedDescription == error.localizedDescription
                     failed = error
-                    onError?(error)
+                    draftStatus?(false)
+                    if !repeated { onError?(error) }
                 }
             }
         }
@@ -137,10 +141,12 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
             guard let url = Browser.webURL(target) else { return }
             self?.present(Browser.preview(url), animated: true)
         }
-        writer.onError = { [weak self] error in
+        writer.draftStatus = { [weak self] saved in
             guard let self, !sending else { return }
-            dirty = true
-            if !closing { journalError(error) }
+            if !saved { dirty = true }
+            // Autosave must never interrupt typing. Explain the exact
+            // problem, with a choice to keep writing, when leaving.
+            navigationItem.title = saved ? nil : "Draft not saved"
         }
         let close = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in
             self?.close()
