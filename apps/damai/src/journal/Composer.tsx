@@ -1,0 +1,513 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { ArrowUp, Camera, Check, FileText, Image, MapPin, Mic, Plus, X } from "lucide-react";
+import { d, t } from "../design/tokens.stylex";
+import { haptic } from "../design/haptics";
+import { Icon, Option, Options } from "./controls";
+import { locate, pickPhotos, preparePhoto, type PickedPhoto } from "./capture";
+import { type DraftWriter, entryKey, resumeDraft } from "./drafts";
+import { describe, excerpt } from "./stream";
+import type { JournalBody, JournalEvent, Photo } from "./model";
+import { pack, type Journal, type Packed } from "./store";
+import { Clip, Place, useURL } from "./Media";
+import { Recorder } from "./Recorder";
+
+type Staged = { body: Exclude<JournalBody, { kind: "text" | "document" }>; files: Packed[] };
+type Props = {
+  db: Journal;
+  mobile: boolean;
+  active: boolean;
+  edit?: JournalEvent;
+  parents?: JournalEvent[];
+  cancel: () => void;
+  sent: (e: JournalEvent) => void;
+  newDocument: () => void;
+  fault: (message: string) => void;
+};
+const s = stylex.create({
+  dock: {
+    flexShrink: 0,
+    width: "100%",
+    padding: "0 18px 21px",
+    marginInline: "auto",
+    maxWidth: 744,
+    position: "relative",
+    zIndex: 2,
+    "@media (max-width:640px)": { padding: "0 9px 9px" },
+  },
+  frame: {
+    display: "flex",
+    flexDirection: "column",
+    boxShadow: t.miniShadow,
+    backgroundColor: t.pop,
+    borderRadius: 24,
+    padding: 4,
+    ":focus-within": { boxShadow: "0 0 0 1px var(--line),0 4px 16px -8px rgba(18,28,26,.16)" },
+  },
+  line: { display: "flex", alignItems: "flex-end", gap: 4, position: "relative" },
+  form: {
+    fontFamily: d.sans,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    display: "block",
+    fontSize: 15,
+    caretColor: t.accent,
+    lineHeight: "22px",
+    letterSpacing: "-.012em",
+    outline: "none",
+    padding: "8px 3px",
+    margin: 0,
+    resize: "none",
+    color: t.ink,
+    flex: "1 1 0",
+    minWidth: 0,
+    maxHeight: "min(29dvh,190px)",
+    minHeight: 38,
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    "::placeholder": { color: t.quiet },
+    "@media (pointer:coarse)": {
+      fontSize: 16,
+      lineHeight: "23px",
+      paddingBlock: 10,
+      minHeight: 44,
+    },
+  },
+  icon: {
+    height: 38,
+    width: 38,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    "@media (pointer:coarse)": { width: 44, height: 44 },
+  },
+  add: {
+    display: "grid",
+    placeItems: "center",
+    height: 32,
+    width: 32,
+    borderRadius: 40,
+    flexShrink: 0,
+    backgroundColor: { default: t.panel, ":hover": t.well },
+    color: t.muted,
+    position: "relative",
+    touchAction: "manipulation",
+    "::before": { content: '""', position: "absolute", inset: -3 },
+    "@media (pointer:coarse)": { height: 38, width: 38 },
+  },
+  symbol: {
+    display: "grid",
+    pointerEvents: "none",
+    transition: "transform 165ms cubic-bezier(.22,.8,.2,1)",
+    "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+  },
+  turned: { transform: "rotate(45deg)" },
+  open: { backgroundColor: t.well, color: t.ink },
+  primary: {
+    backgroundColor: t.ink,
+    color: t.canvas,
+    ":hover": { backgroundColor: t.ink },
+    ":disabled": { opacity: 0.36 },
+  },
+  floating: { position: "absolute", bottom: "calc(100% + 12px)", left: 0, zIndex: 2 },
+  edit: { display: "flex", alignItems: "center", gap: 9, padding: "4px 4px 4px 13px" },
+  bar: { flex: "1 1 0", minWidth: 0, borderLeft: "2px solid var(--accent)", paddingLeft: 10 },
+  message: {
+    fontSize: d.ui,
+    color: t.faint,
+    whiteSpace: "nowrap",
+    textOverflow: "ellipsis",
+    overflow: "hidden",
+    marginTop: 2,
+  },
+  hint: { fontSize: d.small, color: t.accent, fontWeight: 560 },
+  progress: { paddingInline: 16, paddingBlock: 8, fontSize: d.ui, color: t.faint },
+  album: {
+    display: "flex",
+    overflowX: "auto",
+    overscrollBehaviorX: "contain",
+    alignItems: "center",
+    padding: "6px 4px 4px",
+    gap: 6,
+    scrollbarWidth: "thin",
+  },
+  tile: {
+    position: "relative",
+    width: 72,
+    height: 72,
+    borderRadius: 14,
+    flexShrink: 0,
+    overflow: "hidden",
+    backgroundColor: t.well,
+  },
+  photo: { height: "100%", width: "100%", objectFit: "cover" },
+  close: {
+    position: "absolute",
+    top: 3,
+    right: 3,
+    width: 25,
+    height: 25,
+    display: "grid",
+    placeItems: "center",
+    borderRadius: 99,
+    backgroundColor: "rgba(10,10,10,.55)",
+    color: "white",
+  },
+  preview: { flex: "1 1 0", minWidth: 0 },
+  hide: { display: "none" },
+  indent: { paddingLeft: 13 },
+});
+function Thumb({ file, remove }: { file: Blob; remove: () => void }) {
+  const src = useURL(file);
+  return (
+    <div {...stylex.props(s.tile)}>
+      <img src={src} alt="" {...stylex.props(s.photo)} />
+      <button {...stylex.props(s.close)} onClick={remove} aria-label="Remove photo">
+        <X size={16} />
+      </button>
+    </div>
+  );
+}
+function Preview({ staged, stage }: { staged: Staged; stage: (next?: Staged) => void }) {
+  const { body, files } = staged;
+  if (body.kind === "photos")
+    return (
+      <div {...stylex.props(s.album)}>
+        {body.photos.map((p, i) => (
+          <Thumb
+            key={p.preview.digest + i}
+            file={files[2 * i + 1].blob}
+            remove={() => {
+              if (body.photos.length === 1) stage();
+              else
+                stage({
+                  body: { ...body, photos: body.photos.filter((_, k) => k !== i) },
+                  files: files.filter((_, k) => Math.floor(k / 2) !== i),
+                });
+            }}
+          />
+        ))}
+      </div>
+    );
+  return (
+    <div {...stylex.props(s.edit)}>
+      <div {...stylex.props(s.preview)}>
+        {body.kind === "place" ? <Place body={body} /> : <Clip body={body} blob={files[0].blob} />}
+      </div>
+      <Icon glyph={X} label="Remove attachment" onClick={() => stage()} />
+    </div>
+  );
+}
+async function images(picks: PickedPhoto[]): Promise<Staged> {
+  if (picks.length > 12) throw Error("Choose up to 12 photos at a time.");
+  const photos: Photo[] = [],
+    files: Packed[] = [];
+  for (const pick of picks) {
+    const { original, thumbnail, width, height, takenAt } = await preparePhoto(pick);
+    const file = await pack(original);
+    const preview = await pack(thumbnail);
+    files.push(file, preview);
+    photos.push({
+      file: file.ref,
+      preview: preview.ref,
+      name: original.name.slice(0, 512).toWellFormed(),
+      width,
+      height,
+      takenAt,
+      modifiedAt: original.lastModified > 0 ? original.lastModified : undefined,
+    });
+  }
+  return { body: { kind: "photos", photos, text: "" }, files };
+}
+
+export function Composer({
+  db,
+  mobile,
+  active,
+  edit: requested,
+  parents: resolving,
+  cancel,
+  newDocument,
+  sent,
+  fault,
+}: Props) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [draft, keep] = useState<DraftWriter>();
+  const edit = draft?.base ?? requested;
+  const parents = draft ? draft.parents : resolving;
+  const resumed = !!draft && (edit?.id !== requested?.id || !!parents !== !!resolving);
+  const [text, type] = useState(requested?.body.text ?? "");
+  const [menu, reveal] = useState(false);
+  const [staged, stage] = useState<Staged>();
+  const [recording, record] = useState(false),
+    trigger = useRef<() => void>(null);
+  const [working, setWork] = useState("");
+  const busy = useRef(false),
+    alive = useRef(true);
+  const focus = () => field.current?.focus({ preventScroll: true });
+  useEffect(() => {
+    let live = true;
+    alive.current = true;
+    const key = entryKey(requested);
+    void resumeDraft(db, key, requested, resolving).then(
+      (writer) => {
+        if (!live) return;
+        keep(writer);
+        if (writer.current) type(writer.current.text);
+        if (requested)
+          requestAnimationFrame(() => {
+            if (live) field.current?.focus({ preventScroll: true });
+          });
+      },
+      (e) => {
+        if (live) fault(describe(e));
+      },
+    );
+    return () => {
+      live = false;
+      alive.current = false;
+    };
+  }, [db, requested, resolving, field, fault]);
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el || !active || recording) return;
+    const resize = () => {
+      const prev = el.scrollTop;
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+      if (prev) el.scrollTop = prev;
+    };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [field, text, active, recording]);
+  useEffect(() => {
+    if (!active) return;
+    const escape = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (menu) {
+        reveal(false);
+        e.preventDefault();
+      } else if (field.current === document.activeElement && mobile) {
+        field.current?.blur();
+        e.preventDefault();
+      } else if (edit) {
+        cancel();
+        e.preventDefault();
+      } else if (recording) {
+        window.dispatchEvent(new Event("damai:journal-stop"));
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("damai:journal-back", escape);
+    return () => window.removeEventListener("damai:journal-back", escape);
+  }, [active, cancel, edit, field, menu, mobile, recording]);
+
+  const attach = async (kind: "camera" | "photos" | "place", pasted?: File[]) => {
+    if (busy.current || edit || recording || staged) return;
+    busy.current = true;
+    reveal(false);
+    try {
+      if (kind === "place") {
+        setWork("Finding location…");
+        const point = await locate();
+        if (alive.current) stage({ body: { kind: "place", text: "", ...point }, files: [] });
+      } else {
+        setWork("Preparing photos…");
+        const chosen = pasted
+          ? pasted.map((file) => ({ file }))
+          : await pickPhotos(kind === "camera");
+        if (chosen.length && alive.current) {
+          const next = await images(chosen);
+          if (alive.current) stage(next);
+        }
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) fault(describe(e));
+    } finally {
+      busy.current = false;
+      if (alive.current) setWork("");
+    }
+  };
+  const content = !!text.trim() || !!staged || (!!edit && edit.body.kind !== "text");
+  const submit = async () => {
+    if (!draft || !content || busy.current || recording) return;
+    busy.current = true;
+    setWork("sending");
+    try {
+      const typed = text.trimEnd();
+      const body: JournalBody = edit
+        ? { ...edit.body, text: typed }
+        : staged
+          ? { ...staged.body, text: typed }
+          : { kind: "text", text: typed };
+      const version = await draft.sending();
+      const result = await db.send(body, {
+        parents: parents ?? (edit ? [edit] : []),
+        files: staged?.files,
+        draft: version,
+      });
+      draft.cleared(version);
+      if (!alive.current) return;
+      type("");
+      stage(undefined);
+      haptic("snap");
+      sent(result);
+      if (!mobile && !edit) focus();
+    } catch (e) {
+      fault(describe(e));
+    } finally {
+      busy.current = false;
+      if (alive.current) setWork("");
+    }
+  };
+  return (
+    <div {...stylex.props(s.dock)} data-composer="">
+      <div {...stylex.props(s.frame)}>
+        {edit && (
+          <div {...stylex.props(s.edit)}>
+            <div {...stylex.props(s.bar)}>
+              <div {...stylex.props(s.hint)}>
+                {resumed
+                  ? "Resumed earlier draft"
+                  : parents
+                    ? "Resolve edits"
+                    : edit.body.kind === "text"
+                      ? "Edit entry"
+                      : "Edit caption"}
+              </div>
+              <div {...stylex.props(s.message)}>{excerpt(edit.body.text) || "Attachment"}</div>
+            </div>
+            <Icon
+              label={resumed ? "Discard saved draft" : "Cancel edit"}
+              glyph={X}
+              onClick={() => {
+                if (!busy.current) {
+                  void draft?.discard().catch((e) => fault(describe(e)));
+                  cancel();
+                }
+              }}
+            />
+          </div>
+        )}
+        {staged && (
+          <div inert={!!working}>
+            <Preview staged={staged} stage={stage} />
+          </div>
+        )}
+        {working && working !== "sending" && (
+          <div role="status" {...stylex.props(s.progress)}>
+            {working}
+          </div>
+        )}
+        <div {...stylex.props(s.line)}>
+          {!edit && !recording && !staged && (
+            <div {...stylex.props(s.icon)}>
+              <button
+                type="button"
+                aria-label="Add to Journal"
+                onMouseDown={(e) => e.preventDefault()}
+                aria-expanded={menu}
+                {...stylex.props(s.add, menu && s.open)}
+                onClick={() => reveal(!menu)}
+                disabled={!!working || !draft}
+              >
+                <span {...stylex.props(s.symbol, menu && s.turned)}>
+                  <Plus size={22} strokeWidth={1.75} />
+                </span>
+              </button>
+              {menu && (
+                <div {...stylex.props(s.floating)}>
+                  <Options label="Add to Journal" dismiss={() => reveal(false)}>
+                    {mobile && (
+                      <Option glyph={Camera} label="Camera" onClick={() => void attach("camera")} />
+                    )}
+                    <Option glyph={Image} label="Photos" onClick={() => void attach("photos")} />
+                    <Option
+                      glyph={Mic}
+                      label="Voice"
+                      onClick={() => {
+                        reveal(false);
+                        trigger.current?.();
+                      }}
+                    />
+                    <Option glyph={MapPin} label="Location" onClick={() => void attach("place")} />
+                    <Option
+                      glyph={FileText}
+                      label="Document"
+                      onClick={() => {
+                        reveal(false);
+                        newDocument();
+                      }}
+                    />
+                  </Options>
+                </div>
+              )}
+            </div>
+          )}
+          <textarea
+            ref={field}
+            rows={1}
+            maxLength={32768}
+            aria-label={edit ? "Edit entry" : "Journal message"}
+            placeholder={
+              staged || (edit && edit.body.kind !== "text") ? "Add a caption" : "Message"
+            }
+            autoCapitalize="sentences"
+            enterKeyHint={mobile ? "enter" : "send"}
+            {...stylex.props(s.form, recording && s.hide, (!!edit || !!staged) && s.indent)}
+            value={text}
+            readOnly={!draft || working === "sending"}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              type(v);
+              if (draft) void draft.write(v, undefined, edit?.id).catch((e) => fault(describe(e)));
+            }}
+            onPaste={(e) => {
+              if (!e.clipboardData.files.length || edit || staged) return;
+              e.preventDefault();
+              void attach("photos", Array.from(e.clipboardData.files));
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === "Escape") {
+                if (edit) cancel();
+                else e.currentTarget.blur();
+                e.preventDefault();
+                return;
+              }
+              if (e.key === "Enter" && !e.shiftKey && (!mobile || e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          {!edit && !staged && !working && (
+            <div {...stylex.props(content && !recording && s.hide, recording && s.preview)}>
+              <Recorder recording={record} trigger={trigger} done={stage} fail={fault} />
+            </div>
+          )}
+          {!recording && (content || edit) && (
+            <div {...stylex.props(s.icon)}>
+              <button
+                type="button"
+                {...stylex.props(s.add, s.primary)}
+                aria-label={edit ? "Save edit" : "Send message"}
+                disabled={!draft || !content || !!working}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void submit()}
+              >
+                {edit ? (
+                  <Check size={18} strokeWidth={2.3} />
+                ) : (
+                  <ArrowUp size={20} strokeWidth={2.3} />
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

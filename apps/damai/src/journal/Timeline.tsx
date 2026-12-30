@@ -1,0 +1,581 @@
+import { PureComponent, createRef, memo, type ReactNode } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { ArrowDown, Ellipsis, MessageCircle, PenLine } from "lucide-react";
+import { d, t } from "../design/tokens.stylex";
+import { Attachment, type ViewPhoto } from "./Media";
+import { localDay, now } from "./model";
+import type { Journal, Head, Notice } from "./store";
+import {
+  around,
+  chunk,
+  dayLabel,
+  describe,
+  emptySlice,
+  extend,
+  latest,
+  revisionTime,
+  timeOf,
+  type Kind,
+  type Slice,
+} from "./stream";
+
+const arrival = stylex.keyframes({
+  from: { transform: "translateY(7px) scale(.975)", opacity: 0.4 },
+  to: { transform: "translateY(0) scale(1)", opacity: 1 },
+});
+const s = stylex.create({
+  section: { position: "relative", flex: "1 1 0", minHeight: 0, minWidth: 0 },
+  port: {
+    position: "absolute",
+    inset: 0,
+    overscrollBehaviorY: "contain",
+    overflowY: "auto",
+    overflowX: "hidden",
+    scrollPaddingBlock: 38,
+    overflowAnchor: "none",
+    scrollbarWidth: "thin",
+    WebkitOverflowScrolling: "touch",
+  },
+  stack: {
+    display: "flex",
+    minHeight: "100%",
+    flexDirection: "column",
+    marginInline: "auto",
+    maxWidth: 744,
+    paddingInline: 22,
+    paddingTop: 12,
+    paddingBottom: 14,
+    justifyContent: "flex-end",
+    "@media (max-width:640px)": { paddingInline: 12, paddingBottom: 10 },
+  },
+  blank: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    textAlign: "center",
+    flex: 1,
+    flexDirection: "column",
+    gap: 8,
+    marginTop: "-5vh",
+    color: t.faint,
+    fontSize: 14,
+    letterSpacing: "-.012em",
+  },
+  lead: { fontSize: 18, fontWeight: 560, letterSpacing: "-.025em", color: t.ink, marginTop: 6 },
+  date: {
+    alignSelf: "center",
+    fontSize: d.small,
+    color: t.faint,
+    fontWeight: 530,
+    fontVariantNumeric: "tabular-nums",
+    lineHeight: "1.4",
+    padding: "5px 11px",
+    borderRadius: 18,
+    marginBlock: 16,
+  },
+  row: {
+    display: "flex",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 10,
+    minWidth: 0,
+    "--actions": "0",
+    ":hover": { "--actions": "1" },
+    ":focus-within": { "--actions": "1" },
+  },
+  tight: { marginTop: 3 },
+  arrival: {
+    transformOrigin: "bottom right",
+    animationName: arrival,
+    animationDuration: "180ms",
+    animationTimingFunction: d.ease,
+    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
+  },
+  button: {
+    display: "grid",
+    placeItems: "center",
+    width: 32,
+    height: 32,
+    color: t.muted,
+    borderRadius: 32,
+    flexShrink: 0,
+    backgroundColor: { default: "transparent", ":hover": t.hover },
+    opacity: "var(--actions)",
+    "@media (pointer:coarse)": { display: "none" },
+  },
+  bubble: {
+    display: "flow-root",
+    padding: "9px 13px 8px",
+    fontSize: 15,
+    lineHeight: "1.47",
+    letterSpacing: "-.011em",
+    position: "relative",
+    borderRadius: 19,
+    color: t.ink,
+    backgroundColor: t.accentSoft,
+    maxWidth: "min(82%,560px)",
+    minWidth: 78,
+    overflowWrap: "anywhere",
+    "@media (pointer:coarse)": {
+      fontSize: 16,
+      lineHeight: "1.41",
+      letterSpacing: "-.012em",
+      maxWidth: "min(86%,542px)",
+    },
+  },
+  joinBefore: { borderTopRightRadius: 6 },
+  joinAfter: { borderBottomRightRadius: 6 },
+  end: { borderBottomRightRadius: 8 },
+  doc: { width: "min(86%,387px)", paddingInline: 15 },
+  media: { width: "min(80%,304px)" },
+  photos: { padding: 10, width: "min(83%,326px)" },
+  text: { whiteSpace: "pre-wrap", userSelect: "text", WebkitUserSelect: "text" },
+  link: {
+    color: t.accent,
+    textDecorationLine: "underline",
+    textDecorationColor: t.ring,
+    textUnderlineOffset: "2px",
+  },
+  time: {
+    display: "inline-block",
+    verticalAlign: "baseline",
+    whiteSpace: "nowrap",
+    lineHeight: "16px",
+    color: t.muted,
+    letterSpacing: "-.008em",
+    fontVariantNumeric: "tabular-nums",
+    marginTop: 5,
+    marginLeft: 11,
+    fontSize: 11,
+    fontWeight: 430,
+    padding: 0,
+    minHeight: 16,
+  },
+  together: { whiteSpace: "nowrap" },
+  reserve: {
+    visibility: "hidden",
+    pointerEvents: "none",
+    userSelect: "none",
+    WebkitUserSelect: "none",
+    height: 0,
+    minHeight: 0,
+    marginTop: 0,
+    verticalAlign: "bottom",
+  },
+  stamp: { position: "absolute", bottom: 8, right: 13 },
+  solo: { float: "right", marginTop: 2 },
+  marked: { fontWeight: 580, color: t.accent },
+  last: { boxShadow: "0 0 0 2px var(--ring)" },
+  floating: {
+    position: "absolute",
+    bottom: 13,
+    left: "50%",
+    transform: "translateX(-50%)",
+    color: t.ink,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: t.pop,
+    borderRadius: 99,
+    boxShadow: t.shadow,
+    zIndex: 2,
+    width: 39,
+    height: 39,
+    "@media (pointer:coarse)": { height: 44, width: 44 },
+  },
+  edge: { color: t.faint, fontSize: d.small, paddingBlock: 9, margin: "0 auto", display: "block" },
+});
+
+function Text({ text, stamp }: { text: string; stamp: string }) {
+  const links: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+    const url = m[0].replace(/[.,!?;:)\]}]+$/, "");
+    if (!URL.canParse(url)) continue;
+    links.push(
+      text.slice(last, m.index),
+      <a
+        key={m.index}
+        {...stylex.props(s.link)}
+        data-external=""
+        target="_blank"
+        rel="noopener noreferrer"
+        href={url}
+      >
+        {url}
+      </a>,
+    );
+    last = m.index + url.length;
+  }
+  const suffix = text.slice(last);
+  const word = /(?:^|\s)(\S{1,17})$/u.exec(suffix)?.[1] ?? "";
+  return (
+    <span {...stylex.props(s.text)}>
+      {links}
+      {suffix.slice(0, suffix.length - word.length)}
+      <span {...stylex.props(s.together)}>
+        {word}
+        <span aria-hidden {...stylex.props(s.time, s.reserve)}>
+          {stamp}
+        </span>
+      </span>
+    </span>
+  );
+}
+type Actions = {
+  db: Journal;
+  photo: ViewPhoto;
+  actions: (head: Head) => void;
+  edit: (head: Head) => void;
+};
+type Item = Actions & {
+  head: Head;
+  date?: string;
+  before: boolean;
+  after: boolean;
+  arrival: boolean;
+  marked: boolean;
+};
+const Message = memo(function Message({
+  db,
+  photo,
+  actions,
+  edit,
+  head,
+  date,
+  before,
+  after,
+  arrival,
+  marked,
+}: Item) {
+  const e = head.event,
+    body = e.body;
+  const conflicted = head.tips.length > 1;
+  const label = conflicted ? "Concurrent edits" : head.count > 1 || e.clock > 1 ? "Edited" : "";
+  return (
+    <>
+      {date && <div {...stylex.props(s.date)}>{date}</div>}
+      <article
+        data-message={e.message}
+        aria-label={body.kind + " at " + timeOf(e)}
+        {...stylex.props(s.row, before && s.tight, arrival && s.arrival)}
+      >
+        <button
+          {...stylex.props(s.button)}
+          aria-label="Entry actions"
+          onClick={() => actions(head)}
+        >
+          <Ellipsis size={17} />
+        </button>
+        <div
+          {...stylex.props(
+            s.bubble,
+            before && s.joinBefore,
+            after ? s.joinAfter : s.end,
+            body.kind === "photos" && s.photos,
+            body.kind === "document" && s.doc,
+            (body.kind === "place" || body.kind === "voice") && s.media,
+            marked && s.last,
+          )}
+          onContextMenu={(event) => {
+            if ((event.target as Element).closest("a,input") || window.getSelection()?.toString())
+              return;
+            event.preventDefault();
+            actions(head);
+          }}
+          onClick={(event) => {
+            if (
+              !(event.target as Element).closest("button,a,input") &&
+              !window.getSelection()?.toString()
+            )
+              actions(head);
+          }}
+        >
+          <Attachment db={db} head={head} open={photo} edit={edit} />
+          {body.kind !== "document" && body.text && (
+            <Text text={body.text} stamp={(label ? label + " · " : "") + timeOf(e)} />
+          )}
+          <button
+            {...stylex.props(
+              s.time,
+              body.kind !== "document" && body.text ? s.stamp : s.solo,
+              conflicted && s.marked,
+            )}
+            aria-label={label ? label + " · Entry history" : "Entry details"}
+            title={revisionTime(e)}
+            onClick={() => actions(head)}
+          >
+            {label && label + " · "}
+            <time dateTime={new Date(e.createdAt).toISOString()}>{timeOf(e)}</time>
+          </button>
+        </div>
+      </article>
+    </>
+  );
+});
+type Props = Actions & {
+  kind?: Kind;
+  active: boolean;
+  error: (msg: string) => void;
+  goAll: () => void;
+  onReady?: () => void;
+};
+type State = Slice & {
+  ready: boolean;
+  pinned: boolean;
+  message?: string;
+  flash?: string;
+  fresh?: string;
+};
+type Anchor = { id: string; dy: number };
+const today = () => {
+  const { at, offset } = now();
+  return localDay({ createdAt: at, offset });
+};
+function sameRun(a?: Head, b?: Head) {
+  if (!a || !b) return false;
+  return b.event.createdAt - a.event.createdAt < 300000 && localDay(a.event) === localDay(b.event);
+}
+const collection = {
+  text: "text entries",
+  photos: "photos",
+  document: "documents",
+  place: "places",
+  voice: "recordings",
+};
+
+export class Timeline extends PureComponent<Props, State> {
+  state: State = { ...emptySlice, ready: false, pinned: true };
+  port = createRef<HTMLDivElement>();
+  disconnect?: () => void;
+  resize?: ResizeObserver;
+  epoch = 0;
+  busy = false;
+  disposed = false;
+  sticky = true;
+  unmark = 0;
+  refresh = 0;
+  target?: Head;
+  anchor?: Anchor;
+
+  componentDidMount() {
+    this.disposed = false;
+    this.disconnect = this.props.db.subscribe(this.changed);
+    this.resize = new ResizeObserver(() => {
+      const el = this.port.current;
+      if (!el || !el.clientHeight) return;
+      if (this.sticky && !this.state.later) this.end();
+    });
+    this.resize.observe(this.port.current!);
+    void this.newest();
+  }
+  componentWillUnmount() {
+    this.epoch++;
+    this.disposed = true;
+    this.resize?.disconnect();
+    this.disconnect?.();
+    clearTimeout(this.unmark);
+    cancelAnimationFrame(this.refresh);
+  }
+  getSnapshotBeforeUpdate(_: Props, prev: State) {
+    return prev.rows !== this.state.rows ? this.visible() : null;
+  }
+  componentDidUpdate(prev: Props, old: State, anchor: Anchor | null) {
+    if (this.props.kind !== prev.kind) {
+      if (!this.target) void this.newest();
+      return;
+    }
+    if (old.rows === this.state.rows) return;
+    const chosen = this.state.message;
+    if (chosen) {
+      const target = this.port.current?.querySelector<HTMLElement>(
+        '[data-message="' + chosen + '"]',
+      );
+      target?.scrollIntoView({ block: "center", behavior: "instant" });
+      this.sticky = false;
+      clearTimeout(this.unmark);
+      this.unmark = window.setTimeout(this.clearMark, 1500);
+    } else if (this.sticky && !this.state.later) this.end();
+    else if (anchor) this.align(anchor);
+    this.anchor = this.visible() ?? undefined;
+    this.updatePin();
+    this.props.onReady?.();
+  }
+  clearMark = () => this.setState({ flash: undefined });
+  visible() {
+    const el = this.port.current;
+    if (!el?.clientHeight) return this.anchor ?? null;
+    const top = el.getBoundingClientRect().top;
+    for (const node of el.querySelectorAll("[data-message]")) {
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom > top) return { id: node.getAttribute("data-message")!, dy: rect.top - top };
+    }
+    return null;
+  }
+  align(anchor: Anchor) {
+    const el = this.port.current;
+    const target = el?.querySelector<HTMLElement>('[data-message="' + anchor.id + '"]');
+    if (el && target)
+      el.scrollTop +=
+        target.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.dy;
+  }
+  end() {
+    const el = this.port.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+  updatePin() {
+    const el = this.port.current;
+    if (!el?.clientHeight) return;
+    const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+    this.sticky = remaining < 22 && !this.state.later;
+    const pinned = remaining < 190 && !this.state.later;
+    if (this.state.pinned !== pinned) this.setState({ pinned });
+  }
+  scrolled = () => {
+    const el = this.port.current;
+    if (!el?.clientHeight || !this.props.active) return;
+    this.updatePin();
+    if (this.busy) return;
+    if (el.scrollTop < 420 && this.state.earlier) void this.adjacent(false);
+    else if (el.scrollHeight - el.scrollTop - el.clientHeight < 420 && this.state.later)
+      void this.adjacent(true);
+  };
+  async load(
+    action: () => Promise<Slice>,
+    mode: "end" | "jump" | "keep",
+    message?: string,
+    fresh?: string,
+  ) {
+    const ticket = ++this.epoch;
+    this.busy = true;
+    try {
+      const slice = await action();
+      if (this.epoch !== ticket || this.disposed) return;
+      if (mode === "end") this.sticky = true;
+      if (mode === "jump") this.sticky = false;
+      this.setState({ ...slice, ready: true, message, flash: message, fresh }, () => {
+        if (this.epoch === ticket) {
+          this.busy = false;
+          this.target = undefined;
+        }
+      });
+    } catch (e) {
+      if (this.epoch === ticket && !this.disposed) {
+        this.busy = false;
+        this.target = undefined;
+        this.props.error(describe(e));
+      }
+    }
+  }
+  newest = (fresh?: string) =>
+    this.load(() => latest(this.props.db, this.props.kind), "end", undefined, fresh);
+  jump = (row: Head) => {
+    this.target = row;
+    return this.load(() => around(this.props.db, row, this.props.kind), "jump", row.event.message);
+  };
+  adjacent = (newer: boolean) =>
+    this.load(() => extend(this.props.db, this.state, newer, this.props.kind), "keep");
+  changed = ({ messages }: Notice) => {
+    if (!messages.length || this.refresh) return;
+    this.refresh = requestAnimationFrame(() => {
+      this.refresh = 0;
+      if (this.disposed || this.target) return;
+      const id = this.sticky ? undefined : this.visible()?.id;
+      const rows = this.state.rows;
+      const i = rows.findIndex((h) => h.event.message === id);
+      if (i < 0)
+        void this.load(
+          () => latest(this.props.db, this.props.kind, Math.max(rows.length, chunk)),
+          "keep",
+        );
+      else
+        void this.load(
+          () =>
+            around(
+              this.props.db,
+              rows[i],
+              this.props.kind,
+              Math.max(chunk, Math.min(2 * chunk, i)),
+            ),
+          "keep",
+        );
+    });
+  };
+  render() {
+    const { kind, db, photo, actions, edit } = this.props;
+    const { rows, pinned, ready, earlier, later, flash, fresh } = this.state;
+    const date = today();
+    return (
+      <section aria-label="Journal entries" {...stylex.props(s.section)}>
+        <div
+          {...stylex.props(s.port)}
+          data-stream=""
+          ref={this.port}
+          tabIndex={0}
+          onScroll={this.scrolled}
+        >
+          <div {...stylex.props(s.stack)}>
+            {ready && !rows.length && (
+              <div {...stylex.props(s.blank)}>
+                {kind ? (
+                  <MessageCircle size={24} strokeWidth={1.6} />
+                ) : (
+                  <PenLine size={24} strokeWidth={1.6} />
+                )}
+                <span {...stylex.props(s.lead)}>
+                  {kind ? "No " + collection[kind] + " yet" : "What’s on your mind?"}
+                </span>
+                {kind ? (
+                  <button onClick={this.props.goAll}>All entries</button>
+                ) : (
+                  <span>A space for you, one thought at a time.</span>
+                )}
+              </div>
+            )}
+            {earlier && (
+              <button {...stylex.props(s.edge)} onClick={() => void this.adjacent(false)}>
+                Earlier entries
+              </button>
+            )}
+            {rows.map((head, i) => {
+              const a = rows[i - 1],
+                b = rows[i + 1],
+                day = localDay(head.event),
+                id = head.event.message;
+              return (
+                <Message
+                  key={id}
+                  head={head}
+                  db={db}
+                  photo={photo}
+                  actions={actions}
+                  edit={edit}
+                  marked={id === flash}
+                  arrival={id === fresh}
+                  before={sameRun(a, head)}
+                  after={sameRun(head, b)}
+                  date={!a || day !== localDay(a.event) ? dayLabel(day, date) : undefined}
+                />
+              );
+            })}
+            {later && (
+              <button {...stylex.props(s.edge)} onClick={() => void this.adjacent(true)}>
+                Later entries
+              </button>
+            )}
+          </div>
+        </div>
+        {!pinned && (
+          <button
+            aria-label="Latest entries"
+            {...stylex.props(s.floating)}
+            onClick={() => void this.newest()}
+          >
+            <ArrowDown size={19} />
+          </button>
+        )}
+      </section>
+    );
+  }
+}

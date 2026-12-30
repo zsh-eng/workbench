@@ -1,0 +1,453 @@
+import { createContext, useContext, memo, useEffect, useRef, useState } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { ArrowUpRight, FileText, MapPin, Pause, Play, VolumeX } from "lucide-react";
+import { d, t } from "../design/tokens.stylex";
+import type { Photo as OpenPhoto } from "../shell/workspace";
+import type { JournalBody, ObjectRef, Photo } from "./model";
+import type { Head, Journal } from "./store";
+import { elapsed } from "./stream";
+
+const s = stylex.create({
+  photos: {
+    display: "grid",
+    borderRadius: 14,
+    overflow: "hidden",
+    gridTemplateColumns: "1fr 1fr",
+    gap: 2,
+    margin: -7,
+    backgroundColor: t.canvas,
+  },
+  single: { gridTemplateColumns: "1fr" },
+  withText: { marginBottom: 6 },
+  thumb: {
+    display: "block",
+    backgroundColor: t.well,
+    position: "relative",
+    width: "100%",
+    minHeight: 0,
+    overflow: "hidden",
+    aspectRatio: "1",
+  },
+  first: { gridColumn: "span 2", aspectRatio: "2" },
+  cover: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" },
+  blank: {
+    display: "grid",
+    placeItems: "center",
+    color: t.faint,
+    position: "absolute",
+    inset: 0,
+    fontSize: d.small,
+  },
+  media: {
+    display: "flex",
+    alignItems: "center",
+    textDecoration: "none",
+    color: t.ink,
+    gap: 12,
+    textAlign: "left",
+    width: "100%",
+    paddingBlock: 6,
+  },
+  leading: {
+    display: "grid",
+    placeItems: "center",
+    color: t.accent,
+    width: 40,
+    height: 44,
+    flexShrink: 0,
+    backgroundColor: t.canvas,
+    borderRadius: 11,
+    boxShadow: t.miniShadow,
+  },
+  place: { borderRadius: 99, width: 38, height: 38, boxShadow: "none" },
+  col: { flex: 1, minWidth: 0 },
+  detail: {
+    color: t.muted,
+    fontSize: 12,
+    lineHeight: "1.4",
+    fontVariantNumeric: "tabular-nums",
+    display: "block",
+    marginTop: 3,
+  },
+  title: {
+    fontWeight: 590,
+    color: t.ink,
+    letterSpacing: "-.016em",
+    lineHeight: "1.35",
+    overflowWrap: "anywhere",
+    display: "block",
+  },
+  summary: {
+    display: "-webkit-box",
+    WebkitLineClamp: 3,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    lineHeight: "1.44",
+    color: t.muted,
+    marginTop: 4,
+    fontSize: "0.93em",
+    overflowWrap: "anywhere",
+  },
+  open: { flexShrink: 0, color: t.muted },
+  play: {
+    display: "grid",
+    placeItems: "center",
+    borderRadius: 99,
+    color: t.canvas,
+    backgroundColor: t.accent,
+    width: 38,
+    height: 38,
+    flexShrink: 0,
+    ":disabled": { opacity: 0.48 },
+  },
+  slider: {
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    height: 36,
+    minWidth: 0,
+    flex: 1,
+  },
+  track: {
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    width: "100%",
+    height: 30,
+    overflow: "hidden",
+  },
+  bar: { flex: 1, borderRadius: 4, minWidth: 1, backgroundColor: t.accent, opacity: 0.4 },
+  played: { opacity: 1 },
+  range: {
+    position: "absolute",
+    inset: 0,
+    width: "100%",
+    height: "100%",
+    margin: 0,
+    opacity: 0,
+    cursor: "pointer",
+    touchAction: "pan-y",
+  },
+  duration: {
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+    fontSize: d.small,
+    color: t.muted,
+  },
+});
+export const ViewingJournal = createContext(true);
+export type ViewPhoto = (p: OpenPhoto) => void;
+export function useURL(blob?: Blob) {
+  const [resource, set] = useState<{ blob: Blob; url: string }>();
+  if (resource && !blob) set(undefined);
+  useEffect(() => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) set({ blob, url });
+    });
+    return () => {
+      active = false;
+      URL.revokeObjectURL(url);
+    };
+  }, [blob]);
+  return resource?.blob === blob ? resource?.url : undefined;
+}
+
+// Keep timestamp, tile and aspect ratio available offline, even if we
+// haven't fetched the thumbnail yet. Only load media near the viewport.
+function useNear<T extends HTMLElement>() {
+  const node = useRef<T>(null);
+  const [near, set] = useState(false);
+  useEffect(() => {
+    const el = node.current;
+    if (!el) return;
+    const o = new IntersectionObserver((entries) => set(!!entries.at(-1)?.isIntersecting), {
+      rootMargin: "400px",
+    });
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const visible = useContext(ViewingJournal);
+  return { node, near: near && visible };
+}
+function useMedia(db: Journal, file: ObjectRef, enabled: boolean) {
+  const [found, change] = useState<{ id: string; blob?: Blob; failed?: boolean }>();
+  const { digest, type, size } = file;
+  if (!enabled && found) change(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const read = async () => {
+      try {
+        const blob = await db.object({ digest, type, size });
+        if (live) change({ id: digest, blob });
+      } catch {
+        if (live) change({ id: digest, failed: true });
+      }
+    };
+    const disconnect = db.subscribe((n) => {
+      if (n.objects.includes(digest)) void read();
+    });
+    void read();
+    return () => {
+      live = false;
+      disconnect();
+    };
+  }, [db, digest, type, size, enabled]);
+  return enabled && found?.id === digest ? found : undefined;
+}
+const nativePhoto = /^image\/(?:png|jpeg|webp|avif|gif)$/;
+function Tile({
+  db,
+  item,
+  open,
+  wide,
+  solo,
+}: {
+  db: Journal;
+  item: Photo;
+  open: ViewPhoto;
+  wide: boolean;
+  solo: boolean;
+}) {
+  const { node, near } = useNear<HTMLButtonElement>();
+  const result = useMedia(db, item.preview, near);
+  const [failed, bad] = useState(false);
+  const url = useURL(result?.blob),
+    shown = url && !failed;
+  const ratio = solo
+    ? { aspectRatio: String(Math.max(0.69, Math.min(item.width / item.height, 2.2))) }
+    : undefined;
+  return (
+    <button
+      type="button"
+      ref={node}
+      disabled={!shown}
+      style={ratio}
+      aria-label={"View " + item.name}
+      {...stylex.props(s.thumb, wide && s.first)}
+      onClick={async (e) => {
+        const source = e.currentTarget.querySelector("img");
+        if (!source || !result?.blob) return;
+        const full = nativePhoto.test(item.file.type)
+          ? await db.object(item.file).catch(() => undefined)
+          : undefined;
+        if (source.isConnected && source.offsetWidth)
+          open({
+            type: "image",
+            source,
+            origin: source.getBoundingClientRect(),
+            name: item.name,
+            blob: full ?? result.blob,
+          });
+      }}
+    >
+      {shown ? (
+        <img
+          alt={item.name}
+          src={url}
+          draggable={false}
+          decoding="async"
+          {...stylex.props(s.cover)}
+          onError={() => bad(true)}
+        />
+      ) : (
+        <span {...stylex.props(s.blank)}>
+          {failed || result?.failed ? "Preview unavailable" : result ? "Waiting for photo" : ""}
+        </span>
+      )}
+    </button>
+  );
+}
+
+export function Wave({ levels, fraction = 0 }: { levels: number[]; fraction?: number }) {
+  return (
+    <span aria-hidden {...stylex.props(s.track)}>
+      {levels.map((v, i) => (
+        <span
+          key={i}
+          {...stylex.props(s.bar, i < levels.length * fraction && s.played)}
+          style={{ height: Math.min(29, 3 + v * 0.101) }}
+        />
+      ))}
+    </span>
+  );
+}
+type Audio = Extract<JournalBody, { kind: "voice" }>;
+export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?: boolean }) {
+  const sound = useRef<HTMLAudioElement>(null);
+  const url = useURL(blob);
+  const [playing, set] = useState(false),
+    [current, seek] = useState(0),
+    [duration, measure] = useState(body.duration),
+    [bad, reject] = useState(false);
+  useEffect(() => {
+    const audio = sound.current!;
+    const stop = (e: Event) => {
+      if (e.target !== audio) audio.pause();
+    };
+    document.addEventListener("play", stop, true);
+    window.addEventListener("damai:journal-stop", stop);
+    return () => {
+      document.removeEventListener("play", stop, true);
+      window.removeEventListener("damai:journal-stop", stop);
+      audio.pause();
+    };
+  }, []);
+  return (
+    <div {...stylex.props(s.media)}>
+      <audio
+        ref={sound}
+        src={url}
+        preload="none"
+        onPlay={() => set(true)}
+        onPause={() => set(false)}
+        onTimeUpdate={(e) => seek(e.currentTarget.currentTime * 1000)}
+        onDurationChange={(e) => {
+          const n = e.currentTarget.duration;
+          if (Number.isFinite(n) && n > 0) measure(n * 1000);
+        }}
+        onEnded={() => {
+          seek(0);
+          set(false);
+        }}
+        onError={() => reject(true)}
+      />
+      <button
+        {...stylex.props(s.play)}
+        aria-label={playing ? "Pause recording" : "Play recording"}
+        disabled={!url || bad}
+        onClick={() => {
+          const a = sound.current!;
+          if (playing) a.pause();
+          else void a.play().catch(() => reject(true));
+        }}
+      >
+        {bad || failed ? (
+          <VolumeX size={17} />
+        ) : playing ? (
+          <Pause size={16} fill="currentColor" />
+        ) : (
+          <Play size={16} fill="currentColor" />
+        )}
+      </button>
+      <div {...stylex.props(s.slider)}>
+        <Wave levels={body.peaks} fraction={current / Math.max(1, duration)} />
+        <input
+          type="range"
+          {...stylex.props(s.range)}
+          aria-label="Recording position"
+          min={0}
+          max={duration}
+          step={10}
+          aria-valuetext={elapsed(current)}
+          disabled={!url || bad}
+          value={Math.min(duration, current)}
+          onChange={(e) => {
+            const ms = e.currentTarget.valueAsNumber;
+            sound.current!.currentTime = ms / 1000;
+            seek(ms);
+          }}
+        />
+      </div>
+      <span {...stylex.props(s.duration)}>
+        {bad || failed ? "Unavailable" : elapsed(playing ? current : duration)}
+      </span>
+    </div>
+  );
+}
+function Voice({ db, body }: { db: Journal; body: Audio }) {
+  const { node, near } = useNear<HTMLDivElement>();
+  const file = useMedia(db, body.file, near);
+  return (
+    <div ref={node}>
+      <Clip body={body} blob={file?.blob} failed={file?.failed} />
+    </div>
+  );
+}
+
+type Location = Extract<JournalBody, { kind: "place" }>;
+export function Place({ body }: { body: Location }) {
+  const { latitude, longitude, label } = body;
+  const params = new URLSearchParams({
+    ll: latitude + "," + longitude,
+    q: label || "Pinned location",
+  });
+  return (
+    <a
+      {...stylex.props(s.media)}
+      href={"https://maps.apple.com/?" + params}
+      rel="noopener noreferrer"
+      target="_blank"
+      data-external=""
+      aria-label="Open in Apple Maps"
+    >
+      <span {...stylex.props(s.leading, s.place)}>
+        <MapPin size={21} strokeWidth={1.7} />
+      </span>
+      <span {...stylex.props(s.col)}>
+        <span {...stylex.props(s.title)}>{label || "Pinned location"}</span>
+        <span {...stylex.props(s.detail)}>
+          {latitude.toFixed(5)}, {longitude.toFixed(5)}
+        </span>
+      </span>
+      <ArrowUpRight size={14} {...stylex.props(s.open)} />
+    </a>
+  );
+}
+
+export const Attachment = memo(function Attachment({
+  db,
+  head,
+  open,
+  edit,
+}: {
+  db: Journal;
+  head: Head;
+  open: ViewPhoto;
+  edit: (head: Head) => void;
+}) {
+  const b = head.event.body;
+  switch (b.kind) {
+    case "text":
+      return null;
+    case "photos":
+      return (
+        <div {...stylex.props(s.photos, b.photos.length === 1 && s.single, !!b.text && s.withText)}>
+          {b.photos.map((item, i) => (
+            <Tile
+              key={item.preview.digest + i}
+              db={db}
+              item={item}
+              solo={b.photos.length === 1}
+              wide={b.photos.length > 1 && b.photos.length % 2 === 1 && i === 0}
+              open={open}
+            />
+          ))}
+        </div>
+      );
+    case "place":
+      return <Place body={b} />;
+    case "voice":
+      return <Voice db={db} body={b} />;
+    case "document":
+      return (
+        <button
+          {...stylex.props(s.media)}
+          onClick={() => edit(head)}
+          aria-label={"Open " + b.title}
+        >
+          <span {...stylex.props(s.leading)}>
+            <FileText size={21} strokeWidth={1.65} />
+          </span>
+          <span {...stylex.props(s.col)}>
+            <span {...stylex.props(s.title)}>{b.title}</span>
+            {b.text && <span {...stylex.props(s.summary)}>{b.text}</span>}
+          </span>
+          <ArrowUpRight size={15} {...stylex.props(s.open)} />
+        </button>
+      );
+  }
+});
