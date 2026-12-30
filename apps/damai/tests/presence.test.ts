@@ -1,15 +1,21 @@
+import { ChangeSet } from "@codemirror/state";
+import { mapMark } from "../src/editor/agent-positions";
 import { it, expect } from "vite-plus/test";
 import { newNote, changeText, mergeEntries, openNote } from "../src/vault/records";
 import { encodeSelection, resolveSelection, type Anchors } from "../src/vault/presence";
 import type { Entry } from "../src/vault/types";
 
-async function resolve(entry: Entry, a: Anchors) {
+async function position(entry: Entry, a: Anchors) {
   const writing = await openNote(entry);
   try {
     return resolveSelection(writing, entry.text, structuredClone(a));
   } finally {
     writing.close();
   }
+}
+async function resolve(entry: Entry, a: Anchors) {
+  const result = await position(entry, a);
+  return result && { anchor: result.anchor, head: result.head };
 }
 const seed = (text: string) => newNote("Rain.md", text, "user");
 it("round trips actual UTF-16 boundaries, collapsed, forward and backward, including emoji", async () => {
@@ -53,4 +59,34 @@ it("collapses a selection when its characters disappear", async () => {
   const range = await encodeSelection(base, 1, 3);
   const after = await changeText(base, "ade", "agent", 102, [[1, 3, 1, 1]]);
   expect(await resolve(after, range)).toEqual({ anchor: 1, head: 1 });
+});
+
+it("associates a pending insertion with the same side as the stable caret across save", async () => {
+  for (const text of ["abcdef", "🦘step", ""]) {
+    for (const at of new Set([0, text.length])) {
+      const base = seed(text);
+      const range = await encodeSelection(base, at, at);
+      const delta = ChangeSet.of({ from: at, insert: "new " }, text.length);
+      const mark = {
+        anchor: at,
+        head: at,
+        kind: "cursor" as const,
+        label: "Reef",
+        seq: 4,
+        session: crypto.randomUUID(),
+        report: 1,
+        forward: (await position(base, range))!.forward,
+      };
+      const saved = await changeText(
+        base,
+        text.slice(0, at) + "new " + text.slice(at),
+        "user",
+        100,
+        [[at, at, at, at + 4]],
+      );
+      expect(mapMark(mark, delta.desc), JSON.stringify([text, at])).toMatchObject(
+        (await resolve(saved, range))!,
+      );
+    }
+  }
 });
