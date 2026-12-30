@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { openDB } from "idb";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { sha } from "../src/vault/records";
 import { Journal, pack, packMarkdown } from "../src/journal/store";
 import { createEvent } from "../src/journal/model";
 import { syncJournal } from "../src/journal/sync";
@@ -226,6 +227,11 @@ it("requires new consent when an offline window reconnects across a restore", as
     .spyOn(globalThis, "fetch")
     .mockImplementation(async () => Response.json({ id, version: 2 }));
   await target.restoreBackup(file, info);
+  const legacy = await openDB(name);
+  // The old client's bind() only checked for an occupied sync slot.
+  const prior = await legacy.get("state", "sync");
+  legacy.close();
+  expect(!!prior && prior.hub !== id).toBe(true);
   await expect(
     syncJournal(stale, { address: "https://journal.example", token: "a".repeat(40) }),
   ).rejects.toThrow("restored");
@@ -234,4 +240,55 @@ it("requires new consent when an offline window reconnects across a restore", as
   await target.bind(id, await target.restored());
   await expect(stale.bind(id)).rejects.toThrow("restored");
   expect(await target.unsent()).toBe(info.revisions);
+});
+
+it("refuses a missing sibling even though every remaining revision has its parents", async () => {
+  const name = crypto.randomUUID(),
+    db = await open(name),
+    raw = await openDB(name);
+  const root = await db.send(text("Same afternoon"));
+  const left = await db.send(text("Unmerged"), { parents: [root] });
+  await db.send(text("Newest"), { parents: [root] });
+  await raw.delete("events", left.id);
+  await expect(db.backup()).rejects.toThrow(/history/);
+  await raw.add("events", left);
+  expect((await db.backup()).info.revisions).toBe(3);
+  raw.close();
+});
+
+it("can retry a local read failure without enqueuing a download or persisting a storage probe", async () => {
+  const { source, file, info } = await journal();
+  const blocked = vi
+    .spyOn(Blob.prototype, "arrayBuffer")
+    .mockRejectedValue(new Error("Unavailable"));
+  await expect(source.backup()).rejects.toThrow();
+  blocked.mockRestore();
+  expect(await source.missing()).toBe(0);
+  expect((await source.backup()).info.files).toBe(info.files);
+  const target = await open();
+  const cut = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementationOnce(() => {
+    throw new DOMException("No space", "QuotaExceededError");
+  });
+  await expect(target.restoreBackup(file, info)).rejects.toThrow("No space");
+  cut.mockRestore();
+  expect(await target.count()).toBe(0);
+  await target.restoreBackup(file, info);
+});
+
+it("rejects duplicate keys even if the manifest has a valid checksum and the same length", async () => {
+  const source = await open(),
+    target = await open();
+  const marker = "a useful memory";
+  await source.send(text(marker));
+  const { file } = await source.backup();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const n = Number.parseInt(String.fromCharCode(...bytes.slice(124, 135)), 8);
+  const manifest = bytes.slice(512, 512 + n);
+  const orig = new TextDecoder().decode(manifest);
+  const replace = orig.replace('"' + marker + '"', '"a","text":"b"   ');
+  expect(replace.length).toBe(orig.length);
+  const other = new TextEncoder().encode(replace);
+  bytes.set(other, 512);
+  bytes.set(new TextEncoder().encode(await sha(other.buffer)), 1024 + Math.ceil(n / 512) * 512);
+  await expect(target.inspectBackup(new Blob([bytes]))).rejects.toThrow("complete");
 });

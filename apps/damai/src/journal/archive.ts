@@ -165,7 +165,7 @@ export async function makeArchive(
     signal?.throwIfAborted();
     // The store verifies the digest and length against the snapshot.
     const data = await read(file.ref);
-    if (!data) throw Error("Download all Journal files before backing up.");
+    if (!data) throw Error("Finish downloading all Journal files before backing up.");
     checkMarkdown(file, data);
     add(file.path, new Uint8Array(data));
     progress?.(++done, contents.assets.length);
@@ -182,6 +182,36 @@ async function read(file: Blob, from: number, size: number) {
 }
 function equal(bytes: Uint8Array, expected: Uint8Array) {
   if (bytes.length !== expected.length || bytes.some((b, i) => b !== expected[i])) throw bad();
+}
+
+// JSON.parse keeps the last value for duplicate keys. Every key in the
+// original UTF-8 must also appear after parsing, including escaped spellings.
+// Punctuation inside quoted text (including Markdown) isn't structural.
+function parseManifest(bytes: Uint8Array) {
+  let fields = 0,
+    quoted = false;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 34) quoted = !quoted;
+    else if (quoted && b === 92) i++;
+    else if (!quoted && b === 58) fields++;
+  }
+  const raw: unknown = JSON.parse(utf8.decode(bytes));
+  const contents = index(raw);
+  // The schema now bounds nesting and object types.
+  function count(value: unknown) {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const v of value) count(v);
+    } else
+      for (const v of Object.values(value)) {
+        fields--;
+        count(v);
+      }
+  }
+  count(raw);
+  if (fields) throw bad();
+  return contents;
 }
 
 export async function openArchive(file: Blob, signal?: AbortSignal) {
@@ -201,7 +231,7 @@ export async function openArchive(file: Blob, signal?: AbortSignal) {
   signal?.throwIfAborted();
   let contents: Contents;
   try {
-    contents = index(JSON.parse(utf8.decode(manifest)));
+    contents = parseManifest(manifest);
   } catch {
     throw bad();
   }

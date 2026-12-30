@@ -59,7 +59,7 @@ interface Schema extends DBSchema {
   missing: { key: string; value: Need; indexes: { priority: number } };
   outbox: { key: Order; value: string };
   drafts: { key: string; value: Draft };
-  state: { key: string; value: Cursor | string };
+  state: { key: string; value: Cursor | string | { awaitingPairing: true } };
 }
 type DB = IDBPDatabase<Schema>;
 const writing = (db: DB) =>
@@ -106,8 +106,9 @@ export async function pack(blob: Blob, type = blob.type): Promise<Packed> {
   };
 }
 
-function readCursor(state?: Cursor | string) {
+function readCursor(state?: Schema["state"]["value"]) {
   if (typeof state === "string") throw historyError();
+  if (state && "awaitingPairing" in state) return undefined;
   return state;
 }
 const complete = (cursor: Cursor) => cursor.after !== undefined && cursor.before === undefined;
@@ -299,10 +300,10 @@ export class Journal {
   async backup(options: BackupOptions = {}) {
     const { makeArchive, maxRecords, maxMetadata } = await import("./archive");
     options.signal?.throwIfAborted();
-    const tx = this.db.transaction(["state", "events", "missing"]);
+    const tx = this.db.transaction(["state", "events", "heads"]);
     const source = tx.objectStore("events");
     const cursor = readCursor(await tx.objectStore("state").get("sync"));
-    if ((cursor && !complete(cursor)) || (await tx.objectStore("missing").count()))
+    if (cursor && !complete(cursor))
       throw Error("Finish downloading earlier entries and files before backing up.");
     const count = await source.count();
     if (!count) throw Error("There are no saved entries yet.");
@@ -325,8 +326,30 @@ export class Journal {
         entries.push(e);
       }
     }
+    // A missing sibling has no children. Parent integrity alone won't
+    // catch the loss of that version, but the head's revision count will.
+    const heads = tx.objectStore("heads");
+    const totals = new Map<string, number>();
+    let last: string | undefined;
+    for (;;) {
+      const page = await heads.getAll(last ? IDBKeyRange.lowerBound(last, true) : undefined, 128);
+      for (const head of page) {
+        last = head.event.message;
+        if (totals.has(last)) throw historyError();
+        totals.set(last, head.count);
+      }
+      if (page.length < 128) break;
+      options.signal?.throwIfAborted();
+    }
     await tx.done;
-    return makeArchive(entries, (ref) => this.verified(ref), options);
+    for (const event of entries) {
+      const n = totals.get(event.message);
+      if (!n) throw historyError();
+      if (n === 1) totals.delete(event.message);
+      else totals.set(event.message, n - 1);
+    }
+    if (totals.size) throw historyError();
+    return makeArchive(entries, (ref) => this.verified(ref, false), options);
   }
 
   async inspectBackup(file: Blob, signal?: AbortSignal) {
@@ -369,6 +392,9 @@ export class Journal {
         const files = tx.objectStore("files"),
           sizes = tx.objectStore("sizes");
         const latest = tx.objectStore("heads");
+        // Older windows only know to refuse a pre-existing binding to
+        // a different hub. Reserve their sync slot until explicit pairing.
+        await tx.objectStore("state").add({ awaitingPairing: true }, "sync");
         await tx.objectStore("state").add(crypto.randomUUID(), "restored");
         for (const [digest, object] of blobs) {
           await files.add(object, digest);
@@ -492,7 +518,7 @@ export class Journal {
   // Confirm committed bytes at the point of use, including before a PUT.
   // A damaged object stays in place until its replacement has been verified.
   // Never send an unsaved draft's digest to the hub.
-  private async verified(ref: ObjectRef) {
+  private async verified(ref: ObjectRef, requestRepair = true) {
     let failure = "Journal attachment check failed.";
     async function check(stored: Blob | ArrayBuffer) {
       const size = stored instanceof ArrayBuffer ? stored.byteLength : stored.size;
@@ -510,7 +536,8 @@ export class Journal {
     if (stored) {
       const bytes = await check(stored);
       if (bytes) return bytes;
-    } else if (await this.db.getKey("missing", ref.digest)) return;
+      if (!requestRepair) throw new InvalidAttachment(failure);
+    } else if (!requestRepair || (await this.db.getKey("missing", ref.digest))) return;
 
     // A second window may have replaced the file during the read. Queue
     // the repair and snapshot the current file together. A later install
@@ -555,8 +582,12 @@ export class Journal {
   private async probe() {
     const key = "probe-" + this.actor;
     try {
-      await this.db.put("files", new Blob(["."]), key);
-      await this.db.delete("files", key);
+      // A crash or a failed delete must leave no marker object behind.
+      await write(this.db, async (tx) => {
+        const files = tx.objectStore("files");
+        await files.put(new Blob(["."]), key);
+        await files.delete(key);
+      });
       return true;
     } catch (error) {
       if (error instanceof DOMException && ["UnknownError", "DataCloneError"].includes(error.name))
@@ -789,7 +820,7 @@ export class Journal {
         if (verified?.after !== prior.after || verified?.hub !== hub)
           await verifyParents(tx, prior);
       }
-      if (!prior) await state.add({ hub }, "sync");
+      if (!prior) await state.put({ hub }, "sync");
       return prior ?? { hub };
     });
   }
