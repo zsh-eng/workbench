@@ -39,6 +39,7 @@ final class JournalDocumentRow: UITableViewCell {
     private let detail = UILabel()
     private let time = UIButton(type: .system)
     private var dayHeight: CGFloat = 0
+    private weak var mark: CAShapeLayer?
     private var history: (() -> Void)?
     private var open: (() -> Void)?
 
@@ -74,6 +75,18 @@ final class JournalDocumentRow: UITableViewCell {
     override func setHighlighted(_ highlighted: Bool, animated: Bool) {
         super.setHighlighted(highlighted, animated: animated)
         contentView.alpha = highlighted ? 0.55 : 1
+    }
+
+    func indicate() {
+        let frame = contentView.bounds.inset(by: UIEdgeInsets(top: dayHeight+1, left: 9, bottom: 1, right: 9))
+        let path = UIBezierPath(roundedRect: frame, cornerRadius: 13)
+        mark?.removeFromSuperlayer()
+        mark = JournalChrome.indicate(in: contentView, path: path.cgPath, focus: self)
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        mark?.removeFromSuperlayer()
     }
 
     func show(_ entry: JournalEntry, index: Int, style: JournalDocuments,

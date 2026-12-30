@@ -506,8 +506,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             updateInsets()
             table.layoutIfNeeded()
             if let reveal, let index = rows.firstIndex(where: { $0.id == reveal }) {
-                let frame = table.rectForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
-                setOffset(frame.midY - (safeTop + 44 + footer.minY)/2)
+                let path = IndexPath(row: oppositeIndex(index), section: 0)
+                let y = contentTop(path)
+                let height = table.rectForRow(at: path).maxY - y
+                let top = safeTop + 54
+                setOffset(y - top - max(0, (footer.minY - top - height) / 2))
             } else if pin { setOffset(newestOffset) }
             else if let anchor { restore(anchor) }
             table.layoutIfNeeded()
@@ -616,7 +619,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         } else { refresh(force: true) }
     }
 
-    func refresh(force: Bool = false, target: JournalRecord? = nil) {
+    func refresh(force: Bool = false, target: JournalRecord? = nil, indicate: Bool = false) {
         let pinned = target == nil && (force || atLatest)
         let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
         request += 1
@@ -643,6 +646,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     return
                 }
                 apply(Array(entries), pin: pinned, reveal: target?.message)
+                if indicate, let target, let index = rows.firstIndex(where: { $0.id == target.message }) {
+                    let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
+                    (hit as? JournalCell)?.indicate()
+                    (hit as? JournalDocumentRow)?.indicate()
+                }
             } catch { journalError(error) }
         }
     }
@@ -921,10 +929,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return UIMenu(children: items)
     }
 
+    private func revealResult(_ record: JournalRecord) {
+        refresh(target: record, indicate: true)
+    }
+
     private func search() {
         guard ready && session == nil && presentedViewController == nil else { return }
         let results = JournalSheet(store: store, kind: currentKind)
-        results.pick = { [weak self] entry in self?.refresh(target: entry.event) }
+        results.pick = { [weak self] entry in self?.revealResult(entry.event) }
         showSheet(results)
     }
 

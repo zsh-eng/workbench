@@ -256,6 +256,7 @@ private final class JournalText: UITextView {
 final class JournalCell: UITableViewCell, UITextViewDelegate {
     let bubble = UIView()
     private let shape = CAShapeLayer()
+    private weak var mark: CAShapeLayer?
     private let day = UILabel()
     private let stamp = UILabel()
     private let label = JournalText.message()
@@ -296,8 +297,15 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    func indicate() {
+        guard let path = shape.path else { return }
+        mark?.removeFromSuperlayer()
+        mark = JournalChrome.indicate(in: bubble, path: path, focus: label.isHidden ? (media ?? stamp) : label)
+    }
+
     override func prepareForReuse() {
         super.prepareForReuse()
+        mark?.removeFromSuperlayer()
         layout = nil
         onOpen = nil
         onExpand = nil
@@ -330,6 +338,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     func display(_ layout: JournalLayout, store: JournalLocal, host: JournalView) {
         let event = layout.row.event
         let reuse = self.layout?.row.event.id == event.id
+        if !reuse || layout.bubbleFrame != self.layout?.bubbleFrame { mark?.removeFromSuperlayer() }
         self.layout = layout
         let body = event.body
         day.text = layout.day

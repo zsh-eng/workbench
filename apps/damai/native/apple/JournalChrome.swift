@@ -60,6 +60,36 @@ enum JournalChrome {
                        options: [.beginFromCurrentState, .allowUserInteraction], animations: block, completion: done)
     }
 
+    // A short-lived stroke follows the real item contour. It never becomes
+    // a hit target and doesn't animate position, size, or the list itself.
+    static func indicate(in view: UIView, path: CGPath, focus: UIView) -> CAShapeLayer {
+        let mark = CAShapeLayer()
+        let tint = JournalChrome.action.resolvedColor(with: view.traitCollection)
+        mark.frame = view.bounds
+        mark.path = path
+        mark.fillColor = tint.withAlphaComponent(0.065).cgColor
+        mark.strokeColor = tint.withAlphaComponent(0.65).cgColor
+        mark.lineJoin = .round
+        mark.lineWidth = 1.5
+        view.layer.addSublayer(mark)
+        if moving {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.beginTime = mark.convertTime(CACurrentMediaTime(), from: nil) + 0.68
+            fade.duration = 0.36
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            fade.fillMode = .forwards
+            fade.isRemovedOnCompletion = false
+            mark.add(fade, forKey: "reveal")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { [weak mark] in mark?.removeFromSuperlayer() }
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .layoutChanged, argument: focus)
+        }
+        return mark
+    }
+
     static func symbol(_ name: String, size: CGFloat = 20, weight: UIImage.SymbolWeight = .regular) -> UIImage? {
         UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: weight))
     }
