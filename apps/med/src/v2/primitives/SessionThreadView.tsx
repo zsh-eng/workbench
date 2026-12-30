@@ -19,7 +19,7 @@ import { type TriggerOption } from "@/v2/behaviors/token-input";
 import { createReplyBox, type SendReply, type ReplyBox } from "@/v2/behaviors/reply-box";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { ActionLabel, Button, FloatingPill } from "@/v2/primitives/controls";
-import { ReplyComposer } from "@/v2/primitives/TokenInput";
+import { ReplyComposer, type AgentTools } from "@/v2/primitives/TokenInput";
 import { FindBar } from "@/v2/primitives/thread/FindBar";
 import { replyOf, TurnRow } from "@/v2/primitives/thread/TurnItem";
 import { TurnRecap, type ReviewDockFacts } from "@/v2/primitives/thread/TurnRecap";
@@ -58,6 +58,7 @@ export function SessionThreadView({
   triggerOptions,
   reviewDock,
   composerBanner,
+  agentTools,
   hideComposer = false,
   placeholder,
   now,
@@ -77,6 +78,7 @@ export function SessionThreadView({
   triggerOptions: readonly TriggerOption[];
   reviewDock?: ReviewDockFacts;
   composerBanner?: ReactNode;
+  agentTools?: AgentTools;
   hideComposer?: boolean;
   /** What the empty message box says, with the agent's name. */
   placeholder?: string;
@@ -431,6 +433,7 @@ export function SessionThreadView({
           <div {...stylex.props(styles.bar, styles.composer)}>
             <ReplyComposer
               box={composer}
+              agentTools={agentTools}
               options={triggerOptions}
               placeholder={placeholder}
               streaming={store.status === "streaming"}

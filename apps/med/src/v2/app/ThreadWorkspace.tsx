@@ -1,4 +1,6 @@
 import { forgetImages, promptImages } from "@/v2/effects/use-prompt-images";
+import { AgentBar, SettingProblem } from "@/v2/app/ComposerSettings";
+import { useComposerSettings } from "@/v2/app/use-composer-settings";
 import { WindowColumn } from "@/v2/app/WindowColumn";
 import { lastReply } from "@/v2/behaviors/turn-work";
 import { useThreadFiles } from "@/v2/app/use-thread-files";
@@ -90,6 +92,7 @@ export function ThreadWorkspace({
     commands,
     streamState,
   } = useThreadSession(thread);
+  const settings = useComposerSettings(owned);
   const [composer] = useState(() => drafts.open(thread.id));
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
@@ -216,6 +219,12 @@ export function ThreadWorkspace({
               triggerOptions={triggerOptions}
               reviewDock={reviewDock}
               composerBanner={composerBanner}
+              agentTools={{
+                controls: <AgentBar settings={settings} />,
+                problem: settings.problem && <SettingProblem settings={settings} />,
+                cycle: settings.cycle,
+                pending: settings.pending,
+              }}
               hideComposer={!isSession}
               onSend={async (payload, id) => {
                 if (!isSession) return;

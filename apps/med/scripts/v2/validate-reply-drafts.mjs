@@ -56,6 +56,13 @@ export async function replyDrafts({ page, row, check }) {
   );
   await retry.click();
   await retry.waitFor({ state: "hidden" });
+  // The retry button disappears on submit. The host has acknowledged
+  // delivery only when the matching unconfirmed entry is removed.
+  await page.waitForFunction(() =>
+    Object.keys(sessionStorage)
+      .filter((key) => key.startsWith("med:v2:reply:"))
+      .every((key) => !JSON.parse(sessionStorage.getItem(key)).some((copy) => copy.retryId)),
+  );
   await page.reload();
   await row(target).click();
   check(

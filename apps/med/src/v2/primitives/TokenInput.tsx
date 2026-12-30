@@ -10,6 +10,7 @@ import {
   useRef,
   type ClipboardEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   filterTriggerOptions,
@@ -36,7 +37,14 @@ const TOKEN_ICON: Record<PromptToken["kind"], V2IconName> = {
   command: "command",
 };
 
+export interface AgentTools {
+  controls: ReactNode;
+  problem?: ReactNode;
+  pending?: string;
+  cycle?: () => void;
+}
 interface TokenInputProps {
+  agentTools?: AgentTools;
   state: TokenInputState;
   dispatch: (action: TokenInputAction) => void;
   options: readonly TriggerOption[];
@@ -56,7 +64,7 @@ export function ReplyComposer({
   box,
   onSend,
   ...props
-}: Pick<TokenInputProps, "options" | "placeholder" | "streaming" | "onStop"> & {
+}: Pick<TokenInputProps, "options" | "placeholder" | "streaming" | "onStop" | "agentTools"> & {
   box: ReplyBox;
   onSend?: SendReply;
 }) {
@@ -90,6 +98,7 @@ export function TokenInput({
   placeholder = "Message Claude, or @ to mention…",
   streaming = false,
   onSubmit,
+  agentTools,
   failure,
   pictures,
   temporary,
@@ -106,6 +115,7 @@ export function TokenInput({
   const menuOpen = Boolean(state.trigger) && filtered.length > 0;
   const serialized = useMemo(() => serializeTokenInput(state), [state]);
   const canSend =
+    !agentTools?.pending &&
     !pictures?.blocked &&
     Boolean(serialized.text || serialized.tokens.length || pictures?.images.length);
 
@@ -175,6 +185,19 @@ export function TokenInput({
     if (event.defaultPrevented || composing(event.nativeEvent) || handleGlobalShortcut(event))
       return;
 
+    if (
+      event.key === "Tab" &&
+      event.shiftKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      agentTools?.cycle &&
+      !menuOpen
+    ) {
+      event.preventDefault();
+      if (!event.repeat) agentTools.cycle();
+      return;
+    }
     if (state.allSelected) {
       if (event.key === "Backspace" || event.key === "Delete") {
         event.preventDefault();
@@ -217,7 +240,10 @@ export function TokenInput({
         dispatch({ type: "move-highlight", delta: -1, optionCount: filtered.length });
         return;
       }
-      if ((event.key === "Enter" && !event.shiftKey && !event.altKey) || event.key === "Tab") {
+      if (
+        (event.key === "Enter" && !event.shiftKey && !event.altKey) ||
+        (event.key === "Tab" && !event.shiftKey)
+      ) {
         event.preventDefault();
         const chosen = filtered[state.highlightedIndex] ?? filtered[0];
         if (chosen) dispatch({ type: "insert-token", option: chosen, fromTrigger: true });
@@ -320,6 +346,7 @@ export function TokenInput({
       )}
 
       <div {...stylex.props(styles.contents)}>
+        {agentTools?.problem}
         {pictures && <Pictures pictures={pictures} />}
         {/* Hybrid token chips + text buffer */}
         <div
@@ -423,7 +450,11 @@ export function TokenInput({
           <V2Icon name="plus" size={15} />
         </IconButton>
         {pictures && <AddImages pictures={pictures} />}
-        <div role="status" {...stylex.props(styles.status)}>
+        <div {...stylex.props(styles.tools)}>{agentTools?.controls}</div>
+        <div
+          role="status"
+          {...stylex.props(styles.status, !!(temporary || failure || saved) && styles.attention)}
+        >
           {temporary && (
             <span
               {...tooltip("Storage is unavailable. Copy the draft before reloading.")}
@@ -437,9 +468,13 @@ export function TokenInput({
               {failure}
             </span>
           )}
-          {sending > 0 && (
+          {(sending > 0 || agentTools?.pending) && (
             <span {...stylex.props(styles.sending, text.truncate, motion.delayed)}>
-              {sending === 1 ? "Sending…" : `Sending ${sending} replies…`}
+              {agentTools?.pending
+                ? `Changing ${agentTools.pending.toLowerCase()}…`
+                : sending === 1
+                  ? "Sending…"
+                  : `Sending ${sending} replies…`}
             </span>
           )}
           {saved && (
@@ -495,6 +530,7 @@ const styles = stylex.create({
   // firms while anything inside has the focus, and a soft shadow under it.
   card: {
     position: "relative",
+    containerType: "inline-size",
     display: "flex",
     flexDirection: "column",
     gap: 8,
@@ -659,12 +695,30 @@ const styles = stylex.create({
   bar: {
     display: "flex",
     alignItems: "center",
-    gap: 6,
+    minHeight: { default: 34, "@media (pointer: coarse)": 40 },
+    flexWrap: "wrap",
+    columnGap: { default: 4, "@container (max-width: 484px)": 2 },
     marginLeft: -8,
     marginRight: -6,
   },
-  status: { display: "flex", alignItems: "center", gap: 4, flexGrow: 1, flexBasis: 0, minWidth: 0 },
+  tools: { display: "flex", flex: "1", minWidth: 0, alignItems: "center" },
+  status: { display: "flex", alignItems: "center", gap: 4, minWidth: 0 },
+  attention: {
+    order: 1,
+    flexBasis: "100%",
+    paddingInline: 8,
+    paddingTop: 3,
+    boxSizing: "border-box",
+  },
   sending: {
+    position: "absolute",
+    top: -26,
+    right: 8,
+    maxWidth: "60%",
+    backgroundColor: tokens.raised,
+    borderRadius: radius.pill,
+    paddingInline: 8,
+    lineHeight: "21px",
     color: tokens.muted,
     fontSize: 12,
   },

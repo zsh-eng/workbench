@@ -235,6 +235,7 @@ export function ChoiceSelect({
   align = "start",
   side,
   note,
+  alwaysOpenMenu,
 }: {
   value: string;
   choices: Choice[];
@@ -257,10 +258,11 @@ export function ChoiceSelect({
   side?: "top" | "bottom";
   /** A short sentence at the menu's top, such as what the choice trades. */
   note?: string;
+  alwaysOpenMenu?: boolean;
 }) {
   const noteId = useId();
   // Two choices need no menu: a click switches to the other.
-  if (choices.length === 2 && !actions.length)
+  if (!alwaysOpenMenu && choices.length === 2 && !actions.length)
     return (
       <FlipChoice
         label={label}

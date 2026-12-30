@@ -66,6 +66,7 @@ export function ModelPicker({
   trigger,
   compact = false,
   modelsDisabled,
+  timing,
 }: {
   label?: string;
   models: ModelChoice[];
@@ -101,6 +102,7 @@ export function ModelPicker({
   compact?: boolean;
   /** A running provider can lock the model and still accept effort. */
   modelsDisabled?: boolean;
+  timing?: { label: string; detail: string };
 }) {
   const [query, setQuery] = useState("");
   const names = useMemo(() => new Map(models.map((entry) => [entry.value, entry])), [models]);
@@ -143,7 +145,7 @@ export function ModelPicker({
       (entry) => (shortName(entry).length * 7.5 + 8) * levels.options.length > 278,
     );
   const display = chosen?.name ?? (model || placeholder);
-  const showLevel = level && level.value !== "default";
+  const showLevel = level && (level.value !== "default" || !!timing?.label);
   const levelIndex = levels
     ? Math.max(
         0,
@@ -173,7 +175,9 @@ export function ModelPicker({
     >
       <Combobox.Trigger
         aria-label={label}
-        aria-description={[display, showLevel && level.name].filter(Boolean).join(", ")}
+        aria-description={[display, showLevel && level.name, timing?.detail]
+          .filter(Boolean)
+          .join(", ")}
         {...stylex.props(ui.button, ui.strong, styles.trigger, trigger, compact && styles.compact)}
       >
         {icon}
@@ -183,7 +187,13 @@ export function ModelPicker({
             {display}
           </span>
           {showLevel && (
-            <span {...stylex.props(styles.level, compact && styles.shortLevel)}>{level.name}</span>
+            <span
+              aria-live={timing ? "polite" : undefined}
+              {...stylex.props(styles.level, compact && styles.shortLevel)}
+            >
+              {level.name}
+              {timing?.label ? ` · ${timing.label}` : ""}
+            </span>
           )}
         </span>
         <Combobox.Icon {...stylex.props(styles.chevron)}>
@@ -318,6 +328,11 @@ export function ModelPicker({
                 ))}
               </div>
             )}
+            {timing?.detail && (
+              <p role="status" {...stylex.props(styles.detail)}>
+                {timing.detail}
+              </p>
+            )}
           </Combobox.Popup>
         </Combobox.Positioner>
       </Combobox.Portal>
@@ -405,6 +420,18 @@ const styles = stylex.create({
     color: tokens.text,
     font: "inherit",
     fontSize: { default: 13, "@media (pointer: coarse)": 16 },
+  },
+  detail: {
+    margin: 0,
+    paddingBlock: 5,
+    paddingInline: 8,
+    color: tokens.muted,
+    fontSize: 12,
+    lineHeight: 1.4,
+    flexShrink: 0,
+    maxHeight: 64,
+    overflowY: "auto",
+    overflowWrap: "anywhere",
   },
   empty: {
     margin: 0,

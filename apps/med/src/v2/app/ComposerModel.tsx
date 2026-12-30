@@ -15,6 +15,7 @@ export function SettingMenu({ setting, onChoose, disabled }: Control & { setting
   return (
     <ChoiceSelect
       label={setting.name}
+      alwaysOpenMenu
       value={setting.value}
       choices={setting.options.map(optionChoice)}
       side="top"
@@ -68,6 +69,18 @@ export function ComposerModel({
       compact
       disabled={locked && (!effort || disabled(effort))}
       modelsDisabled={locked}
+      timing={
+        effort?.applies === "live"
+          ? { label: "Live", detail: "Applies to this turn and future turns." }
+          : effort?.applies === "next"
+            ? {
+                label: "Next turn",
+                detail: [effort.notice, "Applies next turn."].filter(Boolean).join(" "),
+              }
+            : effort?.idleOnly && disabled(effort)
+              ? { label: "", detail: "Effort is available between turns." }
+              : undefined
+      }
       trigger={styles.picker}
     />
   );

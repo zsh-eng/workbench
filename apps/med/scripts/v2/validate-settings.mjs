@@ -1,3 +1,4 @@
+import { sampleAgent } from "./validate-agent.mjs";
 // Agent metadata comes from the demo only. No provider receives a prompt.
 const names = {
   default: "Default effort",
@@ -174,4 +175,164 @@ export async function newModel({ page, check, origin }) {
     "the user can explicitly return to the offered default",
     (await start.isEnabled()) && new URL(page.url()).origin === origin,
   );
+}
+
+export const modes = {
+  ...setting("mode", "Mode", "auto", [
+    { value: "auto", name: "Auto", description: "Ask before leaving the checkout" },
+    { value: "read-only", name: "Read only", description: "Ask before changes" },
+    {
+      value: "full",
+      name: "Full access",
+      description: "Allow all commands",
+      confirm: "This example can run any command.",
+    },
+  ]),
+  cycle: ["auto", "read-only", "full"],
+};
+export const offered = [codexChoices.model, codexChoices.effort, modes];
+
+export async function agentSettings({ page, check, row }) {
+  const gate = Promise.withResolvers();
+  const { actions, publish } = await sampleAgent(
+    page,
+    { settings: offered },
+    async (action, state) => {
+      if (action.value === "persistent") await gate.promise;
+      if (action.value === "low") return { error: "Cannot change to Low" };
+      return {
+        settings: state.settings.map((entry) =>
+          entry.id !== action.id
+            ? entry
+            : {
+                ...entry,
+                value: action.value,
+                ...(action.id === "effort"
+                  ? {
+                      applies: action.value === "high" ? "next" : "live",
+                      notice: action.value === "high" ? "Change deferred." : undefined,
+                    }
+                  : {}),
+              },
+        ),
+      };
+    },
+  );
+  await row("Daylight saving times").click();
+  const { button, model, search, close, level } = controls(page);
+  const editor = page.getByLabel("Prompt input with tokens");
+  const mode = page.locator('button[aria-label="Mode"]:visible');
+  const send = page.locator('[data-slot="send-btn"]');
+  const focused = (el) => el.evaluate((el) => el === document.activeElement);
+  const label = await page.locator('[data-slot="token-input"]').getAttribute("aria-label");
+  await editor.fill("Keep my draft");
+  await mode.waitFor();
+  await editor.dispatchEvent("keydown", { key: "Tab", shiftKey: true, isComposing: true });
+  await editor.press("Shift+Tab");
+  await mode.filter({ hasText: "Read only" }).waitFor();
+  check(
+    "Shift Tab cycles only from the editor and ignores composition",
+    actions.length === 1 && actions[0].value === "read-only" && (await focused(editor)),
+  );
+  const confirm = page.getByRole("dialog", { name: "Use Full access?" });
+  await editor.press("Shift+Tab");
+  await confirm.waitFor();
+  check(
+    "the mode shortcut stops at an explicit warning",
+    actions.length === 1 &&
+      (await confirm.textContent()).includes("any command") &&
+      (await focused(button("Cancel"))),
+  );
+  await page.keyboard.press("Escape");
+  await confirm.waitFor({ state: "hidden" });
+  check("Escape cancels and returns to the draft", actions.length === 1 && (await focused(editor)));
+  await mode.click();
+  await page.getByRole("option", { name: /Full access/ }).click();
+  await confirm.waitFor();
+  await button("Use Full access").click();
+  await mode.filter({ hasText: "Full access" }).waitFor();
+  check(
+    "a confirmed selection enters only the chosen mode",
+    actions.at(-1)?.value === "full" && actions.length === 2,
+  );
+  await editor.press("Shift+Tab");
+  await mode.filter({ hasText: "Auto" }).waitFor();
+  await model.click();
+  await level("Persistent").click();
+  await page.waitForFunction(() => document.querySelector('[data-slot="send-btn"]:disabled'));
+  check(
+    "a pending choice cannot race a reply or claim success",
+    (await send.isDisabled()) && !(await model.textContent()).includes("Persistent"),
+  );
+  gate.resolve();
+  await model.filter({ hasText: "Persistent · Live" }).waitFor();
+  check(
+    "Codex can change effort during this turn",
+    (await level("Persistent").getAttribute("aria-checked")) === "true" &&
+      (await page.getByText("Applies to this turn and future turns.").isVisible()) &&
+      (await send.isEnabled()),
+  );
+  await level("High").click();
+  await model.filter({ hasText: "High · Next turn" }).waitFor();
+  check(
+    "the provider explains deferred effort",
+    await page.getByText("Change deferred. Applies next turn.").isVisible(),
+  );
+  await level("Low").click();
+  await page.getByText("Cannot change to Low").waitFor();
+  check(
+    "a rejected effort leaves the accepted choice checked",
+    (await level("High").getAttribute("aria-checked")) === "true",
+  );
+  await close();
+  await button("Dismiss setting error").click();
+  await model.click();
+  await search.fill("small");
+  await search.press("Enter");
+  await model.filter({ hasText: "Small model" }).waitFor();
+  check(
+    "choosing a model by keyboard sends its ID, not the label",
+    actions.at(-1)?.id === "model" && actions.at(-1)?.value === "fast",
+  );
+  check(
+    "settings changes preserve the message",
+    (await editor.inputValue()) === "Keep my draft" && label === "Prompt composer",
+  );
+  publish({ settings: [codexChoices.model, { ...codexChoices.effort, idleOnly: true }, modes] });
+  await model.filter({ hasText: "Astra" }).waitFor();
+  await model.click();
+  check("effort waits where a provider needs an idle turn", await level("High").isDisabled());
+  await close();
+  publish({ settings: offered });
+  const dock = page.locator('[data-slot="reply-dock"]');
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    const compact = button("Agent settings");
+    if (await compact.isVisible()) await compact.click();
+    const visible = page.locator('button[aria-label="Model"]:visible');
+    await visible.click();
+    await level("Persistent").waitFor();
+    check(
+      `${width} × ${height} keeps the model menu reachable`,
+      (await level("Persistent").isEnabled()) && (await send.isVisible()),
+    );
+    await close();
+    if ((await compact.isVisible()) && (await compact.getAttribute("aria-expanded")) === "true")
+      await page.keyboard.press("Escape");
+    await settle(page);
+    const fits = await dock.evaluate((node) =>
+      [...node.querySelectorAll("button")]
+        .filter((element) => element.checkVisibility())
+        .every((button) => {
+          const { left, top, bottom, right } = button.getBoundingClientRect();
+          return left >= 0 && top >= 0 && bottom <= innerHeight + 1 && right <= innerWidth + 1;
+        }),
+    );
+    check(`the dock fits ${width} × ${height}`, fits);
+  }
 }
