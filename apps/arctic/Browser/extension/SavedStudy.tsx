@@ -11,7 +11,7 @@ import { EndChoices, ReadingMenu } from "../src/typography/ReadingDecisions";
 import { useShelf } from "./shelf";
 import { capturePlace, restorePlace, type Position } from "../src/place";
 import { resolve, type Annotation } from "../src/annotations";
-import { reportError } from "../src/state";
+import { reportError, showToast } from "../src/state";
 import { send, scrollTime, type Snapshot } from "./messages";
 
 type Props = {
@@ -19,6 +19,7 @@ type Props = {
   initial: Snapshot;
   passage?: string;
   original: () => void;
+  remove: () => void;
   clock: ReactNode;
 };
 
@@ -119,14 +120,22 @@ export function SavedStudy(props: Props) {
       void send(url, { op: "read" })
         .then((next) => {
           if (next) setData(next);
+          else if (document.querySelector("textarea"))
+            showToast("Article removed. You can still finish your note.");
+          else original();
         })
         .catch(reportError);
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [url]);
+  }, [url, original]);
   async function edit(item: Annotation, fields: Partial<Annotation>) {
     const next = await send(url, { op: "edit", id: item.id, previousNote: item.note, fields });
     if (next) setData(next);
+    else
+      setData((previous) => ({
+        ...previous,
+        marks: previous.marks.map((mark) => (mark.id === item.id ? { ...mark, ...fields } : mark)),
+      }));
   }
   async function save(item: Annotation) {
     const next = await send(url, { op: "mark", item });
@@ -146,6 +155,10 @@ export function SavedStudy(props: Props) {
         actions: (items, reveal) => (
           <ReadingMenu
             {...shelf}
+            remove={() => {
+              flush.current();
+              props.remove();
+            }}
             article={article}
             highlights={items}
             reveal={reveal}

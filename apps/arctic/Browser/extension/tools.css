@@ -24,6 +24,12 @@
 .arctic-overlay :is(.passage-bar, .toast, .arctic-dock, .reader-frame, .save-error) {
   pointer-events: auto;
 }
+/* Leave the article visible around short confirmations on publisher pages. */
+.arctic-overlay .toast[data-undo] {
+  width: fit-content;
+  min-width: min(100%, 196px);
+  max-width: 100%;
+}
 .arctic-dock {
   position: fixed;
   z-index: 30;
@@ -85,6 +91,10 @@
 .arctic-dock .decision-menu button {
   font-family: var(--ui);
   cursor: pointer;
+}
+.decision-menu .remove-article,
+.decision-menu .remove-article svg {
+  color: light-dark(#a23a30, #f19b91);
 }
 .arctic-dock .decision-menu p {
   margin: 12px;

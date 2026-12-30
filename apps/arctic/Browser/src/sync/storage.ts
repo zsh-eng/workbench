@@ -26,6 +26,7 @@ type Pending = {
   rev: number;
   /** The explicit Save behind an otherwise low-priority library insert. */
   saveIntent?: SyncHlc;
+  undoInitialBy?: string;
   patch?: Fields;
   base?: Fields;
   value?: string;
@@ -38,6 +39,7 @@ type Write = {
   value: string;
   isDeleted?: boolean;
   initialOnly?: boolean;
+  undoInitialBy?: string;
 };
 type View = { value: string; isDeleted: boolean };
 
@@ -296,13 +298,28 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
       // Use the minimum logical clock for unseen defaults. Even if a real
       // edit lands between pull and push, it wins at the server. Explicit
       // resaves over a known deletion still advance the ordinary clock.
+      // Undo of an unseen capture should beat our provisional insert but
+      // never delete a phone save that has not reached this device yet.
+      const cancelling =
+        change.undoInitialBy &&
+        change.isDeleted &&
+        (item.pending ?? item.row)?.hlc.wallTimeMs === 0;
+      if (
+        change.undoInitialBy &&
+        item.row &&
+        !item.row.isDeleted &&
+        item.row.deviceId !== change.undoInitialBy
+      )
+        continue;
       item.pending = {
         ns: this.ns,
         key: change.key,
-        hlc:
-          change.initialOnly && !existing
+        hlc: cancelling
+          ? { wallTimeMs: 0, counter: 1 }
+          : change.initialOnly && !existing
             ? { wallTimeMs: 0, counter: 0 }
             : this.tick(item.row, item.pending),
+        ...(cancelling && { undoInitialBy: change.undoInitialBy }),
         ...(change.initialOnly &&
         !existing &&
         this.ns === "arctic" &&
@@ -379,6 +396,10 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
 
   /** Records whose fields this browser changed: the base, the edit and the newer record merge. */
   private rebase(pending: Pending, record: SyncRecord): Pending | null {
+    // A pull precedes each push. Even another extension's (0,0) insert
+    // wins over cancellation of our own provisional (0,0) insert.
+    if (pending.undoInitialBy && pending.undoInitialBy !== record.deviceId)
+      return null;
     // Another device may have visited but never saved the URL. Merge
     // only the user's Save, keeping all of the remote History fields.
     if (
@@ -465,6 +486,7 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
           if (!current) continue;
           if (
             sent &&
+            !current.undoInitialBy &&
             (compareSyncHlc(sent.hlc, current.hlc) !== 0 ||
               sent.value !== view?.value ||
               sent.isDeleted !== view.isDeleted)

@@ -14,7 +14,7 @@ import { ArticleLinks } from "./ArticleLinks";
 import type { Sample } from "./Study";
 import type { Annotation } from "../annotations";
 import { Popover } from "@base-ui/react/popover";
-import { ArrowRight, Check, ChevronDown, Ellipsis, Hash } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Ellipsis, Hash, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 export type Outcome = "saved" | "finished" | "dnf" | "archived";
@@ -150,7 +150,19 @@ export function OutcomeChoices({
   );
 }
 
+export function RemoveFromLibrary({ remove }: { remove: () => void }) {
+  return (
+    <div className="decision-group">
+      <button className="remove-article" onClick={remove}>
+        <Trash2 size={18} />
+        Remove from library
+      </button>
+    </div>
+  );
+}
+
 export function ReadingMenu({
+  remove,
   article,
   queuePosition,
   refreshQueue,
@@ -161,6 +173,7 @@ export function ReadingMenu({
   tags,
   search,
 }: {
+  remove?: () => void;
   actions: Actions;
   article: Sample;
   queuePosition: number;
@@ -232,6 +245,14 @@ export function ReadingMenu({
                       </button>
                     ))}
                   </div>
+                )}
+                {remove && (
+                  <RemoveFromLibrary
+                    remove={() => {
+                      setOpen(false);
+                      remove();
+                    }}
+                  />
                 )}
               </>
             ) : (

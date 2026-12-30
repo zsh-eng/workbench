@@ -1,20 +1,20 @@
 import { Tooltip } from "@base-ui/react/tooltip";
 import { X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PassageLayer } from "../src/Passages";
 import { Toaster, ToolPortal } from "../src/ui";
-import { reportError } from "../src/state";
+import { dismissToast, reportError, showToast, useToast } from "../src/state";
 import { useReadingClock } from "../src/reading";
 import { capturePlace, restorePlace } from "../src/place";
 import { resolve, type Annotation, type Quote } from "../src/annotations";
-import { send, attach, revoked, scrollTime, type Snapshot } from "./messages";
+import { send, attach, revoked, scrollTime, type Snapshot, type SaveReceipt } from "./messages";
 import { articleSnapshot } from "./snapshot";
 import { address, projectQuote } from "./match";
 import { ArcticMark } from "../src/typography/ArcticMark";
 import { HighlightChoices } from "../src/typography/HighlightChoices";
 import { SavedStudy } from "./SavedStudy";
-import { OutcomeChoices } from "../src/typography/ReadingDecisions";
+import { OutcomeChoices, RemoveFromLibrary } from "../src/typography/ReadingDecisions";
 import { useShelf } from "./shelf";
 import { Marker, SavedBook } from "../src/typography/MenuArt";
 
@@ -70,6 +70,7 @@ function savedPage(root: Element, body: string) {
 }
 // The user may request the clean view while extraction is still in progress.
 let requested = false;
+let afterRemoval: (() => void) | undefined;
 let enter: (() => void) | undefined;
 function onView(
   message: { target: string },
@@ -78,12 +79,41 @@ function onView(
 ) {
   if (message.target !== "arctic-view" || sender.id !== chrome.runtime.id || sender.tab) return;
   if (!host.isConnected || address(location.href) !== publisher) return;
+  if (afterRemoval) {
+    // A toolbar click after removal is a fresh capture, even during Undo.
+    afterRemoval();
+    reply(false);
+    return;
+  }
   if (enter) enter();
   else requested = true;
   reply(true);
 }
 const publisher = reader ? null : address(location.href);
-function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapshot; url: string }) {
+// Leave only the toast mounted after removing an article. Wait for the
+// shared exit animation before releasing the publisher's isolated world.
+function Removed({ close }: { close: () => void }) {
+  const toast = useToast();
+  useEffect(() => {
+    if (toast) return;
+    const timer = setTimeout(close, 300);
+    return () => clearTimeout(timer);
+  }, [toast, close]);
+  return null;
+}
+function Overlay({
+  root,
+  initial,
+  url,
+  remove,
+  missing,
+}: {
+  root: HTMLDivElement;
+  initial: Snapshot;
+  url: string;
+  remove: () => void;
+  missing: () => void;
+}) {
   const [data, setData] = useState(initial);
   const shelf = useShelf(url, data, setData);
   const [menu, setMenu] = useState<"main" | "highlights" | null>(null);
@@ -94,14 +124,17 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
     badge = useRef<HTMLButtonElement>(null),
     picker = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLIFrameElement>(null);
-  const crowded = () =>
-    [...root.querySelectorAll("p,li,pre")]
-      .slice(0, 40)
-      .some(
-        (node) =>
-          node.textContent.trim().length > 60 &&
-          node.getBoundingClientRect().right > innerWidth - 56,
-      );
+  const crowded = useCallback(
+    () =>
+      [...root.querySelectorAll("p,li,pre")]
+        .slice(0, 40)
+        .some(
+          (node) =>
+            node.textContent.trim().length > 60 &&
+            node.getBoundingClientRect().right > innerWidth - 56,
+        ),
+    [root],
+  );
   const [edge, setEdge] = useState(crowded);
   const dock = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -149,7 +182,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
     const resize = () => setEdge(crowded());
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [root]);
+  }, [crowded]);
   const marks = useMemo(
     () =>
       data.marks.flatMap((item) => {
@@ -207,8 +240,10 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
     const x = scrollX,
       y = scrollY;
     const wasInert = document.body.inert;
+    const trigger = badge.current;
     const ready = (e: MessageEvent) => {
       if (
+        !e.isTrusted ||
         e.source !== view.current?.contentWindow ||
         e.origin !== "chrome-extension://" + chrome.runtime.id
       )
@@ -219,6 +254,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
         view.current!.style.visibility = "visible";
         view.current!.focus({ preventScroll: true });
       } else if (e.data === "arctic-close") setFrame("");
+      else if (e.data === "arctic-remove") remove();
     };
     window.addEventListener("message", ready);
     const timer = setTimeout(() => {
@@ -230,14 +266,16 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
       window.removeEventListener("message", ready);
       document.body.inert = wasInert;
       scrollTo({ left: x, top: y, behavior: "instant" });
-      badge.current?.focus({ preventScroll: true });
+      trigger?.focus({ preventScroll: true });
+      if (afterRemoval || !host.isConnected) return;
       void send(url, { op: "read" })
         .then((next) => {
           if (next) setData(next);
+          else missing();
         })
         .catch(reportError);
     };
-  }, [frame, url]);
+  }, [frame, url, remove, missing]);
   const flush = useRef<() => Promise<void> | void>(() => {});
   const fromPublisher = useRef(true);
   const saved = useMemo(() => savedPage(root, data.body), [root, data.body]);
@@ -265,6 +303,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
       void send(url, { op: "read" })
         .then((next) => {
           if (next) setData(next);
+          else missing();
         })
         .catch(reportError);
     flush.current = save;
@@ -273,13 +312,13 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
     window.addEventListener("blur", save);
     window.addEventListener("pagehide", save);
     return () => {
-      save();
+      void save();
       window.removeEventListener("focus", focus);
       window.removeEventListener("scroll", move);
       window.removeEventListener("blur", save);
       window.removeEventListener("pagehide", save);
     };
-  }, [frame, url, saved]);
+  }, [frame, url, saved, missing]);
   async function edit(item: Annotation, fields: Partial<Annotation>) {
     const next = await send(url, { op: "edit", id: item.id, previousNote: item.note, fields });
     if (next) setData(next);
@@ -315,6 +354,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
     if (address(location.href) !== url || !root.isConnected) return;
     // Returning from Arctic restores the publisher's old scroll offset. Only
     // a new scroll on that page can supersede the checkpoint from Arctic.
+    dismissToast();
     await flush.current();
     if (address(location.href) !== url || !root.isConnected || !host.isConnected) return;
     const token = crypto.randomUUID();
@@ -370,6 +410,12 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
                     shelf.actions.setOutcome(status);
                   }}
                 />
+                <RemoveFromLibrary
+                  remove={() => {
+                    close();
+                    remove();
+                  }}
+                />
               </>
             ) : (
               <HighlightChoices
@@ -400,7 +446,6 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
         save={write}
         edit={edit}
       />
-      <Toaster portal={portal} />
       {frame && (
         <iframe
           ref={view}
@@ -470,14 +515,21 @@ async function start() {
       await send(url, { op: "clear" });
       return;
     }
-    const lock = (msg: { target: string; revoked: string }) => {
-      if (msg?.target !== "revoke" || !revoked(msg.revoked)) return;
-      chrome.runtime.onMessage.removeListener(lock);
-      app.unmount();
-      chrome.runtime.onMessage.removeListener(onView);
+    const activeURL = url;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    function dispose() {
+      clearInterval(timer);
+      if (chrome.runtime.id) {
+        chrome.runtime.onMessage.removeListener(lock);
+        chrome.runtime.onMessage.removeListener(onView);
+      }
       host.remove();
+      app.unmount();
       if (reader) original();
-    };
+    }
+    function lock(msg: { target: string; revoked: string }) {
+      if (msg?.target === "revoke" && revoked(msg.revoked)) dispose();
+    }
     chrome.runtime.onMessage.addListener(lock);
     const families = ["Arctic Geist", "Arctic Paper Mono"];
     for (const [i, base64] of ARCTIC_FONTS.entries()) {
@@ -498,38 +550,94 @@ async function start() {
       );
       document.documentElement.style.setProperty("--type-mono", '"Arctic Paper Mono",monospace');
       document.title = initial.title + " · Arctic";
-      app.render(
-        <Tooltip.Provider delay={500}>
-          <SavedStudy
-            url={url}
-            initial={initial}
-            passage={passage}
-            original={original}
-            clock={<ActiveClock url={url} />}
-          />
-          <Toaster />
-        </Tooltip.Provider>,
-      );
-      return;
     }
-    const root =
-      document.querySelector("article") ?? document.querySelector("main") ?? document.body;
+    const root = (document.querySelector("article") ??
+      document.querySelector("main") ??
+      document.body) as HTMLDivElement;
+    let changing = false;
+    function missing() {
+      if (afterRemoval || changing || !host.isConnected) return;
+      void send(activeURL, { op: "clear" });
+      dispose();
+    }
+    async function restore(token: string) {
+      try {
+        const next = await send(activeURL, { op: "restore", token });
+        if (!next) throw Error("Save the article again to reopen it.");
+        if (!host.isConnected) return;
+        afterRemoval = undefined;
+        render(next);
+      } catch (error) {
+        reportError(error);
+      }
+    }
+    async function remove(undoSave?: SaveReceipt) {
+      if (changing || !host.isConnected || afterRemoval) return;
+      if (reader && window.parent !== window) {
+        // The publisher overlay owns the Undo toast after the frame closes.
+        window.parent.postMessage("arctic-remove", "*");
+        return;
+      }
+      changing = true;
+      try {
+        const { token } = await send(activeURL, { op: "remove", undoSave });
+        if (!host.isConnected) return;
+        afterRemoval = dispose;
+        if (token)
+          showToast("Removed from library", {
+            label: "Undo",
+            done: "Restored",
+            run: () => void restore(token),
+          });
+        render(null);
+      } catch (error) {
+        reportError(error);
+      } finally {
+        changing = false;
+      }
+    }
+    function render(data: Snapshot | null) {
+      app.render(
+        <ToolPortal.Provider value={reader ? document.body : portal}>
+          <Tooltip.Provider delay={500}>
+            {!data ? (
+              <Removed close={dispose} />
+            ) : reader ? (
+              <SavedStudy
+                url={activeURL}
+                initial={data}
+                passage={passage}
+                original={original}
+                remove={remove}
+                clock={<ActiveClock url={activeURL} />}
+              />
+            ) : (
+              <Overlay
+                root={root}
+                initial={data}
+                url={activeURL}
+                remove={remove}
+                missing={missing}
+              />
+            )}
+            <Toaster portal={reader ? undefined : portal} />
+          </Tooltip.Provider>
+        </ToolPortal.Provider>,
+      );
+    }
+    if (initial.newSave)
+      showToast("Saved", {
+        label: "Undo",
+        done: "Removed",
+        run: () => void remove(initial.newSave),
+      });
+    render(initial);
+    if (reader) return;
     css(
       document,
       "::highlight(arctic-yellow){background:#f5c74080}::highlight(arctic-blue){background:#38a4d152}::highlight(arctic-sage){background:#4bab6f52}::highlight(arctic-rose){background:#e5688c52}",
     );
-    app.render(
-      <ToolPortal.Provider value={portal}>
-        <Tooltip.Provider delay={500}>
-          <Overlay root={root as HTMLDivElement} initial={initial} url={url} />
-        </Tooltip.Provider>
-      </ToolPortal.Provider>,
-    );
-    if (!known)
-      await send(url, { op: "position", position: savedPage(root, initial.body).position() });
-    else if (initial.position && getSelection()?.isCollapsed)
-      restorePlace(initial.position.progress, initial.position, root);
-    const timer = setInterval(() => {
+    timer = setInterval(() => {
       if (
         address(location.href) === url &&
         host.isConnected &&
@@ -537,13 +645,15 @@ async function start() {
         chrome.runtime.id
       )
         return;
-      if (chrome.runtime.id) chrome.runtime.onMessage.removeListener(lock);
-      clearInterval(timer);
-      app.unmount();
-      chrome.runtime.onMessage.removeListener(onView);
-      host.remove();
-      if (chrome.runtime.id) void send(url!, { op: "clear" });
+      dispose();
+      if (chrome.runtime.id) void send(activeURL, { op: "clear" });
     }, 500);
+    if (!known)
+      void send(url, { op: "position", position: savedPage(root, initial.body).position() }).catch(
+        reportError,
+      );
+    else if (initial.position && getSelection()?.isCollapsed)
+      restorePlace(initial.position.progress, initial.position, root);
   } catch (e) {
     chrome.runtime.onMessage.removeListener(onView);
     const dismiss = (e: KeyboardEvent) => {

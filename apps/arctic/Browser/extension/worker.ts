@@ -127,7 +127,13 @@ async function route(url: string, request: Request, tabId: number, top: boolean,
     return {};
   }
   const result = await store({ url, request, lease });
-  if (top && (request.op === "save" || (request.op === "read" && (result.value || result.error)))) {
+  if (request.op === "remove" && !result.error) await badge(tabId, "");
+  if (
+    top &&
+    (request.op === "restore" ||
+      request.op === "save" ||
+      (request.op === "read" && (result.value || result.error)))
+  ) {
     if (result.error) await badge(tabId, "!", result.error);
     else if (result.value) await badge(tabId, "✓", "Saved · Open Arctic view");
   }

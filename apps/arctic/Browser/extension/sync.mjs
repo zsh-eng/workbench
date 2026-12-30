@@ -90,6 +90,15 @@ const click = async (sel) => {
   const r = await target(sel);
   await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
 };
+const badgeText = () =>
+  sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return chrome.action.getBadgeText({ tabId: tab.id });
+  });
+const removed = async () => {
+  await poll(async () => !(await rect(".badge")) && (await badgeText()) === "", "badge cleared");
+  assert(!(await rect(".arctic-stroke")));
+};
 const headers = { Origin: web };
 async function auth(user) {
   const res = await ctx.request.post(api + "/api/auth/" + (user ? "sign-up/email" : "sign-out"), {
@@ -186,6 +195,24 @@ try {
     await wait(1900);
   }
   await open();
+  if (!dir) {
+    await wait(450);
+    await click(".wb-toast-action");
+    await removed();
+    await wake();
+    assert.equal((await rows("arctic")).length, 0);
+    assert.equal((await rows("arctic-content")).length, 0);
+    // The toolbar can save again on this same page, without reloading it.
+    const accepted = await sw.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      return chrome.tabs.sendMessage(tab.id, { target: "arctic-view" }, { frameId: 0 });
+    });
+    assert.equal(accepted, false);
+    await activate();
+    await target(".badge");
+    assert.equal(await badgeText(), "✓");
+    console.log("New save undone and saved again in the same tab");
+  }
   await wait(650);
   await page
     .locator("article p")
@@ -341,8 +368,15 @@ try {
     );
     await study.locator(".study-sheet .prose").waitFor();
     await wait(400);
-    await page.keyboard.press("Escape");
-    await poll(() => Promise.resolve(study.isDetached()), "back after second press");
+    await study.getByRole("button", { name: "Article actions" }).click();
+    await study.getByRole("button", { name: "Remove from library" }).click();
+    await poll(() => Promise.resolve(study.isDetached()), "back after removal");
+    await removed();
+    await wait(450);
+    await click(".wb-toast-action");
+    await target(".arctic-stroke");
+    assert.equal(await badgeText(), "✓");
+    console.log("Arctic view removal returned to the original and Undo restored highlights");
     console.log("Repeat press opened Arctic view without a second save");
   }
   assert.equal(docs, 1);
@@ -395,9 +429,58 @@ try {
     console.log("web full-text search found the extension-only sentence");
     await open();
     await target(".arctic-stroke");
+    await wake();
     const before = await rows("arctic");
     assert.equal(before.filter((r) => r.key.startsWith("library/")).length, 1);
-    console.log("reopened one saved link");
+    assert(!(await rect(".wb-toast-action")), "No Save Undo for an existing article");
+    await click(".badge");
+    await click(".remove-article");
+    await removed();
+    await wake();
+    assert.equal((await rows("arctic")).length, 0);
+    assert.equal((await rows("arctic-content")).length, 0);
+    const [annotation] = await rows("arctic-annotations");
+    // A second tab joined before removal and flushes its draft afterwards.
+    await sw.evaluate(
+      async ({ url, id }) => {
+        const send = (request, lease) =>
+          chrome.runtime.sendMessage({ target: "store", url, request, lease });
+        const { lease } = await send({ op: "read" });
+        const reply = await send(
+          { op: "edit", id, previousNote: "", fields: { note: "Unfinished draft" } },
+          lease,
+        );
+        if (reply.error) throw Error(reply.error);
+      },
+      { url: article, id: annotation.key.slice("annotation/".length) },
+    );
+    await wait(450);
+    await click(".wb-toast-action");
+    await target(".arctic-stroke");
+    await wake();
+    const restored = await sw.evaluate(
+      async (url) =>
+        (
+          await chrome.runtime.sendMessage({
+            target: "store",
+            url,
+            request: { op: "read" },
+          })
+        ).value,
+      article,
+    );
+    assert.equal(restored.shelf.kept, true);
+    assert.equal(restored.shelf.queuePosition, 1);
+    assert.equal(restored.marks.length, 1);
+    assert.equal(restored.marks[0].note, "Unfinished draft");
+    assert.equal((await rows("arctic-content")).length, 1);
+    assert.deepEqual(
+      (await rows("arctic")).map((r) => r.value).sort(),
+      before.map((r) => r.value).sort(),
+    );
+    console.log(
+      "Existing save had no Save Undo. Remove and Undo synced the queue, favourite, content and highlights.",
+    );
     await sw.evaluate(async (url) => {
       const message = (request, lease) =>
         chrome.runtime.sendMessage({ target: "store", url, request, lease });
@@ -406,7 +489,7 @@ try {
       const edit = (previousNote, fields) =>
         message({ op: "edit", id, previousNote, fields }, lease);
       const updates = await Promise.all([
-        edit("", { note: "draft" }),
+        edit("Unfinished draft", { note: "draft" }),
         edit("draft", { note: "finished" }),
         edit("", { colour: "sage" }),
       ]);
@@ -558,14 +641,24 @@ try {
       key: historyKey,
       value: JSON.stringify({ url: visited, saved: false, read: true, lastVisitedAt: 700000000 }),
     };
+    const visitedMetadata = {
+      key: historyKey.replace("library/", "article/"),
+      value: JSON.stringify({ url: visited, title: "On the phone", subtitle: "" }),
+    };
+    // Other Chrome installs also save never-before-seen items at clock zero.
+    const peerURL = article + "-peer";
+    const peer = archived.map((row) => ({
+      key: row.key.replace(id, createHash("sha256").update(peerURL).digest("hex")),
+      value: row.value.replace(url, peerURL),
+    }));
     const seed = await ctx.request.post(api + "/api/apps/arctic/sync/v3/push", {
       headers: { ...headers, "X-Device-ID": "iphone", "X-Sync-Scope": await scope("arctic") },
       data: {
-        changes: [...archived, history].map((row) => ({
+        changes: [...archived, history, visitedMetadata, ...peer].map((row) => ({
           ...row,
           schemaVersion: 1,
           isDeleted: false,
-          hlc: { wallTimeMs: Date.now(), counter: 0 },
+          hlc: { wallTimeMs: peer.includes(row) ? 0 : Date.now(), counter: 0 },
         })),
       },
     });
@@ -573,21 +666,41 @@ try {
     // The extension missed the phone save and encounters the URL offline.
     await ctx.setOffline(true);
     await open("-archived");
+    await wait(450);
+    await click(".wb-toast-action");
+    await removed();
+    await open("-peer");
+    await wait(480);
+    await click(".wb-toast-action");
+    await removed();
     await open("-visited");
     await ctx.setOffline(false);
     await wake();
     await poll(
-      async () => (await rows("arctic-content")).length === 3,
-      "copies for archived and history links",
+      async () => (await rows("arctic-content")).length === 2,
+      "offline cancellation left the remote archive intact",
     );
     await wake();
     const all = await rows("arctic");
-    for (const row of archived)
+    for (const row of [...archived, ...peer])
       assert.equal(all.find((item) => item.key === row.key)?.value, row.value);
     const savedVisit = JSON.parse(all.find((row) => row.key === historyKey).value);
     assert(savedVisit.saved && savedVisit.read && savedVisit.savedAt);
     assert.equal(savedVisit.lastVisitedAt, 700000000);
-    console.log("archived link preserved, history link saved without losing the previous visit");
+    await click(".wb-toast-action");
+    await removed();
+    await wake();
+    const undoneHistory = await rows("arctic");
+    assert.equal(JSON.parse(undoneHistory.find((r) => r.key === historyKey).value).saved, false);
+    assert.equal(
+      undoneHistory.find((r) => r.key === visitedMetadata.key).value,
+      visitedMetadata.value,
+    );
+    await open("-archived");
+    assert(!(await rect(".wb-toast-action")), "Filling a missing copy must not offer Save Undo");
+    await wake();
+    assert.equal((await rows("arctic-content")).length, 3);
+    console.log("Offline Undo preserved remote archive, history save preserved previous visit");
     const names = await sw.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
     assert(names.includes("arctic:" + user) && names.includes("arctic:" + b));
     await auth(false);

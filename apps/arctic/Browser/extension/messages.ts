@@ -5,7 +5,11 @@ import type { Position } from "../src/place";
 import type { Decision, Outcome } from "../src/typography/ReadingDecisions";
 
 export type ShelfState = Decision & { queuePosition: number };
+export type SaveReceipt = { at: number; history: boolean };
+export type Removal = { op: "remove"; undoSave?: SaveReceipt };
 export type Request =
+  | Removal
+  | { op: "restore"; token: string }
   | { op: "outcome"; status: Outcome; expected: Outcome; restoreRank?: number }
   | { op: "favourite"; kept: boolean }
   | { op: "queue"; queued: boolean }
@@ -22,6 +26,7 @@ export type Request =
 
 export type Snapshot = {
   shelf: ShelfState;
+  newSave?: SaveReceipt;
   // Only returned with an outcome edit, from the serialized store before that edit.
   previousRank?: number;
   title: string;
@@ -46,10 +51,13 @@ export function attach(value: string) {
 export function revoked(value: string) {
   return lease === value;
 }
-export async function send(url: string, request: Request): Promise<Snapshot | null> {
+export function send(url: string, request: Removal): Promise<{ token?: string }>;
+export function send(url: string, request: Exclude<Request, Removal>): Promise<Snapshot | null>;
+export async function send(url: string, request: Request) {
   const response = await chrome.runtime.sendMessage({ target: "worker", url, request, lease });
   if (response.error) throw new Error(response.error);
   lease ??= response.lease;
+  if (request.op === "remove") return response.value as { token?: string };
   const value: Snapshot | null = response.value;
   if (value?.position) observed = Math.max(observed, value.position.savedAt);
   return value;

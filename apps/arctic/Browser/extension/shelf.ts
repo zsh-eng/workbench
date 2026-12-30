@@ -1,11 +1,11 @@
 import { reportError, showToast } from "../src/state";
 import { views, type Actions, type Outcome } from "../src/typography/ReadingDecisions";
-import { send, type Request, type Snapshot } from "./messages";
+import { send, type Request, type Removal, type Snapshot } from "./messages";
 
 export function useShelf(url: string, { shelf }: Snapshot, update: (data: Snapshot) => void) {
   // The store serializes writes. A menu refresh must never swallow the next click.
   async function change(
-    request: Request,
+    request: Exclude<Request, Removal>,
     message?: string,
     undo?: Extract<Request, { op: "outcome" }>,
   ) {

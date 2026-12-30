@@ -1,7 +1,7 @@
 import { articleId, canonicalURL, newLinkRecords, linkTitle } from "@workbench/arctic-links";
 import { duplicateHeading } from "./match";
 import { deviceId } from "../src/sync/session";
-import { swiftNow } from "../src/sync/swift";
+import { swiftNow, fromSwift } from "../src/sync/swift";
 import { extractPage } from "../src/extract";
 import { saveCopy } from "../src/copy";
 import { readAnnotation, readAnnotations, saveAnnotation } from "../src/annotations";
@@ -11,14 +11,68 @@ import type { Request, Snapshot } from "./messages";
 
 import { profile, generation, lock } from "./account";
 import { moveQueued, outcome, queueIds, setOutcome, shelfRecords } from "../src/shelfSync";
-import { editLibrary, edits } from "../src/articles";
+import { editLibrary, edits, removeArticle } from "../src/articles";
 
-async function handle(url: string, request: Request): Promise<Snapshot | null> {
+// Only the authenticated store holds the undo closure, never the publisher.
+// A different tab's re-save takes precedence over a late Undo.
+const removals = new Map<
+  string,
+  { url: string; lease: string | null; undo: () => Promise<void> }
+>();
+
+async function handle(
+  url: string,
+  request: Request,
+): Promise<Snapshot | null | { token?: string }> {
   if (canonicalURL(url) !== url) throw Error("Open a public article to use Arctic.");
   const session = await profile(request.op === "read" ? "read" : "edit");
   const id = await articleId(url);
   const current = () => articles(session).find((item) => item.id === id);
   const existing = current();
+  // Refresh visits made in the web app before the user opens the menu.
+  if (request.op === "read" && existing?.saved) session.syncSoon(0);
+  const invalidateUndo = () => {
+    for (const [token, entry] of removals) if (entry.url === url) removals.delete(token);
+  };
+  if (request.op === "remove") {
+    if (!existing?.saved) throw Error("Already removed from your library.");
+    const receipt = request.undoSave;
+    if (receipt && existing.savedAt !== receipt.at)
+      throw Error("This save changed. Check your library.");
+    // A sync pull can have merged the new Save onto an old phone visit.
+    // Undo just the Save in that case, even for a formerly unknown URL.
+    if (receipt && (receipt.history || existing.read || existing.lastVisitedAt !== undefined)) {
+      await editLibrary(session.arctic, existing, { saved: false });
+    } else {
+      const undo = await removeArticle(
+        session.arctic,
+        session.copies,
+        existing,
+        receipt ? deviceId() : undefined,
+      );
+      invalidateUndo();
+      if (!receipt) {
+        const token = crypto.randomUUID();
+        removals.set(token, { url, lease: generation(), undo });
+        setTimeout(() => removals.delete(token), 5 * 60_000);
+        session.syncSoon(250);
+        return { token };
+      }
+    }
+    session.syncSoon(250);
+    return {};
+  }
+  if (request.op === "restore") {
+    const entry = removals.get(request.token);
+    if (!entry || entry.url !== url || entry.lease !== generation())
+      throw Error("Undo expired. Save the article again.");
+    if (!existing) {
+      await entry.undo();
+      session.syncSoon(250);
+    } else if (!existing.saved) throw Error("This article changed. Save it again.");
+    removals.delete(request.token);
+  }
+  let newSave: Snapshot["newSave"];
   if (request.op === "save" && !existing?.copy) {
     const extraction = await extractPage(request.html, url);
     if (extraction.paywalled) throw Error("This article is marked as paywalled.");
@@ -28,23 +82,52 @@ async function handle(url: string, request: Request): Promise<Snapshot | null> {
       source: "browser",
       initialOnly: true,
     });
-    if (!current() && !existing)
+    if (!current() && !existing) {
+      const savedAt = swiftNow();
+      newSave = { at: fromSwift(savedAt)!, history: false };
       await session.arctic.write(
-        newLinkRecords(url, id, { title, savedAt: swiftNow() }).map((row) => ({
+        newLinkRecords(url, id, { title, savedAt }).map((row) => ({
           ...row,
           initialOnly: true,
         })),
       );
+    }
     session.syncSoon(350);
   }
   // A phone pull may have completed while Defuddle was working.
   const latestLink = current();
   if (request.op === "save" && latestLink && !latestLink.saved) {
-    await editLibrary(session.arctic, latestLink, edits.save());
+    const change = edits.save();
+    newSave = { at: fromSwift(change.savedAt)!, history: true };
+    await editLibrary(session.arctic, latestLink, change);
     session.syncSoon(350);
   }
   const article = current();
-  if (!article?.saved || !article.copy) return null;
+  // The editor in another tab can still have a pending draft when this
+  // link is removed. Its annotation survives independently of the link.
+  if (request.op === "edit") {
+    const key = "annotation/" + request.id;
+    const latest = readAnnotation(session.annotations, key);
+    if (!latest || latest.articleURL !== url)
+      throw Error("This highlight was removed. Reopen Arctic to refresh.");
+    const { note, colour, deletedAt, isHighlighted } = request.fields;
+    if ((note !== undefined || deletedAt !== undefined) && request.previousNote !== latest.note)
+      throw Error("This note changed. Reopen Arctic to see the latest version.");
+    await session.annotations.edit(key, {
+      ...(note !== undefined && { note }),
+      ...(colour && { colour }),
+      ...(deletedAt && { deletedAt: swiftNow() }),
+      ...(isHighlighted !== undefined && { isHighlighted }),
+      updatedAt: swiftNow(),
+    });
+    session.syncSoon();
+  }
+  if (!article?.saved || !article.copy) {
+    if (request.op === "mark")
+      throw Error("This article was removed. Save it again before editing.");
+    return null;
+  }
+  if (newSave) invalidateUndo();
   if (request.op === "position") {
     // Tabs share one device key. A delayed message must not displace
     // the first checkpoint accepted in the same millisecond.
@@ -86,23 +169,6 @@ async function handle(url: string, request: Request): Promise<Snapshot | null> {
     await editLibrary(session.arctic, article, edits.favourite(request.kept));
     session.syncSoon(250);
   }
-  if (request.op === "edit") {
-    const key = "annotation/" + request.id;
-    const latest = readAnnotation(session.annotations, key);
-    if (!latest || latest.articleURL !== url)
-      throw Error("This highlight was removed. Reopen Arctic to refresh.");
-    const { note, colour, deletedAt, isHighlighted } = request.fields;
-    if ((note !== undefined || deletedAt !== undefined) && request.previousNote !== latest.note)
-      throw Error("This note changed. Reopen Arctic to see the latest version.");
-    await session.annotations.edit(key, {
-      ...(note !== undefined && { note }),
-      ...(colour && { colour }),
-      ...(deletedAt && { deletedAt: swiftNow() }),
-      ...(isHighlighted !== undefined && { isHighlighted }),
-      updatedAt: swiftNow(),
-    });
-    session.syncSoon();
-  }
   if (request.op === "mark") {
     const item = request.item;
     if (item.articleURL !== url) throw Error("The page address changed.");
@@ -137,6 +203,7 @@ async function handle(url: string, request: Request): Promise<Snapshot | null> {
   const records = shelfRecords(session.reading);
   const record = records.get(id);
   return {
+    newSave: latest.savedAt === newSave?.at ? newSave : undefined,
     previousRank,
     shelf: {
       status: outcome(latest, record),
