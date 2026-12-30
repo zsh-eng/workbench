@@ -100,6 +100,12 @@ Press Escape in the message box to focus the conversation. Use `[` and
 A backward step at the start loads more history when available. Enter
 focuses the message box again. Your draft stays as you left it.
 
+`⌘F` searches the loaded messages, newest first. Each result is one
+message. Med reveals a matching line even inside folded tool output.
+Enter moves to an older result and Shift+Enter to a newer one. A new
+reply can change the count without moving your result. Press Escape to
+keep reading there.
+
 Unsent document comments and replies also stay in this window while you
 switch threads. If the quoted passage or a line of a patch goes away, copy
 the draft or discard it and select a new place to comment.

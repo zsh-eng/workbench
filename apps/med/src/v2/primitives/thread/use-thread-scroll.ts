@@ -1,6 +1,6 @@
 import {
   useCallback,
-  useEffect,
+  useContext,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
@@ -9,6 +9,10 @@ import {
   type RefObject,
 } from "react";
 
+import { ThreadFiles } from "@/v2/primitives/markdown/ThreadFile";
+import type { ScrollAnchorState } from "@/v2/behaviors/scroll-anchor";
+import { findPattern } from "@/v2/behaviors/document-find";
+import { currentTextMatch, highlightTextMatch } from "@/v2/effects/use-document-find";
 import { extractTurnSearchText, type SessionTurn } from "@/v2/behaviors/stream-store";
 
 // The effects of the thread view. Each one syncs the scroll box, which React
@@ -101,14 +105,62 @@ export function useMeasureOnSwitch(virtualized: boolean, measure: () => void) {
   }, [virtualized]);
 }
 
-/**
- * Scrolls to Find's current match after its turn is drawn. `match` names the
- * match (null for none); only a new match scrolls, so stream chunks and new
- * heights never move the view.
- */
-export function useScrollToMatch(match: string | null, scroll: () => void) {
-  const scrollNow = useEffectEvent(scroll);
-  useEffect(() => {
-    if (match !== null) scrollNow();
-  }, [match]);
+/** Find can ask for a turn outside the virtual window. Mount that window
+ * first. Highlight on redraw, but only a new search or step moves the reader. */
+export function useScrollToMatch(
+  viewport: RefObject<HTMLDivElement | null>,
+  turn: SessionTurn | undefined,
+  drawn: boolean,
+  block: string | undefined,
+  query: string,
+  target: ScrollAnchorState["findTarget"],
+  seek: (id: string) => void,
+) {
+  const mount = useEffectEvent(seek);
+  const aligned = useRef<ScrollAnchorState["findTarget"]>(undefined);
+  // The checkout can turn inline code into a button, replacing a range.
+  const files = useContext(ThreadFiles);
+  useLayoutEffect(() => {
+    const box = viewport.current;
+    if (!box || !turn || !target) return;
+    const jump = target !== aligned.current;
+    if (!drawn) {
+      if (jump) mount(turn.id);
+      return;
+    }
+    const row = box.querySelector<HTMLElement>(`[data-turn-measure-id="${CSS.escape(turn.id)}"]`);
+    if (!row) return;
+    const part =
+      block && row.querySelector<HTMLElement>(`[data-turn-block-id="${CSS.escape(block)}"]`);
+    const root = part || row;
+    const pattern = findPattern(query.trim());
+    const match = pattern instanceof RegExp && currentTextMatch(root, pattern);
+    if (jump) {
+      aligned.current = target;
+      // A tool's output has its own scrollbar. Bring the line into that
+      // small window before positioning it in the transcript.
+      const output =
+        match &&
+        match.startContainer.parentElement?.closest<HTMLElement>('[data-slot="tool-detail"]');
+      if (match && output) {
+        output.scrollBy({
+          behavior: "instant",
+          top:
+            match.getBoundingClientRect().top -
+            output.getBoundingClientRect().top -
+            output.clientHeight / 2,
+        });
+      }
+      const rect = (match || root).getBoundingClientRect();
+      box.scrollBy({
+        behavior: "instant",
+        top:
+          rect.top -
+          box.getBoundingClientRect().top -
+          Math.max(8, (box.clientHeight - rect.height) * 0.4),
+      });
+    }
+    if (match) return highlightTextMatch(match);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- file resolution can replace the highlighted text node.
+  }, [viewport, turn, drawn, block, query, target, files]);
 }

@@ -1,4 +1,9 @@
-import type { SessionTurn, StreamStoreState, TurnBlock } from "@/v2/behaviors/stream-store";
+import {
+  blockSearchText,
+  type SessionTurn,
+  type StreamStoreState,
+  type TurnBlock,
+} from "@/v2/behaviors/stream-store";
 
 /** A turn's blocks in two parts: the work that folds, and what stays in view. */
 export interface FoldedTurn {
@@ -35,6 +40,26 @@ export function foldTurn(turn: SessionTurn, live: boolean): FoldedTurn {
     (stays ? shown : work).push(block);
   });
   return work.length > 0 ? { work, shown } : { work: [], shown: turn.blocks };
+}
+
+/** Find counts turns, newest first. Prefer a visible answer to the same
+ * words in its work. Only open tool output if the title didn't match. */
+export function findInTurn(turn: SessionTurn, query: string, live: boolean) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return;
+  const { work, shown } = foldTurn(turn, live);
+  const matches = (block: TurnBlock) => blockSearchText(block).toLowerCase().includes(needle);
+  const visible = shown.findLast(matches);
+  const block = visible ?? work.findLast(matches);
+  if (!block) return;
+  return {
+    id: block.id,
+    folded: !visible,
+    detail:
+      block.kind === "tool" &&
+      !`${block.name} ${block.summary}`.toLowerCase().includes(needle) &&
+      Boolean(block.detail?.toLowerCase().includes(needle)),
+  };
 }
 
 const two = (value: number) => String(value).padStart(2, "0");

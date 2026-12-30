@@ -7,9 +7,23 @@ import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 type ToolBlock = Extract<TurnBlock, { kind: "tool" }>;
 
+export interface WorkMatch {
+  id: string;
+  detail: boolean;
+  target: { readonly turnId: string };
+}
+
 /** One step of a turn's work: a tool call or a thought. It opens to show its detail. */
-export function WorkRow({ block }: { block: ToolBlock }) {
-  const [open, setOpen] = useState(false);
+export function WorkRow({ block, find }: { block: ToolBlock; find?: WorkMatch }) {
+  const reveal = find?.detail ? find.target : undefined;
+  // Find opens the row once. It stays readable on Escape and the
+  // disclosure can still close it while Find is open.
+  const [open, setOpen] = useState(Boolean(reveal));
+  const [revealed, setRevealed] = useState(reveal);
+  if (revealed !== reveal) {
+    setRevealed(reveal);
+    if (reveal) setOpen(true);
+  }
   // "Read" and "Read src/search.ts" say the verb once.
   const target = block.summary.startsWith(`${block.name} `)
     ? block.summary.slice(block.name.length + 1)
@@ -18,6 +32,7 @@ export function WorkRow({ block }: { block: ToolBlock }) {
     <>
       <button
         type="button"
+        data-slot="tool-summary"
         disabled={!block.detail}
         aria-expanded={block.detail ? open : undefined}
         onClick={() => setOpen(!open)}
@@ -32,7 +47,9 @@ export function WorkRow({ block }: { block: ToolBlock }) {
         >
           <V2Icon name={block.name === "Thought" ? "review" : "terminal"} size={14} />
         </span>
-        <span {...stylex.props(text.truncate, styles.rowLabel)}>
+        <span
+          {...stylex.props(find && !find.detail ? styles.wrap : text.truncate, styles.rowLabel)}
+        >
           <span {...stylex.props(styles.rowVerb)}>{block.name}</span> {target}
         </span>
         {block.detail && (
@@ -44,7 +61,9 @@ export function WorkRow({ block }: { block: ToolBlock }) {
         )}
       </button>
       {open && block.detail && (
-        <pre {...stylex.props(text.mono, styles.rowDetail)}>{block.detail}</pre>
+        <pre data-slot="tool-detail" {...stylex.props(text.mono, styles.rowDetail)}>
+          {block.detail}
+        </pre>
       )}
     </>
   );
@@ -143,6 +162,7 @@ const styles = stylex.create({
   },
   rowIconRunning: { color: tokens.accent },
   rowIconError: { color: tokens.red },
+  wrap: { overflowWrap: "anywhere" },
   rowLabel: { flex: "1", minWidth: 0 },
   rowVerb: { color: tokens.text, fontWeight: 500 },
   rowDetail: {

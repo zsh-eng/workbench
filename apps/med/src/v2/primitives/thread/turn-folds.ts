@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type RefObject } from "react";
 import type { ScrollAnchorState } from "@/v2/behaviors/scroll-anchor";
-import { extractTurnSearchText, type SessionTurn } from "@/v2/behaviors/stream-store";
-import { foldTurn } from "@/v2/behaviors/turn-work";
+import type { SessionTurn } from "@/v2/behaviors/stream-store";
+import { findInTurn } from "@/v2/behaviors/turn-work";
 import { useHeldRow } from "@/v2/primitives/thread/use-thread-scroll";
 
 /**
@@ -28,22 +28,18 @@ export function useTurnFolds({
   // Find: a match inside folded work opens that fold when its turn becomes
   // the current match, in the same render, so the view scrolls to the open
   // turn. The fold then stays open until the reader folds it.
-  const revealFoldId = useMemo(() => {
-    const needle = anchor.findQuery.trim().toLowerCase();
-    if (!anchor.findOpen || !needle || !activeMatchTurnId) return undefined;
+  const hit = useMemo(() => {
+    if (!anchor.findTarget || !activeMatchTurnId) return;
     const turn = turns.find((candidate) => candidate.id === activeMatchTurnId);
-    if (!turn) return undefined;
-    const { work } = foldTurn(turn, turn.id === liveTurnId);
-    const inWork = extractTurnSearchText({ ...turn, blocks: work })
-      .toLowerCase()
-      .includes(needle);
-    return work.length > 0 && inWork ? turn.id : undefined;
-  }, [anchor.findOpen, anchor.findQuery, activeMatchTurnId, turns, liveTurnId]);
-  const [revealedFoldId, setRevealedFoldId] = useState<string | undefined>(undefined);
-  if (revealFoldId !== revealedFoldId) {
-    setRevealedFoldId(revealFoldId);
-    if (revealFoldId !== undefined && !openFolds[revealFoldId]) {
-      setOpenFolds({ ...openFolds, [revealFoldId]: true });
+    const match = turn && findInTurn(turn, anchor.findQuery, turn.id === liveTurnId);
+    return match && { ...match, target: anchor.findTarget };
+  }, [anchor.findTarget, anchor.findQuery, activeMatchTurnId, turns, liveTurnId]);
+  const reveal = hit?.folded ? hit.target : undefined;
+  const [revealed, setRevealed] = useState<ScrollAnchorState["findTarget"]>(undefined);
+  if (reveal !== revealed) {
+    setRevealed(reveal);
+    if (reveal && !openFolds[reveal.turnId]) {
+      setOpenFolds({ ...openFolds, [reveal.turnId]: true });
     }
   }
 
@@ -61,5 +57,5 @@ export function useTurnFolds({
     [hold],
   );
 
-  return { openFolds, toggleFold, heldHeight, setHeldHeight };
+  return { hit, openFolds, toggleFold, heldHeight, setHeldHeight };
 }

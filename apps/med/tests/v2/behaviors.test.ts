@@ -30,7 +30,13 @@ import {
   type SidebarItem,
 } from "@/v2/behaviors/sidebar-list";
 import { type SessionTurn } from "@/v2/behaviors/stream-store";
-import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
+import {
+  findInTurn,
+  foldTurn,
+  formatWorked,
+  relativeTime,
+  replyIndex,
+} from "@/v2/behaviors/turn-work";
 import {
   createTokenInputState,
   detectTrigger,
@@ -614,6 +620,39 @@ describe("v2 sidebar menu mutations, virtualization, and daemon adapter", () => 
   });
 });
 
+it("a Find step belongs to a turn even when newer matches arrive", () => {
+  const start = scrollAnchorReducer(createScrollAnchorState(), {
+    type: "set-find-query",
+    query: "harbour",
+    first: "a",
+  });
+  const single = [{ turnId: "a", index: 0 }];
+  const again = scrollAnchorReducer(start, {
+    type: "step-match",
+    direction: "older",
+    matches: single,
+  });
+  expect(again.findTarget).toEqual(start.findTarget);
+  expect(again.findTarget).not.toBe(start.findTarget);
+  const after = scrollAnchorReducer(again, {
+    type: "stream-appended",
+    metrics: { scrollTop: 0, scrollHeight: 1000, clientHeight: 300 },
+  });
+  expect(after.findTarget).toBe(again.findTarget);
+  const matches = [{ turnId: "b", index: 1 }, ...single];
+  expect(
+    scrollAnchorReducer(after, { type: "step-match", direction: "newer", matches }).findTarget
+      ?.turnId,
+  ).toBe("b");
+  expect(
+    scrollAnchorReducer(createScrollAnchorState(), {
+      type: "step-match",
+      direction: "older",
+      matches,
+    }).findTarget?.turnId,
+  ).toBe("b");
+});
+
 describe("v2 turn work fold", () => {
   const turn: SessionTurn = {
     id: "a1",
@@ -639,6 +678,32 @@ describe("v2 turn work fold", () => {
       },
     ],
   };
+
+  it("find reveals only the work needed to read the current result", () => {
+    const log: SessionTurn = {
+      ...turn,
+      blocks: [
+        {
+          id: "read",
+          kind: "tool",
+          name: "Read",
+          summary: "src/cli.ts",
+          detail: "Search now ignores case.\nNo flags set.",
+          status: "done",
+        },
+        { id: "answer", kind: "markdown", text: "Search now ignores case." },
+      ],
+    };
+    expect(findInTurn(log, "search", false)).toEqual({
+      id: "answer",
+      folded: false,
+      detail: false,
+    });
+    expect(findInTurn(log, "cli", false)).toEqual({ id: "read", folded: true, detail: false });
+    expect(findInTurn(log, " FLAGS ", false)).toEqual({ id: "read", folded: true, detail: true });
+    expect(findInTurn(log, "flags", true)).toEqual({ id: "read", folded: false, detail: true });
+    expect(findInTurn(log, "  ", true)).toBeUndefined();
+  });
 
   it("folds a finished turn's work and keeps the reply, failures and review cards in view", () => {
     const folded = foldTurn(turn, false);

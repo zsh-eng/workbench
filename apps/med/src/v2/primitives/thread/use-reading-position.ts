@@ -255,6 +255,7 @@ export function useReadingPosition(
     destination,
     jumpToBottom,
     imageLoaded: settleEnd,
+    scrollToTurn: (id: string) => seek({ id, top: 8 }),
     stepMessage,
     clearStep,
     cursor,

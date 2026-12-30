@@ -8,7 +8,7 @@ import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { IconButton } from "@/v2/primitives/controls";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
 import { ReviewCard } from "@/v2/primitives/thread/ReviewCard";
-import { FoldRow, WorkRow } from "@/v2/primitives/thread/WorkRow";
+import { FoldRow, type WorkMatch, WorkRow } from "@/v2/primitives/thread/WorkRow";
 import { V2Icon } from "@/v2/theme/icons";
 import { threadReply } from "@/v2/theme/markers.stylex";
 import { ease, radius, tokens } from "@/v2/theme/tokens.stylex";
@@ -28,6 +28,7 @@ export interface TurnItemProps {
   latest?: boolean;
   highlighted?: boolean;
   foldOpen?: boolean;
+  findHit?: WorkMatch;
   /** The clock for the reply's age. Without it the turn shows `createdAt`. */
   now?: number;
   /** Opens or folds the turn's work; `row` is the fold's row, which keeps its place. */
@@ -49,6 +50,7 @@ export function PureTurnItem({
   live = false,
   latest = false,
   highlighted,
+  findHit,
   foldOpen = false,
   now,
   onToggleFold,
@@ -236,13 +238,13 @@ export function PureTurnItem({
         }
         if (block.kind === "tool") {
           return (
-            <div key={block.id} {...stylex.props(styles.unit)}>
-              <WorkRow block={block} />
+            <div key={block.id} data-turn-block-id={block.id} {...stylex.props(styles.unit)}>
+              <WorkRow block={block} find={findHit?.id === block.id ? findHit : undefined} />
             </div>
           );
         }
         return (
-          <div key={block.id} {...stylex.props(styles.unit)}>
+          <div key={block.id} data-turn-block-id={block.id} {...stylex.props(styles.unit)}>
             <ReviewCard block={block} onOpenReview={onOpenReview} />
           </div>
         );

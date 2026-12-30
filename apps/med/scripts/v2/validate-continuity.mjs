@@ -6,6 +6,17 @@ export async function continuity({ page, world, row, origin, check, count }) {
   const start = Date.now() - 12000;
   for (let i = 1; i <= 500; i++) {
     session.user(start + i * 20, "Check station " + i + " for the morning crossing.");
+    if (i === 380) {
+      await session.step(
+        {
+          think:
+            "Review the harbour logs.\n" +
+            "Morning reading in local time.\n".repeat(40) +
+            "Harbour gauge verified.",
+        },
+        start + i * 20 + 5,
+      );
+    }
     session.assistant(
       start + i * 20 + 10,
       [
@@ -90,6 +101,64 @@ export async function continuity({ page, world, row, origin, check, count }) {
   // the conversation. Escape from the composer dismisses Find first.
   const find = page.getByRole("textbox", { name: "Find from newest" });
   await key("Meta+f");
+  await find.fill("gauge verified");
+  await settle();
+  const detail = view
+    .locator('[data-slot="tool-detail"]')
+    .filter({ hasText: "Harbour gauge verified" });
+  await detail.waitFor({ timeout: 3000 });
+  const result = await detail.evaluate((output) => {
+    const range = [...(CSS.highlights.get("med-v2-find-on") ?? [])].find((r) =>
+      output.contains(r.startContainer),
+    );
+    if (!range) return null;
+    const line = range.getBoundingClientRect();
+    const area = output.getBoundingClientRect();
+    const view = output.closest('[data-slot="thread-scroll-viewport"]').getBoundingClientRect();
+    return {
+      match: range.toString(),
+      visible:
+        line.top >= Math.max(area.top, view.top) - 1 &&
+        line.bottom <= Math.min(area.bottom, view.bottom) + 1,
+      inner: output.scrollTop,
+    };
+  });
+  check(
+    "Find reveals a line inside long folded output outside the virtual window",
+    result?.visible &&
+      result.match === "gauge verified" &&
+      result.inner > 0 &&
+      (await focused(find)),
+    JSON.stringify(result),
+  );
+  const closeStep = detail.locator("..").getByRole("button");
+  await closeStep.click();
+  check("a reader can close the matched tool", !(await detail.count()));
+  await find.press("Enter");
+  await settle();
+  check("another explicit step reveals closed output again", await detail.isVisible());
+  await view.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await settle();
+  check("scrolling away from a single result leaves it off screen", !(await detail.count()));
+  await key("Enter");
+  await settle();
+  check("Enter returns to a lone result", (await focused(find)) && (await detail.isVisible()));
+  await key("Escape");
+  check(
+    "Escape clears the highlight and keeps the result readable",
+    (await detail.isVisible()) &&
+      (await focused(view)) &&
+      (await page.evaluate(() => !CSS.highlights.has("med-v2-find-on"))),
+  );
+  await key("Meta+f");
+  await find.fill("Tide marker 500.");
+  await settle();
+  check(
+    "another search returns to the latest reply",
+    (await end.isVisible()) && (await focused(find)),
+  );
   await find.fill("Tide");
   await view.focus();
   await key("Meta+f");
@@ -173,6 +242,10 @@ export async function continuity({ page, world, row, origin, check, count }) {
     check("demo inbox accepts " + text, (await queued).ok());
     await saved("sending keeps the passage", middle);
   }
+  await key("Meta+f");
+  await find.fill("Evening crossing included");
+  await settle();
+  const whileFinding = await first();
   session.user(Date.now(), "Include the evening crossing");
   session.assistant(
     Date.now() + 100,
@@ -181,6 +254,12 @@ export async function continuity({ page, world, row, origin, check, count }) {
   );
   await session.save();
   await page.getByText("New output below", { exact: true }).waitFor({ timeout: 10000 });
+  await saved("a new matching reply keeps the passage", whileFinding);
+  check(
+    "a first streamed result waits for an explicit step",
+    (await focused(find)) && !(await selected.count()),
+  );
+  await key("Escape");
   await saved("incoming output keeps the passage", middle);
   await row("Daylight saving times").click();
   await page

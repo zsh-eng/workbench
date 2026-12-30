@@ -62,28 +62,36 @@ export function useVirtualTurns(
     [turns, measuredHeights],
   );
 
-  const { target, destination, jumpToBottom, imageLoaded, stepMessage, clearStep, cursor } =
-    useReadingPosition(
-      scrollRef,
-      turns,
-      thread,
-      positions,
-      loading,
-      openFolds,
-      viewportMetrics,
-      measuredHeights,
-      (el) => {
-        // Measure only the destination before dropping its estimated spacers.
-        if (shouldVirtualize) {
-          const measured: Record<string, number> = {};
-          for (const row of el.querySelectorAll<HTMLElement>("[data-turn-measure-id]")) {
-            measured[row.dataset.turnMeasureId!] = row.offsetHeight;
-          }
-          setMeasuredHeights((prev) => ({ ...prev, ...measured }));
+  const {
+    target,
+    destination,
+    jumpToBottom,
+    imageLoaded,
+    scrollToTurn,
+    stepMessage,
+    clearStep,
+    cursor,
+  } = useReadingPosition(
+    scrollRef,
+    turns,
+    thread,
+    positions,
+    loading,
+    openFolds,
+    viewportMetrics,
+    measuredHeights,
+    (el) => {
+      // Measure only the destination before dropping its estimated spacers.
+      if (shouldVirtualize) {
+        const measured: Record<string, number> = {};
+        for (const row of el.querySelectorAll<HTMLElement>("[data-turn-measure-id]")) {
+          measured[row.dataset.turnMeasureId!] = row.offsetHeight;
         }
-        setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight });
-      },
-    );
+        setMeasuredHeights((prev) => ({ ...prev, ...measured }));
+      }
+      setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight });
+    },
+  );
 
   const virtualWindow = useMemo(() => {
     if (!shouldVirtualize) {
@@ -148,21 +156,6 @@ export function useVirtualTurns(
     });
     turnObserver.current.observe(node);
   }, []);
-
-  // Scrolls a turn into view: its node when it is drawn, else its estimated offset.
-  const scrollToTurn = (turnId: string) => {
-    const node = turnRefs.current[turnId];
-    if (node) {
-      node.scrollIntoView({ block: "center", behavior: "smooth" });
-      return;
-    }
-    if (!shouldVirtualize || !scrollRef.current) return;
-    const index = turns.findIndex((turn) => turn.id === turnId);
-    if (index < 0) return;
-    let offset = 0;
-    for (let i = 0; i < index; i++) offset += turnHeights[i] ?? ESTIMATED_TURN_HEIGHT;
-    scrollRef.current.scrollTo({ top: Math.max(0, offset - 80), behavior: "smooth" });
-  };
 
   const renderedTurns =
     virtualWindow.endIndex >= virtualWindow.startIndex

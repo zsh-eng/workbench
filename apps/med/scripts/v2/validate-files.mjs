@@ -413,6 +413,18 @@ export async function files({ page, world, origin, check, panel, dialog, count }
     Math.abs(top - (await source.boundingBox()).y) <= 1 &&
       (await message.inputValue()) === "Keep this question.",
   );
+  await key("Meta+f");
+  const inThread = page.getByRole("textbox", { name: "Find from newest" });
+  await inThread.fill("tides.ts:13");
+  check(
+    "Find highlights a file reference inside its button",
+    await source.evaluate((link) =>
+      [...(CSS.highlights.get("med-v2-find-on") ?? [])].some(
+        (range) => link.contains(range.startContainer) && range.toString() === "tides.ts:13",
+      ),
+    ),
+  );
+  await key("Escape");
   const readGate = Promise.withResolvers();
   const readPath = "**/api/browse/read";
   await page.route(

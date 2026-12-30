@@ -43,8 +43,9 @@ export interface ScrollAnchorState {
   /** Backward-first search state (searches from the latest turn upward by default). */
   readonly findOpen: boolean;
   readonly findQuery: string;
-  /** Index inside `matches` (ordered bottom-to-top, so 0 = bottom-most match). */
-  readonly activeMatchIndex: number;
+  /** Each explicit Find gesture has its own destination, including Enter
+   * on a single match. New output can renumber it but cannot select it. */
+  readonly findTarget?: { readonly turnId: string };
 }
 
 export const BOTTOM_THRESHOLD_PX = 36;
@@ -60,7 +61,6 @@ export function createScrollAnchorState(): ScrollAnchorState {
     lastScrollTop: 0,
     findOpen: false,
     findQuery: "",
-    activeMatchIndex: 0,
   };
 }
 
@@ -70,8 +70,8 @@ export type ScrollAnchorAction =
   | { type: "jump-to-bottom"; scrollTop: number }
   | { type: "open-find" }
   | { type: "close-find" }
-  | { type: "set-find-query"; query: string }
-  | { type: "step-match"; direction: "older" | "newer"; totalMatches: number };
+  | { type: "set-find-query"; query: string; first?: string }
+  | { type: "step-match"; direction: "older" | "newer"; matches: readonly ThreadMatch[] };
 
 /**
  * Pure reducer. Notice `stream-appended` NEVER requests a scroll jump — it only
@@ -107,17 +107,25 @@ export function scrollAnchorReducer(
         lastScrollTop: action.scrollTop,
       };
     case "open-find":
-      return { ...state, findOpen: true, activeMatchIndex: 0 };
+      return { ...state, findOpen: true };
     case "close-find":
-      return { ...state, findOpen: false, findQuery: "", activeMatchIndex: 0 };
+      return { ...state, findOpen: false, findQuery: "", findTarget: undefined };
     case "set-find-query":
-      return { ...state, findQuery: action.query, activeMatchIndex: 0 };
+      return {
+        ...state,
+        findQuery: action.query,
+        findTarget: action.first ? { turnId: action.first } : undefined,
+      };
     case "step-match": {
-      if (action.totalMatches <= 0) return { ...state, activeMatchIndex: 0 };
-      // Matches are ordered bottom-to-top: "older" moves forward (+1), "newer" moves back (-1).
-      const delta = action.direction === "older" ? 1 : -1;
-      const next = (state.activeMatchIndex + delta + action.totalMatches) % action.totalMatches;
-      return { ...state, activeMatchIndex: next };
+      const { matches, direction } = action;
+      if (!matches.length) return state;
+      const current = matches.findIndex((m) => m.turnId === state.findTarget?.turnId);
+      // A result may have arrived since a search with no matches. Enter
+      // chooses it explicitly. Shift+Enter starts at the opposite end.
+      const delta = direction === "older" ? 1 : -1;
+      const next =
+        ((current < 0 && delta < 0 ? 0 : current) + delta + matches.length) % matches.length;
+      return { ...state, findTarget: { turnId: matches[next]!.turnId } };
     }
   }
 }

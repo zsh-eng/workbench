@@ -47,7 +47,7 @@ const WAIT = 4000;
  * a drawing. A link to a note or to a file is a button, and its words are words.
  */
 const SKIP =
-  "[data-md-skip], .katex-mathml, svg, button:not([data-md-wiki], [data-md-file]), input, script, style";
+  "[data-md-skip], .katex-mathml, svg, button:not([data-md-wiki], [data-md-file], [data-slot='thread-file'], [data-slot='tool-summary']), input, script, style";
 /** Elements whose words are apart: a match is in one of them. */
 const BLOCK =
   "p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, summary, figcaption, div";
@@ -240,6 +240,18 @@ interface Mine {
   all: readonly Range[];
   current: readonly Range[];
 }
+/** A conversation shares the page's highlight but owns just its current
+ * match. Cleaning it up must leave other panes' ranges alone. */
+export function currentTextMatch(root: Element, pattern: RegExp) {
+  return matchesIn(root, pattern, 0, 0).at;
+}
+
+export function highlightTextMatch(range: Range) {
+  if (typeof Highlight === "undefined" || !CSS.highlights) return;
+  put(FIND_CURRENT, [], [range], 1);
+  return () => put(FIND_CURRENT, [range], [], 1);
+}
+
 const NOTHING: Mine = { all: [], current: [] };
 
 /** No counts: the prose of no page. */

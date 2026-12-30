@@ -1,7 +1,7 @@
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import type { Dispatch } from "react";
-import type { ScrollAnchorAction } from "@/v2/behaviors/scroll-anchor";
+import type { ScrollAnchorAction, ThreadMatch } from "@/v2/behaviors/scroll-anchor";
 import { focusAndSelectWhileMounted } from "@/v2/effects/focus";
 import { IconButton } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
@@ -12,12 +12,14 @@ import { font, tokens } from "@/v2/theme/tokens.stylex";
 export function FindBar({
   query,
   activeMatchIndex,
-  totalMatches,
+  matches,
+  onQuery,
   dispatch,
 }: {
   query: string;
   activeMatchIndex: number;
-  totalMatches: number;
+  matches: readonly ThreadMatch[];
+  onQuery: (query: string) => void;
   dispatch: Dispatch<ScrollAnchorAction>;
 }) {
   return (
@@ -27,7 +29,7 @@ export function FindBar({
         ref={focusAndSelectWhileMounted}
         type="text"
         value={query}
-        onChange={(event) => dispatch({ type: "set-find-query", query: event.target.value })}
+        onChange={(event) => onQuery(event.target.value)}
         onKeyDown={(event) => {
           if (composing(event.nativeEvent)) return;
           if (event.key === "Escape") {
@@ -38,7 +40,7 @@ export function FindBar({
             dispatch({
               type: "step-match",
               direction: event.shiftKey ? "newer" : "older",
-              totalMatches,
+              matches,
             });
           }
         }}
@@ -47,19 +49,19 @@ export function FindBar({
         {...stylex.props(styles.findInput)}
       />
       <span {...stylex.props(text.mono, styles.findCount)}>
-        {totalMatches === 0 ? "0" : `${activeMatchIndex + 1}/${totalMatches}`}
+        {matches.length === 0 ? "0" : `${activeMatchIndex + 1}/${matches.length}`}
       </span>
       <IconButton
         aria-label="Older match"
         keys="Enter"
-        onClick={() => dispatch({ type: "step-match", direction: "older", totalMatches })}
+        onClick={() => dispatch({ type: "step-match", direction: "older", matches })}
       >
         <V2Icon name="arrow-up" size={13} />
       </IconButton>
       <IconButton
         aria-label="Newer match"
         keys="Shift+Enter"
-        onClick={() => dispatch({ type: "step-match", direction: "newer", totalMatches })}
+        onClick={() => dispatch({ type: "step-match", direction: "newer", matches })}
       >
         <V2Icon name="arrow-down" size={13} />
       </IconButton>

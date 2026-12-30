@@ -134,10 +134,11 @@ export function SessionThreadView({
     () => findMatchesBackward(searchable, anchor.findQuery),
     [searchable, anchor.findQuery],
   );
-  const activeMatch = matches[anchor.activeMatchIndex];
+  const activeMatchIndex = matches.findIndex((m) => m.turnId === anchor.findTarget?.turnId);
+  const activeMatch = matches[activeMatchIndex];
   const activeMatchTurnId = activeMatch?.turnId;
 
-  const { openFolds, toggleFold, heldHeight, setHeldHeight } = useTurnFolds({
+  const { hit, openFolds, toggleFold, heldHeight, setHeldHeight } = useTurnFolds({
     turns: store.turns,
     anchor,
     activeMatchTurnId,
@@ -200,16 +201,19 @@ export function SessionThreadView({
       dispatchAnchor({ type: "user-scroll", metrics: el });
   });
 
-  // Find scrolls only when the reader moves to another match: never when
-  // stream chunks or height measurements arrive.
-  const matchKey =
-    anchor.findOpen && activeMatchTurnId
-      ? `${activeMatchTurnId}\n${anchor.activeMatchIndex}\n${anchor.findQuery}`
-      : null;
-  useScrollToMatch(matchKey, () => {
-    if (!activeMatchTurnId) return;
-    scrollToTurn(activeMatchTurnId);
-  });
+  useScrollToMatch(
+    scrollRef,
+    activeMatch && store.turns[activeMatch.index],
+    Boolean(
+      activeMatch &&
+      activeMatch.index >= virtualWindow.startIndex &&
+      activeMatch.index <= virtualWindow.endIndex,
+    ),
+    hit?.id,
+    anchor.findQuery,
+    anchor.findTarget,
+    scrollToTurn,
+  );
 
   const focusComposer = useCallback(() => {
     composerDockRef.current
@@ -291,8 +295,15 @@ export function SessionThreadView({
       {anchor.findOpen && (
         <FindBar
           query={anchor.findQuery}
-          activeMatchIndex={anchor.activeMatchIndex}
-          totalMatches={matches.length}
+          activeMatchIndex={activeMatchIndex}
+          matches={matches}
+          onQuery={(query) => {
+            const needle = query.trim().toLowerCase();
+            const first = needle
+              ? searchable.findLast((t) => t.text.toLowerCase().includes(needle))?.id
+              : undefined;
+            dispatchAnchor({ type: "set-find-query", query, first });
+          }}
           dispatch={dispatchAnchor}
         />
       )}
@@ -356,6 +367,7 @@ export function SessionThreadView({
                 latest={turn.id === latestReplyTurnId}
                 highlighted={anchor.findOpen ? activeMatchTurnId === turn.id : cursor === turn.id}
                 foldOpen={openFolds[turn.id] ?? false}
+                findHit={activeMatchTurnId === turn.id ? hit : undefined}
                 now={now}
                 onToggleFold={toggleFold}
                 onOpenReview={onOpenReview}
@@ -460,6 +472,8 @@ const styles = stylex.create({
     overflowY: "auto",
     overflowX: "hidden",
     overscrollBehavior: "contain",
+    // oxlint-disable-next-line stylex/valid-styles -- ::highlight() compiles as in DocumentView.
+    "::highlight(med-v2-find-on)": { backgroundColor: tokens.findCurrent },
     outlineOffset: -2,
     outline: { default: "none", ":focus-visible": `1px solid ${tokens.accent}` },
     "::-webkit-scrollbar": { width: 12, height: 12 },

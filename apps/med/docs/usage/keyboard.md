@@ -8,7 +8,9 @@ sending, and starting a thread are reminders only.
 On Windows and Linux read `⌘` as Ctrl and `⌥` as Alt. The browser may keep
 some keys, including `⌘O` or `Ctrl+Tab`. Use the command palette in that case.
 
-In a conversation, `⌘F` selects the current Find query again. Escape
+In a conversation, `⌘F` selects the current Find query again. Enter
+steps to an older match and Shift+Enter to a newer one. With one match,
+Enter brings it back into view after you scroll away. Escape
 dismisses Find first, even if you moved back to the message box. With
 the conversation focused, use brackets and braces to move between
 messages and prompts. Use whichever keys produce those characters on

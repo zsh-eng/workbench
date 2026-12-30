@@ -73,12 +73,12 @@ export interface StreamStoreState {
   readonly seq: number;
 }
 
+export function blockSearchText(block: TurnBlock) {
+  if (block.kind === "markdown") return block.text;
+  if (block.kind === "tool") return `${block.name} ${block.summary} ${block.detail ?? ""}`;
+  return `${block.title} ${block.summary}`;
+}
+
 export function extractTurnSearchText(turn: SessionTurn): string {
-  return turn.blocks
-    .map((block) => {
-      if (block.kind === "markdown") return block.text;
-      if (block.kind === "tool") return `${block.name} ${block.summary} ${block.detail ?? ""}`;
-      return `${block.title} ${block.summary}`;
-    })
-    .join("\n");
+  return turn.blocks.map(blockSearchText).join("\n");
 }

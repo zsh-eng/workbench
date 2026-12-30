@@ -68,7 +68,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ## Known gaps
 
-### Parity with classic Med (not built)
+### Parity with classic Med
 
 - [ ] Pull request detail page in the window (`PullRequestView.tsx` exists as a primitive in `/design` only). The `Pull requests` rail section in `InspectorPanel` is wired (2026-12-15).
 - [x] Dashboards in the window, with classic's charts (see "Pages from classic Med").
@@ -76,13 +76,13 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] File links in thread Markdown resolve in the current checkout, with line ranges. Classic's live `Working…` row is in `SessionThreadView` (`primitives/thread/WorkRow.tsx`, 2026-12-15).
 - [x] Repo and branch in the bar are interactive buttons (`app/WorkspaceBar.tsx`, 2026-12-15): copy path/branch, new thread in repo, open Changes, and jump to PRs.
 - [ ] The review and changes diff is narrow in the 440px side panel; classic gives it the main column.
-- [ ] A Find match inside a tool row's detail opens the fold but not the row.
+- [x] Conversation Find opens matching work and tool detail, highlights the line, and can return to a match outside the virtual window.
+- [x] Recorded local Chromium traces with Agent Kit on a demo transcript of 500 exchanges. Checked keyboard input, switching back to a diagram and wheel scrolling across virtual windows. Hardware timings are diagnostic, not release thresholds.
 
 ### Not verified
 
 - [ ] The row menu shortcuts, quote-reply, and fork against a live agent (the demo world has finished sessions only).
 - [ ] Sidebar lift-drag after the StyleX move, by hand or by trace.
-- [ ] Performance: no traces yet for scroll or thread switch in v2.
 
 ### Drift
 
