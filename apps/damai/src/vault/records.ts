@@ -1,4 +1,4 @@
-import type { LoroDoc } from "loro-crdt/web";
+import type { Cursor, LoroDoc } from "loro-crdt/web";
 import { z } from "zod/mini";
 import type { Entry, Stamp } from "./types";
 
@@ -141,7 +141,10 @@ export class EngineUnavailable extends Error {
 
 async function engine() {
   if (import.meta.env?.SSR ?? typeof window === "undefined")
-    return (await import("loro-crdt/nodejs")).LoroDoc as unknown as typeof LoroDoc;
+    return (await import("loro-crdt/nodejs")) as unknown as {
+      LoroDoc: typeof LoroDoc;
+      Cursor: typeof Cursor;
+    };
 
   // Resolve only in Vite. The CLI and server run this same file directly
   // in Bun, where the browser-only WASM URL is not a module.
@@ -188,7 +191,7 @@ export async function initialPeer(id: string, text: string) {
 
 export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot">) {
   if (a.kind !== "note") throw Error("Expected a note.");
-  const Document = await (loading ??= engine().catch((error: unknown) => {
+  const { LoroDoc: Document, Cursor } = await (loading ??= engine().catch((error: unknown) => {
     loading = undefined;
     throw error;
   }));
@@ -216,6 +219,9 @@ export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot
   return {
     doc,
     text,
+    decodeCursor(value: string) {
+      return Cursor.decode(unpack(value));
+    },
     close() {
       text.free();
       doc.free();
