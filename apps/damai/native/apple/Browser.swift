@@ -76,11 +76,11 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    func command(_ id: String) {
+    func command(_ id: String, target: String? = nil) {
         guard BundledSite.isMainPage(web.url) else { return }
         web.callAsyncJavaScript(
-            "window.dispatchEvent(new CustomEvent('damai:command', {detail: {id}}));",
-            arguments: ["id": id], in: nil, in: .page, completionHandler: nil
+            "window.dispatchEvent(new CustomEvent('damai:command', {detail}));",
+            arguments: ["detail": target.map { ["id": id, "target": $0] } ?? ["id": id]], in: nil, in: .page, completionHandler: nil
         )
     }
 

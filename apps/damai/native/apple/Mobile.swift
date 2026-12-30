@@ -45,6 +45,10 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     private let tools = UIToolbar()
     private let back = UIBarButtonItem()
     private let forward = UIBarButtonItem()
+    private let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
+    private var menuFile: String?
+    private var menuRows: [[[String: String]]] = []
+    private var showing: Bool?
     private var editing = false
     private var insets = UIEdgeInsets.zero
 
@@ -65,13 +69,17 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         navigation.topAnchor.constraint(equalTo: web.topAnchor).isActive = true
         tools.bottomAnchor.constraint(equalTo: web.bottomAnchor).isActive = true
 
+        back.accessibilityIdentifier = "history.back"
+        forward.accessibilityIdentifier = "history.forward"
+        more.accessibilityIdentifier = "view.more"
+        more.accessibilityLabel = "Pane actions"
         back.primaryAction = action("history.back", "Back", "chevron.backward")
         forward.primaryAction = action("history.forward", "Forward", "chevron.forward")
         back.isEnabled = false
         forward.isEnabled = false
         item.leftBarButtonItems = [button("view.sidebar", "Show files", "sidebar.left")]
         item.rightBarButtonItems = [
-            button("view.more", "Pane actions", "ellipsis"),
+            more,
             button("view.inspector", "Note details", "info.circle"),
         ]
         navigation.items = [item]
@@ -89,6 +97,53 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         button.accessibilityIdentifier = id
         button.accessibilityLabel = title
         return button
+    }
+
+    // Let UIKit anchor the menu, track a press-and-drag and animate back
+    // into the ellipsis. Never rebuild a visible menu for a scroll event.
+    private func configureMenu(file: String, groups: [[[String: String]]]) {
+        guard file != menuFile || groups != menuRows else { return }
+        menuFile = file
+        menuRows = groups
+        let icons = [
+            "editor.find": "doc.text.magnifyingglass", "note.history": "clock.arrow.circlepath",
+            "editor.read": "book", "note.pin": "pin", "note.rename": "pencil",
+            "note.attach": "paperclip", "note.link": "link", "note.export": "square.and.arrow.up",
+            "view.commands": "command", "pane.close": "xmark", "note.trash": "trash",
+            "note.new": "square.and.pencil", "vault.import": "folder.badge.plus", "view.settings": "gearshape",
+        ]
+        let submenus = groups.compactMap { rows -> UIMenu? in
+            let actions = rows.compactMap { row -> UIAction? in
+                guard let id = row["id"], let title = row["title"], let icon = icons[id] else { return nil }
+                let label = id == "note.export" ? "Save to Files" : title
+                let symbol = id == "note.pin" && title == "Unpin" ? "pin.slash" : icon
+                return UIAction(title: label, image: UIImage(systemName: symbol),
+                                attributes: id == "note.trash" ? .destructive : []) { [weak browser] _ in
+                    browser?.command(id, target: file)
+                }
+            }
+            return actions.isEmpty ? nil : UIMenu(options: .displayInline, children: actions)
+        }
+        more.menu = UIMenu(children: submenus)
+    }
+
+    private func presentBars(_ visible: Bool) {
+        guard showing != visible else { return }
+        let animate = showing != nil && !UIAccessibility.isReduceMotionEnabled
+        showing = visible
+        let bars: [UIView] = [navigation, tools]
+        for bar in bars {
+            bar.isHidden = false
+            bar.isUserInteractionEnabled = visible
+            bar.accessibilityElementsHidden = !visible
+        }
+        UIView.animate(withDuration: animate ? (visible ? 0.18 : 0.10) : 0, delay: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
+            for bar in bars { bar.alpha = visible ? 1 : 0 }
+        } completion: { [weak self] _ in
+            guard self?.showing == false else { return }
+            for bar in bars { bar.isHidden = true }
+        }
     }
 
     private lazy var readingItems = [
@@ -130,8 +185,10 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         // changes to the system appearance when that preference is restored.
         for bar in [navigation, tools] as [UIView] {
             bar.overrideUserInterfaceStyle = dark ? .dark : .light
-            bar.isHidden = !visible
         }
+        configureMenu(file: state["file"] as? String ?? "",
+                      groups: state["actions"] as? [[[String: String]]] ?? [])
+        presentBars(visible)
         item.title = title
         back.isEnabled = canGoBack
         forward.isEnabled = state["forward"] as? Bool == true

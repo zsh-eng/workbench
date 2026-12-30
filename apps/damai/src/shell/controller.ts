@@ -83,8 +83,14 @@ export class Controller extends Files {
     };
   }
   private native = (e: Event) => {
-    const { id } = (e as CustomEvent<AgentCommand>).detail ?? {};
-    if (id && registry.has(id)) this.run(id);
+    const { id, target } = (e as CustomEvent<AgentCommand & { target?: string }>).detail ?? {};
+    // A native menu may finish dismissing after the active note changed.
+    if (
+      target !== undefined &&
+      (target !== (this.w.current?.id ?? "") || this.w.state.layer || this.w.state.drawer)
+    )
+      return;
+    if (id && registry.has(id)) this.run(id, target || undefined);
   };
   private back = (e: Event) => {
     const { state } = this.w;

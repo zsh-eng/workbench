@@ -326,3 +326,42 @@ export function commandHits(query: string, options: CommandDef[]) {
     .sort((a, b) => b.score - a.score)
     .map((r) => r.item);
 }
+
+// Keep native and web pane menus in the same order. Build the rows only
+// when their small set of inputs changes, never on every keystroke.
+export function paneActions(kind: "note" | "asset" | undefined, reading: boolean, pinned: boolean) {
+  const groups = kind
+    ? [
+        kind === "note" ? ["editor.find", "note.history", "editor.read"] : [],
+        [
+          "note.pin",
+          "note.rename",
+          ...(kind === "note" && !reading ? ["note.attach"] : []),
+          "note.link",
+          "note.export",
+        ],
+        ["view.commands", "pane.close"],
+        ["note.trash"],
+      ]
+    : [
+        ["note.new", "vault.import"],
+        ["view.commands", "view.settings"],
+      ];
+  return groups
+    .filter((group) => group.length)
+    .map((group) =>
+      group.map((id) => ({
+        id,
+        title:
+          id === "note.pin"
+            ? pinned
+              ? "Unpin"
+              : "Pin"
+            : id === "editor.read"
+              ? reading
+                ? "Edit note"
+                : "Read only"
+              : registry.get(id)!.name,
+      })),
+    );
+}

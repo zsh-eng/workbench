@@ -26,6 +26,7 @@ import { d, t } from "../design/tokens.stylex";
 import { Button, Icon, Keys, Label, ui } from "../design/ui";
 import { profiles, type Layer as LayerType, type State } from "./workspace";
 import type { Controller } from "./controller";
+import { paneActions } from "./commands";
 import { displayName } from "../vault/records";
 import { Palette } from "./Palette";
 import { Timeline } from "./Timeline";
@@ -416,18 +417,29 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
       );
       break;
     default:
+      if (mobile && menu.kind === "more") {
+        const rows = paneActions(
+          entry?.kind,
+          w.state.settings.reading,
+          !!entry && w.state.sidebar.pins.includes(entry.id),
+        );
+        children = (
+          <>
+            {entry && <div {...heading}>{displayName(entry.path)}</div>}
+            {rows.map((group, i) => (
+              <Fragment key={group[0].id}>
+                {i > 0 && separator}
+                {group.map(({ id }) => command(id))}
+              </Fragment>
+            ))}
+          </>
+        );
+        break;
+      }
       if (mobile) {
         children = (
           <>
             {entry && <div {...heading}>{displayName(entry.path)}</div>}
-            {menu.kind === "more" && (
-              <>
-                {command("editor.find")}
-                {command("editor.read")}
-                {command("view.commands")}
-                {separator}
-              </>
-            )}
             {entry ? (
               <>
                 {command("note.pin")}
@@ -437,7 +449,6 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
                 {command("note.history")}
                 {command("note.export")}
                 {separator}
-                {menu.kind === "more" && command("pane.close")}
                 {command("note.trash")}
               </>
             ) : (

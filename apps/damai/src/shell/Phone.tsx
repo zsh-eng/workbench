@@ -20,6 +20,7 @@ import { Material, type MaterialName } from "../design/Material";
 import { displayName } from "../vault/records";
 import { ui } from "../design/ui";
 import type { Controller } from "./controller";
+import { paneActions } from "./commands";
 import type { State } from "./workspace";
 
 const s = stylex.create({
@@ -290,6 +291,9 @@ export function Phone({ c, state, keyboard, dark }: Props) {
   const title = !raised && hasHeading ? "" : name;
   const hasBack = !!c.w.pane.back.length;
   const hasForward = !!c.w.pane.forward.length;
+  const pinned = !!file && state.sidebar.pins.includes(file);
+  const reading = state.settings.reading;
+  const kind = current?.kind;
   useLayoutEffect(() => {
     if (!bridge) return;
     const value: PhoneChrome = {
@@ -298,6 +302,8 @@ export function Phone({ c, state, keyboard, dark }: Props) {
       dark,
       back: hasBack,
       forward: hasForward,
+      file: file ?? "",
+      actions: paneActions(kind, reading, pinned),
       editing,
       keyboard,
     };
@@ -313,7 +319,20 @@ export function Phone({ c, state, keyboard, dark }: Props) {
     return () => {
       disposed = true;
     };
-  }, [bridge, visible, title, dark, hasBack, hasForward, editing, keyboard]);
+  }, [
+    bridge,
+    visible,
+    title,
+    dark,
+    hasBack,
+    hasForward,
+    editing,
+    keyboard,
+    file,
+    kind,
+    reading,
+    pinned,
+  ]);
 
   if (!mobile || zen || finding || (bridge && !visible)) return null;
   const writing = editing && current?.kind === "note" && !state.settings.reading;
