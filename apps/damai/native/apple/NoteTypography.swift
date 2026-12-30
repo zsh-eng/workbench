@@ -1,5 +1,47 @@
 import Foundation
 
+/// One row of an explicit Markdown blockquote. Keep the block kind on each
+/// paragraph so a caret move never needs a scan back to the title.
+struct NoteCallout: Hashable {
+    private static let header = try! NSRegularExpression(pattern: #"^ {0,3}>[ \t]*\[!([a-zA-Z0-9_-]+)\][+-]?[ \t]*"#)
+    let kind: String
+    let marker: NSRange?
+    let explicit: Bool
+    let revealed: Bool
+    let last: Bool
+
+    var label: String {
+        kind.prefix(1).uppercased() + kind.dropFirst().replacingOccurrences(of: "-", with: " ")
+    }
+
+    static func quoted(_ source: NSString, at start: Int) -> Bool {
+        var i = start
+        while i < source.length, i - start < 3, source.character(at: i) == 32 { i += 1 }
+        return i < source.length && source.character(at: i) == 62
+    }
+
+    init?(_ text: String, line: NoteLine, previousQuote: Bool, previousKind: String?, last: Bool) {
+        guard line.quoted else { return nil }
+        self.last = last
+        if previousQuote {
+            guard let previousKind else { return nil }
+            kind = previousKind
+            marker = nil
+            explicit = false
+            revealed = false
+        } else {
+            let raw = text as NSString
+            let sample = NSRange(location: 0, length: min(raw.length, 320))
+            guard let match = Self.header.firstMatch(in: text, range: sample) else { return nil }
+            kind = raw.substring(with: match.range(at: 1)).lowercased()
+            let bracket = match.range(at: 1).location - 2
+            marker = NSRange(location: bracket, length: NSMaxRange(match.range) - bracket)
+            explicit = NSMaxRange(match.range) < sample.length
+            revealed = line.active(match.range)
+        }
+    }
+}
+
 /// Source ranges stay in UTF-16 throughout, just like UITextView and the web editor.
 /// Paragraphs with unsupported block constructs stay in the web editor.
 struct NoteLine {
@@ -42,6 +84,7 @@ struct NoteLine {
     private(set) var quoted = false
     private(set) var hanging: CGFloat = 0
     private(set) var listMark: NSRange?
+    private(set) var bulletPrefix: NSRange?
     private(set) var checked: NSRange?
     private(set) var inline: [(NSRange, InlinePresentationIntent)] = []
     private(set) var markers: [(NSRange, Bool)] = []
@@ -84,6 +127,9 @@ struct NoteLine {
             hanging = 0.66 * CGFloat(indent) + 1.32 + 0.64 * CGFloat(max(0, marker.length - 2))
             listMark = marker
             let task = match.range(at: 3)
+            if marker.length == 1 && task.length == 0 && !active(match.range) {
+                bulletPrefix = match.range
+            }
             if task.length > 0 && raw.character(at: task.location + 1) != 32 && !active(match.range) {
                 checked = NSRange(location: NSMaxRange(task), length: raw.length - NSMaxRange(task))
             }
@@ -207,7 +253,10 @@ struct NoteLine {
                 if target.lowercased().hasPrefix("www.") { target = "https://" + target }
             }
             guard label.location != NSNotFound, label.length > 0, !target.isEmpty else { continue }
-            links.append(Link(range: range, label: label, target: target, syntax: wiki ? "wiki" : "markdown"))
+            let link = Link(range: range, label: label, target: target, syntax: wiki ? "wiki" : "markdown")
+            links.append(link)
+            // Never disguise an unsafe destination behind an innocent-looking alias.
+            guard link.followable else { continue }
             if label.location > range.location {
                 markers.append((NSRange(location: range.location, length: label.location - range.location), active(range)))
             }
@@ -233,7 +282,16 @@ struct NotePaint {
             let start = min(text.length, input.location)
             let line = text.lineRange(for: NSRange(location: start, length: min(input.length, text.length - start)))
             var end = NSMaxRange(line)
-            if following && end < text.length && [10, 13].contains(text.character(at: end)) {
+            // Adding or removing a > can round off the previous callout or
+            // make the next quote into the start of a new block.
+            if following && line.location > 0 && start - line.location <= 3 {
+                let previous = text.lineRange(for: NSRange(location: line.location - 1, length: 0))
+                if NoteCallout.quoted(text, at: previous.location) {
+                    touched.insert(integersIn: previous.location..<line.location)
+                }
+            }
+            if following && end < text.length && ([10, 13].contains(text.character(at: end))
+                || NoteCallout.quoted(text, at: end)) {
                 end = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
             }
             touched.insert(integersIn: line.location..<end)
@@ -265,6 +323,11 @@ struct NotePaint {
 #if os(iOS)
 import UIKit
 
+private extension NSAttributedString.Key {
+    static let noteBullet = Self("dev.damai.bullet")
+    static let noteCallout = Self("dev.damai.callout")
+}
+
 @MainActor
 final class NoteTypography {
     private struct Style: Equatable {
@@ -278,18 +341,152 @@ final class NoteTypography {
     private var lastSelection: NSRange?
     private var composing: NSRange?
     private var applying = false
+    private(set) var openingInset: CGFloat = 0
     private static let owned: Set<NSAttributedString.Key> = [
         .font, .kern, .paragraphStyle, .foregroundColor, .backgroundColor,
-        .underlineStyle, .underlineColor, .strikethroughStyle, .strikethroughColor, .link
+        .underlineStyle, .underlineColor, .strikethroughStyle, .strikethroughColor, .link, .noteBullet, .noteCallout
     ]
     private static let action = URL(string: "damai://link")!
     private static let prose = color(0x353b3c, 0xd6d9d8)
-    private static let ink = color(0x191d1e, 0xeceeed)
+    static let ink = color(0x191d1e, 0xeceeed)
     private static let muted = color(0x515758, 0xb8bebd)
     private static let faint = color(0x6b7172, 0xa1a6a7)
     private static let accent = color(0x136c65, 0x75c7b5)
     private static let linkRule = color(0x136c65, 0x75c7b5, alpha: 0.35, darkAlpha: 0.35)
     private static let code = color(0x18221f, 0xf1f6f4, alpha: 0.052, darkAlpha: 0.085)
+
+    private let drawsMarks: Bool
+    private struct Mark: Hashable {
+        let row: NoteCallout
+        let size: CGFloat
+    }
+
+    init(drawsBullets: Bool = false) {
+        self.drawsMarks = drawsBullets
+    }
+
+    struct CalloutBox {
+        let row: NoteCallout
+        let size, baseline: CGFloat
+        let marker: Int?
+        var frame: CGRect
+        var last: Bool
+    }
+
+    static func calloutStyle(_ kind: String) -> (symbol: String, tone: UIColor) {
+        switch kind {
+        case "note": return ("book.closed", accent)
+        case "hint", "tip": return ("lightbulb", color(0x157565, 0x62c9b6))
+        case "success", "check", "done": return ("checkmark", color(0x157565, 0x62c9b6))
+        case "warning", "caution", "important": return ("exclamationmark.triangle", color(0xa05b12, 0xf1b775))
+        case "danger", "error", "failure": return ("exclamationmark.circle", color(0xae4339, 0xff9587))
+        case "question", "help": return ("questionmark.circle", color(0x386999, 0x87b7ec))
+        default: return ("info.circle", color(0x386999, 0x87b7ec))
+        }
+    }
+
+    // UIKit owns the text layout delegate. An edit can invalidate a fragment
+    // during this layout pass. Resolve only the visible range before drawing.
+    static func paintMarks(in view: UITextView, on layer: CAShapeLayer) -> [CalloutBox] {
+        guard let manager = view.textLayoutManager,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
+        let inset = view.textContainerInset
+        let path = CGMutablePath()
+        var boxes: [CalloutBox] = []
+        manager.enumerateTextLayoutFragments(from: viewport.location, options: [.ensuresLayout]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            guard frame.minY + inset.top < view.bounds.maxY,
+                  fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
+            guard frame.maxY + inset.top > view.bounds.minY,
+                  let text = (fragment.textElement as? NSTextParagraph)?.attributedString, text.length > 0 else { return true }
+            if let mark = text.attribute(.noteCallout, at: 0, effectiveRange: nil) as? Mark,
+               let first = fragment.textLineFragments.first,
+               let last = fragment.textLineFragments.last(where: { $0.characterRange.length > 0 }) {
+                let row = mark.row
+                let y = inset.top + frame.minY
+                let top = y + first.typographicBounds.minY - (row.marker == nil ? 0 : 0.74 * mark.size)
+                let bottom = y + last.typographicBounds.maxY + (row.last ? 0.78 * mark.size : 0)
+                let rect = CGRect(x: inset.left, y: top, width: view.bounds.width - inset.left - inset.right,
+                                  height: bottom - top)
+                if row.marker == nil, boxes.last?.last == false {
+                    let i = boxes.count - 1
+                    boxes[i].frame = boxes[i].frame.union(rect)
+                    boxes[i].last = row.last
+                } else {
+                    var marker: Int?
+                    if let span = row.marker, !row.revealed, let content = manager.textContentManager {
+                        let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+                        marker = start + span.location + 2
+                    }
+                    boxes.append(CalloutBox(row: row, size: mark.size,
+                                            baseline: y + first.typographicBounds.minY + first.glyphOrigin.y,
+                                            marker: marker, frame: rect, last: row.last))
+                }
+                return true
+            }
+            guard let prefix = text.attribute(.noteBullet, at: 0, effectiveRange: nil) as? Int,
+                  let font = text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont,
+                  let line = fragment.textLineFragments.first, line.characterRange.location == 0,
+                  prefix <= line.characterRange.length else { return true }
+            let start = line.locationForCharacter(at: 0).x
+            let end = line.locationForCharacter(at: prefix).x
+            let x = inset.left + frame.minX + line.typographicBounds.minX
+                + end + (start <= end ? -1 : 1) * font.pointSize * 0.76
+            let y = inset.top + frame.minY + line.typographicBounds.minY + line.glyphOrigin.y - font.xHeight / 2
+            let r = font.pointSize * 0.145
+            path.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+            return true
+        }
+        guard !path.isEmpty || layer.path != nil else { return boxes }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.path = path.isEmpty ? nil : path
+        layer.fillColor = muted.resolvedColor(with: view.traitCollection).cgColor
+        CATransaction.commit()
+        return boxes
+    }
+
+    // TextKit returns an insertion position. At collapsed Markdown, this
+    // can point to an opening delimiter even when the finger is on a letter.
+    // Check the actual glyph on either side, skipping a whole collapsed run
+    // in one lookup. Whitespace outside the line must never activate a link.
+    func tap(at point: CGPoint, in view: UITextView) -> (index: Int, caret: Int?)? {
+        let p = CGPoint(x: point.x - view.textContainerInset.left, y: point.y - view.textContainerInset.top)
+        guard let manager = view.textLayoutManager, let content = manager.textContentManager,
+              let fragment = manager.textLayoutFragment(for: p) else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        let y = p.y - frame.minY
+        guard let line = fragment.textLineFragment(forVerticalOffset: y, requiresExactMatch: true) else { return nil }
+        let bounds = line.typographicBounds
+        let x = p.x - frame.minX - bounds.minX
+        guard x >= 0, x < bounds.width else { return nil }
+        let origin = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        let span = NSRange(location: origin + line.characterRange.location, length: line.characterRange.length)
+        let storage = view.textStorage
+        guard span.location >= 0, NSMaxRange(span) <= storage.length else { return nil }
+        let position = line.characterIndex(for: CGPoint(x: x, y: y - bounds.minY))
+        guard position >= line.characterRange.location, position <= NSMaxRange(line.characterRange) else { return nil }
+        let hit = origin + position
+        for forward in [true, false] {
+            var index = forward ? hit : hit - 1
+            guard NSLocationInRange(index, span) else { continue }
+            var run = NSRange()
+            let font = storage.attribute(.font, at: index, longestEffectiveRange: &run, in: span) as? UIFont
+            let hidden = (font?.pointSize ?? 1) < 1
+            if hidden {
+                index = forward ? NSMaxRange(run) : run.location - 1
+                guard NSLocationInRange(index, span) else { continue }
+            }
+            let glyph = storage.mutableString.rangeOfComposedCharacterSequence(at: index)
+            guard NSIntersectionRange(glyph, span) == glyph else { continue }
+            let a = line.locationForCharacter(at: glyph.location - origin).x
+            let b = line.locationForCharacter(at: NSMaxRange(glyph) - origin).x
+            guard x >= min(a, b), x < max(a, b) else { continue }
+            let caret = abs(x - a) < abs(x - b) ? glyph.location : NSMaxRange(glyph)
+            return (glyph.location, hidden ? caret : nil)
+        }
+        return nil
+    }
 
     private static func color(_ light: Int, _ dark: Int, alpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> UIColor {
         UIColor { traits in
@@ -309,10 +506,12 @@ final class NoteTypography {
         return font == "serif" || italic ? UIFont(descriptor: descriptor, size: size) : base
     }
 
-    private func render(_ source: String, line: NoteLine, style: Style, afterHeading: Bool) -> NSMutableAttributedString {
+    private func render(_ source: String, line: NoteLine, style: Style, afterHeading: Bool,
+                        callout: NoteCallout? = nil) -> NSMutableAttributedString {
         let m = line.metrics(font: style.font, size: style.size, lineHeight: style.lineHeight, afterHeading: afterHeading)
-        let family = line.level > 0 && style.font != "serif" ? "sans" : style.font
-        let weight: UIFont.Weight = line.level > 0 ? .medium : .regular
+        let title = callout?.marker != nil
+        let family = title || (line.level > 0 && style.font != "serif") ? "sans" : style.font
+        let weight: UIFont.Weight = title ? .semibold : line.level > 0 ? .medium : .regular
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = m.height
         paragraph.maximumLineHeight = m.height
@@ -320,12 +519,37 @@ final class NoteTypography {
         paragraph.paragraphSpacing = m.after
         paragraph.firstLineHeadIndent = line.quoted ? style.size : 0
         paragraph.headIndent = paragraph.firstLineHeadIndent + line.hanging * style.size
-        let tint = line.quoted || line.level == 6 ? Self.muted : line.level > 0 ? Self.ink : Self.prose
+        let body = face(family, m.size, weight)
+        let bullet = drawsMarks ? line.bulletPrefix : nil
+        if let callout {
+            paragraph.headIndent = 2.55 * m.size
+            paragraph.firstLineHeadIndent = paragraph.headIndent
+            paragraph.tailIndent = -m.size
+            paragraph.paragraphSpacingBefore = title ? 0.74 * m.size : 0
+            paragraph.paragraphSpacing = (callout.last ? 0.78 : title ? 0.16 : 0) * m.size
+            if let (quote, visible) = line.markers.first, visible {
+                let raw = (source as NSString).substring(with: quote) as NSString
+                let width = raw.size(withAttributes: [.font: face(family, m.size, .regular)]).width
+                paragraph.firstLineHeadIndent = max(0, paragraph.headIndent - width)
+            }
+        }
+        if let bullet {
+            let prefix = (source as NSString).substring(with: bullet) as NSString
+            let width = prefix.size(withAttributes: [.font: body, .kern: m.tracking]).width
+            paragraph.headIndent = max(paragraph.headIndent, width)
+            paragraph.firstLineHeadIndent = paragraph.headIndent - width
+        }
+        let tint = title ? Self.ink : (line.quoted && callout == nil) || line.level == 6 ? Self.muted
+            : line.level > 0 ? Self.ink : Self.prose
         let result = NSMutableAttributedString(string: source, attributes: [
-            .font: face(family, m.size, weight), .paragraphStyle: paragraph,
+            .font: body, .paragraphStyle: paragraph,
             .kern: m.tracking, .foregroundColor: tint
         ])
-        if let list = line.listMark { result.addAttribute(.foregroundColor, value: Self.muted, range: list) }
+        if let bullet {
+            result.addAttributes([.foregroundColor: UIColor.clear, .noteBullet: bullet.length], range: bullet)
+        } else if let list = line.listMark {
+            result.addAttribute(.foregroundColor, value: Self.muted, range: list)
+        }
         if let checked = line.checked {
             result.addAttributes([.foregroundColor: Self.muted, .strikethroughColor: Self.faint,
                                   .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: checked)
@@ -343,13 +567,13 @@ final class NoteTypography {
                                       .strikethroughColor: Self.muted], range: span)
             }
         }
-        for link in line.links {
+        for link in line.links where link.followable {
             let local = link.local
             let underline: NSUnderlineStyle = local ? .single : [.single, .patternDot]
             result.addAttributes([.foregroundColor: local ? Self.accent : tint,
                                   .underlineColor: local ? Self.linkRule : Self.faint,
                                   .underlineStyle: underline.rawValue], range: link.label)
-            if !line.active(link.range) && link.followable {
+            if !line.active(link.range) {
                 // Never give UIKit an arbitrary URL from a note. The host resolves
                 // taps through the same UTF-16 source positions as web commands.
                 result.addAttribute(.link, value: Self.action, range: link.label)
@@ -360,6 +584,25 @@ final class NoteTypography {
             result.addAttributes([.font: font, .foregroundColor: show ? Self.faint : UIColor.clear, .kern: 0], range: span)
             for key: NSAttributedString.Key in [.link, .backgroundColor, .underlineStyle, .strikethroughStyle] {
                 result.removeAttribute(key, range: span)
+            }
+        }
+        if let callout {
+            result.addAttribute(.noteCallout, value: Mark(row: callout, size: m.size),
+                                range: NSRange(location: 0, length: 1))
+            if let marker = callout.marker {
+                let show = callout.revealed
+                let font = show ? body : UIFont.systemFont(ofSize: 0.001)
+                result.addAttributes([.font: font, .foregroundColor: show ? Self.faint : UIColor.clear,
+                                      .kern: 0], range: marker)
+                if !callout.explicit && !show {
+                    // Keep the generated title's baseline and advance in
+                    // TextKit so the caret after ] lands after the label.
+                    let attributes: NotePaint.Attributes = [.font: body]
+                    let width = (callout.label as NSString).size(withAttributes: attributes).width
+                    let raw = (source as NSString).substring(with: marker) as NSString
+                    let delta = width - raw.size(withAttributes: attributes).width
+                    result.addAttributes([.font: body, .kern: delta / CGFloat(marker.length)], range: marker)
+                }
             }
         }
         return result
@@ -397,14 +640,24 @@ final class NoteTypography {
         let text = storage.mutableString
         let edit = composing.map { NSUnionRange($0, editedRange ?? $0) } ?? editedRange
         let regions = NotePaint.regions(text, edit: edit, old: lastSelection, selection: selected, force: reset)
+        if text.length == 0 { openingInset = 0 }
         composing = nil
         owner = view
         style = next
         lastSelection = selected
         var changes: [NotePaint] = []
+        var through = 0
+        var previousQuote = false
+        var previousKind: String?
         for region in regions {
-            var start = region.location
-            while start < NSMaxRange(region) {
+            var start = max(through, region.location)
+            if start > through {
+                let before = text.lineRange(for: NSRange(location: start - 1, length: 0)).location
+                previousQuote = NoteCallout.quoted(text, at: before)
+                previousKind = (storage.attribute(.noteCallout, at: before, effectiveRange: nil) as? Mark)?.row.kind
+            }
+            var limit = NSMaxRange(region)
+            while start < limit {
                 var end = 0, contentEnd = 0
                 text.getLineStart(nil, end: &end, contentsEnd: &contentEnd, for: NSRange(location: start, length: 0))
                 let range = NSRange(location: start, length: end - start)
@@ -417,16 +670,34 @@ final class NoteTypography {
                     return NSRange(location: overlap.location - start, length: overlap.length)
                 }
                 let line = NoteLine(raw, selection: cursor, live: live)
+                let more = line.quoted && NoteCallout.quoted(text, at: end)
+                let callout = drawsMarks ? NoteCallout(raw, line: line, previousQuote: previousQuote,
+                                                        previousKind: previousKind, last: !more) : nil
+                // TextKit omits paragraphSpacingBefore on the document's
+                // first line. Leave room for the card's upper corners there.
+                if start == 0 { openingInset = callout == nil ? 0 : 0.74 * size }
+                previousQuote = line.quoted
+                previousKind = callout?.kind
+                // Follow a changed opener only until the cached quote context
+                // matches again. Ordinary typing has no block-sized scan.
+                if drawsMarks, edit != nil, more, end >= limit {
+                    let cached = storage.attribute(.noteCallout, at: end, effectiveRange: nil) as? Mark
+                    if cached?.row.kind != previousKind || cached?.row.marker != nil {
+                        limit = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
+                    }
+                }
                 var compact = false
                 if live && raw.isEmpty && start > 0 {
                     let prior = text.lineRange(for: NSRange(location: start - 1, length: 0))
                     let prefix = NSRange(location: prior.location, length: min(prior.length, 10))
                     compact = NoteLine(text.substring(with: prefix)).level > 0
                 }
-                let desired = render(text.substring(with: range), line: line, style: next, afterHeading: compact)
+                let desired = render(text.substring(with: range), line: line, style: next,
+                                     afterHeading: compact, callout: callout)
                 changes.append(contentsOf: NotePaint.changes(desired, at: start, in: storage, owning: Self.owned))
                 start = end
             }
+            through = start
         }
         if !changes.isEmpty {
             let update = {
@@ -442,6 +713,9 @@ final class NoteTypography {
         let caret = view.selectedRange
         if !reading, caret.length == 0, caret.location <= text.length,
            text.length == 0 || (caret.location > 0 && text.character(at: caret.location - 1) == 10)
+            || view.typingAttributes[.noteBullet] != nil
+            || view.typingAttributes[.noteCallout] != nil
+            || (view.typingAttributes[.foregroundColor] as? UIColor)?.cgColor.alpha == 0
             || ((view.typingAttributes[.font] as? UIFont)?.pointSize ?? size) < 1 {
             let body = render(" ", line: NoteLine(""), style: next, afterHeading: false)
             view.typingAttributes = body.attributes(at: 0, effectiveRange: nil)

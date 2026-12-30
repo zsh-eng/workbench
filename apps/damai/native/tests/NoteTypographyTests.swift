@@ -15,6 +15,7 @@ enum NoteTypographyTests {
         rhythm()
         inline()
         links()
+        callouts()
         incremental()
         if failures > 0 { exit(EXIT_FAILURE) }
         print("Note typography: rhythm, Markdown, UTF-16 links and incremental patches passed")
@@ -44,6 +45,17 @@ enum NoteTypographyTests {
         check(NoteLine("# Title", selection: NSRange(location: 2, length: 0)).markers.first?.1 == false)
         check(NoteLine("> quote").quoted && NoteLine("- [x] Done").checked?.length == 4)
         check(abs(NoteLine("  12. Item").hanging - 3.28) < 0.0001)
+        for mark in ["-", "*", "+"] {
+            let source = "  \(mark) Item"
+            check(NoteLine(source).bulletPrefix == NSRange(location: 0, length: 4))
+            check(NoteLine(source, selection: NSRange(location: 2, length: 0)).bulletPrefix == nil)
+            check(NoteLine(source, selection: NSRange(location: 4, length: 0)).bulletPrefix != nil)
+            check(NoteLine(source, selection: NSRange(location: 3, length: 3)).bulletPrefix == nil)
+            check(NoteLine(source, live: false).bulletPrefix == nil)
+        }
+        for source in ["1. Item", "23) Next", "- [ ] Open", "* [x] Done", "-no-space"] {
+            check(NoteLine(source).bulletPrefix == nil)
+        }
     }
 
     private static func preview(_ text: String, _ selection: NSRange? = nil) -> String {
@@ -86,6 +98,11 @@ enum NoteTypographyTests {
         check(links[1].target == "山/海" && links[1].syntax == "wiki")
         check(links[2].target == "A B.md" && links[2].syntax == "markdown")
         check(preview(sample) == "🌊 Field recordings#Start 道 Follow")
+        let aliases = "🌲 [[Coast/Field recordings|the bay]][[道|道]]" as NSString
+        let targets = NoteLine(aliases as String).links
+        check(targets.first?.label == aliases.range(of: "the bay"))
+        check(targets.first?.range == aliases.range(of: "[[Coast/Field recordings|the bay]]"))
+        check(targets.last?.label == aliases.range(of: "道", options: .backwards))
         check(preview("See [[中文]]", NSRange(location: 6, length: 0)) == "See [[中文]]")
         check(NoteLine(#"\[[escaped]] and `[[unlinked]]`"#).links.isEmpty)
         check(NoteLine("<https://example.org>").links.first?.followable == true)
@@ -93,7 +110,46 @@ enum NoteTypographyTests {
         check(NoteLine("[link](https://example.org/a_(b))").links.first?.target == "https://example.org/a_(b)")
         for target in ["javascript:b", "https://secret@example.org", "//host", "%2F%2Fhost", "file:///tmp"] {
             check(NoteLine("[x](\(target))").links.first?.followable == false)
+            check(preview("[x](\(target))") == "[x](\(target))")
+            check(preview("[[\(target)|x]]") == "[[\(target)|x]]")
         }
+    }
+
+    private static func callouts() {
+        func first(_ text: String, _ selection: NSRange? = nil) -> NoteCallout? {
+            NoteCallout(text, line: NoteLine(text, selection: selection), previousQuote: false,
+                        previousKind: nil, last: false)
+        }
+        let source = "> [!WaRning]- Check the time"
+        let title = (source as NSString).range(of: "Check").location
+        let warning = first(source)
+        check(warning?.kind == "warning" && warning?.explicit == true)
+        check(warning?.marker == NSRange(location: 2, length: title - 2))
+        check(first(source, NSRange(location: 0, length: 0))?.revealed == true)
+        check(first(source, NSRange(location: title - 1, length: 0))?.revealed == true)
+        check(first(source, NSRange(location: title, length: 0))?.revealed == false)
+        check(first(source, NSRange(location: 0, length: source.utf16.count))?.revealed == true)
+        check(first("> [!question]")?.label == "Question")
+        check(first("> [!field-guide]+  ")?.label == "Field guide")
+        check(first("> [!field-guide]+  ")?.explicit == false)
+        check(first("  >[!note] 🪸")?.explicit == true)
+        check(first("> [!tip] *inline*")?.kind == "tip")
+        check(first("> [!]") == nil && first("> quote [!note]") == nil)
+        check(first("[!note]") == nil && first("> [!broken") == nil)
+        check(first("> [!" + String(repeating: "n", count: 320) + "]") == nil)
+        let body = "> [!tip] part of the existing quote"
+        let row = NoteCallout(body, line: NoteLine(body), previousQuote: true,
+                              previousKind: warning?.kind, last: true)
+        check(row?.kind == "warning" && row?.marker == nil && row?.last == true)
+        check(NoteCallout(body, line: NoteLine(body), previousQuote: true,
+                          previousKind: nil, last: true) == nil)
+        let text = "Plain\n> [!note]\n> a\n> b\n> c\n> d\n\nTail" as NSString
+        let at = text.range(of: "> b").location
+        let regions = NotePaint.regions(text, edit: NSRange(location: at, length: 1),
+                                        old: nil, selection: nil, force: false)
+        check(regions == [text.range(of: "> a\n> b\n> c\n")])
+        check(NotePaint.regions(text, edit: nil, old: nil, selection: NSRange(location: at, length: 0),
+                                force: false) == [text.range(of: "> b\n")])
     }
 
     private static func incremental() {
