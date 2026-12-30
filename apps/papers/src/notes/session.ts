@@ -201,7 +201,10 @@ export class Session {
   }
   private review() {
     const text = this.editor.view.state.doc.toString();
-    this.callbacks.words(text.match(/\S+/gu)?.length ?? 0);
+    const word = /\S+/gu;
+    let count = 0;
+    while (word.test(text)) count++;
+    this.callbacks.words(count);
     if (this.previewing) this.callbacks.preview(text);
   }
   private changed(local: boolean, instant = false) {
@@ -240,7 +243,7 @@ export class Session {
           revision: this.revision,
           savedAt: Date.now(),
           preview: this.editor.view.state.sliceDoc(0, 156),
-          state: this.value.snapshot(),
+          state: this.value.draft(),
           images: this.attachments(),
           selection: { anchor, head },
           notebook: this.target.notebook,
@@ -302,14 +305,13 @@ export class Session {
           throw Error(
             "Your text is out of step with its history. Copy it before reopening the draft.",
           );
-        const packet = this.value.snapshot();
         const pictures = this.attachments();
+        const isolated = this.value.fork();
         const pending = window.setTimeout(() => {
           if (!this.retired) this.callbacks.status("Saving…");
         }, 250);
-        const isolated = await Writing.open("", packet);
         try {
-          await persist(
+          const revision = await persist(
             this.library,
             this.target.id,
             isolated,
@@ -318,6 +320,7 @@ export class Session {
             this.target.notebook,
             pictures,
           );
+          this.value.acknowledge(revision, isolated);
           for (const picture of pictures) this.images.delete(picture.id);
           this.startNew = false;
           await this.clear(key);

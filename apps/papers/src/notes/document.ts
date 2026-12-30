@@ -1,4 +1,4 @@
-import type { LoroDoc } from "loro-crdt/web";
+import type { ImportStatus, LoroDoc } from "loro-crdt/web";
 import type init from "loro-crdt/web/loro_wasm.js";
 import type { Library } from "../library";
 import { noteFiles, type NoteHead, type Catalog, type FileRef } from "../model";
@@ -39,10 +39,16 @@ async function bytes(library: Reader, head: NoteHead) {
   return head.tail ? [...parts, decode(head.tail)] : parts;
 }
 
+function requireComplete(status: ImportStatus) {
+  if (status.pending?.size) throw Error("Part of the note history is missing.");
+}
+
 export class Writing {
-  private seen = new Set<string>();
   readonly text;
-  private constructor(readonly doc: LoroDoc) {
+  private constructor(
+    readonly doc: LoroDoc,
+    private seen = new Set<string>(),
+  ) {
     this.text = doc.getText("markdown");
   }
   static prepare() {
@@ -51,8 +57,14 @@ export class Writing {
   static async open(initial: string, encoded?: Uint8Array) {
     const Document = await Writing.prepare();
     const value = new Writing(new Document());
-    if (encoded) value.doc.import(encoded);
-    else if (initial) {
+    if (encoded) {
+      try {
+        requireComplete(value.doc.import(encoded));
+      } catch (error) {
+        value.dispose();
+        throw error;
+      }
+    } else if (initial) {
       // Independent first edits of an imported note must share the same
       // insertion identities, even across CRLF and LF sources. Different
       // versions of an imported file must never reuse operation IDs.
@@ -66,13 +78,28 @@ export class Writing {
     }
     return value;
   }
+  needs(head: NoteHead) {
+    return !head.isDeleted && !this.seen.has(head.revision);
+  }
   async receive(library: Reader, heads: NoteHead[]) {
-    const fresh = heads.filter((h) => !h.isDeleted && !this.seen.has(h.revision));
+    const fresh = heads.filter((head) => this.needs(head));
     if (!fresh.length) return;
     const packets = await Promise.all(fresh.map((h) => bytes(library, h)));
-    const status = this.doc.importBatch(packets.flat());
-    if (status.pending?.size) throw Error("Part of the note history is missing.");
+    requireComplete(this.doc.importBatch(packets.flat()));
     for (const head of fresh) this.seen.add(head.revision);
+  }
+  // A full update contains every operation and imports on its own. Private
+  // checkpoints don't need the extra materialized state in a sync snapshot.
+  draft() {
+    return this.doc.isShallow() ? this.snapshot() : this.doc.export({ mode: "update" });
+  }
+  fork() {
+    return new Writing(this.doc.fork(), new Set(this.seen));
+  }
+  // A racing tab can contribute operations during persist. Only skip the
+  // resulting echo when this editor already includes all those operations.
+  acknowledge(revision: string, saved: Writing) {
+    if (this.doc.cmpWithFrontiers(saved.doc.frontiers()) >= 0) this.seen.add(revision);
   }
   snapshot() {
     return this.doc.export({ mode: "snapshot" });

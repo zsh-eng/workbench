@@ -284,7 +284,7 @@ export async function persist(
     );
     if (saved) {
       library.onWrite?.();
-      return;
+      return next.revision;
     }
   }
   throw Error("This note is changing in another tab. Save again to merge the latest changes.");
