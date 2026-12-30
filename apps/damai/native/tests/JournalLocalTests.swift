@@ -103,6 +103,7 @@ struct JournalLocalTests {
             }
             try await offlineCaption(root.appendingPathComponent("captions"))
             try await combine(JournalLocal(home: root.appendingPathComponent("combine")))
+            try await following(root.appendingPathComponent("following"))
             try await drafts(root.appendingPathComponent("staged"))
             print("Journal local checks passed \(cases) schedules with three SQLite replicas per seed")
         } catch {
@@ -497,6 +498,38 @@ extension JournalLocalTests {
         try check(Set(merges.flatMap(\.parents)).subtracting(merges.map(\.id)) == Set(draft.parents))
         try check(try await db.value("SELECT count(*) FROM pending") == "3")
         try check(try await db.draft(draft.key) == nil)
+    }
+
+    static func following(_ home: URL) async throws {
+        let db = JournalLocal(home: home)
+        let next = "Second thought · 🌧\n另一行"
+        let draft = JournalDraft(body: text("First thought"), following: next)
+        try await db.save(draft, replacing: nil)
+        // A failed handoff must leave the first entry unsent and both thoughts intact.
+        try await db.inject("CREATE TEMP TRIGGER cut BEFORE INSERT ON drafts BEGIN SELECT raise(ABORT,'cut'); END")
+        try await rejects(.storage) { _ = try await db.send(draft, replacing: draft.token) }
+        try await db.inject("DROP TRIGGER cut")
+        try check(try await db.draft(draft.key) == draft)
+        try check(try await db.page().isEmpty)
+
+        let owner = id(52)
+        _ = try await db.send(draft, replacing: draft.token, followingToken: owner)
+        let opened = JournalLocal(home: home)
+        let second = try await opened.draft(draft.key)
+        try check(second?.body.text == next, "next thought survives a restart immediately after Send")
+        try check(second?.following == nil && second?.token == owner)
+        try check(try await opened.value("SELECT count(*) FROM pending") == "1")
+        try check(try await opened.page().map(\.event.body.text) == ["First thought"])
+        // The composer can continue with its new token. A stale retry cannot replace it.
+        let changed = JournalDraft(body: text("Second thought, continued"))
+        try await db.save(changed, replacing: owner)
+        try await rejects(.changed) { _ = try await opened.send(draft, replacing: draft.token) }
+        try check(try await db.draft(draft.key) == changed)
+        try check(try await db.page().count == 1)
+        try await db.discard(changed.key, token: changed.token)
+        try await rejects(.changed) { _ = try await opened.send(draft, replacing: draft.token) }
+        try check(try await opened.draft(draft.key) == nil)
+        try check(try await db.page().count == 1)
     }
 
     static func drafts(_ home: URL) async throws {

@@ -54,11 +54,15 @@ final class JournalWriter {
         }
     }
 
-    func send() async throws -> JournalEntry {
+    func send(continuingWith next: JournalWriter? = nil) async throws -> JournalEntry {
         let value = draft
+        let handoff = value.following?.isEmpty == false ? next : nil
+        let followingToken = handoff?.draft.token
         await queued?.value
         let result = try await store.send(value, replacing: token, files: files,
+                                          followingToken: followingToken,
                                           rebuildPreview: { try JournalAttachment.thumbnail($0) })
+        handoff?.token = followingToken
         token = nil
         failed = nil
         files.removeAll()

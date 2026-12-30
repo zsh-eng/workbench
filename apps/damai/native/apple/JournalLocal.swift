@@ -446,7 +446,8 @@ actor JournalLocal {
     }
 
     func send(_ draft: JournalDraft, replacing token: String?, files: [String: Data] = [:],
-              at now: Date = .now, rebuildPreview: (@Sendable (Data) throws -> Data)? = nil) throws -> JournalEntry {
+              at now: Date = .now, followingToken: String? = nil,
+              rebuildPreview: (@Sendable (Data) throws -> Data)? = nil) throws -> JournalEntry {
         let db = try database()
         var body = draft.body
         var attachments = files
@@ -530,7 +531,22 @@ actor JournalLocal {
                 let record = try JournalRecord.make(body: body, author: author, parents: parents, now: now)
                 try append(db, record, local: true)
                 if remaining.isEmpty {
-                    try unstage(db, draft.key, token: token)
+                    if let text = draft.following, !text.isEmpty {
+                        // A previous Send failed while the composer was already
+                        // accepting the next thought. Hand off the private slot
+                        // before commit, even if the app never draws again.
+                        guard draft.markdown == nil, draft.base == nil else { throw JournalProblem.invalid }
+                        guard try db.one("SELECT token FROM drafts WHERE key=?", [.s(draft.key)]) == token else {
+                            throw JournalProblem.changed
+                        }
+                        try unstage(db, draft.key, token: token)
+                        var next = JournalDraft(body: JournalBody(kind: .text, text: text))
+                        if let followingToken { next.token = followingToken }
+                        try db.run("INSERT INTO drafts VALUES(?,?,?)",
+                                   [.s(next.key), .s(next.token), .data(try encoder.encode(next))])
+                    } else {
+                        try unstage(db, draft.key, token: token)
+                    }
                     guard let result = try head(record.message) else { throw JournalProblem.storage }
                     return result
                 }

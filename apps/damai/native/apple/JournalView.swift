@@ -946,12 +946,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.configure(writer.draft)
         Task { [self] in
             do {
-                let result = try await submitted.send()
+                let result = try await submitted.send(continuingWith: editing ? nil : writer)
                 sending = false
                 composer.busy(false)
                 // Clearing a parked thought is an edit too. Its debounce
                 // may already have fired while the prior send was in flight.
-                if !composer.composing && (editing || !composer.field.text.isEmpty) { persist() }
+                if !composer.composing && (editing || !journalSameText(composer.field.text, followUp)) { persist() }
                 sent(result, edit: editing)
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
             } catch {
