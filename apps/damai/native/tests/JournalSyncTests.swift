@@ -134,7 +134,7 @@ private struct JournalSyncTests {
         try fault("identity")
         try await rejects(JournalProblem.disconnected) { try await db.sync(proxy) }
         try check(try calls() == ["hello"])
-        try check(try await db.syncCounts() == JournalSyncCounts(pending: 1, hub: hub.id))
+        try check(try await db.syncCounts() == JournalSyncCounts(pending: 1, backfilling: true, hub: hub.id))
     }
 
     func history() async throws {
