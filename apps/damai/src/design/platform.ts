@@ -19,11 +19,20 @@ export type PhoneChrome = {
 
 type AppleEnvironment = Window & {
   webkit?: {
-    messageHandlers?: { damaiChrome?: { postMessage(state: PhoneChrome): Promise<boolean> } };
+    messageHandlers?: {
+      damaiChrome?: { postMessage(state: PhoneChrome): Promise<boolean> };
+      damaiPalette?: ApplePalette;
+    };
   };
 };
 
 export function appleNavigation() {
   if (window.damaiNative?.platform !== "ios") return;
   return (window as AppleEnvironment).webkit?.messageHandlers?.damaiChrome;
+}
+
+export type ApplePalette = { postMessage(message: Record<string, unknown>): Promise<boolean> };
+export function applePalette() {
+  if (window.damaiNative?.platform !== "ios") return;
+  return (window as AppleEnvironment).webkit?.messageHandlers?.damaiPalette;
 }

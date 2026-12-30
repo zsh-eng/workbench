@@ -12,7 +12,7 @@ import { X } from "lucide-react";
 import { Drawer } from "./shell/Drawer";
 import { Phone } from "./shell/Phone";
 import { syncNativeBindings } from "./design/bindings";
-import { android } from "./design/platform";
+import { android, applePalette } from "./design/platform";
 import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
 import { Button, Icon, Keys, ui } from "./design/ui";
 import { displayName } from "./vault/records";
@@ -279,11 +279,13 @@ export function App({ c }: { c: Controller }) {
   const { w } = c,
     state = useSyncExternalStore(w.subscribe, w.snapshot);
   const { settings, mobile, zen } = state;
+  const [palette, setPalette] = useState(applePalette);
   const [dropping, drop] = useState(false);
   const system = useDark(),
     keyboard = useViewport();
   const dark = settings.theme === "system" ? system : settings.theme === "dark";
   const title = w.current?.path;
+  const native = mobile && state.layer?.type === "palette" ? palette : undefined;
   const material = mobile && android;
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -349,7 +351,7 @@ export function App({ c }: { c: Controller }) {
       }}
     >
       <Panels c={c} state={state} />
-      <Phone c={c} state={state} keyboard={keyboard} dark={dark} />
+      <Phone nativeSheet={!!native} c={c} state={state} keyboard={keyboard} dark={dark} />
       <Drawer c={c} state={state} />
       <input
         hidden
@@ -378,7 +380,7 @@ export function App({ c }: { c: Controller }) {
         </div>
       )}
       <Footer c={c} state={state} />
-      <Layers c={c} state={state} />
+      <Layers c={c} state={state} native={native} fallback={() => setPalette(undefined)} />
       <Lightbox
         photo={state.layer?.type === "image" ? state.layer : undefined}
         dismiss={c.dismiss}

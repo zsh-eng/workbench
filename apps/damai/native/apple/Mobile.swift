@@ -218,6 +218,7 @@ private final class WorkspaceController: UIViewController {
     private var shortcuts: [UIKeyCommand] = []
     private var bars: WorkspaceBars?
     private var pan: NotePan?
+    private var palette: PaletteBridge?
     private var colorObserver: NSKeyValueObservation?
     private var status: UIStatusBarStyle = .default
     override var preferredStatusBarStyle: UIStatusBarStyle { status }
@@ -239,14 +240,28 @@ private final class WorkspaceController: UIViewController {
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
         let safe = view.safeAreaLayoutGuide
+        let typing = web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        let resting = web.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: safe.topAnchor),
             web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-            web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            typing,
         ])
         bars = WorkspaceBars(browser, in: view)
         pan = NotePan(browser)
+        palette = PaletteBridge(browser)
+        // A sheet owns its keyboard. Keep the underlying note at rest while
+        // changing input modes, expanding, or dragging the sheet away.
+        palette?.onPresentation = { presenting in
+            if presenting {
+                typing.isActive = false
+                resting.isActive = true
+            } else {
+                resting.isActive = false
+                typing.isActive = true
+            }
+        }
         browser.onBindings = { [weak self] in self?.updateShortcuts($0) }
         browser.onReady = { [weak self] in self?.bars?.updateInsets(force: true) }
         browser.onFailure = { [weak self] message in

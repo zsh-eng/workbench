@@ -170,7 +170,13 @@ const s = stylex.create({
   done: { backgroundColor: t.accent, color: t.canvas, ":active": { backgroundColor: t.accent } },
 });
 
-type Props = { c: Controller; state: State; keyboard: boolean; dark: boolean };
+type Props = {
+  nativeSheet: boolean;
+  c: Controller;
+  state: State;
+  keyboard: boolean;
+  dark: boolean;
+};
 type Action = [string, string, LucideIcon, MaterialName];
 const files: Action = ["view.sidebar", "Show files", Folder, "menu"];
 const info: Action = ["view.inspector", "Note details", Info, "info"];
@@ -240,7 +246,7 @@ function PhoneKey({
 
 // Keep the layer outside the scroller. Crossing the first heading changes
 // the compact title once, not on each scroll frame or editor transaction.
-export function Phone({ c, state, keyboard, dark }: Props) {
+export function Phone({ c, state, keyboard, dark, nativeSheet }: Props) {
   const { mobile, drawer, layer, zen } = state;
   const current = c.w.current;
   const [raised, setRaised] = useState(false);
@@ -282,7 +288,7 @@ export function Phone({ c, state, keyboard, dark }: Props) {
     };
   }, [mobile, file, c, state.layout.focused]);
 
-  const visible = mobile && !layer && !drawer && !zen && !finding;
+  const visible = mobile && (!layer || nativeSheet) && !drawer && !zen && !finding;
   const name = current ? displayName(current.path) : c.w.profile.name;
   const hasHeading =
     current?.kind === "note" &&

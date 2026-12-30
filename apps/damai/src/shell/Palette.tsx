@@ -26,6 +26,7 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
 import { Material } from "../design/Material";
+import { NativePalette, type NativePresentation } from "./NativePalette";
 import { android } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
 import { Keys, fileIcon, ui } from "../design/ui";
@@ -360,7 +361,7 @@ const modes: Record<Mode, [string, string, LucideIcon]> = {
   headings: ["Go to heading…", "Outline", Heading],
   backlinks: ["Filter backlinks…", "Backlinks", Link2],
 };
-type Option = {
+export type Option = {
   key: string;
   name: string;
   Icon: LucideIcon;
@@ -533,11 +534,13 @@ export function Palette({
   state,
   mode,
   initial,
+  native,
 }: {
   c: Controller;
   state: State;
   mode: Mode;
   initial?: string;
+  native?: NativePresentation;
 }) {
   const { w } = c;
   const { mobile } = state;
@@ -728,6 +731,24 @@ export function Palette({
   useLayoutEffect(() => {
     if (!waiting) resolveQueued();
   }, [queryKey, waiting]);
+  if (native)
+    return (
+      <NativePalette
+        {...native}
+        mode={mode}
+        title={title}
+        prompt={prompt}
+        query={query}
+        choices={choices}
+        waiting={waiting}
+        choose={choose}
+        dismiss={c.dismiss}
+        change={(next, value) => {
+          setQuery(value);
+          if (mode !== next) c.pick(next, value);
+        }}
+      />
+    );
   const keydown = (event: ReactKey<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
     const k = event.key,

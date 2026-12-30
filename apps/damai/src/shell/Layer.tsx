@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { sheetDrag, slide } from "../design/panelMotion";
-import { android } from "../design/platform";
+import { android, type ApplePalette } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
 import { d, t } from "../design/tokens.stylex";
 import { Button, Icon, Keys, Label, ui } from "../design/ui";
@@ -712,17 +712,39 @@ function identity(layer?: LayerType) {
 }
 // Dismissing changes app state immediately. Keep the visual surface alive
 // until it reaches the bottom. Return keyboard focus before opening a new editor.
-export function Layers({ c, state }: { c: Controller; state: State }) {
+export function Layers({
+  c,
+  state,
+  native,
+  fallback,
+}: {
+  c: Controller;
+  state: State;
+  native?: ApplePalette;
+  fallback: () => void;
+}) {
   const layer = state.layer?.type === "image" ? undefined : state.layer;
-  const [previous, retain] = useState(state.mobile ? layer : undefined);
-  if (!state.mobile && previous) retain(undefined);
-  else if (state.mobile && layer && layer !== previous) retain(layer);
+  const [previous, retain] = useState(state.mobile && !native ? layer : undefined);
+  if (!state.mobile || native) {
+    if (previous) retain(undefined);
+  } else if (state.mobile && layer && layer !== previous) retain(layer);
   const current = layer ?? (state.mobile ? previous : undefined);
   const presentation = identity(current);
   const done = useCallback(
     () => retain((old) => (identity(old) === presentation ? undefined : old)),
     [presentation],
   );
+  if (native && layer?.type === "palette") {
+    return (
+      <Palette
+        c={c}
+        state={state}
+        mode={layer.mode}
+        initial={layer.query}
+        native={{ bridge: native, fallback }}
+      />
+    );
+  }
   if (!current) return null;
   return (
     <Layer key={current.type} c={c} state={state} layer={current} exiting={!layer} done={done} />

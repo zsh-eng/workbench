@@ -1,0 +1,141 @@
+import { expect, type Page } from "@playwright/test";
+import { test, editor, focus, field } from "./steps";
+
+test.use({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 852 } });
+type State = {
+  op: string;
+  mode: string;
+  session: string;
+  query: string;
+  waiting: boolean;
+  revision: number;
+  rows: { key: string; name: string; extra: string; matches: { from: number; to: number }[] }[];
+};
+type Mock = Window & { messages: State[] };
+async function install(page: Page, success = true) {
+  await page.addInitScript((ok) => {
+    const messages: unknown[] = [];
+    Object.assign(window, {
+      messages,
+      damaiNative: { platform: "ios", setBindings: async () => {}, haptic: async () => {} },
+    });
+    Object.defineProperty(window, "webkit", {
+      configurable: true,
+      value: {
+        messageHandlers: {
+          damaiPalette: {
+            postMessage: async (data: unknown) => {
+              messages.push(data);
+              return ok;
+            },
+          },
+        },
+      },
+    });
+  }, success);
+  await page.goto("/");
+  await expect(editor(page)).toBeVisible();
+}
+const current = (page: Page) => page.evaluate(() => (window as unknown as Mock).messages.at(-1));
+const command = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    window.dispatchEvent(new CustomEvent("damai:command", { detail: { id } }));
+  }, id);
+const action = (page: Page, detail: Record<string, unknown>) =>
+  page.evaluate((detail) => {
+    window.dispatchEvent(new CustomEvent("damai:palette", { detail }));
+  }, detail);
+
+test("iOS Quick open, text search and commands share a session without opening a second sheet", async ({
+  page,
+}) => {
+  await install(page);
+  await command(page, "view.quickOpen");
+  await expect
+    .poll(() => current(page))
+    .toMatchObject({ mode: "open", query: "", op: "show", waiting: false });
+  const { session } = (await current(page))!;
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await action(page, { session, op: "query", mode: "open", query: "record" });
+  await action(page, { session, op: "query", mode: "search", query: "tidal pool" });
+  await expect
+    .poll(() => current(page))
+    .toMatchObject({ mode: "search", query: "tidal pool", waiting: false, session });
+  const results = (await current(page))!;
+  const hit = results.rows.find((row) => row.name === "Field recordings")!;
+  expect(hit.extra).toMatch(/Tidal pool/i);
+  const { from, to } = hit.matches[0]!;
+  expect(hit.extra.slice(from, to)).toMatch(/tidal/i);
+  await action(page, { session, op: "query", mode: "commands", query: "outline" });
+  await expect
+    .poll(() => current(page))
+    .toMatchObject({ mode: "commands", query: "outline", waiting: false, session });
+  await action(page, { session, op: "query", mode: "open", query: "field rec" });
+  await expect
+    .poll(() => current(page))
+    .toMatchObject({ mode: "open", query: "field rec", waiting: false, session });
+  const result = (await current(page))!;
+  const index = result.rows.findIndex((row) => row.name === "Field recordings");
+  await action(page, {
+    session,
+    op: "pick",
+    index,
+    key: result.rows[index]!.key,
+    mode: result.mode,
+    query: result.query,
+    revision: result.revision,
+  });
+  await expect(focus(page)).toHaveAttribute("aria-label", /Field recordings.md/);
+  await expect.poll(() => current(page)).toMatchObject({ op: "close", session });
+  await expect(page.locator("dialog")).toHaveCount(0);
+});
+
+test("late replies cannot choose from a previous query or dismiss a new session", async ({
+  page,
+}) => {
+  await install(page);
+  await command(page, "view.quickOpen");
+  await expect.poll(() => current(page)).toMatchObject({ op: "show" });
+  const initial = (await current(page))!;
+  await action(page, {
+    session: initial.session,
+    op: "query",
+    mode: "open",
+    query: "Field recordings",
+  });
+  await expect
+    .poll(() => current(page))
+    .toMatchObject({ query: "Field recordings", waiting: false });
+  const updated = (await current(page))!;
+  await action(page, {
+    session: initial.session,
+    op: "pick",
+    index: 0,
+    key: updated.rows[0]!.key,
+    mode: updated.mode,
+    query: updated.query,
+    revision: initial.revision,
+  });
+  await expect.poll(() => current(page)).toMatchObject({ op: "close", session: initial.session });
+  await expect(focus(page)).toHaveAttribute("aria-label", /The shape of silence.md/);
+  await command(page, "view.search");
+  await expect.poll(() => current(page)).toMatchObject({ op: "show", mode: "search" });
+  const second = (await current(page))!;
+  expect(second.session).not.toBe(initial.session);
+  await action(page, { session: initial.session, op: "dismiss" });
+  await action(page, { session: second.session, op: "query", mode: "search", query: "coast" });
+  await expect
+    .poll(() => current(page))
+    .toMatchObject({ op: "show", session: second.session, query: "coast", waiting: false });
+  await action(page, { session: second.session, op: "dismiss" });
+  await expect.poll(() => current(page)).toMatchObject({ op: "close", session: second.session });
+});
+
+test("a rejected native presentation keeps search accessible", async ({ page }) => {
+  await install(page, false);
+  await command(page, "view.quickOpen");
+  await expect(field(page)).toBeFocused();
+  await field(page).fill("Field recordings");
+  await page.getByRole("option").filter({ hasText: "Field recordings" }).first().tap();
+  await expect(focus(page)).toHaveAttribute("aria-label", /Field recordings.md/);
+});
