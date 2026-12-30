@@ -104,7 +104,7 @@ export async function openHistory(
   signal?.throwIfAborted();
   if (entry.kind !== "note") throw Error("Expected a note.");
   const { kind, id, text, snapshot, createdAt } = entry;
-  const drafts = sampleDrafts(vault.key, entry);
+  const drafts = sampleDrafts(vault, entry);
   let preview: HistorySession | undefined;
   // Do not clone an unbounded payload into the worker. The hub has a
   // matching 32 MiB transfer ceiling. Local restore points remain available.

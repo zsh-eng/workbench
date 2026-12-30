@@ -203,9 +203,12 @@ Choose **Import folder** to copy a vault, including local attachments. Damai lea
 `,
   ],
 ] as const;
+export const sampleInterval = 10_000;
 export async function seedSample(vault: Vault) {
   const now = Date.now(),
-    notes = examples.map(([path, text], i) => newNote(path, text, vault.actor, now - i * 10000));
+    notes = examples.map(([path, text], i) =>
+      newNote(path, text, vault.actor, now - i * sampleInterval),
+    );
   const blob = new Blob([soundings()], { type: "image/svg+xml" }),
     digest = await sha(await blob.arrayBuffer());
   const asset = newAsset(
