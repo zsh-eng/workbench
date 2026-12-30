@@ -63,9 +63,10 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
       and return to a draft. Classic still owns editable file tabs and Commit.
 - [x] Mermaid uses the shared lightbox and copy actions in both readers.
 - [x] Replies wrap and preserve line breaks. Follow-ups wait for the prior
-      acknowledgment, independently of whether the agent is working. On failure
-      a retry keeps the message ID for an unconfirmed delivery. A failed reply
-      and the next draft remain separate, in their own thread.
+      acknowledgment, independently of whether the agent is working. Retrying
+      an unchanged, unconfirmed submission reuses its ID. During submission
+      an unsent reply stays separate from the next draft. Delivery failures
+      after acceptance appear in the thread as **Not sent**.
 - [x] The [browser checks](README.md#checks) exercise these flows on a
       disposable demo host. `continuity` sends to a fake inbox only.
 

@@ -95,10 +95,18 @@ Press Enter to send or Shift+Enter to add a line. A paste keeps its
 paragraphs. While the agent works, **Send** hands a follow-up to the
 inbox. **Stop** is separate.
 
-If a send fails, the reply comes back for editing or retry. If you have
-already started another, **Review unsent reply** opens the earlier one
-and **Return to draft** brings you back. A slow confirmation shows
-**Sending…**. Keep this window open until it finishes.
+Keep the window open while **Sending…** is visible. If the inbox rejects
+the reply or doesn't confirm it, Med restores the text and attachments.
+If you've already started another reply, choose **Review unsent reply**.
+**Return to draft** brings you back.
+
+**Unconfirmed** means the inbox may already have the message. Choose
+**Retry message** without editing to retry the same submission. Editing
+the reply creates a new submission.
+
+If the inbox accepts a follow-up but can't deliver it to the agent later,
+the message stays in the thread marked **Not sent**. It doesn't replace
+what you're writing.
 
 When you scroll up to read, you can keep sending messages. Incoming replies
 also leave that passage in view. Use **Jump to latest** or **New output below**

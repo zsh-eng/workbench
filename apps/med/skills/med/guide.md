@@ -80,9 +80,10 @@ menu offers PNG, SVG, and Mermaid source. **Full screen** opens a lightbox.
 A **New** draft belongs to this browser profile and Med address. The CLI
 cannot list it or resume it. `med thread list` shows threads that already
 exist. An unfinished comment or reply is private to the current window.
-If a reply fails while the reader starts another, **Review unsent reply**
-shows the earlier message. Keep the window open and use its retry control.
-An unconfirmed reply may have reached the inbox already.
+If the inbox rejects a reply or doesn't confirm it while the reader starts
+another, **Review unsent reply** shows the earlier message. An unconfirmed
+reply may already be in the inbox. Leave retry to the reader. If delivery
+fails after acceptance, the message stays in the thread marked **Not sent**.
 
 ## Several repositories (`--manifest -`)
 
