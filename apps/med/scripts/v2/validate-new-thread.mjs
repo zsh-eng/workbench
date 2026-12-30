@@ -84,8 +84,61 @@ export async function newThread({ page, check, dialog, origin, count }) {
   );
   await drafts.filter({ hasText: "Read the station guide" }).click();
   await page.waitForURL(origin + path);
+  // Hold a real preset response across paint, then make its labels wider
+  // than any picker. Check the same targets on either side of the response.
+  const gate = Promise.withResolvers();
+  const presets = "**/api/agents";
+  await page.route(presets, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    for (const agent of data.agents) agent.name += " for seasonal station and tide analysis";
+    await gate.promise;
+    await route.fulfill({ response, json: data });
+  });
+  const bounds = async () => {
+    await settle();
+    const boxes = [];
+    for (const target of [editor, page.getByLabel("Where to work"), button("Start thread")])
+      boxes.push(await target.boundingBox());
+    return JSON.stringify(boxes);
+  };
+  await page.setViewportSize({ width: 320, height: 720 });
   await page.reload();
   await editor.waitFor();
+  const status = page.getByText("Loading agents…");
+  await status.waitFor({ state: "attached" });
+  check(
+    "no flash on fast lookup, feedback on slow lookup",
+    await status.evaluate((node) => {
+      // Sample the actual animation at both times, independent of machine speed.
+      const sample = node.cloneNode(true);
+      node.after(sample);
+      const [animation] = sample.getAnimations();
+      if (!animation) {
+        sample.remove();
+        return false;
+      }
+      animation.pause();
+      animation.currentTime = 200;
+      const hidden = getComputedStyle(sample).visibility === "hidden";
+      animation.currentTime = 500;
+      const visible = getComputedStyle(sample).visibility === "visible";
+      sample.remove();
+      return hidden && visible;
+    }),
+  );
+  const initial = await bounds();
+  gate.resolve();
+  await status.waitFor({ state: "detached" });
+  check(
+    "a long agent name leaves the 320px task and start arrow in place",
+    initial === (await bounds()) &&
+      (await focused(editor)) &&
+      (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)),
+  );
+  await page.unroute(presets);
+  await page.setViewportSize({ width: 1230, height: 770 });
+  await drafts.first().waitFor();
   const where = page.getByLabel("Where to work");
   check(
     "reload restores the exact prompt and checkout choice",

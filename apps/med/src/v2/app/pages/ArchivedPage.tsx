@@ -5,7 +5,7 @@ import { useArchived } from "@/v2/app/use-archived";
 import { V2Icon } from "@/v2/theme/icons";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { Page, PageHeading } from "@/v2/primitives/Page";
-import { text } from "@/v2/theme/shared";
+import { motion, text } from "@/v2/theme/shared";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
 import { useDocumentTitle } from "@/web/data/document-title";
 
@@ -57,7 +57,11 @@ export function ArchivedPage({
 
       <div>
         {!items ? (
-          !error && <div role="status">Loading threads…</div>
+          !error && (
+            <div role="status" {...stylex.props(motion.delayed)}>
+              Loading threads…
+            </div>
+          )
         ) : filtered.length === 0 ? (
           <div {...stylex.props(styles.empty)}>
             {items.length === 0 ? "No archived threads." : "No matching archived threads."}

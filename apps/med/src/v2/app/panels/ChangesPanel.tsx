@@ -1,3 +1,4 @@
+import { motion } from "@/v2/theme/shared";
 import * as stylex from "@stylexjs/stylex";
 import type { Thread } from "@/shared/threads";
 import type { WorkingChanges } from "@/v2/app/use-working-changes";
@@ -15,7 +16,7 @@ interface ChangesPanelProps {
  */
 export function ChangesPanel({ thread, changes }: ChangesPanelProps) {
   if (changes.changesLoading) {
-    return <div {...stylex.props(styles.message)}>Loading working diff…</div>;
+    return <div {...stylex.props(styles.message, motion.delayed)}>Loading working diff…</div>;
   }
   if (changes.changesError) {
     return <div {...stylex.props(styles.message, styles.error)}>{changes.changesError}</div>;

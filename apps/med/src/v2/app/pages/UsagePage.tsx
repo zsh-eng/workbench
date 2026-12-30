@@ -1,3 +1,4 @@
+import { motion } from "@/v2/theme/shared";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment, useMemo, useState } from "react";
 import type { UsageReport } from "@/shared/usage-report";
@@ -104,7 +105,7 @@ export function UsagePage() {
           {periodOf(range)}
         </p>
         {!shown ? (
-          <p {...stylex.props(styles.reading)}>Reading the transcripts…</p>
+          <p {...stylex.props(styles.reading, motion.delayed)}>Reading the transcripts…</p>
         ) : (
           <>
             <p data-slot="usage-total" {...stylex.props(styles.hero)}>
@@ -240,8 +241,6 @@ function PriceNote({ prices }: { prices: UsageReport["prices"] }) {
 const NARROW = "@media (max-width: 640px)";
 const reduced = "@media (prefers-reduced-motion: reduce)";
 
-const reveal = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
-
 // Classic Med's Usage page (UsagePage.tsx), value for value, but for the
 // token figures, which are type and not tiles.
 const styles = stylex.create({
@@ -282,10 +281,6 @@ const styles = stylex.create({
     marginTop: 10,
     color: tokens.faint,
     fontSize: 15,
-    animationName: reveal,
-    animationDuration: { default: "150ms", [reduced]: "0ms" },
-    animationDelay: "300ms",
-    animationFillMode: "both",
   },
   hero: {
     margin: 0,

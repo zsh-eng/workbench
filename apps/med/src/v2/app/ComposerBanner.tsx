@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { SessionPlace } from "@/shared/agent-inbox";
 import type { OwnedPermission } from "@/shared/owned-session";
 import { Button } from "@/v2/primitives/controls";
-import { text } from "@/v2/theme/shared";
+import { motion, text } from "@/v2/theme/shared";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
 import { SESSION_PLACES } from "@/web/data/agent-inbox";
 
@@ -54,7 +54,7 @@ export function ComposerBanner({
         </div>
       )}
       {reconnecting && (
-        <div role="status" {...stylex.props(styles.hint, styles.warning)}>
+        <div role="status" {...stylex.props(styles.hint, styles.warning, motion.delayed)}>
           Reconnecting to session stream…
         </div>
       )}

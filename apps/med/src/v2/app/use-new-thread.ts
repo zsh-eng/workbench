@@ -17,7 +17,7 @@ import { useAgentPresetRequest } from "@/web/data/owned-session";
 
 interface NewThreadOptions {
   page: PageName | null;
-  repos: ThreadList["repositories"];
+  repos: ThreadList["repositories"] | undefined;
   suggested?: string;
   onOpen: (page: PageName) => void;
   onStarted: (threadId: string) => void;
@@ -163,7 +163,8 @@ export function useNewThread({
     drafts,
     pages,
     blank,
-    repos,
+    repos: repos ?? [],
+    waitingForRepos: !repos,
     suggested,
     availablePresets,
     loading: presets === null,

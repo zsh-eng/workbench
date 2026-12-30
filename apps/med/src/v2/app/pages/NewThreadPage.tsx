@@ -1,3 +1,4 @@
+import { motion } from "@/v2/theme/shared";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useState } from "react";
@@ -14,7 +15,7 @@ export function NewThreadPage({
   form: NewThreadForm;
   onOpenSources: () => void;
 }) {
-  const { loading, availablePresets, repos } = form;
+  const { loading, availablePresets, repos, waitingForRepos } = form;
   const { draft, ready, starting, edit, start, repository, agent, focusEditor } =
     useDraftEditor(form);
   const [confirmation, setConfirmation] = useState<typeof draft>();
@@ -102,7 +103,11 @@ export function NewThreadPage({
               >
                 {!repository && (
                   <option value="" disabled>
-                    {repos.length ? "Choose repository" : "No repositories"}
+                    {waitingForRepos
+                      ? "Repository"
+                      : repos.length
+                        ? "Choose repository"
+                        : "No repositories"}
                   </option>
                 )}
                 {repos.map((repo) => (
@@ -112,7 +117,7 @@ export function NewThreadPage({
                 ))}
               </select>
             </label>
-            <label {...stylex.props(styles.picker)}>
+            <label {...stylex.props(styles.picker, styles.agent)}>
               <V2Icon
                 name={
                   agent?.id === "codex" ? "codex" : agent?.id === "claude" ? "sparkle" : "terminal"
@@ -131,7 +136,7 @@ export function NewThreadPage({
                     {form.agentsFailed
                       ? "Unavailable"
                       : loading
-                        ? "Loading agents…"
+                        ? "Agent"
                         : availablePresets.length
                           ? "Choose agent"
                           : "No agents"}
@@ -144,7 +149,7 @@ export function NewThreadPage({
                 ))}
               </select>
             </label>
-            <label {...stylex.props(styles.picker)}>
+            <label {...stylex.props(styles.picker, styles.worktree)}>
               <V2Icon name="branch" size={14} />
               <select
                 aria-label="Where to work"
@@ -167,16 +172,21 @@ export function NewThreadPage({
               disabled={!ready}
               onClick={() => void start()}
             >
-              <V2Icon name={starting ? "clock" : "arrow-up"} size={16} />
+              <V2Icon name="arrow-up" size={16} />
             </IconButton>
           </div>
         </div>
         {starting && (
-          <div role="status" {...stylex.props(styles.hint)}>
+          <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
             Starting thread…
           </div>
         )}
-        {!repos.length && (
+        {(waitingForRepos || (loading && !form.agentsFailed)) && (
+          <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
+            {waitingForRepos ? "Loading repositories…" : "Loading agents…"}
+          </div>
+        )}
+        {!waitingForRepos && !repos.length && (
           <Button variant="ghost" xstyle={styles.add} onClick={onOpenSources}>
             <V2Icon name="plus" size={14} />
             Add a repository
@@ -215,6 +225,7 @@ export function NewThreadPage({
   );
 }
 
+const narrow = "@container (max-width: 476px)";
 const styles = stylex.create({
   page: {
     flex: "1",
@@ -246,8 +257,13 @@ const styles = stylex.create({
     lineHeight: 1.25,
   },
   saved: { fontSize: 12, color: tokens.faint },
-  discard: { width: 34, height: 34, transform: "none" },
+  discard: {
+    width: { default: 34, "@media (pointer: coarse)": 40 },
+    height: { default: 34, "@media (pointer: coarse)": 40 },
+    transform: "none",
+  },
   composer: {
+    containerType: "inline-size",
     padding: 8,
     borderRadius: radius.xl,
     backgroundColor: tokens.raised,
@@ -272,11 +288,24 @@ const styles = stylex.create({
     outline: "none",
     "::placeholder": { color: tokens.faint },
   },
-  actions: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 2, marginTop: 6 },
+  // The grid depends on the space for the task, never on the names of
+  // the repository, agent or branch. The arrow keeps its own column.
+  actions: {
+    display: "grid",
+    gridTemplateColumns: {
+      default: "minmax(0, 1fr) minmax(0, 0.88fr) minmax(0, 1.24fr) 44px",
+      [narrow]: "minmax(0, 1fr) minmax(0, 1fr) 44px",
+    },
+    alignItems: "center",
+    gap: 2,
+    marginTop: 6,
+  },
+  agent: { gridColumn: { default: "auto", [narrow]: "2 / -1" } },
+  worktree: { gridColumn: { default: "auto", [narrow]: "1 / 3" } },
   picker: {
     display: "flex",
     alignItems: "center",
-    gap: 4,
+    gap: 5,
     paddingInline: 9,
     minWidth: 0,
     maxWidth: "100%",
@@ -291,8 +320,7 @@ const styles = stylex.create({
   },
   select: {
     minWidth: 0,
-    maxWidth: "min(184px, 62vw)",
-    fieldSizing: "content",
+    width: "100%",
     textOverflow: "ellipsis",
     backgroundColor: "transparent",
     borderWidth: 0,

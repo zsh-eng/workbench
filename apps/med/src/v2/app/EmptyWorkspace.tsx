@@ -1,3 +1,4 @@
+import { motion } from "@/v2/theme/shared";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
@@ -33,7 +34,7 @@ export function EmptyWorkspace({
           </div>
         ) : (
           pendingReview && (
-            <div role="status" {...stylex.props(styles.hint)}>
+            <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
               Opening review…
             </div>
           )

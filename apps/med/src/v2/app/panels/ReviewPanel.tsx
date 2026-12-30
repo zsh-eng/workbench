@@ -1,3 +1,4 @@
+import { motion } from "@/v2/theme/shared";
 import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
@@ -139,7 +140,11 @@ const FileView = memo(function FileView({
   if (failure !== undefined)
     return <div {...stylex.props(styles.message, styles.messageFile)}>{failure}</div>;
   if (text === undefined)
-    return <div {...stylex.props(styles.message, styles.messageFile)}>Loading review…</div>;
+    return (
+      <div {...stylex.props(styles.message, styles.messageFile, motion.delayed)}>
+        Loading review…
+      </div>
+    );
   return (
     <div data-slot="review-file" {...stylex.props(styles.file)}>
       <DocumentView
@@ -165,7 +170,7 @@ function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
     persistNoteMutation,
   } = review;
   if (review.reviewLoading) {
-    return <div {...stylex.props(styles.message)}>Loading review…</div>;
+    return <div {...stylex.props(styles.message, motion.delayed)}>Loading review…</div>;
   }
   if (!guidedReview) {
     return <div {...stylex.props(styles.message)}>No review attached to this thread.</div>;

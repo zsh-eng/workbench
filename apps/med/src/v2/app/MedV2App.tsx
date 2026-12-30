@@ -215,7 +215,7 @@ export default function MedV2App() {
 
   const newThread = useNewThread({
     page: shownPage,
-    repos: threadList?.repositories ?? [],
+    repos: threadList?.repositories,
     suggested: activeThread?.repository?.id,
     onOpen: openPage,
     onStarted: (id) => selectThread(id, true),

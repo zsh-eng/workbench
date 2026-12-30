@@ -97,7 +97,7 @@ export function FoldRow({
 /** The row that an empty thread shows while its first view loads. */
 export function LoadingRow() {
   return (
-    <div role="status" {...stylex.props(styles.row, styles.loading)}>
+    <div role="status" {...stylex.props(styles.row, styles.loading, motion.delayed)}>
       Loading the thread…
     </div>
   );

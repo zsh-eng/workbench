@@ -26,7 +26,7 @@ import {
   type CommentThreadProps,
 } from "@/v2/primitives/markdown/CommentThread";
 import { V2Icon } from "@/v2/theme/icons";
-import { text } from "@/v2/theme/shared";
+import { motion, text } from "@/v2/theme/shared";
 import { ease, font, tokens } from "@/v2/theme/tokens.stylex";
 
 /** A diff with more lines than this starts closed: the reader opens it. */
@@ -210,7 +210,9 @@ function DiffFile({
             <span {...stylex.props(styles.removed)}>−{counts.removed}</span>
           </span>
         ) : (
-          <span {...stylex.props(styles.none)}>{loading ? "Loading…" : "Not in this change"}</span>
+          <span {...stylex.props(styles.none, loading && motion.delayed)}>
+            {loading ? "Loading…" : "Not in this change"}
+          </span>
         )}
       </button>
       {open && (

@@ -7,7 +7,7 @@ import { useSyncExternalStore, type Dispatch, type SetStateAction } from "react"
 import { threadTitle } from "@/shared/threads";
 import type { ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
-import { text } from "@/v2/theme/shared";
+import { motion, text } from "@/v2/theme/shared";
 import type { PageName, SidebarView } from "@/v2/app/types";
 import type { Notifications } from "@/v2/app/use-notifications";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
@@ -144,7 +144,7 @@ export function LeftSidebar({
             onMarkAllRead={() => notifications.markRead()}
           />
         ) : connecting ? (
-          <div {...stylex.props(styles.connecting)}>Connecting to Med…</div>
+          <div {...stylex.props(styles.connecting, motion.delayed)}>Connecting to Med…</div>
         ) : (
           <SidebarList
             activateOnArrows={!compact}

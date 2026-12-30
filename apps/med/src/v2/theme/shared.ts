@@ -6,6 +6,12 @@ const pulse = stylex.keyframes({
   "50%": { opacity: 0.35 },
   "100%": { opacity: 1 },
 });
+// Match Classic's ui.delayed. Reserve the status row, but do not flash
+// or announce it for a fast read. This only delays feedback, never data.
+const reveal = stylex.keyframes({
+  from: { opacity: 0, visibility: "hidden" },
+  to: { opacity: 1, visibility: "visible" },
+});
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 /** Type treatments that many surfaces share. */
@@ -19,6 +25,12 @@ export const text = stylex.create({
 });
 
 export const motion = stylex.create({
+  delayed: {
+    animationName: reveal,
+    animationDuration: { default: "150ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
+    animationDelay: "300ms",
+    animationFillMode: "backwards",
+  },
   /** A slow pulse for work in progress; still when motion is reduced. */
   pulse: {
     animationName: { default: pulse, "@media (prefers-reduced-motion: reduce)": "none" },
@@ -30,6 +42,7 @@ export const motion = stylex.create({
   spin: {
     animationName: { default: spin, "@media (prefers-reduced-motion: reduce)": "none" },
     animationDuration: "0.9s",
+    animationDelay: "300ms",
     animationTimingFunction: "linear",
     animationIterationCount: "infinite",
   },

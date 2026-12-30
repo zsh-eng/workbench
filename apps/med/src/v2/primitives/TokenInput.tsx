@@ -21,7 +21,7 @@ import type { ReplyBox, SendReply } from "@/v2/behaviors/reply-box";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
-import { text } from "@/v2/theme/shared";
+import { motion, text } from "@/v2/theme/shared";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const TOKEN_ICON: Record<PromptToken["kind"], V2IconName> = {
@@ -412,7 +412,7 @@ export function TokenInput({
             </span>
           )}
           {sending > 0 && (
-            <span {...stylex.props(styles.sending, text.truncate)}>
+            <span {...stylex.props(styles.sending, text.truncate, motion.delayed)}>
               {sending === 1 ? "Sending…" : `Sending ${sending} replies…`}
             </span>
           )}
@@ -464,8 +464,6 @@ export function TokenInput({
   );
 }
 
-// A local acknowledgment normally arrives before this appears.
-const showSending = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 const styles = stylex.create({
   // The message box, as classic Med's: a raised card with a hairline that
   // firms while anything inside has the focus, and a soft shadow under it.
@@ -631,10 +629,6 @@ const styles = stylex.create({
   sending: {
     color: tokens.muted,
     fontSize: 12,
-    animationName: showSending,
-    animationFillMode: "backwards",
-    animationDelay: "160ms",
-    animationDuration: "1ms",
   },
   failure: { fontSize: 12, color: tokens.warning },
   recover: {
