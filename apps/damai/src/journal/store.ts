@@ -96,7 +96,24 @@ export async function pack(blob: Blob, type = blob.type): Promise<Packed> {
   };
 }
 
-async function append(tx: Write, e: JournalEvent, local: boolean) {
+const complete = (cursor: Cursor) => cursor.after !== undefined && cursor.before === undefined;
+
+// A newest-first backfill may stop between an edit and its parents. Seal
+// that gap before advancing the last page. Use keys only, never media or
+// message bodies, and check each distinct parent once.
+async function verifyParents(tx: Write, cursor: Cursor) {
+  const events = tx.objectStore("events");
+  let parent = await events.index("parent").openKeyCursor(null, "nextunique");
+  if (parent) {
+    const ids = new Set(await events.getAllKeys());
+    while (parent) {
+      if (!ids.has(parent.key)) throw historyError();
+      parent = await parent.continue();
+    }
+  }
+  await tx.objectStore("state").put(cursor, "verifiedParents");
+}
+async function append(tx: Write, e: JournalEvent, local: boolean, requireParents = local) {
   const events = tx.objectStore("events"),
     heads = tx.objectStore("heads");
   const known = await events.get(e.id);
@@ -110,6 +127,7 @@ async function append(tx: Write, e: JournalEvent, local: boolean) {
   // Historical pages can arrive in reverse. Check both sides of every
   // edge as soon as they meet. A local commit must have every parent.
   if (local || existing.length === parents.length) validateParents(e, existing);
+  else if (requireParents) throw historyError();
   else for (const p of existing) checkLink(p, e);
   const children = await events.index("parent").getAll(e.id);
   for (const child of children) {
@@ -490,6 +508,12 @@ export class Journal {
           (await tx.objectStore("events").count()) !== (await tx.objectStore("outbox").count()))
       )
         throw historyError();
+      if (prior && complete(prior)) {
+        // Recheck cursors written by builds that could finalize an orphan.
+        const verified = await state.get("verifiedParents");
+        if (verified?.after !== prior.after || verified?.hub !== hub)
+          await verifyParents(tx, prior);
+      }
       if (!prior) await state.add({ hub }, "sync");
       return prior ?? { hub };
     });
@@ -502,7 +526,13 @@ export class Journal {
         before = await state.get("sync");
       if (!before || next.hub !== cursor.hub || !sameCursor(before, cursor))
         throw Error("Another window advanced journal sync.");
-      for (const event of batch) if (await append(tx, event, false)) changed.add(event.message);
+      const forward = complete(before);
+      for (const event of batch)
+        if (await append(tx, event, false, forward)) changed.add(event.message);
+      if (complete(next)) {
+        if (forward) await state.put(next, "verifiedParents");
+        else await verifyParents(tx, next);
+      }
       await state.put(next, "sync");
     });
     if (changed.size) this.emit({ messages: [...changed], objects: [], local: false });

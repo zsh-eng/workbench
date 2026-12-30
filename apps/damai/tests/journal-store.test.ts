@@ -204,6 +204,44 @@ it("rolls back partial merges and preserves the draft if the last parent is miss
   expect(await store.draft(draft.id)).toBeUndefined();
 });
 
+it("rejects missing parents on the first complete page or a forward pull, atomically", async () => {
+  const store = await db();
+  const cursor = await store.bind("personal");
+  const root = createEvent(note("Today"), actor, [], now, id(1));
+  const edit = createEvent(note("Tonight"), actor, [root], now, id(2));
+  const independent = createEvent(note("Afternoon"), actor, [], now, id(3));
+  for (const position of [cursor, { ...cursor, after: 0 }]) {
+    if (position !== cursor) await store.receive(cursor, [], position);
+    await expect(
+      store.receive(position, [independent, edit], { ...position, after: 2 }),
+    ).rejects.toThrow("history");
+    expect(await store.cursor()).toEqual(position);
+    expect((await store.page()).rows).toEqual([]);
+  }
+  await store.receive({ ...cursor, after: 0 }, [root, edit], { ...cursor, after: 2 });
+  expect((await store.head(root.id))?.event).toEqual(edit);
+});
+
+it("allows reverse history across restarts but verifies all parents when the gap closes", async () => {
+  const key = crypto.randomUUID();
+  let store = await db(key);
+  const cursor = await store.bind("personal");
+  const root = createEvent(note("Tea"), actor, [], now, id(1));
+  const second = createEvent(note("Milk"), actor, [root], now, id(2));
+  const third = createEvent(note("Sugar"), actor, [second], now, id(3));
+  const backfill = { ...cursor, after: 3, before: 3 };
+  const done = { ...cursor, after: 3 };
+  await store.receive(cursor, [third], backfill);
+  store.close();
+  store = await db(key);
+  await expect(store.receive(backfill, [root], done)).rejects.toThrow("history");
+  expect(await store.cursor()).toEqual(backfill);
+  expect(await store.versions(root.id)).toEqual([third]);
+  await store.receive(backfill, [second, root], done);
+  expect(await store.versions(root.id)).toEqual([third, second, root]);
+  expect(await store.cursor()).toEqual(done);
+});
+
 const seedStart = Number(process.env.JOURNAL_SEED ?? 171);
 const cases = Number(process.env.JOURNAL_CASES ?? (process.env.JOURNAL_SEED ? 1 : 8));
 if (seedStart >>> 0 !== seedStart || !Number.isInteger(cases) || cases < 1 || cases > 4096)
@@ -258,7 +296,8 @@ for (let k = 0; k < cases; k++) {
         const batch: JournalEvent[] = [];
         for (let n = 1 + pick(6); n > 0 && shuffled.length; n--)
           batch.push(...shuffled.splice(pick(shuffled.length), 1));
-        const next = { ...cursor, after: i + 1 };
+        // Out-of-order delivery models a still-open historical backfill.
+        const next = { ...cursor, after: all.length, before: shuffled.length || undefined };
         await store.receive(cursor, batch, next);
         for (const e of batch) delivered.set(e.id, e);
         if (pick(4) === 0) {
