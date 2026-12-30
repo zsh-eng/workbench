@@ -14,7 +14,12 @@ function tex(block: boolean): TokenizerAndRendererExtension {
     name,
     level: block ? "block" : "inline",
     start(src) {
-      return src.search(block ? /(?:^|\n)(?:\$\$|\\\[)/ : /\$|\\[([]/);
+      if (!block) return src.search(/\$|\\[([]/);
+      // Stop at the next blank line unless its final newline introduces
+      // a formula. Marked needs that exact offset to preserve line breaks.
+      // The tokenizer still reads the entire formula, including blanks.
+      const next = /(?:^|\n)(\$\$|\\\[)|\n[ \t]*\n(?!\$\$|\\\[)/.exec(src);
+      return next?.[1] ? next.index : -1;
     },
     tokenizer(src) {
       const match = display.exec(src) ?? (!block && inline.exec(src));
@@ -32,12 +37,40 @@ function tex(block: boolean): TokenizerAndRendererExtension {
     },
   };
 }
-const markdown = new Marked({ gfm: true, breaks: true, extensions: [tex(true), tex(false)] });
+const options = { gfm: true, breaks: true, extensions: [tex(true), tex(false)] };
+const standard = new Marked(options);
+export const longNoteLength = 64_000;
+function parser(source: string) {
+  if (source.length < longNoteLength) return standard;
+  // On WebKit, a failed Setext heading match can scan the rest of the book
+  // for each paragraph. An underline can't follow a blank line. Marked turns
+  // off its other block prefix checks when a tokenizer is customized, so
+  // keep the inexpensive checks for the other costly rules here too.
+  // Returning false lets Marked parse each candidate with its full context.
+  return new Marked({
+    ...options,
+    tokenizer: {
+      lheading(src) {
+        if (/\n(?:[ \t]*\n| {0,3}(=+|-+)[ \t]*(?:\n|$))/.exec(src)?.[1]) return false;
+      },
+      hr(src) {
+        if (/^ {0,3}[-*_][ \t]*[-*_][ \t]*[-*_]/.test(src)) return false;
+      },
+      blockquote(src) {
+        if (/^ {0,3}>/.test(src)) return false;
+      },
+      html(src) {
+        if (/^ {0,3}</.test(src)) return false;
+      },
+    },
+  });
+}
 
 // Read links from parsed Markdown. Examples in fenced or inline code,
 // escaped brackets and plain URL fragments aren't outgoing references.
 export function linksTo(text: string, path: string) {
   let found = false;
+  const markdown = parser(text);
   void markdown.walkTokens(markdown.lexer(text), (token) => {
     if (token.type === "link" && (token.href === path || token.href.startsWith(path + "?")))
       found = true;
@@ -45,7 +78,7 @@ export function linksTo(text: string, path: string) {
   return found;
 }
 export function noteContent(source: string, images = new Map<string, string>(), html = false) {
-  const value = html ? source : markdown.parse(source, { async: false });
+  const value = html ? source : parser(source).parse(source, { async: false });
   return clean(value, images, false, true);
 }
 

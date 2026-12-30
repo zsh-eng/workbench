@@ -31,6 +31,15 @@
 .note-prose:is([data-ready="false"]) {
   white-space: pre-wrap;
 }
+@supports (contain-intrinsic-block-size: auto 1lh) {
+  .note-page:has(.note-prose[data-long]) {
+    overflow-anchor: auto;
+  }
+  .note-prose[data-long] > p:not(:has(a, img, [data-formula])) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--note-paragraph-size);
+  }
+}
 .note-prose > :first-child,
 .note-prose > div:first-child > :first-child {
   margin-top: 0;

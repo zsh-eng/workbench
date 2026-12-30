@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { noteContent, originalMatches } from "./render";
+import { longNoteLength, noteContent, originalMatches } from "./render";
 import { attachmentPictures, type DraftImage } from "./attachments";
 import { decorate } from "./embeds";
 import { showFigures } from "./figures";
@@ -76,6 +76,19 @@ export function NoteBody({
       }
       if (!active) return;
       const fragment = noteContent(raw, images, html);
+      // Keep the full sanitized document available for search and selection.
+      // Estimate paragraph height until the browser first lays it out.
+      const long = raw.length >= longNoteLength && fragment.childElementCount > 100;
+      root.toggleAttribute("data-long", long);
+      if (long) {
+        // Estimate each paragraph separately at ~64 characters per line in
+        // the 36em reading column to keep long jumps close to their target.
+        for (const paragraph of fragment.children) {
+          if (!(paragraph instanceof HTMLParagraphElement)) continue;
+          const lines = Math.max(1, Math.ceil(paragraph.textContent.length / 64));
+          paragraph.style.setProperty("--note-paragraph-size", lines + "lh");
+        }
+      }
       release?.();
       if (fragment.childNodes.length || !raw) root.replaceChildren(fragment);
       else root.textContent = text;
@@ -128,6 +141,19 @@ export function NoteBody({
       <div
         className="note-prose prose"
         ref={host}
+        onFocus={(e) => {
+          const target = e.target;
+          if (!e.currentTarget.hasAttribute("data-long") || !target.matches("a:focus-visible"))
+            return;
+          // A tab jump reveals nearby paragraphs over several frames. Keep
+          // the link visible during that layout, then allow free scrolling.
+          const anchor = new ResizeObserver(() => {
+            if (document.activeElement === target)
+              target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          });
+          anchor.observe(e.currentTarget);
+          setTimeout(() => anchor.disconnect(), 150);
+        }}
         onClick={(e) => {
           if (e.target instanceof HTMLImageElement && e.target.src && !e.target.closest("a")) {
             zoom(e.target.src);
