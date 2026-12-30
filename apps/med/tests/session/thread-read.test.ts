@@ -1,6 +1,10 @@
 import { expect, test } from "vite-plus/test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { readTranscriptPage } from "../../src/host/agent-transcripts";
 import type { SessionEvent } from "../../src/shared/agent-session";
-import { readEnough, readTurns, threadText } from "../../src/host/thread-read";
+import { readEnough, readTurns, threadText, transcriptEvents } from "../../src/host/thread-read";
 
 const at = Date.UTC(2026, 10, 25, 6, 0);
 let next = 0;
@@ -71,4 +75,115 @@ test("a transcript's end is enough once it holds a turn more than the text print
   expect(readEnough(events, { last: 2 })).toBe(false);
   expect(readEnough(events, { all: true })).toBe(false);
   expect(readEnough(events, {})).toBe(false);
+  // A large, possibly incomplete prompt alone does not establish a turn boundary.
+  const huge = prompt("多".repeat(45_000));
+  expect(readEnough([huge], {})).toBe(false);
+  expect(readEnough([...events, huge], {})).toBe(true);
+});
+
+const timestamp = new Date(at).toISOString();
+const lines = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+
+test.each(["claude", "codex", "pi"] as const)(
+  "a short %s read leaves earlier history alone and grows for a long turn",
+  async (agent) => {
+    const root = await mkdtemp(join(tmpdir(), "med-thread-read-"));
+    try {
+      const path = join(root, "session.jsonl");
+      const session = { agent, id: "example" };
+      const message = (role: "user" | "assistant", value: string) => {
+        const content = [{ type: "text", text: value }];
+        if (agent === "codex")
+          return {
+            timestamp,
+            type: "response_item",
+            payload: {
+              type: "message",
+              role,
+              content: [{ type: role === "user" ? "input_text" : "output_text", text: value }],
+            },
+          };
+        return { timestamp, type: agent === "pi" ? "message" : role, message: { role, content } };
+      };
+      const row = (index: number) => [
+        message("user", `Tide ${index}`),
+        message("assistant", `Reply ${index} 🌕`),
+      ];
+      const records = [
+        ...row(1),
+        message("user", "Large turn"),
+        message("assistant", "high tide ".repeat(38_000)),
+        ...row(3),
+        ...row(4),
+      ];
+      await writeFile(path, lines(records));
+
+      const full = readTurns((await readTranscriptPage(session, path, Infinity)).events);
+      expect(full.map((turn) => turn.prompt)).toEqual(["Tide 1", "Large turn", "Tide 3", "Tide 4"]);
+      const short = await transcriptEvents(session, path, { last: 1 });
+      expect(short.complete).toBe(false);
+      expect(readTurns(short.events)).toEqual(full.slice(-2));
+      for (const choice of [{ last: 3 }, { all: true }]) {
+        const read = await transcriptEvents(session, path, choice);
+        expect(read.complete).toBe(true);
+        expect(readTurns(read.events)).toEqual(full);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test("the browser opens a child transcript while the CLI keeps only the parent and tool title", async () => {
+  const root = await mkdtemp(join(tmpdir(), "med-thread-child-"));
+  try {
+    const session = { agent: "claude" as const, id: "sample" };
+    const path = join(root, session.id + ".jsonl");
+    const assistant = (content: unknown[]) => ({
+      type: "assistant",
+      timestamp,
+      message: { role: "assistant", content },
+    });
+    const reply = (text: string) => assistant([{ type: "text", text }]);
+    await writeFile(
+      path,
+      lines([
+        { type: "user", timestamp, message: { role: "user", content: "When can we sail?" } },
+        assistant([
+          {
+            type: "tool_use",
+            id: "call",
+            name: "Agent",
+            input: { description: "Check tide tables" },
+          },
+        ]),
+        {
+          type: "user",
+          timestamp,
+          toolUseResult: { agentId: "tide" },
+          message: {
+            role: "user",
+            content: [{ type: "tool_result", tool_use_id: "call", content: "raw tool data" }],
+          },
+        },
+        reply("This evening."),
+      ]),
+    );
+    const folder = join(root, session.id, "subagents");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "agent-tide.jsonl"), lines([reply("Child scratch.")]));
+    const page = await readTranscriptPage(session, path, Infinity);
+    expect(page.events.some((e) => e.update._meta?.med?.parentToolCallId === "call")).toBe(true);
+    const { events } = await transcriptEvents(session, path, { all: true });
+    expect(readTurns(events)).toEqual(readTurns(page.events));
+    expect(events.map((e) => e.update.sessionUpdate)).toEqual([
+      "user_message_chunk",
+      "tool_call",
+      "agent_message_chunk",
+    ]);
+    expect(events[1]!.update).not.toHaveProperty("rawInput");
+    expect(JSON.stringify(events)).not.toContain("raw tool data");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

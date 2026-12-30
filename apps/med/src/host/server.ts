@@ -230,7 +230,7 @@ import {
   type SavedReviewCreate,
 } from "../shared/saved-review";
 import { defaultStateDirectory, getPersistentToken, publishConnection } from "./runtime/connection";
-import { readEnough, readTurns, threadText, transcriptEvents } from "./thread-read";
+import { readTurns, threadText, transcriptEvents } from "./thread-read";
 import { medCommand } from "./runtime/med-command";
 import { ownedEnvironment, writeMedCommand } from "./thread-agents";
 import { lastSaid } from "../shared/comment-thread";
@@ -1798,7 +1798,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 "The session's transcript is not on this computer.",
                 404,
               );
-            read = await transcriptEvents(session, path, (events) => readEnough(events, choice));
+            read = await transcriptEvents(session, path, choice);
           }
           const entry = threads.entry(threadId);
           const text = threadText(

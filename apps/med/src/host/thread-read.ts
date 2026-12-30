@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import type { SessionEvent } from "../shared/agent-session";
 import type { AgentSession } from "../shared/saved-review";
-import { readTranscriptPage } from "./agent-transcripts";
+import { readParentPage } from "./agent-transcripts";
 
 // A thread as text, for another agent (`med thread read`, docs/usage/threads.md):
 // the user's prompts, the agent's replies, and one line of each turn's tools.
@@ -139,21 +139,55 @@ export function threadText(
   return `${[...head, ...texts.slice(from)].join("\n\n")}\n`;
 }
 
-/** A transcript's updates, oldest first, read from its end in pages until
- * `enough` says the turns suffice. */
+/** Keep only the fields readTurns uses. In particular, a tool's output and
+ * screenshots must not stay in memory while --all reads the next page. */
+function textEvent(event: SessionEvent): SessionEvent | undefined {
+  const { at, update } = event;
+  if (update._meta?.med?.parentToolCallId) return;
+  switch (update.sessionUpdate) {
+    case "user_message_chunk":
+    case "agent_message_chunk":
+      return update.content.type === "text" ? event : undefined;
+    case "tool_call":
+      return {
+        at,
+        update: { sessionUpdate: "tool_call", toolCallId: update.toolCallId, title: update.title },
+      };
+    case "compaction_update":
+      return {
+        at,
+        update: {
+          sessionUpdate: "compaction_update",
+          compactionId: update.compactionId,
+          status: update.status,
+        },
+      };
+  }
+}
+
+/** Start a short read with the last 64 KiB. A long turn quickly grows the
+ * read to a regular history page. --all reads full pages from the start. */
 export async function transcriptEvents(
   session: Pick<AgentSession, "agent" | "id">,
   path: string,
-  enough: (events: SessionEvent[]) => boolean = () => false,
+  choice: ReadChoice = {},
 ) {
   const pages: SessionEvent[][] = [];
   let before = (await stat(path)).size;
+  let bytes = choice.all ? Infinity : choice.last ? 64 * 1024 : 256 * 1024;
+  let prompts = 0;
   while (before > 0) {
-    const page = await readTranscriptPage(session, path, before);
+    const page = await readParentPage(session.agent, path, before, bytes, textEvent);
     pages.unshift(page.events);
     if (page.start >= before) break;
     before = page.start;
-    if (enough(pages.flat())) break;
+    if (!before || choice.all) continue;
+    bytes *= 4;
+    // A prompt may have several chunks. Don't reassemble the history until
+    // there can be at least one prompt preceding the requested turns.
+    for (const { update } of page.events)
+      if (update.sessionUpdate === "user_message_chunk") prompts++;
+    if (prompts > (choice.last ?? 1) && readEnough(pages.flat(), choice)) break;
   }
   return { events: pages.flat(), complete: before <= 0 };
 }
@@ -164,6 +198,7 @@ export function readEnough(events: SessionEvent[], choice: ReadChoice) {
   if (choice.all) return false;
   const turns = readTurns(events);
   if (choice.last !== undefined) return turns.length > choice.last;
+  if (turns.length < 2) return false;
   let size = 0;
   for (const turn of [...turns].reverse()) {
     size += turnText(turn, "").length;

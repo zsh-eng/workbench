@@ -758,6 +758,32 @@ export function createTranscriptFeeds(linger = FEED_LINGER_MS) {
 /** An earlier page reads at most this much before its end. */
 const PAGE_BYTES = 4 * 1024 * 1024;
 
+async function pageLines(path: string, before: number, bytes = PAGE_BYTES) {
+  const end = Math.min(Math.max(0, before), (await stat(path)).size);
+  return readSpan(path, Math.max(0, end - Math.min(bytes, PAGE_BYTES)), end);
+}
+
+/** A text-only read needs the parent transcript. The browser's richer page
+ * below also follows every child and includes tool results and images. */
+export async function readParentPage(
+  agent: AgentSession["agent"],
+  path: string,
+  before: number,
+  bytes: number,
+  keep: (event: SessionEvent) => SessionEvent | undefined,
+) {
+  const { lines, first: start } = await pageLines(path, before, bytes);
+  const reader = createTranscriptReader(agent);
+  const events: SessionEvent[] = [];
+  for (const line of lines) {
+    for (const event of reader.line(line)) {
+      const selected = keep(event);
+      if (selected) events.push(selected);
+    }
+  }
+  return { events: events.sort((a, b) => a.at - b.at), start };
+}
+
 /**
  * The updates of the lines before byte offset `before`: a page that ends
  * where the first view or the page after it starts. Subagents that the page
@@ -768,8 +794,7 @@ export async function readTranscriptPage(
   path: string,
   before: number,
 ) {
-  const end = Math.min(Math.max(0, before), (await stat(path)).size);
-  const { lines, first: start } = await readSpan(path, Math.max(0, end - PAGE_BYTES), end);
+  const { lines, first: start } = await pageLines(path, before);
   const events: SessionEvent[] = [];
   if (session.agent === "codex") {
     // The spawn's output and its activity event both name the child.
