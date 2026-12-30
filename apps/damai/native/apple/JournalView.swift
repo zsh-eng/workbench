@@ -199,7 +199,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         super.viewWillDisappear(animated)
         pull.cancel()
         table.scrollsToTop = false
-        persist()
+        if pendingComposer != nil { persist() }
         stopAudio()
         if composer.isRecording { finishVoice(false) }
     }
@@ -290,12 +290,33 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func watchWriter() {
-        writer.onError = { [weak self] err in self?.journalError(err) }
+        writer.draftStatus = { [weak self, weak owner = writer] error in
+            guard let self, owner === writer else { return }
+            guard let error else { notice.dismiss(); return }
+            guard notice.button.isHidden || notice.button.accessibilityHint != error.localizedDescription else { return }
+            // A transient write error must not steal the keyboard.
+            notice.show("Draft not saved · Retry", image: "arrow.clockwise", persistent: true) { [weak self] in
+                self?.persist()
+            }
+            notice.button.accessibilityHint = error.localizedDescription
+        }
+    }
+
+    // Every save changes the token. A keystroke during a lookup either
+    // schedules another save or already has a new token. Keep the composer
+    // with its owner in both cases, even with overlapping Edit requests.
+    private func stillHere(_ owner: JournalWriter, _ ticket: String) -> Bool {
+        writer === owner && writer.draft.token == ticket && pendingComposer == nil
+            && !composer.composing && !sending && navigationController?.topViewController === self
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer.view !== table, let editor = navigationController?.topViewController as? JournalDocument {
             return editor.canSwipeBack()
+        }
+        if gestureRecognizer.view !== table && navigationController?.topViewController === self {
+            if pendingComposer != nil { persist() }
+            guard !composer.composing, !writer.saving, writer.failed == nil else { return false }
         }
         if #available(iOS 26, *), gestureRecognizer === navigationController?.interactiveContentPopGestureRecognizer {
             return (navigationController?.viewControllers.count ?? 0) >= 2 && !sending
@@ -319,7 +340,32 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     @objc private func tapped() { composer.endEditing(true) }
     private func leave() {
         guard !sending else { return }
-        navigationController?.popViewController(animated: true)
+        composer.finishComposition()
+        if pendingComposer != nil || writer.failed != nil { persist() }
+        if !writer.saving {
+            navigationController?.popViewController(animated: true)
+            return
+        }
+        let owner = writer, ticket = owner.draft.token
+        Task { [self] in
+            await owner.flush()
+            guard stillHere(owner, ticket) else { return }
+            guard let error = owner.failed else {
+                navigationController?.popViewController(animated: true)
+                return
+            }
+            // Mobile retains Journal across tab changes. If storage stays
+            // unavailable, let the user return without destroying this copy.
+            guard presentedViewController == nil else { return }
+            let alert = UIAlertController(title: "Draft couldn’t be saved",
+                                          message: error.localizedDescription + " Closing the app could lose this draft.",
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Keep writing", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Return to Notes", style: .default) { [weak self] _ in
+                self?.navigationController?.popViewController(animated: true)
+            })
+            present(alert, animated: true)
+        }
     }
     private func stopAudio() { JournalSound.stopPlayback() }
 
@@ -689,19 +735,29 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func clearStage() {
-        if let prior = parked {
-            pendingComposer?.cancel()
-            if writer.earlierDraft != nil { persist() }
-            else { writer.save(discard: true) }
-            writer = prior
-            parked = nil
-            original = JournalBody(kind: .text, text: "")
-        } else {
+        guard !sending, session == nil else { return }
+        composer.finishComposition()
+        guard let prior = parked else {
             writer.draft.body = JournalBody(kind: .text, text: composer.field.text)
             writer.files.removeAll()
             persist()
+            composer.configure(writer.draft)
+            return
         }
-        composer.configure(writer.draft)
+        pendingComposer?.cancel()
+        pendingComposer = nil
+        if writer.earlierDraft != nil { persist() }
+        else { writer.save(discard: true) }
+        let owner = writer, ticket = owner.draft.token
+        Task { [self] in
+            await owner.flush()
+            guard stillHere(owner, ticket), session == nil else { return }
+            if let error = owner.failed { journalError(error); return }
+            writer = prior
+            parked = nil
+            original = JournalBody(kind: .text, text: "")
+            composer.configure(writer.draft)
+        }
     }
 
     // Editing the current entry and picking a version in History both
@@ -737,17 +793,20 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func edit(_ event: JournalRecord, parents: [String]? = nil) {
         if event.body.kind == .document { openDocument(event, parents: parents); return }
         guard !sending, session == nil else { return }
+        composer.finishComposition()
         persist()
+        let owner = writer, ticket = owner.draft.token
         Task { [self] in
             do {
-                await writer.flush()
+                await owner.flush()
+                guard stillHere(owner, ticket), session == nil else { return }
+                if let error = owner.failed { throw error }
                 let initial = JournalDraft(body: event.body, parents: parents ?? [event.id], base: event.message)
-                if let error = writer.failed { throw error }
                 let draft = try await chosenDraft(initial)
                 let first: JournalRecord?
                 if let base = draft?.parents.first { first = try await store.event(base) }
                 else { first = event }
-                guard !sending && session == nil && navigationController?.topViewController === self else { return }
+                guard stillHere(owner, ticket), session == nil, !indexOpen else { return }
                 if parked == nil { parked = writer }
                 writer = JournalWriter(store: store, initial: draft ?? initial, restored: draft != nil)
                 if let draft, draft.parents != initial.parents { writer.earlierDraft = first?.editDate }
@@ -770,6 +829,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         persist()
         let submitted = writer
+        if submitted.failed != nil { notice.dismiss() }
         let editing = parked != nil
         let before = original
         let followUp = submitted.draft.following ?? ""
@@ -787,7 +847,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let result = try await submitted.send()
                 sending = false
                 composer.busy(false)
-                if composer.field.markedTextRange == nil && !composer.field.text.isEmpty { persist() }
+                // Clearing a parked thought is an edit too. Its debounce
+                // may already have fired while the prior send was in flight.
+                if !composer.composing && (editing || !composer.field.text.isEmpty) { persist() }
                 sent(result, edit: editing)
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
             } catch {

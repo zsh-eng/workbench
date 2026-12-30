@@ -165,8 +165,18 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         field.becomeFirstResponder()
     }
 
+    var composing: Bool { field.markedTextRange != nil || place.markedTextRange != nil }
+
+    func finishComposition() {
+        if field.markedTextRange != nil { field.unmarkText() }
+        if place.markedTextRange != nil {
+            place.unmarkText()
+            place.sendActions(for: .editingChanged)
+        }
+    }
+
     private func submit() {
-        guard !pending, !isRecording, field.markedTextRange == nil, place.markedTextRange == nil else { return }
+        guard !pending, !isRecording, !composing else { return }
         if place.isFirstResponder { field.becomeFirstResponder() }
         onSend?()
     }

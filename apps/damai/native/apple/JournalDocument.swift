@@ -15,8 +15,7 @@ final class JournalWriter {
     private var version = 0
     private(set) var failed: Error?
     var saving: Bool { queued != nil }
-    var onError: ((Error) -> Void)?
-    var draftStatus: ((Bool) -> Void)?
+    var draftStatus: ((Error?) -> Void)?
 
     init(store: JournalLocal, initial: JournalDraft, restored: Bool = false) {
         self.store = store
@@ -44,14 +43,12 @@ final class JournalWriter {
                     // stage. A caption edit doesn't duplicate the media.
                     if ticket == version { files.removeAll() }
                 }
-                if failed != nil { draftStatus?(true) }
+                if failed != nil { draftStatus?(nil) }
                 failed = nil
             } catch {
                 if ticket == version {
-                    let repeated = failed?.localizedDescription == error.localizedDescription
                     failed = error
-                    draftStatus?(false)
-                    if !repeated { onError?(error) }
+                    draftStatus?(error)
                 }
             }
         }
@@ -147,12 +144,12 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
             guard let url = Browser.webURL(target) else { return }
             self?.present(Browser.preview(url), animated: true)
         }
-        writer.draftStatus = { [weak self] saved in
+        writer.draftStatus = { [weak self] error in
             guard let self, !sending else { return }
-            if !saved { dirty = true }
+            if error != nil { dirty = true }
             // Autosave must never interrupt typing. Explain the exact
             // problem, with a choice to keep writing, when leaving.
-            navigationItem.title = saved ? earlierTitle : "Draft not saved"
+            navigationItem.title = error == nil ? earlierTitle : "Draft not saved"
         }
         let close = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in
             self?.close()
