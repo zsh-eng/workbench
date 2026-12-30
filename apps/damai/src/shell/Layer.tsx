@@ -785,6 +785,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
       {mobile && <div aria-hidden {...stylex.props(s.shade)} ref={shade} />}
       <dialog
         inert={exiting}
+        aria-hidden={exiting || undefined}
         data-sheet={mobile ? layer.type : undefined}
         key={layer.type}
         ref={ref}

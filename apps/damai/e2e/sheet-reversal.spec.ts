@@ -11,7 +11,7 @@ test.use({
 // arrive while the old sheet is still moving off screen.
 function reopen(page: Page, command: string) {
   return page.evaluate((id) => {
-    const old = document.querySelector("dialog[inert]");
+    const old = document.querySelector('dialog[inert][aria-hidden="true"]:not([open])');
     window.dispatchEvent(new CustomEvent("damai:command", { detail: { id } }));
     return !!old;
   }, command);
