@@ -256,9 +256,28 @@ export class Journal {
       : newer
         ? IDBKeyRange.lowerBound(since, true)
         : IDBKeyRange.upperBound(since, true);
-    let cursor = await tx.store
-      .index(kind ? "kind" : "time")
-      .openCursor(range, newer ? "next" : "prev");
+    const index = tx.store.index(kind ? "kind" : "time");
+    const direction = newer ? "next" : "prev";
+    // One request per bounded page. Earlier WebViews still need a cursor
+    // for reverse reads. idb wraps new browser methods even when the
+    // installed DOM types don't yet expose the overload.
+    const batch = index as typeof index & {
+      getAllRecords?: (options: {
+        query: IDBKeyRange;
+        count: number;
+        direction: IDBCursorDirection;
+      }) => Promise<{ value: Head }[]>;
+    };
+    if (batch.getAllRecords) {
+      const entries = await batch.getAllRecords({ query: range, count: limit + 1, direction });
+      const rows = entries.slice(0, limit).map((r) => r.value);
+      return { rows: newer ? rows : rows.reverse(), more: entries.length > limit };
+    }
+    if (newer) {
+      const rows = await index.getAll(range, limit + 1);
+      return { rows: rows.slice(0, limit), more: rows.length > limit };
+    }
+    let cursor = await index.openCursor(range, direction);
     const rows: Head[] = [];
     while (cursor && rows.length < limit) {
       rows.push(cursor.value);
