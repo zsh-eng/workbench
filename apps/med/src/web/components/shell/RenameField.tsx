@@ -55,9 +55,13 @@ export function RenameField({
     if (!refocus) return;
     const id = thread.id;
     requestAnimationFrame(() => {
-      const target = back.current?.isConnected
-        ? back.current
-        : document.querySelector<HTMLElement>(`[data-thread="${CSS.escape(id)}"]`);
+      // A closing menu can still be connected for its exit animation.
+      // Focusing its Rename item would strand focus on body when it leaves.
+      const before = back.current;
+      const target =
+        before?.isConnected && !before.closest('[role="menu"], [role="menuitem"]')
+          ? before
+          : document.querySelector<HTMLElement>(`button[data-thread="${CSS.escape(id)}"]`);
       target?.focus({ preventScroll: true });
     });
   };
