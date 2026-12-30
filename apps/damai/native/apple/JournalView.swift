@@ -315,6 +315,26 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                       width: view.bounds.width, height: 0)
     }
 
+    // Day labels belong to the first visible item of a day. When a page
+    // crosses midnight or splits a day the label can move to another row.
+    // Preserve the content's position, independent of that leading space.
+    private typealias Anchor = (id: String, y: CGFloat)
+    private func contentTop(_ path: IndexPath) -> CGFloat {
+        let gap = documents?.heading(at: path.row) ?? layouts[path.row].bubbleFrame.minY
+        return table.rectForRow(at: path).minY + gap
+    }
+
+    private func readingAnchor() -> Anchor? {
+        guard let path = table.indexPathsForVisibleRows?.first(where: { rows.indices.contains($0.row) }) else { return nil }
+        return (rows[oppositeIndex(path.row)].id, contentTop(path) - table.contentOffset.y)
+    }
+
+    private func restore(_ anchor: Anchor) {
+        guard let position = rows.firstIndex(where: { $0.id == anchor.id }) else { return }
+        let path = IndexPath(row: oppositeIndex(position), section: 0)
+        setOffset(contentTop(path) - anchor.y)
+    }
+
     private func layoutPage() {
         guard !layingOut, view.bounds.width > 0, view.bounds.height > 0 else { return }
         layingOut = true
@@ -341,6 +361,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             composer.frame = CGRect(x: 0, y: floor(foot - height), width: bounds.width, height: height)
         }
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
+        let mark = !pinned && width != tableFrame.width ? readingAnchor() : nil
         if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
         jump.frame = CGRect(x: bounds.width-right-40, y: footer.minY-49, width: 40, height: 40)
         notice.layout(in: bounds, above: footer)
@@ -351,7 +372,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         updateInsets()
         if pinned { setOffset(newestOffset) }
-        else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
+        else if let mark {
+            table.layoutIfNeeded()
+            restore(mark)
+        } else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
     }
 
     private func setOffset(_ y: CGFloat) {
@@ -415,11 +439,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false) {
         if width == 0 { view.layoutIfNeeded() }
         let old = rows
-        let existing = table.indexPathsForVisibleRows?.first { $0.row < old.count }
-        var anchor: (String, CGFloat)?
-        if !pin, let path = existing {
-            anchor = (old[oppositeIndex(path.row)].id, table.rectForRow(at: path).minY - table.contentOffset.y)
-        }
+        let anchor = pin ? nil : readingAnchor()
         let before = table.contentOffset.y
         let wasStart = initial
         let index = currentKind == .document
@@ -455,9 +475,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let frame = table.rectForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
                 setOffset(frame.midY - (safeTop + 44 + footer.minY)/2)
             } else if pin { setOffset(newestOffset) }
-            else if let anchor, let index = rows.firstIndex(where: { $0.id == anchor.0 }) {
-                setOffset(table.rectForRow(at: IndexPath(row: oppositeIndex(index), section: 0)).minY - anchor.1)
-            }
+            else if let anchor { restore(anchor) }
             table.layoutIfNeeded()
         }
         layingOut = false

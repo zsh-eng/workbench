@@ -29,7 +29,8 @@ struct JournalDocuments {
     }
 
     var total: CGFloat { CGFloat(days.count) * height + CGFloat(days.compactMap { $0 }.count) * dateHeight }
-    func size(at row: Int) -> CGFloat { height + (days[row] == nil ? 0 : dateHeight) }
+    func heading(at row: Int) -> CGFloat { days[row] == nil ? 0 : dateHeight }
+    func size(at row: Int) -> CGFloat { height + heading(at: row) }
 }
 
 final class JournalDocumentRow: UITableViewCell {
@@ -81,7 +82,7 @@ final class JournalDocumentRow: UITableViewCell {
         self.history = history
         day.text = style.days[index]
         day.font = style.date
-        dayHeight = day.text == nil ? 0 : style.dateHeight
+        dayHeight = style.heading(at: index)
         title.font = style.title
         title.text = entry.body.title
         detail.font = style.preview
