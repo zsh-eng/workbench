@@ -90,7 +90,7 @@ enum JournalChrome {
         return mark
     }
 
-    static func symbol(_ name: String, size: CGFloat = 20, weight: UIImage.SymbolWeight = .regular) -> UIImage? {
+    nonisolated static func symbol(_ name: String, size: CGFloat = 20, weight: UIImage.SymbolWeight = .regular) -> UIImage? {
         UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: weight))
     }
 
@@ -117,7 +117,8 @@ enum JournalChrome {
 // scroll-linked wallpaper or per-frame path generation.
 @MainActor
 final class JournalWallpaper: UIImageView {
-    private static var renders = [Bool: UIImage]()
+    private var drawing: Task<Void, Never>?
+    private var requested: Bool?
 
     init() {
         super.init(frame: .zero)
@@ -137,14 +138,43 @@ final class JournalWallpaper: UIImageView {
         let flat = dark ? UIColor(red: 0.054, green: 0.111, blue: 0.155, alpha: 1)
                         : UIColor(red: 0.80, green: 0.90, blue: 0.87, alpha: 1)
         backgroundColor = flat
-        guard traitCollection.accessibilityContrast != .high else { image = nil; return }
-        if let existing = Self.renders[dark] { image = existing; return }
+        if traitCollection.accessibilityContrast == .high {
+            drawing?.cancel()
+            requested = nil
+            image = nil
+            return
+        }
+        guard requested != dark else { return }
+        requested = dark
+        drawing?.cancel()
+        image = nil
+        // No view state or resolved trait colors cross to the raster job.
+        // One cached controller needs only its current appearance in memory.
+        drawing = Task.detached(priority: .userInitiated) { [weak self] in
+            guard !Task.isCancelled else { return }
+            let bitmap = autoreleasepool { Self.raster(dark: dark, flat: flat) }
+            guard !Task.isCancelled else { return }
+            await self?.install(bitmap, dark: dark)
+        }
+    }
 
+    private func install(_ bitmap: UIImage, dark: Bool) {
+        guard requested == dark, !Task.isCancelled else { return }
+        if window != nil && JournalChrome.moving {
+            let blend = CATransition()
+            blend.type = .fade
+            blend.duration = 0.16
+            layer.add(blend, forKey: "appearance")
+        }
+        image = bitmap
+    }
+
+    nonisolated private static func raster(dark: Bool, flat: UIColor) -> UIImage {
         let size = CGSize(width: 480, height: 960)
         let format = UIGraphicsImageRendererFormat()
         format.opaque = true
         format.scale = 2
-        let result = UIGraphicsImageRenderer(size: size, format: format).image { drawing in
+        return UIGraphicsImageRenderer(size: size, format: format).image { drawing in
             let ctx = drawing.cgContext
             flat.setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
@@ -208,8 +238,6 @@ final class JournalWallpaper: UIImageView {
                 }
             }
         }
-        Self.renders[dark] = result
-        image = result
     }
 }
 
