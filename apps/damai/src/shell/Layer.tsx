@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -701,13 +702,17 @@ export function Layers({ c, state }: { c: Controller; state: State }) {
   if (!state.mobile && previous) retain(undefined);
   else if (state.mobile && layer && layer !== previous) retain(layer);
   const current = layer ?? (state.mobile ? previous : undefined);
-  const done = useCallback(() => retain(undefined), []);
+  const done = useCallback(() => retain((old) => (old === current ? undefined : old)), [current]);
   if (!current) return null;
   return (
     <Layer key={current.type} c={c} state={state} layer={current} exiting={!layer} done={done} />
   );
 }
 function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; done: () => void }) {
+  // Keep the outer surface for a smooth reversal. A new command needs
+  // fresh input, focus and submission state even before the exit finishes.
+  const [invocation, renew] = useState({ layer, generation: 0 });
+  if (invocation.layer !== layer) renew({ layer, generation: invocation.generation + 1 });
   const shade = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const menu = layer.type === "actions",
@@ -720,7 +725,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
     if (palette || layer.type === "prompt") input?.focus();
     else if (mobile) dialog.focus({ preventScroll: true });
     return () => dialog.close();
-  }, [layer.type, palette, mobile]);
+  }, [layer, palette, mobile]);
   useLayoutEffect(() => {
     const panel = ref.current!;
     if (!mobile) {
@@ -803,45 +808,47 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
           c.dismiss();
         }}
       >
-        {menu ? (
-          <Menu c={c} menu={layer} />
-        ) : palette ? (
-          <Palette key={layer.mode} c={c} state={state} mode={layer.mode} initial={layer.query} />
-        ) : layer.type === "prompt" ? (
-          <Prompt c={c} layer={layer} />
-        ) : layer.type === "preferences" ? (
-          <Preferences c={c} state={state} page={layer.page} />
-        ) : layer.type === "timeline" ? (
-          <Timeline c={c} key={layer.id} id={layer.id} mobile={mobile} />
-        ) : layer.type === "versions" ? (
-          <Versions c={c} id={layer.id} />
-        ) : (
-          <div {...stylex.props(s.sheet, mobile && s.phoneSheet)}>
-            <div {...stylex.props(ui.row)}>
-              <h2 {...stylex.props(s.title, ui.fill)}>Import summary</h2>
-              <Icon label="Close" icon={X} onClick={c.dismiss} />
-            </div>
-            <p>
-              {layer.result.imported.toLocaleString()} added · {layer.result.same} unchanged ·{" "}
-              {layer.result.conflicts} conflicts · {layer.result.skipped} skipped ·{" "}
-              {layer.result.failed} failed
-            </p>
-            {layer.result.skipped > 0 && (
-              <p {...stylex.props(ui.tip)}>
-                Hidden files, plugin settings and dependency folders stay outside your vault.
+        <Fragment key={invocation.generation}>
+          {menu ? (
+            <Menu c={c} menu={layer} />
+          ) : palette ? (
+            <Palette key={layer.mode} c={c} state={state} mode={layer.mode} initial={layer.query} />
+          ) : layer.type === "prompt" ? (
+            <Prompt c={c} layer={layer} />
+          ) : layer.type === "preferences" ? (
+            <Preferences c={c} state={state} page={layer.page} />
+          ) : layer.type === "timeline" ? (
+            <Timeline c={c} key={layer.id} id={layer.id} mobile={mobile} />
+          ) : layer.type === "versions" ? (
+            <Versions c={c} id={layer.id} />
+          ) : (
+            <div {...stylex.props(s.sheet, mobile && s.phoneSheet)}>
+              <div {...stylex.props(ui.row)}>
+                <h2 {...stylex.props(s.title, ui.fill)}>Import summary</h2>
+                <Icon label="Close" icon={X} onClick={c.dismiss} />
+              </div>
+              <p>
+                {layer.result.imported.toLocaleString()} added · {layer.result.same} unchanged ·{" "}
+                {layer.result.conflicts} conflicts · {layer.result.skipped} skipped ·{" "}
+                {layer.result.failed} failed
               </p>
-            )}
-            <div {...stylex.props(s.issues)}>
-              {layer.result.issues.map((issue, index) => (
-                <div key={index}>
-                  {issue.path}
-                  <br />
-                  <span {...stylex.props(ui.muted)}>{issue.reason}</span>
-                </div>
-              ))}
+              {layer.result.skipped > 0 && (
+                <p {...stylex.props(ui.tip)}>
+                  Hidden files, plugin settings and dependency folders stay outside your vault.
+                </p>
+              )}
+              <div {...stylex.props(s.issues)}>
+                {layer.result.issues.map((issue, index) => (
+                  <div key={index}>
+                    {issue.path}
+                    <br />
+                    <span {...stylex.props(ui.muted)}>{issue.reason}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </Fragment>
       </dialog>
     </>
   );
