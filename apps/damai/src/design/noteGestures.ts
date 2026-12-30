@@ -170,9 +170,10 @@ export function noteGestures({
             ax > ay && (!keyboard || (x0 <= 20 && dx > 0) || (innerWidth - x0 <= 20 && dx < 0));
           const down = atTop && dy > 0 && scroller!.scrollTop <= 2;
           if (!sideways && !down) return finish();
-          // WebKit can give the first uncancelled move to scrolling. Reserve
-          // eligible pulls immediately, then resolve small diagonal drift.
-          if (event.cancelable) event.preventDefault();
+          // Cancelling the first DOM move can fail the native recognizer
+          // before UIKit reaches .began. Only capture web-driven drags.
+          const nativeMove = native && (sideways ? dx > 0 && nativeSidebar : down);
+          if (!nativeMove && event.cancelable) event.preventDefault();
           const travel = Math.max(ax, ay);
           if (travel < 6 || (travel < 18 && travel < Math.min(ax, ay) * 1.25)) return;
           if (sideways && dx > 0 && native && nativeSidebar) {
@@ -196,7 +197,7 @@ export function noteGestures({
             fade?.cancel();
             haptic("prepare");
           }
-        } else if (event.cancelable) event.preventDefault();
+        } else if (axis !== "native" && event.cancelable) event.preventDefault();
         if (axis === "native") return;
         distance = Math.max(0, axis === "drawer" ? dx * sign : dy);
         if (event.timeStamp > time)

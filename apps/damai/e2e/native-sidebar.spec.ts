@@ -140,6 +140,7 @@ test("only UIKit moves the note when both the native pan and file list are avail
   const state = await current(page);
   const events = await editor(page).evaluate(async (target) => {
     const trace: unknown[] = [];
+    const moves: boolean[] = [];
     const host = window as Window & { webkit?: { messageHandlers: Record<string, unknown> } };
     host.webkit!.messageHandlers.damaiPan = {
       postMessage: async (data: unknown) => {
@@ -155,19 +156,20 @@ test("only UIKit moves the note when both the native pan and file list are avail
     ] as const) {
       const touches =
         type === "touchend" ? [] : [{ clientX: x, clientY: 238, screenX: x, screenY: 238 }];
-      target.dispatchEvent(
-        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
-          touches,
-          targetTouches: touches,
-          changedTouches: touches,
-        }),
-      );
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        touches,
+        targetTouches: touches,
+        changedTouches: touches,
+      });
+      target.dispatchEvent(event);
+      if (type === "touchmove") moves.push(event.defaultPrevented);
       await Promise.resolve();
     }
-    return trace;
+    return { trace, moves };
   });
-  expect(events).toHaveLength(1);
-  expect(events[0]).toMatchObject({ file: state.file, x: 100, y: 238 });
+  expect(events.moves).toEqual([false, false]);
+  expect(events.trace).toHaveLength(1);
+  expect(events.trace[0]).toMatchObject({ file: state.file, x: 100, y: 238 });
   expect((await current(page)).open).toBe(false);
   const grant = async (file: string) =>
     page.evaluate(
