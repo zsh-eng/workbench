@@ -444,7 +444,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func typed(_ text: String) {
-        guard ready, !sending, text != writer.draft.body.text else { return }
+        guard ready, text != writer.draft.body.text else { return }
         writer.draft.body.text = text
         pendingComposer?.cancel()
         pendingComposer = Task { [weak self] in
@@ -457,6 +457,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         pendingComposer = nil
         guard ready, !sending else { return }
         if composer.field.markedTextRange == nil { writer.draft.body.text = composer.field.text }
+        if writer.draft.body == original, parked == nil, let following = writer.draft.following {
+            writer.draft.following = nil
+            writer.draft.body.text = following
+            composer.configure(writer.draft)
+        }
         writer.save(discard: writer.draft.body == original && writer.draft.parents.count <= 1)
     }
 
@@ -475,6 +480,31 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.configure(writer.draft)
     }
 
+    // A saved edit is scoped to the message, but a selection in History
+    // is scoped to a particular version. Never silently substitute one for
+    // the other, especially when the action is Combine versions.
+    private func chosenDraft(_ initial: JournalDraft, explicit: Bool) async throws -> JournalDraft? {
+        guard let saved = try await store.draft(initial.key) else { return nil }
+        guard explicit && saved.parents != initial.parents else { return saved }
+        guard presentedViewController == nil && navigationController?.topViewController === self else {
+            throw CancellationError()
+        }
+        let resume: Bool? = await withCheckedContinuation { choice in
+            let alert = UIAlertController(title: "Resume your draft?",
+                                          message: "There’s an unfinished edit of another version of this entry.",
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Resume draft", style: .default) { _ in choice.resume(returning: true) })
+            alert.addAction(UIAlertAction(title: "Replace draft", style: .destructive) { _ in choice.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in choice.resume(returning: nil) })
+            present(alert, animated: true)
+        }
+        guard let resume else { throw CancellationError() }
+        if resume { return saved }
+        try await store.discard(initial.key, token: saved.token)
+        guard try await store.draft(initial.key) == nil else { throw JournalProblem.changed }
+        return nil
+    }
+
     private func edit(_ event: JournalRecord, parents: [String]? = nil) {
         if event.body.kind == .document { openDocument(event, parents: parents); return }
         guard !sending, session == nil else { return }
@@ -483,17 +513,20 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             do {
                 await writer.flush()
                 let initial = JournalDraft(body: event.body, parents: parents ?? [event.id], base: event.message)
-                let draft = try await store.draft(initial.key)
+                if let error = writer.failed { throw error }
+                let draft = try await chosenDraft(initial, explicit: parents != nil)
                 let first: JournalRecord?
                 if let base = draft?.parents.first { first = try await store.event(base) }
                 else { first = event }
+                guard !sending && session == nil && navigationController?.topViewController === self else { return }
                 if parked == nil { parked = writer }
                 writer = JournalWriter(store: store, initial: draft ?? initial, restored: draft != nil)
                 original = first?.body ?? event.body
                 watchWriter()
                 composer.configure(writer.draft)
                 composer.field.becomeFirstResponder()
-            } catch { journalError(error) }
+            } catch is CancellationError { return }
+            catch { journalError(error) }
         }
     }
 
@@ -506,22 +539,48 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             return
         }
         persist()
+        let submitted = writer
+        let editing = parked != nil
+        let before = original
+        let followUp = submitted.draft.following ?? ""
+        writer = parked ?? JournalWriter(store: store, initial: JournalDraft(body: JournalBody(kind: .text, text: followUp)))
+        original = JournalBody(kind: .text, text: "")
+        parked = nil
         sending = true
-        composer.busy(true)
+        watchWriter()
+        // The keyboard and its selection remain live. Only mutate the draft
+        // slot again after its previous owner has committed or failed.
+        composer.busy(true, allowTyping: true)
+        composer.configure(writer.draft)
         Task { [self] in
             do {
-                let result = try await writer.send()
-                let edit = parked != nil
-                writer = parked ?? JournalWriter(store: store, initial: JournalDraft())
-                original = JournalBody(kind: .text, text: "")
-                parked = nil
-                watchWriter()
-                composer.configure(writer.draft)
-                sent(result, edit: edit)
+                let result = try await submitted.send()
+                sending = false
+                composer.busy(false)
+                if composer.field.markedTextRange == nil && !composer.field.text.isEmpty { persist() }
+                sent(result, edit: editing)
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
-            } catch { journalError(error) }
-            sending = false
-            composer.busy(false)
+            } catch {
+                if composer.field.markedTextRange != nil { composer.field.unmarkText() }
+                let text = composer.field.text ?? ""
+                if editing {
+                    writer.draft.body.text = text
+                    writer.save(discard: writer.draft.body == original && writer.draft.following == nil)
+                    parked = writer
+                } else {
+                    // Keep both the failed attachment/caption and the next
+                    // thought. Retrying loads the latter in a new composer.
+                    submitted.draft.following = text.isEmpty ? nil : text
+                }
+                writer = submitted
+                original = before
+                sending = false
+                watchWriter()
+                composer.busy(false)
+                composer.configure(writer.draft)
+                persist()
+                journalError(error)
+            }
         }
     }
 
@@ -552,7 +611,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         Task { [self] in
             do {
                 let initial = JournalDraft(parents: parents ?? (record.map { [$0.id] } ?? []), name: "", markdown: "", base: record?.message)
-                let saved = readOnly ? nil : try await store.draft(initial.key)
+                let saved = readOnly ? nil : try await chosenDraft(initial, explicit: parents != nil)
                 let base: JournalRecord?
                 if let baseID = saved?.parents.first { base = try await store.event(baseID) } else { base = record }
                 let text: String
@@ -565,7 +624,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 editor.sent = { [weak self] entry in self?.sent(entry, edit: record != nil) }
                 guard navigationController?.topViewController === self else { return }
                 navigationController?.pushViewController(editor, animated: JournalChrome.moving)
-            } catch { journalError(error) }
+            } catch is CancellationError { return }
+            catch { journalError(error) }
         }
     }
 
@@ -631,9 +691,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let details = JournalSheet(store: store, item: entry)
         details.pick = { [weak self] item in
             if item.body.kind == .document { self?.openDocument(item.event, readOnly: true) }
-            else { self?.edit(item.event) }
+            else { self?.edit(item.event, parents: [item.event.id]) }
         }
-        details.resolve = { [weak self] event in self?.edit(event, parents: entry.tips) }
+        details.resolve = { [weak self] event in
+            let parents = [event.id] + entry.tips.filter { $0 != event.id }
+            self?.edit(event, parents: parents)
+        }
         showSheet(details)
     }
 

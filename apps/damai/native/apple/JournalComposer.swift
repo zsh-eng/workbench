@@ -20,6 +20,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
     private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 19)
     private var outgoing = false
     private var pending = false
+    private var acceptsTyping = false
     private var editing = false
     private var media = false
     private var previewHeight: CGFloat = 0
@@ -119,7 +120,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
 
     @objc private func activate(_ tap: UITapGestureRecognizer) {
         let point = tap.location(in: surface.contentView)
-        guard !isRecording, !pending, !field.frame.contains(point), !send.frame.contains(point),
+        guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point), !send.frame.contains(point),
               cancel.isHidden || !cancel.frame.contains(point) else { return }
         field.becomeFirstResponder()
     }
@@ -227,8 +228,9 @@ final class JournalComposer: UIView, UITextViewDelegate {
         update(animated: animated)
     }
 
-    func busy(_ saving: Bool) {
+    func busy(_ saving: Bool, allowTyping: Bool = false) {
         pending = saving
+        acceptsTyping = allowTyping
         // Never resign the first responder just to append a message.
         attachment.isEnabled = !saving
         send.isEnabled = !saving
@@ -237,7 +239,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        !pending
+        !pending || acceptsTyping
     }
     func textViewDidBeginEditing(_ textView: UITextView) { onFocus?() }
     func textViewDidChange(_ textView: UITextView) {
@@ -245,7 +247,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         update(animated: true)
     }
     func textViewDidEndEditing(_ textView: UITextView) {
-        if !pending { changed?(field.text) }
+        if !pending || acceptsTyping { changed?(field.text) }
     }
 
     private func update(animated: Bool) {
