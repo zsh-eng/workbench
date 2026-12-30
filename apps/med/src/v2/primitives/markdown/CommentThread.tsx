@@ -313,7 +313,7 @@ export function CommentDraft({
       </div>
       <div {...stylex.props(styles.replyLine)}>
         <input
-          ref={focusWhenShown}
+          ref={initialText ? undefined : focusWhenShown}
           type="text"
           value={draft}
           aria-label={label}
@@ -331,12 +331,25 @@ export function CommentDraft({
           {...stylex.props(styles.replyInput)}
         />
         <IconButton
+          aria-label="Discard comment draft"
+          keys="Escape"
+          shape="pill"
+          onClick={onCancel}
+          xstyle={styles.draftAction}
+        >
+          <V2Icon name="x" size={13} />
+        </IconButton>
+        <IconButton
           aria-label="Add the comment"
           keys="↵"
           shape="pill"
           disabled={locked || !draft.trim()}
           onClick={send}
-          xstyle={[styles.send, draft.trim() !== "" && styles.sendReady]}
+          xstyle={[
+            styles.send,
+            styles.draftAction,
+            !locked && draft.trim() !== "" && styles.sendReady,
+          ]}
         >
           <V2Icon name="arrow-up" size={13} />
         </IconButton>
@@ -506,6 +519,11 @@ const styles = stylex.create({
     fontSize: 13.5,
     outline: "none",
     "::placeholder": { color: tokens.faint },
+  },
+  draftAction: {
+    flexShrink: 0,
+    minWidth: { default: 28, "@media (pointer: coarse)": 40 },
+    minHeight: { default: 28, "@media (pointer: coarse)": 40 },
   },
   send: {
     flexShrink: 0,

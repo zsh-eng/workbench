@@ -1,7 +1,7 @@
 import { replyKey } from "@/v2/behaviors/document-drafts";
 import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useRef, useMemo, useState } from "react";
 import {
   anchorOfRange,
   lastLine,
@@ -62,6 +62,7 @@ function DiffFile({
   path,
   file,
   loading,
+  draftOnly,
   found,
   threads,
   wiring,
@@ -70,6 +71,7 @@ function DiffFile({
   /** Undefined: the review's change has no such file, or its diffs are not read yet. */
   file: FileDiffMetadata | undefined;
   loading: boolean;
+  draftOnly?: boolean;
   /**
    * The reader went to a match of find in this file: a number that is new
    * for each such move. The file opens then, and its lines are drawn.
@@ -95,6 +97,7 @@ function DiffFile({
   const [draft, setDraft] = useState<CommentAnchor | undefined>(() => saved?.anchor);
   const [place, near] = useNearView<HTMLDivElement>(SCROLLER);
   const drawn = near || holdsActive || found !== undefined;
+  const container = useRef<HTMLDivElement>(null);
   const { onComment } = wiring;
   const latest = useLatest(wiring);
 
@@ -102,7 +105,12 @@ function DiffFile({
   const startComment = useCallback(
     (range: SelectedLineRange) => {
       // A different line cannot silently take an unfinished comment.
-      if (latest.current.drafts?.line(path)) return;
+      if (latest.current.drafts?.line(path)) {
+        container.current
+          ?.querySelector<HTMLInputElement>('[data-slot="comment-draft"] input')
+          ?.focus();
+        return;
+      }
       latest.current.onStart();
       setDraft(anchorOfRange(path, range));
     },
@@ -116,17 +124,22 @@ function DiffFile({
       thread.anchor &&
       showsLine(file, thread.anchor.side ?? "new", lastLine(thread.anchor)),
   );
+  const inDiff =
+    draft && file && showsLine(file, draft.side ?? "new", lastLine(draft)) ? draft : undefined;
   const loose = threads.filter((thread) => !placed.includes(thread));
   // The same text gives the same objects, so Pierre does not draw the lines again.
   const under = underText(
     placed.map((thread) => [thread.id, thread.anchor!] as const),
-    draft,
+    inDiff,
   );
   const [kept, setKept] = useState(() => ({ under, lines: underLines(under) }));
   const current = kept.under === under ? kept : { under, lines: underLines(under) };
   if (current !== kept) setKept(current);
   const annotations = current.lines;
-  const picked = useMemo<SelectedLineRange | null>(() => (draft ? rangeOf(draft) : null), [draft]);
+  const picked = useMemo<SelectedLineRange | null>(
+    () => (inDiff ? rangeOf(inDiff) : null),
+    [inDiff],
+  );
 
   const view = (thread: CommentThread) => (
     <CommentThreadView
@@ -145,9 +158,32 @@ function DiffFile({
   );
   const counts = file && changedLines(file);
   const quote = file && draft && quoteOf(file, draft.side ?? "new", draft.line, lastLine(draft));
-  const changed = saved !== undefined && saved.quote !== quote;
+  // A new review can lose an entire hunk. Keep the comment and original
+  // quote available below the diff without attaching them to new code.
+  const changed = !inDiff || !onComment || (saved !== undefined && saved.quote !== quote);
+  const editor = draft && (
+    <CommentDraft
+      code
+      initialText={saved?.body}
+      onDraft={(text) => wiring.drafts?.editLine(draft, text, changed ? saved?.quote : quote)}
+      locked={changed}
+      refused={changed ? "The code changed. Copy your draft before dismissing it." : undefined}
+      label={`Comment on ${anchorText(draft)}`}
+      words={saved?.quote ?? quote ?? `${path}:${draft.line}`}
+      onSend={(body) => {
+        wiring.drafts?.editLine(draft, "");
+        onComment?.(draft, quote, body);
+        setDraft(undefined);
+      }}
+      onCancel={() => {
+        wiring.drafts?.editLine(draft, "");
+        setDraft(undefined);
+      }}
+    />
+  );
+  if (draftOnly && !draft) return null;
   return (
-    <div data-slot="diff-file" data-diff-file={path} {...stylex.props(styles.file)}>
+    <div ref={container} data-slot="diff-file" data-diff-file={path} {...stylex.props(styles.file)}>
       <button
         type="button"
         aria-expanded={file ? open : undefined}
@@ -193,40 +229,16 @@ function DiffFile({
                     const thread = placed.find((given) => given.id === id);
                     return thread && view(thread);
                   })}
-                  {metadata.draft && draft && (
-                    <CommentDraft
-                      code
-                      initialText={saved?.body}
-                      onDraft={(text) =>
-                        wiring.drafts?.editLine(draft, text, changed ? saved.quote : quote)
-                      }
-                      locked={changed}
-                      refused={
-                        changed
-                          ? "The code changed. Copy your comment before pressing Escape to dismiss it."
-                          : undefined
-                      }
-                      label={`Comment on ${anchorText(draft)}`}
-                      words={saved?.quote ?? quote ?? `${path}:${draft.line}`}
-                      onSend={(body) => {
-                        wiring.drafts?.editLine(draft, "");
-                        onComment?.(draft, quote, body);
-                        setDraft(undefined);
-                      }}
-                      onCancel={() => {
-                        wiring.drafts?.editLine(draft, "");
-                        setDraft(undefined);
-                      }}
-                    />
-                  )}
+                  {metadata.draft && editor}
                 </div>
               )}
             />
           )}
         </div>
       )}
-      {loose.length > 0 && (
+      {(loose.length > 0 || (draft && !inDiff && !loading)) && (
         <div data-slot="diff-thread" {...stylex.props(styles.band, styles.bandLoose)}>
+          {!inDiff && !loading && editor}
           {loose.map(view)}
         </div>
       )}
@@ -244,6 +256,7 @@ export function DiffBlock({
   paths,
   diffs,
   loading = false,
+  draftOnly,
   found,
   threads,
   wiring,
@@ -253,6 +266,8 @@ export function DiffBlock({
   diffs: ReadonlyMap<string, FileDiffMetadata>;
   /** The diffs are not read yet. */
   loading?: boolean;
+  /** Paths that have disappeared from the review. */
+  draftOnly?: boolean;
   /** The file that has the match of find that the reader went to, and the number of that move. */
   found?: { path: string; go: number };
   /** The block's threads that are on a line of one of its files. */
@@ -266,7 +281,8 @@ export function DiffBlock({
         <DiffFile
           key={path}
           path={path}
-          file={diffs.get(path)}
+          file={draftOnly ? undefined : diffs.get(path)}
+          draftOnly={draftOnly}
           loading={loading}
           found={found?.path === path ? found.go : undefined}
           threads={lines.get(path) ?? NONE}

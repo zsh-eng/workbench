@@ -466,16 +466,15 @@ export function DocumentView({
     />
   );
 
+  const absent =
+    diffs &&
+    drafts?.linePaths().filter((path) => !page.rows.some((row) => row.diff?.includes(path)));
   const commentEditor = drafted && (
     <CommentDraft
       words={drafted.words.words}
       initialText={drafts?.comment()?.body}
       locked={!draft}
-      refused={
-        draft
-          ? draft.refused
-          : "The passage changed. Copy your comment before pressing Escape to dismiss it."
-      }
+      refused={draft ? draft.refused : "The passage changed. Copy your draft before dismissing it."}
       onDraft={(body) => {
         const { words, source } = draft ?? drafted;
         drafts?.editComment({ words, source, body });
@@ -660,6 +659,9 @@ export function DocumentView({
               </div>
             );
           })}
+          {diffs && absent && absent.length > 0 && (
+            <DiffBlock paths={absent} diffs={diffs} draftOnly threads={[]} wiring={wiring} />
+          )}
           {drafted && !draft && (
             <div data-slot="document-detached" {...stylex.props(styles.detached)}>
               {commentEditor}

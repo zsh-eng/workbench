@@ -18,6 +18,10 @@ export function createDocumentDrafts() {
   const comments = new Map<string, UnsentComment>();
   const replies = new Map<string, Map<string, string>>();
   return (file: string) => ({
+    linePaths: () =>
+      Array.from(lines.keys())
+        .filter((key) => key.startsWith(file + "\0"))
+        .map((key) => key.slice(file.length + 1)),
     line: (path: string) => lines.get(file + "\0" + path),
     editLine(anchor: CommentAnchor, body: string, quote?: string) {
       const key = file + "\0" + anchor.path;
