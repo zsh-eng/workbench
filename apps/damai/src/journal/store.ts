@@ -53,11 +53,23 @@ const writing = (db: DB) =>
   );
 type Write = ReturnType<typeof writing>;
 export const order = (head: Head): Order => [head.event.createdAt, head.event.message];
+// Some WebKit profiles can open IndexedDB while their Blob loader is
+// unavailable offline. A Markdown document is already UTF-8. Give hashing,
+// persistence, search and the editor those bytes without a Blob readback.
+const encoded = new WeakMap<Blob, ArrayBuffer>();
+export async function packMarkdown(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.byteLength > 8 * 1024 * 1024) throw Error("A journal document can be up to 8 MB.");
+  const data = new Blob([bytes], { type: "text/markdown" });
+  encoded.set(data, bytes.buffer);
+  return pack(data);
+}
 const hashes = new WeakMap<Blob, Promise<string>>();
 function hash(blob: Blob) {
   const old = hashes.get(blob);
   if (old) return old;
-  const digest = blob.arrayBuffer().then(sha);
+  const bytes = encoded.get(blob);
+  const digest = bytes ? sha(bytes) : blob.arrayBuffer().then(sha);
   hashes.set(blob, digest);
   return digest;
 }
@@ -252,11 +264,19 @@ export class Journal {
     if (data.size !== ref.size) throw Error("Incomplete journal attachment.");
     return data;
   }
+  async documentText(ref: ObjectRef) {
+    if (ref.type !== "text/markdown") throw Error("This entry is not a document.");
+    const stored = await this.db.get("files", ref.digest);
+    if (!stored) return;
+    const bytes = stored instanceof ArrayBuffer ? stored : await stored.arrayBuffer();
+    if (bytes.byteLength !== ref.size) throw Error("Incomplete journal document.");
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  }
   async markdown(event: JournalEvent) {
     if (event.body.kind !== "document") throw Error("This entry is not a document.");
-    const file = await this.object(event.body.file);
-    if (!file) throw Error("This document hasn’t downloaded yet.");
-    return file.text();
+    const text = await this.documentText(event.body.file);
+    if (text === undefined) throw Error("This document hasn’t downloaded yet.");
+    return text;
   }
   private async probe() {
     const key = "probe-" + this.actor;
@@ -298,7 +318,12 @@ export class Journal {
         (await hash(blob)) !== ref.digest
       )
         throw Error("Unexpected journal attachment.");
-      data.set(ref.digest, await this.storage(blob));
+      data.set(
+        ref.digest,
+        event.body.kind === "document"
+          ? (encoded.get(blob) ?? (await blob.arrayBuffer()))
+          : await this.storage(blob),
+      );
     }
     await write(this.db, async (tx) => {
       for (const [key, bytes] of data) {
@@ -388,9 +413,11 @@ export class Journal {
     });
   }
   async download(ref: ObjectRef, blob: Blob) {
-    if (blob.size !== ref.size || (await sha(await blob.arrayBuffer())) !== ref.digest)
+    if (blob.size !== ref.size) throw new InvalidAttachment("Journal attachment check failed.");
+    const bytes = await blob.arrayBuffer();
+    if ((await sha(bytes)) !== ref.digest)
       throw new InvalidAttachment("Journal attachment check failed.");
-    const data = await this.storage(blob);
+    const data = ref.type === "text/markdown" ? bytes : await this.storage(blob);
     await write(this.db, async (tx) => {
       const pending = await tx.objectStore("missing").get(ref.digest);
       if (!pending) return;

@@ -9,7 +9,7 @@ import { saveAs } from "../vault/transfer";
 import { Icon } from "./controls";
 import { DraftWriter, documentKey, resumeDraft } from "./drafts";
 import type { JournalEvent } from "./model";
-import { type Journal, pack } from "./store";
+import { type Journal, packMarkdown } from "./store";
 import { describe, summaryText, revisionTime } from "./stream";
 
 const s = stylex.create({
@@ -245,9 +245,7 @@ export class DocumentView extends PureComponent<Props, State> {
     view.contentDOM.blur();
     this.setState({ busy: true, warning: undefined });
     try {
-      const data = new Blob([text], { type: "text/markdown" });
-      if (data.size > 8 * 1024 * 1024) throw Error("A journal document can be up to 8 MB.");
-      const packed = await pack(data);
+      const packed = await packMarkdown(text);
       const draft = await writer.sending();
       const saved = await this.props.db.send(
         { kind: "document", file: packed.ref, title, text: summaryText(text) },

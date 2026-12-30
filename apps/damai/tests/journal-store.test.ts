@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { Journal, order, pack, type Draft, type Head } from "../src/journal/store";
+import { Journal, order, pack, packMarkdown, type Draft, type Head } from "../src/journal/store";
 import { createEvent, localDay, type JournalEvent } from "../src/journal/model";
 
 const open: Journal[] = [];
@@ -194,14 +194,39 @@ for (let k = 0; k < cases; k++) {
 
 it("retries storage capability detection after a temporary quota error", async () => {
   const store = await db();
-  const doc = await pack(new Blob(["test"]), "text/markdown");
+  const clip = await pack(new Blob(["voice"]), "audio/mp4");
   const send = () =>
-    store.send({ kind: "document", title: "Test", text: "test", file: doc.ref }, { files: [doc] });
+    store.send(
+      { kind: "voice", text: "test", file: clip.ref, duration: 500, peaks: [] },
+      { files: [clip] },
+    );
   const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
     throw new DOMException("Quota", "QuotaExceededError");
   });
   await expect(send()).rejects.toThrow(/Quota/);
   put.mockRestore();
   const saved = await send();
-  expect(await store.markdown(saved)).toBe("test");
+  expect(saved.body.kind).toBe("voice");
+  expect(await (await store.object(clip.ref))?.text()).toBe("voice");
+});
+
+it("writes and reads Markdown offline without the browser's file loader", async () => {
+  const store = await db();
+  const markdown = "\uFEFF# Café 🌉\r\n\r\n聲音";
+  const read = vi
+    .spyOn(Blob.prototype, "arrayBuffer")
+    .mockRejectedValue(new DOMException("offline", "NotReadableError"));
+  try {
+    for (const text of ["", markdown]) {
+      const doc = await packMarkdown(text);
+      const saved = await store.send(
+        { kind: "document", file: doc.ref, text: "", title: "Night" },
+        { files: [doc] },
+      );
+      expect(await store.markdown(saved)).toEqual(text);
+    }
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    read.mockRestore();
+  }
 });

@@ -118,11 +118,10 @@ export async function* results(store: Journal, raw: string, signal: AbortSignal,
       let text = summary(e.body),
         index = fold(text).indexOf(query);
       if (index < 0 && e.body.kind === "document") {
-        const content = await store.object(e.body.file);
+        const content = await store.documentText(e.body.file);
         if (signal.aborted) return;
-        if (content) {
-          text = await content.text();
-          if (signal.aborted) return;
+        if (content !== undefined) {
+          text = content;
           index = fold(text).indexOf(query);
         }
       }
