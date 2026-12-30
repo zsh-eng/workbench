@@ -133,6 +133,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     let textView: UITextView
     var onReplacement: ((NSRange, Int, NSString) -> Void)?
     var onEdit: (() -> Void)?
+    var onScroll: ((CGFloat) -> Void)?
     var onLink: ((String, String, NSRange) -> Void)?
 
     private let typography = NoteTypography(drawsBullets: true)
@@ -282,6 +283,10 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
 
     // Let the focus tap establish its final insertion point before any hidden
     // syntax reappears. The incoming web selection may be on a different line.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        onScroll?(scrollView.contentOffset.y)
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) { scheduleRefresh() }
     func textViewDidChangeSelection(_ textView: UITextView) { scheduleRefresh() }
     func textViewDidEndEditing(_ textView: UITextView) { finishComposition() }

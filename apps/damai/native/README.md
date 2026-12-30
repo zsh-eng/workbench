@@ -1,7 +1,7 @@
 # Damai native companions
 
 The Mac, iPhone, iPad and Android apps package the web build from [Damai](../).
-They use the same Markdown editor and importer as the web app. Each installation
+They share the web app’s Markdown workspace and importer. Each installation
 has its own IndexedDB. Opening a folder imports a copy. The app never writes
 back to the original tree or retains a bookmark for unattended access.
 
@@ -76,6 +76,27 @@ other WebView apps and is insufficient to authenticate a client. Only the
 hub-enabled Android manifest includes the internet permission. Top-level
 navigation, scripts, frames and images from a hub are still blocked.
 
+## Focus writing on iPhone and iPad
+
+In an editable note, open the **…** menu and choose **Focus writing**.
+This opens a native TextKit editor at the current selection. UIKit handles
+the keyboard, composition, undo, selection and caret. Use **…** to switch
+between live formatting and Markdown source. Images, tables, math and
+diagrams remain Markdown in this mode. Choose **Done** or press
+Command-Return to return to the full workspace.
+
+Each confirmed batch is in the local journal or a saved checkpoint.
+Marked text stays in the input method until committed. The session keeps
+its current text stable while changes from another editor are mapped
+into the shared buffer. Those changes appear on return. **Done** checks
+the complete string and waits for a local checkpoint. Network sync
+runs independently.
+
+If the connection to the local workspace is interrupted, **Save paused**
+keeps the text on screen. Choose **Retry** or **Copy & Close**. The latter
+copies the full text to this device’s clipboard. Paste it into a new note
+before copying anything else. A forced quit can lose unconfirmed input.
+
 ## Native controls
 
 The Mac menu, iPad hardware keyboard commands and Android system shortcut
@@ -117,6 +138,11 @@ bun run heavy sh apps/damai/native/build.sh test-macos "$out"
 # After the Android build above, with Playwright Chromium installed
 bun run heavy node apps/damai/native/tests/app.mjs "$out/android/Damai-debug.apk"
 ```
+
+The Apple tests run the [writing queue](tests/WritingEditsTests.swift)
+against 16,384 generated replacements and compare exact UTF-16 sequences.
+See [collaboration tests](../HUB.md#replay-a-collaboration-failure) for
+the live buffer, concurrent edits, interrupted saves and retries.
 
 The Mac test runs an isolated WKWebView on port 48639 twice, with synthetic
 picker results. It checks process-to-process IndexedDB persistence, native

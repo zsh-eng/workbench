@@ -106,7 +106,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         menuFile = file
         menuRows = groups
         let icons = [
-            "editor.find": "doc.text.magnifyingglass", "note.history": "clock.arrow.circlepath",
+            "editor.native": "pencil.line", "editor.find": "doc.text.magnifyingglass", "note.history": "clock.arrow.circlepath",
             "editor.read": "book", "note.pin": "pin", "note.rename": "pencil",
             "note.attach": "paperclip", "note.link": "link", "note.export": "square.and.arrow.up",
             "view.commands": "command", "pane.close": "xmark", "note.trash": "trash",
@@ -222,6 +222,7 @@ private final class WorkspaceController: UIViewController {
     private var pan: NotePan?
     private var palette: PaletteBridge?
     private var history: HistoryBridge?
+    private var writing: WritingBridge?
     private var colorObserver: NSKeyValueObservation?
     private var status: UIStatusBarStyle = .default
     override var preferredStatusBarStyle: UIStatusBarStyle { status }
@@ -262,9 +263,10 @@ private final class WorkspaceController: UIViewController {
         pan = NotePan(browser, sidebar: files)
         history = HistoryBridge(browser)
         palette = PaletteBridge(browser)
+        writing = WritingBridge(browser)
         // A sheet owns its keyboard. Keep the underlying note at rest while
         // changing input modes, expanding, or dragging the sheet away.
-        palette?.onPresentation = { presenting in
+        let adjustPage: (Bool) -> Void = { presenting in
             if presenting {
                 typing.isActive = false
                 resting.isActive = true
@@ -273,6 +275,8 @@ private final class WorkspaceController: UIViewController {
                 typing.isActive = true
             }
         }
+        palette?.onPresentation = adjustPage
+        writing?.onPresentation = adjustPage
         browser.onBindings = { [weak self] in self?.updateShortcuts($0) }
         browser.onReset = { [weak self] in
             self?.sidebar?.reset()

@@ -41,6 +41,36 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var pickerResult: (([URL]) -> Void)?
     #endif
 
+    static func webURL(_ text: String) -> URL? {
+        guard text.utf8.count <= 8192,
+              let url = URL(string: text, encodingInvalidCharacters: false),
+              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
+    #if os(iOS)
+    static func preview(_ url: URL) -> SFSafariViewController {
+        // Keep the Safari controls in the expanded arrangement throughout
+        // this scrollable preview. Safari owns the page menu and Reader.
+        let configuration = SFSafariViewController.Configuration()
+        configuration.barCollapsingEnabled = false
+        let sheet = SFSafariViewController(url: url, configuration: configuration)
+        sheet.dismissButtonStyle = .close
+        sheet.modalPresentationStyle = .pageSheet
+        if let presentation = sheet.sheetPresentationController {
+            presentation.detents = [.medium(), .large()]
+            presentation.selectedDetentIdentifier = .medium
+            presentation.prefersGrabberVisible = true
+            presentation.preferredCornerRadius = 34
+            // Let a link scroll in place. The grabber expands the preview.
+            presentation.prefersScrollingExpandsWhenScrolledToEdge = false
+            presentation.prefersEdgeAttachedInCompactHeight = true
+        }
+        return sheet
+    }
+    #endif
+
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -230,10 +260,7 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
         switch op {
         case "web":
             // Keep every external document out of the privileged workspace.
-            guard let text = body["url"] as? String, text.utf8.count <= 8192,
-                  let url = URL(string: text, encodingInvalidCharacters: false),
-                  let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-                  url.host?.isEmpty == false, url.user == nil, url.password == nil else {
+            guard let text = body["url"] as? String, let url = Browser.webURL(text) else {
                 reply(false, nil)
                 return
             }
@@ -244,22 +271,7 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return
             }
             browser.web.endEditing(true)
-            // Keep the Safari controls in the expanded arrangement throughout
-            // this scrollable preview. Safari owns the page menu and Reader.
-            let configuration = SFSafariViewController.Configuration()
-            configuration.barCollapsingEnabled = false
-            let sheet = SFSafariViewController(url: url, configuration: configuration)
-            sheet.dismissButtonStyle = .close
-            sheet.modalPresentationStyle = .pageSheet
-            if let presentation = sheet.sheetPresentationController {
-                presentation.detents = [.medium(), .large()]
-                presentation.selectedDetentIdentifier = .medium
-                presentation.prefersGrabberVisible = true
-                presentation.preferredCornerRadius = 34
-                // Let a link scroll in place. The grabber expands the preview.
-                presentation.prefersScrollingExpandsWhenScrolledToEdge = false
-                presentation.prefersEdgeAttachedInCompactHeight = true
-            }
+            let sheet = Browser.preview(url)
             host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
             reply(true, nil)
             #else
