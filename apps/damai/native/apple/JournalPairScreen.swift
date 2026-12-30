@@ -3,7 +3,6 @@ import UIKit
 
 final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
     private let link: JournalLink
-    private let preview: Bool
     private let address = UITextField()
     private let key = UITextField()
     private let status = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
@@ -11,9 +10,8 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
     private var fields: [UITableViewCell] = []
     private var paired = false
 
-    init(link: JournalLink, preview: Bool) {
+    init(link: JournalLink) {
         self.link = link
-        self.preview = preview
         super.init(style: .insetGrouped)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -21,6 +19,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Journal sync"
+        navigationItem.largeTitleDisplayMode = .never
         tableView.keyboardDismissMode = .interactive
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
@@ -67,7 +66,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
 
     private var canUse: Bool {
         if paired { return !link.running }
-        return address.hasText && key.hasText && !preview
+        return address.hasText && key.hasText && link.pairingTicket != nil
     }
 
     @objc private func update() {
@@ -83,7 +82,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
             }
         } else {
             configuration.text = "On this device"
-            lines.append(preview ? "Sync is off in the sample journal." : "Journal is separate from Notes and vault exports.")
+            lines.append("Journal is separate from Notes and vault exports.")
         }
         if let issue = link.problem { lines.append(issue) }
         if let counts = link.counts, paired || counts.hub != nil {
@@ -104,7 +103,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         if changed { tableView.reloadData() }
     }
 
-    override func numberOfSections(in tableView: UITableView) -> Int { preview ? 1 : 2 }
+    override func numberOfSections(in tableView: UITableView) -> Int { 2 }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         section == 0 ? 1 : (paired ? 2 : 3)
     }
@@ -144,7 +143,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
     }
 
     private func confirm() {
-        guard !preview, !paired, presentedViewController == nil else { return }
+        guard let ticket = link.pairingTicket, !paired, presentedViewController == nil else { return }
         let pair = JournalPairing(address: (address.text ?? "").trimmingCharacters(in: .journalSpaces),
                                   token: (key.text ?? "").trimmingCharacters(in: .journalSpaces))
         do { _ = try pair.endpoint() } catch { journalError(error); return }
@@ -156,7 +155,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         alert.addAction(UIAlertAction(title: "Connect", style: .default) { [weak self] _ in
             guard let self, link.address == nil else { return }
             key.text = ""
-            link.pair(pair)
+            link.pair(pair, ticket: ticket)
         })
         present(alert, animated: true)
     }

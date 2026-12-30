@@ -1075,9 +1075,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 refresh(force: true)
             }
         }
-        let sync = UIAction(title: "Journal sync", image: UIImage(systemName: syncIssue ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")) { [weak self] _ in
+        let sync = UIAction(title: "Sync & backup", image: UIImage(systemName: syncIssue ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")) { [weak self] _ in
             guard let self else { return }
-            showSheet(JournalPairScreen(link: link, preview: demo))
+            showSheet(JournalBackupScreen(link: link, preview: demo))
         }
         if syncIssue { sync.subtitle = "Needs attention" }
         heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil

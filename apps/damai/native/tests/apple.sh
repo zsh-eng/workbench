@@ -27,6 +27,10 @@ xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modul
     "$base/tests/JournalSyncTests.swift" -o "$test/JournalSync"
 "$test/JournalSync"
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" "$base/apple/JournalSync.swift" \
+    "$base/apple/JournalBackup.swift" "$base/tests/JournalBackupTests.swift" -o "$test/JournalBackup"
+"$test/JournalBackup"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/WritingEdits.swift" "$base/tests/WritingEditsTests.swift" -o "$test/WritingEdits"
 "$test/WritingEdits"
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \

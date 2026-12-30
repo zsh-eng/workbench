@@ -389,6 +389,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = navigation
         self.window = window
         window.makeKeyAndVisible()
+        DispatchQueue.global(qos: .utility).async { _ = JournalStaging.live }
     }
 }
 

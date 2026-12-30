@@ -11,6 +11,9 @@ final class JournalLink: NSObject {
     static let contentChanged = Notification.Name("DamaiJournalContent")
     let store: JournalLocal
     private var pairing: JournalPairing?
+    // All scenes share the same Journal. A pairing prompt opened in another
+    // window before a restore cannot authorize the new entries.
+    private(set) var pairingTicket: UUID? = UUID()
     private var work: Task<Void, Never>?
     private var periodic: Task<Void, Never>?
     private var render: Task<Void, Never>?
@@ -61,9 +64,26 @@ final class JournalLink: NSObject {
         problem = nil
         last = nil
         announce()
+        // A pulled page may have committed just before cancel() coalesced
+        // away its pending presentation update.
+        invalidate()
     }
 
-    func pair(_ value: JournalPairing) {
+    func restore(_ url: URL, expected: JournalBackupInfo) async throws {
+        guard pairing == nil, pairingTicket != nil else { throw JournalProblem.changed }
+        pairingTicket = nil
+        announce()
+        defer {
+            pairingTicket = UUID()
+            announce()
+        }
+        try await store.restoreBackup(at: url, expected: expected)
+        problem = nil
+        invalidate()
+    }
+
+    func pair(_ value: JournalPairing, ticket: UUID) {
+        guard pairingTicket == ticket else { return }
         disconnect()
         pairing = value
         sync()
