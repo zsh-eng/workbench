@@ -17,6 +17,7 @@ struct JournalLayout {
     let badge: String?
     let previous, next, overlay: Bool
     let height: CGFloat
+    let columnWidth: CGFloat
 
     private static let links = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
@@ -28,6 +29,7 @@ struct JournalLayout {
     init(_ item: JournalEntry, before: JournalEntry?, after: JournalEntry?, width: CGFloat,
          traits: UITraitCollection, full: Bool = false) {
         row = item
+        columnWidth = width
         previous = Self.group(before, item)
         next = Self.group(item, after)
         day = before?.event.day == item.event.day ? nil : JournalChrome.dateText(item.event)
@@ -88,6 +90,7 @@ struct JournalLayout {
         }
         text = raw
         var mediaSize = CGSize.zero
+        var footerWidth: CGFloat = 0
         switch kind {
         case .photos:
             if let photo = item.body.photos?.first {
@@ -96,7 +99,9 @@ struct JournalLayout {
                 let w = min(maxBubble - 4, multiple ? 316 : (ratio < 0.9 ? 224 : 288))
                 mediaSize = CGSize(width: floor(w), height: floor(w / ratio))
             }
-        case .voice: mediaSize = CGSize(width: min(maxBubble - 2*inset, 226), height: 48)
+        case .voice:
+            mediaSize = CGSize(width: min(maxBubble - 2*inset, 226), height: 48)
+            footerWidth = 49 + ((item.body.duration ?? 0) >= 3_600_000 ? 63 : 40)
         case .place: mediaSize = CGSize(width: min(286, maxBubble - 4), height: 178)
         case .document:
             let label = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
@@ -105,7 +110,10 @@ struct JournalLayout {
             let titleRect = (title as NSString).boundingRect(with: CGSize(width: max(30, w - 46), height: 1000),
                                                            options: [.usesLineFragmentOrigin, .usesFontLeading],
                                                            attributes: [.font: label], context: nil)
-            mediaSize = CGSize(width: w, height: max(44, min(ceil(titleRect.height), ceil(label.lineHeight) * 2) + 20))
+            let detail = JournalDocumentButton.detailFont(traits)
+            let titleHeight = min(ceil(titleRect.height), ceil(label.lineHeight) * 2)
+            mediaSize = CGSize(width: w, height: max(44, titleHeight + ceil(detail.lineHeight) + 3))
+            footerWidth = 46 + ceil(("Markdown" as NSString).size(withAttributes: [.font: detail]).width)
         case .text: break
         }
         let edited = item.count > 1 ? (item.conflict ? "Versions" : "edited") : ""
@@ -137,6 +145,11 @@ struct JournalLayout {
             } else {
                 bodyHeight += stampHeight + 1
             }
+        }
+        // A recording duration or document subtitle can share the clock
+        // row until larger text or an edit marker uses the remaining room.
+        if raw.length == 0 && footerWidth > 0 && footerWidth + stampWidth + 8 > bodyWidth {
+            bodyHeight += stampHeight + 1
         }
         bodyWidth = ceil(max(bodyWidth, stampWidth))
         let w = max(40, bodyWidth + 2 * inset)
@@ -272,10 +285,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         backgroundColor = .clear
         contentView.backgroundColor = .clear
         selectionStyle = .none
-        day.backgroundColor = UIColor(white: 0.11, alpha: 0.23)
+        day.backgroundColor = JournalChrome.dayFill
         day.layer.cornerRadius = 11
         day.clipsToBounds = true
-        day.textColor = .white
+        day.textColor = JournalChrome.dayInk
         day.font = .systemFont(ofSize: 13, weight: .semibold)
         day.textAlignment = .center
         contentView.addSubview(day)
@@ -345,7 +358,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         day.isHidden = layout.day == nil
         if layout.day != nil {
             let width = ceil(day.intrinsicContentSize.width + 21)
-            day.frame = CGRect(x: floor((host.view.bounds.width - width) / 2), y: 8, width: width, height: 22)
+            day.frame = CGRect(x: floor((layout.columnWidth - width) / 2), y: 8, width: width, height: 22)
         }
         bubble.frame = layout.bubbleFrame
         CATransaction.begin()
@@ -369,7 +382,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         stamp.text = layout.time
         stamp.frame = layout.stampFrame
         stamp.textColor = layout.overlay ? .white : JournalChrome.time
-        stamp.backgroundColor = layout.overlay ? UIColor.black.withAlphaComponent(0.49) : .clear
+        stamp.backgroundColor = layout.overlay ? UIColor.black.withAlphaComponent(0.58) : .clear
         stamp.layer.cornerRadius = layout.overlay ? layout.stampFrame.height / 2 : 0
         if !reuse {
             releaseMedia()
@@ -428,6 +441,10 @@ private final class JournalDocumentButton: UIControl {
     private let icon = UIImageView(image: JournalChrome.symbol("doc.text.fill", size: 16, weight: .regular))
     private let name = UILabel()
     private let subtitle = UILabel()
+    static func detailFont(_ traits: UITraitCollection) -> UIFont {
+        UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13),
+            maximumPointSize: 19, compatibleWith: traits)
+    }
     override init(frame: CGRect) {
         super.init(frame: frame)
         icon.contentMode = .center
@@ -437,9 +454,11 @@ private final class JournalDocumentButton: UIControl {
         icon.clipsToBounds = true
         name.numberOfLines = 2
         name.font = UIFont.preferredFont(forTextStyle: .headline)
+        name.adjustsFontForContentSizeCategory = true
         name.textColor = JournalChrome.action
-        subtitle.font = .preferredFont(forTextStyle: .footnote)
-        subtitle.textColor = .secondaryLabel
+        subtitle.font = Self.detailFont(traitCollection)
+        subtitle.adjustsFontForContentSizeCategory = true
+        subtitle.textColor = JournalChrome.secondary
         for part in [icon, name, subtitle] { addSubview(part) }
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -456,7 +475,7 @@ private final class JournalDocumentButton: UIControl {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = max(20, bounds.width - 46), h = min(21, subtitle.font.lineHeight.rounded(.up))
+        let w = max(20, bounds.width - 46), h = ceil(subtitle.font.lineHeight)
         icon.frame = CGRect(x: 0, y: floor((bounds.height-36)/2), width: 36, height: 36)
         name.frame = CGRect(x: 46, y: 0, width: w, height: bounds.height - h - 2)
         subtitle.frame = CGRect(x: 46, y: bounds.height - h - 2, width: w, height: h)

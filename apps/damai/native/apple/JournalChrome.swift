@@ -13,6 +13,17 @@ enum JournalChrome {
     static let action = UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.48, green: 0.84, blue: 1, alpha: 1)
         : UIColor(red: 0, green: 0.44, blue: 0.84, alpha: 1) }
+    static let secondary = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.76, green: 0.87, blue: 0.89, alpha: 1)
+        : UIColor(red: 0.27, green: 0.38, blue: 0.36, alpha: 1) }
+    static let dayFill = UIColor { traits in
+        let solid = traits.accessibilityContrast == .high
+        return traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.03, green: 0.12, blue: 0.17, alpha: solid ? 1 : 0.73)
+            : UIColor(red: 0.96, green: 1, blue: 0.99, alpha: solid ? 1 : 0.68)
+    }
+    static let dayInk = UIColor { $0.userInterfaceStyle == .dark
+        ? .white : UIColor(red: 0.11, green: 0.25, blue: 0.24, alpha: 1) }
     static let send = UIColor(red: 0.013, green: 0.468, blue: 0.984, alpha: 1)
     static var moving: Bool { !UIAccessibility.isReduceMotionEnabled }
     static func glass(_ interactive: Bool = false) -> UIVisualEffectView {

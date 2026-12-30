@@ -54,8 +54,8 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
     override init(frame: CGRect) {
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
-        layout.itemSize = CGSize(width: 72, height: 76)
-        layout.minimumLineSpacing = 1
+        layout.itemSize = CGSize(width: 76, height: 76)
+        layout.minimumLineSpacing = 0
         layout.sectionInset = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 4)
         strip = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: frame)
@@ -91,8 +91,8 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        add.frame = CGRect(x: bounds.width - 54, y: bounds.midY - 22, width: 44, height: 44)
-        strip.frame = CGRect(x: 0, y: 0, width: max(0, bounds.width - (add.isHidden ? 0 : 60)), height: bounds.height)
+        add.frame = CGRect(x: bounds.width - 44, y: bounds.midY - 22, width: 44, height: 44)
+        strip.frame = CGRect(x: 0, y: 0, width: max(0, add.isHidden ? bounds.width : add.frame.minX - 6), height: bounds.height)
     }
 
     func display(_ writer: JournalWriter?, host: UIViewController) {
@@ -256,7 +256,7 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
         case .began:
             guard current, photos.count > 1, let path = strip.indexPathForItem(at: point),
                   let tile = strip.cellForItem(at: path) as? Tile,
-                  !tile.remove.bounds.contains(gesture.location(in: tile.remove)) else { return }
+                  !tile.remove.point(inside: gesture.location(in: tile.remove), with: nil) else { return }
             moving = strip.beginInteractiveMovementForItem(at: path)
         case .changed:
             if moving { strip.updateInteractiveMovementTargetPosition(point) }
@@ -278,11 +278,20 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
         onChange?(photos)
     }
 
+    // A 44-point round target in the corner. The center of both the
+    // thumbnail and the cell must still open the photo or begin a drag.
+    private final class RemoveButton: UIButton {
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            let dx = point.x - bounds.midX, dy = point.y - bounds.midY
+            return dx * dx + dy * dy <= 22 * 22
+        }
+    }
+
     private final class Tile: UICollectionViewCell {
         weak var album: JournalAlbum?
         let picture = UIImageView()
         let placeholder = UIImageView(image: JournalChrome.symbol("photo", size: 20))
-        let remove = UIButton(type: .custom)
+        let remove = RemoveButton(frame: .zero)
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -298,9 +307,9 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
             placeholder.contentMode = .center
             picture.addSubview(placeholder)
             contentView.addSubview(picture)
-            remove.frame = CGRect(x: 36, y: 0, width: 36, height: 36)
+            remove.frame = CGRect(x: 32, y: 0, width: 44, height: 44)
             let badge = UIImageView(image: JournalChrome.symbol("xmark", size: 10, weight: .bold))
-            badge.frame = CGRect(x: 10, y: 5, width: 21, height: 21)
+            badge.frame = CGRect(x: 14, y: 5, width: 21, height: 21)
             badge.layer.cornerRadius = 10.5
             badge.backgroundColor = .black.withAlphaComponent(0.64)
             badge.contentMode = .center

@@ -140,6 +140,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 && view.keyboardLayoutGuide.layoutFrame.minY >= view.bounds.height - view.safeAreaInsets.bottom - 8
         }) { [weak self] in self?.search() }
         jump.alpha = 0
+        // Keep the glass within the 44-point control so its optical size
+        // can be tuned without sacrificing the edges of the hit area.
+        heading.configuration?.background.backgroundInsets = .init(top: 1, leading: 0, bottom: 1, trailing: 0)
+        jump.configuration?.background.backgroundInsets = .init(top: 2, leading: 2, bottom: 2, trailing: 2)
         heading.showsMenuAsPrimaryAction = true
         heading.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { old in
             var next = old
@@ -470,7 +474,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         back.frame = CGRect(x: left, y: y, width: 44, height: 44)
         write.frame = CGRect(x: bounds.width - right - 44, y: y, width: 44, height: 44)
         let titleWidth = max(110, min(bounds.width - left - right - 114, heading.intrinsicContentSize.width + 38))
-        heading.frame = CGRect(x: round((bounds.width - titleWidth)/2), y: y + 1, width: titleWidth, height: 42)
+        heading.frame = CGRect(x: round((bounds.width - titleWidth)/2), y: y, width: titleWidth, height: 44)
 
         let keyboardY = view.keyboardLayoutGuide.layoutFrame.minY
         let anchor = min(bounds.height - safe.bottom, keyboardY > 0 ? keyboardY : bounds.height)
@@ -484,7 +488,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
         let mark = !pinned && width != tableFrame.width ? readingAnchor() : nil
         if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
-        jump.frame = CGRect(x: bounds.width-right-40, y: footer.minY-jumpClearance, width: 40, height: 40)
+        jump.frame = CGRect(x: bounds.width-right-44, y: footer.minY-jumpClearance-2, width: 44, height: 44)
         notice.layout(in: bounds, above: footer)
         empty.layout(between: header.frame.maxY, and: footer.minY - notice.clearance, width: bounds.width)
         if width != tableFrame.width {
