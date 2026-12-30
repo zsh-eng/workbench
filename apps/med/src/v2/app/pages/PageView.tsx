@@ -42,7 +42,7 @@ export function PageView({
     case "pulls":
       return <PullRequestsPage threadOf={threadOfReview} onOpenThread={onOpenThread} />;
     case "dashboards":
-      return <DashboardsPage theme={theme} />;
+      return <DashboardsPage />;
     case "usage":
       return <UsagePage />;
     case "settings":

@@ -3,6 +3,7 @@ import { lazy, memo, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { WorkerPoolContextProvider } from "@pierre/diffs/react";
 import PierreWorker from "@pierre/diffs/worker/worker.js?worker";
+import { applyWindowTheme, readInitialTheme } from "../v2/app/use-theme-mode";
 import { initializeTheme, themeController } from "./themes";
 import { VaultWorkspace } from "./components/VaultWorkspace";
 import { LocalFiles } from "./components/LocalFiles";
@@ -45,7 +46,8 @@ if (!isDesignRoute) {
   await authorizeBrowser().catch(() => {});
   if (!isClassicRoute && location.pathname === "/") await routeFirstRun();
 }
-initializeTheme();
+if (isV2Route) applyWindowTheme(readInitialTheme());
+else initializeTheme();
 // Classic manages its own global settings file stream; v2 pages open theirs on demand.
 if (isClassicRoute && location.pathname !== "/elements") startSettingsFile();
 const controllerOptions = {};

@@ -19,7 +19,7 @@ export function useSettingsFileSync() {
   // Its own fetch, not `browserFetch`: the host's live stream does not carry
   // the settings stream (`LIVE_PATH` in host/live-streams.ts), so it is a
   // stream of its own, as in classic Med.
-  useEffect(() => startSettingsFile(), []);
+  useEffect(() => startSettingsFile(undefined, { syncAppearance: false }), []);
   const file = useSettingsFile();
   // The file as an earlier visit read it can be old: a write built from it
   // would undo another change. Null until this visit's stream answers.

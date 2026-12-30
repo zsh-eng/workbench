@@ -85,6 +85,13 @@ export async function dashboards({ page, check, origin, world }) {
   const { footer, pageMain, threadShows, path } = pageHelpers(page);
   const folder = join(world.state, "dashboards");
   // No request of the page leaves the host: no chart reads Grafana or the network.
+  const classicChoice = () =>
+    page.evaluate(() =>
+      ["med:theme:v1", "med:theme-mode", "med:theme-light", "med:theme-dark"].map((key) =>
+        localStorage.getItem(key),
+      ),
+    );
+  const originalTheme = await classicChoice();
   const away = [];
   const listen = (request) => {
     if (!request.url().startsWith(origin) && !request.url().startsWith("data:"))
@@ -264,7 +271,7 @@ export async function dashboards({ page, check, origin, world }) {
         .evaluateAll((cells) => cells.map((cell) => cell.getAttribute("data-span")))
     ).join(" "),
   });
-  await fitsNarrow({ page, check }, "Tide stations", 700, async () => {
+  await fitsNarrow({ page, check }, "Tide stations", 390, async () => {
     const { size, spans } = await grid();
     check(
       "dashboards: a tiny grid gives each panel the row",
@@ -272,11 +279,20 @@ export async function dashboards({ page, check, origin, world }) {
       `${size}: ${spans}`,
     );
   });
-  await fitsNarrow({ page, check }, "Tide stations", 820, async () => {
+  await fitsNarrow({ page, check }, "Tide stations", 700, async () => {
     const { size, spans } = await grid();
     check(
       "dashboards: a narrow grid puts the stat on half a row",
       size === "narrow" && spans === "6 12 12 12",
+      `${size}: ${spans}`,
+    );
+  });
+
+  await fitsNarrow({ page, check }, "Tide stations", 820, async () => {
+    const { size, spans } = await grid();
+    check(
+      "dashboards: the wider column fits two stats side by side",
+      size === "medium" && spans === "6 6 5 12",
       `${size}: ${spans}`,
     );
   });
@@ -287,9 +303,10 @@ export async function dashboards({ page, check, origin, world }) {
   await footer("Dashboards").click();
   await page.waitForTimeout(700);
   check(
-    "dashboards: the row gives the thread back, and classic's theme comes back",
+    "dashboards: returning to the thread keeps the frame and leaves Classic's saved theme untouched",
     (await threadShows()) &&
-      (await page.evaluate(() => document.documentElement.dataset.theme)) !== "codex-dark",
+      (await page.evaluate(() => document.documentElement.dataset.theme)) === "codex-dark" &&
+      JSON.stringify(await classicChoice()) === JSON.stringify(originalTheme),
     await page.evaluate(() => document.documentElement.dataset.theme ?? ""),
   );
   page.off("request", listen);

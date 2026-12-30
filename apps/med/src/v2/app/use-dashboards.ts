@@ -15,12 +15,10 @@ import {
   readDashboard,
 } from "@/web/data/dashboards";
 import { browserFetch } from "@/web/data/live";
-import { themeController } from "@/web/themes";
 import { useUnmount } from "@/v2/effects/use-unmount";
-import type { MedThemeMode } from "@/v2/theme/tokens";
 
 // The Dashboards page's reads and reports. The outside system of each is the
-// host, except `useClassicTheme`'s, which is classic Med's theme.
+// host.
 
 /** While the list shows, it is read again this often. */
 const LIST_EVERY = 10_000;
@@ -182,18 +180,4 @@ export function useDashboardReports(
     [id],
   );
   return { past, readPast };
-}
-
-/**
- * Classic Med's chart and time picker components draw from classic's theme
- * on the document root (`@/web/themes`), as do the menus and dialogs that
- * they open outside the page. While they show in the window, the root shows
- * classic's Codex theme of the window's appearance: the palettes that v2's
- * themes copy. Classic's own choice comes back as they go; nothing is saved.
- */
-export function useClassicTheme(theme: MedThemeMode) {
-  useEffect(() => {
-    themeController.preview(theme === "light" ? "codex-light" : "codex-dark");
-    return () => themeController.cancelPreview();
-  }, [theme]);
 }

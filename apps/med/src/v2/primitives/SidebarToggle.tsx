@@ -39,6 +39,7 @@ export function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () 
       aria-label={open ? "Hide sidebar" : "Show sidebar"}
       aria-pressed={open}
       marker={sidebarToggle}
+      xstyle={styles.toggle}
       onClick={() => {
         markToggled();
         onToggle();
@@ -128,6 +129,7 @@ const chevronToClosed = stylex.keyframes({
 });
 
 const styles = stylex.create({
+  toggle: { flexShrink: 0, transform: "none" },
   svg: { flexShrink: 0, overflow: "visible" },
   pane: {
     transformBox: "fill-box",

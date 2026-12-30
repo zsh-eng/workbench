@@ -125,9 +125,9 @@ const read = (key: string) => {
 };
 
 /** The file's values, into the page's storage; each store hears of its change. */
-function apply(settings: SettingsFile["settings"]) {
+function apply(settings: SettingsFile["settings"], mirrors: readonly Mirror[]) {
   const changed: string[] = [];
-  for (const mirror of MIRRORS) {
+  for (const mirror of mirrors) {
     const stored = mirror.fromFile(settings[mirror.file]);
     if (stored === undefined || read(mirror.storage) === stored) continue;
     try {
@@ -154,7 +154,13 @@ function apply(settings: SettingsFile["settings"]) {
  * is open. A setting the file lacks, which the page has, goes to the file
  * once, so the choices from before the file stay.
  */
-export function startSettingsFile(fetcher: typeof fetch = fetch.bind(globalThis)) {
+export function startSettingsFile(
+  fetcher: typeof fetch = fetch.bind(globalThis),
+  { syncAppearance = true } = {},
+) {
+  // The main window has a separate palette. Neither import a Classic theme
+  // into that window nor seed the file with this browser’s Classic choice.
+  const mirrors = syncAppearance ? MIRRORS : MIRRORS.filter((m) => !THEME_KEYS.has(m.storage));
   const api = createApi(fetcher, readBrowserToken());
   const controller = new AbortController();
   const { signal } = controller;
@@ -169,7 +175,7 @@ export function startSettingsFile(fetcher: typeof fetch = fetch.bind(globalThis)
       .then(publish, () => {});
   };
   const stop = onStored((key, value) => {
-    const mirror = MIRRORS.find((entry) => entry.storage === key);
+    const mirror = mirrors.find((entry) => entry.storage === key);
     const fileValue = mirror?.toFile(value);
     if (mirror && fileValue !== undefined) write(mirror.file, fileValue);
   });
@@ -190,10 +196,10 @@ export function startSettingsFile(fetcher: typeof fetch = fetch.bind(globalThis)
             const parsed = snapshotSchema.safeParse(JSON.parse(event.data));
             if (!parsed.success) return;
             publish(parsed.data);
-            apply(parsed.data.settings);
+            apply(parsed.data.settings, mirrors);
             if (!first) return;
             first = false;
-            for (const mirror of MIRRORS) {
+            for (const mirror of mirrors) {
               const stored = read(mirror.storage);
               const value = stored === null ? undefined : mirror.toFile(stored);
               if (!(mirror.file in parsed.data.settings) && value !== undefined)

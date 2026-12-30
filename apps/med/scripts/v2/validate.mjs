@@ -16,6 +16,7 @@ import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
+import { windowChecks } from "./validate-window.mjs";
 import { newThread } from "./validate-new-thread.mjs";
 import { continuity } from "./validate-continuity.mjs";
 import { mkdir, rm } from "node:fs/promises";
@@ -37,6 +38,7 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 await mkdir(out, { recursive: true });
 
 const groups = {
+  window: windowChecks,
   newThread,
   continuity,
   async combinations({ page, panel, check, row, world, origin }) {
@@ -80,40 +82,6 @@ const groups = {
       }
     }
 
-    // Emulate the space reserved by macOS and Windows when the installed
-    // app hides its title bar, then restore the regular browser chrome.
-    for (const [left, right, height] of [
-      [84, 0, 38],
-      [0, 140, 40],
-      [0, 0, 36],
-    ]) {
-      await page.evaluate(
-        ([left, right, height]) => {
-          const root = document.documentElement;
-          if (left || right) root.dataset.titlebar = "overlay";
-          else delete root.dataset.titlebar;
-          for (const [name, size] of Object.entries({
-            "titlebar-left": left,
-            "titlebar-right": right,
-            "titlebar-height": left || right ? height : 0,
-            "top-row": height,
-          }))
-            root.style.setProperty("--med-" + name, size + "px");
-        },
-        [left, right, height],
-      );
-      for (let i = 0; i < 2; i++) {
-        const rect = await toggle.boundingBox();
-        const end = await panel("Notes").boundingBox();
-        check(
-          "window controls clear the toolbar",
-          rect.x >= left &&
-            Math.abs(rect.y + rect.height / 2 - height / 2) < 1 &&
-            end.x + end.width <= 1440 - right,
-        );
-        await toggle.click();
-      }
-    }
     for (const width of [390, 320, 768]) {
       await page.setViewportSize({ width, height: 640 });
       await input.waitFor();

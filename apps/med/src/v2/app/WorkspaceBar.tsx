@@ -6,6 +6,7 @@ import type { MainMode, RightPanel } from "@/v2/app/types";
 import { focusOnMount } from "@/v2/effects/focus";
 import { useDocumentEvent, useWindowEvent } from "@/v2/effects/use-event";
 import { Button, IconButton } from "@/v2/primitives/controls";
+import { tooltip } from "@/v2/primitives/Tooltip";
 import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
@@ -197,12 +198,17 @@ export function WorkspaceBar({
               variant="ghost"
               pill
               data-slot="bar-repo"
+              aria-label={activeThread.repository.name}
+              {...tooltip(activeThread.repository.name)}
               aria-haspopup="menu"
               aria-expanded={openMenu?.kind === "repo"}
               xstyle={[styles.part, styles.name]}
               onClick={(event) => toggleCrumbMenu("repo", event.currentTarget)}
             >
-              <span {...stylex.props(text.truncate)}>{activeThread.repository.name}</span>
+              <V2Icon name="repo" size={14} xstyle={styles.repoIcon} />
+              <span {...stylex.props(text.truncate, styles.repoName)}>
+                {activeThread.repository.name}
+              </span>
             </Button>
           ) : (
             <span {...stylex.props(styles.part, styles.name)}>
@@ -214,13 +220,15 @@ export function WorkspaceBar({
               variant="ghost"
               pill
               data-slot="bar-branch"
+              aria-label={activeThread.branch}
+              {...tooltip(activeThread.branch)}
               aria-haspopup="menu"
               aria-expanded={openMenu?.kind === "branch"}
               xstyle={[styles.part, styles.branch]}
               onClick={(event) => toggleCrumbMenu("branch", event.currentTarget)}
             >
               <V2Icon name="branch" size={14} xstyle={styles.partIcon} />
-              <span {...stylex.props(text.truncate)}>{activeThread.branch}</span>
+              <span {...stylex.props(text.truncate, styles.branchName)}>{activeThread.branch}</span>
             </Button>
           )}
         </div>
@@ -299,7 +307,7 @@ export function WorkspaceBar({
         {mainMode.kind !== "page" && (
           <IconButton
             shape="pill"
-            xstyle={styles.secondary}
+            xstyle={styles.rightToggle}
             aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
             onClick={() => onRightSidebarOpenChange((o) => !o)}
           >
@@ -426,10 +434,19 @@ export function WorkspaceBar({
   );
 }
 
+// These are the pixels between native controls, after both system insets.
+// Chrome temporarily reserves extra space on the right when showing the URL.
+const crowded = "@container (max-width: 800px)";
+const narrow = "@container (max-width: 508px)";
+const short = "@container (max-width: 365px)";
+const minimal = "@container (max-width: 289px)";
+const tiny = "@container (max-width: 178px)";
 const styles = stylex.create({
   // Level with the sidebar's top row. The hairline at its foot is a shadow.
   bar: {
-    height: "max(36px, var(--med-top-row))",
+    // At 200% zoom Chrome’s 38px strip is just 19 CSS pixels.
+    height: "max(32px, var(--med-top-row))",
+    containerType: "inline-size",
     flexShrink: 0,
     minWidth: 0,
     display: "flex",
@@ -437,14 +454,17 @@ const styles = stylex.create({
     gap: 4,
     paddingBlock: 0,
     paddingLeft: 6,
-    paddingRight: "calc(8px + var(--med-titlebar-right))",
+    paddingRight: "max(8px, calc(var(--med-titlebar-right) + 4px))",
     boxShadow: `inset 0 -1px 0 0 ${tokens.line}`,
-    backgroundColor: tokens.canvas,
+    backgroundColor: {
+      default: tokens.canvas,
+      "@media (display-mode: window-controls-overlay)": tokens.panel,
+    },
     color: tokens.muted,
     fontSize: 12.5,
   },
   // Show sidebar starts where Hide sidebar is in the sidebar's top row.
-  barAfterToggle: { paddingLeft: "calc(8px + var(--med-titlebar-left))" },
+  barAfterToggle: { paddingLeft: "max(8px, calc(var(--med-titlebar-left) + 4px))" },
   crumbs: {
     display: "flex",
     alignItems: "center",
@@ -454,7 +474,7 @@ const styles = stylex.create({
     overflow: "hidden",
   },
   // The bar's type and the parts' height; the button's own hover colours.
-  backLabel: { display: { default: "inline", "@media (max-width: 560px)": "none" } },
+  backLabel: { display: { default: "inline", [narrow]: "none" } },
   backButton: {
     flexShrink: 0,
     paddingBlock: 0,
@@ -476,13 +496,35 @@ const styles = stylex.create({
     lineHeight: 1.5,
     whiteSpace: "nowrap",
   },
-  name: { color: tokens.text, fontWeight: 500 },
-  branch: { color: tokens.muted, fontWeight: 450 },
+  name: {
+    color: tokens.text,
+    fontWeight: 500,
+    flexShrink: 0,
+    maxWidth: {
+      default: "min(240px,25cqw)",
+      [short]: "max(28px, calc(100cqw - 258px))",
+      [minimal]: "min(82px,25cqw)",
+      [tiny]: "28px",
+    },
+    transform: "none",
+  },
+  repoIcon: { display: { default: "none", [tiny]: "block" } },
+  repoName: { display: { default: "block", [tiny]: "none" } },
+  branch: {
+    color: tokens.muted,
+    fontWeight: 450,
+    display: { default: "inline-flex", "@container (max-width: 152px)": "none" },
+    minWidth: 28,
+    transform: "none",
+  },
+  branchName: { display: { default: "block", [short]: "none" } },
   partIcon: { flexShrink: 0 },
   menu: {
     position: "fixed",
     zIndex: 70,
     minWidth: 210,
+    maxHeight: "calc(100dvh - var(--med-top-row) - 16px)",
+    overflowY: "auto",
     maxWidth: "min(320px, calc(100vw - 16px))",
     padding: 4,
     borderRadius: radius.md,
@@ -494,7 +536,10 @@ const styles = stylex.create({
     fontFamily: font.ui,
     outline: "none",
   },
-  menuAt: (x: number, y: number) => ({ left: Math.max(8, x), top: Math.max(8, y) }),
+  menuAt: (x: number, y: number) => ({
+    left: Math.max(8, x),
+    top: `max(${Math.max(8, y)}px, calc(var(--med-titlebar-height) + 4px))`,
+  }),
   menuHeader: {
     paddingBlock: 5,
     paddingInline: 8,
@@ -519,23 +564,26 @@ const styles = stylex.create({
   menuIcon: { color: tokens.muted, flexShrink: 0 },
   // The bar's end. The ring is 8px from the buttons before it and 12px from
   // the one after it, as in classic Med.
-  secondary: { display: { default: "inline-flex", "@media (max-width: 560px)": "none" } },
+  secondary: { display: { default: "inline-flex", [narrow]: "none" } },
+  // At the smallest widths the palette carries the individual panel
+  // commands. Keep the panel switch itself so there is always a way back.
+  rightToggle: { display: { default: "inline-flex", [narrow]: "none", [minimal]: "inline-flex" } },
   tools: {
     display: "flex",
     alignItems: "center",
     gap: 2,
     flexShrink: 0,
     marginLeft: "auto",
-    paddingLeft: 8,
+    paddingLeft: { default: 32, [short]: 18, [tiny]: 4 },
   },
   // The notice stays muted when it is hovered; it takes the button's hover fill.
   notice: {
-    position: { default: "relative", "@media (max-width: 899px)": "fixed" },
-    top: { default: "auto", "@media (max-width: 899px)": "calc(var(--med-top-row) + 8px)" },
-    right: { default: "auto", "@media (max-width: 899px)": 8 },
+    position: { default: "relative", [crowded]: "fixed" },
+    top: { default: "auto", [crowded]: "calc(max(32px, var(--med-top-row)) + 8px)" },
+    right: { default: "auto", [crowded]: 8 },
     zIndex: 10,
-    backgroundColor: { default: "transparent", "@media (max-width: 899px)": tokens.menu },
-    maxWidth: { default: "min(260px, 24vw)", "@media (max-width: 899px)": "90vw" },
+    backgroundColor: { default: "transparent", [crowded]: tokens.menu },
+    maxWidth: { default: "min(260px, 24vw)", [crowded]: "90vw" },
     paddingBlock: 0,
     paddingInline: 8,
     marginRight: 6,
@@ -545,13 +593,13 @@ const styles = stylex.create({
   },
   // Classic Med's 9px and 7px corners at Codex's 1.4 rounding.
   panels: {
-    display: "flex",
+    display: { default: "flex", [minimal]: "none" },
     gap: 2,
     padding: 2,
     marginLeft: 6,
-    marginRight: { default: 10, "@media (max-width: 560px)": 0 },
+    marginRight: { default: 10, [narrow]: 0 },
     borderRadius: "12.6px",
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,
   },
-  panelToggle: { width: 30, height: 28, borderRadius: "9.8px" },
+  panelToggle: { transform: "none", width: 30, height: 28, borderRadius: "9.8px" },
 });

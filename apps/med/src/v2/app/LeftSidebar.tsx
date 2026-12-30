@@ -75,7 +75,7 @@ export function LeftSidebar({
       {...stylex.props(styles.sidebar, compact && styles.fullWidth)}
     >
       {/* The top row, as high as the workspace bar: the toggle, then Back and Forward. */}
-      <div {...stylex.props(styles.topRow)} data-med-title-row="">
+      <div {...stylex.props(styles.topRow, compact && styles.onlyRow)} data-med-title-row="">
         <SidebarToggle open onToggle={onHide} />
         <span {...stylex.props(styles.arrows)}>
           <IconButton
@@ -230,17 +230,29 @@ const styles = stylex.create({
   },
   fullWidth: { width: "100%" },
   topRow: {
-    height: "max(36px, var(--med-top-row))",
+    // In a short window the list may scroll. Keep the window controls
+    // over the title row, never over a thread or a footer link.
+    // At 200% zoom Chrome’s 38px strip is just 19 CSS pixels.
+    height: "max(32px, var(--med-top-row))",
+    position: "sticky",
+    top: 0,
+    zIndex: 3,
+    backgroundColor: tokens.panel,
+    containerType: "inline-size",
     flexShrink: 0,
     display: "flex",
     alignItems: "center",
     gap: 4,
-    // The toggle's icon starts where the rows' icons do.
-    paddingLeft: "calc(4px + var(--med-titlebar-left))",
+    // The sidebar already has 8px padding. Match the collapsed button.
+    paddingLeft: "max(0px, calc(var(--med-titlebar-left) - 4px))",
     color: tokens.muted,
   },
+  onlyRow: { paddingRight: "max(0px, calc(var(--med-titlebar-right) - 4px))" },
   // Back and Forward touch.
-  arrows: { display: "inline-flex", flexShrink: 0 },
+  arrows: {
+    display: { default: "inline-flex", "@container (max-width: 91px)": "none" },
+    flexShrink: 0,
+  },
   // A row keeps its colour when it is hovered and takes the button's hover
   // fill. The open one holds a firmer fill, hovered or not.
   navRow: {

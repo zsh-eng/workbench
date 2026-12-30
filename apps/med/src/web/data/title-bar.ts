@@ -17,8 +17,12 @@ export function watchTitleBar() {
     .windowControlsOverlay;
   if (!overlay) return;
   const update = () => {
-    if (overlay.visible) root().dataset.titlebar = "overlay";
-    else delete root().dataset.titlebar;
+    // Geometry changes on every resize frame. CSS reads the insets directly,
+    // so only change the attribute when the overlay itself comes or goes.
+    const html = root();
+    if (overlay.visible === (html.dataset.titlebar === "overlay")) return;
+    if (overlay.visible) html.dataset.titlebar = "overlay";
+    else delete html.dataset.titlebar;
   };
   overlay.addEventListener("geometrychange", update);
   update();
