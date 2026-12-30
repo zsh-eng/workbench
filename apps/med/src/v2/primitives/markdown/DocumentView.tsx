@@ -1,3 +1,4 @@
+import { replyKey, type DocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
 import type { FileDiffMetadata } from "@pierre/diffs";
@@ -7,6 +8,7 @@ import {
   blockCommentEdit,
   replyEdit,
   resolveEdit,
+  sameLines,
   wordsCommentEdit,
   type DocumentEdit,
 } from "@/v2/behaviors/document-edit";
@@ -97,6 +99,7 @@ export function DocumentView({
   diffs,
   diffsLoading = false,
   takesFind = false,
+  drafts,
   vaultDocument,
   onWikiLink,
   onFileLink,
@@ -119,6 +122,7 @@ export function DocumentView({
   diffsLoading?: boolean;
   /** ⌘F opens this page's find also when the reader is not in the page. */
   takesFind?: boolean;
+  drafts?: DocumentDrafts;
   vaultDocument?: string;
   onWikiLink?: (target: string) => void;
   onFileLink?: (href: string) => void;
@@ -132,7 +136,7 @@ export function DocumentView({
       }),
     [markdown, kind, wikiLinks, diffs],
   );
-  const [opened, setOpened] = useState<string>();
+  const [opened, setOpened] = useState<string | undefined>(() => drafts?.active(page.threads));
   // The thread that closed last: its line takes the focus back.
   const [closed, setClosed] = useState<string>();
   const [current, setCurrent] = useState<string>();
@@ -142,12 +146,18 @@ export function DocumentView({
   const [picked, setSelected] = useState<SelectedWords & { of: string; refused?: string }>();
   // The words were selected in a text of the file: in a new text they are not selected.
   const selected = picked?.of === markdown ? picked : undefined;
-  const [drafted, setDraft] = useState<{ words: SelectedWords; refused?: string }>();
-  // The file changed under a comment that is not sent, and its block is gone: so is the comment.
-  const draft = page.rows.some((row) => row.block.start === drafted?.words.start)
-    ? drafted
-    : undefined;
-  if (drafted && !draft) setDraft(undefined);
+  const [drafted, setDraft] = useState<
+    { words: SelectedWords; source: string; refused?: string } | undefined
+  >(() => drafts?.comment());
+  // A writer can move or replace a paragraph while the reader is away.
+  // Follow an unambiguous move, never attach by an old line number alone.
+  const draft = useMemo(() => {
+    if (!drafted) return;
+    const { source, words } = drafted;
+    const place = source === markdown ? words : sameLines(source, words.start, words.end, markdown);
+    if (!place || !page.rows.some((row) => row.block.start === place.start)) return;
+    return { ...drafted, words: { ...words, ...place }, source: markdown };
+  }, [drafted, markdown, page]);
   // The section that the reader chose in the contents, and where the page then was.
   const chosen = useRef<{ id: string; top: number }>(undefined);
   // A thread that is gone from the file is not open: a new thread with its id starts closed.
@@ -351,6 +361,7 @@ export function DocumentView({
       wordsCommentEdit(markdown, words, message, { kind, wikiLinks }),
       markdown,
     );
+    drafts?.editComment();
     setDraft(undefined);
     // The new thread shows closed, beside its words, with the focus on its line.
     close(edit.id);
@@ -430,6 +441,7 @@ export function DocumentView({
     found: foundThread,
     active,
     closed,
+    drafts,
     onOpen: open,
     onClose: close,
     onFocusLeft: () => setClosed(undefined),
@@ -441,7 +453,8 @@ export function DocumentView({
   const files = new Set(page.rows.flatMap((row) => row.diff ?? [])).size;
   const thread = (given: (typeof page.threads)[number]) => (
     <CommentThreadView
-      key={given.id}
+      key={replyKey(given)}
+      drafts={drafts}
       thread={given}
       active={active === given.id}
       takesFocus={closed === given.id}
@@ -451,6 +464,29 @@ export function DocumentView({
       onFocusLeft={() => setClosed(undefined)}
       onReply={onChange && reply}
       onResolve={onChange && resolve}
+    />
+  );
+
+  const commentEditor = drafted && (
+    <CommentDraft
+      words={drafted.words.words}
+      initialText={drafts?.comment()?.body}
+      locked={!draft}
+      refused={
+        draft
+          ? draft.refused
+          : "The passage changed. Copy your comment before pressing Escape to dismiss it."
+      }
+      onDraft={(body) => {
+        const { words, source } = draft ?? drafted;
+        drafts?.editComment({ words, source, body });
+      }}
+      onSend={comment}
+      onCancel={() => {
+        drafts?.editComment();
+        setDraft(undefined);
+        setSelected(undefined);
+      }}
     />
   );
 
@@ -541,8 +577,8 @@ export function DocumentView({
       >
         <div {...stylex.props(styles.column)}>
           {page.rows.map(({ key, block, space, threads, diff }, row) => {
-            const starts = !draft && selected?.start === block.start;
-            const drafts = draft?.words.start === block.start;
+            const starts = !drafted && selected?.start === block.start;
+            const showsDraft = draft?.words.start === block.start;
             // The diffs of a review's block. Its threads on a line are in the
             // diff; the others are about the block, and are under it.
             const shown = diff && diffs ? threadsOfDiff(threads, diff) : undefined;
@@ -598,12 +634,13 @@ export function DocumentView({
                     )}
                   </div>
                 )}
-                {(beside.length > 0 || starts || drafts) && (
+                {(beside.length > 0 || starts || showsDraft) && (
                   <div
                     data-slot="document-margin"
                     {...stylex.props(
                       styles.margin,
-                      (drafts || (!starts && beside[0]?.id === active)) && styles.marginOpenFirst,
+                      (showsDraft || (!starts && beside[0]?.id === active)) &&
+                        styles.marginOpenFirst,
                       shown && styles.marginUnder,
                     )}
                   >
@@ -611,29 +648,24 @@ export function DocumentView({
                       <CommentStart
                         refused={selected.refused}
                         onStart={() => {
-                          setDraft({ words: selected });
+                          setDraft({ words: selected, source: markdown });
                           setSelected(undefined);
                           open(undefined);
                         }}
                       />
                     )}
-                    {drafts && (
-                      <CommentDraft
-                        words={draft.words.words}
-                        refused={draft.refused}
-                        onSend={comment}
-                        onCancel={() => {
-                          setDraft(undefined);
-                          setSelected(undefined);
-                        }}
-                      />
-                    )}
+                    {showsDraft && commentEditor}
                     {beside.map(thread)}
                   </div>
                 )}
               </div>
             );
           })}
+          {drafted && !draft && (
+            <div data-slot="document-detached" {...stylex.props(styles.detached)}>
+              {commentEditor}
+            </div>
+          )}
           {page.detached.length > 0 && (
             <div data-slot="document-detached" {...stylex.props(styles.detached)}>
               <div {...stylex.props(styles.detachedList)}>

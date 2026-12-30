@@ -67,7 +67,15 @@ export async function reviewPanelChecks({ page, check, world, requests, out }) {
   const field = first.locator('[data-slot="comment-draft"] input');
   await field.waitFor();
   await page.keyboard.type("Is this the only caller?");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Meta+]");
+  await field.waitFor({ state: "detached", timeout: 5000 });
+  await page.keyboard.press("Meta+[");
+  await field.waitFor({ timeout: 6000 });
+  check(
+    "review panel: a line comment survives switching away and back without writing",
+    (await field.inputValue()) === "Is this the only caller?" && (await onDisk()) === text,
+  );
+  await field.press("Enter");
   const saved = await until(async () => (await onDisk()).includes("Is this the only caller?"));
   const written = await onDisk();
   check(

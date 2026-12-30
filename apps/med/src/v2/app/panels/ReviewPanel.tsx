@@ -1,3 +1,4 @@
+import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
 import type { ReviewAs } from "@/v2/app/types";
@@ -14,6 +15,7 @@ const VIEWS: readonly { id: ReviewAs; label: string }[] = [
 ];
 
 interface ReviewPanelProps {
+  comments?: ReturnType<typeof createDocumentDrafts>;
   review: GuidedReview;
   /** The review as its file: read only while `as` is `file`. */
   file: ReviewFileView;
@@ -91,7 +93,9 @@ export function ReviewPanel(props: ReviewPanelProps) {
       </div>
       {as === "file" ? (
         <FileView
-          none={props.review.activeReviewId === null}
+          key={props.review.activeReviewId}
+          reviewId={props.review.activeReviewId}
+          comments={props.comments}
           failure={file.failure}
           text={file.text}
           diffs={file.diffs}
@@ -112,7 +116,8 @@ export function ReviewPanel(props: ReviewPanelProps) {
  * draws again, which it does for each part of an agent's answer.
  */
 const FileView = memo(function FileView({
-  none,
+  reviewId,
+  comments,
   failure,
   text,
   diffs,
@@ -121,10 +126,11 @@ const FileView = memo(function FileView({
   alone,
 }: Pick<ReviewFileView, "failure" | "text" | "diffs" | "diffsLoading" | "change"> & {
   /** The thread has no review. */
-  none: boolean;
+  reviewId: string | null;
+  comments?: ReviewPanelProps["comments"];
   alone: boolean;
 }) {
-  if (none)
+  if (reviewId === null)
     return (
       <div {...stylex.props(styles.message, styles.messageFile)}>
         No review attached to this thread.
@@ -138,6 +144,7 @@ const FileView = memo(function FileView({
     <div data-slot="review-file" {...stylex.props(styles.file)}>
       <DocumentView
         markdown={text}
+        drafts={comments?.("review:" + reviewId)}
         diffs={diffs}
         diffsLoading={diffsLoading}
         takesFind={alone}

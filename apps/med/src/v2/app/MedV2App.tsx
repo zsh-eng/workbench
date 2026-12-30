@@ -1,3 +1,4 @@
+import { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { windowAction } from "@/v2/behaviors/window-keys";
 import { focusSidebarToggle } from "@/v2/effects/focus";
 import { platform } from "@/web/data/keys";
@@ -46,6 +47,7 @@ import { useThreads } from "@/web/data/threads";
  * the left sidebar, the workspace bar, and the active thread's workspace.
  */
 export default function MedV2App() {
+  const [comments] = useState(createDocumentDrafts);
   const [positions] = useState<ReadingPositions>(() => new Map());
   const [drafts] = useState(() => new Map<string, TokenInputState>());
   const { theme, toggleTheme } = useThemeMode();
@@ -446,6 +448,7 @@ export default function MedV2App() {
             <NoteView
               key={`${covered.vaultId}\0${covered.path}`}
               note={covered}
+              drafts={comments(`note:${covered.vaultId}\0${covered.path}`)}
               onFollowLink={followNoteLink}
               onNotice={setStatusNotice}
             />
@@ -489,6 +492,7 @@ export default function MedV2App() {
           <ThreadWorkspace
             key={activeThread.id}
             positions={positions}
+            comments={comments}
             drafts={drafts}
             thread={activeThread}
             hidden={mainMode.kind !== "thread"}

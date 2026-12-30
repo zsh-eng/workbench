@@ -1,3 +1,4 @@
+import { replyKey, type DocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
@@ -49,6 +50,7 @@ function Body({ body }: { body: string }) {
 }
 
 export interface CommentThreadProps {
+  drafts?: DocumentDrafts;
   thread: CommentThread;
   /** The thread is open: all its messages, and a line to reply. */
   active: boolean;
@@ -72,6 +74,7 @@ export interface CommentThreadProps {
  */
 export function CommentThreadView({
   thread,
+  drafts,
   active,
   takesFocus = false,
   found = false,
@@ -81,7 +84,11 @@ export function CommentThreadView({
   onReply,
   onResolve,
 }: CommentThreadProps) {
-  const [draft, setDraft] = useState("");
+  const [draft, setText] = useState(() => drafts?.reply(replyKey(thread)) ?? "");
+  const setDraft = (text: string) => {
+    setText(text);
+    drafts?.editReply(replyKey(thread), text);
+  };
   const first = thread.messages[0];
   const replies = thread.messages.length - 1;
   const about =
@@ -250,6 +257,9 @@ export function CommentDraft({
   words,
   code = false,
   label = "Comment on the selected words",
+  initialText = "",
+  onDraft,
+  locked,
   refused,
   onSend,
   onCancel,
@@ -261,12 +271,15 @@ export function CommentDraft({
   label?: string;
   refused?: string;
   onSend: (body: string) => void;
+  initialText?: string;
+  onDraft?: (text: string) => void;
+  locked?: boolean;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialText);
   const send = () => {
     const body = draft.trim();
-    if (body) onSend(body);
+    if (body && !locked) onSend(body);
   };
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -305,7 +318,10 @@ export function CommentDraft({
           value={draft}
           aria-label={label}
           placeholder="Comment…"
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            onDraft?.(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || composing(event.nativeEvent)) return;
             // No key press follows: the focus can go to a line, and Enter would open it.
@@ -318,7 +334,7 @@ export function CommentDraft({
           aria-label="Add the comment"
           keys="↵"
           shape="pill"
-          disabled={!draft.trim()}
+          disabled={locked || !draft.trim()}
           onClick={send}
           xstyle={[styles.send, draft.trim() !== "" && styles.sendReady]}
         >

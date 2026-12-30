@@ -21,6 +21,16 @@ export async function noteFileChecks({ page, check, world, out }) {
   await view.waitFor();
   const path = join(world.home, "notes", "Harbour list.md");
   const original = await readFile(path, "utf8");
+  const reopenNote = async () => {
+    await page.keyboard.press("Meta+k");
+    const search = page.getByRole("combobox", { name: "Commands" });
+    await search.fill("Open note");
+    await search.press("Tab");
+    const notes = page.getByRole("combobox", { name: "Notes" });
+    await notes.fill("Harbour list");
+    await notes.press("Enter");
+    await view.waitFor();
+  };
   const onDisk = () => readFile(path, "utf8").catch(() => "");
 
   let gate = null;
@@ -82,6 +92,23 @@ export async function noteFileChecks({ page, check, world, out }) {
       "New returns to the unsent note comment",
       (await unfinished.inputValue()) === "Verify tide gauge source",
     );
+    await unfinished.press("Meta+k");
+    const search = page.getByRole("combobox", { name: "Commands" });
+    await search.fill("Forgiving station search");
+    await search.press("Enter");
+    await view.waitFor({ state: "detached" });
+    const before = await onDisk();
+    await writeFile(path, "New line before the paragraph.\n\n" + before);
+    await reopenNote();
+    await unfinished.waitFor({ timeout: 5000 });
+    check(
+      "keyboard switching restores a draft beside the same passage after it moves",
+      (await unfinished.inputValue()) === "Verify tide gauge source" &&
+        !(await onDisk()).includes("Verify tide gauge source") &&
+        (await unfinished.locator("xpath=ancestor::*[@data-md-row]").innerText()).includes(
+          "Plymouth",
+        ),
+    );
     await unfinished.press("Enter");
 
     const saved = await until(async () => (await onDisk()).includes("Verify tide gauge source"));
@@ -102,14 +129,22 @@ export async function noteFileChecks({ page, check, world, out }) {
     check("note view: external edit on disk appears with no reload", agentEditShown > 0);
 
     // 4. Replying while the file changed on disk triggers 409, re-reads, and keeps both edits.
+    const reply = view.getByLabel("Reply to this thread");
+    await view.locator('[data-comment-thread="c1"]').first().click();
+    await reply.fill("Use UKHO harmonic constants.");
+    await reply.press("Meta+[");
+    await view.waitFor({ state: "detached", timeout: 5000 });
+    await reopenNote();
+    await reply.waitFor({ timeout: 5000 });
+    check(
+      "Back keeps an unsubmitted reply in this window without editing the file",
+      (await reply.inputValue()) === "Use UKHO harmonic constants." &&
+        !(await onDisk()).includes("Use UKHO harmonic constants."),
+    );
+
     let blockReads = true;
     gate = (route) => (blockReads ? route.abort() : route.continue());
     await page.route("**/api/service/read", gate);
-    const thread = view.locator('[data-comment-thread="c1"]').first();
-    await thread.click();
-    const reply = view.getByLabel("Reply to this thread");
-    await reply.waitFor();
-    await reply.fill("Use UKHO harmonic constants.");
     await writeFile(
       path,
       (await onDisk()).replace("Added by agent: Santander.", "Added by agent: Santander & Vigo."),

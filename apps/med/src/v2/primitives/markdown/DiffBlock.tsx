@@ -1,3 +1,4 @@
+import { replyKey } from "@/v2/behaviors/document-drafts";
 import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo, useState } from "react";
@@ -37,6 +38,7 @@ const SCROLLER = '[data-slot="document-scroller"]';
 
 /** The thread views' wiring, the same for every thread of the page. */
 export interface DiffThreads {
+  drafts?: CommentThreadProps["drafts"];
   /** The open thread. */
   active: string | undefined;
   /** The thread that closed last: its line takes the focus back. */
@@ -79,7 +81,8 @@ function DiffFile({
 }) {
   // What the reader chose. Before that, a long diff is closed. The diff of
   // the open thread shows, so the thread is on the page.
-  const [chosen, setChosen] = useState<boolean>();
+  const saved = wiring.drafts?.line(path);
+  const [chosen, setChosen] = useState<boolean | undefined>(() => saved && true);
   const holdsActive = threads.some((thread) => thread.id === wiring.active);
   const open = file !== undefined && (holdsActive || (chosen ?? file.unifiedLineCount <= LONG));
   // A move to a match opens the file, once for a move: the reader can close
@@ -89,7 +92,7 @@ function DiffFile({
     setWent(found);
     setChosen(true);
   }
-  const [draft, setDraft] = useState<CommentAnchor>();
+  const [draft, setDraft] = useState<CommentAnchor | undefined>(() => saved?.anchor);
   const [place, near] = useNearView<HTMLDivElement>(SCROLLER);
   const drawn = near || holdsActive || found !== undefined;
   const { onComment } = wiring;
@@ -98,6 +101,8 @@ function DiffFile({
   // One function for the life of the file: Pierre draws again for a new one.
   const startComment = useCallback(
     (range: SelectedLineRange) => {
+      // A different line cannot silently take an unfinished comment.
+      if (latest.current.drafts?.line(path)) return;
       latest.current.onStart();
       setDraft(anchorOfRange(path, range));
     },
@@ -125,8 +130,9 @@ function DiffFile({
 
   const view = (thread: CommentThread) => (
     <CommentThreadView
-      key={thread.id}
+      key={replyKey(thread)}
       thread={thread}
+      drafts={wiring.drafts}
       active={wiring.active === thread.id}
       takesFocus={wiring.closed === thread.id}
       found={wiring.found === thread.id}
@@ -139,6 +145,7 @@ function DiffFile({
   );
   const counts = file && changedLines(file);
   const quote = file && draft && quoteOf(file, draft.side ?? "new", draft.line, lastLine(draft));
+  const changed = saved !== undefined && saved.quote !== quote;
   return (
     <div data-slot="diff-file" data-diff-file={path} {...stylex.props(styles.file)}>
       <button
@@ -189,13 +196,27 @@ function DiffFile({
                   {metadata.draft && draft && (
                     <CommentDraft
                       code
+                      initialText={saved?.body}
+                      onDraft={(text) =>
+                        wiring.drafts?.editLine(draft, text, changed ? saved.quote : quote)
+                      }
+                      locked={changed}
+                      refused={
+                        changed
+                          ? "The code changed. Copy your comment before pressing Escape to dismiss it."
+                          : undefined
+                      }
                       label={`Comment on ${anchorText(draft)}`}
-                      words={quote ?? `${path}:${draft.line}`}
+                      words={saved?.quote ?? quote ?? `${path}:${draft.line}`}
                       onSend={(body) => {
+                        wiring.drafts?.editLine(draft, "");
                         onComment?.(draft, quote, body);
                         setDraft(undefined);
                       }}
-                      onCancel={() => setDraft(undefined)}
+                      onCancel={() => {
+                        wiring.drafts?.editLine(draft, "");
+                        setDraft(undefined);
+                      }}
                     />
                   )}
                 </div>

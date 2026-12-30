@@ -1,3 +1,4 @@
+import type { DocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
 import type { MainMode } from "@/v2/app/types";
 import { useNoteFile } from "@/v2/app/use-note-file";
@@ -6,6 +7,7 @@ import { DocumentView } from "@/v2/primitives/markdown/DocumentView";
 import { tokens } from "@/v2/theme/tokens.stylex";
 
 interface NoteViewProps {
+  drafts: DocumentDrafts;
   note: Extract<MainMode, { kind: "note" }>;
   /** Opens the note that a wiki link in `from` leads to, if `from` still shows then. */
   onFollowLink: (from: NoteRef, href: string) => Promise<void>;
@@ -17,7 +19,7 @@ interface NoteViewProps {
  * contents sidebar, ⌘F find, vault images, [[wikilinks]], and inline footnote
  * comments written back to the note on disk.
  */
-export function NoteView({ note, onFollowLink, onNotice }: NoteViewProps) {
+export function NoteView({ note, drafts, onFollowLink, onNotice }: NoteViewProps) {
   const file = useNoteFile(note, onNotice);
   if (file.failure !== undefined) {
     return (
@@ -38,6 +40,7 @@ export function NoteView({ note, onFollowLink, onNotice }: NoteViewProps) {
       <DocumentView
         key={`${note.vaultId}:${note.path}`}
         markdown={file.text}
+        drafts={drafts}
         vaultDocument={file.vaultDocument}
         takesFind
         onChange={file.change}

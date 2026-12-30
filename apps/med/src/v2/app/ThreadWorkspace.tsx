@@ -1,3 +1,4 @@
+import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import type { Thread } from "@/shared/threads";
@@ -24,6 +25,7 @@ import { useMinuteClock } from "@/web/data/relative-time";
 interface ThreadWorkspaceProps {
   thread: Thread;
   positions: ReadingPositions;
+  comments: ReturnType<typeof createDocumentDrafts>;
   drafts: Map<string, TokenInputState>;
   /** A note or a page covers the thread: it stays mounted, so its stream and draft stay. */
   hidden: boolean;
@@ -50,6 +52,7 @@ interface ThreadWorkspaceProps {
 export function ThreadWorkspace({
   thread,
   positions,
+  comments,
   drafts,
   hidden,
   rightSidebarOpen,
@@ -265,6 +268,7 @@ export function ThreadWorkspace({
                 review={review}
                 file={reviewFile}
                 as="file"
+                comments={comments}
                 onAs={onReviewAs}
                 expanded={rightExpanded}
                 isSession={isSession}
