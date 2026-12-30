@@ -39,6 +39,7 @@ import {
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
 import { Asset } from "./Asset";
+import { usePaneMotion } from "./paneMotion";
 
 const fade = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 const s = stylex.create({
@@ -49,6 +50,18 @@ const s = stylex.create({
     overflow: "hidden",
     backgroundColor: t.canvas,
   },
+  focusFrame: {
+    position: "absolute",
+    pointerEvents: "none",
+    transformOrigin: "top left",
+    zIndex: 5,
+    borderRadius: d.s,
+    borderStyle: "solid",
+    borderWidth: 1,
+    borderColor: "color-mix(in srgb, var(--accent) 34%, transparent)",
+    "@media (forced-colors: active)": { borderColor: "Highlight" },
+  },
+  idleFrame: { opacity: 0 },
   pane: {
     position: "absolute",
     display: "flex",
@@ -538,6 +551,7 @@ function Leaf(props: PaneProps) {
         )
       )}
       <div
+        data-pane-surface={pane.id}
         {...stylex.props(
           s.content,
           state.mobile && !state.zen && entry?.kind !== "note" && s.insetMedia,
@@ -715,8 +729,18 @@ export function Panes({
   useLayoutEffect(() => {
     c.setBoxes(boxes);
   }, [boxes, c]);
+  const focused = boxes.find((box) => box.pane.id === state.layout.focused);
+  const stage = usePaneMotion(c, {
+    boxes,
+    ...size,
+    focused: state.layout.focused,
+    dragging: !!drag || resizing,
+    single,
+    overlay: !!state.layer,
+  });
   return (
     <main
+      ref={stage}
       {...stylex.props(s.stage, ui.fill)}
       aria-label="Workspace"
       data-resizing={drag || resizing ? true : undefined}
@@ -734,6 +758,14 @@ export function Panes({
             last={box.rect.x + box.rect.w === size.w && box.rect.y === 0}
           />
         ))}
+      {!single && focused && (
+        <div
+          data-pane-frame={boxes.length > 1 ? "active" : "idle"}
+          aria-hidden
+          {...stylex.props(s.focusFrame, boxes.length === 1 && s.idleFrame)}
+          style={place(focused.rect)}
+        />
+      )}
       {handles.map((h) => (
         <Rule key={h.node.id} c={c} handle={h} preview={preview} />
       ))}
