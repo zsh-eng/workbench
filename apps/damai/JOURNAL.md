@@ -16,6 +16,10 @@ API leave Journal out.
   lists these pieces separately. Search also looks inside the saved text.
 - Use the date picker to revisit a day. Each entry remembers the local
   offset at capture so crossing a time zone doesn't move it to a different day.
+- Choose **Reply** from an entry's menu. On iPhone, you can also swipe
+  left on a message. The quote keeps the wording you saw, even if you
+  edit the original later. Tap the quote in a sent reply to return to the
+  original entry. Cancelling a reply keeps the text you were writing.
 - Edit an entry to save another version. Open its history to see earlier
   wording and concurrent edits. A draft belongs to its device. Wait for a
   successful send before expecting to see it on another device.
@@ -71,6 +75,12 @@ greatest clock, breaking ties by edit time then revision ID. Concurrent
 branches remain in history. Editing a document saves a complete Markdown
 version. Live note editing uses Loro through the separate Notes workspace.
 
+A reply stores the original message ID and the exact revision ID. Every
+edit to that reply keeps both IDs. Clients resolve the reference locally,
+so an entry can arrive before its quoted original. A missing quote becomes
+available when that revision arrives. Replies use record version 2. Other
+entries keep version 1.
+
 Both clients fetch up to 40 recent entries and load adjacent pages on demand.
 On iPhone and iPad, Journal measures the newest messages first. It can stop
 after three screens and a boundary row, then fill in earlier messages when
@@ -118,6 +128,14 @@ identity, log receipts, parent links and file digests. An upload receipt
 cannot skip unread edits from another client. If the hub reports a different
 identity or regresses behind an observed receipt, keep the local data and
 check the original hub before resuming.
+
+### Updating an existing hub
+
+Back up the journal and update every client before enabling replies. Hub
+protocol 3 accepts both record versions. Earlier clients stop at discovery
+when they reach an updated hub. New clients can still read a protocol 2
+hub. If an upload batch contains a reply, it waits locally, attachments
+included, until you update the hub. Older messages can keep downloading.
 
 ## Legacy captures
 
