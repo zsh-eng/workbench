@@ -9,6 +9,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.KeyboardShortcutGroup;
 import android.view.KeyboardShortcutInfo;
@@ -155,6 +156,25 @@ public final class DamaiActivity extends Activity {
 
     private void receive(WebMessagePort port, JSONObject request) throws JSONException {
         switch (request.getString("op")) {
+            case "haptic":
+                // The platform owns intensity and the user's touch feedback preferences.
+                if (!web.hasWindowFocus()) break;
+                switch (request.optString("kind")) {
+                    case "tick":
+                        web.performHapticFeedback(Build.VERSION.SDK_INT >= 34
+                                ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                : HapticFeedbackConstants.CLOCK_TICK);
+                        break;
+                    case "snap":
+                        web.performHapticFeedback(Build.VERSION.SDK_INT >= 34
+                                ? HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+                                : HapticFeedbackConstants.CONTEXT_CLICK);
+                        break;
+                    case "success":
+                        web.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+                        break;
+                }
+                break;
             case "bindings":
                 // Never reply on the document channel for a keyboard update.
                 updateShortcuts(request.optJSONArray("bindings"));

@@ -113,7 +113,7 @@ await test("Android releases a picker after cancel, early exit, transfer error o
 });
 
 await test(
-  "a shortcut update cannot consume an outstanding picker reply",
+  "haptics and shortcut updates cannot consume an outstanding picker reply",
   { timeout: 3000 },
   async (t) => {
     const pending = Promise.withResolvers();
@@ -122,6 +122,10 @@ await test(
     const native = android(t, (packet) => {
       calls.push(packet.op);
       if (packet.op === "pick") return pending.promise;
+      if (packet.op === "haptic") {
+        assert.equal(packet.kind, "tick");
+        return;
+      }
       if (packet.op === "bindings") {
         assert.deepEqual(packet.bindings, bindings);
         pending.resolve({ result: false });
@@ -130,9 +134,11 @@ await test(
       return { result: true };
     });
     const picking = native.pickFiles();
+    await native.haptic("prepare");
+    await native.haptic("tick");
     await native.setBindings(bindings);
     assert.equal((await picking).length, 0);
-    assert.deepEqual(calls, ["pick", "bindings", "reset"]);
+    assert.deepEqual(calls, ["pick", "haptic", "bindings", "reset"]);
   },
 );
 

@@ -170,6 +170,13 @@
     value: Object.freeze({
       platform,
       ...(hubOrigin ? { hubOrigin } : {}),
+      async haptic(kind) {
+        if (connection) {
+          // This must not take the outstanding file picker's reply slot.
+          if (kind !== "prepare")
+            (await connection).postMessage(JSON.stringify({ op: "haptic", kind }));
+        } else if (platform === "ios") await request("haptic", { kind });
+      },
       async setBindings(bindings) {
         if (connection) {
           // One-way, like appearance. A file transfer may already be awaiting a reply.

@@ -1,4 +1,7 @@
 import WebKit
+#if os(iOS)
+import UIKit
+#endif
 
 struct Shortcut {
     let title: String
@@ -177,6 +180,11 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let io = DispatchQueue(label: "damai.documents", qos: .userInitiated)
     private let documents = Documents()
     private var generation = 0
+    #if os(iOS)
+    private let selection = UISelectionFeedbackGenerator()
+    private let detent = UIImpactFeedbackGenerator(style: .light)
+    private let notification = UINotificationFeedbackGenerator()
+    #endif
 
     func reset() {
         generation += 1
@@ -205,6 +213,29 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         let current = generation
         switch op {
+        #if os(iOS)
+        case "haptic":
+            guard browser.web.window?.windowScene?.activationState == .foregroundActive else {
+                reply(false, nil)
+                return
+            }
+            switch body["kind"] as? String {
+            case "prepare":
+                selection.prepare()
+                detent.prepare()
+            case "tick":
+                selection.selectionChanged()
+                selection.prepare()
+            case "snap":
+                detent.impactOccurred(intensity: 0.72)
+            case "success":
+                notification.notificationOccurred(.success)
+            default:
+                reply(false, nil)
+                return
+            }
+            reply(true, nil)
+        #endif
         case "bindings":
             guard let rows = body["bindings"] as? [[String: String]] else {
                 reply(nil, "Invalid keyboard shortcuts.")
