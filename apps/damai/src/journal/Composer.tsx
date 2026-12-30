@@ -123,6 +123,8 @@ const s = stylex.create({
   },
   hint: { fontSize: d.small, color: t.accent, fontWeight: 560 },
   progress: { paddingInline: 16, paddingBlock: 8, fontSize: d.ui, color: t.faint },
+  alert: { paddingInline: 16, paddingBlock: 6, fontSize: d.ui, color: t.muted, lineHeight: "1.4" },
+  discard: { color: t.danger, fontWeight: 510, paddingBlock: 4, marginLeft: 8 },
   album: {
     display: "flex",
     overflowX: "auto",
@@ -235,6 +237,7 @@ export function Composer({
 }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [draft, keep] = useState<DraftWriter>();
+  const [unwritten, warn] = useState("");
   const edit = draft?.base ?? requested;
   const parents = draft ? draft.parents : resolving;
   const resumed = !!draft && !draft.matches(requested, resolving);
@@ -357,6 +360,7 @@ export function Composer({
       version.committed();
       if (!alive.current) return;
       type("");
+      warn("");
       showAttachment(undefined);
       haptic("snap");
       sent(result);
@@ -386,15 +390,32 @@ export function Composer({
               <div {...stylex.props(s.message)}>{excerpt(edit.body.text) || "Attachment"}</div>
             </div>
             <Icon
-              label={resumed ? "Close and keep draft" : "Cancel edit"}
+              label={resumed || unwritten ? "Close and keep draft" : "Cancel edit"}
               glyph={X}
               onClick={() => {
                 if (!busy.current) {
-                  if (!resumed) void draft?.discard().catch((e) => fault(describe(e)));
+                  if (!resumed && !unwritten)
+                    void draft?.discard().catch((e) => fault(describe(e)));
                   cancel();
                 }
               }}
             />
+          </div>
+        )}
+        {unwritten && (
+          <div role="alert" {...stylex.props(s.alert)}>
+            {unwritten}
+            {edit && (
+              <button
+                {...stylex.props(s.discard)}
+                onClick={() => {
+                  if (!draft || busy.current) return;
+                  void draft.discard().then(cancel, (e) => fault(describe(e)));
+                }}
+              >
+                Discard this edit
+              </button>
+            )}
           </div>
         )}
         {staged && (
@@ -468,7 +489,17 @@ export function Composer({
             onChange={(e) => {
               const v = e.currentTarget.value;
               type(v);
-              if (draft) void draft.write(v, undefined, edit?.id).catch((e) => fault(describe(e)));
+              if (!draft) return;
+              const pending = draft.write(v, undefined, edit?.id);
+              const value = draft.current;
+              void pending.then(
+                () => {
+                  if (alive.current && draft.current === value) warn("");
+                },
+                (e) => {
+                  if (alive.current && draft.current === value) warn(describe(e));
+                },
+              );
             }}
             onPaste={(e) => {
               if (!e.clipboardData.files.length || edit || staged) return;

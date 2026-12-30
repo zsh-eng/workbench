@@ -318,6 +318,48 @@ test("choosing a newer document asks before replacing a local draft from another
   await b.close();
 });
 
+test("a draft that loses its write stays editable across Back, Escape, competing edits and a document send", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await send(app, "One");
+  await send(app, "Two");
+  const peer = await context.newPage();
+  await peer.goto("/");
+  await journal(peer);
+  await track(app);
+  await track(peer);
+  await editing(peer).fill("Their unsent edit");
+  await key(peer, "Escape");
+  await expect(editing(peer)).not.toBeVisible();
+  await editing(app).fill("My unsent edit");
+  const local = app.locator("[data-composer]").filter({ has: editing(app) });
+  await expect(local.getByRole("alert")).toContainText("another window");
+  await key(app, "Escape");
+  await expect(editing(app)).toHaveValue("My unsent edit");
+  await app.evaluate(() =>
+    window.dispatchEvent(new Event("damai:journal-back", { cancelable: true })),
+  );
+  await expect(editing(app)).toHaveValue("My unsent edit");
+  await rows(app).last().getByRole("button", { name: "Entry actions" }).click();
+  await button(app, "Edit").click();
+  await expect(local.getByRole("alert")).toContainText("another window");
+  await button(app, "New document").click();
+  await title(app).fill("Third");
+  await doc(app).click();
+  await app.keyboard.insertText("An independent thought.");
+  await button(app, "Send").click();
+  await expect(editing(app)).toHaveValue("My unsent edit");
+  await button(app, "Save edit").click();
+  await expect(rows(app).first()).toContainText("My unsent edit");
+  await rows(peer).first().getByRole("button", { name: "Entry actions" }).click();
+  await button(peer, "Edit").click();
+  await button(peer, "Resume draft").click();
+  await expect(editing(peer)).toHaveValue("Their unsent edit");
+  await peer.close();
+});
+
 test("new document leaves a saved editor and keeps conflicting text on screen", async ({
   app,
   context,

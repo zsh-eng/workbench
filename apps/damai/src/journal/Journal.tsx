@@ -275,7 +275,24 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     [write],
   );
   const actions = useCallback((head: Head) => versions({ id: head.event.message }), []);
-  const cancel = useCallback(() => change(undefined), []);
+  // Escape, Android Back and choosing a different entry can all unmount
+  // the active edit. A failed write leaves this window with the only copy.
+  const leaveEdit = useCallback(
+    async (next: () => void) => {
+      const writer = edit?.writer;
+      const before = writer?.current;
+      try {
+        if (writer) await writer.flush();
+        if (writer?.current === before) next();
+      } catch (e) {
+        error(describe(e));
+      }
+    },
+    [edit, error],
+  );
+  const cancel = useCallback(() => {
+    void leaveEdit(() => change((value) => (value === edit ? undefined : value)));
+  }, [leaveEdit, edit]);
   const compose = useCallback(() => {
     show(false);
     find(false);
@@ -303,7 +320,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   }, [doc, photo, history, selection]);
   const sent = (e: JournalEvent) => {
     write(undefined);
-    change(undefined);
+    if (e.body.kind !== "document") change(undefined);
     versions(undefined);
     if (!e.parents.length) {
       if (kind && kind !== e.body.kind) filter(undefined);
@@ -329,7 +346,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       else if (history) versions(undefined);
       else if (menu) show(false);
       else if (search) find(false);
-      else if (doc || edit) return;
+      else if (doc || (edit && !index)) return;
       else if (kind) filter(undefined);
       else return;
       e.preventDefault();
@@ -339,9 +356,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
         return;
       if (e.key === "Escape") {
         if (menu || search) back(e);
-        else if (edit) {
+        else if (edit && !index) {
           e.preventDefault();
-          change(undefined);
+          cancel();
         }
       } else if (e.metaKey || e.ctrlKey) {
         const key = e.key.toLowerCase();
@@ -369,6 +386,8 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     };
   }, [
     active,
+    cancel,
+    index,
     compose,
     doc,
     edit,
@@ -566,7 +585,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
           }}
           edit={(row, parents) => {
             versions(undefined);
-            select({ row, parents });
+            const start = () => select({ row, parents });
+            if (row.body.kind === "document") start();
+            else void leaveEdit(start);
           }}
         />
       )}
