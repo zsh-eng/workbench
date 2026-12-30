@@ -77,11 +77,15 @@
     busy = true;
   }
 
-  async function* pick(folder, signal) {
+  async function* pick(folder, signal, camera) {
     signal?.throwIfAborted();
     begin();
     try {
-      if (!(await request("pick", { folder }))) return;
+      const journal = camera !== undefined;
+      const opened = journal
+        ? await request("journalPhotos", { camera })
+        : await request("pick", { folder });
+      if (!opened) return;
       let chunks = [];
       let batch = [];
       let bytes = 0;
@@ -90,6 +94,7 @@
         const packet = await request("read");
         signal?.throwIfAborted();
         for (const part of packet.parts) {
+          if (journal && part.error) throw new Error(part.error);
           if (part.data) chunks.push(decode(part.data));
           if (part.more) continue;
           const file = new File(part.error ? [] : chunks, part.path.split("/").pop(), {
@@ -115,7 +120,19 @@
           chunks = [];
           Object.defineProperty(file, "webkitRelativePath", { value: folder ? part.path : "" });
           bytes += file.size;
-          batch.push(file);
+          batch.push(
+            journal
+              ? {
+                  file,
+                  preview: part.preview
+                    ? new Blob([decode(part.preview)], { type: "image/jpeg" })
+                    : undefined,
+                  takenAt: part.takenAt,
+                  width: part.width,
+                  height: part.height,
+                }
+              : file,
+          );
           if (batch.length >= 128 || bytes >= 2 * 1024 * 1024) {
             yield batch;
             batch = [];
@@ -137,9 +154,9 @@
     }
   }
 
-  async function collect(folder) {
+  async function collect(folder, camera) {
     const files = [];
-    for await (const batch of pick(folder)) files.push(...batch);
+    for await (const batch of pick(folder, undefined, camera)) files.push(...batch);
     return files;
   }
 
@@ -201,6 +218,13 @@
           port.postMessage(JSON.stringify({ op: "bindings", bindings }));
         } else await request("bindings", { bindings });
       },
+      ...(connection && {
+        async pickJournalPhotos(camera) {
+          if (!window.navigator.userActivation?.isActive)
+            throw new Error("Tap the photo button to continue.");
+          return collect(false, !!camera);
+        },
+      }),
       pickFolder: () => collect(true),
       pickFiles: () => collect(false),
       pickFolderBatches: (signal) => pick(true, signal),

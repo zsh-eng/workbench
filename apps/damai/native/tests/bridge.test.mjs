@@ -6,10 +6,10 @@ import { MessageChannel } from "node:worker_threads";
 
 const source = readFileSync(new URL("../bridge.js", import.meta.url), "utf8");
 
-function android(t, receive) {
+function android(t, receive, active = true) {
   const window = new EventTarget();
   window.top = window;
-  window.navigator = { userActivation: { isActive: true } };
+  window.navigator = { userActivation: { isActive: active } };
   const { port1, port2 } = new MessageChannel();
   t.after(() => {
     port1.close();
@@ -148,6 +148,58 @@ await test(
     assert.deepEqual(calls, ["pick", "haptic", "web", "bindings", "reset"]);
   },
 );
+
+await test("Journal photos share the document queue and retain originals separately from previews", async (t) => {
+  const calls = [];
+  let result = true;
+  let parts = [
+    { data: "YQ==", more: true },
+    {
+      path: "original.heic",
+      type: "image/heic",
+      modified: 42,
+      takenAt: 31,
+      width: 4032,
+      height: 2268,
+      data: "Yg==",
+      preview: "Yw==",
+    },
+  ];
+  const native = android(t, (packet) => {
+    calls.push(packet);
+    if (packet.op === "read") return { result: { parts, done: true } };
+    return { result };
+  });
+  const picking = native.pickJournalPhotos(false);
+  await assert.rejects(native.pickFiles(), /current file transfer/);
+  await assert.rejects(native.saveBlob(new Blob(), "a.zip"), /current file transfer/);
+  const [photo] = await picking;
+  assert.equal(photo.file.name, "original.heic");
+  assert.equal(photo.file.type, "image/heic");
+  assert.equal(photo.file.lastModified, 42);
+  assert.equal(photo.takenAt, 31);
+  assert.equal(photo.width, 4032);
+  assert.equal(photo.height, 2268);
+  assert.equal(await photo.file.text(), "ab");
+  assert.equal(photo.preview.type, "image/jpeg");
+  assert.equal(await photo.preview.text(), "c");
+  assert.deepEqual(calls, [
+    { op: "journalPhotos", camera: false },
+    { op: "read" },
+    { op: "reset" },
+  ]);
+  parts = [{ error: "Too large" }];
+  await assert.rejects(native.pickJournalPhotos(true), /Too large/);
+  result = false;
+  assert.equal((await native.pickJournalPhotos(true)).length, 0);
+  assert.deepEqual(calls.slice(-2), [{ op: "journalPhotos", camera: true }, { op: "reset" }]);
+  assert.equal((await native.pickFiles()).length, 0);
+});
+
+await test("Journal media requires a current user gesture", async (t) => {
+  const native = android(t, () => assert.fail("Unexpected device request"), false);
+  await assert.rejects(native.pickJournalPhotos(false), /Tap the photo button/);
+});
 
 await test("a subframe does not receive a native capability", () => {
   const window = { top: {} };

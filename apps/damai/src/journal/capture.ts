@@ -1,0 +1,134 @@
+import { appleCapture, locateApple, pickApplePhotos, recordAppleVoice } from "./apple-capture";
+import { checkPhoto, type PickedPhoto } from "./capture-photo";
+import { browserVoice } from "./capture-voice";
+
+export { preparePhoto, type PickedPhoto } from "./capture-photo";
+
+function initiated() {
+  if (
+    typeof window === "undefined" ||
+    window !== window.top ||
+    document.hidden ||
+    navigator.userActivation?.isActive === false
+  )
+    throw Error("Open Journal and tap the capture button to continue.");
+}
+
+// Covers a phone leaving the foreground, a page entering the back/forward
+// cache and the Android host stopping before WebView delivers visibility.
+function foreground(leave: () => void) {
+  const changed = () => {
+    if (document.hidden) leave();
+  };
+  document.addEventListener("visibilitychange", changed);
+  window.addEventListener("pagehide", leave);
+  window.addEventListener("damai:capture-stop", leave);
+  return () => {
+    document.removeEventListener("visibilitychange", changed);
+    window.removeEventListener("pagehide", leave);
+    window.removeEventListener("damai:capture-stop", leave);
+  };
+}
+
+type Picker = { pickJournalPhotos?(camera: boolean): Promise<PickedPhoto[]> };
+function choose(camera: boolean): Promise<File[]> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = !camera;
+    if (camera) input.setAttribute("capture", "environment");
+    input.hidden = true;
+    const finish = () => {
+      window.removeEventListener("pagehide", finish);
+      input.remove();
+      resolve(Array.from(input.files ?? []));
+    };
+    input.onchange = input.oncancel = finish;
+    window.addEventListener("pagehide", finish);
+    document.body.append(input);
+    try {
+      input.click();
+    } catch (error) {
+      window.removeEventListener("pagehide", finish);
+      input.remove();
+      reject(error);
+    }
+  });
+}
+
+export async function pickPhotos(camera: boolean): Promise<PickedPhoto[]> {
+  initiated();
+  const native = window.damaiNative;
+  let photos: PickedPhoto[];
+  if (appleCapture()) photos = await pickApplePhotos(camera);
+  else if (native?.platform === "android") {
+    const picker = (native as Picker).pickJournalPhotos;
+    if (!picker) throw Error("Update Damai to pick photos on this device.");
+    photos = await picker(camera);
+  } else {
+    const files =
+      native?.platform === "macos" && native.pickFiles
+        ? await native.pickFiles()
+        : await choose(camera);
+    photos = files.map((file) => ({ file }));
+  }
+  if (photos.length > 12) throw Error("Choose up to 12 photos at a time.");
+  for (const photo of photos) checkPhoto(photo.file);
+  return photos;
+}
+
+export async function recordVoice(
+  onLevel: (level: number) => void,
+  onInterrupted?: () => void,
+): Promise<{ stop(): Promise<Blob>; cancel(): void }> {
+  initiated();
+  if (appleCapture()) return recordAppleVoice(onLevel, onInterrupted);
+  return browserVoice(onLevel, onInterrupted, foreground);
+}
+
+type Place = { latitude: number; longitude: number; accuracy?: number; label?: string };
+export async function locate(): Promise<Place> {
+  initiated();
+  if (appleCapture()) return locateApple();
+  const geo = navigator.geolocation;
+  if (!geo?.watchPosition) throw Error("Location is unavailable in this browser.");
+  // A one-shot watch, so a hidden page can cancel a pending fix.
+  return new Promise((resolve, reject) => {
+    let id: number | undefined;
+    let done = false;
+    const end = (place?: Place, error?: Error) => {
+      if (done) return;
+      done = true;
+      cleanup();
+      if (id !== undefined) geo.clearWatch(id);
+      if (place) resolve(place);
+      else reject(error ?? Error("Couldn’t get your location. Try again outdoors."));
+    };
+    const cleanup = foreground(() =>
+      end(undefined, new DOMException("Location cancelled.", "AbortError")),
+    );
+    try {
+      id = geo.watchPosition(
+        ({ coords: { latitude, longitude, accuracy } }) => {
+          if (Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+            end({
+              latitude,
+              longitude,
+              accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? accuracy : undefined,
+            });
+          } else end();
+        },
+        (error) =>
+          end(
+            undefined,
+            error.code === 1 ? Error("Allow location access to add your position.") : undefined,
+          ),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
+      );
+      if (done) geo.clearWatch(id);
+    } catch {
+      end(undefined, Error("Location is unavailable in this browser."));
+    }
+  });
+}
