@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
-import { button, editor, test } from "./steps";
+import { button, editor, key, test } from "./steps";
 import {
   journal,
   send,
@@ -74,6 +74,26 @@ test("a saved Journal opens without a hub in a new profile, including edits, a d
     await button(reader, "Cancel").click();
     await expect(rows(reader)).toHaveCount(0);
     await choose(reader, file);
+    // A storage interruption also uses AbortError. It is a failed restore,
+    // not an explicit request to cancel one.
+    for (const interruptAt of [1, 3]) {
+      await reader.evaluate((at) => {
+        let writes = 0;
+        const add = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function (this: IDBObjectStore, ...args) {
+          const request = add.apply(this, args);
+          if (this.name === "heads" && ++writes === at) {
+            IDBObjectStore.prototype.add = add;
+            this.transaction.abort();
+          }
+          return request;
+        };
+      }, interruptAt);
+      await button(reader, "Restore Journal").click();
+      await expect(sync(reader).getByRole("alert")).toContainText(/interrupt/i);
+      await expect(button(reader, "Restore Journal")).toBeEnabled();
+      await expect(rows(reader)).toHaveCount(0);
+    }
     await button(reader, "Restore Journal").click();
     await expect(sync(reader)).toContainText("Restored");
     await expect(button(reader, "Back up to file")).toBeEnabled();
@@ -132,6 +152,13 @@ test("a native save that cannot be cancelled keeps cleanup errors visible", asyn
   await expect(button(app, "Cancel")).toHaveCount(0);
   await expect(button(app, "Close")).toBeDisabled();
   await app.keyboard.press("Escape");
+  await app.evaluate(() => window.dispatchEvent(new Event("damai:back", { cancelable: true })));
+  await expect(sync(app)).toBeVisible();
+  await key(app, "Mod+Shift+j");
+  await expect(sync(app)).toBeVisible();
+  await app.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("damai:command", { detail: { id: "journal.notes" } })),
+  );
   await expect(sync(app)).toBeVisible();
   await app.evaluate(() => window.dispatchEvent(new Event("test:save-failed")));
   await expect(sync(app).getByRole("alert")).toHaveText("Couldn’t clear the partial backup.");

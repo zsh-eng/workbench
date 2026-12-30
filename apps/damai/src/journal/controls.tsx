@@ -226,6 +226,7 @@ export function Sheet({
   return (
     <dialog
       aria-label={title}
+      data-journal-locked={close ? undefined : ""}
       {...stylex.props(s.sheet, compact && !mobile && s.compact, mobile && s.mobile)}
       ref={panel}
       onCancel={(e) => {

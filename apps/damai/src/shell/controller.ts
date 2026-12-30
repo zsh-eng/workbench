@@ -6,6 +6,11 @@ import { Files } from "./files";
 import { adjacent, resize, type Layout, type Side } from "./layout";
 import { binding, chordOf, commands, matchChord, registry, type CommandDef } from "./commands";
 
+// System Back and native commands bypass the browser's modal focus trap.
+// Leave a non-dismissible sheet in charge until the provider reports success
+// or the user has a chance to see a failed write and its cleanup status.
+const journalLocked = () => !!document.querySelector("dialog[open][data-journal-locked]");
+
 const arrow: Record<string, Side> = { h: "left", j: "down", k: "up", l: "right" };
 const leaders: Record<string, string> = {
   "|": "pane.right",
@@ -107,6 +112,10 @@ export class Controller extends Files {
   private back = (e: Event) => {
     const { state } = this.w;
     if (state.journal) {
+      if (journalLocked()) {
+        e.preventDefault();
+        return;
+      }
       const handled = !window.dispatchEvent(new Event("damai:journal-back", { cancelable: true }));
       if (!handled) this.run("journal.notes");
     } else if (state.layer) this.dismiss();
@@ -241,6 +250,7 @@ export class Controller extends Files {
     const { w } = this,
       s = w.state,
       settings = s.settings;
+    if (s.journal && journalLocked()) return;
     if (id === "view.journal" || id === "journal.notes" || id === "journal.open") {
       const next = id === "view.journal" ? !s.journal : id === "journal.open";
       if (next && opensNativeJournal()) {

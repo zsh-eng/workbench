@@ -148,7 +148,13 @@ export function BackupPanel({
     try {
       await fn({ signal: work.signal, progress });
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError")) fail(describe(e));
+      if (
+        e instanceof DOMException &&
+        ["AbortError", "TransactionInactiveError", "InvalidStateError"].includes(e.name)
+      ) {
+        if (e.name !== "AbortError" || !work.signal.aborted)
+          fail("The transfer was interrupted. Try again.");
+      } else fail(describe(e) || "Couldn’t finish the transfer. Try again.");
     } finally {
       window.clearTimeout(timer);
       showProgress(false);
@@ -191,7 +197,7 @@ export function BackupPanel({
     void run("Restoring", async (options) => {
       await db.restoreBackup(file, info, options);
       setPreview(undefined);
-      done("Restored " + label(info.entries, "entry", "entries"));
+      done("Restored");
     });
   }
   const working = job && delayed;

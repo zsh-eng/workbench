@@ -386,6 +386,7 @@ export class Journal {
         }
       };
       signal?.addEventListener("abort", abort, { once: true });
+      let batch: Promise<unknown>[] = [];
       try {
         const records = tx.objectStore("events"),
           pending = tx.objectStore("outbox");
@@ -400,9 +401,9 @@ export class Journal {
           await files.add(object, digest);
           await sizes.add(object instanceof ArrayBuffer ? object.byteLength : object.size, digest);
         }
-        let batch: Promise<unknown>[] = [];
         for (const event of events.values()) {
-          batch.push(records.add(event), pending.add(event.id, [event.clock, event.id]));
+          batch.push(records.add(event));
+          batch.push(pending.add(event.id, [event.clock, event.id]));
           if (batch.length >= 256) {
             await Promise.all(batch);
             batch = [];
@@ -417,6 +418,12 @@ export class Journal {
         }
         await Promise.all(batch);
         await tx.done;
+      } catch (error) {
+        // An interrupted transaction can throw synchronously while queuing
+        // the next add. Observe rejections from all already issued requests
+        // without yielding before write() can roll back the transaction.
+        void Promise.allSettled(batch);
+        throw error;
       } finally {
         signal?.removeEventListener("abort", abort);
       }
