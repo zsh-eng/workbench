@@ -5,8 +5,6 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   memo,
-  lazy,
-  Suspense,
   useRef,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
@@ -27,7 +25,31 @@ import { Lightbox } from "./shell/Lightbox";
 import { Layers } from "./shell/Layer";
 import { defaultRail, type State } from "./shell/workspace";
 
-const JournalView = lazy(() => import("./journal/Journal"));
+// Keep the code split and the mounted workspace after first use. A tab
+// change shouldn't wait for a Suspense fallback's minimum display time.
+function useJournal(c: Controller, requested: boolean) {
+  const [screen, ready] = useState<typeof import("./journal/Journal")>();
+  useLayoutEffect(() => {
+    if (!requested || screen) return;
+    let live = true;
+    void import("./journal/Journal").then(
+      (module) => {
+        if (live) ready(module);
+      },
+      () => {
+        if (live) {
+          c.run("journal.notes");
+          c.w.notify("Couldn’t open Journal. Try reloading Damai.", true);
+        }
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [c, requested, screen]);
+  return screen;
+}
+
 const rise = stylex.keyframes({
   from: { opacity: 0, transform: "translateY(5px)" },
   to: { opacity: 1, transform: "translateY(0)" },
@@ -319,8 +341,7 @@ export function App({ c }: { c: Controller }) {
   const [files, setFiles] = useState(appleSidebar);
   const [palette, setPalette] = useState(applePalette);
   const [dropping, drop] = useState(false);
-  const [visited, setVisited] = useState(false);
-  if (state.journal && !visited) setVisited(true);
+  const journal = useJournal(c, !!state.journal);
   const system = useDark(),
     viewport = useViewport(),
     host = useHostKeyboard(),
@@ -405,11 +426,7 @@ export function App({ c }: { c: Controller }) {
       }}
     >
       <Panels c={c} state={state} />
-      {visited && (
-        <Suspense fallback={null}>
-          <JournalView c={c} state={state} keyboard={keyboard} />
-        </Suspense>
-      )}
+      {journal && <journal.default c={c} state={state} keyboard={keyboard} />}
       <Phone
         nativeSidebar={!!files}
         nativeSheet={!!native}
