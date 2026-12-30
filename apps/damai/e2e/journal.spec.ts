@@ -985,3 +985,68 @@ for (const kind of ["message", "document"] as const) {
     await peer.close();
   });
 }
+
+test("finishing an entry lookup rechecks the draft that would be replaced", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await send(app, "Earlier");
+  await send(app, "Later");
+  const peer = await context.newPage();
+  await peer.goto("/");
+  await journal(peer);
+  await track(app);
+  await track(peer);
+  const id = await rows(app).last().getAttribute("data-message");
+  await app.evaluate((message) => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      const req = get.call(this, key);
+      if (this.name === "drafts" && key === "message:" + message) {
+        IDBObjectStore.prototype.get = get;
+        const listen = req.addEventListener.bind(req);
+        req.addEventListener = (
+          type: string,
+          listener: EventListenerOrEventListenerObject | null,
+          options?: boolean | AddEventListenerOptions,
+        ) => {
+          if (!listener) return;
+          if (type !== "success") return listen(type, listener, options);
+          listen(
+            type,
+            (event) => {
+              document.body.dataset.lookup = "held";
+              window.addEventListener(
+                "finish-lookup",
+                () => {
+                  if (typeof listener === "function") listener.call(req, event);
+                  else listener.handleEvent(event);
+                },
+                { once: true },
+              );
+            },
+            options,
+          );
+        };
+      }
+      return req;
+    };
+  }, id);
+  await rows(app).last().getByRole("button", { name: "Entry actions" }).click();
+  await button(app, "Edit").click();
+  await expect(app.locator("body")).toHaveAttribute("data-lookup", "held");
+  await editing(peer).fill("Peer still editing");
+  await key(peer, "Escape");
+  await expect(editing(peer)).not.toBeVisible();
+  await editing(app).fill("Unpersisted keystroke");
+  await expect(app.getByRole("alert").first()).toContainText("another window");
+  await app.evaluate(async () => {
+    window.dispatchEvent(new Event("finish-lookup"));
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  });
+  await expect(editing(app)).toHaveValue("Unpersisted keystroke", { timeout: 1400 });
+  await button(app, "Save edit").click();
+  await expect(rows(app).first()).toContainText("Unpersisted keystroke", { timeout: 1900 });
+  await peer.close();
+});

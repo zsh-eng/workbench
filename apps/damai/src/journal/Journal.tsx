@@ -266,14 +266,6 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   const closePhoto = useCallback(() => view(undefined), []);
   const open = useCallback((head: Head) => select({ row: head.event }), []);
   const cancelSelection = useCallback(() => select(undefined), []);
-  const editSelected = useCallback(
-    (selected: Selection, writer: DraftWriter) => {
-      select(undefined);
-      if (selected.row.body.kind === "document") write({ ...selected, writer });
-      else change({ ...selected, writer, session: ++session.current });
-    },
-    [write],
-  );
   const actions = useCallback((head: Head) => versions({ id: head.event.message }), []);
   // Escape, Android Back and choosing a different entry can all unmount
   // the active edit. A failed write leaves this window with the only copy.
@@ -289,6 +281,22 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       }
     },
     [edit, error],
+  );
+  const editSelected = useCallback(
+    (selected: Selection, writer: DraftWriter) => {
+      select(undefined);
+      if (selected.row.body.kind === "document") {
+        write({ ...selected, writer });
+        return;
+      }
+      // The previous entry stays editable while the lookup is pending.
+      // Its last keystroke may have lost ownership in another window.
+      void leaveEdit(() => {
+        const next = { ...selected, writer, session: ++session.current };
+        change((current) => (current === edit ? next : current));
+      });
+    },
+    [edit, leaveEdit, write],
   );
   const cancel = useCallback(() => {
     void leaveEdit(() => change((value) => (value === edit ? undefined : value)));
