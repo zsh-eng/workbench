@@ -330,10 +330,10 @@ export class Journal {
     const ids = await tx.objectStore("outbox").getAll(undefined, limit);
     return Promise.all(ids.map(async (id) => (await tx.objectStore("events").get(id))!));
   }
-  async needs(limit = 12) {
-    return (await this.db.getAllFromIndex("missing", "priority", undefined, limit)).map(
-      (n) => n.ref,
-    );
+  async needs(limit = 12, previewsOnly = false) {
+    return (
+      await this.db.getAllFromIndex("missing", "priority", previewsOnly ? 0 : undefined, limit)
+    ).map((n) => n.ref);
   }
   cursor() {
     return this.db.get("state", "sync");
