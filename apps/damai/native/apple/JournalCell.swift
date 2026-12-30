@@ -15,6 +15,7 @@ struct JournalLayout {
     let messageFrame: CGRect
     let stampFrame: CGRect
     let mediaFrame: CGRect
+    let quoteFrame: CGRect
     let badge: String?
     let previous, next, overlay: Bool
     let height: CGFloat
@@ -135,7 +136,10 @@ struct JournalLayout {
         let measured = Self.measure(raw, width: maxText)
         var bodyWidth = max(measured.width, mediaSize.width - (isMedia ? 2 * inset - 4 : 0))
         var bodyHeight: CGFloat = measured.height
-        var y: CGFloat = isMedia ? 2 : 6
+        let quoteHeight = item.event.reply == nil ? 0 : JournalQuoteButton.height(traits)
+        let contentY: CGFloat = quoteHeight > 0 ? 6 + quoteHeight + 5 : (isMedia ? 2 : 6)
+        if quoteHeight > 0 { bodyWidth = max(bodyWidth, min(maxText, 222)) }
+        var y = contentY
         if mediaSize.height > 0 {
             // Resolve the media width after the text has been measured.
             y += mediaSize.height
@@ -162,7 +166,8 @@ struct JournalLayout {
         let h = max(34, ceil(y + bodyHeight + bottom))
         if kind == .voice { mediaSize.width = bodyWidth }
         mediaFrame = mediaSize.height == 0 ? .zero : CGRect(
-            origin: CGPoint(x: isMedia ? 2 : inset, y: isMedia ? 2 : 6), size: mediaSize)
+            origin: CGPoint(x: isMedia ? 2 : inset, y: contentY), size: mediaSize)
+        quoteFrame = quoteHeight > 0 ? CGRect(x: 7, y: 6, width: w - 14, height: quoteHeight) : .zero
         messageFrame = CGRect(x: inset, y: y, width: bodyWidth, height: measured.height)
         stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : 9), y: h - stampHeight - (overlay ? 8 : 4.5),
                             width: stampWidth, height: stampHeight)
@@ -278,6 +283,8 @@ private final class JournalText: UITextView {
 final class JournalCell: UITableViewCell, UITextViewDelegate {
     let bubble = UIView()
     private let shape = CAShapeLayer()
+    private lazy var swipe = JournalSwipe(bubble)
+    private var quote: JournalQuoteButton?
     private weak var mark: CAShapeLayer?
     private let day = UILabel()
     private let stamp = UILabel()
@@ -303,6 +310,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         contentView.addSubview(day)
         contentView.addSubview(bubble)
         bubble.layer.addSublayer(shape)
+        _ = swipe
         label.delegate = self
         bubble.addSubview(label)
         bubble.addSubview(stamp)
@@ -322,13 +330,18 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     func indicate() {
         guard let path = shape.path else { return }
         mark?.removeFromSuperlayer()
-        mark = JournalChrome.indicate(in: bubble, path: path, focus: label.isHidden ? (media ?? stamp) : label)
+        let textAvailable = !label.isHidden && label.isAccessibilityElement
+        let control = (media as? JournalSound)?.readingOrder.first ?? stamp
+        mark = JournalChrome.indicate(in: bubble, path: path, focus: textAvailable ? label : control)
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
         mark?.removeFromSuperlayer()
         layout = nil
+        swipe.clear()
+        quote?.display(nil, host: nil)
+        stamp.accessibilityCustomActions = nil
         for target in [layer, bubble.layer, shape, stamp.layer, label.layer] {
             target.removeAnimation(forKey: "transcript")
         }
@@ -392,7 +405,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         label.layer.add(fade, forKey: "speechOpacity")
     }
 
-    func retryPhotos() { (media as? JournalGallery)?.retryPhotos() }
+    func retryMissingContent() {
+        (media as? JournalGallery)?.retryPhotos()
+        quote?.retry()
+    }
 
     func display(_ layout: JournalLayout, store: JournalLocal, host: JournalView) {
         let event = layout.row.event
@@ -410,7 +426,15 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
             let width = ceil(day.intrinsicContentSize.width + 21)
             day.frame = CGRect(x: floor((layout.columnWidth - width) / 2), y: 8, width: width, height: 22)
         }
-        bubble.frame = layout.bubbleFrame
+        swipe.bind(event, to: host)
+        bubble.bounds = CGRect(origin: .zero, size: layout.bubbleFrame.size)
+        bubble.center = CGPoint(x: layout.bubbleFrame.midX, y: layout.bubbleFrame.midY)
+        if let reply = event.reply {
+            let target = quote ?? JournalQuoteButton(composer: false)
+            if quote == nil { bubble.addSubview(target); quote = target }
+            target.frame = layout.quoteFrame
+            target.display(reply, host: host)
+        } else { quote?.display(nil, host: nil) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         shape.frame = bubble.bounds
@@ -461,18 +485,27 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
             if let media { bubble.insertSubview(media, belowSubview: stamp) }
         }
         media?.frame = layout.mediaFrame
+        let replyAction = UIAccessibilityCustomAction(name: "Reply") { [weak host, weak self] _ in
+            guard let host, host.canReply, self?.layout?.row.event.id == event.id else { return false }
+            host.reply(to: event)
+            return true
+        }
+        let focus: UIView = label.isHidden || !label.isAccessibilityElement ? stamp : label
+        stamp.accessibilityCustomActions = nil
+        focus.accessibilityCustomActions = (focus.accessibilityCustomActions ?? []) + [replyAction]
         if let player = media as? JournalSound {
             player.setTranscription(event, host: host, expanded: layout.transcriptVisible)
             // UITableView caches the controls of a captionless recording.
             // Rebuild the VoiceOver order when its transcript appears.
             var reading: [UIView] = day.isHidden ? [] : [day]
+            if let quote, !quote.isHidden { reading.append(quote) }
             reading.append(contentsOf: player.readingOrder)
             if !label.isHidden { reading.append(label) }
             reading.append(stamp)
             accessibilityElements = reading
         } else { accessibilityElements = nil }
         bubble.accessibilityIdentifier = "journal.bubble"
-        bubble.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Entry actions") { [weak self] _ in
+        bubble.accessibilityCustomActions = [replyAction, UIAccessibilityCustomAction(name: "Entry actions") { [weak self] _ in
             self?.onOpen?(event)
             return true
         }]

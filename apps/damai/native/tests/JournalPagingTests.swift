@@ -4,6 +4,57 @@ import CoreGraphics
 @main
 enum JournalPagingTests {
     static func main() {
+        // The table keeps vertical and ambiguous touches. After arming,
+        // travel compresses continuously. Retreat below threshold disarms.
+        precondition(JournalReplyMotion.direction(dx: 0, dy: -1) == nil)
+        precondition(JournalReplyMotion.direction(dx: -2, dy: 0) == nil)
+        for x in stride(from: -120, through: 120, by: 2) {
+            for y in stride(from: -60, through: 60, by: 2) {
+                let result = JournalReplyMotion.direction(dx: CGFloat(x), dy: CGFloat(y))
+                if max(abs(x), abs(y)) > 2 { precondition(result == (x < 0 && abs(x) > 2 * abs(y))) }
+            }
+        }
+        var last: CGFloat = 0
+        for i in -40...2_000 {
+            let x = CGFloat(i) / 2
+            let position = JournalReplyMotion(distance: x)
+            precondition(position.offset >= last && position.offset < 160)
+            if x <= 60 { precondition(position.offset == max(0, x)) }
+            else { precondition(position.offset < x) }
+            precondition((0...1).contains(position.progress) && position.armed == (x >= 60))
+            last = position.offset
+        }
+        // Every accessory keeps its own hit area above the keyboard. In
+        // landscape an album, quotation and several lines of caption must
+        // also fit the same sliver between title and keyboard.
+        for width: CGFloat in [196, 240, 300, 375, 484, 584, 650] {
+            let rooms: [CGFloat] = width >= 464 ? [85, 107, 126, 180, 280, 410] :
+                (width >= 312 ? [130, 165, 221, 500] : [208, 284, 530])
+            for room in rooms {
+                for quote: CGFloat in [0, 48, 64] {
+                    for media: CGFloat in [0, 42, 48, 78] {
+                        let plan = JournalComposerBands(width: width, room: room, quote: quote,
+                                                        media: media, compact: room < 300)
+                        let height = plan.height(text: max(44, plan.textLimit + 20))
+                        precondition(height <= room && height >= 44)
+                        precondition(quote == 0 || plan.quoteWidth >= 122)
+                        precondition(media == 0 || plan.attachmentWidth >= 140)
+                        precondition(plan.attachmentX + plan.attachmentWidth <= width)
+                        precondition(plan.attachmentY + media <= height)
+                        precondition(quote <= height && plan.textX + 142 <= width)
+                        if quote > 0 && media > 0 {
+                            precondition(plan.attachmentX >= plan.quoteWidth || plan.attachmentY >= quote)
+                        }
+                        if media > 0 {
+                            precondition(plan.textX >= plan.attachmentX + plan.attachmentWidth ||
+                                         plan.textY >= plan.attachmentY + media)
+                        }
+                        if quote > 0 { precondition(plan.textX >= plan.quoteWidth || plan.textY >= quote) }
+                    }
+                }
+            }
+        }
+
         // Visible bounds include the safe area, toolbar and composer. When
         // possible, retain the latest pin through both open and close.
         for foot: CGFloat in [320, 480, 724, 1190] {

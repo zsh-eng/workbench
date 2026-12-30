@@ -98,7 +98,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var earlier = false, later = false
     private var failedOlderEdge: String?
     private enum Fetch { case refresh(kind: JournalKind?), page(newer: Bool) }
-    private var completedSpeech = [(String, JournalEntry)]()
+    private var completedSpeech = [(String, JournalEntry, Int)]()
+    // A user's intent can change without fetching another page. Do not
+    // let an older quote lookup or delayed transcript move the new focus.
+    private var navigationIntent = 0
     private var fetch: Fetch? {
         didSet {
             if fetch == nil && !completedSpeech.isEmpty {
@@ -278,6 +281,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        navigationIntent &+= 1
         pull.cancel()
         table.scrollsToTop = false
         if pendingComposer != nil { persist() }
@@ -556,10 +560,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let keyboardY = view.keyboardLayoutGuide.layoutFrame.minY
         let anchor = min(bounds.height - safe.bottom, keyboardY > 0 ? keyboardY : bounds.height)
         let typing = anchor < bounds.height - safe.bottom - 8
-        let margin = max(typing ? 8 : 12, floor((bounds.width - 680) / 2), safe.left + 8, safe.right + 8)
+        let margin = max(12, floor((bounds.width - 680) / 2), safe.left + 8, safe.right + 8)
         if !indexOpen {
-            let height = composer.measure(width: bounds.width, inset: margin, compact: anchor < 365)
             let foot = typing ? anchor - 7 : restingBottom
+            let height = composer.measure(width: bounds.width, inset: margin, compact: anchor < 365,
+                                          room: max(44, foot - header.frame.maxY - 8))
             composer.frame = CGRect(x: 0, y: floor(foot - height), width: bounds.width, height: height)
         }
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
@@ -689,6 +694,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             notice.show("Finish editing this recording first", image: "pencil") {}
             return
         }
+        let intent = navigationIntent
         transcribing = event.message
         updateVoiceControl(event.message)
         recognition = Task { [weak self, store, link] in
@@ -706,7 +712,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let saved = try await store.addTranscript(text, for: event)
                 transcribing = nil
                 link.submitted(in: self)
-                completedSpeech.append((event.id, saved))
+                completedSpeech.append((event.id, saved, intent))
                 renderCompletedSpeech()
             } catch is CancellationError {
                 // Cancellation leaves the original voice message untouched.
@@ -726,7 +732,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         completedSpeech.removeAll()
         guard isCurrent, !sending else { deferredRefresh = true; return }
         guard !indexOpen else { return }
-        for (source, saved) in completed {
+        for (source, saved, intent) in completed {
             guard let i = rows.firstIndex(where: { $0.id == saved.id }) else { continue }
             guard rows[i].event.id == source || rows[i].event.id == saved.event.id else {
                 refresh()
@@ -735,10 +741,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             let path = IndexPath(row: i, section: 0)
             let control = table.rectForRow(at: path).minY - table.contentOffset.y +
                 layouts[i].bubbleFrame.minY + layouts[i].mediaFrame.midY
-            let show = !table.isTracking && !table.isDecelerating &&
+            let show = navigationIntent == intent && presentedViewController == nil &&
+                !table.isTracking && !table.isDecelerating &&
                 control >= header.frame.maxY && control < footer.minY - notice.clearance
             if show { transcripts.insert(saved.event.id) }
-            rows[i] = saved
+            // A backfill may have added a competing tip without changing the winner.
+            if rows[i].event.id != saved.event.id { rows[i] = saved }
             resizeEntry(i, speech: show, preserveReading: !show)
         }
     }
@@ -846,6 +854,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             table.layoutIfNeeded()
         }
         lastOffset = table.contentOffset.y
+        composer.quote.retry()
         layingOut = false
         if append && JournalChrome.moving {
             let dy = table.contentOffset.y - before
@@ -906,7 +915,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             self.jump.transform = show ? .identity : CGAffineTransform(translationX: 0, y: 10)
         }, duration: 0.2)
     }
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { landedMessage = nil }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        navigationIntent &+= 1
+        landedMessage = nil
+    }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard ready, !layingOut else { return }
@@ -980,6 +992,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
     private func latest() {
+        navigationIntent &+= 1
         landedMessage = nil
         cancelPage()
         if !later && !fetching {
@@ -998,6 +1011,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func refresh(kind: JournalKind?, force: Bool, target: JournalRecord? = nil, indicate: Bool = false) {
+        if force || target != nil { navigationIntent &+= 1 }
+        let intent = navigationIntent
         let pinned = target == nil && (force || atLatest)
         let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
         request += 1
@@ -1012,7 +1027,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     if kind == nil || item.body.kind == kind { next = [item] }
                     next += try await store.page(kind: kind, edge: center, newer: true)
                 }
-                guard request == ticket else { return }
+                guard request == ticket, target == nil || navigationIntent == intent else { return }
                 // Publish the title, menu selection and rows together. Until
                 // this read succeeds all paging belongs to the old layout.
                 if currentKind != kind {
@@ -1026,7 +1041,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 if indexOpen == (currentKind == .document) && rows == Array(entries) && target == nil {
                     if rows.isEmpty { updateEmpty() }
                     if pinned && !table.isDragging { setOffset(newestOffset) }
-                    for case let cell as JournalCell in table.visibleCells { cell.retryPhotos() }
+                    composer.quote.retry()
+                    for case let cell as JournalCell in table.visibleCells { cell.retryMissingContent() }
                     updateJump()
                     return
                 }
@@ -1038,6 +1054,79 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     (hit as? JournalDocumentRow)?.indicate()
                 }
             } catch { if ticket == request { journalError(error) } }
+        }
+    }
+
+    var canReply: Bool {
+        ready && !indexOpen && !sending && session == nil && parked == nil && !stoppingVoice &&
+            !composer.isRecording && !composer.composing && isCurrent
+    }
+
+    func reply(to event: JournalRecord) {
+        guard canReply else { return }
+        let target = JournalReply(message: event.message, revision: event.id)
+        writer.draft.reply = target
+        composer.setReply(target)
+        persist()
+        composer.field.becomeFirstResponder()
+    }
+
+    func cancelReply() {
+        guard isCurrent, !sending, session == nil, parked == nil, !composer.isRecording,
+              writer.draft.reply != nil else { return }
+        writer.draft.reply = nil
+        composer.setReply(nil)
+        persist()
+    }
+
+    func visibleQuote(_ target: JournalReply) -> JournalRecord? {
+        rows.first { $0.id == target.message && $0.event.id == target.revision }?.event
+    }
+
+    func followQuote(_ target: JournalReply) {
+        guard isCurrent, session == nil, !sending, !stoppingVoice else { return }
+        navigationIntent &+= 1
+        let intent = navigationIntent
+        Task { [weak self, store] in
+            do {
+                let event = try await store.quoted(target)
+                guard let self, isCurrent, navigationIntent == intent, session == nil,
+                      presentedViewController == nil, !sending else { return }
+                guard let event else {
+                    notice.show("Original unavailable on this device", image: "arrowshape.turn.up.left") {}
+                    return
+                }
+                // Preserve the exact quote, but navigate to the message's
+                // current place in the conversation, even across filters.
+                if let i = rows.firstIndex(where: { $0.id == target.message }), !indexOpen {
+                    cancelPage()
+                    landedMessage = target.message
+                    let path = IndexPath(row: i, section: 0)
+                    let top = safeTop + 54
+                    let foot = footer.minY - notice.clearance - 10
+                    let frame = layouts[i].bubbleFrame.offsetBy(dx: 0, dy: table.rectForRow(at: path).minY)
+                    let y = frame.minY - top - max(0, (foot - top - frame.height) / 2)
+                    let offset = min(bottom, max(-insets.top, y))
+                    let delta = abs(offset - table.contentOffset.y)
+                    let focus = { [weak self] in
+                        guard let self, navigationIntent == intent, isCurrent, landedMessage == target.message,
+                              rows.indices.contains(i), rows[i].id == target.message else { return }
+                        (table.cellForRow(at: path) as? JournalCell)?.indicate()
+                    }
+                    if JournalChrome.moving && delta > 2 && delta < table.bounds.height * 0.8 {
+                        JournalChrome.animate({ self.setOffset(offset) }, duration: 0.27, bounce: 1) { _ in focus() }
+                    } else {
+                        setOffset(offset)
+                        table.layoutIfNeeded()
+                        focus()
+                    }
+                } else {
+                    refresh(kind: nil, force: false, target: event, indicate: true)
+                }
+            } catch {
+                guard let self, isCurrent, navigationIntent == intent else { return }
+                journalError(error)
+            }
         }
     }
 
@@ -1069,7 +1158,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             composer.configure(writer.draft)
         }
         writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1
-                    && writer.draft.following == nil)
+                    && writer.draft.following == nil && writer.draft.reply == nil)
     }
 
     private func clearStage() {
@@ -1199,7 +1288,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let text = composer.field.text ?? ""
                 if editing {
                     writer.draft.body.text = text
-                    writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.following == nil)
+                    writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.following == nil
+                                && writer.draft.reply == nil)
                     parked = writer
                 } else {
                     // Keep both the failed attachment/caption and the next
@@ -1340,6 +1430,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func actions(_ row: JournalEntry) -> UIMenu {
         var items = [UIMenuElement]()
+        if canReply {
+            items.append(UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
+                self?.reply(to: row.event)
+            })
+        }
         if let badge = layouts.first(where: { $0.row.event.id == row.event.id })?.badge {
             items.append(UIAction(title: badge, image: UIImage(systemName: "text.append")) { [weak self] _ in
                 self?.expand(row.event)

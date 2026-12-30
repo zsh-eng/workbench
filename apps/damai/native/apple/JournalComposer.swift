@@ -1,3 +1,37 @@
+import Foundation
+
+// In a short landscape viewport, stacking a quotation, an album and a
+// multiline caption can put Cancel above the top of the screen. Use the
+// spare width first, then scroll only the editable text within its budget.
+struct JournalComposerBands {
+    var quoteWidth: CGFloat = 0
+    var attachmentX: CGFloat = 0
+    var attachmentY: CGFloat = 0
+    var attachmentWidth: CGFloat = 0
+    var textX: CGFloat = 0
+    var textY: CGFloat = 0
+    var minimumHeight: CGFloat = 0
+    var textLimit: CGFloat = 120
+
+    init(width: CGFloat, room: CGFloat, quote: CGFloat, media: CGFloat, compact: Bool) {
+        let pair = quote > 0 && media > 0
+        let parallel = pair && width >= 312 && room < quote + media + 64
+        let above = parallel ? max(quote, media) : quote + media
+        let inline = above > 0 && width >= (pair ? 464 : 338) && room < above + 44
+        let band = inline ? min(width - 160, pair ? 390 : 222) : width
+        quoteWidth = parallel ? floor(band * 0.46) : band
+        attachmentX = parallel ? quoteWidth : 0
+        attachmentWidth = band - attachmentX
+        attachmentY = parallel ? 0 : quote
+        textX = inline ? band : 0
+        textY = inline ? 0 : above
+        minimumHeight = above
+        textLimit = max(24, min(compact ? 70 : 120, room - textY - 20))
+    }
+
+    func height(text: CGFloat) -> CGFloat { max(minimumHeight, textY + text) }
+}
+
 #if os(iOS)
 import UIKit
 
@@ -12,6 +46,10 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     private let placeholder = UILabel()
     private let surface = JournalChrome.glass()
     private let send = JournalChrome.button("arrow.up", "Send", "journal.send", size: 17, glass: false, weight: .semibold)
+    let quote = JournalQuoteButton(composer: true)
+    private let unquote = JournalChrome.button("xmark.circle.fill", "Cancel reply", "journal.reply.cancel", size: 16, glass: false)
+    private var quoteHeight: CGFloat = 0
+    private var bands = JournalComposerBands(width: 0, room: 0, quote: 0, media: 0, compact: false)
     private let preview = UILabel()
     private let place = UITextField()
     private let pin = JournalChrome.button("mappin.circle.fill", "Move pin", "journal.movePin", size: 23, glass: false)
@@ -65,6 +103,9 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
             guard let self, !loading.isHidden, showProgress != nil else { return }
             stopImport?()
         }, for: .touchUpInside)
+        unquote.isHidden = true
+        unquote.configuration?.baseForegroundColor = .secondaryLabel
+        unquote.addAction(UIAction { [weak self] _ in self?.host?.cancelReply() }, for: .touchUpInside)
         for part in [field, placeholder, send, previewIcon, preview, playback, album, place, cancel, voiceLabel, loading] {
             surface.contentView.addSubview(part)
         }
@@ -147,6 +188,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     @objc private func activate(_ tap: UITapGestureRecognizer) {
         let point = tap.location(in: surface.contentView)
         guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point),
+              quote.isHidden || point.y >= quoteHeight || point.x >= bands.quoteWidth,
               album.isHidden || !album.frame.contains(point), place.isHidden || !place.frame.contains(point),
               playback.isHidden || !playback.frame.contains(point), send.isHidden || !send.frame.contains(point),
               loading.isHidden || !loading.frame.contains(point),
@@ -242,16 +284,17 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         samples.append(CGFloat(value))
         if samples.count > 45 { samples.removeFirst() }
         let path = UIBezierPath()
-        let width = max(0, Int((surface.bounds.width - 90) / 4))
+        let width = max(0, Int((surface.bounds.width - bands.textX - 90) / 4))
         for (i, v) in samples.suffix(width).enumerated() {
             let h = max(3, min(27, 29 * v))
-            path.append(UIBezierPath(roundedRect: CGRect(x: 75 + 4 * CGFloat(i), y: 22 - h/2, width: 2.5, height: h), cornerRadius: 1.25))
+            path.append(UIBezierPath(roundedRect: CGRect(x: bands.textX + 75 + 4 * CGFloat(i), y: voiceLabel.center.y - h/2, width: 2.5, height: h), cornerRadius: 1.25))
         }
         level.path = path.cgPath
     }
 
     func configure(_ value: JournalDraft, animated: Bool = true, preservingInput: Bool = false) {
         let owner = activeWriter?()
+        presentReply(value.base == nil ? value.reply : nil)
         playback.showDraft(value.body.kind == .voice ? owner : nil)
         album.isHidden = value.body.kind != .photos || value.base != nil
         if let host { album.display(album.isHidden ? nil : owner, host: host) }
@@ -291,6 +334,24 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         update(animated: animated)
     }
 
+    private func presentReply(_ reply: JournalReply?) {
+        // Glass can keep zero-sized hidden controls in its accessibility
+        // group. Remove the whole strip when the reply is cancelled or sent.
+        if reply == nil {
+            quote.removeFromSuperview()
+            unquote.removeFromSuperview()
+        } else if quote.superview == nil {
+            surface.contentView.addSubview(quote)
+            surface.contentView.addSubview(unquote)
+        }
+        quote.display(reply, host: host)
+    }
+
+    func setReply(_ reply: JournalReply?) {
+        presentReply(reply)
+        update(animated: true)
+    }
+
     func loadingPhotos(_ index: Int, count: Int) {
         loading.step(index, of: count)
         guard showProgress == nil else { return }
@@ -315,6 +376,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         send.isEnabled = !saving
         voice.isEnabled = !saving
         cancel.isEnabled = !saving
+        unquote.isEnabled = !saving
+        quote.isUserInteractionEnabled = !saving
     }
 
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
@@ -354,6 +417,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         preview.isHidden = (!editing && !media) || !playback.isHidden || !album.isHidden || !place.isHidden
         previewIcon.isHidden = preview.isHidden
         cancel.isHidden = (!editing && !media) || !album.isHidden
+        unquote.isHidden = quote.isHidden || isRecording
+        unquote.accessibilityElementsHidden = unquote.isHidden
         if !album.isHidden { previewHeight = 78 }
         else if !place.isHidden || !playback.isHidden { previewHeight = 48 }
         else { previewHeight = preview.isHidden ? 0 : 42 }
@@ -397,16 +462,19 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         isRecording ? 44 : max(44, min(limit, height) + 20)
     }
 
-    func measure(width: CGFloat, inset: CGFloat, compact: Bool) -> CGFloat {
+    func measure(width: CGFloat, inset: CGFloat, compact: Bool, room: CGFloat = .infinity) -> CGFloat {
         self.inset = inset
         let start = (editing || media) ? inset : inset + 50
         let end = showsMic ? inset + 50 : inset
-        fieldWidth = max(40, width - start - end - (outgoing || editing ? 60 : 28))
+        quoteHeight = quote.isHidden ? 0 : JournalQuoteButton.height(traitCollection) + 4
+        bands = JournalComposerBands(width: width - start - end, room: room, quote: quoteHeight,
+                                     media: previewHeight, compact: compact)
+        fieldWidth = max(40, width - start - end - bands.textX - (outgoing || editing ? 60 : 28))
         let fit = fit()
-        limit = compact ? 70 : 120
+        limit = bands.textLimit
         textHeight = clamped(fit)
         if field.isScrollEnabled != (fit > limit) { field.isScrollEnabled = fit > limit }
-        return textHeight + previewHeight
+        return bands.height(text: textHeight)
     }
 
     override func layoutSubviews() {
@@ -420,20 +488,27 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         voice.center = CGPoint(x: w - inset - 22, y: h - 22)
         surface.frame = CGRect(x: start, y: 0, width: max(1, w - start - end), height: h)
         let sw = surface.bounds.width
+        let x = bands.attachmentX, y = bands.attachmentY, span = bands.attachmentWidth
+        let leading = bands.textX
+        let textY = leading > 0 ? floor((h - textHeight) / 2) : bands.textY
+        if !quote.isHidden {
+            quote.frame = CGRect(x: 14, y: 4, width: max(1, bands.quoteWidth - 58), height: quoteHeight - 4)
+            unquote.frame = CGRect(x: bands.quoteWidth - 44, y: floor((quoteHeight - 40) / 2), width: 44, height: 44)
+        }
         let fontHeight = field.font?.lineHeight ?? 21
         let pad = max(0, min(11, floor((textHeight - fontHeight) / 2)))
-        field.frame = CGRect(x: 14, y: previewHeight + pad, width: fieldWidth, height: max(1, textHeight - pad * 2))
-        placeholder.frame = CGRect(x: 14, y: previewHeight, width: max(1, sw - 34), height: textHeight)
+        field.frame = CGRect(x: leading + 14, y: textY + pad, width: fieldWidth, height: max(1, textHeight - pad * 2))
+        placeholder.frame = CGRect(x: leading + 14, y: textY, width: max(1, sw - leading - 34), height: textHeight)
         send.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
-        send.center = CGPoint(x: sw - 22, y: h - 22)
-        previewIcon.frame = CGRect(x: 14, y: 9, width: 28, height: 28)
-        preview.frame = CGRect(x: 50, y: 6, width: max(5, sw - 100), height: 33)
-        cancel.frame = CGRect(x: sw - 44, y: 2, width: 44, height: 44)
-        place.frame = CGRect(x: 4, y: 2, width: max(1, sw - 52), height: 44)
-        album.frame = CGRect(x: 0, y: 0, width: sw, height: 78)
+        send.center = CGPoint(x: sw - 22, y: leading > 0 ? h / 2 : h - 22)
+        previewIcon.frame = CGRect(x: x + 14, y: y + 9, width: 28, height: 28)
+        preview.frame = CGRect(x: x + 50, y: y + 6, width: max(5, span - 100), height: 33)
+        cancel.frame = CGRect(x: x + span - 44, y: y + 2, width: 44, height: 44)
+        place.frame = CGRect(x: x + 4, y: y + 2, width: max(1, span - 52), height: 44)
+        album.frame = CGRect(x: x, y: y, width: span, height: 78)
         loading.frame = CGRect(x: sw - 44, y: h - 44, width: 44, height: 44)
-        playback.frame = CGRect(x: 6, y: 3, width: max(1, sw - 54), height: 44)
-        voiceLabel.frame = CGRect(x: 16, y: 0, width: 62, height: 44)
+        playback.frame = CGRect(x: x + 6, y: y + 3, width: max(1, span - 54), height: 44)
+        voiceLabel.frame = CGRect(x: leading + 16, y: textY, width: 62, height: 44)
     }
 }
 
