@@ -1,3 +1,4 @@
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useState } from "react";
 import { useDraftEditor, type NewThreadForm } from "@/v2/app/use-new-thread";
@@ -23,7 +24,7 @@ export function NewThreadPage({
     button.closest("main")?.querySelector("textarea")?.focus({ preventScroll: true });
   }
   function cancelDiscard(e: KeyboardEvent<HTMLButtonElement>) {
-    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    if (e.key !== "Escape" || composing(e.nativeEvent)) return;
     e.preventDefault();
     keep(e.currentTarget);
   }
@@ -75,7 +76,13 @@ export function NewThreadPage({
               edit({ prompt: e.target.value });
             }}
             onKeyDown={(e) => {
-              if (!e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              if (
+                !composing(e.nativeEvent) &&
+                !e.shiftKey &&
+                !e.altKey &&
+                (e.metaKey || e.ctrlKey) &&
+                e.key === "Enter"
+              ) {
                 e.preventDefault();
                 if (!e.repeat) void start();
               }
@@ -154,7 +161,7 @@ export function NewThreadPage({
             </label>
             <IconButton
               aria-label="Start thread"
-              keys="⌘↵"
+              keys="Mod+Enter"
               shape="pill"
               xstyle={styles.start}
               disabled={!ready}

@@ -1,3 +1,4 @@
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { focusAndSelectOnMount, focusOnMount } from "@/v2/effects/focus";
 import { IconButton } from "@/v2/primitives/controls";
@@ -58,6 +59,7 @@ export function RenameField({
       onBlur={onCommit}
       onKeyDown={(event) => {
         event.stopPropagation();
+        if (composing(event.nativeEvent)) return;
         if (event.key === "Enter") onCommit();
         if (event.key === "Escape") onCancel();
       }}

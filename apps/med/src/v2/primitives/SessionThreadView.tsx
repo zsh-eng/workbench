@@ -1,3 +1,5 @@
+import { primaryKey } from "@/v2/theme/keys";
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
@@ -164,19 +166,17 @@ export function SessionThreadView({
   // Cmd+F opens backward-first find; Option+Enter opens the review of the turn recap.
   // A thread out of view, under a note, a page, or an expanded panel, takes no keys.
   useWindowEvent("keydown", (event) => {
-    if (!scrollRef.current?.checkVisibility()) return;
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-      event.preventDefault();
+    if (event.defaultPrevented || composing(event) || event.shiftKey) return;
+    const mod = event.metaKey || event.ctrlKey;
+    const find = primaryKey(event) && !event.altKey && event.key.toLowerCase() === "f";
+    const review = event.altKey && !mod && event.key === "Enter" && showReviewDock && reviewDock;
+    // Only the two shortcuts need a layout read. In particular, ordinary
+    // typing must not force style and layout in a long conversation.
+    if ((!find && !review) || !scrollRef.current?.checkVisibility()) return;
+    event.preventDefault();
+    if (find) {
       dispatchAnchor({ type: "open-find" });
-    } else if (
-      event.altKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      event.key === "Enter" &&
-      showReviewDock &&
-      reviewDock
-    ) {
-      event.preventDefault();
+    } else if (review) {
       onOpenReview?.(reviewDock.reviewId);
     }
   });

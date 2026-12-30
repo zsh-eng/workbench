@@ -1,3 +1,4 @@
+import { Keycaps } from "@/v2/primitives/Keycaps";
 import * as stylex from "@stylexjs/stylex";
 import { useTooltip } from "@/v2/primitives/use-tooltip";
 import { ease, font, tokens } from "@/v2/theme/tokens.stylex";
@@ -33,7 +34,7 @@ export function TooltipLayer() {
       )}
     >
       {tip.label}
-      {tip.keys && <span {...stylex.props(styles.keys)}>{tip.keys}</span>}
+      {tip.keys && <Keycaps chord={tip.keys} />}
     </div>
   );
 }
@@ -82,5 +83,4 @@ const styles = stylex.create({
     animationDuration: "120ms",
     animationTimingFunction: ease.out,
   },
-  keys: { color: tokens.faint },
 });

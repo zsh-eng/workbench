@@ -44,9 +44,12 @@ export function focusAndSelectOnMount(node: HTMLInputElement | null) {
 export function focusWhileMounted(node: HTMLElement | null) {
   if (!node) return;
   const before = document.activeElement;
-  node.focus();
+  node.focus({ preventScroll: true });
+  let restored = false;
   return () => {
-    if (before instanceof HTMLElement && before.isConnected) before.focus();
+    if (restored) return;
+    restored = true;
+    if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
   };
 }
 
@@ -72,4 +75,15 @@ export function focusAndSelectWhileMounted(node: HTMLInputElement | null) {
 /** The element scrolls into view when it mounts: the selected row of a list. */
 export function scrollIntoViewOnMount(node: HTMLElement | null) {
   node?.scrollIntoView({ block: "nearest" });
+}
+
+/** The sidebar and the workspace each own one of the two toggle buttons.
+ * Keep the tab stop when the pressed button leaves with its parent. */
+export function focusSidebarToggle() {
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body)
+      document
+        .querySelector<HTMLElement>('[data-slot="sidebar-toggle"]')
+        ?.focus({ preventScroll: true });
+  });
 }

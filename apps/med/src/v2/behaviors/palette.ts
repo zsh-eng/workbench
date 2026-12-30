@@ -11,8 +11,10 @@ export interface PaletteCommandItem<Icon extends string = string> {
   readonly icon?: Icon;
   /** Quiet text at the row's end, such as a note's folder. */
   readonly aside?: string;
-  /** The glyphs of a shortcut that works, such as "⌘K". */
+  /** A shortcut in the window’s shared key notation, such as "Mod+K". */
   readonly shortcut?: string;
+  /** A key that only works in its own context, never run by the palette. */
+  readonly reference?: boolean;
   /** More words that find the row. They do not show. */
   readonly keywords?: string;
   /** A scope row: the id of the plugin whose list it opens. */
@@ -32,6 +34,8 @@ export interface PalettePlugin<Icon extends string = string> {
   /** What a row is, plural, for "No notes match …". */
   readonly noun: string;
   items(): readonly PaletteCommandItem<Icon>[];
+  /** Rows also found by typing, without filling the initial command list. */
+  matches?(): readonly PaletteCommandItem<Icon>[];
 }
 
 export type MatchRange = readonly [start: number, end: number];

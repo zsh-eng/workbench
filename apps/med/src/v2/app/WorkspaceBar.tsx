@@ -3,7 +3,7 @@ import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Thread } from "@/shared/threads";
 import { safeHttpUrl } from "@/v2/app/daemon-adapter";
 import type { MainMode, RightPanel } from "@/v2/app/types";
-import { focusOnMount } from "@/v2/effects/focus";
+import { focusMenu, menuKey } from "@/v2/primitives/menu-keys";
 import { useDocumentEvent, useWindowEvent } from "@/v2/effects/use-event";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { tooltip } from "@/v2/primitives/Tooltip";
@@ -104,24 +104,18 @@ export function WorkspaceBar({
     { capture: true },
   );
 
-  useDocumentEvent(
-    "keydown",
-    (event) => {
-      if (!openMenu || event.key !== "Escape") return;
-      if (document.querySelector(':is(dialog[open], [role="dialog"])')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const triggerSlot = openMenu.kind === "repo" ? "bar-repo" : "bar-branch";
-      setMenuState(null);
-      crumbsRef.current?.querySelector<HTMLElement>(`[data-slot="${triggerSlot}"]`)?.focus();
-    },
-    { capture: true },
-  );
+  const closeMenu = () => {
+    const triggerSlot = openMenu?.kind === "repo" ? "bar-repo" : "bar-branch";
+    setMenuState(null);
+    crumbsRef.current
+      ?.querySelector<HTMLElement>(`[data-slot="${triggerSlot}"]`)
+      ?.focus({ preventScroll: true });
+  };
 
   // A menu is anchored to a specific button position.
   useWindowEvent("resize", () => setMenuState(null));
   const copyText = (value: string, label: string) => {
-    setMenuState(null);
+    closeMenu();
     void navigator.clipboard
       ?.writeText(value)
       .then(() => onNotice(`Copied ${label}.`))
@@ -129,7 +123,7 @@ export function WorkspaceBar({
   };
 
   const openChanges = () => {
-    setMenuState(null);
+    closeMenu();
     onRightPanelChange("changes");
     onRightSidebarOpenChange(true);
   };
@@ -251,7 +245,7 @@ export function WorkspaceBar({
           shape="pill"
           aria-label="Open command palette"
           title="Command palette"
-          keys="⌘K"
+          keys="Mod+K"
           onClick={onOpenPalette}
         >
           <V2Icon name="command" size={15} />
@@ -298,7 +292,7 @@ export function WorkspaceBar({
             data-slot="expand-panel"
             aria-label={rightExpanded ? "Restore the thread" : `Expand ${panelName}`}
             aria-pressed={rightExpanded}
-            keys="⌘E"
+            keys="Mod+E"
             onClick={onToggleRightExpanded}
           >
             <V2Icon name={rightExpanded ? "restore" : "expand"} size={15} />
@@ -308,6 +302,7 @@ export function WorkspaceBar({
           <IconButton
             shape="pill"
             xstyle={styles.rightToggle}
+            keys="Mod+Shift+B"
             aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
             onClick={() => onRightSidebarOpenChange((o) => !o)}
           >
@@ -318,7 +313,8 @@ export function WorkspaceBar({
       {openMenu && activeThread && (
         <div
           key={openMenu.kind}
-          ref={focusOnMount}
+          ref={focusMenu}
+          onKeyDown={(event) => menuKey(event, closeMenu)}
           role="menu"
           tabIndex={-1}
           data-slot="bar-menu"
@@ -334,6 +330,7 @@ export function WorkspaceBar({
                 <Button
                   variant="ghost"
                   role="menuitem"
+                  tabIndex={-1}
                   xstyle={styles.menuItem}
                   onClick={() => copyText(repoPath, "repository path")}
                 >
@@ -345,6 +342,7 @@ export function WorkspaceBar({
                 <Button
                   variant="ghost"
                   role="menuitem"
+                  tabIndex={-1}
                   xstyle={styles.menuItem}
                   onClick={() => {
                     const id = activeThread.repository!.id;
@@ -364,6 +362,7 @@ export function WorkspaceBar({
               <Button
                 variant="ghost"
                 role="menuitem"
+                tabIndex={-1}
                 xstyle={styles.menuItem}
                 onClick={openChanges}
               >
@@ -384,6 +383,7 @@ export function WorkspaceBar({
                 <Button
                   variant="ghost"
                   role="menuitem"
+                  tabIndex={-1}
                   xstyle={styles.menuItem}
                   onClick={() => copyText(activeThread.branch!, "branch name")}
                 >
@@ -394,6 +394,7 @@ export function WorkspaceBar({
               <Button
                 variant="ghost"
                 role="menuitem"
+                tabIndex={-1}
                 xstyle={styles.menuItem}
                 onClick={openChanges}
               >
@@ -404,6 +405,7 @@ export function WorkspaceBar({
                 <Button
                   variant="ghost"
                   role="menuitem"
+                  tabIndex={-1}
                   xstyle={styles.menuItem}
                   onClick={() => {
                     setMenuState(null);
@@ -417,6 +419,7 @@ export function WorkspaceBar({
               <Button
                 variant="ghost"
                 role="menuitem"
+                tabIndex={-1}
                 xstyle={styles.menuItem}
                 onClick={() => {
                   setMenuState(null);

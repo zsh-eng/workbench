@@ -1,3 +1,6 @@
+import { newThreadKeys } from "@/web/data/title-bar";
+import { Keycaps } from "@/v2/primitives/Keycaps";
+import { newThreadButton } from "@/v2/theme/markers.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { threadTitle } from "@/shared/threads";
@@ -81,6 +84,7 @@ export function LeftSidebar({
           <IconButton
             shape="pill"
             aria-label="Back"
+            keys="Mod+["
             disabled={!history.canGoBack}
             onClick={history.goBack}
           >
@@ -89,6 +93,7 @@ export function LeftSidebar({
           <IconButton
             shape="pill"
             aria-label="Forward"
+            keys="Mod+]"
             disabled={!history.canGoForward}
             onClick={history.goForward}
           >
@@ -101,12 +106,17 @@ export function LeftSidebar({
       <Button
         variant="ghost"
         data-slot="new-thread"
+        keys={newThreadKeys()}
+        marker={newThreadButton}
         aria-current={page === "new" ? "page" : undefined}
         xstyle={[styles.navRow, page === "new" && styles.navRowActive]}
         onClick={onNewThread}
       >
         <V2Icon name="plus" size={14} xstyle={styles.navIcon} />
         <span>New</span>
+        <span {...stylex.props(styles.navShortcut)}>
+          <Keycaps chord={newThreadKeys()} />
+        </span>
       </Button>
       <Button
         variant="ghost"
@@ -255,6 +265,15 @@ const styles = stylex.create({
   },
   // A row keeps its colour when it is hovered and takes the button's hover
   // fill. The open one holds a firmer fill, hovered or not.
+  navShortcut: {
+    display: "flex",
+    marginLeft: "auto",
+    opacity: {
+      default: 0,
+      [stylex.when.ancestor(":hover", newThreadButton)]: 1,
+      [stylex.when.ancestor(":focus-visible", newThreadButton)]: 1,
+    },
+  },
   navRow: {
     flexShrink: 0,
     height: 32,

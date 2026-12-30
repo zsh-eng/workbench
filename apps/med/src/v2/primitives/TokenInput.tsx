@@ -1,3 +1,4 @@
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 import {
@@ -112,7 +113,8 @@ export function TokenInput({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (handleGlobalShortcut(event)) return;
+    if (event.defaultPrevented || composing(event.nativeEvent) || handleGlobalShortcut(event))
+      return;
 
     if (state.allSelected) {
       if (event.key === "Backspace" || event.key === "Delete") {
@@ -179,9 +181,9 @@ export function TokenInput({
       return;
     }
     // Escape intentionally NEVER stops a running agent — explicit Stop button required.
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      commitSend();
+      if (!event.repeat) commitSend();
     }
   };
 
@@ -372,6 +374,8 @@ export function TokenInput({
             disabled={!canSend}
             onClick={commitSend}
             aria-label="Send message"
+            title="Send message"
+            keys="Enter"
             xstyle={styles.send}
           >
             <V2Icon name="arrow-up" size={15} />

@@ -1,3 +1,5 @@
+import { primaryKey } from "@/v2/theme/keys";
+import { composing } from "@/v2/effects/keyboard";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, useRef, useState, type MouseEvent } from "react";
@@ -287,7 +289,7 @@ export function DocumentView({
   useWindowEvent(
     "keydown",
     (event) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (!primaryKey(event) || event.altKey || event.defaultPrevented || composing(event)) return;
       const key = event.key.toLowerCase();
       if (key === "f" && !event.shiftKey) {
         if (!ownsFind()) return;

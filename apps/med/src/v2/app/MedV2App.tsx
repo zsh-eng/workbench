@@ -1,3 +1,7 @@
+import { windowAction } from "@/v2/behaviors/window-keys";
+import { focusSidebarToggle } from "@/v2/effects/focus";
+import { platform } from "@/web/data/keys";
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { Activity, useCallback, useMemo, useState } from "react";
 import type { TokenInputState } from "@/v2/behaviors/token-input";
@@ -86,6 +90,7 @@ export default function MedV2App() {
     [compact, setLeftSidebarOpen, setSidebarView],
   );
   const backToThread = () => {
+    if (compact) setLeftSidebarOpen(false);
     setPendingReviewId(null);
     setMainMode(previous ?? { kind: "thread" });
   };
@@ -260,74 +265,85 @@ export default function MedV2App() {
     rightSidebarOpen && rightPanel === "notes",
   );
 
-  // ⌘K opens the palette on its commands, or closes it; ⌘E expands the open
-  // panel or restores the thread. Native dialogs handle their own Escape.
+  const openPalette = (pluginId?: string) => setPalette({ pluginId });
+  const threadShown = Boolean(activeThread) && mainMode.kind === "thread";
+  const toggleThreads = () => {
+    setLeftSidebarOpen((open) => !open);
+    focusSidebarToggle();
+  };
+  const togglePanel = threadShown
+    ? () => {
+        if (compact) setLeftSidebarOpen(false);
+        setRightSidebarOpen((open) => !open);
+      }
+    : undefined;
+  const toggleExpansion = canExpandRight
+    ? () => setRightExpanded((expanded) => !expanded)
+    : undefined;
+
   useWindowEvent("keydown", (event) => {
-    if (event.isComposing || event.defaultPrevented) return;
+    if (palette || event.defaultPrevented || composing(event)) return;
+    // No DOM queries for ordinary typing. Keys already used by a local
+    // control, a menu, or a dialog never reach the window's commands.
     if (
-      !palette &&
-      ((event.altKey &&
-        event.code === "KeyN" &&
-        !(
-          event.target instanceof Element &&
-          event.target.closest("input, textarea, [contenteditable=true]")
-        )) ||
-        (event.metaKey && event.key.toLowerCase() === "n"))
-    ) {
-      event.preventDefault();
-      begin();
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      event.key !== "?" &&
+      event.key !== "Escape"
+    )
       return;
-    }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e" && canExpandRight) {
-      event.preventDefault();
-      setRightExpanded((expanded) => !expanded);
-      return;
-    }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-      event.preventDefault();
-      setPalette((open) => (open ? null : {}));
-      return;
-    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    const editing = !!target?.matches("input, textarea, select") || !!target?.isContentEditable;
+    const action = windowAction(event, platform === "mac", editing);
     if (
-      event.key === "Escape" &&
-      newThread.open &&
-      !palette &&
-      !(compact && leftSidebarOpen) &&
-      !(
-        event.target instanceof Element &&
-        event.target.closest("select, input, [contenteditable=true]")
-      ) &&
-      !document.querySelector('[role="dialog"], [role="menu"]')
-    ) {
-      event.preventDefault();
-      backToThread();
-      newThread.restoreFocus();
+      !action ||
+      document.querySelector(
+        'dialog[open], [role="dialog"], [role="menu"], [data-slot="sidebar-lifted"]',
+      )
+    )
       return;
-    }
-    if (
-      event.key === "Escape" &&
-      (rightExpanded || (compact && leftSidebarOpen)) &&
-      !palette &&
-      !(
-        event.target instanceof Element &&
-        event.target.closest("input, textarea, select, [contenteditable=true]")
-      ) &&
-      !document.querySelector('[role="dialog"], [role="menu"], [data-slot="sidebar-lifted"]')
-    ) {
+    const run = (command?: () => void) => {
+      if (!command) return;
       event.preventDefault();
-      if (compact && leftSidebarOpen) setLeftSidebarOpen(false);
-      else returnToThread();
-      return;
+      if (!event.repeat) command();
+    };
+    switch (action) {
+      case "commands":
+        return run(() => openPalette());
+      case "shortcuts":
+      case "threads":
+        return run(() => openPalette(action));
+      case "new":
+        return run(() => begin());
+      case "sidebar":
+        return run(toggleThreads);
+      case "panel":
+        return run(togglePanel);
+      case "expand":
+        return run(toggleExpansion);
+      case "back":
+        return run(history.canGoBack ? history.goBack : undefined);
+      case "forward":
+        return run(history.canGoForward ? history.goForward : undefined);
+      case "escape": {
+        if (editing && !target?.matches('[data-slot="task-editor"]')) return;
+        if (compact && leftSidebarOpen) return run(toggleThreads);
+        if (newThread.open)
+          return run(() => {
+            backToThread();
+            newThread.restoreFocus();
+          });
+        if (rightExpanded) return run(returnToThread);
+      }
     }
   });
 
-  const openPalette = (pluginId: string | undefined) => setPalette({ pluginId });
   const customPalettes = useCustomPalettes(Boolean(palette), setStatusNotice);
 
-  // The palette's lists: the commands, Obsidian notes, and user custom YAML palettes.
-  const palettePlugins = useMemo(
-    () =>
-      createPalettePlugins({
+  // The switcher and shortcut guide only collect rows when the palette is open.
+  const palettePlugins = palette
+    ? createPalettePlugins({
         theme,
         toggleTheme,
         vaults,
@@ -336,9 +352,19 @@ export default function MedV2App() {
           if (compact) setLeftSidebarOpen(false);
           return openVaultNote(...args);
         },
-        threadShown: Boolean(activeThread) && mainMode.kind === "thread",
+        threadShown,
+        draftShown: newThread.open,
+        history,
+        rightSidebarOpen,
+        rightExpanded,
+        togglePanel,
+        toggleExpansion,
+        drafts: newThread.drafts,
+        threads: sidebar.items,
+        onResumeDraft: newThread.resume,
+        onSelectThread: selectThread,
         leftSidebarOpen,
-        onToggleLeftSidebar: () => setLeftSidebarOpen((open) => !open),
+        onToggleLeftSidebar: toggleThreads,
         onShowSidebarView: (view) => {
           setLeftSidebarOpen(true);
           setSidebarView(view);
@@ -360,28 +386,8 @@ export default function MedV2App() {
         onRestart: updateNotice.restart,
         customRootItems: customPalettes.rootItems,
         customPlugins: customPalettes.scopePlugins,
-      }),
-    [
-      theme,
-      toggleTheme,
-      vaults,
-      vaultNotes,
-      openVaultNote,
-      leftSidebarOpen,
-      compact,
-      setSidebarView,
-      setRightPanel,
-      setLeftSidebarOpen,
-      setRightSidebarOpen,
-      activeThread,
-      mainMode,
-      updateNotice.restart,
-      openPage,
-      begin,
-      customPalettes.rootItems,
-      customPalettes.scopePlugins,
-    ],
-  );
+      })
+    : [];
 
   return (
     <ThemeScope theme={theme} data-slot="med-v2-app" xstyle={styles.app}>
@@ -431,9 +437,7 @@ export default function MedV2App() {
           rightPanel={rightPanel}
           onRightPanelChange={setRightPanel}
           rightExpanded={rightExpanded}
-          onToggleRightExpanded={
-            canExpandRight ? () => setRightExpanded((expanded) => !expanded) : undefined
-          }
+          onToggleRightExpanded={toggleExpansion}
         />
 
         {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}

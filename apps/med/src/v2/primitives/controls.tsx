@@ -1,3 +1,4 @@
+import { ariaKeys } from "@/v2/theme/keys";
 import * as stylex from "@stylexjs/stylex";
 import type { StyleXStyles } from "@stylexjs/stylex";
 import type { ComponentProps } from "react";
@@ -148,6 +149,8 @@ interface ButtonProps extends ButtonElementProps {
   pill?: boolean;
   /** A tooltip for a button whose text does not say enough. It is the window's, not the browser's. */
   title?: string;
+  keys?: string;
+  marker?: ReturnType<typeof stylex.defineMarker>;
   xstyle?: StyleXStyles;
 }
 
@@ -160,18 +163,22 @@ export function Button({
   xstyle,
   type = "button",
   title,
+  keys,
+  marker,
   ...rest
 }: ButtonProps) {
   return (
     <button
       type={type}
       {...rest}
-      {...tooltip(title)}
+      aria-keyshortcuts={keys ? ariaKeys(keys) : rest["aria-keyshortcuts"]}
+      {...tooltip(title, keys)}
       {...stylex.props(
         styles.button,
         variant !== "outline" && styles[variant],
         pill && styles.pill,
         xstyle,
+        marker,
       )}
     />
   );
@@ -223,16 +230,6 @@ export function IconButton({
     />
   );
 }
-
-/** "⌘K" as `aria-keyshortcuts` writes it: "Meta+K". */
-const ariaKeys = (keys: string) =>
-  keys
-    .replace("⌘", "Meta+")
-    .replace("⌥", "Alt+")
-    .replace("⇧", "Shift+")
-    .replace("⌃", "Control+")
-    .replace("↵", "Enter")
-    .replace(/Esc$/, "Escape");
 
 interface FloatingPillProps extends ButtonElementProps {
   xstyle?: StyleXStyles;

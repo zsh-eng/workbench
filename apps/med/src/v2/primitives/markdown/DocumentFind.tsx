@@ -1,3 +1,4 @@
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import type { FindOptions } from "@/v2/behaviors/document-find";
 import { focusAndSelectWhileMounted } from "@/v2/effects/focus";
@@ -48,7 +49,7 @@ export function DocumentFind({
       role="search"
       data-slot="document-find"
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || composing(event.nativeEvent)) return;
         event.stopPropagation();
         onClose();
       }}
@@ -66,7 +67,7 @@ export function DocumentFind({
         autoComplete="off"
         onChange={(event) => onQuery(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          if (event.key !== "Enter" || composing(event.nativeEvent)) return;
           event.preventDefault();
           onStep(event.shiftKey ? -1 : 1);
         }}

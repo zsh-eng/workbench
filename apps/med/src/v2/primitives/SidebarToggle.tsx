@@ -1,3 +1,4 @@
+import { focusSidebarToggle } from "@/v2/effects/focus";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { IconButton } from "@/v2/primitives/controls";
@@ -38,11 +39,13 @@ export function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () 
       data-slot="sidebar-toggle"
       aria-label={open ? "Hide sidebar" : "Show sidebar"}
       aria-pressed={open}
+      keys="Mod+B"
       marker={sidebarToggle}
       xstyle={styles.toggle}
-      onClick={() => {
+      onClick={(event) => {
         markToggled();
         onToggle();
+        if (!event.detail) focusSidebarToggle();
       }}
     >
       <svg

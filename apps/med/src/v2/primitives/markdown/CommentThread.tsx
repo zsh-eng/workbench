@@ -1,3 +1,4 @@
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { plainWords } from "@/v2/behaviors/document-page";
@@ -139,7 +140,7 @@ export function CommentThreadView({
       data-active="true"
       aria-label={`Comment thread on: ${about}`}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || composing(event.nativeEvent)) return;
         event.stopPropagation();
         onClose();
       }}
@@ -192,7 +193,7 @@ export function CommentThreadView({
             placeholder={thread.resolved ? "Reply to open it again…" : "Reply…"}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              if (event.key !== "Enter" || composing(event.nativeEvent)) return;
               // No key press follows: the focus can go to a line, and Enter would open it.
               event.preventDefault();
               send();
@@ -274,7 +275,7 @@ export function CommentDraft({
       data-slot="comment-draft"
       aria-label="New comment"
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || composing(event.nativeEvent)) return;
         event.stopPropagation();
         onCancel();
       }}
@@ -306,7 +307,7 @@ export function CommentDraft({
           placeholder="Comment…"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            if (event.key !== "Enter" || composing(event.nativeEvent)) return;
             // No key press follows: the focus can go to a line, and Enter would open it.
             event.preventDefault();
             send();

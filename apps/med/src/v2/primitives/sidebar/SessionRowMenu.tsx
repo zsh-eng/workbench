@@ -1,10 +1,11 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
-import { focusOnMount } from "@/v2/effects/focus";
+import { focusMenu, menuKey } from "@/v2/primitives/menu-keys";
+import { Keycaps } from "@/v2/primitives/Keycaps";
 import { useDocumentEvent } from "@/v2/effects/use-event";
 import { Button } from "@/v2/primitives/controls";
-import { font, tokens } from "@/v2/theme/tokens.stylex";
+import { tokens } from "@/v2/theme/tokens.stylex";
 
 /**
  * 1:1 original Med SessionMenu: narrow floating menu with single-key shortcuts
@@ -94,34 +95,20 @@ export function SessionRowMenu({
     },
     { capture: true },
   );
-  // Escape closes the menu; an entry's letter runs it.
-  useDocumentEvent(
-    "keydown",
-    (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const hit = entries.find((entry) => entry.key === event.key.toUpperCase());
-      if (hit) {
-        event.preventDefault();
-        event.stopPropagation();
-        hit.run();
-        if (hit.closeOnRun) onClose();
-      }
-    },
-    { capture: true },
-  );
-
   const left = typeof window !== "undefined" ? Math.min(x, window.innerWidth - 196) : x;
   const top = typeof window !== "undefined" ? Math.min(y, window.innerHeight - 180) : y;
 
   return (
     <div
-      ref={focusOnMount}
+      ref={focusMenu}
+      onKeyDown={(event) => {
+        if (menuKey(event, onClose) || event.repeat) return;
+        const hit = entries.find((entry) => entry.key === event.key.toUpperCase());
+        if (!hit) return;
+        event.preventDefault();
+        hit.run();
+        if (hit.closeOnRun) onClose();
+      }}
       role="menu"
       tabIndex={-1}
       data-slot="session-menu"
@@ -129,11 +116,13 @@ export function SessionRowMenu({
       {...stylex.props(styles.menu, styles.menuAt(Math.max(8, left), Math.max(8, top)))}
     >
       {entries.map((entry) => (
-        <div key={entry.label}>
+        <div key={entry.key}>
           {entry.rule && <div role="separator" {...stylex.props(styles.menuRule)} />}
           <Button
             variant="ghost"
             role="menuitem"
+            tabIndex={-1}
+            aria-keyshortcuts={entry.key}
             onClick={() => {
               entry.run();
               if (entry.closeOnRun) onClose();
@@ -141,7 +130,7 @@ export function SessionRowMenu({
             xstyle={[styles.menuItem, entry.danger && styles.menuItemDanger]}
           >
             <span>{entry.label}</span>
-            <kbd {...stylex.props(styles.menuKey)}>{entry.key}</kbd>
+            <Keycaps chord={entry.key} />
           </Button>
         </div>
       ))}
@@ -172,5 +161,4 @@ const styles = stylex.create({
     color: tokens.text,
   },
   menuItemDanger: { color: tokens.red },
-  menuKey: { fontFamily: font.ui, fontSize: 11.5, color: tokens.faint },
 });

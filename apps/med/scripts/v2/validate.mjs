@@ -16,6 +16,7 @@ import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
+import { keyboard } from "./validate-keyboard.mjs";
 import { windowChecks } from "./validate-window.mjs";
 import { newThread } from "./validate-new-thread.mjs";
 import { continuity } from "./validate-continuity.mjs";
@@ -38,6 +39,7 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 await mkdir(out, { recursive: true });
 
 const groups = {
+  keyboard,
   window: windowChecks,
   newThread,
   continuity,
@@ -761,7 +763,14 @@ const groups = {
     // Sidebar: the row menu, rename, the filter.
     await row("Daylight saving times").click({ button: "right" });
     await page.waitForTimeout(250);
-    check("menu: it has the focus", (await active()).includes("session-menu"), await active());
+    check(
+      "menu: its first action has the focus",
+      await page
+        .locator('[data-slot="session-menu"] [role="menuitem"]')
+        .first()
+        .evaluate((node) => node === document.activeElement),
+      await active(),
+    );
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
     check(
@@ -962,10 +971,15 @@ const groups = {
     await paletteButton.hover();
     const early = await tip.count();
     await page.waitForTimeout(450);
-    const rested = (await tip.count()) ? await tip.innerText() : "";
+    const rested = (await tip.count()) ? await tip.textContent() : "";
+    const caps = await tip.locator("kbd").allTextContents();
+    const mac = await page.evaluate(() => /mac/i.test(navigator.platform));
     check(
       "tooltip: it opens when the pointer rests, with the name and the keys",
-      early === 0 && rested.includes("Command palette") && rested.includes("⌘K"),
+      early === 0 &&
+        rested.includes("Command palette") &&
+        caps.join(" ") === (mac ? "⌘ K" : "Ctrl K") &&
+        (await paletteButton.getAttribute("aria-keyshortcuts")) === (mac ? "Meta+K" : "Control+K"),
       `early ${early}, text ${JSON.stringify(rested)}`,
     );
     await page.getByRole("button", { name: /^Switch to (light|dark) theme$/ }).hover();

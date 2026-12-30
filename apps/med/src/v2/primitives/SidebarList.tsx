@@ -1,3 +1,4 @@
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import {
   useMemo,
@@ -108,57 +109,101 @@ export function SidebarList({
       onRename?.(item, trimmed);
     }
     setRenamingId(null);
+    if (document.activeElement instanceof HTMLInputElement) returnFromRename(item.id);
   };
 
+  const returnFromRename = (id: string) => {
+    // Focusing the row before the input unmounts would commit a cancelled rename on blur.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) focusRow(id);
+    });
+  };
+  const focusRow = (id: string | null) => {
+    const row = id && rowRefs.current[id];
+    (row || listRef.current)?.focus({ preventScroll: true });
+  };
   const closeFilter = () => {
     dispatch({ type: "set-filter", query: "" });
     setFilterOpen(false);
-    listRef.current?.focus();
+    focusRow(state.selectedId);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement | null;
     if (
-      target &&
-      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
-    ) {
-      if (event.key === "Escape") closeFilter();
+      event.defaultPrevented ||
+      composing(event.nativeEvent) ||
+      openMenu ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey
+    )
+      return;
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow;
+    const current = row || state.selectedId;
+    const order = sections.visibleOrder;
+    const filtering = target instanceof HTMLInputElement;
+    const key = event.key;
+    if (key === "Escape" && filterOpen) {
+      event.preventDefault();
+      closeFilter();
       return;
     }
-    const current =
-      (!activateOnArrows &&
-        target?.closest<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow) ||
-      state.selectedId;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const delta = event.key === "ArrowDown" ? 1 : -1;
-      const order = sections.visibleOrder;
-      if (order.length > 0) {
-        const cur = current ? order.indexOf(current) : -1;
-        const nextIndex =
-          cur < 0
-            ? delta > 0
-              ? 0
-              : order.length - 1
-            : Math.max(0, Math.min(order.length - 1, cur + delta));
-        const nextId = order[nextIndex];
-        if (nextId) {
-          rowRefs.current[nextId]?.focus();
-          if (!activateOnArrows) return;
-          dispatch({ type: "select", id: nextId });
-          const nextItem = state.items.find((i) => i.id === nextId);
-          if (nextItem) onSelect?.(nextItem);
+    if (filtering) {
+      if (key === "Enter" && order[0]) {
+        event.preventDefault();
+        const first = state.items.find((item) => item.id === order[0]);
+        if (first) {
+          closeFilter();
+          focusRow(first.id);
+          dispatch({ type: "select", id: first.id });
+          onSelect?.(first);
         }
+        return;
       }
-    } else if (event.key === "p" && current && !event.metaKey && !event.ctrlKey) {
+      // Home, End and printable keys belong to the text field.
+      if (key !== "ArrowDown" && key !== "ArrowUp") return;
+    }
+    if (current && (key === "ContextMenu" || (event.shiftKey && key === "F10"))) {
+      const rect = rowRefs.current[current]?.getBoundingClientRect();
+      if (!rect) return;
+      event.preventDefault();
+      setOpenMenu({ itemId: current, x: rect.right - 180, y: rect.bottom + 4 });
+      return;
+    }
+    if (event.shiftKey) return;
+    if (key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End") {
+      event.preventDefault();
+      const cur = !filtering && current ? order.indexOf(current) : -1;
+      const last = order.length - 1;
+      const nextIndex =
+        key === "Home"
+          ? 0
+          : key === "End"
+            ? last
+            : key === "ArrowDown"
+              ? Math.min(last, cur + 1)
+              : cur < 0
+                ? last
+                : Math.max(0, cur - 1);
+      const nextId = order[nextIndex];
+      if (!nextId) return;
+      rowRefs.current[nextId]?.focus();
+      if (!activateOnArrows) return;
+      dispatch({ type: "select", id: nextId });
+      const nextItem = state.items.find((i) => i.id === nextId);
+      if (nextItem) onSelect?.(nextItem);
+    } else if (key === "p" && current && !event.repeat) {
       const targetItem = state.items.find((i) => i.id === current);
       if (targetItem) {
+        event.preventDefault();
         dispatch({ type: "toggle-pin", id: targetItem.id });
         onPinChange?.(targetItem, !targetItem.pinned);
       }
-    } else if (event.key === "/" && !event.metaKey && !event.ctrlKey) {
+    } else if (key === "/") {
       event.preventDefault();
-      setFilterOpen(true);
+      if (filterOpen) listRef.current?.querySelector("input")?.focus();
+      else setFilterOpen(true);
     }
   };
 
@@ -200,7 +245,10 @@ export function SidebarList({
         renameDraft={renameDraft}
         onRenameDraftChange={setRenameDraft}
         onRenameCommit={() => commitRename(item)}
-        onRenameCancel={() => setRenamingId(null)}
+        onRenameCancel={() => {
+          setRenamingId(null);
+          returnFromRename(item.id);
+        }}
         onPointerDown={(event) => {
           if (isEditing) return;
           handleRowPointerDown(item, event);
@@ -296,7 +344,10 @@ export function SidebarList({
           item={menuItem}
           x={openMenu.x}
           y={openMenu.y}
-          onClose={() => setOpenMenu(null)}
+          onClose={() => {
+            setOpenMenu(null);
+            focusRow(menuItem.id);
+          }}
           onPin={() => {
             dispatch({ type: "toggle-pin", id: menuItem.id });
             onPinChange?.(menuItem, !menuItem.pinned);
@@ -324,7 +375,12 @@ export function SidebarList({
 }
 
 const styles = stylex.create({
-  list: { display: "flex", flexDirection: "column", outline: "none" },
+  list: {
+    display: "flex",
+    flexDirection: "column",
+    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
+    outlineOffset: -2,
+  },
   // The lifted row changes the list's height; the scroller must not follow it.
   listDragging: { overflowAnchor: "none" },
 

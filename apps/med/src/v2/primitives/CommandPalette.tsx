@@ -1,5 +1,8 @@
+import { Keycaps } from "@/v2/primitives/Keycaps";
+import { spokenKeys, primaryKey } from "@/v2/theme/keys";
+import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, useCallback, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 import { searchPalette, type MatchRange, type PalettePlugin } from "@/v2/behaviors/palette";
 import { focusWhileMounted, scrollIntoViewOnMount } from "@/v2/effects/focus";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
@@ -31,6 +34,12 @@ export function CommandPalette({
   onClose: () => void;
 }) {
   const root = plugins[0];
+  const restore = useRef<(() => void) | undefined>(undefined);
+  const focusSearch = useCallback((node: HTMLInputElement | null) => {
+    const giveBack = focusWhileMounted(node);
+    restore.current = giveBack;
+    return giveBack;
+  }, []);
   const [scopeId, setScopeId] = useState(initialPluginId);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -38,10 +47,13 @@ export function CommandPalette({
 
   const plugin = plugins.find((entry) => entry.id === scopeId) ?? root;
   const inScope = plugin !== root;
-  const results = useMemo(
-    () => searchPalette(plugin ? plugin.items() : [], query),
-    [plugin, query],
-  );
+  const searching = Boolean(query.trim());
+  const items = useMemo(() => {
+    if (!plugin) return [];
+    const base = plugin.items();
+    return searching && plugin.matches ? [...base, ...plugin.matches()] : base;
+  }, [plugin, searching]);
+  const results = useMemo(() => searchPalette(items, query), [items, query]);
   const rows = results.rows;
   const safeActive = Math.min(active, Math.max(0, rows.length - 1));
 
@@ -60,7 +72,7 @@ export function CommandPalette({
 
   const run = (index: number) => {
     const item = rows[index]?.item;
-    if (!item) return;
+    if (!item || item.reference) return;
     if (item.opens) {
       openScope(item.opens);
       return;
@@ -72,6 +84,9 @@ export function CommandPalette({
       return;
     }
     // Close first: a command may move focus, or open the palette again.
+    // Capture the real opener for commands that cover it (for example New).
+    // A React state change alone leaves the input focused until commit.
+    restore.current?.();
     onClose();
     item.run?.();
   };
@@ -99,7 +114,10 @@ export function CommandPalette({
       role="presentation"
       data-slot="palette-overlay"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) {
+          event.preventDefault();
+          onClose();
+        }
         // The query keeps the focus: every key of the palette is handled there.
         else if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
       }}
@@ -114,14 +132,14 @@ export function CommandPalette({
       >
         <p id={`${id}-help`} {...stylex.props(styles.srOnly)}>
           {inScope
-            ? "Arrow keys select; Enter opens; Backspace in an empty query goes back."
-            : "Arrow keys select; Enter runs the command; Tab opens a list."}
+            ? "Use arrows to select. Enter opens an available command. Backspace in an empty query goes back."
+            : "Use arrows to select, Enter to run a command, or Tab to open a list."}
         </p>
         <div {...stylex.props(styles.band)}>
           <V2Icon name="search" size={16} />
           {/* Focus goes to the query, and back to where it was when the palette closes. */}
           <input
-            ref={focusWhileMounted}
+            ref={focusSearch}
             type="text"
             value={query}
             spellCheck={false}
@@ -133,9 +151,18 @@ export function CommandPalette({
             onKeyDown={(event) => {
               // The window's shortcuts do not run under the open palette.
               event.stopPropagation();
-              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+              if (composing(event.nativeEvent) || event.defaultPrevented) return;
+              if (
+                primaryKey(event) &&
+                !event.shiftKey &&
+                !event.altKey &&
+                event.key.toLowerCase() === "k"
+              ) {
                 event.preventDefault();
                 onClose();
+              } else if (!query && (event.key === "Home" || event.key === "End")) {
+                event.preventDefault();
+                setActive(event.key === "Home" ? 0 : Math.max(0, rows.length - 1));
               } else if (event.key === "ArrowDown") {
                 event.preventDefault();
                 setActive(Math.min(safeActive + 1, Math.max(0, rows.length - 1)));
@@ -146,12 +173,10 @@ export function CommandPalette({
                 // Focus stays in the palette; on a scope row, Tab opens it.
                 event.preventDefault();
                 const opens = rows[safeActive]?.item.opens;
-                if (opens) openScope(opens);
+                if (opens && !event.shiftKey) openScope(opens);
               } else if (event.key === "Enter") {
-                // The Enter that confirms an IME composition is not a command.
-                if (event.nativeEvent.isComposing) return;
                 event.preventDefault();
-                run(safeActive);
+                if (!event.repeat) run(safeActive);
               } else if (event.key === "Backspace" && !query && inScope) {
                 event.preventDefault();
                 // A held Backspace that cleared the query does not also leave the scope.
@@ -200,29 +225,32 @@ export function CommandPalette({
                   ref={selected ? scrollIntoViewOnMount : undefined}
                   role="option"
                   aria-selected={selected}
+                  aria-disabled={item.reference}
+                  aria-describedby={item.shortcut ? `${id}-keys-${index}` : undefined}
                   onMouseMove={() => setActive(index)}
                   onClick={() => run(index)}
                   {...stylex.props(styles.row, selected && styles.rowOn)}
                 >
+                  {item.shortcut && (
+                    <span hidden id={`${id}-keys-${index}`}>
+                      {spokenKeys(item.shortcut)}
+                    </span>
+                  )}
                   <span {...stylex.props(styles.rowIcon, selected && styles.rowIconOn)}>
-                    <V2Icon name={item.icon ?? "command"} size={16} />
+                    {!item.reference && <V2Icon name={item.icon ?? "command"} size={16} />}
                   </span>
                   <span {...stylex.props(styles.rowText)}>
                     <Matched text={item.title} ranges={ranges} />
                   </span>
-                  {selected && item.opens ? (
+                  {selected && item.opens && !item.shortcut ? (
                     <span aria-hidden="true" {...stylex.props(styles.action)}>
                       Open
-                      <kbd {...stylex.props(styles.keys, styles.keysOn)}>⇥</kbd>
+                      <Keycaps chord="Tab" active />
                     </span>
                   ) : (
                     <>
                       {item.aside && <span {...stylex.props(styles.aside)}>{item.aside}</span>}
-                      {item.shortcut && (
-                        <kbd {...stylex.props(styles.keys, selected && styles.keysOn)}>
-                          {item.shortcut}
-                        </kbd>
-                      )}
+                      {item.shortcut && <Keycaps chord={item.shortcut} active={selected} />}
                     </>
                   )}
                 </button>
@@ -439,18 +467,6 @@ const styles = stylex.create({
     color: tokens.faint,
     fontSize: 12,
   },
-  // A shortcut: one quiet run of glyphs, such as ⌘⇧K.
-  keys: {
-    flexShrink: 0,
-    fontFamily: font.ui,
-    fontSize: 12,
-    fontWeight: 400,
-    fontVariantNumeric: "tabular-nums",
-    letterSpacing: "0.12em",
-    whiteSpace: "nowrap",
-    color: tokens.faint,
-  },
-  keysOn: { color: tokens.muted },
   // The selected scope row's action, in place of its end text.
   action: {
     display: "inline-flex",

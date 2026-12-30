@@ -61,6 +61,7 @@ export function SidebarRow({
       role="option"
       tabIndex={selected ? 0 : -1}
       aria-selected={selected}
+      aria-keyshortcuts="Shift+F10"
       data-sidebar-row={item.id}
       data-slot="sidebar-row"
       data-selected={selected ? "true" : "false"}
@@ -154,6 +155,9 @@ const styles = stylex.create({
     paddingInline: 10,
     borderRadius: radius.row,
     cursor: "default",
+    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
+    outlineOffset: -2,
+    scrollMarginTop: "max(36px, var(--med-top-row))",
     userSelect: "none",
     color: tokens.text,
     fontSize: 13,
