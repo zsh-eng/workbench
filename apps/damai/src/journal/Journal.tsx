@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
+  ArrowLeft,
   ChevronDown,
   RefreshCw,
   FileText,
@@ -85,6 +86,7 @@ const s = stylex.create({
     display: "flex",
     flexDirection: "column",
   },
+  recover: { flex: "0 0 auto", paddingBottom: 14 },
   label: { fontSize: d.small, color: t.faint, padding: "17px 10px 7px", fontWeight: 520 },
   header: {
     display: "flex",
@@ -142,7 +144,15 @@ const s = stylex.create({
     gap: 15,
   },
 });
-type Props = { c: Controller; state: State; keyboard: boolean };
+type Props = {
+  c?: Controller;
+  state: Pick<State, "settings" | "mobile" | "journal" | "journalOverlay"> & {
+    sidebar: { width: number };
+  };
+  keyboard: boolean;
+  retryNotes?: () => void;
+  fault?: (message: string) => void;
+};
 export default function JournalView(props: Props) {
   const [handle, set] = useState<Journal>();
   const [issue, warn] = useState("");
@@ -169,7 +179,9 @@ export default function JournalView(props: Props) {
         {issue && (
           <div {...stylex.props(s.fail)}>
             <span role="alert">{issue}</span>
-            <button onClick={() => props.c.run("journal.notes")}>Return to Notes</button>
+            <button onClick={() => (props.c ? props.c.run("journal.notes") : props.retryNotes?.())}>
+              Return to Notes
+            </button>
           </div>
         )}
       </div>
@@ -177,7 +189,7 @@ export default function JournalView(props: Props) {
   return <Workspace db={handle} {...props} />;
 }
 type Edit = { row: JournalEvent; parents?: JournalEvent[] };
-function Workspace({ c, state, keyboard, db }: Props & { db: Journal }) {
+function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: Journal }) {
   const { mobile, sidebar } = state;
   const active = !!state.journal;
   const [kind, filter] = useState<Kind>();
@@ -198,7 +210,13 @@ function Workspace({ c, state, keyboard, db }: Props & { db: Journal }) {
   const list = useRef<Timeline>(null);
   const current = filters.find((f) => f.kind === kind)!.name;
   const overlay = !!(history || photo || doc || search || pair);
-  const error = useCallback((message: string) => c.w.notify(message, true), [c]);
+  const error = useCallback(
+    (message: string) => {
+      if (c) c.w.notify(message, true);
+      else fault?.(message);
+    },
+    [c, fault],
+  );
   const closePhoto = useCallback(() => view(undefined), []);
   const open = useCallback((head: Head) => write({ row: head.event }), []);
   const actions = useCallback((head: Head) => versions({ id: head.event.message }), []);
@@ -238,7 +256,7 @@ function Workspace({ c, state, keyboard, db }: Props & { db: Journal }) {
   };
   useLayoutEffect(() => {
     if (!active) return;
-    if (!!state.journalOverlay !== overlay) c.w.update({ journalOverlay: overlay });
+    if (c && !!state.journalOverlay !== overlay) c.w.update({ journalOverlay: overlay });
   }, [active, c, overlay, state.journalOverlay]);
   useEffect(() => {
     if (!active) return;
@@ -341,7 +359,15 @@ function Workspace({ c, state, keyboard, db }: Props & { db: Journal }) {
           <div {...stylex.props(s.sync)}>
             <Option glyph={RefreshCw} label="Journal sync" onClick={sync} />
           </div>
-          <Destinations c={c} journal />
+          {c ? (
+            <Destinations c={c} journal />
+          ) : (
+            retryNotes && (
+              <div {...stylex.props(s.filters, s.recover)}>
+                <Option glyph={ArrowLeft} label="Retry Notes" onClick={retryNotes} />
+              </div>
+            )
+          )}
         </aside>
       )}
       <main {...stylex.props(s.column)} aria-label="Journal">
@@ -363,6 +389,9 @@ function Workspace({ c, state, keyboard, db }: Props & { db: Journal }) {
                     <Options label="Browse Journal" dismiss={() => show(false)}>
                       <Option glyph={Magnifier} label="Search Journal" onClick={startSearch} />
                       {categories}
+                      {retryNotes && (
+                        <Option glyph={ArrowLeft} label="Retry Notes" onClick={retryNotes} />
+                      )}
                       <Option glyph={RefreshCw} label="Journal sync" onClick={sync} />
                     </Options>
                   </div>
@@ -411,7 +440,7 @@ function Workspace({ c, state, keyboard, db }: Props & { db: Journal }) {
                 fault={error}
               />
             )}
-            {mobile && !keyboard && <div {...stylex.props(s.bar)} aria-hidden />}
+            {c && mobile && !keyboard && <div {...stylex.props(s.bar)} aria-hidden />}
           </div>
           {search && <Search db={db} kind={kind} close={() => find(false)} jump={jump} />}
         </div>

@@ -16,6 +16,27 @@ import {
 } from "./journal-steps";
 
 const sample = "A quiet minute before the first ferry.";
+test("Journal can still open and write if the Notes database cannot be opened", async ({ app }) => {
+  await journal(app);
+  await send(app, "An early start");
+  await app.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name: string, version?: number) {
+      if (!name.startsWith("damai.personal.journal.")) throw new Error("Test vault unavailable");
+      return open.call(this, name, version);
+    };
+  });
+  await app.reload();
+  await expect(app.getByText("Test vault unavailable")).toBeVisible();
+  await button(app, "Open Journal").click();
+  await expect(rows(app).last()).toContainText("An early start");
+  await send(app, "A second thought");
+  await app.reload();
+  await button(app, "Open Journal").click();
+  await expect(rows(app)).toHaveCount(2);
+  await expect(rows(app).last()).toContainText("A second thought");
+});
+
 test("an iPhone waits for the native Journal and never opens a second data store", async ({
   app,
 }) => {
