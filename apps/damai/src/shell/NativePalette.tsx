@@ -26,6 +26,7 @@ function row(option: Option) {
     key: option.key,
     name: option.name.slice(0, 512),
     extra: snippet || (option.extra ?? "").slice(-256),
+    folder: snippet ? (option.extra ?? "").slice(-256) : "",
     isSnippet: !!snippet,
     chosen: !!option.chosen,
     nameMatches: nameMatch ? [nameMatch] : [],

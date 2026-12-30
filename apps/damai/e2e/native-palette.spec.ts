@@ -9,7 +9,13 @@ type State = {
   query: string;
   waiting: boolean;
   revision: number;
-  rows: { key: string; name: string; extra: string; matches: { from: number; to: number }[] }[];
+  rows: {
+    key: string;
+    name: string;
+    folder: string;
+    extra: string;
+    matches: { from: number; to: number }[];
+  }[];
 };
 type Mock = Window & { messages: State[] };
 async function install(page: Page, success = true) {
@@ -63,6 +69,7 @@ test("iOS Quick open, text search and commands share a session without opening a
     .toMatchObject({ mode: "search", query: "tidal pool", waiting: false, session });
   const results = (await current(page))!;
   const hit = results.rows.find((row) => row.name === "Field recordings")!;
+  expect(hit.folder).toBe("Coast");
   expect(hit.extra).toMatch(/Tidal pool/i);
   const { from, to } = hit.matches[0]!;
   expect(hit.extra.slice(from, to)).toMatch(/tidal/i);
@@ -89,6 +96,41 @@ test("iOS Quick open, text search and commands share a session without opening a
   await expect.poll(() => current(page)).toMatchObject({ op: "close", session });
   await expect(page.locator("dialog")).toHaveCount(0);
 });
+
+for (const [title, id, mode] of [
+  ["Open Trash", "vault.trash", "trash"],
+  ["Commands", "view.commands", "commands"],
+] as const) {
+  test(`choosing ${title} opens a fresh palette without the command filter`, async ({ page }) => {
+    await install(page);
+    await command(page, "view.commands");
+    await expect.poll(() => current(page)).toMatchObject({ op: "show", mode: "commands" });
+    const { session } = (await current(page))!;
+    await action(page, { op: "query", session, mode: "commands", query: title });
+    await expect
+      .poll(() => current(page))
+      .toMatchObject({ op: "show", query: title, waiting: false });
+    const result = (await current(page))!;
+    const index = result.rows.findIndex((row) => row.key === id);
+    expect(index).toBeGreaterThanOrEqual(0);
+    await action(page, {
+      op: "pick",
+      session,
+      index,
+      key: id,
+      mode: "commands",
+      query: title,
+      revision: result.revision,
+    });
+    await expect
+      .poll(() => current(page))
+      .toMatchObject({ op: "show", mode, query: "", waiting: false });
+    const next = (await current(page))!;
+    expect(next.session).not.toBe(session);
+    await action(page, { op: "dismiss", session });
+    expect((await current(page))!.session).toBe(next.session);
+  });
+}
 
 test("late replies cannot choose from a previous query or dismiss a new session", async ({
   page,

@@ -29,7 +29,7 @@ export type Photo = {
 };
 export type Layer =
   | Photo
-  | { type: "palette"; mode: Mode; query?: string; treeFile?: string }
+  | { type: "palette"; mode: Mode; invocation: string; query?: string; treeFile?: string }
   | { type: "preferences"; page: Page }
   | {
       type: "prompt";

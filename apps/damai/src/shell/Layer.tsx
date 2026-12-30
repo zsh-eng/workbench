@@ -751,6 +751,7 @@ export function Layers({
   if (native && layer?.type === "palette") {
     return (
       <Palette
+        key={layer.invocation}
         c={c}
         state={state}
         mode={layer.mode}

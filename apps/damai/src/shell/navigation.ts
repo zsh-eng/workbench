@@ -213,7 +213,11 @@ export class Navigation {
     return document.activeElement?.closest<HTMLElement>("[data-tree-file]")?.dataset.treeFile;
   }
   pick(mode: Mode, query?: string, treeFile = this.treeFile) {
-    this.w.layer({ type: "palette", mode, query, treeFile });
+    // Segment switches stay in the same UIKit sheet. A command ends its
+    // invocation before opening another palette, even if React batches both.
+    const { layer } = this.w.state;
+    const invocation = layer?.type === "palette" ? layer.invocation : crypto.randomUUID();
+    this.w.layer({ type: "palette", mode, query, treeFile, invocation });
   }
   reveal(path: string) {
     const parts = directory(path).split("/").filter(Boolean);

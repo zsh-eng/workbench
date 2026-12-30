@@ -290,7 +290,13 @@ private final class PaletteController: UIViewController, UITableViewDataSource, 
         let cell = tableView.dequeueReusableCell(withIdentifier: "result", for: indexPath)
         let row = state.rows[indexPath.row]
         var content = UIListContentConfiguration.subtitleCell()
-        content.attributedText = styled(row["name"] as? String ?? "", row["nameMatches"])
+        let title = NSMutableAttributedString(attributedString: styled(row["name"] as? String ?? "", row["nameMatches"]))
+        if let folder = row["folder"] as? String, !folder.isEmpty {
+            title.append(NSAttributedString(string: "  ·  " + folder, attributes: [
+                .foregroundColor: UIColor.secondaryLabel, .font: UIFont.preferredFont(forTextStyle: .subheadline)
+            ]))
+        }
+        content.attributedText = title
         content.textProperties.font = .preferredFont(forTextStyle: .body)
         content.textProperties.numberOfLines = 2
         let extra = row["extra"] as? String ?? ""
