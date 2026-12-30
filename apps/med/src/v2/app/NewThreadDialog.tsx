@@ -1,86 +1,48 @@
 import * as stylex from "@stylexjs/stylex";
 import type { NewThreadForm } from "@/v2/app/use-new-thread";
-import { focusOnMount } from "@/v2/effects/focus";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
 import { tokens } from "@/v2/theme/tokens.stylex";
 
-interface NewThreadDialogProps {
-  form: NewThreadForm;
-  onClose: () => void;
+function present(dialog: HTMLDialogElement | null) {
+  if (!dialog) return;
+  dialog.showModal();
+  dialog.querySelector("textarea")?.focus();
+  return () => dialog.close();
 }
 
-/** The New thread dialog: a repository, an agent, the worktree choice, and the prompt. */
-export function NewThreadDialog({ form, onClose }: NewThreadDialogProps) {
+export function NewThreadDialog({ form, onClose }: { form: NewThreadForm; onClose: () => void }) {
   return (
-    <div
-      role="presentation"
-      {...stylex.props(styles.backdrop)}
-      onMouseDown={(e) => {
+    <dialog
+      ref={present}
+      role="dialog"
+      aria-modal="true"
+      aria-label="New thread"
+      {...stylex.props(styles.card)}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => e.stopPropagation()}
     >
-      <div role="dialog" aria-modal="true" aria-label="New thread" {...stylex.props(styles.card)}>
+      <div {...stylex.props(styles.body)}>
         <div {...stylex.props(styles.header)}>
-          <span {...stylex.props(styles.title)}>New thread</span>
-          <IconButton aria-label="Close" onClick={onClose}>
+          <span>New thread</span>
+          <IconButton aria-label="Close" onClick={onClose} xstyle={styles.close}>
             <V2Icon name="x" size={14} />
           </IconButton>
         </div>
-
-        <div {...stylex.props(styles.fields)}>
-          <select
-            aria-label="Repository"
-            value={form.effectiveRepoId}
-            onChange={(e) => form.setNewRepoId(e.target.value)}
-            {...stylex.props(styles.select, styles.repoSelect)}
-          >
-            {form.repos.length === 0 && <option value="">No registered repositories</option>}
-            {form.repos.map((repo) => (
-              <option key={repo.id} value={repo.id}>
-                {repo.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Agent"
-            value={form.effectivePreset}
-            onChange={(e) => form.setNewPreset(e.target.value)}
-            {...stylex.props(styles.select)}
-          >
-            {form.availablePresets.length === 0 ? (
-              <>
-                <option value="claude">Claude</option>
-                <option value="codex">Codex</option>
-                <option value="pi">Pi</option>
-              </>
-            ) : (
-              form.availablePresets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))
-            )}
-          </select>
-
-          <label {...stylex.props(styles.worktree)}>
-            <input
-              type="checkbox"
-              checked={form.newWorktree}
-              onChange={(e) => form.setNewWorktree(e.target.checked)}
-            />
-            Worktree
-          </label>
-        </div>
-
         <textarea
-          ref={focusOnMount}
+          aria-label="Task"
           rows={4}
           value={form.newPrompt}
+          readOnly={form.creatingThread}
           onChange={(e) => form.setNewPrompt(e.target.value)}
           onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            if (!e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
               e.preventDefault();
               void form.handleCreateThread();
             }
@@ -88,13 +50,74 @@ export function NewThreadDialog({ form, onClose }: NewThreadDialogProps) {
           placeholder="Describe the task for the agent…"
           {...stylex.props(styles.prompt)}
         />
-
+        {form.error && (
+          <div role="alert" {...stylex.props(styles.error)}>
+            {form.error}
+          </div>
+        )}
         <div {...stylex.props(styles.actions)}>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+          <label {...stylex.props(styles.picker)}>
+            <V2Icon name="repo" size={14} />
+            <select
+              aria-label="Repository"
+              value={form.effectiveRepoId}
+              disabled={form.creatingThread}
+              onChange={(e) => form.setNewRepoId(e.target.value)}
+              {...stylex.props(styles.select)}
+            >
+              {!form.effectiveRepoId && (
+                <option value="">
+                  {form.repos.length ? "Choose repository" : "No repositories"}
+                </option>
+              )}
+              {form.repos.map((repo) => (
+                <option key={repo.id} value={repo.id}>
+                  {repo.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label {...stylex.props(styles.picker)}>
+            <V2Icon name="sparkle" size={14} />
+            <select
+              aria-label="Agent"
+              value={form.effectivePreset}
+              disabled={form.creatingThread}
+              onChange={(e) => form.setNewPreset(e.target.value)}
+              {...stylex.props(styles.select)}
+            >
+              {form.availablePresets.length === 0 ? (
+                <>
+                  <option value="claude">Claude</option>
+                  <option value="codex">Codex</option>
+                  <option value="pi">Pi</option>
+                </>
+              ) : (
+                form.availablePresets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+          <label {...stylex.props(styles.picker)}>
+            <V2Icon name="branch" size={14} />
+            <select
+              aria-label="Where to work"
+              value={form.newWorktree ? "new" : "local"}
+              disabled={form.creatingThread}
+              onChange={(e) => form.setNewWorktree(e.target.value === "new")}
+              {...stylex.props(styles.select)}
+            >
+              <option value="new">New worktree</option>
+              <option value="local">Local checkout</option>
+            </select>
+          </label>
           <Button
             variant="primary"
+            pill
+            xstyle={styles.start}
             disabled={!form.effectiveRepoId || !form.newPrompt.trim() || form.creatingThread}
             onClick={() => void form.handleCreateThread()}
           >
@@ -102,74 +125,98 @@ export function NewThreadDialog({ form, onClose }: NewThreadDialogProps) {
           </Button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
 const styles = stylex.create({
-  backdrop: {
+  card: {
     position: "fixed",
     inset: 0,
-    zIndex: 80,
-    backgroundColor: "rgb(0 0 0 / 0.45)",
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "center",
-    paddingTop: "12vh",
-  },
-  card: {
-    width: "min(520px, 92vw)",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.lineStrong,
-    backgroundColor: tokens.menu,
-    boxShadow: "0 20px 60px rgb(0 0 0 / 0.35)",
-    padding: 16,
-    display: "flex",
-    flexDirection: "column",
-    gap: 12,
-  },
-  header: { display: "flex", alignItems: "center", justifyContent: "space-between" },
-  title: { fontSize: 14, fontWeight: 560, color: tokens.text },
-  fields: { display: "flex", gap: 8, flexWrap: "wrap" },
-  select: {
-    height: 30,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.line,
+    marginInline: "auto",
+    marginTop: "min(15dvh, 120px)",
+    marginBottom: "auto",
+    width: "min(620px, 94vw)",
+    maxWidth: "none",
+    maxHeight: "82dvh",
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 18,
     backgroundColor: tokens.canvas,
     color: tokens.text,
-    paddingBlock: 0,
-    paddingInline: 8,
-    fontSize: 12.5,
-    fontFamily: "inherit",
+    boxShadow: tokens.shadowPop,
+    overflow: "auto",
+    "::backdrop": { backgroundColor: "rgb(0 0 0 / 0.32)" },
   },
-  repoSelect: { flex: "1", minWidth: 160 },
-  worktree: {
-    display: "inline-flex",
+  body: { padding: 10 },
+  header: {
+    display: "flex",
     alignItems: "center",
-    gap: 6,
-    fontSize: 12.5,
-    color: tokens.muted,
-    cursor: "pointer",
+    justifyContent: "space-between",
+    paddingLeft: 10,
+    fontSize: 13,
+    fontWeight: 550,
   },
+  close: { width: 34, height: 34 },
   prompt: {
+    display: "block",
     width: "100%",
-    resize: "vertical",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.line,
-    backgroundColor: tokens.canvas,
+    boxSizing: "border-box",
+    padding: 10,
+    resize: "none",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     color: tokens.text,
-    paddingBlock: 10,
-    paddingInline: 12,
-    fontSize: 13.5,
-    lineHeight: 1.5,
     fontFamily: "inherit",
+    fontSize: { default: 15, "@media (pointer: coarse)": 16 },
+    lineHeight: 1.5,
     outline: "none",
+    maxHeight: "40dvh",
+    "::placeholder": { color: tokens.faint },
   },
-  actions: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 },
+  actions: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 4,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: tokens.line,
+  },
+  picker: {
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    paddingInline: 8,
+    minWidth: 0,
+    maxWidth: "100%",
+    height: { default: 34, "@media (pointer: coarse)": 42 },
+    borderRadius: 10,
+    color: tokens.muted,
+    backgroundColor: {
+      default: "transparent",
+      ":hover": tokens.hover,
+      ":focus-within": tokens.fillStrong,
+    },
+  },
+  select: {
+    minWidth: 0,
+    maxWidth: "min(210px, 68vw)",
+    fieldSizing: "content",
+    textOverflow: "ellipsis",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    color: "inherit",
+    fontSize: 12.5,
+    fontFamily: "inherit",
+    cursor: "pointer",
+    height: "100%",
+  },
+  start: {
+    marginLeft: "auto",
+    height: { default: 34, "@media (pointer: coarse)": 42 },
+    paddingInline: 15,
+  },
+  error: { color: tokens.red, padding: 10, fontSize: 13, overflowWrap: "anywhere" },
 });

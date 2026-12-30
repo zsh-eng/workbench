@@ -201,6 +201,16 @@ export default function MedV2App() {
   // ⌘K opens the palette on its commands, or closes it; ⌘E expands the open
   // panel or restores the thread; Escape closes the New Thread modal.
   useWindowEvent("keydown", (event) => {
+    if (newThreadOpen || event.isComposing) return;
+    if (
+      !palette &&
+      ((event.altKey && event.code === "KeyN") ||
+        (event.metaKey && event.key.toLowerCase() === "n"))
+    ) {
+      event.preventDefault();
+      setNewThreadOpen(true);
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e" && canExpandRight) {
       event.preventDefault();
       setRightExpanded((expanded) => !expanded);
@@ -226,10 +236,6 @@ export default function MedV2App() {
       event.preventDefault();
       setRightExpanded(false);
       return;
-    }
-    if (event.key === "Escape" && newThreadOpen) {
-      event.preventDefault();
-      setNewThreadOpen(false);
     }
   });
 
@@ -293,7 +299,6 @@ export default function MedV2App() {
       setNewThreadOpen(false);
       selectThread(threadId, true);
     },
-    onNotice: setStatusNotice,
   });
 
   return (
