@@ -167,6 +167,37 @@ actor JournalLocal {
             """, [.s(message)], row: entry).first
     }
 
+    // Look up a single visible month in the existing time index. An entry's
+    // capture offset can move its local date up to 14 hours either way. Keep
+    // one id per day, in the same reading order as the filtered timeline.
+    func calendarDays(_ days: Range<Int64>, kind: JournalKind?) throws -> [Int64: String] {
+        guard days.lowerBound >= 0, days.upperBound <= 3_000_000, days.count <= 42 else {
+            throw JournalProblem.invalid
+        }
+        let padding: Int64 = 14 * 60 * 60_000
+        var sql = """
+            SELECT h.message,h.created,json_extract(CAST(r.payload AS TEXT),'$.offset')
+            FROM heads h JOIN revisions r ON r.id=h.id
+            WHERE h.created>=? AND h.created<?
+            """
+        var args: [JournalSQL.Arg] = [
+            .i((days.lowerBound - 1) * JournalRecord.dayMillis - padding),
+            .i((days.upperBound - 1) * JournalRecord.dayMillis + padding)
+        ]
+        if let kind {
+            sql += " AND h.kind=?"
+            args.append(.s(kind.rawValue))
+        }
+        sql += kind == .document ? " ORDER BY h.created DESC,h.message DESC" : " ORDER BY h.created,h.message"
+        var found = [Int64: String]()
+        _ = try database().read(sql, args) { row in
+            try Task.checkCancellation()
+            let day = JournalRecord.localDay(sqlite3_column_int64(row, 1), offset: Int(sqlite3_column_int(row, 2)))
+            if days.contains(day), found[day] == nil { found[day] = JournalSQL.string(row) }
+        }
+        return found
+    }
+
     func page(kind: JournalKind? = nil, edge: JournalRecord? = nil, newer: Bool = false,
               limit: Int = 41, query: String? = nil) throws -> [JournalEntry] {
         var sql = "SELECT r.payload,h.n,h.tips FROM heads h JOIN revisions r ON r.id=h.id WHERE 1"

@@ -151,7 +151,13 @@ struct JournalRecord: Codable, Equatable, Sendable {
 
     var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1000) }
     var editDate: Date { Date(timeIntervalSince1970: Double(editedAt) / 1000) }
-    var day: Int64 { (createdAt + Int64(offset) * 60_000 + 86_400_000) / 86_400_000 }
+    // One-based to include the day before UTC 1970-01-01 at negative offsets.
+    static let dayMillis: Int64 = 86_400_000
+    static func localDay(_ time: Int64, offset: Int = 0) -> Int64 {
+        (time + Int64(offset) * 60_000 + dayMillis) / dayMillis
+    }
+    var day: Int64 { Self.localDay(createdAt, offset: offset) }
+    var calendarDate: Date { date.addingTimeInterval(TimeInterval(offset) * 60) }
     static func validTime(_ t: Int64) -> Bool { (0...253_402_300_799_999).contains(t) }
     static func millis(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1_000).rounded(.down)) }
 

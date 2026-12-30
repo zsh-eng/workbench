@@ -92,6 +92,7 @@ struct JournalLocalTests {
             try check(try Data(contentsOf: sentinel) == marker)
             try await delayedFile(JournalLocal(home: root.appendingPathComponent("late")))
             try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
+            try await calendar(JournalLocal(home: root.appendingPathComponent("calendar")))
             try await limits(JournalLocal(home: root.appendingPathComponent("limits")))
             try await collisions(JournalLocal(home: root.appendingPathComponent("collisions")))
             for i in 0..<cases {
@@ -228,6 +229,30 @@ extension JournalLocalTests {
             try check(try await db.page(query: "ＣＡＦＥ") == [accepted])
             try check(try await db.value("SELECT count(*) FROM pending") == (replica == 2 ? "1" : "2"))
         }
+    }
+
+    static func calendar(_ db: JournalLocal) async throws {
+        let month: Int64 = 1_735_689_600_000 // 2025-01-01 UTC
+        let key = JournalRecord.localDay(month)
+        let edge: Int64 = 14 * 60 * 60_000
+        let first = root(1, text("First"), at: month - edge, offset: 840)
+        let last = root(2, text("Last"), at: month + edge - 1, offset: -840)
+        let midnight = root(3, text("Midnight"), at: month, offset: 0)
+        let updated = edit(4, [first], text("Revised"), time: month + 40 * JournalRecord.dayMillis)
+        let other = root(5, text("Tomorrow"), at: month + JournalRecord.dayMillis, offset: 0)
+        let ref = JournalFile(data: Data("Body".utf8), type: "text/markdown")
+        let doc = JournalBody(kind: .document, text: "Body", title: "Draft", file: ref)
+        let a = root(6, doc, at: month, offset: 0), b = root(7, doc, at: month, offset: 0)
+        try await db.deliver([other, last, midnight, updated, first, a, b])
+        try check(first.day == key && last.day == key - 1)
+        try check(JournalRecord.millis(first.calendarDate) == month)
+        try check(try await db.calendarDays(key-1..<key+2, kind: nil) ==
+                  [key-1: last.message, key: first.message, key+1: other.message])
+        try check(try await db.calendarDays(key..<key+1, kind: .text) == [key: first.message])
+        try check(try await db.calendarDays(key..<key+1, kind: .document) == [key: b.message])
+        try check(try await db.calendarDays(key..<key+1, kind: .photos).isEmpty)
+        try check(try await db.calendarDays(key+2..<key+33, kind: nil).isEmpty)
+        try await rejects(.invalid) { _ = try await db.calendarDays(key..<key+43, kind: nil) }
     }
 
     static func limits(_ db: JournalLocal) async throws {
