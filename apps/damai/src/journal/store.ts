@@ -19,7 +19,9 @@ export type Order = [number, string];
 export type Cursor = { hub: string; after?: number; before?: number };
 export type Notice = { messages: string[]; objects: string[]; local: boolean };
 export type Packed = { ref: ObjectRef; blob: Blob };
+export type Staged = { body: Exclude<JournalBody, { kind: "text" | "document" }>; files: Packed[] };
 export type Draft = {
+  attachment?: Staged["body"];
   id: string;
   token: string;
   updatedAt: number;
@@ -163,6 +165,30 @@ async function write<T>(db: DB, fn: (tx: Write) => Promise<T>) {
     throw error;
   }
 }
+// Unsent media uses a separate key namespace. Neither the outbox nor
+// the content-addressed object API can discover it. Replacing, discarding
+// or sending a draft removes only the tokens and bytes that writer saw.
+function draftRefs(draft?: Draft): ObjectRef[] {
+  const body = draft?.attachment;
+  if (body?.kind === "photos") return body.photos.flatMap((p) => [p.file, p.preview]);
+  return body?.kind === "voice" ? [body.file] : [];
+}
+const localKey = (id: string, ref: ObjectRef) => "draft:" + id + ":" + ref.digest;
+async function dropDraft(tx: Write, expected: Draft) {
+  const drafts = tx.objectStore("drafts");
+  const saved = await drafts.get(expected.id);
+  if (!saved || saved.token !== expected.token) return;
+  for (const ref of draftRefs(saved)) await tx.objectStore("files").delete(localKey(saved.id, ref));
+  await drafts.delete(saved.id);
+}
+function asBlob(stored: Blob | ArrayBuffer, ref: ObjectRef) {
+  const blob =
+    stored instanceof ArrayBuffer
+      ? new Blob([stored], { type: ref.type })
+      : stored.slice(0, stored.size, ref.type);
+  if (blob.size !== ref.size) throw Error("Incomplete journal attachment.");
+  return blob;
+}
 export class InvalidAttachment extends Error {}
 export class Journal {
   private listeners = new Set<(note: Notice) => void>();
@@ -257,12 +283,7 @@ export class Journal {
   async object(ref: ObjectRef) {
     const stored = await this.db.get("files", ref.digest);
     if (!stored) return;
-    const data =
-      stored instanceof ArrayBuffer
-        ? new Blob([stored], { type: ref.type })
-        : stored.slice(0, stored.size, ref.type);
-    if (data.size !== ref.size) throw Error("Incomplete journal attachment.");
-    return data;
+    return asBlob(stored, ref);
   }
   async documentText(ref: ObjectRef) {
     if (ref.type !== "text/markdown") throw Error("This entry is not a document.");
@@ -332,10 +353,7 @@ export class Journal {
         await tx.objectStore("missing").delete(key);
       }
       await append(tx, event, true);
-      const draft = options.draft,
-        drafts = tx.objectStore("drafts");
-      if (draft && (await drafts.get(draft.id))?.token === draft.token)
-        await drafts.delete(draft.id);
+      if (options.draft) await dropDraft(tx, options.draft);
     });
     this.emit({ messages: [event.message], objects: [...data.keys()], local: true });
     return event;
@@ -343,20 +361,54 @@ export class Journal {
   draft(id: string) {
     return this.db.get("drafts", id);
   }
-  async saveDraft(draft: Draft, expected?: { token?: string }) {
-    const tx = this.db.transaction("drafts", "readwrite");
-    if (expected && (await tx.store.get(draft.id))?.token !== expected.token) {
-      await tx.done;
-      throw Error("This draft changed in another window. Send your version to keep both.");
+  async resume(id: string) {
+    const tx = this.db.transaction(["drafts", "files"]);
+    const draft = await tx.objectStore("drafts").get(id);
+    if (!draft?.attachment) return { draft };
+    const files = await Promise.all(
+      draftRefs(draft).map(async (ref) => {
+        const stored = await tx.objectStore("files").get(localKey(id, ref));
+        if (!stored) throw Error("Your unsent attachment could not be read.");
+        return { ref, blob: asBlob(stored, ref) };
+      }),
+    );
+    return { draft, staged: { body: draft.attachment, files } };
+  }
+  async saveDraft(draft: Draft, expected?: { token?: string }, media?: Packed[]) {
+    const next = draftRefs(draft);
+    const incoming = new Map<string, Blob | ArrayBuffer>();
+    for (const { ref, blob } of media ?? []) {
+      if (
+        !next.some((f) => f.digest === ref.digest && f.size === blob.size) ||
+        (await hash(blob)) !== ref.digest
+      )
+        throw Error("Unexpected draft attachment.");
+      incoming.set(ref.digest, await this.storage(blob));
     }
-    await tx.store.put(draft, draft.id);
-    await tx.done;
+    await write(this.db, async (tx) => {
+      const drafts = tx.objectStore("drafts"),
+        files = tx.objectStore("files");
+      const old = await drafts.get(draft.id);
+      if (expected && old?.token !== expected.token)
+        throw Error("This draft changed in another window. Send your version to keep both.");
+      const before = draftRefs(old);
+      for (const item of before) {
+        if (!next.some((f) => f.digest === item.digest))
+          await files.delete(localKey(draft.id, item));
+      }
+      for (const ref of next) {
+        if (before.some((f) => f.digest === ref.digest && f.size === ref.size)) continue;
+        const bytes = incoming.get(ref.digest);
+        if (!bytes) throw Error("Missing unsent attachment.");
+        await files.put(bytes, localKey(draft.id, ref));
+        incoming.delete(ref.digest);
+        before.push(ref);
+      }
+      await drafts.put(draft, draft.id);
+    });
   }
   discard(draft: Draft) {
-    return write(this.db, async (tx) => {
-      const drafts = tx.objectStore("drafts");
-      if ((await drafts.get(draft.id))?.token === draft.token) await drafts.delete(draft.id);
-    });
+    return write(this.db, (tx) => dropDraft(tx, draft));
   }
   unsent() {
     return this.db.count("outbox");

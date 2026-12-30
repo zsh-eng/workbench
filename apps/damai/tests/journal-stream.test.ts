@@ -111,3 +111,69 @@ it("preserves the observed parents when a draft resolution is reopened via a dif
   expect((await db.head(a.id))?.tips.sort()).toEqual([d.id, r.id].sort());
   expect(await db.draft(documentKey(b))).toBeUndefined();
 });
+
+it("restores a caption and files together, excluding unsent originals from the outbox", async () => {
+  const db = await open();
+  const name = entryKey(),
+    writer = await resumeDraft(db, name);
+  const file = await pack(new Blob(["wave"]), "audio/mp4");
+  const body = {
+    kind: "voice" as const,
+    text: "",
+    duration: 400,
+    peaks: [1, 2, 8],
+    file: file.ref,
+  };
+  const pending = writer.attach({ body, files: [file] });
+  const captions = Array.from({ length: 50 }, (_, i) => writer.write("Voice " + i));
+  await Promise.all([pending, ...captions]);
+  expect(await db.object(file.ref)).toBeUndefined();
+  expect(await db.pending()).toEqual([]);
+  const resumed = await resumeDraft(db, name);
+  expect(resumed.current?.text).toBe("Voice 49");
+  expect(await resumed.staged?.files[0].blob.text()).toBe("wave");
+  await writer.write("New caption");
+  await expect(resumed.attach()).rejects.toThrow(/another window/);
+  await resumed.discard();
+  expect((await db.resume(name)).draft?.text).toBe("New caption");
+  const ready = await resumeDraft(db, name);
+  const sent = await db.send(
+    { ...ready.staged!.body, text: ready.current!.text },
+    { draft: await ready.sending(), files: ready.staged!.files },
+  );
+  expect((await db.pending()).map((e) => e.id)).toEqual([sent.id]);
+  expect((await db.resume(name)).draft).toBeUndefined();
+  expect(await (await db.object(file.ref))?.text()).toBe("wave");
+});
+it("replaces an album atomically, with no duplicated file or stray draft on discard", async () => {
+  const db = await open();
+  const file = await pack(new Blob(["test"]), "image/jpeg");
+  const preview = await pack(new Blob(["p"]), "image/jpeg");
+  const photo = { name: "light.jpg", file: file.ref, preview: preview.ref, width: 1, height: 2 };
+  const album = { kind: "photos" as const, text: "", photos: [photo, photo] };
+  const writer = await resumeDraft(db, entryKey());
+  await writer.attach({ body: album, files: [file, preview, file, preview] });
+  const draft = writer.current!;
+  expect((await db.resume(entryKey())).staged?.files.map((f) => f.ref.digest)).toEqual(
+    [file, preview, file, preview].map((f) => f.ref.digest),
+  );
+  const next = await pack(new Blob(["after"]), "image/jpeg");
+  await expect(
+    writer.attach({ body: { ...album, photos: [{ ...photo, file: next.ref }] }, files: [] }),
+  ).rejects.toThrow(/Missing/);
+  expect(await db.draft(entryKey())).toEqual(draft);
+  await writer.attach({
+    body: { ...album, photos: [{ ...photo, file: next.ref }] },
+    files: [next, preview],
+  });
+  const resumed = await resumeDraft(db, entryKey());
+  expect(await resumed.staged?.files[0].blob.text()).toBe("after");
+  await resumed.attach({
+    body: { kind: "place", latitude: 8, longitude: 10, text: "" },
+    files: [],
+  });
+  expect((await db.resume(entryKey())).draft?.attachment?.kind).toBe("place");
+  await resumed.discard();
+  expect(await db.resume(entryKey())).toEqual({ draft: undefined });
+  expect(await db.pending()).toEqual([]);
+});

@@ -8,11 +8,10 @@ import { locate, pickPhotos, preparePhoto, type PickedPhoto } from "./capture";
 import { type DraftWriter, entryKey, resumeDraft } from "./drafts";
 import { describe, excerpt } from "./stream";
 import type { JournalBody, JournalEvent, Photo } from "./model";
-import { pack, type Journal, type Packed } from "./store";
+import { pack, type Journal, type Packed, type Staged } from "./store";
 import { Clip, Place, useURL } from "./Media";
 import { Recorder } from "./Recorder";
 
-type Staged = { body: Exclude<JournalBody, { kind: "text" | "document" }>; files: Packed[] };
 type Props = {
   db: Journal;
   mobile: boolean;
@@ -239,7 +238,11 @@ export function Composer({
   const resumed = !!draft && (edit?.id !== requested?.id || !!parents !== !!resolving);
   const [text, type] = useState(requested?.body.text ?? "");
   const [menu, reveal] = useState(false);
-  const [staged, stage] = useState<Staged>();
+  const [staged, showAttachment] = useState<Staged>();
+  const stage = (next?: Staged) => {
+    showAttachment(next);
+    if (draft) void draft.attach(next).catch((e) => fault(describe(e)));
+  };
   const [recording, record] = useState(false),
     trigger = useRef<() => void>(null);
   const [working, setWork] = useState("");
@@ -254,6 +257,7 @@ export function Composer({
       (writer) => {
         if (!live) return;
         keep(writer);
+        showAttachment(writer.staged);
         if (writer.current) type(writer.current.text);
         if (requested)
           requestAnimationFrame(() => {
@@ -351,7 +355,7 @@ export function Composer({
       draft.cleared(version);
       if (!alive.current) return;
       type("");
-      stage(undefined);
+      showAttachment(undefined);
       haptic("snap");
       sent(result);
       if (!mobile && !edit) focus();
@@ -483,7 +487,7 @@ export function Composer({
               }
             }}
           />
-          {!edit && !staged && !working && (
+          {!edit && !staged && !working && draft && (
             <div {...stylex.props(content && !recording && s.hide, recording && s.preview)}>
               <Recorder recording={record} trigger={trigger} done={stage} fail={fault} />
             </div>

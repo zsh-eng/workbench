@@ -170,7 +170,41 @@ test("photo originals, dimensions, caption edit and temporary media URLs survive
     mimeType: "image/png",
   });
   await expect(button(app, "Remove photo")).toBeVisible();
-  await send(app, "Day one");
+  await input(app).fill("Day one");
+  // A draft has no timeline row or sync object until explicitly sent.
+  await expect
+    .poll(() =>
+      app.evaluate(async () => {
+        const req = indexedDB.open("damai.personal.journal.1");
+        return new Promise((yes, no) => {
+          req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction(["drafts", "files", "heads", "outbox"]);
+            const draft = tx.objectStore("drafts").get("message:new"),
+              keys = tx.objectStore("files").getAllKeys(),
+              entries = tx.objectStore("heads").count(),
+              pending = tx.objectStore("outbox").count();
+            tx.oncomplete = () => {
+              db.close();
+              yes([
+                draft.result?.text,
+                keys.result.filter((k) => String(k).startsWith("draft:")).length,
+                entries.result,
+                pending.result,
+              ]);
+            };
+            tx.onabort = () => no(tx.error);
+          };
+          req.onerror = () => no(req.error);
+        });
+      }),
+    )
+    .toEqual(["Day one", 2, 0, 0]);
+  await app.reload();
+  await journal(app);
+  await expect(input(app)).toHaveValue("Day one");
+  await expect(button(app, "Remove photo")).toBeVisible();
+  await button(app, "Send message").click();
   await expect(button(app, "View Jetty.png")).toBeEnabled();
   await button(app, "View Jetty.png").click();
   await expect(app.getByRole("dialog", { name: "Jetty.png" })).toBeVisible();
@@ -224,12 +258,14 @@ test("photo originals, dimensions, caption edit and temporary media URLs survive
         const [head] = await read(tx.objectStore("heads").getAll());
         const photo = head.event.body.photos[0],
           raw = await read(tx.objectStore("files").get(photo.file.digest));
+        const keys = await read(tx.objectStore("files").getAllKeys());
         const bytes = new Uint8Array(raw instanceof Blob ? await raw.arrayBuffer() : raw);
         return {
           width: photo.width,
           height: photo.height,
           size: bytes.byteLength,
           short: photo.preview.size,
+          staged: keys.filter((k) => String(k).startsWith("draft:")).length,
           edits: head.count,
         };
       } finally {
@@ -240,6 +276,7 @@ test("photo originals, dimensions, caption edit and temporary media URLs survive
       width: 1080,
       height: 720,
       size: Buffer.from(png, "base64").length,
+      staged: 0,
       edits: 2,
     });
     await expect(rows(app)).toContainText("Day two");

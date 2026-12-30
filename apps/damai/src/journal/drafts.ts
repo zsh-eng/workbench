@@ -1,4 +1,4 @@
-import type { Draft, Journal } from "./store";
+import type { Draft, Journal, Staged } from "./store";
 import type { JournalEvent } from "./model";
 
 export const documentKey = (row?: JournalEvent) => "document:" + (row?.message ?? "new");
@@ -16,6 +16,7 @@ export class DraftWriter {
     previous?: Draft,
     readonly base?: JournalEvent,
     readonly parents?: JournalEvent[],
+    private media?: Staged,
   ) {
     this.saved = previous;
     this.value = previous;
@@ -23,14 +24,27 @@ export class DraftWriter {
   get current() {
     return this.value;
   }
+  get staged() {
+    return this.media;
+  }
+  attach(media?: Staged) {
+    this.media = media;
+    return this.write(this.value?.text ?? "");
+  }
   write(text: string, title?: string, base: string | undefined = this.base?.id) {
-    if (this.value?.text === text && this.value?.title === title && this.value?.base === base)
+    if (
+      this.value?.text === text &&
+      this.value?.title === title &&
+      this.value?.base === base &&
+      this.value.attachment === this.media?.body
+    )
       return this.serial;
     const draft: Draft = {
       id: this.id,
       token: crypto.randomUUID(),
       updatedAt: Date.now(),
       text,
+      attachment: this.media?.body,
       title,
       base,
       parents: this.parents?.map((r) => r.id),
@@ -43,7 +57,10 @@ export class DraftWriter {
       .catch(() => {})
       .then(async () => {
         if (this.value !== draft || this.saved === draft) return;
-        await this.db.saveDraft(draft, { token: this.saved?.token });
+        // A caption keystroke changes only the small record. The original
+        // attachment is written once and stays private until Send.
+        const files = this.saved?.attachment === draft.attachment ? undefined : this.media?.files;
+        await this.db.saveDraft(draft, { token: this.saved?.token }, files);
         this.saved = draft;
       });
     this.serial = next;
@@ -60,7 +77,10 @@ export class DraftWriter {
     return this.value;
   }
   cleared(previous?: Draft) {
-    if (this.value === previous) this.value = undefined;
+    if (this.value === previous) {
+      this.value = undefined;
+      this.media = undefined;
+    }
     if (this.saved === previous) this.saved = undefined;
   }
   async discard() {
@@ -79,7 +99,7 @@ export async function resumeDraft(
   row?: JournalEvent,
   parents?: JournalEvent[],
 ) {
-  const previous = await db.draft(key);
+  const { draft: previous, staged } = await db.resume(key);
   if (!previous) return new DraftWriter(db, key, undefined, row, parents);
   const read = async (id: string) => {
     const found = await db.event(id);
@@ -90,5 +110,5 @@ export async function resumeDraft(
   const base = previous.base ? await read(previous.base) : undefined;
   if (!!base !== !!row) throw Error("This draft belongs to another entry.");
   const seen = previous.parents?.length ? await Promise.all(previous.parents.map(read)) : undefined;
-  return new DraftWriter(db, key, previous, base, seen);
+  return new DraftWriter(db, key, previous, base, seen, staged);
 }
