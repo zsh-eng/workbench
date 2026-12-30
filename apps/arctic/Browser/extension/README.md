@@ -62,12 +62,23 @@ This prototype targets ordinary public articles in the main document with window
 
 Run `bun run heavy bun run --cwd apps/arctic/Browser build:extension --release`
 to generate `dist-extension-release`. It requests persistent access only to
-`arctic.zsheng.app` and `api.zsheng.app`. The local and release folders have
-different extension IDs and independent storage. Building does not register
-an extension or change the live API. Before release, configure only the
-published ID as `ARCTIC_EXTENSION_ORIGIN=chrome-extension://<id>` on the API,
-deploy the web account events and verify sign-in and revocation in Chrome.
-Do not register a temporary unpacked ID on the live server.
+`arctic.zsheng.app` and `api.zsheng.app`. The release manifest's public
+key pins its Chrome ID to `bfhofogkolapehilkaleklhlgbfnmejg`. The production API allows
+that exact origin only for Arctic data routes. Development builds omit the
+key and use a local, path-specific ID. Never add the extension to the list of
+web login origins.
+
+For a personal install, copy the contents of `dist-extension-release` into
+a permanent folder. In Chrome, open `chrome://extensions`, enable Developer
+mode and choose **Load unpacked**. Select the folder containing
+`manifest.json`. On [Arctic](https://arctic.zsheng.app/shelf), sign in if
+needed, then click Arctic in the toolbar to connect. For updates, replace
+the files in that folder and click **Reload** on the extension. Uninstalling
+clears the local profile, including pending changes.
+
+This ID is for the unpacked build. Before distributing through a store,
+verify the store-assigned ID and update the public key and API allowlist
+together.
 
 ## Verify
 

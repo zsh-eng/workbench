@@ -633,10 +633,6 @@ async function start() {
       });
     render(initial);
     if (reader) return;
-    css(
-      document,
-      "::highlight(arctic-yellow){background:#f5c74080}::highlight(arctic-blue){background:#38a4d152}::highlight(arctic-sage){background:#4bab6f52}::highlight(arctic-rose){background:#e5688c52}",
-    );
     timer = setInterval(() => {
       if (
         address(location.href) === url &&

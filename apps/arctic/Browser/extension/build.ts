@@ -15,6 +15,10 @@ const manifest = JSON.parse(
     .replaceAll("__ARCTIC_API__", api),
 );
 if (release) {
+  // Public identity only. Pin the unpacked release to bfhofogkolapehilkaleklhlgbfnmejg
+  // across upgrades and install paths. Development IDs stay path-specific.
+  manifest.key =
+    "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsVKsQQnaTSXy/nnbBX8i74Ei9LPJqH5Sn8TtTPK6xsxcatDhsDfRqLkrfwt9NGWvt9ZxoILXNyzxOdmdp7wx04SeHviD0jundXBKWfdM8iXoInLvWRZyE58sKlwcs7Fz2QrE8d2Tn6nAASNCcklaeVCNbhWINTr6cIYM8E7c+5LVP+unACqbWFSOuItvAhOYkc5BP9GFsG4q8G9+3mJyJHilZ0+ruxXA3OUjIOeq+B4CEcTh6+yLa8PlneWmDwGbEfJ0gzcpntRvFvrewsHOLXWDHElXd/srAAYFSuJghDHoWnFGhxI7LzcYhXrefyQnyrCUUFfdCuayo1iSzObryQIDAQAB";
   manifest.host_permissions = [web + "/*", api + "/*"];
   manifest.content_scripts[0].matches = [web + "/*"];
 }

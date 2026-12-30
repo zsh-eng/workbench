@@ -207,10 +207,12 @@ export function PassageLayer({
     const next = resolve(root, annotations);
     ranges.current = next;
     setResolved(next);
-    pen.current?.draw(inkPassages(annotations, next));
-    paintFlat(annotations, next, focus);
-  }, [ready, annotations, focus, prose, penMade]);
-  useEffect(() => clearPaint, []);
+    // The publisher owns its document's CSS highlight registry. Keep
+    // even code and table selections inside the closed extension layer.
+    pen.current?.draw(inkPassages(annotations, next, !!portal));
+    if (!portal) paintFlat(annotations, next, focus);
+  }, [ready, annotations, focus, prose, penMade, portal]);
+  useEffect(() => (portal ? undefined : clearPaint), [portal]);
 
   // The passage gone to, pointed at in the margin, being written about, or
   // whose bar is open, deepens.

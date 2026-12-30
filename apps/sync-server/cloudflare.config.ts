@@ -15,6 +15,10 @@ export const production = defineConfig({
     ],
     env: {
       BETTER_AUTH_SECRET: bindings.secret(),
+      // Dedicated Arctic data routes only. Keep this out of APP_ORIGINS.
+      ARCTIC_EXTENSION_ORIGIN: bindings.text(
+        "chrome-extension://bfhofogkolapehilkaleklhlgbfnmejg",
+      ),
       BASE_URL: bindings.text("https://api.zsheng.app"),
       APP_ORIGINS: bindings.text(
         "https://reader.zsheng.app,https://spaced2.zsheng.app,https://arctic.zsheng.app",
