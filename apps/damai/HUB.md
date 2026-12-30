@@ -164,6 +164,7 @@ prints its seed. Specify that seed to run the same schedule again.
 DAMAI_AGENT_SEED=7304 bun run heavy bun run test:damai tests/agent-convergence.test.ts
 DAMAI_OVERLAP_SEED=1431 bun run heavy bun run test:damai tests/overlap-dst.test.ts
 DAMAI_PRESENCE_SEED=5209 bun run heavy bun run test:damai tests/presence-dst.test.ts
+DAMAI_TRANSPORT_SEED=263 bun run heavy bun run test:damai tests/transport-dst.test.ts
 DAMAI_JOURNAL_SEED=1330 bun run heavy bun run test:damai tests/journal-dst.test.ts
 ```
 
@@ -171,7 +172,8 @@ For a wider sweep, run the suites in sequence.
 
 ```sh
 DAMAI_AGENT_CASES=128 DAMAI_OVERLAP_CASES=128 DAMAI_PRESENCE_CASES=128 \
-DAMAI_JOURNAL_CASES=1400 bun run heavy bun run test:damai --maxWorkers=1 \
+DAMAI_JOURNAL_CASES=1400 DAMAI_TRANSPORT_CASES=300 \
+bun run heavy bun run test:damai --maxWorkers=1 tests/transport-dst.test.ts \
   tests/agent-convergence.test.ts tests/overlap-dst.test.ts \
   tests/presence-dst.test.ts tests/journal-dst.test.ts tests/journal-failure.test.ts
 ```
@@ -184,6 +186,10 @@ DAMAI_JOURNAL_CASES=1400 bun run heavy bun run test:damai --maxWorkers=1 \
   concurrent inserts at one gap is acceptable if all replicas agree.
 - [Presence](tests/presence-dst.test.ts) schedules expiry, worker replies,
   retries and reconnects with simulated time and transport.
+- [Transport](tests/transport-dst.test.ts) interrupts each leg of sync against
+  two temporary SQLite hubs, including a committed write with a lost reply.
+  It reopens the local vault, syncs again and checks text, attachment bytes
+  and queue state against a fresh client.
 - [Journal recovery](tests/journal-dst.test.ts) interrupts real checkpoints
   using an in-memory IndexedDB and simulated locks. The
   [browser tests](e2e/departure.spec.ts) also inject lost transactions during
