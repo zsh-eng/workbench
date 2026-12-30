@@ -1,0 +1,199 @@
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { expect, test, type Page } from "@playwright/test";
+import { button, editor, field, key, run } from "./steps";
+
+async function connect(page: Page) {
+  await run(page, "New vault");
+  await page.getByRole("textbox", { name: "New vault" }).fill("Sandbox");
+  await Promise.all([page.waitForURL("**/?vault=*"), key(page, "Enter")]);
+  // Navigation may commit before the new workspace has installed its keys.
+  await button(page, "Vault menu").click();
+  await page.getByRole("menuitem", { name: "Sync and agents", exact: true }).click();
+  await button(page, "Check connection").click();
+  await expect(page.getByText(/Connecting sends all 0 files/)).toBeVisible();
+  await button(page, "Connect this vault").click();
+  await expect(button(page, "Sync now")).toBeEnabled();
+}
+
+async function start(args: string[], port = "0") {
+  const child = spawn("bun", [...args, "serve", "--port", port], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const exited = once(child, "exit");
+  async function stop() {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+    await exited;
+  }
+  try {
+    const nextLine = createInterface({ input: child.stdout, crlfDelay: Infinity });
+    const [line] = await Promise.race([
+      once(nextLine, "line"),
+      exited.then(() => {
+        throw Error("Hub failed to start");
+      }),
+    ]);
+    nextLine.close();
+    const { url } = JSON.parse(line) as { url: string };
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/?$/);
+    return { url, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+// The editor always shows the latest keystrokes. Read the committed row,
+// pending upload and crash journal to distinguish the two durable states.
+function saved(page: Page) {
+  return page.evaluate(async () => {
+    const key = localStorage.getItem("damai.v1.current");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("damai.v1." + key);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const tx = db.transaction(["drafts", "entries", "pending"]);
+      function read<T>(req: IDBRequest<T>) {
+        return new Promise<T>((resolve, reject) => {
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      const [drafts, entries, pending] = await Promise.all([
+        read(tx.objectStore("drafts").getAll()),
+        read(tx.objectStore("entries").getAll()),
+        read(tx.objectStore("pending").count()),
+      ]);
+      return { draft: drafts[0]?.text ?? null, text: entries[0]?.entry.text, pending };
+    } finally {
+      db.close();
+    }
+  });
+}
+
+async function evictWasm(page: Page) {
+  const count = await page.evaluate(async () => {
+    let removed = 0;
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys())
+        if (new URL(request.url).pathname.endsWith(".wasm") && (await cache.delete(request)))
+          removed++;
+    }
+    return removed;
+  });
+  expect(count).toBeGreaterThan(0);
+}
+
+// A stopped server tests real service worker handling. WebKit's simulated
+// offline mode can also block worker requests before they reach the cache.
+for (const outage of ["stopped hub", "offline browser", "evicted WASM"]) {
+  test(
+    "merge concurrent CLI edits after a cold first edit with " + outage,
+    async ({ page, context }) => {
+      const home = await mkdtemp(join(tmpdir(), "damai-browser-"));
+      const args = ["scripts/cli.ts", "--home", home];
+      let hub: Awaited<ReturnType<typeof start>> | undefined;
+      try {
+        hub = await start(args);
+        const { url } = hub;
+        function agent(...input: string[]) {
+          const out = spawnSync("bun", [...args, ...input], { encoding: "utf8" });
+          if (out.status !== 0) throw Error(out.stderr || "Agent exited unexpectedly");
+          return JSON.parse(out.stdout) as { text?: string; revision: string; items?: unknown[] };
+        }
+        const path = "Lighthouse.md";
+        const first = agent("new", path, "--text", "The lamp is lit.");
+        await page.goto(url);
+        await expect(editor(page)).toBeVisible();
+        // Finish installing the offline bundle before disconnecting. No edit
+        // has run in this profile yet, so the Loro writer must load from cache.
+        await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+        await connect(page);
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+        const version = agent("config", "read");
+        agent(
+          "config",
+          "set",
+          "--if-revision",
+          String(version.revision),
+          "--json",
+          JSON.stringify({ fontSize: 19 }),
+        );
+        await button(page, "Review hub settings").click();
+        await button(page, "Use hub settings").click();
+        await key(page, "Escape");
+        await key(page, "Mod+p");
+        await field(page).fill("Lighthouse");
+        await expect(page.getByRole("option").first()).toContainText("Lighthouse");
+        await key(page, "Enter");
+        await expect(editor(page)).toHaveCSS("font-size", "19px");
+        await expect(editor(page)).toContainText("The lamp is lit.");
+        await expect(editor(page)).toBeFocused();
+
+        if (outage === "stopped hub") await hub.stop();
+        else {
+          if (outage === "evicted WASM") await evictWasm(page);
+          await context.setOffline(true);
+        }
+        await key(page, "Control+Home");
+        await page.keyboard.insertText("After sunset. ");
+        await key(page, "Mod+s");
+        const local = "After sunset. The lamp is lit.";
+        await expect(editor(page)).toHaveText(local);
+        if (outage === "evicted WASM") {
+          await expect(page.getByText(/editing engine couldn’t load/)).toBeVisible();
+          await expect
+            .poll(() => saved(page))
+            .toEqual({ draft: local, text: "The lamp is lit.", pending: 0 });
+        } else {
+          await expect.poll(() => saved(page)).toEqual({ draft: null, text: local, pending: 1 });
+        }
+        expect(agent("read", path).text).toBe("The lamp is lit.");
+        agent("append", path, "--if-revision", first.revision, "--text", " The fog clears.");
+        const merged = "After sunset. The lamp is lit. The fog clears.";
+        if (outage === "stopped hub") hub = await start(args, new URL(url).port);
+        else await context.setOffline(false);
+        await expect.poll(() => agent("read", path).text, { timeout: 15000 }).toBe(merged);
+        await expect(editor(page)).toHaveText(merged);
+        await expect.poll(() => saved(page)).toEqual({ draft: null, text: merged, pending: 0 });
+        if (outage !== "stopped hub") return;
+        const stale = spawnSync(
+          "bun",
+          [...args, "append", path, "--text", "stale", "--if-revision", first.revision],
+          { encoding: "utf8" },
+        );
+        expect(stale.status).not.toBe(0);
+        expect(JSON.parse(stale.stderr).status).toBe(409);
+        expect(agent("search", '"After sunset"').items).toHaveLength(1);
+        await run(page, "Sync and agents");
+        await button(page, "Disconnect").click();
+        await expect(button(page, "Check connection")).toBeVisible();
+        await key(page, "Escape");
+        await page.reload();
+        await expect(editor(page)).toHaveText(merged);
+        await run(page, "Sync and agents");
+        await expect(page.getByText("Saved on this device", { exact: true })).toBeVisible();
+        await key(page, "Escape");
+        await expect(page.locator("dialog")).toHaveCount(0);
+        await editor(page).click();
+        await expect(editor(page)).toBeFocused();
+        await page.keyboard.insertText("local");
+        await expect(editor(page)).toContainText("local");
+        await key(page, "Mod+s");
+        await page.reload();
+        await expect(editor(page)).toContainText("local");
+        expect(agent("read", path).text).toBe(merged);
+      } finally {
+        await hub?.stop();
+        await rm(home, { recursive: true, force: true });
+      }
+    },
+  );
+}

@@ -1,0 +1,370 @@
+import "fake-indexeddb/auto";
+import { EditorState, Text, type TransactionSpec } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { Documents, textChange, type Buffer } from "../src/editor/documents";
+import { direct, WriterClient, type Writer } from "../src/editor/writer";
+import { changeText, newNote, renameEntry, validateEntry } from "../src/vault/records";
+import { Vault, type Draft } from "../src/vault/store";
+import type { Entry } from "../src/vault/types";
+
+const vaults = new Set<Vault>();
+const sessions = new Set<Documents>();
+afterEach(async () => {
+  for (const docs of sessions) await docs.close();
+  sessions.clear();
+  for (const vault of vaults) vault.close();
+  vaults.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+async function open(key: string = crypto.randomUUID()) {
+  const vault = await Vault.open(key);
+  vaults.add(vault);
+  return vault;
+}
+
+function session(vault: Vault, writer: Writer = direct) {
+  const docs = new Documents(
+    vault,
+    (error) => {
+      throw error;
+    },
+    writer,
+  );
+  sessions.add(docs);
+  return docs;
+}
+
+function journal(base: Entry, text: string): Draft {
+  return { id: base.id, actor: "closed", at: 1, token: crypto.randomUUID(), base, text };
+}
+
+// Only the DOM composition events and dispatch boundary are simulated.
+// A real CodeMirror state checks every edit and reflected UTF-16 offset.
+function pane(buffer: Buffer) {
+  const dom = new EventTarget();
+  let state = EditorState.create({ doc: buffer.doc });
+  const view = {
+    contentDOM: dom,
+    dispatch(spec: TransactionSpec) {
+      state = state.update(spec).state;
+    },
+  } as unknown as EditorView;
+  const detach = buffer.attach(view);
+  return {
+    dom,
+    detach,
+    get text() {
+      return state.doc.toString();
+    },
+    prepend(text: string) {
+      const tr = state.update({ changes: { from: 0, insert: text } });
+      state = tr.state;
+      buffer.edit(view, tr.changes, state.doc);
+    },
+  };
+}
+
+for (const seed of [13, 7709]) {
+  it(
+    "saves typing that races a checkpoint and an independent remote edit, seed " + seed,
+    async () => {
+      const vault = await open();
+      const note = newNote("field.md", "🐟\n海", "start", 1);
+      await vault.commit([note]);
+      let gate: Promise<void> | undefined;
+      const docs = session(vault, async (draft) => {
+        const blocked = gate;
+        gate = undefined;
+        await blocked;
+        return direct(draft);
+      });
+      const buffer = docs.get(note),
+        left = pane(buffer),
+        right = pane(buffer);
+      let state = seed;
+      const sample = (n: number) =>
+        Math.floor(((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
+      for (let i = 0; i < 12; i++) {
+        const base = vault.entries.get(note.id)!;
+        const input = sample(2) ? left : right;
+        const marker = String.fromCodePoint(0x4e00 + i);
+        input.prepend(marker);
+        const blocked = Promise.withResolvers<void>();
+        gate = blocked.promise;
+        const flushing = docs.flush();
+        const remote = await changeText(
+          base,
+          base.text + String.fromCodePoint(0x5000 + i),
+          "remote",
+          i + 2,
+        );
+        const extra = sample(4) + 1;
+        const position = sample(extra + 1);
+        let expected = marker + base.text;
+        for (let j = 0; j <= extra; j++) {
+          if (j === position) await vault.commit([remote], { origin: "pull" });
+          if (j === extra) break;
+          const token = String.fromCodePoint(0x1f600 + i * 4 + j);
+          (sample(2) ? left : right).prepend(token);
+          expected = token + expected;
+        }
+        expect(buffer.doc.toString()).toBe(expected);
+        blocked.resolve();
+        await flushing;
+        expected += remote.text.slice(base.text.length);
+        const persisted = await validateEntry(vault.entries.get(note.id));
+        expect(persisted.text, "round " + i).toBe(expected);
+        expect([left.text, right.text, buffer.doc.toString()]).toEqual([
+          expected,
+          expected,
+          expected,
+        ]);
+        expect(await vault.drafts()).toEqual([]);
+        expect(docs.busy).toBe(false);
+      }
+      left.detach();
+      right.detach();
+    },
+  );
+}
+
+it("defers a remote render through the final IME input and accepts it when a composing pane detaches", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const vault = await open(),
+    base = newNote("test.md", "base", "start", 1);
+  await vault.commit([base]);
+  const docs = session(vault),
+    buffer = docs.get(base),
+    a = pane(buffer),
+    b = pane(buffer);
+  a.dom.dispatchEvent(new Event("compositionstart"));
+  await vault.commit([await changeText(base, "base!", "remote")], { origin: "pull" });
+  expect(a.text).toBe("base");
+  a.dom.dispatchEvent(new Event("compositionend"));
+  buffer.accept();
+  expect(a.text).toBe("base");
+  a.prepend("雨");
+  await docs.flush();
+  await vi.advanceTimersByTimeAsync(21);
+  expect([a.text, b.text]).toEqual(["雨base!", "雨base!"]);
+  a.dom.dispatchEvent(new Event("compositionstart"));
+  await vault.commit([await changeText(vault.entries.get(base.id)!, "雨base!!", "remote")], {
+    origin: "pull",
+  });
+  a.detach();
+  expect(b.text).toBe("雨base!!");
+  b.detach();
+});
+
+it("replays the latest journal on its preceding checkpoint after a crash, without duplicating text", async () => {
+  vi.stubGlobal("navigator", {});
+  const vault = await open(),
+    base = newNote("field.md", "base", "a", 1);
+  await vault.commit([base]);
+  const first = journal(base, "base1"),
+    second = journal(base, "base12");
+  await vault.saveDraft(first);
+  await vault.saveDraft(second);
+  await vault.commit([await direct(first)], { draft: first, derivedFrom: base });
+  expect((await vault.drafts())[0].token).toBe(second.token);
+  vault.close();
+  vaults.delete(vault);
+  const reopened = await open(vault.key),
+    docs = session(reopened);
+  expect(await docs.recover()).toBe(1);
+  expect(reopened.live()).toHaveLength(1);
+  expect(reopened.entries.get(base.id)?.text).toBe("base12");
+  expect(await reopened.drafts()).toEqual([]);
+  expect(await docs.recover()).toBe(0);
+});
+
+it("does not consume a journal superseded while recovery computes its Loro edit", async () => {
+  vi.stubGlobal("navigator", {});
+  const vault = await open(),
+    base = newNote("field.md", "base", "a", 1);
+  await vault.commit([base]);
+  await vault.saveDraft(journal(base, "old"));
+  const replacement = journal(base, "new");
+  const docs = session(vault, async (draft) => {
+    await vault.saveDraft(replacement);
+    return direct(draft);
+  });
+  expect(await docs.recover()).toBe(0);
+  expect(vault.entries.get(base.id)?.text).toBe("base");
+  expect(await vault.drafts()).toEqual([replacement]);
+});
+
+it("preserves an intervening edit and a separate recovery copy when the base changes during recovery", async () => {
+  vi.stubGlobal("navigator", {});
+  const vault = await open(),
+    base = newNote("field.md", "base", "a", 1);
+  await vault.commit([base]);
+  const draft = journal(base, "base12");
+  await vault.saveDraft(draft);
+  const docs = session(vault, async (d) => {
+    await vault.commit([await changeText(base, "base1", "earlier")]);
+    return direct(d);
+  });
+  expect(await docs.recover()).toBe(1);
+  expect(vault.entries.get(base.id)?.text).toBe("base1");
+  expect(vault.live().find((e) => e.path.startsWith("Recovered/"))?.text).toBe("base12");
+  expect(await vault.drafts()).toEqual([]);
+});
+
+it("recovers exactly once when two tabs race for the same abandoned journal", async () => {
+  vi.stubGlobal("navigator", {});
+  const a = await open(),
+    base = newNote("field.md", "base", "a", 1);
+  await a.commit([base]);
+  const b = await open(a.key);
+  await a.saveDraft(journal(base, "base🕊"));
+  const results = await Promise.all([session(a).recover(), session(b).recover()]);
+  expect(results.sort((x, y) => x - y)).toEqual([0, 1]);
+  const reopened = await open(a.key);
+  expect(reopened.entries.get(base.id)?.text).toBe("base🕊");
+  expect(await reopened.drafts()).toEqual([]);
+  expect(reopened.live()).toHaveLength(1);
+});
+
+it("keeps 30 spaced pre-edit versions, skipping renames and duplicate text", async () => {
+  let now = 1;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const vault = await open();
+  let e = newNote("field.md", "0", "a");
+  await vault.commit([e]);
+  await vault.commit([e]);
+  e = renameEntry(e, "other.md", "a");
+  await vault.commit([e]);
+  expect(await vault.history(e.id)).toEqual([]);
+  for (let i = 1; i <= 33; i++) {
+    e = await changeText(e, String(i), "a");
+    await vault.commit([e]);
+    if (i !== 1) now += 300_000;
+  }
+  const history = await vault.history(e.id);
+  expect(history.map((row) => row.text)).toEqual(
+    Array.from({ length: 30 }, (_, i) => String(i + 3)),
+  );
+});
+
+it("waits for a second note dirtied during another note's slow save", async () => {
+  const vault = await open(),
+    a = newNote("a.md", "a", "a"),
+    b = newNote("b.md", "b", "b");
+  await vault.commit([a, b]);
+  const gate = Promise.withResolvers<void>();
+  const docs = session(vault, async (draft) => {
+    if (draft.id === a.id) await gate.promise;
+    return direct(draft);
+  });
+  docs.get(a).replace("A");
+  const saving = docs.flush();
+  docs.get(b).replace("B");
+  gate.resolve();
+  await saving;
+  expect(docs.busy).toBe(false);
+  expect(vault.entries.get(b.id)?.text).toBe("B");
+  expect(await vault.drafts()).toEqual([]);
+});
+
+it("retains an incomplete Unicode draft without blocking recovery of other notes", async () => {
+  vi.stubGlobal("navigator", {});
+  const vault = await open(),
+    a = newNote("a.md", "a", "a"),
+    b = newNote("b.md", "b", "b");
+  await vault.commit([a, b]);
+  const partial = journal(a, "a\ud83d");
+  await vault.saveDraft(partial);
+  await vault.saveDraft(journal(b, "b🖋"));
+  const report = vi.fn();
+  const docs = new Documents(vault, report, direct);
+  sessions.add(docs);
+  expect(await docs.recover()).toBe(1);
+  expect(report).toHaveBeenCalledTimes(1);
+  expect(await vault.drafts()).toEqual([partial]);
+  expect(vault.entries.get(a.id)?.text).toBe("a");
+  expect(vault.entries.get(b.id)?.text).toBe("b🖋");
+});
+
+it("warms one writer at first input and defers processing until the checkpoint", async () => {
+  const opened = vi.fn(),
+    sent = vi.fn();
+  class UnavailableWorker {
+    onerror?: () => void;
+    constructor() {
+      opened();
+    }
+    postMessage() {
+      sent();
+      queueMicrotask(() => this.onerror?.());
+    }
+    terminate() {}
+  }
+  vi.stubGlobal("Worker", UnavailableWorker);
+  const vault = await open();
+  const entry = newNote("new.md", "", "author", 1);
+  const second = newNote("other.md", "", "author", 2);
+  await vault.commit([entry, second]);
+  const docs = new Documents(vault, (error) => {
+    throw error;
+  });
+  sessions.add(docs);
+  const first = docs.get(entry);
+  expect(opened).not.toHaveBeenCalled();
+  first.replace("First");
+  expect(opened).toHaveBeenCalledTimes(1);
+  first.replace("Draft");
+  docs.get(second).replace("Second");
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(sent).not.toHaveBeenCalled();
+  await docs.flush();
+  expect(sent).toHaveBeenCalled();
+  expect(vault.entries.get(entry.id)?.text).toBe("Draft");
+  expect(vault.entries.get(second.id)?.text).toBe("Second");
+  expect(await vault.drafts()).toEqual([]);
+});
+
+it("continues saving locally if the worker fails to load", async () => {
+  class BrokenWorker {
+    onerror?: () => void;
+    postMessage() {
+      queueMicrotask(() => this.onerror?.());
+    }
+    terminate() {}
+  }
+  vi.stubGlobal("Worker", BrokenWorker);
+  const writer = new WriterClient();
+  try {
+    const base = newNote("test.md", "base", "a", 1);
+    const result = await writer.write(journal(base, "base!"));
+    expect((await validateEntry(result)).text).toBe("base!");
+    expect((await writer.write(journal(result, "base!!"))).text).toBe("base!!");
+  } finally {
+    writer.close();
+  }
+});
+
+it("maps randomized Unicode changes without splitting surrogate pairs", () => {
+  const alphabet = ["💬", "🐾", "𐀀", "𐐀", "字", "a", "\n", "ü", "\u0301"];
+  let state = 773;
+  const sample = (n: number) =>
+    Math.floor(((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
+  const string = () =>
+    Array.from({ length: sample(8) }, () => alphabet[sample(alphabet.length)]).join("");
+  for (let i = 0; i < 300; i++) {
+    const prefix = string(),
+      suffix = string();
+    const before = prefix + string() + suffix,
+      after = prefix + string() + suffix;
+    const changes = textChange(before, after);
+    expect(changes.apply(Text.of(before.split("\n"))).toString()).toBe(after);
+    changes.iterChanges((from, to, _a, _b, inserted) => {
+      expect(before.slice(from, to).isWellFormed()).toBe(true);
+      expect(inserted.toString().isWellFormed()).toBe(true);
+    });
+  }
+});

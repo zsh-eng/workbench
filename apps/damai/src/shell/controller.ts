@@ -1,0 +1,398 @@
+import { UndoMemory } from "../editor/undo";
+import { getCM } from "@replit/codemirror-vim";
+import { directory } from "../vault/records";
+import type { AgentCommand } from "../vault/types";
+import { Files } from "./files";
+import { adjacent, resize, type Layout, type Side } from "./layout";
+import { binding, chordOf, commands, matchChord, registry, type CommandDef } from "./commands";
+
+const arrow: Record<string, Side> = { h: "left", j: "down", k: "up", l: "right" };
+const leaders: Record<string, string> = {
+  "|": "pane.right",
+  "-": "pane.down",
+  w: "editor.save",
+  e: "view.sidebar",
+  f: "view.quickOpen",
+  s: "view.search",
+  b: "view.tabs",
+  n: "note.new",
+  k: "view.commands",
+  z: "view.focus",
+  v: "editor.vim",
+  x: "pane.close",
+};
+export class Controller extends Files {
+  readonly undoMemory = new UndoMemory();
+  private leader = false;
+  private hintTimer?: number;
+  private cancelTimer?: number;
+
+  private overlayFocus?: HTMLElement;
+  get settings() {
+    return this.w.state.settings;
+  }
+  key = (id: string) => binding(this.settings, id);
+  show = (id: string, entry = this.w.current): CommandDef => {
+    const command = registry.get(id)!;
+    if (id === "note.pin")
+      return {
+        ...command,
+        name: entry && this.w.state.sidebar.pins.includes(entry.id) ? "Unpin" : "Pin",
+      };
+    if (id === "view.tabBar")
+      return { ...command, name: this.w.state.sidebar.tabBar ? "Hide tab bar" : "Show tab bar" };
+    if (id === "editor.live")
+      return {
+        ...command,
+        name: this.settings.live ? "Show Markdown source" : "Show live preview",
+      };
+    if (id === "pane.zoom")
+      return { ...command, name: this.w.state.layout.zoomed ? "Restore panes" : "Maximize pane" };
+    if (id === "editor.vim")
+      return { ...command, name: this.settings.vim ? "Turn Vim off" : "Turn Vim on" };
+    if (id === "view.focus")
+      return { ...command, name: this.w.state.zen ? "Leave focus mode" : "Enter focus mode" };
+    return command;
+  };
+  private commandEntry(cmd: CommandDef, treeFile: string | undefined, file?: string) {
+    const id = file ?? (cmd.needs && cmd.id.startsWith("note.") ? treeFile : undefined);
+    return id === undefined ? this.w.current : this.w.vault.entries.get(id);
+  }
+  list(target?: string) {
+    return commands.flatMap((cmd) => {
+      const entry = this.commandEntry(cmd, target);
+      if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
+        return [];
+      if (cmd.id === "note.attach" && (entry?.id !== this.w.active || this.settings.reading))
+        return [];
+      return [this.show(cmd.id, entry)];
+    });
+  }
+  mount() {
+    document.addEventListener("keydown", this.keydown, true);
+    window.addEventListener("damai:command", this.native);
+    window.addEventListener("damai:back", this.back);
+    window.addEventListener("blur", this.stopLeader);
+    return () => {
+      this.stopLeader();
+      document.removeEventListener("keydown", this.keydown, true);
+      window.removeEventListener("damai:command", this.native);
+      window.removeEventListener("damai:back", this.back);
+      window.removeEventListener("blur", this.stopLeader);
+      window.removeEventListener("pagehide", this.saveState);
+    };
+  }
+  private native = (e: Event) => {
+    const { id } = (e as CustomEvent<AgentCommand>).detail ?? {};
+    if (id && registry.has(id)) this.run(id);
+  };
+  private back = (e: Event) => {
+    const { state } = this.w;
+    if (state.layer) this.dismiss();
+    else if (state.drawer) this.w.update({ drawer: undefined });
+    else if (state.zen) this.w.update({ zen: false });
+    else if (state.layout.zoomed) this.zoom();
+    else if (this.w.pane.back.length) this.travel("back");
+    else return;
+    e.preventDefault();
+  };
+  dismiss = () => {
+    this.w.layer();
+    const target = this.overlayFocus;
+    this.overlayFocus = undefined;
+    if (target?.isConnected && !this.w.state.mobile)
+      requestAnimationFrame(() => {
+        if (!this.w.state.layer) target.focus({ preventScroll: true });
+      });
+  };
+  private stopLeader = () => {
+    clearTimeout(this.hintTimer);
+    clearTimeout(this.cancelTimer);
+    this.leader = false;
+    if (this.w.state.leader) this.w.update({ leader: false });
+  };
+  private keydown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.defaultPrevented) return;
+    const { state: s } = this.w;
+    if ((e.target as HTMLElement)?.closest?.("[data-capture]")) return;
+    const key = e.key,
+      control = e.ctrlKey || e.metaKey;
+    const take = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (key === "Escape") {
+      if (this.leader) {
+        take();
+        this.stopLeader();
+        return;
+      }
+      if (s.layer) {
+        take();
+        this.dismiss();
+        return;
+      }
+      if (s.drawer) {
+        take();
+        this.w.update({ drawer: undefined });
+        return;
+      }
+      if (s.hint) {
+        this.w.dismiss();
+      }
+    }
+    const editor = (e.target as HTMLElement)?.closest?.(".cm-content");
+    const view = editor && this.view;
+    const vim = view && getCM(view)?.state.vim;
+    const normal = vim && !vim.insertMode && !vim.visualMode;
+    if (normal && !s.layer) {
+      if (this.leader && !["Shift", "Control", "Alt", "Meta"].includes(key)) {
+        const id = leaders[key];
+        take();
+        this.stopLeader();
+        if (id) this.run(id);
+        return;
+      }
+      if (key === " " && !control && !e.altKey && !e.shiftKey && !vim.inputState?.operator) {
+        take();
+        if (e.repeat) return;
+        this.leader = true;
+        this.hintTimer = window.setTimeout(() => this.w.update({ leader: true }), 205);
+        this.cancelTimer = window.setTimeout(this.stopLeader, 1900);
+        return;
+      }
+      if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && arrow[key]) {
+        take();
+        this.run("focus." + arrow[key]);
+        return;
+      }
+    }
+    if (
+      e.key === "Escape" &&
+      s.zen &&
+      !vim?.insertMode &&
+      !vim?.visualMode &&
+      !this.view?.dom.querySelector(".cm-panels,.cm-tooltip-autocomplete")
+    ) {
+      take();
+      this.w.update({ zen: false });
+      return;
+    }
+    if (key === "Tab" && e.ctrlKey && !s.layer) {
+      take();
+      this.nextTab(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (!control && !e.altKey && !key.startsWith("F")) return;
+    const id = matchChord(s.settings, chordOf(e));
+    if (!id) return;
+    if (
+      s.layer &&
+      ![
+        "view.quickOpen",
+        "view.commands",
+        "view.search",
+        "view.settings",
+        "view.outline",
+        "view.tabs",
+      ].includes(id)
+    )
+      return;
+    if (id === "editor.find" && this.w.current?.kind !== "note") return;
+    take();
+    if (!s.layer)
+      this.overlayFocus =
+        document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.run(id);
+  };
+  run = (id: string, file?: string) => {
+    void this.perform(id, file).catch(this.w.error);
+  };
+  async perform(id: string, file?: string) {
+    const { w } = this,
+      s = w.state,
+      settings = s.settings;
+    const cmd = registry.get(id);
+    if (!cmd) return;
+    const treeFile = this.treeFile;
+    const entry = this.commandEntry(cmd, treeFile, file);
+    if (s.layer) w.layer();
+    if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
+      return;
+    if (
+      s.mobile &&
+      s.drawer &&
+      id !== "view.sidebar" &&
+      id !== "view.inspector" &&
+      id !== "view.collapse"
+    )
+      w.update({ drawer: undefined });
+    if (id.startsWith("focus.")) {
+      const next = adjacent(this.boxes, s.layout.focused, id.slice(6) as Side);
+      if (next) this.focus(next, true);
+      return;
+    }
+    const toSettings = (page: "sync" | "writing" | "shortcuts" | "vault") =>
+      w.layer({ type: "preferences", page });
+    switch (id) {
+      case "note.new":
+        return this.ask("new", undefined, directory(entry?.path ?? ""));
+      case "note.rename":
+        return this.ask("rename", entry);
+      case "note.pin":
+        return this.pin(entry!.id);
+      case "note.duplicate":
+        await this.duplicate(entry!);
+        return;
+      case "note.trash":
+        return this.trash(entry!);
+      case "note.path":
+      case "note.link":
+        return this.copy(entry!, id === "note.link");
+      case "note.export":
+        return this.download(entry!);
+      case "note.reveal":
+        this.reveal(entry!.path);
+        return;
+      case "note.history":
+        await w.documents.flush();
+        w.layer({ type: "versions", id: entry!.id });
+        return;
+      case "note.attach":
+        if (entry?.id !== w.active || settings.reading)
+          return w.notify("Open the note for editing to add attachments.");
+        return this.choose(false, true);
+      case "view.today":
+        return this.today();
+      case "view.quickOpen":
+        return this.pick("open", undefined, treeFile);
+      case "view.more":
+        return w.layer({
+          type: "actions",
+          kind: "more",
+          id: entry?.id,
+          at: { x: window.innerWidth - 238, y: 44 },
+        });
+      case "view.commands":
+        return this.pick("commands", undefined, treeFile);
+      case "view.search":
+        return this.pick("search", undefined, treeFile);
+      case "view.pins":
+        return this.pick("pins");
+      case "view.tabBar":
+        return w.sidebar({ tabBar: !s.sidebar.tabBar });
+      case "view.collapse":
+        return w.sidebar({ expanded: [] });
+      case "view.tabs":
+        return this.pick("tabs");
+      case "view.outline":
+        return this.pick("headings");
+      case "view.settings":
+        return toSettings("writing");
+      case "view.sync":
+        return toSettings("sync");
+      case "view.shortcuts":
+        return toSettings("shortcuts");
+      case "view.sidebar":
+        if (s.mobile) w.update({ drawer: s.drawer === "left" ? undefined : "left" });
+        else {
+          w.update({ zen: false });
+          w.sidebar({ open: !s.sidebar.open || s.zen });
+        }
+        return;
+      case "view.inspector":
+        if (s.mobile || s.width < 960)
+          w.update({ drawer: s.drawer === "right" ? undefined : "right" });
+        else {
+          w.update({ zen: false });
+          w.sidebar({ right: !s.sidebar.right || s.zen });
+        }
+        return;
+      case "view.focus":
+        w.update({ zen: !s.zen, drawer: undefined });
+        this.bring(s.layout);
+        return;
+      case "view.theme":
+        w.settings({ theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
+        return;
+      case "view.system":
+        w.settings({ theme: "system" });
+        return;
+      case "history.back":
+        return this.travel("back");
+      case "history.forward":
+        return this.travel("forward");
+      case "pane.right":
+      case "pane.down":
+        return this.split(id === "pane.right" ? "right" : "down", entry?.id);
+      case "pane.zoom":
+        return this.zoom();
+      case "pane.close":
+        return this.closeTab();
+      case "pane.remove":
+        return this.closePane();
+      case "pane.balance": {
+        let layout = s.layout;
+        const balance = (tree: Layout["root"]) => {
+          if (tree.type === "split") {
+            layout = resize(layout, tree.id, 0.5);
+            balance(tree.a);
+            balance(tree.b);
+          }
+        };
+        balance(layout.root);
+        w.update({ layout });
+        return;
+      }
+      case "tab.next":
+      case "tab.prev":
+        this.nextTab(id === "tab.next" ? 1 : -1);
+        return;
+      case "tab.reopen": {
+        while (this.closed.length) {
+          const match = w.vault.entries.get(this.closed.shift()!);
+          if (match && !match.deleted) return this.open(match.id);
+        }
+        return;
+      }
+      case "vault.import":
+        return this.choose(true);
+      case "vault.export":
+        return this.exportAll();
+      case "vault.trash":
+        return this.pick("trash");
+      case "vault.new":
+        return this.ask("vault");
+      case "vault.switch":
+        return toSettings("vault");
+      case "file.open":
+        return this.choose();
+      case "editor.save":
+        await w.documents.flush();
+        void w.sync.now();
+        return;
+      case "editor.live":
+        w.settings({ live: !settings.live, reading: false });
+        break;
+      case "editor.vim":
+        w.settings({ vim: !settings.vim });
+        break;
+      case "editor.lines":
+        w.settings({ lineNumbers: !settings.lineNumbers });
+        break;
+      case "editor.spell":
+        w.settings({ spellcheck: !settings.spellcheck });
+        break;
+      case "editor.read":
+        w.settings({ reading: !settings.reading });
+        break;
+      case "editor.wrap":
+        w.settings({ wrap: !settings.wrap });
+        break;
+      case "editor.find":
+        window.dispatchEvent(new CustomEvent("damai:find", { detail: s.layout.focused }));
+        return;
+    }
+    this.bring(s.layout);
+  }
+}

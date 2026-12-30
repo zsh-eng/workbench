@@ -1,0 +1,381 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  memo,
+  useRef,
+} from "react";
+import * as stylex from "@stylexjs/stylex";
+import { X } from "lucide-react";
+import { Drawer } from "./shell/Drawer";
+import { Phone } from "./shell/Phone";
+import { syncNativeBindings } from "./design/bindings";
+import { android } from "./design/platform";
+import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
+import { Button, Icon, Keys, ui } from "./design/ui";
+import { displayName } from "./vault/records";
+import type { Controller } from "./shell/controller";
+import { Divider, Panes } from "./shell/Panes";
+import { Sidebar } from "./shell/Sidebar";
+import { Inspector } from "./shell/Inspector";
+import { Layer } from "./shell/Layer";
+import type { State } from "./shell/workspace";
+
+const rise = stylex.keyframes({
+  from: { opacity: 0, transform: "translateY(5px)" },
+  to: { opacity: 1, transform: "translateY(0)" },
+});
+const s = stylex.create({
+  window: {
+    paddingTop: "env(safe-area-inset-top)",
+    paddingLeft: "env(safe-area-inset-left)",
+    paddingRight: "env(safe-area-inset-right)",
+    display: "flex",
+    flexDirection: "column",
+  },
+  panels: { display: "flex", alignItems: "stretch", flex: "1 1 0", minWidth: 0, minHeight: 0 },
+  rail: { flexShrink: 0, position: "relative", minHeight: 0 },
+  status: {
+    position: "absolute",
+    insetInlineStart: "50%",
+    transform: "translateX(-50%)",
+    bottom: "max(24px,env(safe-area-inset-bottom))",
+    maxWidth: "min(560px,95%)",
+    zIndex: 30,
+  },
+  phoneStatus: {
+    bottom: "calc(var(--chrome-bottom,70px) + env(safe-area-inset-bottom) + 12px)",
+    width: "max-content",
+  },
+  note: {
+    display: "flex",
+    alignItems: "center",
+    paddingInline: 12,
+    paddingBlock: 7,
+    gap: 10,
+    borderRadius: d.l,
+    fontSize: d.ui,
+    backgroundColor: t.pop,
+    boxShadow: t.shadow,
+    animationName: rise,
+    animationDuration: d.enter,
+    animationTimingFunction: d.ease,
+  },
+  leader: {
+    position: "absolute",
+    bottom: 22,
+    right: 24,
+    zIndex: 16,
+    width: 255,
+    padding: 13,
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    borderRadius: d.l,
+    backgroundColor: t.pop,
+    boxShadow: t.shadow,
+    gap: 8,
+    fontSize: d.small,
+    animationName: rise,
+    animationDuration: d.enter,
+    animationTimingFunction: d.ease,
+  },
+  drop: {
+    position: "absolute",
+    pointerEvents: "none",
+    inset: 10,
+    backgroundColor: t.accentSoft,
+    borderRadius: d.xl,
+    zIndex: 20,
+    display: "grid",
+    placeContent: "center",
+    boxShadow: "inset 0 0 0 2px var(--ring)",
+  },
+  gap: { gap: 7 },
+  loose: { maxWidth: "42ch", overflowWrap: "anywhere" },
+});
+function useDark() {
+  const [query] = useState(() => matchMedia("(prefers-color-scheme:dark)"));
+  const [dark, theme] = useState(() => query.matches);
+  useEffect(() => {
+    const changed = () => theme(query.matches);
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, [query]);
+  return dark;
+}
+function useViewport() {
+  const [keyboard, shown] = useState(false);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    function update() {
+      if (!viewport || viewport.scale !== 1) return;
+      const root = document.documentElement;
+      const visible = viewport.height < window.innerHeight - 110;
+      root.style.setProperty("--screen", viewport.height + "px");
+      root.style.setProperty("--keyboard-offset", viewport.offsetTop + "px");
+      shown(visible);
+    }
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+  }, []);
+  return keyboard;
+}
+function Footer({ c, state }: { c: Controller; state: State }) {
+  const { hint, transfer } = state;
+  return (
+    <>
+      {!!(hint || transfer) && (
+        <div {...stylex.props(s.status, state.mobile && s.phoneStatus)} aria-live="polite">
+          <div {...stylex.props(s.note)}>
+            {transfer ? (
+              <>
+                <span>
+                  {transfer.kind === "import" ? "Importing " : "Exporting "}
+                  {transfer.done.toLocaleString()}
+                  {transfer.total ? " / " + transfer.total.toLocaleString() : ""}
+                </span>
+                <Button onClick={c.cancel}>Cancel</Button>
+              </>
+            ) : hint ? (
+              <>
+                <span {...stylex.props(s.loose, hint.alert && ui.danger)}>{hint.body}</span>
+                {hint.action && (
+                  <Button
+                    xstyle={ui.accent}
+                    onClick={() => {
+                      c.w.dismiss();
+                      hint.onClick?.();
+                    }}
+                  >
+                    {hint.action}
+                  </Button>
+                )}
+                <Icon icon={X} label="Dismiss" size={14} onClick={c.w.dismiss} />
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+      {state.leader && (
+        <div {...stylex.props(s.leader)} aria-label="Leader keys">
+          {[
+            ["|", "Split right"],
+            ["-", "Split below"],
+            ["f", "Quick open"],
+            ["s", "Search"],
+            ["b", "Tabs"],
+            ["e", "Files"],
+            ["x", "Close tab"],
+            ["w", "Save"],
+            ["z", "Focus"],
+            ["k", "Commands"],
+          ].map(([key, name]) => (
+            <span key={key} {...stylex.props(ui.row, s.gap)}>
+              <Keys chord={key} caps />
+              {name}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+const FilePanel = memo(Sidebar);
+const NotePanel = memo(Inspector);
+
+// Size the rails and editor in a single pass. Measuring the middle column
+// after changing a rail width made every pointer move lay out the page twice.
+function Panels({ c, state }: { c: Controller; state: State }) {
+  const { sidebar, mobile, drawer, zen } = state;
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: state.width, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const update = () => {
+      const w = el.clientWidth,
+        h = el.clientHeight;
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    update();
+    return () => observer.disconnect();
+  }, []);
+  type Rail = "width" | "wide";
+  const [drag, preview] = useState<{ key: Rail; size: number }>();
+  const visible = {
+    width: sidebar.open && !mobile && !zen,
+    wide: sidebar.right && !mobile && state.width >= 960 && !zen,
+  };
+  if (drag && !visible[drag.key]) preview(undefined);
+  const width = Math.max(1, size.w);
+  const limit = (key: Rail) => Math.min(465, Math.floor(width * (key === "width" ? 0.34 : 0.3)));
+  const saved = (key: Rail) => Math.min(sidebar[key], limit(key));
+  const extent = (key: Rail) =>
+    !visible[key] ? 0 : drag?.key === key ? Math.min(drag.size, limit(key)) : saved(key);
+  const leftWidth = extent("width"),
+    rightWidth = extent("wide");
+  function rule(key: Rail) {
+    const left = key === "width";
+    const at = left ? leftWidth : width - rightWidth;
+    return (
+      <Divider
+        label={left ? "Resize sidebar" : "Resize details"}
+        x
+        id={left ? "left" : "right"}
+        style={left ? { right: -10, height: "100%", top: 0 } : { left: 0, height: "100%", top: 0 }}
+        start={at}
+        value={(100 * at) / width}
+        onReset={() => c.w.sidebar({ [key]: left ? 328 : 262 })}
+        onChange={(v, pixels, released) => {
+          const x = pixels ? v : (width * v) / 100;
+          const next = Math.min(limit(key), Math.max(left ? 190 : 210, left ? x : width - x));
+          if (pixels && !released) {
+            if (next !== extent(key)) preview({ key, size: next });
+            return;
+          }
+          preview(undefined);
+          if (next !== saved(key)) c.w.sidebar({ [key]: next });
+        }}
+        onFinish={() => preview(undefined)}
+      />
+    );
+  }
+  return (
+    <div ref={ref} {...stylex.props(s.panels)} inert={!!drawer} aria-hidden={!!drawer}>
+      {visible.width && (
+        <div {...stylex.props(s.rail)} style={{ width: leftWidth }}>
+          <FilePanel c={c} state={state} />
+          {rule("width")}
+        </div>
+      )}
+      <Panes
+        c={c}
+        state={state}
+        size={{ w: Math.max(0, size.w - leftWidth - rightWidth), h: size.h }}
+        resizing={!!drag}
+      />
+      {visible.wide && (
+        <div {...stylex.props(s.rail)} style={{ width: rightWidth }}>
+          {rule("wide")}
+          <NotePanel c={c} state={state} />
+        </div>
+      )}
+    </div>
+  );
+}
+export function App({ c }: { c: Controller }) {
+  const { w } = c,
+    state = useSyncExternalStore(w.subscribe, w.snapshot);
+  const { settings, mobile, zen } = state;
+  const [dropping, drop] = useState(false);
+  const system = useDark(),
+    keyboard = useViewport();
+  const dark = settings.theme === "system" ? system : settings.theme === "dark";
+  const title = w.current?.path;
+  const material = mobile && android;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute(
+        "content",
+        material ? (dark ? "#101412" : "#f9faf5") : dark ? "#100f0f" : "#fffcf0",
+      );
+  }, [dark, material]);
+  useLayoutEffect(() => {
+    document.title = title ? displayName(title) + " — Damai" : "Damai";
+  }, [title]);
+  useLayoutEffect(() => c.mount(), [c]);
+  useLayoutEffect(() => syncNativeBindings(settings.keymap), [settings.keymap]);
+  const css = {
+    "--heading-font": settings.font === "serif" ? "var(--serif)" : "var(--sans)",
+    "--heading-track": settings.font === "serif" ? "-.012em" : "-.025em",
+    "--title-track": settings.font === "serif" ? "-.024em" : "-.04em",
+    "--body": "var(--" + settings.font + ")",
+    "--font-size": settings.fontSize + "px",
+    "--measure": settings.measure + "ch",
+    "--leading": settings.lineHeight,
+    "--tracking":
+      settings.font === "sans" ? (mobile ? (material ? ".003em" : "-.01em") : "-.016em") : "normal",
+    ...(mobile
+      ? {
+          "--chrome-top": material ? "64px" : "var(--native-top,58px)",
+          "--chrome-bottom": material ? "88px" : "var(--native-bottom,66px)",
+          "--gutter": material ? "20px" : "22px",
+          "--editor-top": zen ? "26px" : "calc(var(--chrome-top) + 6px)",
+          "--editor-end": zen
+            ? "70px"
+            : "calc(var(--chrome-bottom) + env(safe-area-inset-bottom) + 34px)",
+        }
+      : {}),
+  } as CSSProperties;
+  return (
+    <div
+      {...stylex.props(
+        bridge.base,
+        material ? (dark ? tonalNight : tonal) : dark && night,
+        mobile && phoneType,
+        s.window,
+      )}
+      data-platform={material ? "android" : mobile ? "ios" : "desktop"}
+      style={css}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        drop(!(e.target as Element).closest(".cm-content"));
+      }}
+      onDragLeave={(e) => {
+        if (!e.relatedTarget) drop(false);
+      }}
+      onDragEnd={() => drop(false)}
+      onDropCapture={() => drop(false)}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length) {
+          e.preventDefault();
+          void c.receive(e.dataTransfer.files).catch(w.error);
+        }
+      }}
+    >
+      <Panels c={c} state={state} />
+      <Phone c={c} state={state} keyboard={keyboard} dark={dark} />
+      <Drawer c={c} state={state} />
+      <input
+        hidden
+        type="file"
+        multiple
+        id="pick-files"
+        onChange={(e) => {
+          if (e.target.files?.length) void c.receivePicker([...e.target.files]).catch(w.error);
+          e.target.value = "";
+        }}
+      />
+      <input
+        hidden
+        type="file"
+        multiple
+        id="pick-folder"
+        {...{ webkitdirectory: "" }}
+        onChange={(e) => {
+          if (e.target.files?.length) void c.receivePicker([...e.target.files]).catch(w.error);
+          e.target.value = "";
+        }}
+      />
+      {dropping && (
+        <div {...stylex.props(s.drop)}>
+          <span {...stylex.props(s.note)}>Add files to {w.profile.name}</span>
+        </div>
+      )}
+      <Footer c={c} state={state} />
+      {state.layer && <Layer c={c} state={state} layer={state.layer} />}
+    </div>
+  );
+}

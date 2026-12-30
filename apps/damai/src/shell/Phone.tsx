@@ -1,0 +1,425 @@
+import { useLayoutEffect, useState, useRef, type ReactNode } from "react";
+import * as stylex from "@stylexjs/stylex";
+import {
+  Check,
+  ChevronLeft,
+  CodeXml,
+  Ellipsis,
+  FileSearch,
+  Folder,
+  Info,
+  Paperclip,
+  Search,
+  SquarePen,
+  type LucideIcon,
+} from "lucide-react";
+import { d, t } from "../design/tokens.stylex";
+import { android, appleNavigation, type PhoneChrome } from "../design/platform";
+import { Material, type MaterialName } from "../design/Material";
+import { displayName } from "../vault/records";
+import { ui } from "../design/ui";
+import type { Controller } from "./controller";
+import type { State } from "./workspace";
+
+const s = stylex.create({
+  overlay: {
+    position: "absolute",
+    insetInline: 0,
+    top: "env(safe-area-inset-top)",
+    bottom: "env(safe-area-inset-bottom)",
+    pointerEvents: "none",
+    zIndex: 6,
+    color: t.ink,
+    marginInlineStart: "env(safe-area-inset-left)",
+    marginInlineEnd: "env(safe-area-inset-right)",
+  },
+  veil: {
+    position: "absolute",
+    insetInline: 0,
+    top: 0,
+    height: "calc(var(--chrome-top) + 12px)",
+    backgroundImage:
+      "linear-gradient(to bottom, var(--canvas), color-mix(in srgb,var(--canvas) 97%, transparent) 45%,color-mix(in srgb,var(--canvas) 80%, transparent) 61%,transparent)",
+  },
+  footVeil: {
+    top: "auto",
+    bottom: 0,
+    height: "calc(var(--chrome-bottom) + 16px)",
+    backgroundImage:
+      "linear-gradient(to top,color-mix(in srgb,var(--canvas) 100%,transparent),color-mix(in srgb,var(--canvas) 90%, transparent) 30%,transparent)",
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    paddingInline: 16,
+    position: "absolute",
+    insetInline: 0,
+  },
+  above: {
+    top: 0,
+    height: "var(--chrome-top)",
+    "@media(max-width:365px)": { paddingInline: 10, gap: 5 },
+  },
+  leading: { display: "flex", width: 96, flexShrink: 0 },
+  titleDim: { opacity: 0, pointerEvents: "none" },
+  title: {
+    transitionProperty: "opacity",
+    transitionDuration: "115ms",
+    transitionTimingFunction: d.ease,
+    "@media(max-width:365px)": { fontSize: "15px" },
+  },
+  below: { bottom: 0, height: "var(--chrome-bottom)", justifyContent: "space-between" },
+  // Web fallback for Safari. The native iOS app draws these with UIKit.
+  glass: {
+    display: "inline-flex",
+    alignItems: "center",
+    borderRadius: 99,
+    flexShrink: 0,
+    pointerEvents: "auto",
+    backgroundColor: "color-mix(in srgb,var(--canvas) 68%,transparent)",
+    backdropFilter: "saturate(165%) blur(18px)",
+    WebkitBackdropFilter: "saturate(165%) blur(18px)",
+    boxShadow:
+      "inset 0 0 0 .65px color-mix(in srgb,var(--ink) 11%,transparent), inset 0 1.5px 0 rgba(255,255,255,.36), 0 3px 17px rgba(19,18,30,.082), 0 1px 4px rgba(19,18,32,.025)",
+    "@media(prefers-reduced-transparency:reduce)": {
+      backgroundColor: t.canvas,
+      backdropFilter: "none",
+      WebkitBackdropFilter: "none",
+    },
+  },
+  pair: { paddingInline: 4 },
+  key: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    pointerEvents: "auto",
+    width: 44,
+    height: 44,
+    backgroundColor: "transparent",
+    color: t.ink,
+    borderRadius: 100,
+    fontWeight: 530,
+    fontSize: "14px",
+    flexShrink: 0,
+    transitionProperty: "transform,background-color",
+    transitionDuration: "100ms",
+    transitionTimingFunction: d.ease,
+    ":active": { backgroundColor: t.chosen, transform: "scale(.94)" },
+  },
+  accent: { backgroundColor: t.accent, color: t.canvas, ":active": { backgroundColor: t.accent } },
+  name: {
+    display: "block",
+    fontSize: "16px",
+    fontWeight: 610,
+    letterSpacing: "-.025em",
+    textAlign: "center",
+    lineHeight: 1.25,
+    pointerEvents: "auto",
+    borderRadius: d.s,
+    paddingBlock: 8,
+  },
+  topMaterial: {
+    paddingInlineStart: 4,
+    paddingInlineEnd: 4,
+    gap: 0,
+    backgroundColor: t.canvas,
+    transitionProperty: "background-color",
+    transitionDuration: d.enter,
+  },
+  solid: { backgroundColor: t.well },
+  nameMaterial: {
+    fontSize: "20px",
+    lineHeight: "26px",
+    fontWeight: 470,
+    marginInlineStart: 10,
+    marginInlineEnd: 5,
+    letterSpacing: "-.01em",
+    textAlign: "start",
+  },
+  md: { width: 48, height: 48 },
+  dock: { justifyContent: "center", gap: 12, paddingBottom: 12, paddingInline: 10 },
+  bar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    height: 64,
+    borderRadius: 40,
+    gap: 4,
+    paddingInline: 8,
+    backgroundColor: t.well,
+    color: t.ink,
+    boxShadow: t.shadow,
+    pointerEvents: "auto",
+  },
+  label: {
+    width: "auto",
+    paddingInline: 12,
+    backgroundColor: t.chosen,
+    fontWeight: 520,
+    "@media(max-width:350px)": { paddingInline: 8, gap: 3 },
+  },
+  fab: {
+    width: 56,
+    height: 56,
+    borderRadius: 17,
+    backgroundColor: t.accentSoft,
+    color: "#003732",
+    boxShadow: t.shadow,
+    ":active": { transform: "scale(.95)", backgroundColor: t.chosen },
+  },
+  fabDark: { color: "#aaefe0" },
+  done: { backgroundColor: t.accent, color: t.canvas, ":active": { backgroundColor: t.accent } },
+});
+
+type Props = { c: Controller; state: State; keyboard: boolean; dark: boolean };
+type Action = [string, string, LucideIcon, MaterialName];
+const files: Action = ["view.sidebar", "Show files", Folder, "menu"];
+const info: Action = ["view.inspector", "Note details", Info, "info"];
+const more: Action = ["view.more", "Pane actions", Ellipsis, "more_vert"];
+const quick: Action = ["view.quickOpen", "Quick open", Search, "search"];
+const create: Action = ["note.new", "New note", SquarePen, "add"];
+const back: Action = ["history.back", "Back", ChevronLeft, "arrow_back"];
+const commands: Action = ["view.commands", "Commands", Ellipsis, "bolt"];
+const attach: Action = ["note.attach", "Add attachment", Paperclip, "attach_file"];
+const find: Action = ["editor.find", "Find in note", FileSearch, "find_in_page"];
+const source: Action = ["editor.live", "Toggle Markdown source", CodeXml, "code"];
+const tabs: Action = ["view.tabs", "Open tabs", SquarePen, "tabs"];
+const done: Action = ["done", "Finish editing", Check, "check"];
+
+function PhoneKey({
+  action,
+  onPress,
+  xstyle,
+  children,
+}: {
+  action: Action;
+  onPress: (id: string) => void;
+  xstyle?: stylex.StyleXStyles;
+  children?: ReactNode;
+}) {
+  const [id, label, Symbol, glyph] = action;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      {...stylex.props(s.key, android && s.md, xstyle)}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => onPress(id)}
+    >
+      {android ? (
+        <Material name={glyph} />
+      ) : id === "view.tabs" ? (
+        <svg
+          width={23}
+          height={23}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          aria-hidden
+        >
+          <rect x={8} y={3} width={13} height={13} rx={3} />
+          <path
+            d="M15.8 18.6a3 3 0 0 1-3 2.4h-7a3 3 0 0 1-3-3v-7a3 3 0 0 1 2.5-3"
+            strokeLinecap="round"
+          />
+        </svg>
+      ) : (
+        <Symbol
+          size={id === "view.more" ? 25 : 22}
+          strokeWidth={id === "view.more" ? 3 : 2.05}
+          aria-hidden
+        />
+      )}
+      {children}
+    </button>
+  );
+}
+
+// Keep the layer outside the scroller. Crossing the first heading changes
+// the compact title once, not on each scroll frame or editor transaction.
+export function Phone({ c, state, keyboard, dark }: Props) {
+  const { mobile, drawer, layer, zen } = state;
+  const current = c.w.current;
+  const [raised, setRaised] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [bridge, connect] = useState(appleNavigation);
+  const swipe = useRef<number | null>(null);
+  const file = current?.id;
+  useLayoutEffect(() => {
+    if (!mobile) return;
+    const update = (event?: Event) => {
+      const el = event?.target;
+      if (el instanceof Element && !(el.matches(".cm-scroller") && el.closest("[data-focused]")))
+        return;
+      const scroll = c.view?.scrollDOM.scrollTop ?? 0;
+      setRaised(scroll > 45);
+    };
+    let frame = 0;
+    const readFocus = () => {
+      setEditing(
+        !!document.activeElement?.matches('[data-focused] .cm-content[contenteditable="true"]'),
+      );
+      setFinding(!!document.querySelector("[data-focused] [role=search]"));
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(readFocus);
+    };
+    update();
+    readFocus();
+    document.addEventListener("scroll", update, true);
+    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusout", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", update, true);
+      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusout", schedule);
+    };
+  }, [mobile, file, c, state.layout.focused]);
+
+  const visible = mobile && !layer && !drawer && !zen && !finding;
+  const name = current ? displayName(current.path) : c.w.profile.name;
+  const hasHeading =
+    current?.kind === "note" &&
+    (state.settings.live || state.settings.reading) &&
+    /^#\s/.test(current.text);
+  const title = !raised && hasHeading ? "" : name;
+  const hasBack = !!c.w.pane.back.length;
+  useLayoutEffect(() => {
+    if (!bridge) return;
+    const value: PhoneChrome = { visible, title, dark, back: hasBack, editing, keyboard };
+    let disposed = false;
+    void bridge.postMessage(value).then(
+      (ok) => {
+        if (!disposed && !ok) connect(undefined);
+      },
+      () => {
+        if (!disposed) connect(undefined);
+      },
+    );
+    return () => {
+      disposed = true;
+    };
+  }, [bridge, visible, title, dark, hasBack, editing, keyboard]);
+
+  if (!mobile || zen || finding || (bridge && !visible)) return null;
+  const writing = editing && current?.kind === "note" && !state.settings.reading;
+  const act = (id: string) => {
+    if (id === "done") {
+      c.view?.contentDOM.blur();
+      return;
+    }
+    c.run(id);
+  };
+  const key = (action: Action, xstyle?: stylex.StyleXStyles, label?: string) => (
+    <PhoneKey action={action} key={action[0]} xstyle={xstyle} onPress={act}>
+      {label}
+    </PhoneKey>
+  );
+  const single = (action: Action, xstyle?: stylex.StyleXStyles) => (
+    <div {...stylex.props(s.glass)}>{key(action, xstyle)}</div>
+  );
+  const currentTitle = title || (android ? c.w.profile.name : "");
+  return (
+    <div
+      {...stylex.props(s.overlay)}
+      inert={!visible}
+      aria-hidden={!visible}
+      data-navigation={bridge ? "native" : android ? "material" : "web"}
+    >
+      {!android && <div {...stylex.props(s.veil)} />}
+      <div {...stylex.props(s.veil, s.footVeil)} />
+      {!bridge && (
+        <>
+          <div
+            {...stylex.props(
+              s.row,
+              s.above,
+              android && s.topMaterial,
+              android && raised && s.solid,
+            )}
+          >
+            {android ? (
+              key(files)
+            ) : hasBack ? (
+              <div {...stylex.props(s.glass, s.pair)}>
+                {key(back)}
+                {key(files)}
+              </div>
+            ) : (
+              <div {...stylex.props(s.leading)}>{single(files)}</div>
+            )}
+            {currentTitle || !android ? (
+              <button
+                {...stylex.props(
+                  ui.fill,
+                  ui.truncate,
+                  s.name,
+                  android ? s.nameMaterial : s.title,
+                  !currentTitle && s.titleDim,
+                )}
+                tabIndex={currentTitle ? 0 : -1}
+                aria-hidden={!currentTitle}
+                onClick={() => act(!title ? "view.sidebar" : "view.tabs")}
+              >
+                {currentTitle || name}
+              </button>
+            ) : (
+              <div {...stylex.props(ui.fill)} />
+            )}
+            {android ? (
+              <>
+                {key(info)}
+                {key(more)}
+              </>
+            ) : (
+              <div {...stylex.props(s.glass, s.pair)}>
+                {key(info)}
+                {key(more)}
+              </div>
+            )}
+          </div>
+          <nav
+            aria-label={writing ? "Editing" : "Mobile navigation"}
+            {...stylex.props(s.row, s.below, android && s.dock)}
+            onTouchStart={(e) => {
+              swipe.current = e.touches.length === 1 ? e.touches[0].clientX : null;
+            }}
+            onTouchEnd={(e) => {
+              if (swipe.current === null) return;
+              const dx = e.changedTouches[0].clientX - swipe.current;
+              if (Math.abs(dx) > 55) c.nextTab(dx < 0 ? 1 : -1);
+              swipe.current = null;
+            }}
+          >
+            <div {...stylex.props(android ? s.bar : [s.glass, s.pair])}>
+              {writing ? (
+                <>
+                  {key(attach)}
+                  {key(find)}
+                  {key(source)}
+                </>
+              ) : (
+                <>
+                  {key(quick)}
+                  {key(tabs)}
+                  {android && key(commands, s.label, "Actions")}
+                </>
+              )}
+            </div>
+            {android
+              ? key(writing ? done : create, [s.fab, dark && s.fabDark, writing && s.done])
+              : writing
+                ? single(done, s.accent)
+                : single(create)}
+          </nav>
+        </>
+      )}
+    </div>
+  );
+}

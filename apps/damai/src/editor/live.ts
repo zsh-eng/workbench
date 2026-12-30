@@ -1,0 +1,28 @@
+import type { Extension } from "@codemirror/state";
+import { blockPreview } from "./rich/blocks";
+import { inlinePreview } from "./rich/inline";
+import { navigation } from "./rich/links";
+import { previewTheme } from "./rich/theme";
+
+type Syntax = "wiki" | "markdown";
+
+export type LiveApi = {
+  embed: (
+    target: string,
+    syntax: Syntax,
+  ) => Promise<
+    | { name: string; digest: string; type: string; load: () => Promise<Blob> }
+    | { name: string; text: string }
+    | undefined
+  >;
+  follow: (target: string, syntax: Syntax, split: boolean) => void;
+  search: (query: string) => Promise<{ name: string; path: string }[]>;
+  invalidate?: (listener: () => void) => () => void;
+};
+
+/** Rich presentation is a view over the Markdown document. Only explicit
+ * commands, such as toggling a checkbox, write to the editor state. */
+export function livePreview(api: LiveApi): Extension {
+  const blocks = blockPreview(api);
+  return [blocks.extension, inlinePreview(api, blocks.field), navigation(api), previewTheme];
+}

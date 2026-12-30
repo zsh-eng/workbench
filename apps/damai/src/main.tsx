@@ -1,0 +1,77 @@
+import { createRoot } from "react-dom/client";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-400-italic.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
+import "@fontsource/eb-garamond/latin-400.css";
+import "@fontsource/eb-garamond/latin-400-italic.css";
+import "@fontsource/eb-garamond/latin-600.css";
+import "@fontsource/eb-garamond/latin-700.css";
+import "./index.css";
+import { Controller } from "./shell/controller";
+import { Workspace } from "./shell/workspace";
+import { App } from "./App";
+
+const root = createRoot(document.getElementById("app")!);
+const delay = window.setTimeout(
+  () =>
+    root.render(
+      <div
+        role="status"
+        style={{ height: "100%", display: "grid", placeContent: "center", color: "#878580" }}
+      >
+        Opening vault…
+      </div>,
+    ),
+  400,
+);
+async function start() {
+  const w = await Workspace.open();
+  clearTimeout(delay);
+  const c = new Controller(w);
+  root.render(<App c={c} />);
+  if (!window.damaiNative && import.meta.env.PROD && "serviceWorker" in navigator) {
+    // Keep this build's lazy chunks available until the last window closes.
+    // Forcing activation from one tab can interrupt another tab mid-transfer
+    // or before its IME input has reached the editor's draft journal.
+    const failed = () => {
+      if (!navigator.serviceWorker.controller)
+        w.notify("Offline launch isn’t available. Keep this tab open.", true);
+    };
+    void import("workbox-window")
+      .then(({ Workbox }) => {
+        const worker = new Workbox("/sw.js");
+        worker.addEventListener("waiting", () => {
+          if (!w.state.hint && !w.state.transfer)
+            w.notify("Update ready. Damai will update after all its windows close.");
+        });
+        worker.addEventListener("redundant", failed);
+        return worker.register({ immediate: true });
+      })
+      .catch(failed);
+  }
+}
+void start().catch((error) => {
+  clearTimeout(delay);
+  root.render(
+    <main
+      style={{
+        height: "100%",
+        display: "grid",
+        placeContent: "center",
+        textAlign: "center",
+        gap: 16,
+      }}
+    >
+      <h1>Couldn’t open this vault</h1>
+      <p>{error instanceof Error ? error.message : "Check browser storage and try again."}</p>
+      <button
+        style={{ textAlign: "center", textDecoration: "underline" }}
+        onClick={() => location.reload()}
+      >
+        Try again
+      </button>
+    </main>,
+  );
+});

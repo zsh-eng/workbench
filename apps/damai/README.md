@@ -1,0 +1,148 @@
+# Damai
+
+An offline Markdown workspace. Open the example vault to try the editor, then
+create an empty vault for your own files. The [Mac preview](PREVIEW.md),
+[native builds](native/README.md) and [optional agent hub](HUB.md) have
+separate instructions.
+
+## Run from the Workbench root
+
+Use the versions in [Workbench](../../README.md). Each origin and browser
+profile owns its own data. Use the same URL for repeat visits.
+
+```sh
+bun run dev:damai
+```
+
+Development listens on port 5277. To check the production build and service
+worker, stop other previews on port 4277 and run the following.
+
+```sh
+bun run heavy bun run build:damai
+bun run preview:damai
+```
+
+The preview and the optional local hub both default to port 4277. To keep
+them separate, start the preview with `bun run preview:damai --port 4279`.
+Reload after the first installation before going offline. Subsequent builds
+wait for all old app windows to close. Native apps use bundled assets.
+
+## Getting around
+
+The sidebar opens to the file tree. Choose the vault name for actions,
+right-click a file for its own commands, or use the keyboard. With the tree
+focused, type the start of a name to jump to it. Page Up and Page Down move
+through visible files. Enter opens a file and Shift-Enter opens it beside
+the current one. Shift-F10 opens its menu. Select the pane
+title to switch between tabs. The tab bar is optional. Drop a note on a pane
+edge to split, or in its center to open it there. Resize at the seam. When
+space runs out, the focused pane stays available and the split layout returns
+when space permits.
+
+| Mac keys | Action                                                          |
+| -------- | --------------------------------------------------------------- |
+| ⌘ P      | Open a file. Press ⌘ Return to open it beside the current pane. |
+| ⌘ ⇧ F    | Search across the vault. Use quotes for an exact phrase.        |
+| ⌘ K      | Find a command.                                                 |
+| ⌘ B      | Show or hide files.                                             |
+| ⌘ N      | Create a note.                                                  |
+| ⌘ O      | Import files.                                                   |
+| ⌘ F      | Find in the active note.                                        |
+| ⌘ ⇧ R    | Switch between writing and read-only mode.                      |
+| ⌘ ⇧ M    | Zoom the active pane or restore the split.                      |
+| ⌘ ,      | Choose appearance, Vim, shortcuts, vaults or sync.              |
+
+The default modifier on other platforms is Control. In Vim normal mode, press
+Space then `|` to split right, or Space then `-` to split below. Use `zz` to
+center the current line and `yy` to copy a line. A brief flash marks the copy.
+Check **Settings → Shortcuts** for remapping and conflicting bindings.
+
+Type Markdown directly. Moving the caret into formatted text exposes the
+source. The editor handles emphasis, tasks, tables, callouts, wiki links and
+embeds, LaTeX math and the Mermaid syntax supported by Pele. Use reading mode
+to follow links with Tab and Enter. To inspect the file path, outline,
+backlinks or history, open the details panel. On a phone use the folder or
+menu button for files and the info button for details.
+
+## Import, backup and recovery
+
+1. Use **Settings → Vaults → New vault**. Choose **Folder** under Import and
+   select the vault directory. Imports copy files. The source directory and
+   Obsidian settings stay untouched. Obsidian plugins do not run.
+2. Check the import report for skipped files or conflicts. Dot-prefixed paths
+   and dependency folders are omitted. The web importer accepts notes up to
+   8 MiB and individual attachments up to 128 MiB. Browser storage limits
+   still apply. Selecting an unchanged file again reopens it. A different
+   file at an occupied path never silently replaces the previous content.
+3. Use **Export vault** to save a ZIP of current, non-trashed files. Extract
+   it to a new folder and check it before clearing browser data. The ZIP
+   excludes history, Trash, settings and ignored files. Keep the original
+   vault and separate backups.
+
+## What runs where
+
+- [Editor](src/editor/editor.ts) uses CodeMirror 6 for text input, selection,
+  viewport layout and undo. [Live preview](src/editor/live.ts) decorates the
+  Markdown. The [cursor and yank animation](../../packages/markdown-editor/cursor.ts)
+  also run in Papers. StyleX [tokens](src/design/tokens.stylex.ts) control
+  the app chrome. The editor theme uses the same CSS variables.
+- The [search worker](src/search/worker.ts) indexes notes and links away
+  from typing. The sidebar renders the visible range of the flattened tree.
+  [Pane layout](src/shell/layout.ts) and caret positions are local.
+- [Storage](src/vault/store.ts) commits local changes in IndexedDB. Loro
+  merges concurrent changes to note text. [Sync](src/vault/sync.ts) handles
+  retry, transport and file checks. The default app works entirely on one
+  device. The opt-in [hub](HUB.md) gives local agents and browsers a common
+  SQLite store on that computer. Connecting can transfer the whole chosen
+  vault including Trash. This build includes no hosted sync service.
+- Damai loads [PDF.js](../../packages/pdf-runtime/index.ts) when opening a
+  PDF. The parser, renderer and fonts ship with the app.
+
+## Verify
+
+Run from the repository root. The browser suite builds the app and uses its
+own server on 4282. Set `DAMAI_TEST_PORT` if that port is in use.
+
+```sh
+bun run heavy bun run check
+bun run heavy bun run test:damai
+bun run heavy bun run test:damai:e2e
+bun run heavy bun apps/damai/scripts/bench-search.ts 4500
+```
+
+The unit suite includes randomized search and pane layout tests. Browser tests
+cover split editing, IME and update coordination, Vim, touch, media, PDF
+fallbacks and offline agent edits. See [hub verification](HUB.md#verify-locally)
+for a two-origin test and a byte comparison using a private folder copy.
+For [frame traces](../../packages/agent-kit/README.md), keep the preview open
+on 4279 and use the example vault in a clean browser.
+
+```sh
+out="$(mktemp -d)"
+bun run heavy bun run kit time http://127.0.0.1:4279/ --desktop --size 1400x840 \
+  --scale 2 --disk --steps apps/damai/scripts/workspace-frames.ts \
+  --warmup 0 --runs 1 --trace "$out/split.trace.json" --out "$out/time.json"
+bun run heavy bun run kit frames "$out/split.trace.json" --out "$out/split.png"
+```
+
+Omit `--desktop --size 1400x840` to measure the phone drawer. Inspect the
+presentation trace for late and missed frames. A display refresh rate alone
+does not establish input latency.
+
+To exercise both sidebar dividers and fast file scrolling, import 4,096
+synthetic notes in a fresh agent-kit browser. The fixture is restricted to
+loopback. Use the desktop size shown below and a single measured run.
+
+```sh
+out="$(mktemp -d)"
+bun run heavy bun run kit time http://127.0.0.1:4279/ --desktop --size 1400x840 \
+  --scale 2 --disk --before apps/damai/scripts/sidebar-fixture.ts \
+  --steps apps/damai/scripts/sidebar-frames.ts --warmup 0 --runs 1 \
+  --trace "$out/sidebar.trace.json" --out "$out/sidebar.json"
+bun run heavy bun run kit frames "$out/sidebar.trace.json" --out "$out/sidebar.png"
+```
+
+The timing run avoids reading row positions during movement. The sidebar
+browser tests separately verify that the rendered rows cover the viewport
+during a fast reversal. They also check keyboard resizing and a drag
+interrupted by a change to the mobile layout.

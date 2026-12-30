@@ -4,7 +4,11 @@
   "type": "module",
   "scripts": {
     "build:packages": "bun ../../scripts/build-packages.ts",
+    "dev": "bun run build:packages && vp dev",
+    "preview": "vp preview",
+    "build": "bun run build:packages && tsc --noEmit && vp build",
     "test": "bun run build:packages && vp test run",
+    "test:e2e": "playwright test",
     "cli": "bun scripts/cli.ts"
   },
   "dependencies": {

@@ -1,0 +1,230 @@
+@layer reset, priority1, priority2, priority3, priority4, priority5, priority6, priority7, priority8, priority9;
+@layer reset {
+  *,
+  :before,
+  :after {
+    box-sizing: border-box;
+  }
+  body[data-divider] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  body[data-divider="x"] {
+    cursor: col-resize;
+  }
+  body[data-divider="y"] {
+    cursor: row-resize;
+  }
+  html,
+  body,
+  #app {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #fffcf0;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    touch-action: manipulation;
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]),
+    html:not([data-theme="light"]) :is(body, #app) {
+      background: #100f0f;
+    }
+  }
+  html[data-theme="dark"],
+  html[data-theme="dark"] :is(body, #app) {
+    background: #100f0f;
+    color-scheme: dark;
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+  body {
+    font:
+      400 13px/1.48 Inter,
+      system-ui,
+      sans-serif;
+    letter-spacing: -0.012em;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #app {
+    height: var(--screen, 100dvh);
+    position: absolute;
+    top: var(--keyboard-offset, 0px);
+    left: 0;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  ul,
+  ol,
+  figure {
+    margin: 0;
+  }
+  input,
+  button,
+  select,
+  textarea,
+  kbd {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    appearance: none;
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    outline: none;
+    min-width: 0;
+    border-radius: 0;
+    text-align: inherit;
+  }
+  button,
+  select,
+  a {
+    touch-action: manipulation;
+  }
+  button {
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button:disabled {
+    opacity: 0.38;
+  }
+  :where(button, a, [tabindex], select, input, textarea):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  /* Keep the OS range control for keyboard and touch. Both thumb
+     selectors need their own rule because browsers reject the other. */
+  @media (forced-colors: none) {
+    input[type="range"] {
+      --knob: 14px;
+      --track: linear-gradient(to right, var(--accent) var(--amount), var(--line) var(--amount));
+      background: var(--track) center / calc(100% - var(--knob)) 3px no-repeat;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: var(--knob);
+      height: var(--knob);
+      border-radius: 50%;
+      background: var(--pop);
+      box-shadow:
+        0 0 0 1px var(--line),
+        0 1px 3px rgba(0, 0, 0, 0.19);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: var(--knob);
+      height: var(--knob);
+      border: 0;
+      border-radius: 50%;
+      background: var(--pop);
+      box-shadow:
+        0 0 0 1px var(--line),
+        0 1px 3px rgba(0, 0, 0, 0.19);
+    }
+    @media (pointer: coarse) {
+      input[type="range"] {
+        --knob: 18px;
+      }
+    }
+  }
+  @media (forced-colors: active) {
+    input[type="range"] {
+      appearance: auto;
+    }
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--faint);
+    opacity: 0.85;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+  }
+  dialog {
+    border: none;
+    padding: 0;
+    background: none;
+    color: inherit;
+    outline: none;
+  }
+  dialog::backdrop {
+    background: transparent;
+  }
+  mark {
+    color: inherit;
+    background: var(--hit);
+  }
+  svg.lucide {
+    flex-shrink: 0;
+    display: block;
+    stroke-width: 1.7;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 23%, transparent) transparent;
+  }
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
+    * {
+      scrollbar-width: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+@keyframes dm-yank {
+  0%,
+  32% {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes dm-hit {
+  0%,
+  35% {
+    background-color: var(--hit);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-editor .dm-pulse {
+    animation: none;
+    background: var(--hit);
+  }
+}
+
+[data-pane]:not([data-focused]) [data-mode] {
+  display: none;
+}
