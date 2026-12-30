@@ -1,0 +1,181 @@
+import { useViewSetting, viewSettings } from "@/web/data/view-settings";
+import type { FileNavigationCommand } from "@/web/data/use-file-vim";
+import * as stylex from "@stylexjs/stylex";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { FilePicker } from "@/web/components/FilePicker";
+import { FullFileView } from "@/web/components/FullFileView";
+import { useBrowseFiles, type Vault, createBrowseApi } from "@/web/data/browse";
+import { browserFetch } from "@/web/data/live";
+import { readBrowserToken } from "@/web/data/auth";
+import { checkoutNameFor } from "@/web/data/checkout-names";
+import { usePickerPreview } from "@/web/data/picker-preview";
+import { useFileRepositories, type Picker, type ReadingFile } from "@/v2/app/use-file-window";
+import { useWindowEvent } from "@/v2/effects/use-event";
+import { composing } from "@/v2/effects/keyboard";
+import { focusWhenShown } from "@/v2/effects/focus";
+import { primaryKey } from "@/v2/theme/keys";
+
+type Api = ReturnType<typeof createBrowseApi>;
+
+interface FileWindowProps {
+  picker: Picker | null;
+  file?: ReadingFile;
+  vaults: readonly Vault[];
+  onOpen: (file: ReadingFile) => void;
+  onCancel: () => void;
+}
+
+export default function FileWindow(props: FileWindowProps) {
+  const [api] = useState(() => createBrowseApi(browserFetch, readBrowserToken()));
+  return (
+    <>
+      {props.file && <FileReader api={api} file={props.file} onOpen={props.onOpen} />}
+      {props.picker && <FindFile {...props} picker={props.picker} api={api} />}
+    </>
+  );
+}
+
+function FindFile({
+  picker,
+  api,
+  vaults,
+  onOpen,
+  onCancel,
+  file,
+}: FileWindowProps & { picker: Picker; api: Api }) {
+  const repos = useFileRepositories();
+  const source = useMemo(
+    () => (picker.path ? { kind: "worktree" as const, repo: picker.path } : null),
+    [picker.path],
+  );
+  const list = useBrowseFiles(source, !!source, 0, { api });
+  const name = picker.label ?? "Sources";
+  const here = file?.source.kind !== "vault" && file?.source.repo === source?.repo;
+  return (
+    <FilePicker
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      source={source}
+      sourceLabel={name}
+      entries={list.entries}
+      loading={list.loading}
+      error={list.error}
+      repositories={repos}
+      vaults={vaults}
+      api={api}
+      openPaths={file && here ? [file.path] : undefined}
+      initialMode={picker.mode}
+      onOpen={(path, line, selected = source ?? undefined, label) => {
+        if (!selected) return;
+        onOpen({
+          path,
+          line,
+          source: selected,
+          label:
+            label ??
+            (selected.kind === "vault" || selected.repo === source?.repo
+              ? name
+              : checkoutNameFor(repos ?? [], selected.repo)),
+        });
+      }}
+    />
+  );
+}
+
+function FileReader({
+  file,
+  api,
+  onOpen,
+}: {
+  file: ReadingFile;
+  api: Api;
+  onOpen: FileWindowProps["onOpen"];
+}) {
+  const { path, line, source, label } = file;
+  const [revision, refresh] = useState(0);
+  const vault = useMemo(
+    () =>
+      source.kind === "vault"
+        ? {
+            scope: "vault:" + source.id,
+            read: (path: string, signal: AbortSignal) => api.readVault(source.id, path, signal),
+          }
+        : undefined,
+    [api, source],
+  );
+  const result = usePickerPreview(
+    api,
+    source.kind === "vault" ? null : source,
+    path,
+    revision,
+    vault,
+  );
+  const vimEnabled = useViewSetting(viewSettings.vim) === "on";
+  const navigation = useRef<FileNavigationCommand | null>(null);
+  const onNavigationReady = useCallback((command: FileNavigationCommand | null) => {
+    navigation.current = command;
+  }, []);
+  const find = useRef<(() => void) | null>(null);
+  const onFindReady = useCallback((open: (() => void) | null) => {
+    find.current = open;
+    if (
+      open &&
+      (document.activeElement === document.body ||
+        document.activeElement?.matches('[data-slot="file-reader"]'))
+    )
+      document
+        .querySelector<HTMLElement>('[data-slot="file-reader"] .med-md-scroll')
+        ?.focus({ preventScroll: true });
+  }, []);
+  useWindowEvent("keydown", (event) => {
+    if (
+      (!find.current && (!navigation.current || result.file?.kind !== "text")) ||
+      event.defaultPrevented ||
+      !primaryKey(event) ||
+      event.altKey ||
+      event.shiftKey ||
+      event.key.toLowerCase() !== "f" ||
+      composing(event) ||
+      document.querySelector('[role="dialog"], [role="menu"]')
+    )
+      return;
+    event.preventDefault();
+    if (find.current) find.current();
+    else navigation.current?.("/");
+  });
+  return (
+    <section
+      ref={focusWhenShown}
+      tabIndex={-1}
+      data-slot="file-reader"
+      aria-label={path}
+      {...stylex.props(styles.reader)}
+    >
+      <FullFileView
+        embedded
+        {...result}
+        path={path}
+        line={line}
+        sourceLabel={label}
+        onOpenFile={(next, where) => onOpen({ ...file, path: next, line: where })}
+        vimEnabled={vimEnabled}
+        onNavigationReady={onNavigationReady}
+        onFindReady={onFindReady}
+        onRefresh={() => refresh((r) => r + 1)}
+      />
+    </section>
+  );
+}
+
+const styles = stylex.create({
+  reader: {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minHeight: 0,
+    minWidth: 0,
+    outlineStyle: "none",
+  },
+});

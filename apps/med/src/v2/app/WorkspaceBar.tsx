@@ -24,6 +24,9 @@ interface WorkspaceBarProps {
   leftSidebarOpen: boolean;
   onShowLeftSidebar: () => void;
   mainMode: MainMode;
+  file?: { label: string; path: string };
+  onCloseFile: () => void;
+  onFindFile: () => void;
   onBackToThread: () => void;
   activeThread: Thread | undefined;
   statusNotice: string | null;
@@ -54,6 +57,9 @@ export function WorkspaceBar({
   leftSidebarOpen,
   onShowLeftSidebar,
   mainMode,
+  file,
+  onCloseFile,
+  onFindFile,
   onBackToThread,
   activeThread,
   statusNotice,
@@ -88,7 +94,7 @@ export function WorkspaceBar({
   const crumbsRef = useRef<HTMLDivElement>(null);
 
   const openMenu =
-    menuState && mainMode.kind === "thread" && menuState.threadId === activeThread?.id
+    !file && menuState && mainMode.kind === "thread" && menuState.threadId === activeThread?.id
       ? menuState
       : null;
   if (menuState && !openMenu) setMenuState(null);
@@ -151,7 +157,27 @@ export function WorkspaceBar({
     >
       {!leftSidebarOpen && <SidebarToggle open={false} onToggle={onShowLeftSidebar} />}
 
-      {mainMode.kind === "page" ? (
+      {file ? (
+        <div {...stylex.props(styles.crumbs)}>
+          <IconButton shape="pill" aria-label="Close file" keys="Escape" onClick={onCloseFile}>
+            <V2Icon name="arrow-left" size={14} />
+          </IconButton>
+          <Button
+            variant="ghost"
+            pill
+            xstyle={[styles.part, styles.fileName]}
+            aria-label="Find file"
+            {...tooltip("Find file", "Mod+Shift+K")}
+            onClick={onFindFile}
+          >
+            <V2Icon name="files" size={14} />
+            <span {...stylex.props(text.truncate)}>
+              <span {...stylex.props(styles.fileLocation)}>{file.label} / </span>
+              {file.path}
+            </span>
+          </Button>
+        </div>
+      ) : mainMode.kind === "page" ? (
         // The page says its own name under the bar.
         <div {...stylex.props(styles.crumbs)}>
           {(activeThread || previous) && (
@@ -259,7 +285,7 @@ export function WorkspaceBar({
           <V2Icon name={theme === "dark" ? "sun" : "moon"} size={15} />
         </IconButton>
         {/* The panels, side by side in one ring; the open one is filled. A page has none. */}
-        {mainMode.kind !== "page" && (
+        {!file && mainMode.kind !== "page" && (
           <div role="group" aria-label="Panels" {...stylex.props(styles.panels)}>
             {RIGHT_PANELS.map((panel) => {
               const active = rightSidebarOpen && rightPanel === panel.id;
@@ -267,6 +293,9 @@ export function WorkspaceBar({
                 <IconButton
                   key={panel.id}
                   aria-label={panel.label}
+                  keys={
+                    panel.id === "review" ? "Alt+1" : panel.id === "changes" ? "Alt+2" : undefined
+                  }
                   aria-pressed={active}
                   active={active}
                   xstyle={styles.panelToggle}
@@ -298,7 +327,7 @@ export function WorkspaceBar({
             <V2Icon name={rightExpanded ? "restore" : "expand"} size={15} />
           </IconButton>
         )}
-        {mainMode.kind !== "page" && (
+        {!file && mainMode.kind !== "page" && (
           <IconButton
             shape="pill"
             xstyle={styles.rightToggle}
@@ -499,6 +528,8 @@ const styles = stylex.create({
     lineHeight: 1.5,
     whiteSpace: "nowrap",
   },
+  fileLocation: { color: tokens.muted, display: { default: "inline", [narrow]: "none" } },
+  fileName: { maxWidth: "100%", flexShrink: 1, color: tokens.text, fontWeight: 500 },
   name: {
     color: tokens.text,
     fontWeight: 500,

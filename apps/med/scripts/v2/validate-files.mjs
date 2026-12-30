@@ -1,0 +1,154 @@
+// The CLI serves a temporary checkout and vault. Open real files and read the
+// text rendered by Pierre, not a mocked list or a shortcut dispatch log.
+export async function files({ page, check, panel, dialog, count }) {
+  page.setDefaultTimeout(5000);
+  const key = (key) => page.keyboard.press(key);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const find = page.getByRole("combobox", { name: "Find file" });
+  const content = page.getByRole("combobox", { name: "Search file contents" });
+  const task = page.getByRole("textbox", { name: "Task" });
+  const reader = page.locator('[data-slot="file-reader"]');
+  const list = page.getByRole("listbox", { name: "Files" });
+  const option = list.getByRole("option");
+  const active = (loc) => loc.evaluate((el) => el === document.activeElement);
+  const reset = async () => {
+    await key("Escape");
+    await page.waitForFunction(() => document.activeElement?.matches('[data-slot="task-editor"]'));
+  };
+  const path = () => new URL(page.url()).pathname;
+  const selected = page.locator('[data-slot="sidebar-row"][aria-selected=true]');
+  await selected.focus();
+  await key("Alt+1");
+  check("Option 1 opens Review", (await panel("Review").getAttribute("aria-pressed")) === "true");
+  await key("Alt+2");
+  check("Option 2 opens Changes", (await panel("Changes").getAttribute("aria-pressed")) === "true");
+  await button("New").click();
+  await task.fill("Confirm the departure time before sending.");
+  await task.evaluate((el) => el.setSelectionRange(8, 21));
+  const draft = path();
+  const verifyDraft = async () => {
+    await task.waitFor();
+    return (
+      (await task.evaluate(
+        (el) =>
+          el.value === "Confirm the departure time before sending." &&
+          el.selectionStart === 8 &&
+          el.selectionEnd === 21 &&
+          el === document.activeElement,
+      )) && path() === draft
+    );
+  };
+  const files = async (query) => {
+    await find.fill(query);
+    await option.first().waitFor();
+  };
+  await key("Meta+Shift+k");
+  await find.waitFor();
+  check("Command Shift K opens Find file", await active(find));
+  await files("stations.ts:6");
+  const preview = page.locator('[data-file-pane="preview"]');
+  await preview.locator('[data-line="6"]').waitFor();
+  check(
+    "preview loads the checkout's file",
+    (await preview.locator('[data-line="6"]').textContent()).includes("Mean tidal range"),
+  );
+  await key("Enter");
+  const pane = reader.locator('[data-file-pane="main"]');
+  await pane.locator('[data-line="6"]').waitFor();
+  check(
+    "Enter opens the complete file",
+    (await pane.locator('[data-line="6"]').textContent()).includes("Mean tidal range"),
+  );
+  await key("Meta+f");
+  const search = reader.getByRole("textbox", { name: "Search in file" });
+  await search.fill("brest");
+  await key("Escape");
+  check("file search consumes Escape", !(await search.isVisible()) && (await reader.isVisible()));
+  await reset();
+  check("closing the file restores the selected draft text", await verifyDraft());
+  await key("Meta+o");
+  await files("README.md");
+  await key("Enter");
+  await reader.getByRole("heading", { name: "tide", exact: true }).waitFor();
+  await key("Meta+f");
+  await reader.getByLabel("Find in page", { exact: true }).waitFor();
+  await key("Escape");
+  check("Command O opens Markdown with its own Find", await reader.isVisible());
+  await key("Meta+Shift+v");
+  await pane.locator('[data-line="1"]').waitFor();
+  check(
+    "Markdown switches to source",
+    (await pane.locator('[data-line="1"]').textContent()).includes("# tide"),
+  );
+  await reset();
+  check("a second file also gives the draft back", await verifyDraft());
+  await key("Meta+k");
+  const query = dialog.getByRole("combobox");
+  await query.fill("cmd shift k");
+  const selectedOption = dialog.locator('[role="option"][aria-selected="true"]');
+  check(
+    "searching for the chord names exactly Find file",
+    (await selectedOption.innerText()).includes("Find file"),
+    await selectedOption.innerText(),
+  );
+  await key("Enter");
+  await find.waitFor();
+  await reset();
+  check("palette to picker and back preserves the selection", await verifyDraft());
+  await key("Meta+Shift+f");
+  await content.fill("Atlantic");
+  await option.first().waitFor();
+  await key("ArrowDown");
+  await key("Enter");
+  await pane.locator('[data-line="12"]').waitFor();
+  check(
+    "content search opens the committed match",
+    (await pane.locator('[data-line="12"]').textContent()).includes("Atlantic"),
+  );
+  await reset();
+  await key("Meta+Shift+k");
+  await files("Harbour list");
+  await key("Enter");
+  await reader.locator(".med-md-page").waitFor();
+  check(
+    "a vault note opens in the same reader",
+    (await reader.getAttribute("aria-label")) === "Harbour list.md",
+    await reader.getAttribute("aria-label"),
+  );
+  await reset();
+  await key("Meta+Shift+k");
+  await files("tides.ts");
+  await page.setViewportSize({ width: 320, height: 460 });
+  await button("Close file picker").waitFor();
+  check(
+    "the query survives a narrow split",
+    (await find.inputValue()) === "tides.ts" && (await active(find)),
+  );
+  check(
+    "a narrow picker reserves space for the query and drops the preview",
+    (await find.boundingBox()).width >= 165 && !(await preview.count()),
+  );
+  await option.first().click();
+  await pane.locator('[data-line="1"]').waitFor();
+  check(
+    "the phone reader fits the screen",
+    await reader.evaluate((el) => el.getBoundingClientRect().right <= innerWidth),
+  );
+  await button("Close file").click();
+  await task.waitFor();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  check(
+    "closing on a phone restores the draft",
+    await verifyDraft(),
+    await task.evaluate((el) =>
+      [document.activeElement?.tagName, el.selectionStart, el.selectionEnd].join(" "),
+    ),
+  );
+  check(
+    "no file writes or thread submissions",
+    count((r) => r.method === "POST" && /\/(write|send|start|new)$/.test(r.path)) === 0,
+  );
+}

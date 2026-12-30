@@ -30,8 +30,20 @@ describe("window shortcuts", () => {
       "panel",
     );
     expect(
-      windowAction({ ...key, key: "K", metaKey: true, shiftKey: true }, true, false),
+      windowAction({ ...key, key: "N", metaKey: true, shiftKey: true }, true, false),
     ).toBeUndefined();
+  });
+  it("distinguishes file opening, content search, commands and pane keys", () => {
+    const mac = { ...key, metaKey: true };
+    expect(windowAction({ ...mac, key: "K", shiftKey: true }, true, true)).toBe("files");
+    expect(windowAction({ ...mac, key: "k" }, true, true)).toBe("commands");
+    expect(windowAction({ ...mac, key: "o" }, true, true)).toBe("files");
+    expect(windowAction({ ...key, key: "K", ctrlKey: true, shiftKey: true }, false, true)).toBe(
+      "files",
+    );
+    expect(windowAction({ ...mac, key: "F", shiftKey: true }, true, true)).toBe("content");
+    expect(windowAction({ ...key, code: "Digit1", altKey: true }, true, false)).toBe("review");
+    expect(windowAction({ ...key, code: "Digit2", altKey: true }, true, true)).toBeUndefined();
   });
   it("shares keys between a rendered chord and assistive technology on both platforms", () => {
     expect(ariaKeys("Mod+Shift+B", "mac")).toBe("Meta+Shift+B");

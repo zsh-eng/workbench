@@ -1,6 +1,6 @@
 import { ShortcutKeys } from "./ShortcutKeys";
 import { focusPaletteInput, visibleElement } from "../data/palette-focus";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Combobox } from "@base-ui/react/combobox";
 import * as stylex from "@stylexjs/stylex";
@@ -140,6 +140,15 @@ type PickerResult = {
 type PickerSession = { query: string; selected: string | null; scroll: Map<string, number> };
 const emptyPaths: string[] = [];
 const emptyRepositories: RepositoryScope[] = [];
+
+// Hiding the preview should also stop decoding and highlighting its file.
+// Keep the preference for the next time the two columns fit.
+const narrowQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 700px)") : undefined;
+function subscribeWidth(change: () => void) {
+  narrowQuery?.addEventListener("change", change);
+  return () => narrowQuery?.removeEventListener("change", change);
+}
+const narrow = () => narrowQuery?.matches ?? false;
 
 export function FilePicker(props: FilePickerProps) {
   const [scopeQuery, setScopeQuery] = useState<string>();
@@ -518,7 +527,8 @@ function PickerContents({
   const previewSource = resultSource ?? source;
   const previewSourceKey = previewSource ? browseSourceKey(previewSource) : "";
   const previewScrollKey = JSON.stringify([previewSourceKey, selectedResult?.id]);
-  const previewShown = useFilePreviewShown();
+  const small = useSyncExternalStore(subscribeWidth, narrow);
+  const previewShown = useFilePreviewShown() && !small;
   const previewAvailable = !!((api && source) || previewReader || noteMatches.length);
   const noteReader = selectedResult?.note
     ? vaultReader(noteApi, selectedResult.note.source.id)
@@ -601,7 +611,12 @@ function PickerContents({
             finalFocus={() =>
               accepted.current ? (visibleElement('[data-file-pane="main"]') ?? false) : true
             }
-            {...stylex.props(ui.palette, withPreview && ui.palettePreview, ui.instant)}
+            {...stylex.props(
+              ui.palette,
+              withPreview && ui.palettePreview,
+              small && styles.narrow,
+              ui.instant,
+            )}
           >
             <PaletteTitle>{mode === "files" ? "Find file" : "Search files"}</PaletteTitle>
             <Dialog.Description {...stylex.props(ui.srOnly)}>
@@ -609,153 +624,180 @@ function PickerContents({
               current file.
               {repoMatches.length > 0 && " Tab searches the highlighted repository."}
             </Dialog.Description>
-            <div {...stylex.props(ui.paletteInput, ui.paletteInputOpen)}>
-              <Icon name="search" />
-              {scopedRepository && (
-                <button
-                  type="button"
-                  {...stylex.props(styles.token)}
-                  {...tooltip(
-                    `${scopeLabel(scopedRepository)}\nBackspace in an empty query returns to the current repository`,
-                  )}
-                  aria-label="Back to current repository"
-                  onClick={() => {
-                    selectRepository();
-                    inputRef.current?.focus();
+            <div
+              {...stylex.props(ui.paletteInput, ui.paletteInputOpen, small && styles.narrowBand)}
+            >
+              <div {...stylex.props(styles.query, small && styles.narrowQuery)}>
+                <Icon name="search" />
+                {scopedRepository && (
+                  <button
+                    type="button"
+                    {...stylex.props(styles.token)}
+                    {...tooltip(
+                      `${scopeLabel(scopedRepository)}\nBackspace in an empty query returns to the current repository`,
+                    )}
+                    aria-label="Back to current repository"
+                    onClick={() => {
+                      selectRepository();
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    <Icon name={isVault(scopedRepository) ? "vault" : "branch"} size={13} />
+                    <span {...stylex.props(styles.tokenName)}>{scopeLabel(scopedRepository)}</span>
+                    <span aria-hidden="true" {...stylex.props(styles.tokenClose)}>
+                      <Icon name="close" size={12} />
+                    </span>
+                  </button>
+                )}
+                <Combobox.Input
+                  ref={inputRef}
+                  onFocus={(event) => event.currentTarget.select()}
+                  aria-label={mode === "files" ? "Find file" : "Search file contents"}
+                  placeholder={
+                    mode === "files"
+                      ? scopedRepository
+                        ? `Find a file in ${scopedRepository.name}…`
+                        : "Find a file…"
+                      : "Search committed text…"
+                  }
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === "Tab" && !event.shiftKey && repoMatches.length) {
+                      event.preventDefault();
+                      event.preventBaseUIHandler();
+                      selectRepository(selectedResult?.repository ?? repoMatches[0]!.repository);
+                      return;
+                    }
+                    if (event.key === "Backspace" && !query && scopedRepository) {
+                      event.preventDefault();
+                      event.preventBaseUIHandler();
+                      selectRepository();
+                      return;
+                    }
+                    if (
+                      event.key === "Enter" &&
+                      busy &&
+                      !selectedResult?.repository &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      event.preventBaseUIHandler();
+                      return;
+                    }
+                    if (
+                      event.key === "Enter" &&
+                      !event.nativeEvent.isComposing &&
+                      (!busy || !!selectedResult?.repository) &&
+                      (!failure || !!selectedResult?.repository) &&
+                      selectedResult
+                    ) {
+                      event.preventDefault();
+                      event.preventBaseUIHandler();
+                      choose(selectedResult);
+                    }
                   }}
-                >
-                  <Icon name={isVault(scopedRepository) ? "vault" : "branch"} size={13} />
-                  <span {...stylex.props(styles.tokenName)}>{scopeLabel(scopedRepository)}</span>
-                  <span aria-hidden="true" {...stylex.props(styles.tokenClose)}>
-                    <Icon name="close" size={12} />
-                  </span>
-                </button>
-              )}
-              <Combobox.Input
-                ref={inputRef}
-                onFocus={(event) => event.currentTarget.select()}
-                aria-label={mode === "files" ? "Find file" : "Search file contents"}
-                placeholder={
-                  mode === "files"
-                    ? scopedRepository
-                      ? `Find a file in ${scopedRepository.name}…`
-                      : "Find a file…"
-                    : "Search committed text…"
-                }
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
-                  if (event.key === "Tab" && !event.shiftKey && repoMatches.length) {
-                    event.preventDefault();
-                    event.preventBaseUIHandler();
-                    selectRepository(selectedResult?.repository ?? repoMatches[0]!.repository);
-                    return;
-                  }
-                  if (event.key === "Backspace" && !query && scopedRepository) {
-                    event.preventDefault();
-                    event.preventBaseUIHandler();
-                    selectRepository();
-                    return;
-                  }
-                  if (
-                    event.key === "Enter" &&
-                    busy &&
-                    !selectedResult?.repository &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    event.preventBaseUIHandler();
-                    return;
-                  }
-                  if (
-                    event.key === "Enter" &&
-                    !event.nativeEvent.isComposing &&
-                    (!busy || !!selectedResult?.repository) &&
-                    (!failure || !!selectedResult?.repository) &&
-                    selectedResult
-                  ) {
-                    event.preventDefault();
-                    event.preventBaseUIHandler();
-                    choose(selectedResult);
-                  }
-                }}
-                {...stylex.props(ui.paletteField)}
-              />
-              {api?.search && (
-                <div {...stylex.props(ui.paletteSegments)} role="group" aria-label="Search mode">
+                  {...stylex.props(ui.paletteField, small && styles.touchField)}
+                />
+                {small && (
+                  <button
+                    type="button"
+                    aria-label="Close file picker"
+                    onClick={() => onOpenChange(false)}
+                    {...stylex.props(ui.button, ui.iconButton, styles.close)}
+                  >
+                    <Icon name="close" />
+                  </button>
+                )}
+              </div>
+              <div {...stylex.props(styles.actions, small && styles.narrowActions)}>
+                {api?.search && (
+                  <div {...stylex.props(ui.paletteSegments)} role="group" aria-label="Search mode">
+                    <button
+                      type="button"
+                      {...stylex.props(
+                        ui.button,
+                        ui.paletteSegment,
+                        small && styles.touchSegment,
+                        mode === "files" && ui.paletteSegmentOn,
+                      )}
+                      aria-pressed={mode === "files"}
+                      onClick={() => setMode("files")}
+                    >
+                      Files
+                    </button>
+                    <button
+                      type="button"
+                      {...stylex.props(
+                        ui.button,
+                        ui.paletteSegment,
+                        small && styles.touchSegment,
+                        mode === "content" && ui.paletteSegmentOn,
+                      )}
+                      aria-pressed={mode === "content"}
+                      onClick={() => setMode("content")}
+                    >
+                      Content
+                    </button>
+                  </div>
+                )}
+                {repositoryScopes.length && !scopedRepository ? (
                   <button
                     type="button"
                     {...stylex.props(
                       ui.button,
-                      ui.paletteSegment,
-                      mode === "files" && ui.paletteSegmentOn,
+                      ui.paletteScope,
+                      small && styles.touchSegment,
+                      repositoryMode && styles.scopeOpen,
                     )}
-                    aria-pressed={mode === "files"}
-                    onClick={() => setMode("files")}
+                    {...tooltip("Search another registered repository or vault")}
+                    aria-label="Choose repository"
+                    aria-pressed={repositoryMode}
+                    onClick={() => {
+                      setRepositoryMode((value) => !value);
+                      setQuery("");
+                      inputRef.current?.focus();
+                    }}
                   >
-                    Files
-                  </button>
-                  <button
-                    type="button"
-                    {...stylex.props(
-                      ui.button,
-                      ui.paletteSegment,
-                      mode === "content" && ui.paletteSegmentOn,
-                    )}
-                    aria-pressed={mode === "content"}
-                    onClick={() => setMode("content")}
-                  >
-                    Content
-                  </button>
-                </div>
-              )}
-              {repositoryScopes.length && !scopedRepository ? (
-                <button
-                  type="button"
-                  {...stylex.props(ui.button, ui.paletteScope, repositoryMode && styles.scopeOpen)}
-                  {...tooltip("Search another registered repository or vault")}
-                  aria-label="Choose repository"
-                  aria-pressed={repositoryMode}
-                  onClick={() => {
-                    setRepositoryMode((value) => !value);
-                    setQuery("");
-                    inputRef.current?.focus();
-                  }}
-                >
-                  <span {...stylex.props(ui.truncate)}>{sourceLabel}</span>
-                  <Icon name="chevron" size={12} />
-                </button>
-              ) : (
-                !scopedRepository && (
-                  <span {...stylex.props(ui.button, ui.paletteScope, styles.scopeStatic)}>
                     <span {...stylex.props(ui.truncate)}>{sourceLabel}</span>
-                  </span>
-                )
-              )}
-              {previewAvailable && (
-                <button
-                  type="button"
-                  aria-pressed={previewShown}
-                  aria-label="Show preview"
-                  {...tooltip(previewShown ? "Hide the file preview" : "Show the file preview")}
-                  // Keep focus and the caret in the query.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setFilePreviewShown(!previewShown);
-                    inputRef.current?.focus();
-                  }}
-                  {...stylex.props(
-                    ui.button,
-                    ui.iconButton,
-                    ui.paletteTool,
-                    previewShown && styles.toolOn,
-                  )}
-                >
-                  <Icon name="preview" />
-                </button>
-              )}
+                    <Icon name="chevron" size={12} />
+                  </button>
+                ) : (
+                  !scopedRepository && (
+                    <span {...stylex.props(ui.button, ui.paletteScope, styles.scopeStatic)}>
+                      <span {...stylex.props(ui.truncate)}>{sourceLabel}</span>
+                    </span>
+                  )
+                )}
+                {!small && previewAvailable && (
+                  <button
+                    type="button"
+                    aria-pressed={previewShown}
+                    aria-label="Show preview"
+                    {...tooltip(previewShown ? "Hide the file preview" : "Show the file preview")}
+                    // Keep focus and the caret in the query.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setFilePreviewShown(!previewShown);
+                      inputRef.current?.focus();
+                    }}
+                    {...stylex.props(
+                      ui.button,
+                      ui.iconButton,
+                      ui.paletteTool,
+                      previewShown && styles.toolOn,
+                    )}
+                  >
+                    <Icon name="preview" />
+                  </button>
+                )}
+              </div>
             </div>
             {mode === "files" ? (
-              <div {...stylex.props(ui.paletteChips)} role="group" aria-label="File filters">
+              <div
+                {...stylex.props(ui.paletteChips, small && styles.narrowChips)}
+                role="group"
+                aria-label="File filters"
+              >
                 {(["code", "tests", "docs"] as const).map((kind) => (
                   <button
                     key={kind}
@@ -1035,9 +1077,29 @@ function PickerContents({
 const styles = stylex.create({
   extension: { gap: 4, paddingInlineEnd: 6, fontFamily: tokens.code, fontSize: 11 },
   clear: { minHeight: 24, height: 24, paddingInline: 7, fontSize: 12, color: tokens.faint },
+  narrow: {
+    top: "max(8px, calc(var(--med-titlebar-height, 0px) + 4px))",
+    width: "calc(100vw - 16px)",
+    maxHeight: "calc(100dvh - max(8px, calc(var(--med-titlebar-height, 0px) + 4px)) - 8px)",
+  },
+  narrowBand: {
+    flexDirection: "column",
+    height: "auto",
+    alignItems: "stretch",
+    gap: 0,
+    paddingInline: 12,
+  },
+  query: { display: "flex", alignItems: "center", gap: 12, flex: "1", minWidth: 0, height: "100%" },
+  narrowQuery: { flex: "none", height: 48, gap: 8 },
+  touchField: { fontSize: 16 },
+  close: { width: 36, height: 36, flexShrink: 0 },
+  actions: { display: "flex", alignItems: "center", gap: 12, minWidth: 0, maxWidth: "55%" },
+  narrowActions: { maxWidth: "100%", gap: 8, justifyContent: "space-between", marginBottom: 8 },
+  touchSegment: { minHeight: 32 },
+  narrowChips: { overflowX: "auto", paddingInline: 12, paddingBottom: 8, scrollbarWidth: "none" },
   // At the chips' end: Tab, and the filters that typing makes.
   filterHint: {
-    display: "inline-flex",
+    display: { default: "inline-flex", "@media (max-width: 700px)": "none" },
     alignItems: "center",
     gap: 4,
     minWidth: 0,

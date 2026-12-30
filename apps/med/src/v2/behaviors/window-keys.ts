@@ -13,6 +13,10 @@ export function windowAction(event: Key, mac: boolean, editing: boolean) {
   const { key, code, ctrlKey, metaKey, shiftKey, altKey } = event;
   if (ctrlKey && metaKey) return;
   if (altKey) {
+    if (!editing && !shiftKey && !metaKey && !ctrlKey) {
+      if (code === "Digit1") return "review";
+      if (code === "Digit2") return "changes";
+    }
     // Option+N is a dead key on macOS. Never intercept typing, including AltGr.
     if (code === "KeyN" && !shiftKey && !metaKey && !ctrlKey && !editing) return "new";
     return;
@@ -29,8 +33,14 @@ export function windowAction(event: Key, mac: boolean, editing: boolean) {
     if (editing) return;
   }
   if (key.toLowerCase() === "b") return shiftKey ? "panel" : "sidebar";
-  if (shiftKey) return;
+  if (shiftKey) {
+    if (key.toLowerCase() === "k") return "files";
+    if (key.toLowerCase() === "f") return "content";
+    return;
+  }
   switch (key.toLowerCase()) {
+    case "o":
+      return "files";
     case "n":
       return "new";
     case "k":

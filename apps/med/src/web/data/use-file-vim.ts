@@ -494,7 +494,7 @@ export function useFileVim<Annotation = undefined>({
       observer.disconnect();
     };
   }, [paint]);
-  const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const keyDown = (event: KeyboardEvent<HTMLDivElement>, embedded = false) => {
     if (event.defaultPrevented || event.metaKey || event.altKey || event.nativeEvent.isComposing)
       return;
     if (
@@ -502,6 +502,17 @@ export function useFileVim<Annotation = undefined>({
     )
       return;
     if (event.key === "Escape") {
+      // Escape clears a pending motion, selection or search first. In a
+      // transient reader an idle pane leaves Escape for the window's Back.
+      if (
+        embedded &&
+        !model.count &&
+        !model.prefix &&
+        !model.visual &&
+        !highlightQuery &&
+        !copyState
+      )
+        return;
       ++request.current;
       setHighlightsVisible(false);
       model.key("Escape");

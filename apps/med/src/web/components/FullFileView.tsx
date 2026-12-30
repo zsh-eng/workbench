@@ -129,6 +129,8 @@ export interface FullFileViewProps {
   onOpenDefinition?(definition: SymbolDefinition): void;
   highlightQuery?: string;
   compact?: boolean;
+  /** The containing window already names the read-only file. */
+  embedded?: boolean;
   initialScrollTop?: number;
   onScrollPosition?(top: number): void;
   loadBlame?: BlameLoader;
@@ -189,6 +191,7 @@ function ReadOnlyFileView({
   onSymbolPreviewReady,
   highlightQuery = "",
   compact = false,
+  embedded = false,
   initialScrollTop,
   onScrollPosition,
   loadBlame,
@@ -610,7 +613,10 @@ function ReadOnlyFileView({
       data-full-file-kind={file?.kind}
       data-file-plain={plain}
     >
-      {!compact && (
+      {embedded && previewControl && (
+        <div {...stylex.props(styles.readerTools)}>{previewControl}</div>
+      )}
+      {!compact && !embedded && (
         <header {...stylex.props(styles.header)}>
           <Icon name="file" size={15} />
           <span
@@ -692,7 +698,7 @@ function ReadOnlyFileView({
               aria-readonly="true"
               aria-multiline="true"
               aria-label={vimEnabled ? "File navigation" : "File content"}
-              onKeyDown={vim.keyDown}
+              onKeyDown={(event) => vim.keyDown(event, embedded)}
               onCopy={vim.onCopy}
               onFocus={vim.onFocus}
               onBlur={vim.onBlur}
@@ -887,7 +893,15 @@ function ReadOnlyFileView({
   );
 }
 const styles = stylex.create({
+  readerTools: {
+    position: "absolute",
+    top: 6,
+    right: 12,
+    zIndex: 3,
+    backgroundColor: tokens.canvas,
+  },
   root: {
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     flex: "1",
@@ -1072,7 +1086,12 @@ export const FullFileView = memo(function FullFileView(props: FullFileViewProps)
         !event.shiftKey ||
         event.altKey ||
         event.isComposing ||
-        event.key.toLowerCase() !== "v"
+        event.keyCode === 229 ||
+        event.key.toLowerCase() !== "v" ||
+        (props.embedded &&
+          (!!document.querySelector('[role="dialog"], [role="menu"]') ||
+            (event.target instanceof HTMLElement &&
+              (event.target.matches("input,textarea") || event.target.isContentEditable))))
       )
         return;
       const button = toggleButton.current;
@@ -1087,14 +1106,14 @@ export const FullFileView = memo(function FullFileView(props: FullFileViewProps)
     };
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
-  }, [markdown]);
+  }, [markdown, props.embedded]);
   const previewControl = markdown ? (
     <ToolButton
       ref={toggleButton}
       data-markdown-preview-toggle
-      label={reading ? "Edit source" : "Read"}
+      label={reading ? (props.embedded ? "View source" : "Edit source") : "Read"}
       shortcut="⌘ ⇧ V"
-      icon={reading ? "edit" : "read"}
+      icon={reading ? (props.embedded ? "file" : "edit") : "read"}
       aria-keyshortcuts="Meta+Shift+V Control+Shift+V"
       onClick={toggleReading}
     />

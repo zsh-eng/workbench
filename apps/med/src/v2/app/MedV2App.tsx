@@ -1,10 +1,11 @@
+import { useFileWindow, type Picker } from "@/v2/app/use-file-window";
 import { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { windowAction } from "@/v2/behaviors/window-keys";
 import { focusSidebarToggle } from "@/v2/effects/focus";
 import { platform } from "@/web/data/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
-import { Activity, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, Activity, useCallback, useMemo, useState } from "react";
 import type { TokenInputState } from "@/v2/behaviors/token-input";
 import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
@@ -40,6 +41,8 @@ import { TooltipLayer } from "@/v2/primitives/Tooltip";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
 import { browserFetch } from "@/web/data/live";
 import { useThreads } from "@/web/data/threads";
+
+const FileWindow = lazy(() => import("@/v2/app/FileWindow"));
 
 /**
  * The `/v2` window. It holds what the whole window shares: the theme, which
@@ -177,6 +180,7 @@ export default function MedV2App() {
     () => liveThreads.find((t) => t.id === activeThreadId),
     [liveThreads, activeThreadId],
   );
+  const files = useFileWindow(mainMode, activeThreadId);
   const hasOpenThread = liveSidebarItems.some((item) => !item.archived);
 
   // A panel can fill the workspace while a thread shows it. The inspector is a
@@ -194,7 +198,7 @@ export default function MedV2App() {
   // The shown thread is marked seen on the host, unless the user marked it unread.
   // A thread under a note or a page does not show: it is marked when it shows again.
   const seenMarks = useSeenMarks(
-    mainMode.kind === "thread" && !(compact && leftSidebarOpen) && !rightExpanded
+    !files.file && mainMode.kind === "thread" && !(compact && leftSidebarOpen) && !rightExpanded
       ? activeThread
       : undefined,
   );
@@ -268,10 +272,40 @@ export default function MedV2App() {
   );
 
   const openPalette = (pluginId?: string) => setPalette({ pluginId });
-  const threadShown = Boolean(activeThread) && mainMode.kind === "thread";
+  function findFile(mode: Picker["mode"]) {
+    // Read the draft selection on demand, without subscribing the whole
+    // window to each edit in the prompt.
+    const draft = newThread.open
+      ? (newThread.drafts.find(newThread.id) ?? newThread.blank)
+      : undefined;
+    const repoId = draft?.repositoryId || newThread.suggested;
+    const repo = newThread.repos.find((r) => r.id === repoId) ?? newThread.repos[0];
+    const here = !draft && activeThread?.repository;
+    const path = here ? (activeThread?.checkout ?? here.path) : repo?.path;
+    const label = here
+      ? activeThread?.linked
+        ? here.name + " · " + path?.split("/").pop()
+        : here.name
+      : repo?.name;
+    if (!path && !vaults.length) {
+      setStatusNotice("Add a repository or vault in Sources to find files.");
+      return;
+    }
+    if (!path && mode === "content") {
+      setStatusNotice("Add a repository in Sources to search file contents.");
+      return;
+    }
+    files.find({ mode, path, label });
+  }
+  const threadShown = !files.file && Boolean(activeThread) && mainMode.kind === "thread";
   const toggleThreads = () => {
     setLeftSidebarOpen((open) => !open);
     focusSidebarToggle();
+  };
+  const showPanel = (panel: RightPanel) => {
+    if (compact) setLeftSidebarOpen(false);
+    setRightSidebarOpen(true);
+    setRightPanel(panel);
   };
   const togglePanel = threadShown
     ? () => {
@@ -279,12 +313,11 @@ export default function MedV2App() {
         setRightSidebarOpen((open) => !open);
       }
     : undefined;
-  const toggleExpansion = canExpandRight
-    ? () => setRightExpanded((expanded) => !expanded)
-    : undefined;
+  const toggleExpansion =
+    !files.file && canExpandRight ? () => setRightExpanded((expanded) => !expanded) : undefined;
 
   useWindowEvent("keydown", (event) => {
-    if (palette || event.defaultPrevented || composing(event)) return;
+    if (palette || files.picker || event.defaultPrevented || composing(event)) return;
     // No DOM queries for ordinary typing. Keys already used by a local
     // control, a menu, or a dialog never reach the window's commands.
     if (
@@ -311,6 +344,12 @@ export default function MedV2App() {
       if (!event.repeat) command();
     };
     switch (action) {
+      case "files":
+      case "content":
+        return run(() => findFile(action));
+      case "review":
+      case "changes":
+        return run(threadShown ? () => showPanel(action) : undefined);
       case "commands":
         return run(() => openPalette());
       case "shortcuts":
@@ -331,6 +370,7 @@ export default function MedV2App() {
       case "escape": {
         if (editing && !target?.matches('[data-slot="task-editor"]')) return;
         if (compact && leftSidebarOpen) return run(toggleThreads);
+        if (files.file) return run(files.close);
         if (newThread.open)
           return run(() => {
             backToThread();
@@ -355,7 +395,9 @@ export default function MedV2App() {
           return openVaultNote(...args);
         },
         threadShown,
-        draftShown: newThread.open,
+        draftShown: !files.file && newThread.open,
+        onFindFile: findFile,
+        onCloseFile: files.file ? files.close : undefined,
         history,
         rightSidebarOpen,
         rightExpanded,
@@ -371,11 +413,7 @@ export default function MedV2App() {
           setLeftSidebarOpen(true);
           setSidebarView(view);
         },
-        onShowPanel: (panel) => {
-          if (compact) setLeftSidebarOpen(false);
-          setRightSidebarOpen(true);
-          setRightPanel(panel);
-        },
+        onShowPanel: showPanel,
         classicPath:
           mainMode.kind === "page" && mainMode.page === "sources"
             ? "/sources"
@@ -421,6 +459,9 @@ export default function MedV2App() {
           leftSidebarOpen={leftSidebarOpen}
           onShowLeftSidebar={() => setLeftSidebarOpen(true)}
           mainMode={mainMode}
+          file={files.file}
+          onCloseFile={files.close}
+          onFindFile={() => findFile("files")}
           onBackToThread={() => {
             backToThread();
             if (newThread.open) newThread.restoreFocus();
@@ -442,81 +483,99 @@ export default function MedV2App() {
           onToggleRightExpanded={toggleExpansion}
         />
 
-        {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}
-        <Activity mode={previous ? "hidden" : "visible"}>
-          {covered.kind === "note" && (
-            <NoteView
-              key={`${covered.vaultId}\0${covered.path}`}
-              note={covered}
-              drafts={comments(`note:${covered.vaultId}\0${covered.path}`)}
-              onFollowLink={followNoteLink}
+        {(files.picker || files.file) && (
+          <Suspense fallback={null}>
+            <FileWindow
+              picker={files.picker}
+              file={files.file}
+              vaults={vaults}
+              onOpen={(file) => {
+                if (compact) setLeftSidebarOpen(false);
+                files.open(file);
+              }}
+              onCancel={files.cancel}
+            />
+          </Suspense>
+        )}
+        <div {...stylex.props(files.file ? styles.hidden : styles.contents)}>
+          {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}
+          <Activity mode={previous ? "hidden" : "visible"}>
+            {covered.kind === "note" && (
+              <NoteView
+                key={`${covered.vaultId}\0${covered.path}`}
+                note={covered}
+                drafts={comments(`note:${covered.vaultId}\0${covered.path}`)}
+                onFollowLink={followNoteLink}
+                onNotice={setStatusNotice}
+              />
+            )}
+            {covered.kind === "page" && covered.page !== "new" && !isDraftPage(covered.page) && (
+              <PageView
+                page={covered.page}
+                threads={liveThreads}
+                theme={theme}
+                onThemeChange={(next) => next !== theme && toggleTheme()}
+                threadOfReview={(reviewId, withAgent) =>
+                  threadOfOpenedReview(liveThreads, reviewId, withAgent)
+                }
+                onOpenThread={(threadId) => selectThread(threadId, true)}
+                onOpenSources={() => openPage("sources")}
+                onOpenNotes={() => openPalette("obsidian")}
+              />
+            )}
+          </Activity>
+          {newThread.open && (
+            <NewThreadPage
+              key={newThread.id}
+              form={newThread}
+              onOpenSources={() => openPage("sources")}
+            />
+          )}
+
+          {!activeThread ? (
+            mainMode.kind === "thread" && (
+              <EmptyWorkspace
+                pendingReview={Boolean(pendingReviewId)}
+                needsLaunch={!threadList && needsLaunch}
+                waiting={
+                  !!pendingReviewId ||
+                  threadList === null ||
+                  activeThreadId !== null ||
+                  hasOpenThread
+                }
+                rightSidebarOpen={rightSidebarOpen}
+                onNewThread={() => begin()}
+              />
+            )
+          ) : (
+            <ThreadWorkspace
+              key={activeThread.id}
+              positions={positions}
+              comments={comments}
+              drafts={drafts}
+              thread={activeThread}
+              hidden={mainMode.kind !== "thread"}
+              rightSidebarOpen={rightSidebarOpen}
+              rightPanel={rightPanel}
+              rightExpanded={rightExpanded}
+              onSelectRightPanel={(panel, expand) => {
+                if (expand && !compact) setRightExpanded(true);
+                setRightPanel(panel);
+                setRightSidebarOpen(true);
+              }}
+              reviewAs={reviewAs}
+              onReviewAs={setReviewAs}
+              noteTriggerOptions={noteTriggerOptions}
+              vaultNotes={vaultNotes}
+              onOpenVaultNote={openVaultNote}
+              onOpenObsidianPalette={() => openPalette("obsidian")}
+              onSelectThread={(id) => selectThread(id, true)}
+              requestedReview={requestedReview}
               onNotice={setStatusNotice}
             />
           )}
-          {covered.kind === "page" && covered.page !== "new" && !isDraftPage(covered.page) && (
-            <PageView
-              page={covered.page}
-              threads={liveThreads}
-              theme={theme}
-              onThemeChange={(next) => next !== theme && toggleTheme()}
-              threadOfReview={(reviewId, withAgent) =>
-                threadOfOpenedReview(liveThreads, reviewId, withAgent)
-              }
-              onOpenThread={(threadId) => selectThread(threadId, true)}
-              onOpenSources={() => openPage("sources")}
-              onOpenNotes={() => openPalette("obsidian")}
-            />
-          )}
-        </Activity>
-        {newThread.open && (
-          <NewThreadPage
-            key={newThread.id}
-            form={newThread}
-            onOpenSources={() => openPage("sources")}
-          />
-        )}
-
-        {!activeThread ? (
-          mainMode.kind === "thread" && (
-            <EmptyWorkspace
-              pendingReview={Boolean(pendingReviewId)}
-              needsLaunch={!threadList && needsLaunch}
-              waiting={
-                !!pendingReviewId || threadList === null || activeThreadId !== null || hasOpenThread
-              }
-              rightSidebarOpen={rightSidebarOpen}
-              onNewThread={() => begin()}
-            />
-          )
-        ) : (
-          <ThreadWorkspace
-            key={activeThread.id}
-            positions={positions}
-            comments={comments}
-            drafts={drafts}
-            thread={activeThread}
-            hidden={mainMode.kind !== "thread"}
-            rightSidebarOpen={rightSidebarOpen}
-            rightPanel={rightPanel}
-            rightExpanded={rightExpanded}
-            onSelectRightPanel={(panel, expand) => {
-              if (expand && !compact) setRightExpanded(true);
-              setRightPanel(panel);
-              setRightSidebarOpen(true);
-            }}
-            reviewAs={reviewAs}
-            onReviewAs={setReviewAs}
-            noteTriggerOptions={noteTriggerOptions}
-            vaultNotes={vaultNotes}
-            onOpenVaultNote={openVaultNote}
-            onOpenObsidianPalette={() => openPalette("obsidian")}
-            onSelectThread={(id) => selectThread(id, true)}
-            requestedReview={requestedReview}
-            onNotice={setStatusNotice}
-          />
-        )}
+        </div>
       </div>
-
       {/* The ⌘K palette: commands, notes, and user custom YAML palettes */}
       {palette && (
         <CommandPalette
@@ -546,6 +605,7 @@ const styles = stylex.create({
     display: "flex",
     overflow: "hidden",
   },
+  contents: { display: "contents" },
   hidden: { display: "none" },
   workspace: {
     flex: "1",

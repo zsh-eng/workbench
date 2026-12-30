@@ -4,7 +4,7 @@ import type { ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
 import { newThreadKeys, isInstalledApp } from "@/web/data/title-bar";
-import { shortcutSearchText } from "@/web/data/keys";
+import { ariaKeys, spokenKeys, chordKeys, keyLabel } from "@/v2/theme/keys";
 import type { RightPanel, SidebarView, VaultNote } from "@/v2/app/types";
 import type { PaletteCommandItem } from "@/v2/behaviors/palette";
 import type { CommandPalettePlugin } from "@/v2/primitives/CommandPalette";
@@ -16,9 +16,22 @@ type Command = PaletteCommandItem<V2IconName>;
 
 function indexShortcut(item: Command): Command {
   if (!item.shortcut) return item;
+  const chord = item.shortcut;
+  const spoken = spokenKeys(chord);
+  const symbols = chordKeys(chord)
+    .map((key) => keyLabel(key))
+    .join("");
   return {
     ...item,
-    keywords: [item.keywords, item.group, shortcutSearchText(item.shortcut)].join(" "),
+    keywords: [
+      item.keywords,
+      item.group,
+      chord,
+      ariaKeys(chord),
+      symbols,
+      spoken,
+      spoken.replace("Command", "cmd").replace("Control", "ctrl"),
+    ].join(" "),
   };
 }
 
@@ -45,6 +58,8 @@ interface PalettePluginOptions {
   onShowSidebarView: (view: SidebarView) => void;
   onShowPanel: (panel: RightPanel) => void;
   onOpenSources: () => void;
+  onFindFile: (mode: "files" | "content") => void;
+  onCloseFile?: () => void;
   classicPath?: string;
   onOpenArchived: () => void;
   onNewThread: () => void;
@@ -83,6 +98,8 @@ export function createPalettePlugins({
   onShowSidebarView,
   onShowPanel,
   onOpenSources,
+  onFindFile,
+  onCloseFile,
   classicPath = "/",
   onOpenArchived,
   onNewThread,
@@ -110,6 +127,22 @@ export function createPalettePlugins({
       shortcut: isInstalledApp() ? "Ctrl+Tab" : undefined,
     },
     {
+      id: "find-file",
+      icon: "files",
+      title: "Find file",
+      keywords: "open file path cmd o ctrl o ⌘O",
+      shortcut: "Mod+Shift+K",
+      run: () => onFindFile("files"),
+    },
+    {
+      id: "search-files",
+      icon: "search",
+      title: "Search files",
+      keywords: "contents grep repository",
+      shortcut: "Mod+Shift+F",
+      run: () => onFindFile("content"),
+    },
+    {
       id: "guide",
       icon: "command",
       title: "Keyboard shortcuts",
@@ -118,6 +151,14 @@ export function createPalettePlugins({
       opens: "shortcuts",
     },
   ];
+  if (onCloseFile)
+    go.push({
+      id: "close-file",
+      title: "Close file",
+      icon: "arrow-left",
+      shortcut: "Escape",
+      run: onCloseFile,
+    });
   if (history.canGoBack)
     go.push({
       id: "back",
@@ -144,6 +185,24 @@ export function createPalettePlugins({
       run: onToggleLeftSidebar,
     },
   ];
+  if (threadShown)
+    view.push(
+      {
+        id: "show-review",
+        title: "Show Review",
+        icon: "review",
+        shortcut: "Alt+1",
+        run: () => onShowPanel("review"),
+      },
+      {
+        id: "show-changes",
+        title: "Show Changes",
+        icon: "changes",
+        shortcut: "Alt+2",
+        keywords: "working diff uncommitted",
+        run: () => onShowPanel("changes"),
+      },
+    );
   if (togglePanel)
     view.push({
       id: "toggle-panel",
@@ -193,6 +252,14 @@ export function createPalettePlugins({
         .filter((item) => item.shortcut && item.id !== "guide")
         .map((item) => ({ ...item, group: "Window" })),
       ...view.map((item) => ({ ...item, group: "Window" })),
+      {
+        id: "open-file",
+        title: "Find file",
+        icon: "files" as const,
+        group: "Window",
+        shortcut: "Mod+O",
+        run: () => onFindFile("files"),
+      },
       ...local,
     ].map(indexShortcut);
   };
@@ -275,21 +342,6 @@ export function createPalettePlugins({
         // The panels belong to a thread: with a note or no thread, they do not list.
         ...(threadShown
           ? ([
-              {
-                id: "show-review",
-                group: "View",
-                icon: "review",
-                title: "Show Review",
-                run: () => onShowPanel("review"),
-              },
-              {
-                id: "show-changes",
-                group: "View",
-                icon: "changes",
-                title: "Show Changes",
-                keywords: "working diff uncommitted",
-                run: () => onShowPanel("changes"),
-              },
               {
                 id: "show-notes",
                 group: "View",
