@@ -210,45 +210,6 @@
 }
 /* Invert the actual glyph under the block. Moving the letter copied by the
    Vim overlay gives double text, particularly with italic and combining marks. */
-.writing-space .cm-editor .cm-cursor {
-  border: none;
-  background: var(--text);
-  width: 2px;
-  border-radius: 999px;
-}
-@media (min-resolution: 2dppx) {
-  .writing-space .cm-editor .cm-cursor {
-    width: 1.5px;
-  }
-}
-.writing-space .cm-editor .cm-scroller {
-  isolation: isolate;
-  background: var(--bg);
-}
-.writing-space .cm-editor .cm-vimCursorLayer {
-  mix-blend-mode: difference;
-}
-.writing-space .cm-editor .cm-fat-cursor {
-  background: #eee;
-  color: transparent !important;
-  border-radius: 0;
-  min-width: 0.2em;
-}
-.writing-space .cm-editor:not(.cm-focused) .cm-fat-cursor {
-  outline: 1px solid #aaa;
-  background: none;
-}
-@media (forced-colors: active) {
-  .writing-space .cm-editor .cm-vimCursorLayer {
-    mix-blend-mode: normal;
-  }
-  .writing-space .cm-editor .cm-fat-cursor {
-    outline: 2px solid CanvasText;
-  }
-  .writing-space .cm-editor .cm-cursor {
-    border-left: 2px solid CanvasText;
-  }
-}
 .writing-space .yank-flash {
   background-color: color-mix(in srgb, var(--blue) 17%, transparent);
   border-radius: 3px;
