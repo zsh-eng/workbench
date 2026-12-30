@@ -80,3 +80,21 @@ export function relativeTime(timestamp: number, now: number): string {
   const unit = label === "day" && count !== 1 ? "days" : label;
   return elapsed < 0 ? `in ${count} ${unit}` : `${count} ${unit} ago`;
 }
+
+/** Brackets follow the conversation, skipping rows that only describe work.
+ * Braces follow just the reader's prompts. The starting index is inclusive. */
+export function messageStep(
+  turns: readonly SessionTurn[],
+  start: number,
+  direction: 1 | -1,
+  prompts: boolean,
+) {
+  for (let at = start; at >= 0 && at < turns.length; at += direction) {
+    const turn = turns[at]!;
+    if (
+      turn.role === "user" ||
+      (!prompts && (replyIndex(turn) >= 0 || turn.blocks.some((b) => b.kind === "review-card")))
+    )
+      return turn.id;
+  }
+}

@@ -1,3 +1,4 @@
+import { messageStep } from "@/v2/behaviors/turn-work";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   isNearBottom,
@@ -49,9 +50,53 @@ export function useReadingPosition(
   const visible = useRef<{ row: Exclude<ReadingPosition, "latest">; origin: number } | undefined>(
     undefined,
   );
+  const [cursor, mark] = useState<string>();
+  const stepping = useRef<{ first: string; block?: string; top: number; prompts: boolean } | null>(
+    null,
+  );
   const first = turns[0]?.id;
   const previous = useRef(first);
   const destination = target && target !== "latest" ? indexOfPosition(turns, target) : -1;
+
+  function clearStep() {
+    stepping.current = null;
+    if (cursor) mark(undefined);
+  }
+
+  function selectMessage(id: string) {
+    mark(id);
+    seek({ id, top: 8 });
+  }
+
+  function stepMessage(direction: 1 | -1, prompts: boolean, load?: () => void) {
+    const el = box.current;
+    if (!el || !first) return;
+    const view = el.getBoundingClientRect();
+    const selected =
+      cursor &&
+      el
+        .querySelector<HTMLElement>(`[data-turn-measure-id="${CSS.escape(cursor)}"]`)
+        ?.getBoundingClientRect();
+    let from: number;
+    if (selected && selected.bottom > view.top && selected.top < view.bottom) {
+      from = turns.findIndex((turn) => turn.id === cursor) + direction;
+    } else if (direction < 0 && atEnd(el)) {
+      from = turns.length - 1;
+    } else {
+      const row = firstVisible(el);
+      if (!row) return;
+      from = turns.findIndex((turn) => turn.id === row.id);
+      if (direction > 0 ? row.top <= 1 : row.top >= -1) from += direction;
+    }
+    const next = messageStep(turns, from, direction, prompts);
+    if (next) {
+      stepping.current = null;
+      selectMessage(next);
+    } else if (direction < 0 && load) {
+      stepping.current = { first, block: turns[0]?.blocks[0]?.id, top: el.scrollTop, prompts };
+      load();
+    }
+  }
 
   const remember = (el: HTMLElement) => {
     if (!el.clientHeight) return;
@@ -80,6 +125,24 @@ export function useReadingPosition(
     if (!target) {
       // An earlier page arrived. Preserve the row visible at completion,
       // which may differ from the one visible when the request started.
+      // A backward key at the start asks for one older page. Abandon the
+      // jump if the reader moved, changed focus, or chose another target.
+      const pending = stepping.current;
+      if (pending && old !== first) {
+        stepping.current = null;
+        if (
+          old === pending.first &&
+          document.activeElement === el &&
+          Math.abs(pending.top - viewport.scrollTop) <= 1
+        ) {
+          const boundary = indexOfPosition(turns, { id: old, block: pending.block, top: 0 });
+          const before = messageStep(turns, boundary - 1, -1, pending.prompts);
+          if (before) {
+            selectMessage(before);
+            return;
+          }
+        }
+      }
       const last = visible.current;
       if (old && old !== first && last && indexOfPosition(turns, last.row) >= 0) {
         // Earlier tool calls can also reveal the subagent bar above the
@@ -163,5 +226,13 @@ export function useReadingPosition(
       last.top = el.scrollTop;
     }
   }
-  return { target, destination, jumpToBottom, imageLoaded: settleEnd };
+  return {
+    target,
+    destination,
+    jumpToBottom,
+    imageLoaded: settleEnd,
+    stepMessage,
+    clearStep,
+    cursor,
+  };
 }

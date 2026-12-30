@@ -36,7 +36,8 @@ export function spokenKeys(chord: string) {
 
 /** Control on macOS belongs to text editing (e.g. Control+K deletes to end of line). */
 export function primaryKey(event: { metaKey: boolean; ctrlKey: boolean }) {
-  return event.metaKey || (event.ctrlKey && platform !== "mac");
+  // Preserve Control + Command + F for macOS fullscreen.
+  return event.metaKey ? !event.ctrlKey : event.ctrlKey && platform !== "mac";
 }
 
 export { keyLabel };

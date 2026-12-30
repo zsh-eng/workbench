@@ -1,3 +1,4 @@
+import { primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useRef, type ClipboardEvent, type KeyboardEvent } from "react";
@@ -62,8 +63,7 @@ export function TokenInput({
   };
 
   const handleGlobalShortcut = (event: KeyboardEvent<HTMLElement>): boolean => {
-    const mod = event.metaKey || event.ctrlKey;
-    if (!mod || event.altKey) return false;
+    if (!primaryKey(event) || event.altKey) return false;
     const key = event.key.toLowerCase();
     if (key === "z") {
       event.preventDefault();
@@ -132,6 +132,7 @@ export function TokenInput({
         event.key === "End"
       ) {
         if (event.key === "Escape" && inputRef.current) {
+          event.preventDefault();
           const len = inputRef.current.value.length;
           inputRef.current.setSelectionRange(len, len);
         }

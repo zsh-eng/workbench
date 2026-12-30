@@ -20,6 +20,9 @@ some keys, including `⌘O` or `Ctrl+Tab`. Use the command palette in that case.
 | Thread list       | Move, choose, open actions, pin or unpin         | `↑` `↓`, Enter, `⇧F10`, `P`                         |
 | New               | Start the thread or leave the draft              | `⌘↵` or Escape in the task                          |
 | Thread            | Find text, review the latest hand-off            | `⌘F`, `⌥↵` when offered                             |
+| Conversation      | Previous or next message                         | `[` or `]`                                          |
+| Conversation      | Previous or next prompt                          | `{` or `}`                                          |
+| Message           | Focus the conversation, return to writing        | Escape, then Enter                                  |
 | Thread            | Show Review or Changes                           | `⌥1` or `⌥2` outside text fields                    |
 | Thread            | Toggle the panel or expand it                    | `⌘⇧B` or `⌘E`                                       |
 | Message           | Mention, choose a suggestion, send               | `@`, Tab or Enter, Enter                            |

@@ -251,8 +251,12 @@ export function createPalettePlugins({
     }
     if (threadShown && !rightExpanded) {
       help("Thread", "Find in thread", "Mod+F");
-      help("Thread", "Send message", "Enter");
-      help("Thread", "Choose a mention", "@");
+      help("Conversation", "Previous or next message", "[ ]");
+      help("Conversation", "Previous or next prompt", "{ }");
+      help("Conversation", "Focus the message box", "Enter");
+      help("Message box", "Focus the conversation", "Escape");
+      help("Message box", "Send message", "Enter");
+      help("Message box", "Choose a mention", "@");
     }
     help("Thread list", "Move between threads", "Up Down");
     help("Thread list", "Filter threads", "/");

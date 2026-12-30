@@ -61,13 +61,42 @@ export async function continuity({ page, world, row, origin, check }) {
     (await view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1)) &&
       !(await pill.isVisible()),
   );
+  const composer = page.getByLabel("Prompt input with tokens");
+  const key = (chord) => page.keyboard.press(chord);
+  const selected = view.locator('[data-slot="session-turn"][data-highlighted="true"]');
+  const focused = (loc) => loc.evaluate((el) => document.activeElement === el);
+  await composer.focus();
+  await page.keyboard.type("[UTC]");
+  check(
+    "brackets in a draft are text",
+    (await composer.inputValue()) === "[UTC]" && !(await selected.count()),
+  );
+  await key("Escape");
+  check("Escape moves from writing to the conversation", await focused(view));
+  const step = async (chord, pattern, name) => {
+    await key(chord);
+    await settle();
+    const text = (await selected.allInnerTexts()).join("");
+    check(name, pattern.test(text) && (await focused(view)), text.slice(0, 70));
+  };
+  await step("BracketLeft", /Tide marker 500/, "left bracket picks the last reply");
+  await step("Shift+BracketLeft", /Check station 500/, "left brace reaches the last prompt");
+  await step("Shift+BracketLeft", /Check station 499/, "left brace skips the reply");
+  await step("BracketRight", /Tide marker 499/, "right bracket reaches the next reply");
+  await step("Shift+BracketRight", /Check station 500/, "right brace steps to the next prompt");
+  await key("Enter");
+  check(
+    "Enter focuses the composer without sending",
+    (await focused(composer)) &&
+      (await composer.inputValue()) === "[UTC]" &&
+      !(await selected.count()),
+  );
   await view.evaluate((el) => {
     el.scrollTop = el.scrollHeight * 0.42;
   });
   await settle();
   const middle = await first();
   // Queue from the middle twice. Only this world's mock session sees the inbox.
-  const composer = page.getByLabel("Prompt input with tokens");
   for (const text of ["Check tomorrow too", "Include the evening crossing"]) {
     const queued = page.waitForResponse(
       (r) => r.url().endsWith("/agent/messages") && r.request().method() === "POST",
@@ -99,7 +128,7 @@ export async function continuity({ page, world, row, origin, check }) {
   await view.evaluate((el) => {
     el.scrollTop = 0;
   });
-  await earlier.waitFor();
+  await earlier.waitFor({ timeout: 6000 });
   await settle();
   // The first visible reply can gain a folded work section as the page
   // joins it. Track the text itself, even when its enclosing turn changes ID.
@@ -152,6 +181,36 @@ export async function continuity({ page, world, row, origin, check }) {
     JSON.stringify({ title, before, after }),
   );
   check("history is not new output", (await pill.innerText()).trim() === "Jump to latest");
+  // Reopen the tail without the page just loaded. A backward keyboard
+  // step should fetch it and place the preceding prompt in view.
+  await page.reload();
+  await long.click();
+  await earlier.waitFor({ timeout: 6000 });
+  await end.waitFor();
+  await settle();
+  await view.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await settle();
+  const number = (s) => Number(/Check station (\d+)/.exec(s)?.[1]);
+  const oldest = number(await view.locator('[data-role="user"]').first().innerText());
+  await view.focus();
+  const older = page.waitForResponse(lookup, { timeout: 6000 });
+  await key("Shift+BracketLeft");
+  await older;
+  await selected.waitFor({ timeout: 3000 });
+  await settle();
+  const spot = await selected.innerText();
+  const intersects = await selected.evaluate((el) => {
+    const v = el.closest('[data-slot="thread-scroll-viewport"]').getBoundingClientRect();
+    const row = el.getBoundingClientRect();
+    return row.top >= v.top && row.top < v.bottom;
+  });
+  check(
+    "previous prompt crosses a loaded page boundary",
+    number(spot) === oldest - 1 && intersects && (await focused(view)),
+    oldest + " to " + number(spot),
+  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await pill.click();
   await end.waitFor();

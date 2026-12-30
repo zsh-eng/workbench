@@ -95,6 +95,11 @@ When you scroll up to read, you can keep sending messages. Incoming replies
 also leave that passage in view. Use **Jump to latest** or **New output below**
 when you want to catch up.
 
+Press Escape in the message box to focus the conversation. Use `[` and
+`]` for the previous or next message, or `{` and `}` for prompts only.
+A backward step at the start loads more history when available. Enter
+focuses the message box again. Your draft stays as you left it.
+
 Unsent document comments and replies also stay in this window while you
 switch threads. If the quoted passage or a line of a patch goes away, copy
 the draft or discard it and select a new place to comment.

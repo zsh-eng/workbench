@@ -163,6 +163,22 @@ export async function keyboard({ page, check, dialog, panel, count }) {
         node === document.activeElement && node.selectionStart === 3 && node.selectionEnd === 9,
     ),
   );
+  const fullscreen = await input.evaluate((el) =>
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "f",
+        code: "KeyF",
+        ctrlKey: true,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  check(
+    "macOS fullscreen does not open Find",
+    fullscreen && !(await page.locator('[data-slot="thread-find-bar"]').count()),
+  );
   const sent = await composingKey(input, "Enter");
   await press("Shift+Slash");
   await press("Alt+n");

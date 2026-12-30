@@ -58,26 +58,27 @@ export function useVirtualTurns(
     [turns, measuredHeights],
   );
 
-  const { target, destination, jumpToBottom, imageLoaded } = useReadingPosition(
-    scrollRef,
-    turns,
-    thread,
-    positions,
-    loading,
-    viewportMetrics,
-    measuredHeights,
-    (el) => {
-      // Measure only the destination before dropping its estimated spacers.
-      if (shouldVirtualize) {
-        const measured: Record<string, number> = {};
-        for (const row of el.querySelectorAll<HTMLElement>("[data-turn-measure-id]")) {
-          measured[row.dataset.turnMeasureId!] = row.offsetHeight;
+  const { target, destination, jumpToBottom, imageLoaded, stepMessage, clearStep, cursor } =
+    useReadingPosition(
+      scrollRef,
+      turns,
+      thread,
+      positions,
+      loading,
+      viewportMetrics,
+      measuredHeights,
+      (el) => {
+        // Measure only the destination before dropping its estimated spacers.
+        if (shouldVirtualize) {
+          const measured: Record<string, number> = {};
+          for (const row of el.querySelectorAll<HTMLElement>("[data-turn-measure-id]")) {
+            measured[row.dataset.turnMeasureId!] = row.offsetHeight;
+          }
+          setMeasuredHeights((prev) => ({ ...prev, ...measured }));
         }
-        setMeasuredHeights((prev) => ({ ...prev, ...measured }));
-      }
-      setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight });
-    },
-  );
+        setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight });
+      },
+    );
 
   const virtualWindow = useMemo(() => {
     if (!shouldVirtualize) {
@@ -174,5 +175,8 @@ export function useVirtualTurns(
     renderedTurns,
     registerTurn,
     scrollToTurn,
+    stepMessage,
+    clearStep,
+    cursor,
   };
 }

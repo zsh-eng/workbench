@@ -197,6 +197,9 @@ export function SessionThreadView({
     renderedTurns,
     registerTurn,
     scrollToTurn,
+    stepMessage,
+    clearStep,
+    cursor,
   } = useVirtualTurns(store.turns, scrollRef, store.threadId, positions, loading);
 
   // A seek to the very top need not produce any native scroll event.
@@ -224,6 +227,46 @@ export function SessionThreadView({
       ?.querySelector<HTMLInputElement>('[data-slot="token-input"] input')
       ?.focus();
   }, []);
+
+  // Reading and writing are separate keyboard contexts. Local pickers,
+  // text selection and IME composition get the first chance at Escape.
+  useWindowEvent("keydown", (event) => {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      composing(event) ||
+      anchor.findOpen
+    )
+      return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const key = event.key;
+    if (
+      key === "Escape" &&
+      !event.shiftKey &&
+      event.target instanceof HTMLInputElement &&
+      composerDockRef.current?.contains(event.target)
+    ) {
+      event.preventDefault();
+      el.focus({ preventScroll: true });
+      return;
+    }
+    if (event.target !== el) return;
+    if (key === "Enter" && !event.shiftKey && !hideComposer) {
+      event.preventDefault();
+      if (!event.repeat) focusComposer();
+      return;
+    }
+    if (key !== "[" && key !== "]" && key !== "{" && key !== "}") return;
+    event.preventDefault();
+    stepMessage(
+      key === "[" || key === "{" ? -1 : 1,
+      key === "{" || key === "}",
+      earlier && earlier.state !== "loading" ? earlier.load : undefined,
+    );
+  });
 
   const { passage, clear } = usePassage(scrollRef, store.seq, !hideComposer);
   const quote = useCallback(
@@ -267,10 +310,18 @@ export function SessionThreadView({
       )}
 
       <div {...stylex.props(styles.body)}>
-        {/* Scrollable transcript */}
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- wheel and pointer navigation clear the current keyboard mark on this scroll region. */}
         <div
           ref={attachScroll}
           data-slot="thread-scroll-viewport"
+          role="region"
+          aria-label="Conversation"
+          aria-keyshortcuts="[ ] Shift+[ Shift+]"
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region needs a tab stop for paging and message navigation in all browsers.
+          tabIndex={0}
+          onBlur={clearStep}
+          onPointerDownCapture={clearStep}
+          onWheel={clearStep}
           onLoadCapture={(event) => {
             if (event.target instanceof HTMLImageElement) imageLoaded(event.currentTarget);
           }}
@@ -315,7 +366,7 @@ export function SessionThreadView({
                 turn={turn}
                 live={turn.id === liveTurnId}
                 latest={turn.id === latestReplyTurnId}
-                highlighted={anchor.findOpen && activeMatchTurnId === turn.id}
+                highlighted={anchor.findOpen ? activeMatchTurnId === turn.id : cursor === turn.id}
                 foldOpen={openFolds[turn.id] ?? false}
                 now={now}
                 onToggleFold={toggleFold}
@@ -421,6 +472,8 @@ const styles = stylex.create({
     overflowY: "auto",
     overflowX: "hidden",
     overscrollBehavior: "contain",
+    outlineOffset: -2,
+    outline: { default: "none", ":focus-visible": `1px solid ${tokens.accent}` },
     "::-webkit-scrollbar": { width: 12, height: 12 },
     "::-webkit-scrollbar-thumb": {
       minHeight: 36,

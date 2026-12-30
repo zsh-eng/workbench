@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { windowAction } from "@/v2/behaviors/window-keys";
-import { ariaKeys, chordKeys, keyLabel } from "@/v2/theme/keys";
+import { ariaKeys, chordKeys, keyLabel, primaryKey } from "@/v2/theme/keys";
 
 describe("window shortcuts", () => {
   const key = {
@@ -45,6 +45,11 @@ describe("window shortcuts", () => {
     expect(windowAction({ ...mac, key: "F", shiftKey: true }, true, true)).toBe("content");
     expect(windowAction({ ...key, code: "Digit1", altKey: true }, true, false)).toBe("review");
     expect(windowAction({ ...key, code: "Digit2", altKey: true }, true, true)).toBeUndefined();
+  });
+  it("reserves the macOS fullscreen chord", () => {
+    const fullscreen = { ...key, code: "KeyF", key: "f", metaKey: true, ctrlKey: true };
+    expect(primaryKey(fullscreen)).toBe(false);
+    expect(windowAction(fullscreen, true, false)).toBeUndefined();
   });
   it("leaves Option R and W for typing in editors", () => {
     for (const [code, action] of [
