@@ -1,5 +1,5 @@
 // Use the same paged Claude transcript and keep-alive stream as a real review.
-export async function continuity({ page, world, row, origin, check, count }) {
+export async function continuity({ page, world, row, origin, check }) {
   const session = world.glossarySession;
   // Keep the numbered conversation strictly after the fixture's
   // existing prompts. Otherwise a slow host start can interleave one.
@@ -65,7 +65,14 @@ export async function continuity({ page, world, row, origin, check, count }) {
       JSON.stringify({ before, after }),
     );
   };
-  const openedAt = Date.now();
+  // The previously selected thread can still be resolving its file links
+  // when we click. Count reads for this checkout, including any speculative
+  // read before the last page of the transcript is positioned.
+  const listed = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname === "/api/browse/list")
+      listed.push(req.postDataJSON()?.source?.repo);
+  });
   await long.click();
   const end = page.getByText("Tide marker 500.", { exact: true });
   await end.waitFor();
@@ -76,8 +83,9 @@ export async function continuity({ page, world, row, origin, check, count }) {
       !(await pill.isVisible()),
   );
   check(
-    "opening ordinary replies does not list a checkout",
-    count((r) => r.path === "/api/browse/list", openedAt) === 0,
+    "opening ordinary replies does not list their checkout",
+    !!thread.checkout && listed.every((repo) => repo && repo !== thread.checkout),
+    JSON.stringify({ listed, checkout: thread.checkout }),
   );
   const composer = page.getByLabel("Prompt input with tokens");
   const key = (chord) => page.keyboard.press(chord);
