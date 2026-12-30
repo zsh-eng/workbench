@@ -237,13 +237,16 @@ export class Buffer {
     this.checkpoint = (async () => {
       const entry = await this.write(draft);
       await pending?.catch(() => undefined);
-      const [latest] = await this.vault.commit([entry], { derivedFrom: this.base, draft });
-      // A competing save can also change text on both sides of our edit.
-      // The row has already committed. A failed mapping may only affect
-      // presentation, never retry the durable write.
-      if (this.open && this.draft === draft && latest.text !== entry.text) {
+      await this.vault.commit([entry], { derivedFrom: this.base, draft });
+      // A pull may finish while the editor waits for its checkpoint or
+      // maps the merge. Use the current row and retry only the mapping.
+      while (this.open && this.draft === draft) {
+        const latest = this.vault.entries.get(entry.id);
+        if (!latest || latest.text === entry.text || this.vault.editsFrom(entry)) break;
         const edits = await incomingEdits(entry, latest).catch(() => undefined);
+        if (this.vault.entries.get(entry.id) !== latest) continue;
         if (edits?.length && this.draft === draft) this.merged = { latest, edits };
+        break;
       }
       this.base = entry;
       // Keep typing on our chain until all edits are durable. No

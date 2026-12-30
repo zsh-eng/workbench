@@ -61,23 +61,27 @@ function journal(base: Entry, text: string): Draft {
 // A real CodeMirror state checks every edit and reflected UTF-16 offset.
 function pane(buffer: Buffer) {
   const dom = new EventTarget() as EventTarget & { editContext?: EventTarget };
-  let state = EditorState.create({ doc: buffer.doc });
+  let state = EditorState.create({ doc: buffer.doc, extensions: [history()] });
   const view = {
     contentDOM: dom,
-    dispatch(spec: TransactionSpec) {
-      state = state.update(spec).state;
+    get state() {
+      return state;
+    },
+    dispatch(input: Transaction | TransactionSpec) {
+      const tr = input instanceof Transaction ? input : state.update(input);
+      state = tr.state;
+      if (tr.docChanged && !tr.annotation(mirrored)) buffer.edit(view, tr.changes, state.doc);
     },
   } as unknown as EditorView;
   return {
     dom,
+    view,
     ...buffer.attach(view),
     get text() {
       return state.doc.toString();
     },
     prepend(text: string) {
-      const tr = state.update({ changes: { from: 0, insert: text } });
-      state = tr.state;
-      buffer.edit(view, tr.changes, state.doc);
+      view.dispatch({ changes: { from: 0, insert: text } });
     },
   };
 }
@@ -183,19 +187,7 @@ for (const source of ["hub", "tab", "suspended tab", "racing save"]) {
     await vault.commit([note]);
     const docs = session(vault);
     const buffer = docs.get(note);
-    let state = EditorState.create({ doc: buffer.doc, extensions: [history()] });
-    const view = {
-      contentDOM: new EventTarget(),
-      get state() {
-        return state;
-      },
-      dispatch(input: Transaction | TransactionSpec) {
-        const tr = input instanceof Transaction ? input : state.update(input);
-        state = tr.state;
-        if (tr.docChanged && !tr.annotation(mirrored)) buffer.edit(view, tr.changes, state.doc);
-      },
-    } as unknown as EditorView;
-    const { detach } = buffer.attach(view);
+    const { view, detach } = pane(buffer);
     try {
       view.dispatch({ changes: { from: 3, insert: "L" }, selection: { anchor: 4 } });
       if (source !== "racing save") await docs.flush();
@@ -213,15 +205,78 @@ for (const source of ["hub", "tab", "suspended tab", "racing save"]) {
         await vault.commit([edit], { origin: "pull" });
         await docs.flush();
       }
-      expect(state.doc.toString()).toBe("🌙 abcL🌊def 猫");
-      expect(state.selection.main.head).toBe(7);
-      expect(undoDepth(state)).toBe(1);
+      expect(view.state.doc.toString()).toBe("🌙 abcL🌊def 猫");
+      expect(view.state.selection.main.head).toBe(7);
+      expect(undoDepth(view.state)).toBe(1);
       expect(undo(view)).toBe(true);
       expect(buffer.doc.toString()).toBe("🌙 abc🌊def 猫");
       await docs.flush();
       expect(vault.entries.get(note.id)?.text).toBe("🌙 abc🌊def 猫");
       expect(redo(view)).toBe(true);
       expect(buffer.doc.toString()).toBe("🌙 abcL🌊def 猫");
+    } finally {
+      detach();
+    }
+  });
+}
+
+it("maps the caret across a first hub snapshot on a previously unedited note", async () => {
+  const vault = await open();
+  const note = newNote("water.md", "abc🌊def", "start");
+  await vault.commit([note]);
+  const { view, detach } = pane(session(vault).get(note));
+  try {
+    view.dispatch({ selection: { anchor: 3 } });
+    const edit = await changeText(note, "🌙 abc🌊def 猫", "elsewhere");
+    await vault.commit([edit], { origin: "pull" });
+    expect(view.state.selection.main.head).toBe(6);
+  } finally {
+    detach();
+  }
+});
+
+for (const source of ["deferred pulls", "checkpoint acknowledgement"]) {
+  it("keeps a local deletion anchored between edits during " + source, async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const vault = await open();
+    const note = newNote("water.md", "abc🌊def", "start");
+    await vault.commit([note]);
+    const docs = session(vault);
+    const { view, dom, detach } = pane(docs.get(note));
+    const pull = async (text: string) => {
+      const edit = await changeText(vault.entries.get(note.id)!, text, "elsewhere");
+      await vault.commit([edit], { origin: "pull" });
+    };
+    try {
+      view.dispatch({ changes: { from: 2, to: 3 }, selection: { anchor: 2 } });
+      if (source === "deferred pulls") {
+        await docs.flush();
+        dom.dispatchEvent(new Event("compositionstart"));
+        await pull("🌙 ab🌊def");
+        await pull("🌙 ab🌊def 猫");
+        expect(view.state.doc.toString()).toBe("ab🌊def");
+        dom.dispatchEvent(new Event("compositionend"));
+        await vi.advanceTimersByTimeAsync(21);
+      } else {
+        // Two pulls finish after the durable checkpoint but before the
+        // waiting editor resumes. The returned row is no longer current.
+        const commit = vault.commit.bind(vault);
+        vi.spyOn(vault, "commit").mockImplementationOnce(async (...args) => {
+          const saved = await commit(...args);
+          await pull("🌙 ab🌊def");
+          await pull("🌙 ab🌊def 猫");
+          return saved;
+        });
+        await docs.flush();
+      }
+      expect(view.state.doc.toString()).toBe("🌙 ab🌊def 猫");
+      expect(view.state.selection.main.head).toBe(5);
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("🌙 abc🌊def 猫");
+      await docs.flush();
+      expect(vault.entries.get(note.id)?.text).toBe("🌙 abc🌊def 猫");
+      expect(redo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("🌙 ab🌊def 猫");
     } finally {
       detach();
     }

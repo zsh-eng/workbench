@@ -139,6 +139,26 @@ export class Vault {
     const step = this.transitions.get(before);
     if (step && step.revision === this.revisions.get(before.id)) return step.edits;
   }
+  // An IME can defer several pulls just as a background tab can miss
+  // broadcasts. A first snapshot can also lack a row delta. Map from the
+  // displayed note in either case, outside the IndexedDB transaction.
+  private async mapDisplayed(rows: Row[]) {
+    for (const { entry, revision, edits } of rows) {
+      if (!entry.snapshot) continue;
+      const seen = this.revisions.get(entry.id) ?? 0;
+      if (revision <= seen) continue;
+      const before = this.viewed.get(entry.id)?.();
+      if (
+        !before ||
+        before.text === entry.text ||
+        (edits && revision === seen + 1 && before === this.entries.get(entry.id))
+      )
+        continue;
+      const mapped = await incomingEdits(before, entry).catch(() => undefined);
+      if (mapped?.length && (this.revisions.get(entry.id) ?? 0) < revision)
+        this.transitions.set(before, { revision, edits: mapped });
+    }
+  }
   private remember(rows: Row[], local = false) {
     const changed: Entry[] = [];
     for (const { entry, revision, frame, edits } of rows) {
@@ -170,23 +190,7 @@ export class Vault {
         tx.objectStore("meta").get(pathsVersion) as Promise<number | undefined>,
       ]);
     }
-    // A background tab can miss several broadcasts. Reconstruct only
-    // transitions needed by open panes, before notifying their listeners.
-    if (this.viewed.size)
-      for (const { entry, revision, edits } of rows) {
-        const seen = this.revisions.get(entry.id) ?? 0;
-        if (revision <= seen || !entry.snapshot) continue;
-        const before = this.viewed.get(entry.id)?.();
-        if (
-          !before ||
-          before.text === entry.text ||
-          (edits && revision === seen + 1 && before === this.entries.get(entry.id))
-        )
-          continue;
-        const mapped = await incomingEdits(before, entry).catch(() => undefined);
-        if (mapped?.length && (this.revisions.get(entry.id) ?? 0) < revision)
-          this.transitions.set(before, { revision, edits: mapped });
-      }
+    if (this.viewed.size) await this.mapDisplayed(rows);
     this.pathsVersion = Math.max(this.pathsVersion, version ?? 0);
     this.remember(rows);
   }
@@ -516,6 +520,7 @@ export class Vault {
         await Promise.allSettled([...pending, tx.done]);
         throw e;
       }
+      if (this.viewed.size) await this.mapDisplayed(rows);
       if (moved.length && priorVersion === this.pathsVersion) this.pathsVersion++;
       this.remember(rows, local);
       if (writes.length) this.channel?.postMessage(writes.map((r) => r.entry.id));
