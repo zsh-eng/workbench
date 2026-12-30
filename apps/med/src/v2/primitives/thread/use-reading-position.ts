@@ -7,6 +7,12 @@ import {
 } from "@/v2/behaviors/scroll-anchor";
 import type { SessionTurn } from "@/v2/behaviors/stream-store";
 
+// Separate from isNearBottom: even a few pixels above the end can be
+// somewhere the reader deliberately stopped.
+function atEnd(el: HTMLElement) {
+  return el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+}
+
 function firstVisible(box: HTMLElement) {
   const { top, bottom } = box.getBoundingClientRect();
   for (const node of box.querySelectorAll<HTMLElement>("[data-turn-measure-id]")) {
@@ -49,6 +55,7 @@ export function useReadingPosition(
 
   const remember = (el: HTMLElement) => {
     if (!el.clientHeight) return;
+    landed.current = atEnd(el) ? { turns, top: el.scrollTop } : null;
     const row = firstVisible(el);
     if (!row) return;
     const { node, id, top } = row;
@@ -83,7 +90,13 @@ export function useReadingPosition(
           top: last.row.top + shift,
           blockTop: last.row.blockTop === undefined ? undefined : last.row.blockTop + shift,
         });
-      } else remember(el);
+      } else {
+        // A late diagram can grow after the initial seek. The same turn
+        // observer also sees wrapping and viewport changes. Only complete
+        // the landing if neither the transcript nor the reader has moved.
+        settleEnd(el);
+        remember(el);
+      }
       return;
     }
     // The inbox and owned session can publish provisional rows before
@@ -110,7 +123,6 @@ export function useReadingPosition(
     } else {
       el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
     }
-    landed.current = target === "latest" || destination < 0 ? { turns, top: el.scrollTop } : null;
     align(el);
     remember(el);
     seek(null);
@@ -121,6 +133,15 @@ export function useReadingPosition(
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- capture only after virtual rows are mounted and measured.
   }, [first, target, viewport, measurements, loading]);
 
+  useLayoutEffect(() => {
+    // The host can publish a fresh snapshot of the same transcript. Update
+    // the identity only if we are still at the end. Never scroll on input.
+    const last = landed.current;
+    if (!last || last.turns === turns) return;
+    const el = box.current;
+    landed.current = el?.clientHeight && atEnd(el) ? { turns, top: el.scrollTop } : null;
+  }, [box, turns]);
+
   function jumpToBottom() {
     const el = box.current;
     if (!el) return;
@@ -129,14 +150,18 @@ export function useReadingPosition(
       seek("latest");
     else el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }
-  // Lazy images may finish after the destination was measured. Only correct
-  // that same seek. Moving the scrollbar or receiving a new turn cancels it.
-  function imageLoaded(el: HTMLDivElement) {
+  function settleEnd(el: HTMLDivElement) {
     const last = landed.current;
-    if (last && last.turns === turns && el.clientHeight && el.scrollTop === last.top) {
+    if (
+      last &&
+      last.turns === turns &&
+      el.clientHeight &&
+      el.scrollTop === last.top &&
+      !atEnd(el)
+    ) {
       el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
       last.top = el.scrollTop;
     }
   }
-  return { target, destination, jumpToBottom, imageLoaded };
+  return { target, destination, jumpToBottom, imageLoaded: settleEnd };
 }

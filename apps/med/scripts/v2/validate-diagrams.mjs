@@ -62,6 +62,17 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
   const dialog = page.getByRole("dialog", { name: "Diagram", exact: true });
   const large = dialog.locator(".med-md-diagram-large > svg");
   await diagram.waitFor({ timeout: 5000 });
+  const viewport = page.locator('[data-slot="thread-scroll-viewport"]:visible');
+  const gap = () =>
+    viewport.evaluate(async (el) => {
+      for (let n = 0; n < 5; n++) await new Promise(requestAnimationFrame);
+      return Math.round(el.scrollHeight - el.clientHeight - el.scrollTop);
+    });
+  check("a late diagram finishes the original jump to latest", (await gap()) <= 1);
+  const sizeBefore = page.viewportSize();
+  await page.setViewportSize({ width: sizeBefore.width, height: sizeBefore.height - 110 });
+  check("shortening the window keeps the last line visible", (await gap()) <= 1);
+  await page.setViewportSize(sizeBefore);
   await diagram.click({ button: "right" });
   await item("Copy text").click();
   check(
