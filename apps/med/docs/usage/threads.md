@@ -65,11 +65,39 @@ as in Claude's desktop app.
 Tabs stay loaded and Med follows their agents. Archived threads are cold: Med
 does not load them or read their agents until you open one again.
 
+## Start a thread or return to a draft
+
+Open **New** in the sidebar or choose **New thread** in `⌘K`. Type the task
+first, then check the repository, agent, and worktree choice below it.
+Enter adds a line. **Start thread** (`⌘↵`) starts work.
+
+You can leave halfway through. Once you type, the page has its own address
+and a **Drafts** row named after the task. Choose a different thread, press
+Escape in the task, or use Back. Select the draft in the sidebar or search
+for it in `⌘K` to continue. Opening **New** again gives you a separate page.
+
+**Saved locally** means the text and choices survive reload in this browser
+profile at the same Med address. A different port has separate storage.
+The address contains a random ID. Sending someone that address will not
+share the text. Clearing site data removes local drafts. If storage fails,
+Med warns you to keep the window open.
+
+A successful start clears that draft. A failed start leaves it editable.
+To remove it yourself, choose **Discard draft**, then **Discard**.
+
 ## Reviewing in V2
 
 Select a passage in a message and click **Quote**. The draft shows a short
 preview. The agent receives the whole selection. You can switch threads and
 return to the draft in the same window. Reloading the window clears it.
+
+When you scroll up to read, you can keep sending messages. Incoming replies
+also leave that passage in view. Use **Jump to latest** or **New output below**
+when you want to catch up.
+
+Unsent document comments and replies also stay in this window while you
+switch threads. If the quoted passage or a line of a patch goes away, copy
+the draft or discard it and select a new place to comment.
 
 Click **Review** to read the changes beside the conversation. With no messages,
 the review opens expanded. Press `⌘E` or `Ctrl+E` to toggle the expanded view.
@@ -79,6 +107,10 @@ Press `Esc` to return to the split view. Select a subagent to read its session.
 **Sources**, **Archived**, and **Dashboards** open in the main area. Click the
 same sidebar entry again to return to the thread. In **Archived**, filter by
 title, repository, or branch and click **Restore** to reopen a thread.
+
+The sections below describe Classic's tabs, session rail, and workspaces.
+The current window uses the [page and draft flow](#start-a-thread-or-return-to-a-draft)
+above.
 
 ## Tabs and their state
 

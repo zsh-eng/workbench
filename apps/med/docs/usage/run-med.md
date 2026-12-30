@@ -51,19 +51,15 @@ the shortcuts that a browser keeps for its tabs. The app needs the background
 server, so use `med service install` to start the server at login. Each port is
 a separate app.
 
-The title bar's hide button gives Med the whole window. The branch and the
-sidebar toggle move up beside the window controls, in Med's top row, and the
-panes start below it. With
-branch tabs open, the branch tabs head the window instead. Empty parts of the
-top row move the window. Show the title bar again from the same place. Chrome
-reads this from Med's manifest at a later launch; reinstall the app to get it
-at once.
+In a supporting browser's installed window choose **Hide title bar**.
+Med places its toolbar between the window controls. Drag an empty part
+of the row to move the window. Choose **Show title bar** to restore the
+separate bar. Both choices keep your place and the current draft.
 
-Med's top row then takes the height of the strip that the system keeps for
-the window controls (38 pixels on macOS), so its controls and title sit on the
-same centre line as the traffic lights. Pages of their own, such as Sources,
-start below that row, as the panes do, with their title at the top of the
-page. In a browser tab the row is 36 pixels.
+The strip follows the height and position supplied by the browser. The
+buttons keep their own hit areas at high zoom. In fullscreen, moving the
+pointer to the top reveals the browser's window controls. Exit fullscreen
+to return to the previous layout. A regular tab keeps its own browser bar.
 
 ## Sources
 

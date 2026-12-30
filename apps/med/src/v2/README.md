@@ -14,9 +14,13 @@ file has the rules for code in this folder.
 | `design/`     | The `/design` workbench: every primitive on fixtures.            | all of the above               |
 | `app/`        | The `/v2` window: host data (`@/web/data`, `@/shared`) to props. | all of the above, `@/web/data` |
 
-Only `app/`, `theme/icons.tsx`, `theme/code.ts` and five files of
-`behaviors/` import from outside `v2`:
+The window adapts shared code in these places.
 
+- `app/` connects host data and the shared readers to the window.
+- `theme/icons.tsx` supplies the shared icons.
+- `theme/keys.ts` uses the same chord spelling, key names, and platform
+  detection as Classic. `theme/diagram.tsx` gives the shared Mermaid
+  figure its local theme. It works in a nested design preview too.
 - `behaviors/reply-quote.ts` shares Classic’s pure inline quote format.
 - `behaviors/markdown.ts` is the adapter of Med's one Markdown parser, Pierre
   Words (`@/web/markdown/words`), which is pure.
@@ -31,12 +35,14 @@ Only `app/`, `theme/icons.tsx`, `theme/code.ts` and five files of
 Write `@/…` (it is `src/…`) for every import: `@/v2/primitives/controls`.
 The linter refuses `../`.
 
-One place mounts classic components: the Dashboards page
-(`app/pages/dashboards/`) draws its panels with classic's charts, time picker
-and History menu until v2 has its own ([PROGRESS.md](PROGRESS.md), Pages from
-classic Med). For them, `app/use-dashboards.ts` imports classic's theme
-controller (`@/web/themes`). The thread adapter uses Classic's
-`useStreamedReplies` to keep text visible until the saved reply arrives.
+`app/pages/dashboards/` shares Classic's charts, time picker, and History.
+`app/FileWindow.tsx` shares its file and symbol pickers and read-only
+`FullFileView`. Opening the reader leaves the underlying page mounted.
+Keep the picker in the window's initial module graph. The very first key
+after `⌘⇧K` must go to search. Re-read the selected file on every acceptance.
+`app/use-theme-mode.ts` keeps the document and portalled controls in the
+same palette. The thread adapter uses Classic's `useStreamedReplies` to
+keep text visible until the saved reply arrives.
 
 ## Styles
 
@@ -126,16 +132,21 @@ the reason after `--`.
 
 ## Checks
 
+Run these from the workbench root. Pick a free port for each worktree.
+
 ```sh
-bun run typecheck
-bun run vp lint src/v2 tests/v2 && bun run vp fmt --check src/v2 tests/v2
-bun run vp test run --project unit tests/v2
-bun run v2:build                       # into .test-artifacts/v2/dist
-bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
-bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
-bun run v2:check                       # 182 browser checks of the window on the demo world
-bun run v2:shots --out <dir>           # every view, both themes, on the demo world
-bun run v2:shots --compare <a> <b>     # pixel differences between two runs
+bun run --cwd apps/med typecheck
+bun run --cwd apps/med lint
+bun run --cwd apps/med format:check
+bun run heavy bun run --cwd apps/med test:unit tests/v2
+bun run heavy bun run --cwd apps/med v2:build
+bun run heavy bun run --cwd apps/med v2:check --port 6443
+bun run heavy bun run --cwd apps/med v2:check --port 6443 --only files
+bun run --cwd apps/med v2:serve --port 6440
 ```
+
+`v2:serve` keeps the demo host running until you stop it. It uses a
+temporary checkout, browser address, vault, and fake agents. Use that
+environment for interaction tests and captures. `v2:dev` reads real data.
 
 `v2:build` does not touch `dist`, which the everyday Med service serves.

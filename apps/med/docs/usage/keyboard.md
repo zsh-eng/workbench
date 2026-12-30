@@ -1,9 +1,44 @@
 # Keyboard shortcuts
 
-Press `?` for **Keyboard shortcuts**, open at where you are: Review, Commit,
-File, Editor, or Pickers.
-Type to search every context by action or key, such as `close`, `zz`, or `⌘K`;
-Enter runs a row that has a command. On Linux, use Ctrl for ⌘, Alt for ⌥, and Ctrl+Alt for ⌘⌃.
+Press `?` outside a text field for **Keyboard shortcuts**. While typing,
+press `⌘K` and choose **Keyboard shortcuts**. Search by action or key, such
+as `file` or `cmd shift k`. Enter runs a command. Shortcuts for editing,
+sending, and starting a thread are reminders only.
+
+On Windows and Linux read `⌘` as Ctrl and `⌥` as Alt. The browser may keep
+some keys, including `⌘O` or `Ctrl+Tab`. Use the command palette in that case.
+
+## Current window
+
+| Where             | Action                                           | Shortcut                                            |
+| ----------------- | ------------------------------------------------ | --------------------------------------------------- |
+| Window            | Commands, thread titles and drafts               | `⌘K`                                                |
+| Window            | New thread                                       | `⌥N` outside text fields, `⌘N` in the installed app |
+| Window            | Back or forward                                  | `⌘[` or `⌘]`, also `⌃-` or `⌃⇧-` on Mac             |
+| Window            | Toggle the thread list                           | `⌘B`                                                |
+| Thread list       | Filter, then open the first match                | `/` then Enter                                      |
+| Thread list       | Move, choose, open actions, pin or unpin         | `↑` `↓`, Enter, `⇧F10`, `P`                         |
+| New               | Start the thread or leave the draft              | `⌘↵` or Escape in the task                          |
+| Thread            | Find text, review the latest hand-off            | `⌘F`, `⌥↵` when offered                             |
+| Thread            | Show Review or Changes                           | `⌥1` or `⌥2` outside text fields                    |
+| Thread            | Toggle the panel or expand it                    | `⌘⇧B` or `⌘E`                                       |
+| Message           | Mention, choose a suggestion, send               | `@`, Tab or Enter, Enter                            |
+| Files             | Find a file by name, search its contents         | `⌘⇧K` or `⌘O`, `⌘⇧F`                                |
+| Files             | Symbols in the file or project                   | `⌘⇧O`                                               |
+| Files             | Find within an open file, toggle Markdown source | `⌘F`, `⌘⇧V`                                         |
+| Files             | Resume search, close file                        | `⌥R`, `⌥W` outside text fields                      |
+| Diagram           | Copy as image, SVG or text from Copy             | `I`, `S` or `T`                                     |
+| Menus and pickers | Move, accept, dismiss                            | `↑` `↓`, Enter, Escape                              |
+| Commands          | Enter a list, return from its empty query        | Tab, Backspace                                      |
+
+Escape closes the frontmost control first. For example, close Find, then
+the file, then leave the draft. Use **Stop** to interrupt a running agent.
+On Mac, Control keys such as `⌃B` and `⌃K` keep their text-editing behavior.
+
+## Classic window
+
+Classic has its own tabs, editable files, Commit page, and pane commands.
+Its `?` guide starts in the active context.
 
 | Action                                 | Shortcut                     |
 | -------------------------------------- | ---------------------------- |
@@ -56,7 +91,7 @@ shortcuts first; the command palette has the same actions.
 
 ## Commit page
 
-Press `q` to open or leave the Commit page
+In Classic, press `q` to open or leave the Commit page
 ([Commit and push](edit-files.md#commit-and-push)). Its keys work while the
 focus is not in a text field.
 

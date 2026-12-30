@@ -51,9 +51,14 @@ for its fonts.
 - Right-click an image for **Copy image** (as PNG), its address or path, and
   **Open image in new tab**. A remote image that does not allow reading copies
   as its address.
+- In a thread, note, or file, a Mermaid diagram becomes interactive when
+  its fence is complete. Touchscreens show the controls without hovering.
+  If the diagram cannot render, **Copy source** keeps the original text
+  available. A blocked clipboard leaves the diagram open.
 - **Copy**, **Turn**, and **Full screen** sit at a diagram's corner while the
   pointer or the focus is on it. **Full screen** shows the diagram over the
-  page, up to three times its size, with zoom and drag. Escape or × closes it.
+  page in a lightbox with zoom and drag. Escape closes a menu first, then
+  the lightbox and returns focus to the diagram's button.
 - **Turn** draws a diagram top to bottom when it runs left to right, and back.
   A diagram runs the way its source says (`flowchart LR` or `TD`), except that
   a left-to-right one that a pane narrower than 640 pixels cannot fit runs

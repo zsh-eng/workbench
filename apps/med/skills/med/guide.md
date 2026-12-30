@@ -65,6 +65,21 @@ Optional for tiny diffs; one segment with one sentence is a valid guide.
   `examples`, `deps`, `build`, `scripts`, `config`, `i18n`, `assets`, `other`.
 - Pass `--generated <path|glob>...` for custom generated files.
 
+## Make the hand-off easy to follow
+
+Give a path relative to the checkout and a line number. A reader can paste
+`src/index.ts:42` in **Find file** (`⌘⇧K` or `⌘O`), inspect the source, and
+press Escape to return. `⌘⇧F` searches working files, including local edits.
+A review can show an older snapshot. Identify the revision when it matters.
+
+Use a complete `mermaid` fence for a diagram and give its main takeaway
+in text. Med waits for a complete block while a reply streams. Its **Copy**
+menu offers PNG, SVG, and Mermaid source. **Full screen** opens a lightbox.
+
+A **New** draft belongs to this browser profile and Med address. The CLI
+cannot list it or resume it. `med thread list` shows threads that already
+exist. An unfinished comment or reply is private to the current window.
+
 ## Several repositories (`--manifest -`)
 
 ```sh

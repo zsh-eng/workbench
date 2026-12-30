@@ -15,15 +15,15 @@ defines the words (thread, session, hand-off, review), and the pages under
 
 ## An agent changes code, and you review it
 
-1. **New thread** (`⌥N`, or `⌘N` in the installed app) asks where to work: a
-   repository, then a new worktree (the default) or its checkout. Write the
-   task, and Med starts the agent there. An agent that runs in a terminal or
-   the Claude app gets its own thread when it hands off.
+1. Open **New** (`⌥N` outside text fields, `⌘N` in the installed app).
+   Write your task and choose a repository, agent, and checkout. If you need
+   another thread first, open it. Come back through **Drafts**. Press
+   `⌘↵` when you want to start the agent.
 2. The agent works, then runs `med review create`. The hand-off is a card in
    the conversation, and the review opens beside the session.
-3. Read it: **Review** has the agent's guide when it wrote one, **Changes**
-   the diff, **Commit** what is left to stage, commit, and push (`⌥1`–`⌥3`).
-   The header's **+/−** splits the totals by kind of file on hover.
+3. Open **Review** (`⌥1`) for the guide or **Changes** (`⌥2`) for the
+   working diff. Expand the panel with `⌘E`. You can reply while reading
+   an earlier message and use **Jump to latest** when you are ready.
 
 ![The session beside its review, with the hand-off card and a comment waiting to send](screenshots/flows/handoff.webp)
 
@@ -117,9 +117,18 @@ flowchart LR
 
 ## Look up a file or a note
 
-- `⌘⇧K` finds a file by name, `⌘⇧F` searches file contents, and `⌘⇧O` lists
-  the symbols of the file on screen. A file the agent names opens from its
-  link.
+1. From the thread or **New**, use `⌘⇧K` or `⌘O` and type a name. A note
+   in a registered vault appears with the vault's name. For a line, type
+   a path such as `src/tides.ts:17`. Use `⌘⇧F` for a phrase in the code.
+2. Press Enter to read. `⌘⇧O` opens symbols in source code. Move the
+   selection to preview a definition. Escape returns to your line and
+   Enter stays at the declaration.
+3. Use `⌥R` to resume a file search, or Back to return to the draft.
+   For a Mermaid diagram, choose **Full screen** and then **Copy** →
+   **Copy as image**. Escape dismisses one layer at a time.
+
+### File tabs in Classic
+
 - Each file opens in a tab of its own, with its language icon, and stays
   until you close it. The gutter marks lines that changed; `⌥B` shows blame.
 - Right-click a file in a tree or a tab for **Open on GitHub**, **Open in
@@ -135,7 +144,9 @@ flowchart LR
 
 ## Browse a repository
 
-1. **Open a repository** (`⌘O`) ranks your repositories by how often and how
+In Classic, use the workspace commands below.
+
+1. **Open a repository** (`⌘⌥O`) ranks your repositories by how often and how
    recently you opened them. `↵` opens the repository's own checkout; `Tab`
    searches its branches and worktrees first.
 2. It opens on **Changes**: what the checkout's branch changed. The menu at

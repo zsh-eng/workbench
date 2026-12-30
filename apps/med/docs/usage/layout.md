@@ -1,5 +1,17 @@
 # Layout
 
+## Current window
+
+Use `⌘B` for the thread list and `⌘⇧B` for the right panel. With the panel
+open, `⌘E` gives it the workspace. Escape returns to the split view.
+On a phone the list, conversation, and open panel each have the full width.
+The desktop layout returns when the window widens.
+
+[Hide or show the installed title bar](run-med.md#install-as-an-app) from
+the browser's window menu. Fullscreen is a separate window control.
+
+The following sections describe Classic's pane and tab layout.
+
 ## Panes
 
 A workspace is a set of tiled panes: the session, the workspace's main view,

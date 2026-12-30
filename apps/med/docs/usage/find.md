@@ -1,6 +1,31 @@
 # Find files and code
 
-**Find file** (`⌘⇧K`) searches the current repository. Type part of another
+## Look something up without leaving a draft
+
+Press `⌘⇧K` or `⌘O` and type a file name. Add a line number to go straight
+there, for example `src/tides.ts:17`. The current thread's checkout or the
+repository chosen in **New** supplies the files. Select a repository or
+vault in the picker to narrow the search.
+
+- `⌘⇧F` searches file contents. Check **Working files** or the commit ID
+  beside a result to see which version will open.
+- `⌘⇧O` finds a symbol. In source code, arrows preview its declaration.
+  Press Escape to return to your line or Enter to stay there. Choose
+  **Project** for other files. From a thread or draft, project search opens
+  directly. [Universal Ctags](#symbols-and-vim-navigation) supplies symbols.
+- `⌘F` finds text in the reader. `⌘⇧V` switches between rendered Markdown
+  and its source. Both are read-only in this window.
+- `⌥R` outside a text field resumes the last file search on this page.
+  Escape dismisses a picker or Find first. Use Back or `⌥W` to close the
+  file and return to your place. The draft stays open underneath.
+- On a narrow screen, results fill the picker. Choose a row to read the
+  whole file. Widen the window and the preview comes back.
+
+## Classic workspaces
+
+These sections cover Classic's Files page, tabs, and editor.
+
+**Find file** (`⌘O`) searches the current repository. Type part of another
 registered repository's name and press **Tab** to search that one; the scope
 shows its full path, so clones and worktrees stay distinct. Backspace in an
 empty field, **Clear filters**, or the scope button goes back.

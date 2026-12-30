@@ -63,6 +63,16 @@ sentences (Markdown, `mermaid`, `chart`, or repo image paths allowed); comment
 only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
 `question`).
 
+## When pointing someone to the work
+
+- Use a repository-relative path and line, such as `src/index.ts:42`.
+  **Find file** (`⌘⇧K` or `⌘O`) accepts it. `⌘⇧F` searches file contents.
+  Use `?` outside text fields for shortcuts in the current window.
+- Keep each Mermaid diagram in a complete fenced block. Readers can open
+  **Full screen** and copy a PNG, SVG, or the source from the diagram.
+- **New** saves drafts in the browser. A draft has no session or CLI thread
+  ID until the user starts it. Never turn an unsent draft into a message.
+
 ## Comments, PRs, and threads
 
 - **Comments (`## <id> · path:line`)**: check current source first. Answer
