@@ -31,6 +31,18 @@ struct JournalCaptureTests {
     }
 
     static func main() throws {
+        for scale: CGFloat in [1, 2, 3] {
+            for pixels in stride(from: Int(240 * scale), through: Int(1_400 * scale), by: 1) {
+                let width = CGFloat(pixels) / scale
+                for shortcuts: Int? in [2, 3, nil] {
+                    let plan = JournalPhotoGrid(width: width, scale: scale, shortcuts: shortcuts)
+                    let count = CGFloat(shortcuts ?? min(6, max(3, Int(width / 128))))
+                    let used = plan.margin * 2 + count * plan.side + (count - 1) * plan.gap
+                    precondition(plan.side >= 44 && used <= width - 0.5)
+                    precondition(shortcuts == nil || plan.side == floor(plan.side))
+                }
+            }
+        }
         precondition(JournalPlaceLabel.first(nil, "  ", "\nBay   Park\n ", "Road") == "Bay Park")
         precondition(JournalPlaceLabel.first(" \t ", nil) == nil)
         precondition(JournalPlaceLabel.first(String(repeating: "🎒", count: 257), "Fallback") == "Fallback")

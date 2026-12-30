@@ -11,6 +11,25 @@ import UIKit
 import WebKit
 #endif
 
+// Leave visual gaps to FlowLayout. In particular three fractional point
+// widths can round up on a 3x display and push the last tile to a new line.
+struct JournalPhotoGrid {
+    let side, gap, margin: CGFloat
+    init(width: CGFloat, scale: CGFloat, shortcuts: Int?) {
+        let count = CGFloat(shortcuts ?? min(6, max(3, Int(width / 128))))
+        let gap: CGFloat = shortcuts == nil ? 1 : 8
+        self.gap = gap
+        let space = floor(width) - gap * (count - 1) - 1
+        if shortcuts != nil {
+            side = min(140, max(1, floor((space - 24) / count)))
+            margin = max(0, floor((space - side * count) / 2))
+        } else {
+            side = max(1, floor(space * scale / count) / scale)
+            margin = 0
+        }
+    }
+}
+
 struct JournalCaptureError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }

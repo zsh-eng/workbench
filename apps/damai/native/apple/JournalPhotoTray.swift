@@ -8,7 +8,8 @@ import UIKit
 @MainActor
 final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDelegate,
                               UICollectionViewDataSource, UICollectionViewDelegateFlowLayout,
-                              UICollectionViewDataSourcePrefetching, PHPhotoLibraryChangeObserver {
+                              UICollectionViewDataSourcePrefetching, PHPhotoLibraryChangeObserver,
+                              UIGestureRecognizerDelegate {
     var selected: ([PHAsset]) -> Void = { _ in }
     var useSystem: () -> Void = {}
     var camera: () -> Void = {}
@@ -28,6 +29,13 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
     private let tick = UISelectionFeedbackGenerator()
     private var completed = false
     private var suspended = false
+    private var refreshing = false
+    private weak var preview: Preview?
+    private static let shortcuts = UISheetPresentationController.Detent.Identifier("journal.shortcuts")
+    private let sweep = UIPanGestureRecognizer()
+    private var sweepOrigin = CGPoint.zero
+    private var sweepSelecting = false
+    private var sweepGeneration = 0
 
     private var access = PHAuthorizationStatus.notDetermined
     private var readable: Bool { access == .authorized || access == .limited }
@@ -57,7 +65,8 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .pageSheet
         if let sheet = sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
+            access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            configureSheet()
             sheet.prefersGrabberVisible = true
             sheet.prefersEdgeAttachedInCompactHeight = true
             sheet.delegate = self
@@ -66,11 +75,31 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
 
     required init?(coder: NSCoder) { fatalError() }
 
+    // Give the permission-free choices a fitted first stop. Preserve a
+    // deliberate expansion when PhotoKit reports a changed library.
+    private func configureSheet() {
+        guard let sheet = sheetPresentationController else { return }
+        let compact = !loading && count == 0 && traitCollection.preferredContentSizeCategory <= .large
+        let first: UISheetPresentationController.Detent.Identifier = compact ? Self.shortcuts : .medium
+        guard sheet.detents.first?.identifier != first else { return }
+        let expanded = (sheet.detents.count > 1 && sheet.selectedDetentIdentifier == .large)
+            || traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        // Resolve from the container only. Feeding a laid-out grid's
+        // rounded height back into an opening sheet can oscillate forever
+        // between safe-area values on the transition frame.
+        let initial: UISheetPresentationController.Detent = compact
+            ? .custom(identifier: first) { min($0.maximumDetentValue, 320) }
+            : .medium()
+        sheet.detents = [initial, .large()]
+        sheet.selectedDetentIdentifier = expanded ? .large : first
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "journal.tray"
         view.backgroundColor = .systemBackground
-        let close = JournalChrome.button("xmark", "Cancel", "journal.tray.close", size: 17, glass: false)
+        let close = JournalChrome.button("xmark", "Cancel", "journal.tray.close", size: 17)
+        close.configuration?.background.backgroundInsets = .init(top: 4, leading: 4, bottom: 4, trailing: 4)
         close.addAction(UIAction { [weak self] _ in self?.cancel() }, for: .touchUpInside)
         heading.font = .preferredFont(forTextStyle: .headline)
         heading.adjustsFontForContentSizeCategory = true
@@ -111,6 +140,11 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         grid.delegate = self
         grid.prefetchDataSource = self
         grid.alwaysBounceVertical = true
+        sweep.maximumNumberOfTouches = 1
+        sweep.delegate = self
+        sweep.addTarget(self, action: #selector(swept(_:)))
+        grid.addGestureRecognizer(sweep)
+        grid.panGestureRecognizer.require(toFail: sweep)
         grid.register(Tile.self, forCellWithReuseIdentifier: "photo")
         grid.register(Shortcut.self, forCellWithReuseIdentifier: "shortcut")
         grid.register(Note.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionFooter,
@@ -139,7 +173,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         add.titleLabel?.minimumScaleFactor = 0.65
         add.accessibilityIdentifier = "journal.tray.add"
         add.addAction(UIAction { [weak self] _ in
-            guard let self, !chosen.isEmpty, chosen.count <= limit else { return }
+            guard let self, canPick, !chosen.isEmpty, chosen.count <= limit else { return }
             let picked = chosen
             finish { [selected = self.selected] in selected(picked) }
         }, for: .touchUpInside)
@@ -175,7 +209,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
             stack.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
             header.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
-            close.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 5),
+            close.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 9),
             close.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             close.widthAnchor.constraint(equalToConstant: 44),
             close.heightAnchor.constraint(equalToConstant: 44),
@@ -202,9 +236,15 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
 
     // Keep unchosen photos out of the app switcher. The user's Photos
     // selection and authorization may change in Settings while we're away.
+    private func ownsScene(_ notification: Notification) -> Bool {
+        guard let scene = notification.object as? UIWindowScene else { return false }
+        return scene === view.window?.windowScene || scene === preview?.viewIfLoaded?.window?.windowScene
+    }
+
     @objc private func hidePhotos(_ notification: Notification) {
-        guard let scene = notification.object as? UIWindowScene, scene === view.window?.windowScene else { return }
+        guard ownsScene(notification) else { return }
         suspended = true
+        preview?.hidePhoto()
         generation += 1
         stopCaching()
         grid.alpha = 0
@@ -212,7 +252,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
     }
 
     @objc private func resume(_ notification: Notification) {
-        guard let scene = notification.object as? UIWindowScene, scene === view.window?.windowScene else { return }
+        guard ownsScene(notification) else { return }
         suspended = false
         refresh()
     }
@@ -291,7 +331,9 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
                 DispatchQueue.main.async { [weak self] in self?.refresh() }
             }
         case .limited:
-            PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: self)
+            PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: self) { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in self?.refresh() }
+            }
         case .denied:
             if let settings = URL(string: UIApplication.openSettingsURLString) {
                 UIApplication.shared.open(settings)
@@ -320,6 +362,13 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
             manager = PHCachingImageManager()
             replace(nil)
         }
+        refreshing = true
+        add.isEnabled = false
+        if access == .limited {
+            // A limited library can revoke a photo without changing status.
+            grid.alpha = 0
+            preview?.hidePhoto()
+        }
         // PHFetchResult is lazy. Don't enumerate a library or decode an
         // original while opening the sheet. Browse reaches older albums.
         queries.async { [weak self] in
@@ -342,6 +391,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
 
     private func replace(_ next: PHFetchResult<PHAsset>?) {
         stopCaching()
+        refreshing = false
         assets = next
         // The user can change their limited selection or delete an image in
         // another window. Keep the order of the remaining authorized assets.
@@ -350,6 +400,15 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
             let index = next.index(of: asset)
             return index == NSNotFound ? nil : next.object(at: index)
         }
+        if let preview, !preview.isBeingDismissed {
+            if let asset = current(preview.asset) {
+                preview.show(asset, order: position(asset), full: chosen.count == limit)
+            } else {
+                preview.hidePhoto()
+                preview.dismiss(animated: false)
+            }
+        }
+        configureSheet()
         limited.isHidden = access != .limited || count == 0
         grid.reloadData()
         grid.alpha = 1
@@ -387,7 +446,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         if limit == 0 { return "This entry already has 12 photos. Remove one to add another." }
         switch access {
         case .notDetermined:
-            return "Browse to share individual photos, or allow access to see recent photos here."
+            return "Use Browse to choose photos without giving library access."
         case .limited:
             return "No photos are shared with Damai. Browse your library or change your selection."
         case .denied:
@@ -404,10 +463,9 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         guard width > 0 else { return }
         let scale = max(traitCollection.displayScale, 1)
         let empty = !loading && count == 0
-        let columns = CGFloat(empty ? routes.count : min(6, max(3, Int(width / 128))))
-        let fitted = max(1, floor((width - columns + 1) * scale / columns) / scale)
-        let side = empty ? min(148, fitted) : fitted
-        let margin = empty ? max(0, floor((width - (side + 1) * columns + 1) / 2)) : 0
+        let fit = JournalPhotoGrid(width: width, scale: scale, shortcuts: empty ? routes.count : nil)
+        let side = fit.side, margin = fit.margin, gap = fit.gap
+        if flow.minimumInteritemSpacing != gap { flow.minimumInteritemSpacing = gap }
         let inset = UIEdgeInsets(top: 0, left: margin, bottom: 0, right: margin)
         if flow.sectionInset != inset { flow.sectionInset = inset }
         // Reuse one PhotoKit size across small iPad window resizes.
@@ -428,11 +486,15 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
 
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout,
                         referenceSizeForFooterInSection section: Int) -> CGSize {
-        guard let note else { return .zero }
         let width = collectionView.bounds.width
+        return CGSize(width: width, height: noteHeight(width))
+    }
+
+    private func noteHeight(_ width: CGFloat) -> CGFloat {
+        guard let note else { return 0 }
         let text = (note as NSString).boundingRect(with: CGSize(width: max(1, width - 44), height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: UIFont.preferredFont(forTextStyle: .subheadline)], context: nil)
-        return CGSize(width: width, height: ceil(text.height) + 36)
+        return ceil(text.height) + 34
     }
 
     func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String,
@@ -446,6 +508,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
     func collectionView(_ collectionView: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
         if path.item < routes.count {
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "shortcut", for: path) as! Shortcut
+            cell.shortcut = !loading && count == 0
             switch routes[path.item] {
             case .camera: cell.show("Camera", "camera.fill", "camera", enabled: chosen.isEmpty && limit > 0)
             case .browse: cell.show("Browse", "photo.stack", "browse", enabled: limit > 0)
@@ -459,6 +522,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         let tile = collectionView.dequeueReusableCell(withReuseIdentifier: "photo", for: path) as! Tile
         if let assets {
             let asset = assets.object(at: path.item - 1)
+            tile.owner = self
             tile.asset = asset
             tile.accessibilityIdentifier = "journal.tray.photo.\(path.item - 1)"
         }
@@ -509,7 +573,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt path: IndexPath) {
         collectionView.deselectItem(at: path, animated: false)
-        guard !completed, limit > 0 else { return }
+        guard !completed, !suspended, limit > 0 else { return }
         if path.item < routes.count {
             guard chosen.isEmpty else { return }
             switch routes[path.item] {
@@ -519,23 +583,99 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
             }
             return
         }
-        guard let tile = collectionView.cellForItem(at: path) as? Tile, let asset = tile.asset else { return }
-        if let index = position(asset) {
-            chosen.remove(at: index)
-        } else {
-            if tile.unavailable {
-                journalError(JournalCaptureError("Open this photo in Photos to download it, then try again."))
-                return
-            }
-            guard tile.hasPreview else { return }
-            guard chosen.count < limit else {
-                journalError(JournalCaptureError("An entry can have 12 photos. Deselect one to choose a different photo."))
-                return
-            }
-            chosen.append(asset)
+        if let tile = collectionView.cellForItem(at: path) as? Tile {
+            _ = pick(tile, previewing: true)
         }
+    }
+
+    private var canPick: Bool {
+        !completed && !suspended && !refreshing && readable && limit > 0
+            && PHPhotoLibrary.authorizationStatus(for: .readWrite) == access
+    }
+
+    private func current(_ asset: PHAsset) -> PHAsset? {
+        guard let assets else { return nil }
+        let index = assets.index(of: asset)
+        return index == NSNotFound ? nil : assets.object(at: index)
+    }
+
+    private func toggle(_ asset: PHAsset, tile: Tile? = nil) {
+        if let index = position(asset) { chosen.remove(at: index) }
+        else { chosen.append(asset) }
         tick.selectionChanged()
         updateSelection(animated: tile)
+    }
+
+    private func pick(_ tile: Tile, previewing: Bool = false) -> Bool {
+        guard canPick, presentedViewController == nil, let asset = tile.asset,
+              grid.indexPath(for: tile) != nil else { return false }
+        let order = position(asset)
+        if order == nil || previewing {
+            if tile.unavailable {
+                journalError(JournalCaptureError("Open this photo in Photos to download it, then try again."))
+                return false
+            }
+            guard tile.hasPreview else { return false }
+        }
+        if previewing {
+            let screen = Preview(asset: asset)
+            preview = screen
+            screen.show(asset, order: order, full: chosen.count == limit, thumbnail: tile.image.image)
+            screen.choose = { [weak self, weak screen] in
+                guard let self, let screen, preview === screen, canPick, !screen.isBeingDismissed,
+                      let found = current(asset), position(found) != nil || chosen.count < limit else { return }
+                toggle(found)
+                screen.dismiss(animated: JournalChrome.moving)
+            }
+            present(screen, animated: JournalChrome.moving)
+        } else {
+            guard order != nil || chosen.count < limit else {
+                journalError(JournalCaptureError("An entry can have 12 photos. Deselect one to choose a different photo."))
+                return false
+            }
+            toggle(asset, tile: tile)
+        }
+        return true
+    }
+
+    // A horizontal start selects (or deselects) every tile crossed, once.
+    // A scroll or a sheet pull can win before we change a single badge.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gesture === sweep, canPick, !UIAccessibility.isVoiceOverRunning, !grid.isDecelerating else { return false }
+        let origin = touch.location(in: grid)
+        guard origin.x > 44, let path = grid.indexPathForItem(at: origin),
+              let tile = grid.cellForItem(at: path) as? Tile, tile.hasPreview, let asset = tile.asset else { return false }
+        sweepOrigin = origin
+        sweepGeneration = generation
+        sweepSelecting = position(asset) == nil
+        return true
+    }
+
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        let point = gesture.location(in: grid)
+        let dx = abs(point.x - sweepOrigin.x), dy = abs(point.y - sweepOrigin.y)
+        return gesture === sweep && sweepGeneration == generation && dx > 8 && dy <= 5 && dx > dy * 2
+    }
+
+    @objc private func swept(_ gesture: UIPanGestureRecognizer) {
+        // Approval was checked at touch-down. Refresh and background both
+        // change generation, including when limited access keeps its status.
+        guard sweepGeneration == generation, !completed, !suspended,
+              gesture.state == .began || gesture.state == .changed || gesture.state == .ended else { return }
+        let end = gesture.location(in: grid)
+        let dx = end.x - sweepOrigin.x, dy = end.y - sweepOrigin.y
+        // Fast drags can cross a whole thumbnail between samples.
+        let steps = max(1, Int(ceil(hypot(dx, dy) / max(1, flow.itemSize.width * 0.5))))
+        for step in 0...steps {
+            let t = CGFloat(step) / CGFloat(steps)
+            let point = CGPoint(x: sweepOrigin.x + dx * t, y: sweepOrigin.y + dy * t)
+            guard let path = grid.indexPathForItem(at: point),
+                  let tile = grid.cellForItem(at: path) as? Tile, let asset = tile.asset,
+                  (position(asset) == nil) == sweepSelecting,
+                  !sweepSelecting || (tile.hasPreview && chosen.count < limit) else { continue }
+            toggle(asset, tile: tile)
+        }
+        sweepOrigin = end
     }
 
     private func position(_ asset: PHAsset) -> Int? {
@@ -560,7 +700,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         action.accessibilityIdentifier = picking ? "journal.tray.clear" : "journal.tray.browse"
         tabs.isHidden = !allowsOtherKinds || picking
         add.isHidden = !tabs.isHidden
-        add.isEnabled = picking
+        add.isEnabled = picking && !refreshing && !suspended
         add.configuration?.title = !picking ? "Add Photos" : chosen.count == 1 ? "Add 1 Photo" : "Add \(chosen.count) Photos"
         if tile != nil && UIAccessibility.isVoiceOverRunning {
             UIAccessibility.post(notification: .announcement, argument: "\(chosen.count) of \(limit) selected")
@@ -571,7 +711,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         let label = UILabel()
         override init(frame: CGRect) {
             super.init(frame: frame)
-            label.textColor = .secondaryLabel
+            label.textColor = JournalChrome.secondary
             label.font = .preferredFont(forTextStyle: .subheadline)
             label.adjustsFontForContentSizeCategory = true
             label.numberOfLines = 0
@@ -588,6 +728,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
     private final class Shortcut: UICollectionViewCell {
         private let icon = UIImageView()
         private let text = UILabel()
+        var shortcut = false
         override init(frame: CGRect) {
             super.init(frame: frame)
             isAccessibilityElement = true
@@ -603,7 +744,10 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         required init?(coder: NSCoder) { fatalError() }
 
         func show(_ label: String, _ symbol: String, _ name: String, enabled: Bool = true) {
-            let camera = name == "camera"
+            let camera = name == "camera" && !shortcut
+            layer.cornerRadius = shortcut ? 17 : 0
+            layer.cornerCurve = .continuous
+            text.numberOfLines = shortcut ? 2 : 1
             backgroundColor = camera ? UIColor(white: 0.13, alpha: 1) : .secondarySystemBackground
             icon.image = JournalChrome.symbol(symbol, size: camera ? 32 : 26, weight: .medium)
             icon.tintColor = camera ? .white : JournalChrome.action
@@ -624,15 +768,165 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         }
         override func layoutSubviews() {
             super.layoutSubviews()
-            let height = text.text == nil ? 0 : min(text.font.lineHeight + 8, bounds.height * 0.45)
+            let fit = text.sizeThatFits(CGSize(width: max(1, bounds.width - 8), height: bounds.height))
+            let height = text.text == nil ? 0 : min(fit.height + 6, bounds.height * 0.48)
             icon.frame = CGRect(x: 0, y: bounds.midY - 20 - height / 2, width: bounds.width, height: 40)
             text.frame = CGRect(x: 4, y: icon.frame.maxY, width: bounds.width - 8, height: height)
         }
     }
 
-    private final class Tile: UICollectionViewCell {
-        var asset: PHAsset?
+    // Preview stays over the tray, so its scene notifications also protect
+    // the full-screen image. Only Add, back on the tray, starts an import.
+    private final class Preview: UIViewController, UIScrollViewDelegate {
+        let asset: PHAsset
+        var choose: (() -> Void)?
+        private let close = JournalChrome.button("xmark", "Close preview", "journal.tray.preview.close", size: 17)
+        private let confirm = UIButton(type: .system)
+        private let scroll = UIScrollView()
         private let image = UIImageView()
+        private var request = PHInvalidImageRequestID
+        private var version = 0
+
+        init(asset: PHAsset) {
+            self.asset = asset
+            super.init(nibName: nil, bundle: nil)
+            modalPresentationStyle = .overFullScreen
+            modalTransitionStyle = .crossDissolve
+            overrideUserInterfaceStyle = .dark
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .black
+            view.accessibilityIdentifier = "journal.tray.preview"
+            close.addAction(UIAction { [weak self] _ in self?.done() }, for: .touchUpInside)
+            confirm.configuration = .filled()
+            confirm.configuration?.cornerStyle = .capsule
+            confirm.configuration?.baseBackgroundColor = JournalChrome.send
+            confirm.accessibilityIdentifier = "journal.tray.preview.select"
+            confirm.addAction(UIAction { [weak self] _ in self?.choose?() }, for: .touchUpInside)
+            scroll.contentInsetAdjustmentBehavior = .never
+            scroll.delegate = self
+            scroll.showsHorizontalScrollIndicator = false
+            scroll.showsVerticalScrollIndicator = false
+            scroll.maximumZoomScale = 5
+            image.contentMode = .scaleAspectFit
+            image.isAccessibilityElement = true
+            image.accessibilityTraits = .image
+            image.accessibilityLabel = "Photo"
+            scroll.addSubview(image)
+            let double = UITapGestureRecognizer(target: self, action: #selector(zoom(_:)))
+            double.numberOfTapsRequired = 2
+            scroll.addGestureRecognizer(double)
+            for part in [scroll, close, confirm] { view.addSubview(part) }
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            let safe = view.safeAreaLayoutGuide.layoutFrame
+            close.frame = CGRect(x: safe.minX + 12, y: safe.minY + 4, width: 44, height: 44)
+            let width = max(1, min(340, safe.width - 32))
+            let height = max(48, confirm.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+            confirm.frame = CGRect(x: safe.midX - width / 2, y: safe.maxY - height - 8, width: width, height: height)
+            let frame = CGRect(x: 0, y: close.frame.maxY, width: view.bounds.width,
+                               height: max(0, confirm.frame.minY - close.frame.maxY - 8))
+            guard scroll.frame != frame else { return }
+            scroll.frame = frame
+            fit()
+        }
+
+        // Zoom the image itself. A landscape shot on a tall screen otherwise
+        // has more empty scrollable space than image after a pinch.
+        private func fit() {
+            guard let size = image.image?.size, size.width > 0, size.height > 0, !scroll.bounds.isEmpty else { return }
+            scroll.zoomScale = 1
+            let factor = min(scroll.bounds.width / size.width, scroll.bounds.height / size.height)
+            image.frame = CGRect(x: 0, y: 0, width: size.width * factor, height: size.height * factor)
+            scroll.contentSize = image.bounds.size
+            scrollViewDidZoom(scroll)
+        }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            image.center = CGPoint(x: max(scrollView.bounds.width, scrollView.contentSize.width) / 2,
+                                   y: max(scrollView.bounds.height, scrollView.contentSize.height) / 2)
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { image }
+
+        @objc private func zoom(_ gesture: UITapGestureRecognizer) {
+            if scroll.zoomScale > 1 { scroll.setZoomScale(1, animated: JournalChrome.moving); return }
+            let p = gesture.location(in: image)
+            guard image.image != nil, image.bounds.contains(p) else { return }
+            let size = CGSize(width: scroll.bounds.width / 3, height: scroll.bounds.height / 3)
+            scroll.zoom(to: CGRect(x: p.x - size.width / 2, y: p.y - size.height / 2,
+                                   width: size.width, height: size.height), animated: JournalChrome.moving)
+        }
+
+        override var keyCommands: [UIKeyCommand]? {
+            [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(done))]
+        }
+
+        @objc private func done() { dismiss(animated: JournalChrome.moving) }
+        override func accessibilityPerformEscape() -> Bool { done(); return true }
+
+        func show(_ asset: PHAsset, order: Int?, full: Bool, thumbnail: UIImage? = nil) {
+            loadViewIfNeeded()
+            // Only the initial tap supplies a thumbnail. A library refresh can
+            // replace the photo's contents without changing its identifier.
+            hidePhoto()
+            if let thumbnail {
+                image.image = thumbnail
+                fit()
+            }
+            let blocked = order == nil && full
+            let title = order != nil ? "Deselect Photo" : blocked ? "Photo Limit Reached" : "Select Photo"
+            confirm.configuration?.title = title
+            confirm.accessibilityValue = order.map { "Selection \($0 + 1)" }
+            confirm.isEnabled = !blocked && (thumbnail != nil || order != nil)
+            view.setNeedsLayout()
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .opportunistic
+            options.isNetworkAccessAllowed = false
+            options.resizeMode = .fast
+            let ticket = version
+            request = PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 2048, height: 2048),
+                                                            contentMode: .aspectFit, options: options) { [weak self] picture, info in
+                guard info?[PHImageCancelledKey] as? Bool != true else { return }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, version == ticket else { return }
+                    if let picture {
+                        let refit = image.image == nil || scroll.zoomScale == 1
+                        image.image = picture
+                        if refit { fit() }
+                        confirm.configuration?.title = title
+                        confirm.isEnabled = !blocked
+                    } else if image.image == nil && order == nil {
+                        confirm.configuration?.title = "Preview Unavailable"
+                    }
+                }
+            }
+        }
+
+        func hidePhoto() {
+            version += 1
+            if request != PHInvalidImageRequestID { PHImageManager.default().cancelImageRequest(request) }
+            request = PHInvalidImageRequestID
+            image.image = nil
+            confirm.isEnabled = false
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            hidePhoto()
+        }
+    }
+
+    private final class Tile: UICollectionViewCell {
+        weak var owner: JournalPhotoTray?
+        var asset: PHAsset?
+        let image = UIImageView()
+        private let check = UIButton(type: .custom)
         private let badge = UILabel()
         private let cloud = UIImageView(image: JournalChrome.symbol("icloud.slash", size: 22))
         private weak var manager: PHImageManager?
@@ -652,12 +946,23 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
             cloud.isHidden = true
             badge.layer.borderWidth = 1.8
             badge.layer.borderColor = UIColor.white.cgColor
-            badge.layer.cornerRadius = 12
+            badge.layer.cornerRadius = 13
             badge.layer.masksToBounds = true
             badge.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
             badge.textAlignment = .center
             badge.textColor = .white
-            for part in [image, cloud, badge] { contentView.addSubview(part) }
+            check.isAccessibilityElement = false
+            check.isPointerInteractionEnabled = true
+            check.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                _ = owner?.pick(self)
+            }, for: .touchUpInside)
+            check.addSubview(badge)
+            for part in [image, cloud, check] { contentView.addSubview(part) }
+            accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Preview photo") { [weak self] _ in
+                guard let self else { return false }
+                return owner?.pick(self, previewing: true) == true
+            }]
         }
         required init?(coder: NSCoder) { fatalError() }
 
@@ -668,14 +973,20 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
             super.layoutSubviews()
             image.frame = bounds
             cloud.frame = bounds
-            badge.center = CGPoint(x: bounds.maxX - 19, y: 19)
-            badge.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
+            check.frame = CGRect(x: bounds.maxX - 44, y: 0, width: 44, height: 44)
+            badge.center = CGPoint(x: check.bounds.midX, y: check.bounds.midY)
+            badge.bounds = CGRect(x: 0, y: 0, width: 26, height: 26)
+        }
+
+        override func accessibilityActivate() -> Bool {
+            owner?.pick(self) == true
         }
 
         override func prepareForReuse() {
             super.prepareForReuse()
             releasePhoto()
             asset = nil
+            owner = nil
             accessibilityIdentifier = nil
         }
 
