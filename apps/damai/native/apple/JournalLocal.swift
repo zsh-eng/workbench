@@ -194,23 +194,63 @@ actor JournalLocal {
         text.precomposedStringWithCompatibilityMapping.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
-    func index(_ db: JournalSQL, _ event: JournalRecord) throws {
+    private func index(_ db: JournalSQL, _ event: JournalRecord, verified: Data? = nil) throws {
         let body = event.body
         var text = [body.title, body.text, body.label, body.transcript].compactMap { $0 }.joined(separator: "\n")
         if let photos = body.photos { for photo in photos { text += "\n" + photo.name } }
-        if body.kind == .document, let file = body.file,
-           let bytes = try db.data("SELECT content FROM objects WHERE digest=?", [.s(file.digest)]) {
-            text += "\n" + String(decoding: bytes, as: UTF8.self)
+        if body.kind == .document, let file = body.file {
+            if let verified {
+                text += "\n" + String(decoding: verified, as: UTF8.self)
+            } else if case .success(let bytes) = try readObject(db, file) {
+                text += "\n" + String(decoding: bytes, as: UTF8.self)
+            } else {
+                try need(db, file, for: event)
+            }
         }
         try db.run("INSERT OR REPLACE INTO search VALUES(?,?)", [.s(event.message), .s(Self.fold(text))])
     }
 
-    func bytes(_ file: JournalFile) throws -> Data {
-        guard let data = try database().data("SELECT content FROM objects WHERE digest=?", [.s(file.digest)]) else {
-            throw JournalProblem.missing
+    private func need(_ db: JournalSQL, _ file: JournalFile, for record: JournalRecord) throws {
+        let small = record.body.kind == .document || record.body.photos?.contains { $0.preview.digest == file.digest } == true
+        try db.run("""
+            INSERT INTO needed VALUES(?,?,?) ON CONFLICT(digest)
+             DO UPDATE SET priority=min(priority,excluded.priority)
+            """, [.s(file.digest), .i(small ? 0 : 1), .data(try encoder.encode(file))])
+    }
+
+    private func readObject(_ db: JournalSQL, _ file: JournalFile) throws -> Result<Data, JournalProblem> {
+        guard let data = try db.data("SELECT content FROM objects WHERE digest=?", [.s(file.digest)]) else {
+            return .failure(.missing)
         }
-        guard data.count == file.size, JournalFile.hash(data) == file.digest else { throw JournalProblem.corrupt }
-        return data
+        guard data.count == file.size, JournalFile.hash(data) == file.digest else { return .failure(.corrupt) }
+        return .success(data)
+    }
+
+    // Only a committed revision may authorize a network lookup. Drafts
+    // share the local object table but never supply a digest to sync.
+    // Recheck under the write lock in case another reader already repaired it.
+    func localCopy(_ file: JournalFile) throws -> Result<Data, JournalProblem> {
+        let db = try database()
+        let result = try readObject(db, file)
+        guard case .failure = result else { return result }
+        return try db.transaction {
+            let current = try readObject(db, file)
+            if case .failure = current,
+               let data = try db.data("""
+                SELECT r.payload FROM refs f JOIN revisions r ON r.id=f.revision
+                WHERE f.digest=? AND f.size=? LIMIT 1
+                """, [.s(file.digest), .i(Int64(file.size))]) {
+                let owner = try decoder.decode(JournalRecord.self, from: data)
+                if let ref = owner.body.files.first(where: { $0.digest == file.digest && $0.size == file.size }) {
+                    try need(db, ref, for: owner)
+                }
+            }
+            return current
+        }
+    }
+
+    func bytes(_ file: JournalFile) throws -> Data {
+        try localCopy(file).get()
     }
 
     func markdown(_ record: JournalRecord) throws -> String {
@@ -253,19 +293,22 @@ actor JournalLocal {
             try db.run("DELETE FROM staged WHERE key=?", [.s(value.key)])
             for ref in value.body.files {
                 if let data = files[ref.digest] { try put(db, ref, data) }
-                guard let length = try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)]) else {
+                let length = try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)])
+                if length != String(ref.size) {
                     // Caption edits can outlive a partial download. Only a
                     // committed parent can supply a reference without bytes.
                     // Its revision keeps the file queued and owns it on disk.
-                    guard let base = value.base,
-                          try db.one("SELECT 1 FROM needed WHERE digest=?", [.s(ref.digest)]) != nil,
-                          try value.parents.contains(where: { id in
-                              guard let parent = try event(id), parent.message == base else { return false }
-                              return parent.body.files.contains(ref)
-                          }) else { throw JournalProblem.missing }
+                    var owner: JournalRecord?
+                    for id in value.parents {
+                        if let parent = try event(id), parent.message == value.base, parent.body.files.contains(ref) {
+                            owner = parent
+                            break
+                        }
+                    }
+                    guard let parent = owner else { throw length == nil ? JournalProblem.missing : JournalProblem.corrupt }
+                    try need(db, ref, for: parent)
                     continue
                 }
-                guard length == String(ref.size) else { throw JournalProblem.corrupt }
                 try db.run("INSERT OR IGNORE INTO staged VALUES(?,?)", [.s(value.key), .s(ref.digest)])
             }
             try db.run("INSERT OR REPLACE INTO drafts VALUES(?,?,?)", [.s(value.key), .s(value.token), .data(try encoder.encode(value))])
@@ -287,7 +330,7 @@ actor JournalLocal {
             JOIN heads h ON h.message=r.message AND h.id=r.id
             WHERE f.digest=? AND h.kind='document'
             """, [.s(file.digest)]) { try decoder.decode(JournalRecord.self, from: JournalSQL.bytes($0)) }
-        for doc in documents { try index(db, doc) }
+        for doc in documents { try index(db, doc, verified: data) }
     }
 
     // Validate both sides of every link. A newer page can include children
@@ -323,15 +366,13 @@ actor JournalLocal {
                length != String(ref.size) { throw JournalProblem.invalid }
             try db.run("INSERT OR IGNORE INTO refs VALUES(?,?,?)", [.s(ref.digest), .s(record.id), .i(Int64(ref.size))])
             let length = try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)])
-            if let length {
-                guard length == String(ref.size) else { throw JournalProblem.corrupt }
-            } else {
-                guard !local else { throw JournalProblem.missing }
-                let small = record.body.kind == .document || record.body.photos?.contains { $0.preview.digest == ref.digest } == true
-                try db.run("""
-                    INSERT INTO needed VALUES(?,?,?) ON CONFLICT(digest)
-                     DO UPDATE SET priority=min(priority,excluded.priority)
-                    """, [.s(ref.digest), .i(small ? 0 : 1), .data(try encoder.encode(ref))])
+            if length != String(ref.size) {
+                guard !local else { throw length == nil ? JournalProblem.missing : JournalProblem.corrupt }
+                // A valid local object (including a staged one) proves the
+                // claimed remote size is wrong. Never invalidate that copy.
+                if length != nil, let stored = try db.data("SELECT content FROM objects WHERE digest=?", [.s(ref.digest)]),
+                   JournalFile.hash(stored) == ref.digest { throw JournalProblem.invalid }
+                try need(db, ref, for: record)
             }
         }
         var tips = (previous?.tips ?? []).filter { !record.parents.contains($0) }
@@ -373,10 +414,12 @@ actor JournalLocal {
         guard let author = try db.one("SELECT value FROM settings WHERE key='author'") else { throw JournalProblem.storage }
         guard draft.parents.isEmpty == (draft.base == nil), Set(draft.parents).count == draft.parents.count
         else { throw JournalProblem.invalid }
+        // Keep recovery independent of a failed send. Existing objects are
+        // immutable by digest. append checks their presence again under lock.
+        for ref in body.files where attachments[ref.digest] == nil { _ = try bytes(ref) }
         return try db.transaction {
             for ref in body.files {
                 if let data = attachments[ref.digest] { try put(db, ref, data) }
-                else { _ = try bytes(ref) }
             }
             // A resolution may span more than one wire revision. Fold only
             // the observed parents, never tips that arrived during editing.

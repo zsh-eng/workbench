@@ -404,6 +404,10 @@ private actor JournalExchange {
         } else {
             guard let length = head.length, Int(length) != nil else { throw JournalSyncError.invalid }
             guard length == String(file.size) else { throw JournalProblem.corrupt }
+            // A verified hub copy is sufficient to commit the revision.
+            // The local copy may have been damaged since an earlier PUT.
+            // Queue that repair without holding back the valid remote edit.
+            _ = try await journal.localCopy(file)
         }
         uploaded.insert(file.digest)
     }

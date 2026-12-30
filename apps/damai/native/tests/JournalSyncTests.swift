@@ -27,6 +27,15 @@ private extension JournalLocal {
         let db = try database()
         try db.transaction { for record in records { try append(db, record, local: local) } }
     }
+
+    func damage(_ file: JournalFile, replacement: Data? = nil) throws {
+        let db = try database()
+        if let replacement {
+            try db.run("UPDATE objects SET content=? WHERE digest=?", [.data(replacement), .s(file.digest)])
+        } else {
+            try db.run("DELETE FROM objects WHERE digest=?", [.s(file.digest)])
+        }
+    }
 }
 
 private func id(_ n: Int) -> String { String(format: "12345678-c504-4c57-a652-%012llx", Int64(n)) }
@@ -72,6 +81,7 @@ private struct JournalSyncTests {
             try await suite.pairing()
             try await suite.history()
             try await suite.media()
+            try await suite.localRecovery()
             try await suite.concurrent()
             let replay = env["DAMAI_JOURNAL_SYNC_SEED"]
             guard let first = UInt64(replay ?? "301"),
@@ -256,6 +266,124 @@ private struct JournalSyncTests {
         try await writer.sync(pair)
         try check(try await writer.head(album.id) == merged)
         try check(try await reader.syncCounts().pending == 0)
+    }
+
+    func localRecovery() async throws {
+        let source = replica("first"), db = replica("cold")
+        let privateBytes = Data([31, 32, 33])
+        let privateFile = JournalFile(data: privateBytes, type: "audio/mp4")
+        let draft = JournalDraft(body: JournalBody(kind: .voice, text: "", file: privateFile, duration: 200, peaks: []))
+        try await db.save(draft, replacing: nil, files: [privateFile.digest: privateBytes])
+        // An inconsistent incoming alias must not capture or evict a good draft.
+        let wrongSize = #"{"digest":"\#(privateFile.digest)","size":2,"type":"audio/mp4"}"#
+        var invalid = draft.body
+        invalid.file = try JSONDecoder().decode(JournalFile.self, from: Data(wrongSize.utf8))
+        let bad = try JournalRecord.make(body: invalid, author: id(803), parents: [])
+        try await rejects(JournalProblem.invalid) { try await db.add([bad], local: false) }
+        try check(try await db.event(bad.id) == nil)
+        try check(try await db.bytes(privateFile) == privateBytes)
+        try await db.damage(privateFile, replacement: Data([1, 2, 3]))
+        try await rejects(JournalProblem.corrupt) { _ = try await db.send(draft, replacing: draft.token) }
+        try await db.damage(privateFile)
+        try await rejects(JournalProblem.missing) { _ = try await db.bytes(privateFile) }
+        try check(try await db.draft(draft.key) == draft)
+        try check(try await db.syncCounts().missing == 0)
+        try fault()
+        try await db.sync(proxy)
+        try check(try calls() == ["hello", "after"])
+
+        // Two committed messages share bytes under different media types.
+        // A failed send must leave the recovery request outside its rollback.
+        let markdown = "An excerpt\n\nRecovery needle"
+        let bytes = Data(markdown.utf8), voice = JournalFile(data: bytes, type: "audio/mp4")
+        let clip = JournalBody(kind: .voice, text: "First", file: voice, duration: 200, peaks: [])
+        let audio = try await source.send(JournalDraft(body: clip), replacing: nil, files: [voice.digest: bytes])
+        let document = try await source.send(JournalDraft(name: "Shared", markdown: markdown), replacing: nil)
+        try await source.sync(pair)
+        try await db.sync(pair)
+        var edit = JournalDraft(body: clip, parents: [audio.event.id], base: audio.id)
+        edit.body.text = "Caption"
+        try await db.save(edit, replacing: nil)
+        try await db.damage(voice)
+        try await rejects(JournalProblem.missing) { _ = try await db.send(edit, replacing: edit.token) }
+        try check(try await db.draft(edit.key) == edit)
+        try check(try await db.syncCounts() == JournalSyncCounts(missing: 1, hub: hub.id))
+        try await replica("cold").sync(pair)
+        try check(try await db.bytes(voice) == bytes)
+        try await db.damage(voice, replacement: Data([1]))
+        let previous = edit.token
+        edit.token = id(804)
+        edit.body.text += " changed offline"
+        try await db.save(edit, replacing: previous)
+        try check(try await db.draft(edit.key) == edit)
+        try check(try await db.syncCounts().missing == 1)
+        try await db.sync(pair)
+        try check(try await db.bytes(voice) == bytes)
+
+        // A response of the right length is not proof of integrity. Retry
+        // exactly once per pass and repair every alias with one verified GET.
+        try await db.damage(voice, replacement: Data(repeating: 65, count: bytes.count))
+        try await rejects(JournalProblem.corrupt) { _ = try await db.markdown(document.event) }
+        try await rejects(JournalProblem.corrupt) { _ = try await db.bytes(voice) }
+        let alias = try await source.send(JournalDraft(name: "Alias", markdown: markdown), replacing: nil)
+        try await source.sync(pair)
+        try fault("damaged")
+        try await rejects(JournalProblem.corrupt) { try await replica("cold").sync(proxy) }
+        try check(try calls().filter { $0 == "GET" }.count == 1)
+        try check(try await db.syncCounts().missing == 1)
+        try check(try await db.page(query: "AAAAAAAA").isEmpty)
+        try fault()
+        try await replica("cold").sync(proxy)
+        try check(try calls().filter { $0 == "GET" }.count == 1)
+        try check(try await db.markdown(document.event) == markdown)
+        try check(try await db.bytes(voice) == bytes)
+        try check(try await Set(db.page(query: "Recovery needle").map(\.id)) == [document.id, alias.id])
+        try check(try await db.draft(draft.key) == draft)
+
+        // A local-only object has no upstream copy yet. Keep its whole
+        // branch pending, but send a later message and fetch a good file.
+        let text = "Pending local body"
+        let blocked = try await db.send(JournalDraft(name: "Pending", markdown: text), replacing: nil)
+        guard let file = blocked.body.file else { throw Failed(#line) }
+        let independent = try entry(802, [entry(1)])
+        try await db.add([entry(801, [blocked.event]), independent])
+        try await db.damage(file, replacement: Data([0]))
+        let healthy = try await source.send(JournalDraft(name: "Inbound", markdown: "New download"), replacing: nil)
+        try await source.sync(pair)
+        try fault()
+        try await rejects(JournalProblem.corrupt) { try await db.sync(proxy) }
+        try check(try !calls().contains("PUT"))
+        try check(try await db.syncCounts() == JournalSyncCounts(pending: 2, missing: 1, hub: hub.id))
+        try check(try await db.markdown(healthy.event) == "New download")
+        try await source.sync(pair)
+        try check(try await source.event(id(802)) == independent)
+        try check(try await source.event(blocked.id) == nil)
+        try check(try await source.event(id(801)) == nil)
+        // A peer later supplies a valid alias. The original and child keep
+        // their IDs and the first client recovers its local document.
+        _ = try await source.send(JournalDraft(name: "Peer", markdown: text), replacing: nil)
+        try await source.sync(pair)
+        try await replica("cold").sync(pair)
+        try check(try await db.markdown(blocked.event) == text)
+        try check(try await db.syncCounts() == JournalSyncCounts(hub: hub.id))
+        try await source.sync(pair)
+        try check(try await source.head(blocked.id)?.tips == [id(801)])
+
+        // A prior PUT succeeded, but its reply was lost. A successful HEAD
+        // permits the POST and must also restore the damaged local copy.
+        let last = try await source.send(JournalDraft(name: "Restart", markdown: "Last copy"), replacing: nil)
+        guard let uploaded = last.body.file else { throw Failed(#line) }
+        try fault("lost-PUT")
+        try await rejects(JournalSyncError.refused(503)) { try await source.sync(proxy) }
+        try await source.damage(uploaded, replacement: Data(repeating: 0, count: uploaded.size))
+        try fault()
+        try await replica("first").sync(proxy)
+        let attempts = try calls()
+        try check(attempts.contains("HEAD") && attempts.contains("POST") && !attempts.contains("PUT"))
+        try check(attempts.filter { $0 == "GET" }.count == 1)
+        try check(try await source.syncCounts() == JournalSyncCounts(hub: hub.id))
+        try check(try await source.markdown(last.event) == "Last copy")
+        try await db.sync(pair)
     }
 
     func waitUntilHeld() async throws {
