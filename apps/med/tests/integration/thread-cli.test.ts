@@ -499,7 +499,10 @@ test("a known transcript is located once and an archived rollout can move", asyn
     const moved = join(directory, basename(archivedPath));
     await rename(archivedPath, moved);
     expect(await transcript()).toBe(moved);
+    find.mockClear();
     expect(await run("read", id)).toContain("Show the moon phase beside each tide.");
+    expect(await transcript()).toBe(moved);
+    expect(find.mock.calls.filter(([session]) => session.id === ids.archived)).toEqual([]);
   } finally {
     find.mockRestore();
   }

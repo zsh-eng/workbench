@@ -719,14 +719,22 @@ export function createSessionIndex(options: {
     async session(session: { agent: FoundAgent; id: string }): Promise<IndexedSession | undefined> {
       const key = sessionKey(session);
       const scanned = recent.find((entry) => entry.key === key);
-      const path = scanned?.path ?? alone.get(key)?.path ?? (await findTranscript(session, home()));
-      if (!path) return undefined;
-      const info = await stat(path).catch(() => undefined);
-      if (!info) return undefined;
-      const before = files.get(path);
-      if (scanned && before?.mtimeMs === info.mtimeMs && before.size === info.size) return scanned;
       const last = alone.get(key);
-      if (last && last.mtimeMs === info.mtimeMs && last.size === info.size) {
+      // Codex moves rollouts between the day folders and the archive.
+      // A moved file keeps its size and timestamp. Resolve it once, then
+      // cache the new path even if it falls outside the recent scan.
+      let path = last?.path ?? scanned?.path;
+      let info = path ? await stat(path).catch(() => undefined) : undefined;
+      if (!info) {
+        path = await findTranscript(session, home());
+        if (!path) return undefined;
+        info = await stat(path).catch(() => undefined);
+      }
+      if (!path || !info) return undefined;
+      const before = files.get(path);
+      if (scanned?.path === path && scanned.mtimeMs === info.mtimeMs && scanned.size === info.size)
+        return scanned;
+      if (last?.path === path && last.mtimeMs === info.mtimeMs && last.size === info.size) {
         // A turn ends by the clock as well as by its transcript.
         return { ...last, working: !last.idle && now() - last.mtimeMs < STALE_MS };
       }
