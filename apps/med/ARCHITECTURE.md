@@ -412,11 +412,14 @@ that another tab uses. The branch stays.
 reuses the verified transcript path within one request. The browser can
 expand subagents. A text read needs only the parent, so it never opens a
 child transcript. It starts with a 64 KiB tail for `--last` or 256 KiB for
-the default text budget and grows the window up to 4 MiB per page. A second
-prompt boundary guards against partial prompts. `--all` reads back to the
-start and discards tool bodies and images between pages. The prompt index
-uses the same source messages as the transcript and publishes byte offsets
-only for complete records.
+the default text budget. The window grows as needed, with reads of at most
+4 MiB. A second prompt boundary guards against partial prompts. `--all`
+starts at byte zero. Each read pins an open file and replays the window in
+order through one parser, discarding tool bodies and images. The prompt
+index publishes byte offsets only for complete records. It expects append
+or atomic replacement and checks the header and old end before extending
+the index. An in-place rewrite confined to the middle can go undetected
+when the file grows.
 
 To measure the host and CLI separately after `bun run heavy bun run build:med`,
 run `bun run heavy node apps/med/scripts/perf/thread-read.mjs 6631` at the

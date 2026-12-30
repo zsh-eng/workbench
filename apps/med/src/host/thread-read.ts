@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import type { SessionEvent } from "../shared/agent-session";
 import type { AgentSession } from "../shared/saved-review";
 import { readParentPage } from "./agent-transcripts";
@@ -166,30 +166,32 @@ function textEvent(event: SessionEvent): SessionEvent | undefined {
 }
 
 /** Start a short read with the last 64 KiB. A long turn quickly grows the
- * read to a regular history page. --all reads full pages from the start. */
+ * window while keeping individual reads bounded. --all starts at byte 0. */
 export async function transcriptEvents(
   session: Pick<AgentSession, "agent" | "id">,
   path: string,
   choice: ReadChoice = {},
 ) {
-  const pages: SessionEvent[][] = [];
-  let before = (await stat(path)).size;
-  let bytes = choice.all ? Infinity : choice.last ? 64 * 1024 : 256 * 1024;
-  let prompts = 0;
-  while (before > 0) {
-    const page = await readParentPage(session.agent, path, before, bytes, textEvent);
-    pages.unshift(page.events);
-    if (page.start >= before) break;
-    before = page.start;
-    if (!before || choice.all) continue;
-    bytes *= 4;
-    // A prompt may have several chunks. Don't reassemble the history until
-    // there can be at least one prompt preceding the requested turns.
-    for (const { update } of page.events)
-      if (update.sessionUpdate === "user_message_chunk") prompts++;
-    if (prompts > (choice.last ?? 1) && readEnough(pages.flat(), choice)) break;
+  // A provider can replace a rollout while we read. Keep one handle and
+  // one high-water mark across all pages, ignoring later appends.
+  const handle = await open(path, "r");
+  try {
+    const { size, mtimeMs } = await handle.stat();
+    let bytes = choice.all ? size : choice.last ? 64 * 1024 : 256 * 1024;
+    let page = await readParentPage(session.agent, handle, size, bytes, textEvent);
+    // Grow the same window rather than joining independently parsed
+    // pieces. Provider state can span an arbitrarily long tool call.
+    while (page.start && !readEnough(page.events, choice)) {
+      bytes *= 4;
+      page = await readParentPage(session.agent, handle, size, bytes, textEvent);
+    }
+    const after = await handle.stat();
+    if (after.size < size || (after.size === size && after.mtimeMs !== mtimeMs))
+      throw new Error("The transcript changed during the read. Try again.");
+    return { events: page.events, complete: page.start === 0 };
+  } finally {
+    await handle.close();
   }
-  return { events: pages.flat(), complete: before <= 0 };
 }
 
 /** Whether the updates hold more than the turns that the choice prints: the
