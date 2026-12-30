@@ -25,7 +25,9 @@ export async function stability({ page, check, origin }) {
     json.patch = json.patch.replace(/\n(?=diff --git )/, "\n" + tail);
     await route.fulfill({ response, json });
   });
-  const first = page.locator('[data-slot="review-file"] [data-slot="diff-file"]').first();
+  const files = page.locator('[data-slot="review-file"] [data-slot="diff-file"]');
+  const first = files.first();
+  const secondTop = () => files.nth(1).evaluate((el) => el.getBoundingClientRect().top);
   try {
     await page
       .getByRole("option", { name: /week-view-b/ })
@@ -67,7 +69,6 @@ export async function stability({ page, check, origin }) {
       { timeout: 3500 },
     );
     check("review: Find brings a match into view without waiting for syntax", true);
-    await find.press("Escape");
     await last.evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
@@ -75,6 +76,7 @@ export async function stability({ page, check, origin }) {
       selection.removeAllRanges();
       selection.addRange(range);
     });
+    const start = await secondTop();
     gate.resolve();
     await first.locator("[data-line]").first().waitFor({ state: "attached", timeout: 14000 });
     check(
@@ -84,12 +86,33 @@ export async function stability({ page, check, origin }) {
     );
     await page.evaluate(() => getSelection().removeAllRanges());
     await readable.waitFor({ state: "detached" });
-    const drawn = await first.evaluate((el) => el.offsetHeight);
-    check(
-      "review: adding syntax keeps the second file under the same point",
-      Math.abs(height - drawn) <= 1,
-      `${height} → ${drawn}px`,
+    await page.waitForFunction(
+      () => {
+        const active = CSS.highlights.get("med-v2-find-on");
+        return (
+          active &&
+          [...active].some(
+            (match) =>
+              match.startContainer.getRootNode() instanceof ShadowRoot &&
+              match.startContainer.parentElement.closest('[data-line="740"]') &&
+              match.getBoundingClientRect().width > 0 &&
+              match.getBoundingClientRect().top > 0 &&
+              match.getBoundingClientRect().bottom < innerHeight,
+          )
+        );
+      },
+      undefined,
+      { timeout: 3500 },
     );
+    check("review: Find stays on the same line after syntax arrives", true);
+    const drawn = await first.evaluate((el) => el.offsetHeight);
+    const end = await secondTop();
+    check(
+      "review: adding syntax preserves file height and the next file's position",
+      Math.abs(height - drawn) <= 1 && Math.abs(start - end) <= 1,
+      `height ${height} → ${drawn}px, next top ${start} → ${end}px`,
+    );
+    await find.press("Escape");
   } finally {
     gate.resolve();
     await page.unroute(highlight);

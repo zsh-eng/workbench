@@ -55,7 +55,8 @@ duplicate action immediately too. Use `motion.delayed` for feedback only
 after 300 ms. Keep the final geometry from the first frame. `ActionLabel`
 lays both labels in the same space. Preserve usable content on refresh and
 surface any error immediately. The small-diff reader shows patch text while
-syntax loads, and keeps that text during selection or Find.
+syntax loads. A text selection holds the plain reader until released.
+Find highlights its match on the plain lines and again after syntax arrives.
 
 ## Styles
 
