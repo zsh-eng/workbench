@@ -109,7 +109,22 @@ test.describe("phone", () => {
       );
     await send("seek", 3);
     await send("seek", 1);
-    await send("seek", 0);
+    // Returning to a draft can overtake an older seek on the bridge.
+    // Sample drafts must appear within dispatch, even before the next frame.
+    expect(
+      await preview.evaluate((node, session) => {
+        for (const [index, sequence] of [
+          [0, 3],
+          [1, 2],
+          [2, 3],
+        ]) {
+          window.dispatchEvent(
+            new CustomEvent("damai:history", { detail: { op: "seek", session, index, sequence } }),
+          );
+        }
+        return node.textContent;
+      }, open.session),
+    ).toContain("Pool 3, falling tide");
     await expect(preview).toContainText("Pool 3, falling tide");
     await send("seek", 5, "wrong-session");
     await send("seek", 14);

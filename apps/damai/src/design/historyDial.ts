@@ -21,20 +21,39 @@ export function useHistoryDial(
   const [channel, connect] = useState(bridge);
   const active = mobile && !!channel && !!session && session.rows.length > 1;
   const current = useEffectEvent(() => index);
-  const action = useEffectEvent((op: string, n: number) => {
-    if (op === "close") dismiss();
-    else if (op === "seek" && Number.isInteger(n)) choose(n);
-  });
+  const select = useEffectEvent(choose);
+  const close = useEffectEvent(dismiss);
   useLayoutEffect(() => {
     if (!active || !channel || !session) return;
     const token = crypto.randomUUID();
+    let listening = true;
+    let sequence = 0;
     const handle = (e: Event) => {
       const data = (e as CustomEvent).detail;
-      if (data?.session === token) action(data.op, data.index);
+      if (!listening || data?.session !== token) return;
+      if (data.op === "close") {
+        listening = false;
+        close();
+        return;
+      }
+      const { index: next, sequence: serial } = data;
+      if (
+        data.op !== "seek" ||
+        !Number.isSafeInteger(next) ||
+        next < 0 ||
+        next >= session.rows.length
+      )
+        return;
+      // A newer native seek may overtake a busy preview. Preserve the
+      // original unnumbered events for an older native host.
+      if (serial !== undefined) {
+        if (!Number.isSafeInteger(serial) || serial <= sequence) return;
+        sequence = serial;
+      }
+      select(next);
     };
     window.addEventListener("damai:history", handle);
     const stops = session.rows.map(({ magnitude }, i) => ({ ...stamps[i], magnitude }));
-    let listening = true;
     const fallback = () => {
       if (listening) connect(undefined);
     };

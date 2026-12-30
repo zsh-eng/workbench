@@ -170,6 +170,8 @@ it("streams local recovery when the worker is unavailable, never writing or coll
   expect(session.rows.at(-1)?.at).toBeUndefined();
   const before = read.mock.calls.length;
   expect(await session.read(session.rows[1].key)).toBe("two");
+  expect(session.peek(session.rows[1].key)).toBe("two");
+  expect(await session.read(session.rows[1].key)).toBe("two");
   expect(read).toHaveBeenCalledTimes(before + 1);
   expect(await session.read(session.rows[0].key)).toBe("one");
   expect(await session.read(session.rows[2].key)).toBe("three");
@@ -240,8 +242,43 @@ it("coalesces rapid seeks and stops an opening or running worker on cancellation
   expect(thread.postMessage).toHaveBeenCalledTimes(2);
   thread.onmessage({ data: { text: index.read(key) } });
   expect(await first).toBe("old");
+  expect(session.peek(key)).toBe("old");
   expect(thread.postMessage).toHaveBeenCalledTimes(3);
   active.abort();
+  expect(session.peek(key)).toBeUndefined();
   await expect(last).rejects.toMatchObject({ name: "AbortError" });
   expect(thread.terminate).toHaveBeenCalledOnce();
+});
+
+it("retains a bounded scrub window including blank versions and discards it on exit", async () => {
+  vi.stubGlobal("Worker", undefined);
+  const vault = track(await Vault.open(crypto.randomUUID()));
+  const note = newNote("Note", "current", vault.actor);
+  const times = Array.from({ length: 18 }, (_, i) => i + 1);
+  vi.spyOn(vault, "historyTimes").mockResolvedValue(times);
+  vi.spyOn(vault, "historyAt").mockImplementation(async (id, at) => ({
+    id,
+    at,
+    text:
+      at === 1
+        ? ""
+        : at === 17
+          ? "x".repeat(512 * 1024)
+          : at === 18
+            ? "y".repeat(512 * 1024 + 1)
+            : String(at),
+  }));
+  const session = track(await openHistory(vault, note));
+  for (let i = 1; i <= 12; i++) await session.read("local:" + i);
+  expect(session.peek("local:1")).toBe("");
+  await session.read("local:13");
+  expect(session.peek("local:2")).toBeUndefined();
+  expect(session.peek("local:1")).toBe("");
+  await session.read("local:17");
+  expect(session.peek("local:13")).toBeUndefined();
+  expect(session.peek("local:17")).toHaveLength(512 * 1024);
+  await session.read("local:18");
+  expect(session.peek("local:18")).toBeUndefined();
+  session.close();
+  expect(session.peek("local:17")).toBeUndefined();
 });

@@ -391,39 +391,35 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
     if (!session) return [];
     return mobile ? phoneLabels(session.rows, session.limited) : labels(session.rows);
   }, [mobile, session]);
-  const row = session?.rows[index];
+  const ticket = useRef(0);
   const stamp = timestamps[index];
   const count = session?.rows.length ?? 0;
   const last = index === count - 1;
   const move = (next: number, direct = false, feedback = true) => {
     const old = selected.current;
-    if (next < 0 || next >= count || old === next) return;
+    if (!session || next < 0 || next >= count || old === next) return;
     face(direct ? 0 : Math.sign(next - old));
     selected.current = next;
     setIndex(next);
     if (mobile && feedback) haptic("tick");
+    // UIKit already paces its events to the display. Waiting for an effect
+    // and then scheduling another frame lets a fast scrub starve the preview.
+    const key = session.rows[next].key;
+    const request = ++ticket.current;
+    const page = surface.current;
+    const current = () => request === ticket.current && page && page === surface.current;
+    function show(text: string) {
+      if (!current()) return;
+      page?.present(text);
+      setProblem("");
+    }
+    const cached = session.peek(key);
+    if (cached !== undefined) show(cached);
+    else
+      void session.read(key).then(show, () => {
+        if (current()) setProblem("This version is unavailable.");
+      });
   };
-  useEffect(() => {
-    if (!session || !row) return;
-    let stale = false;
-    const seekFrame = requestAnimationFrame(() => {
-      void session
-        .read(row.key)
-        .then((text) => {
-          if (!stale && index === selected.current) {
-            surface.current?.present(text);
-            setProblem("");
-          }
-        })
-        .catch(() => {
-          if (!stale && index === selected.current) setProblem("This version is unavailable.");
-        });
-    });
-    return () => {
-      stale = true;
-      cancelAnimationFrame(seekFrame);
-    };
-  }, [row, session, index]);
   const native = useHistoryDial(
     mobile,
     session,

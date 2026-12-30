@@ -18,7 +18,8 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     private let time = UILabel()
     private let date = UILabel()
     private let fade = CAGradientLayer()
-    private let ruler = CALayer()
+    private let windowedScale = UIView()
+    private var covered: ClosedRange<CGFloat>?
     private let ends = CAGradientLayer()
     private let graduations = CAShapeLayer()
     private let changes = CAShapeLayer()
@@ -39,18 +40,15 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         accessibilityLabel = "Version history"
         accessibilityIdentifier = "history.dial"
         layer.addSublayer(fade)
-        layer.addSublayer(ruler)
-        ruler.mask = ends
+        windowedScale.layer.mask = ends
         ends.startPoint = CGPoint(x: 0, y: 0.5)
         ends.endPoint = CGPoint(x: 1, y: 0.5)
-        ends.colors = [UIColor.clear, .black, .black, .clear].map(\.cgColor)
-        ends.locations = [0, 0.16, 0.84, 1]
+        ends.colors = [UIColor.clear, .black, .black, .clear, .clear, .black, .black, .clear].map(\.cgColor)
         for marks in [graduations, changes] {
             marks.lineCap = .round
             marks.fillColor = nil
-            ruler.addSublayer(marks)
+            scroll.layer.addSublayer(marks)
         }
-        ruler.addSublayer(needle)
         needle.cornerRadius = 1
         for label in [date, time] {
             label.textAlignment = .center
@@ -69,7 +67,9 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         scroll.semanticContentAttribute = .playback
         scroll.accessibilityElementsHidden = true
         scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap(_:))))
-        addSubview(scroll)
+        windowedScale.addSubview(scroll)
+        addSubview(windowedScale)
+        layer.addSublayer(needle)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self,
                                  UITraitPreferredContentSizeCategory.self, UITraitDisplayScale.self]) {
             (view: HistoryDial, _: UITraitCollection) in
@@ -93,6 +93,14 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         isHidden = stops.isEmpty
         updateStamp()
         setNeedsLayout()
+    }
+
+    func retire() {
+        followingFinger = false
+        scroll.delegate = nil
+        scroll.isScrollEnabled = false
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
     }
 
     /// Reflect keyboard and external navigation without echoing a selection
@@ -141,49 +149,67 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         fade.frame = bounds
         fade.colors = [canvas.withAlphaComponent(opaque ? 1 : 0).cgColor, canvas.cgColor, canvas.cgColor]
         fade.locations = [0, NSNumber(value: Double(max(0.03, date.frame.minY / bounds.height))), 1]
-        ruler.frame = rail
-        ends.frame = ruler.bounds
-        graduations.frame = ruler.bounds
-        changes.frame = ruler.bounds
+        // A fixed mask gives the playhead clearance. The scrolling marks
+        // behind it retain their original paths, including during a reversal.
+        let pixels = max(1, traitCollection.displayScale)
+        let weight = (1.5 * pixels).rounded() / pixels
+        if ends.frame != rail || changes.lineWidth != weight { covered = nil }
+        windowedScale.frame = bounds
+        ends.frame = rail
+        let gap = min(0.06, 2 / max(1, rail.width))
+        ends.locations = [0, 0.16, 0.5 - gap * 3, 0.5 - gap, 0.5 + gap, 0.5 + gap * 3, 0.84, 1]
+            .map { NSNumber(value: Double($0)) }
         graduations.strokeColor = label.withAlphaComponent(strong ? 0.48 : 0.24).cgColor
         changes.strokeColor = label.withAlphaComponent(strong ? 0.94 : 0.70).cgColor
         graduations.lineWidth = 1
-        let pixels = max(1, traitCollection.displayScale)
-        changes.lineWidth = (1.5 * pixels).rounded() / pixels
-        let centerX = (ruler.bounds.midX * pixels).rounded() / pixels
-        needle.frame = CGRect(x: centerX - 1, y: 2, width: 2, height: rail.height - 8)
+        changes.lineWidth = weight
+        let centerX = (bounds.midX * pixels).rounded() / pixels
+        needle.frame = CGRect(x: centerX - 1, y: rail.minY + 2, width: 2, height: rail.height - 8)
         needle.backgroundColor = tintColor.cgColor
         CATransaction.commit()
 
         if needsPosition || scroll.bounds.size != bounds.size {
             followingFinger = false
-            needsPosition = false
+            needsPosition = true
+            covered = nil
             scroll.frame = bounds
             scroll.contentSize = CGSize(width: bounds.width + scale.extent, height: bounds.height)
+            needsPosition = false
             center(animated: false)
         }
-        drawScale()
+        coverVisibleScale()
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         point.y >= date.frame.minY - 6 && super.point(inside: point, with: event)
     }
 
-    private func drawScale() {
-        guard !ruler.bounds.isEmpty, !stops.isEmpty else { return }
+    private func coverVisibleScale() {
+        let offset = scroll.contentOffset.x
+        guard !needsPosition, !stops.isEmpty, covered?.contains(offset) != true else { return }
+        let rail = ends.frame
+        guard !rail.isEmpty else { return }
+        // Draw a margin on either side. Near the middle of a short history
+        // a single pair of paths then covers the whole gesture, in either
+        // direction. Keep the backing size bounded for longer histories.
+        let half = rail.width / 2
+        let margin = min(320, half * 1.25)
+        let midpoint = scale.extent / 2
+        let anchor = abs(offset - midpoint) <= margin ? midpoint : offset
+        let first = Int(floor((anchor - half - margin) / DialScale.step))
+        let last = Int(ceil((anchor + half + margin) / DialScale.step))
+        let lower = CGFloat(first) * DialScale.step
+        let upper = CGFloat(last) * DialScale.step
+        covered = (lower + half)...(upper - half)
+
         let fine = CGMutablePath()
         let edits = CGMutablePath()
-        let middle = ruler.bounds.midX
-        let offset = scroll.contentOffset.x
         let pixels = max(1, traitCollection.displayScale)
-        let y = ruler.bounds.height - 10
+        let y = rail.height - 10
         let maxHeight = y - 8
-        let first = Int(floor((offset - middle) / DialScale.step))
-        let last = Int(ceil((offset + middle) / DialScale.step))
+        let origin = ((bounds.midX + lower - 2) * pixels).rounded() / pixels
+        let frame = CGRect(x: origin, y: rail.minY, width: upper - lower + 4, height: rail.height)
         for tick in first...last {
-            let dx = CGFloat(tick) * DialScale.step - offset
-            let distance = abs(dx)
-            guard distance > 2 else { continue }
             let index = tick / scale.subdivisions
             let inside = tick >= 0 && tick <= scale.lastTick
             let real = inside && tick.isMultiple(of: scale.subdivisions)
@@ -197,18 +223,18 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
                 // a spatial reference, without inventing a version to visit.
                 height = 3
             }
-            // Reader's short cosine dip lets the marker breathe while a
-            // neighbouring stroke passes under it. Snap to device pixels.
-            let dip = distance < 20 ? 0.5 + 0.5 * cos(.pi * distance / 20) : 0
             let stroke = real ? changes : graduations
-            let half = stroke.lineWidth * 0.5
-            let x = ((middle + dx - half) * pixels).rounded() / pixels + half
+            let radius = stroke.lineWidth * 0.5
+            let center = bounds.midX + CGFloat(tick) * DialScale.step
+            let x = ((center - radius) * pixels).rounded() / pixels + radius - origin
             let path = real ? edits : fine
             path.move(to: CGPoint(x: x, y: y))
-            path.addLine(to: CGPoint(x: x, y: y - height * (1 - 0.24 * dip)))
+            path.addLine(to: CGPoint(x: x, y: y - height))
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        graduations.frame = frame
+        changes.frame = frame
         graduations.path = fine
         changes.path = edits
         CATransaction.commit()
@@ -225,7 +251,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     private func updateStamp() {
         guard stops.indices.contains(selected) else { return }
         let stop = stops[selected]
-        time.text = stop.title
+        if time.text != stop.title { time.text = stop.title }
         if date.text != stop.caption { date.text = stop.caption }
         accessibilityValue = "\(stop.title), \(stop.caption), \(selected + 1) of \(stops.count)"
     }
@@ -273,7 +299,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        drawScale()
+        coverVisibleScale()
         if followingFinger { select(scale.nearest(scrollView.contentOffset.x), center: false) }
     }
 
@@ -288,7 +314,9 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         if !decelerate { settle() }
     }
 
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { settle() }
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        if !scrollView.isDragging { settle() }
+    }
 
     private func settle() {
         guard followingFinger else { return }

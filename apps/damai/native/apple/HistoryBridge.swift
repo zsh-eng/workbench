@@ -10,8 +10,12 @@ final class HistoryBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var session: String?
     private var rail: HistoryDial?
     private var close: UIButton?
+    private weak var retiringRail: HistoryDial?
+    private weak var retiringClose: UIButton?
     private var pending: Int?
-    private var sending = false
+    private var sent: Int?
+    private var sequence = 0
+    private var inFlight = 0
 
     init(_ browser: Browser) {
         self.browser = browser
@@ -43,7 +47,7 @@ final class HistoryBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard stops.count == items.count else { reply(false, nil); return }
             clear(animated: false)
             session = token
-            let dial = HistoryDial { [weak self] value in self?.changed(value) }
+            let dial = HistoryDial { [weak self] value in self?.changed(value, session: token) }
             let dark = body["dark"] as? Bool == true
             dial.overrideUserInterfaceStyle = dark ? .dark : .light
             dial.paperColor = browser.web.themeColor ?? .systemBackground
@@ -62,7 +66,7 @@ final class HistoryBridge: NSObject, WKScriptMessageHandlerWithReply {
             button.tintColor = .label
             button.accessibilityLabel = "Close version history"
             button.accessibilityIdentifier = "history.close"
-            button.addTarget(self, action: #selector(done), for: .touchUpInside)
+            button.addTarget(self, action: #selector(done(_:)), for: .touchUpInside)
             for view in [button, dial] as [UIView] {
                 view.translatesAutoresizingMaskIntoConstraints = false
                 host.view.addSubview(view)
@@ -85,7 +89,6 @@ final class HistoryBridge: NSObject, WKScriptMessageHandlerWithReply {
             rail = dial
             close = button
             dial.configure(stops: stops, index: index)
-            host.view.layoutIfNeeded()
             if !UIAccessibility.isReduceMotionEnabled {
                 dial.alpha = 0
                 dial.transform = CGAffineTransform(translationX: 0, y: 12)
@@ -106,28 +109,38 @@ final class HistoryBridge: NSObject, WKScriptMessageHandlerWithReply {
         reply(true, nil)
     }
 
-    @objc private func done() {
-        guard let session, let browser, BundledSite.isMainPage(browser.web.url) else { return }
+    @objc private func done(_ sender: UIButton) {
+        guard sender === close, let session, let browser, BundledSite.isMainPage(browser.web.url) else { return }
+        // Start the exit on touch-up, even if the last preview is still rendering.
+        clear(animated: true)
         browser.web.callAsyncJavaScript(
             "window.dispatchEvent(new CustomEvent('damai:history', {detail:{session,op:'close'}}));",
             arguments: ["session": session], in: nil, in: .page, completionHandler: nil
         )
     }
 
-    private func changed(_ index: Int) {
-        // If the web process is busy, keep only the latest selection.
-        guard let session, let browser, BundledSite.isMainPage(browser.web.url) else { return }
-        if sending { pending = index; return }
-        sending = true
+    private func changed(_ index: Int, session token: String) {
+        guard session == token, let browser, BundledSite.isMainPage(browser.web.url) else { return }
+        // A direction change can go straight to WebKit while the previous
+        // dispatch returns. Under sustained load retain only the latest unsent
+        // value. Returning to the last sent position cancels that pending jump.
+        if index == sent { pending = nil; return }
+        if inFlight >= 2 { pending = index; return }
+        inFlight += 1
+        sequence += 1
+        sent = index
+        let serial = sequence
+        let detail: [String: Any] = ["session": token, "op": "seek", "sequence": serial, "index": index]
         browser.web.callAsyncJavaScript(
-            "window.dispatchEvent(new CustomEvent('damai:history', {detail:{session,index,op:'seek'}}));",
-            arguments: ["session": session, "index": index], in: nil, in: .page
-        ) { [weak self] _ in
-            guard let self, self.session == session else { return }
-            self.sending = false
+            "window.dispatchEvent(new CustomEvent('damai:history', {detail}));",
+            arguments: ["detail": detail], in: nil, in: .page
+        ) { [weak self] result in
+            guard let self, self.session == token else { return }
+            self.inFlight -= 1
+            if case .failure = result, serial == self.sequence { self.sent = nil }
             if let next = self.pending {
                 self.pending = nil
-                self.changed(next)
+                self.changed(next, session: token)
             }
         }
     }
@@ -135,14 +148,24 @@ final class HistoryBridge: NSObject, WKScriptMessageHandlerWithReply {
     func clear(animated: Bool) {
         session = nil
         pending = nil
-        sending = false
+        sent = nil
+        sequence = 0
+        inFlight = 0
+        // A new opening can overlap the old rail's short exit.
+        if !animated {
+            retiringRail?.removeFromSuperview()
+            retiringClose?.removeFromSuperview()
+        }
         guard let rail, let close else { return }
         self.rail = nil
         self.close = nil
-        rail.isUserInteractionEnabled = false
+        rail.retire()
         close.isUserInteractionEnabled = false
+        close.isAccessibilityElement = false
         let remove = { rail.removeFromSuperview(); close.removeFromSuperview() }
         if animated && !UIAccessibility.isReduceMotionEnabled {
+            retiringRail = rail
+            retiringClose = close
             UIView.animate(withDuration: 0.14, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
                 rail.alpha = 0
                 rail.transform = CGAffineTransform(translationX: 0, y: 6)

@@ -10,11 +10,15 @@ export type HistoryRow = {
   at?: number;
   magnitude: number;
 };
-export type HistorySession = {
+type Source = {
   rows: HistoryRow[];
   limited: boolean;
   read(key: string): Promise<string>;
   close(): void;
+};
+
+export type HistorySession = Source & {
+  peek(key: string): string | undefined;
 };
 
 function aborted() {
@@ -22,7 +26,7 @@ function aborted() {
 }
 
 function previewWorker(input: HistoryInput, signal?: AbortSignal) {
-  return new Promise<HistorySession>((ready, fail) => {
+  return new Promise<Source>((ready, fail) => {
     const worker = new Worker(new URL("./history.worker.ts", import.meta.url), { type: "module" });
     type Request = { key: string; done: (text: string) => void; fail: (error: Error) => void };
     let pending: Request | undefined;
@@ -105,7 +109,7 @@ export async function openHistory(
   if (entry.kind !== "note") throw Error("Expected a note.");
   const { kind, id, text, snapshot, createdAt } = entry;
   const drafts = sampleDrafts(vault, entry);
-  let preview: HistorySession | undefined;
+  let preview: Source | undefined;
   // Do not clone an unbounded payload into the worker. The hub has a
   // matching 32 MiB transfer ceiling. Local restore points remain available.
   if (
@@ -128,26 +132,55 @@ export async function openHistory(
       at: !snapshot && entry.editedAt.n === 1 ? knownTime(createdAt) : undefined,
     },
   ];
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  const recent = new Map<string, string>();
+  let size = 0;
   let closed = false;
   function close() {
     closed = true;
+    recent.clear();
+    byKey.clear();
     signal?.removeEventListener("abort", close);
     preview?.close();
   }
   signal?.addEventListener("abort", close, { once: true });
 
+  // The current note and example drafts are already in memory. For Loro
+  // and recovery points keep a small window for direction changes, never
+  // a vault's worth of decoded snapshots.
+  function peek(key: string) {
+    const row = byKey.get(key);
+    if (row?.source === "current") return text;
+    if (row?.source === "sample") return drafts[Number(key.slice("sample:".length))];
+    const hit = recent.get(key);
+    if (hit !== undefined) {
+      recent.delete(key);
+      recent.set(key, hit);
+    }
+    return hit;
+  }
   async function read(key: string) {
     if (closed) throw aborted();
-    const row = rows.find((r) => r.key === key);
-    if (row?.source === "current") return text;
-    if (row?.source === "loro" && preview) return preview.read(key);
-    if (row?.source === "sample") return drafts[rows.indexOf(row)];
-    if (row?.source === "local" && row.at !== undefined) {
-      const point = await vault.historyAt(id, row.at);
-      if (closed) throw aborted();
-      if (point) return point.text;
+    const hit = peek(key);
+    if (hit !== undefined) return hit;
+    const row = byKey.get(key);
+    let body: string | undefined;
+    if (row?.source === "loro" && preview) body = await preview.read(key);
+    if (row?.source === "local" && row.at !== undefined)
+      body = (await vault.historyAt(id, row.at))?.text;
+    if (closed) throw aborted();
+    if (body === undefined) throw Error("This version is unavailable. Reopen version history.");
+    const limit = 512 * 1024; // one MiB of UTF-16
+    if (body.length <= limit && !recent.has(key)) {
+      while (recent.size >= 12 || size + body.length > limit) {
+        const first = recent.keys().next().value!;
+        size -= recent.get(first)!.length;
+        recent.delete(first);
+      }
+      recent.set(key, body);
+      size += body.length;
     }
-    throw Error("This version is unavailable. Reopen version history.");
+    return body;
   }
   try {
     signal?.throwIfAborted();
@@ -178,7 +211,8 @@ export async function openHistory(
       }
     }
     signal?.throwIfAborted();
-    return { rows, limited: preview?.limited ?? !!snapshot, read, close };
+    for (const row of rows) byKey.set(row.key, row);
+    return { rows, limited: preview?.limited ?? !!snapshot, peek, read, close };
   } catch (error) {
     close();
     throw error;
