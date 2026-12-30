@@ -483,6 +483,34 @@ actor JournalLocal {
         return true
     }
 
+    /// Recognition may finish after a caption edit or a sync. Add the text to
+    /// the current unambiguous version of the same recording. Never resolve
+    /// a fork, replace a caption or consume someone's pending edit.
+    func addTranscript(_ value: String, for original: JournalRecord) throws -> JournalEntry {
+        try Task.checkCancellation()
+        let transcript = value.trimmingCharacters(in: .journalSpaces)
+        guard original.body.kind == .voice, let file = original.body.file, !transcript.isEmpty,
+              transcript.utf16.count <= 32_768 else { throw JournalProblem.invalid }
+        let db = try database()
+        return try db.transaction {
+            guard let prior = try event(original.id), prior.message == original.message, prior.body.file == file,
+                  let latest = try head(original.message), !latest.conflict,
+                  latest.body.kind == .voice, latest.body.file == file else { throw JournalProblem.changed }
+            if latest.body.transcript != nil { return latest }
+            guard try draft("message:" + original.message) == nil else { throw JournalProblem.changed }
+            guard let author = try db.one("SELECT value FROM settings WHERE key='author'") else {
+                throw JournalProblem.storage
+            }
+            var body = latest.body
+            body.transcript = transcript
+            let next = try JournalRecord.make(body: body, author: author, parents: [latest.event])
+            try Task.checkCancellation()
+            try append(db, next, local: true)
+            guard let result = try head(next.message) else { throw JournalProblem.storage }
+            return result
+        }
+    }
+
     func send(_ draft: JournalDraft, replacing token: String?, files: [String: Data] = [:],
               at now: Date = .now, followingToken: String? = nil,
               rebuildPreview: (@Sendable (Data) throws -> Data)? = nil) throws -> JournalEntry {

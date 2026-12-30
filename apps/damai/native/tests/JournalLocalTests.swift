@@ -91,6 +91,7 @@ struct JournalLocalTests {
             try await rejects(.storage) { _ = try await JournalLocal(home: root).page() }
             try check(try Data(contentsOf: sentinel) == marker)
             try await delayedFile(JournalLocal(home: root.appendingPathComponent("late")))
+            try await transcription(JournalLocal(home: root.appendingPathComponent("speech")))
             try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
             try await damagedAlbum(JournalLocal(home: root.appendingPathComponent("album")))
             try await calendar(JournalLocal(home: root.appendingPathComponent("calendar")))
@@ -110,6 +111,43 @@ struct JournalLocalTests {
             print("Journal failed: \(error)")
             exit(1)
         }
+    }
+
+    static func transcription(_ db: JournalLocal) async throws {
+        let audio = Data([4, 8, 15, 16, 23, 42])
+        let file = JournalFile(data: audio, type: "audio/mp4")
+        let voice = JournalBody(kind: .voice, text: "Morning", file: file, duration: 830, peaks: [4, 5, 6])
+        let first = root(1, voice)
+        try await db.receiveFile(file, audio)
+        try await db.deliver([first])
+        try await rejects(.invalid) { _ = try await db.addTranscript("  ", for: first) }
+        try await rejects(.invalid) { _ = try await db.addTranscript(String(repeating: "🎤", count: 16_385), for: first) }
+        var caption = voice
+        caption.text = "A correction"
+        let saved = edit(2, [first], caption)
+        try await db.deliver([saved])
+        let result = try await db.addTranscript(" Walking home ", for: first)
+        try check(result.body.transcript == "Walking home" && result.body.text == caption.text)
+        try check(result.event.parents == [saved.id] && result.count == 3 && result.body.file == file)
+        try check(result.event.createdAt == first.createdAt && result.event.source == first.source)
+        try check(try await db.page(query: "walking").first == result)
+        try check(try await db.addTranscript("Another worker", for: first) == result)
+        try check(try await db.value("SELECT count(*) FROM pending") == "1")
+        try check(try await db.history(first.id).count == 3)
+        try check(try await db.bytes(file) == audio)
+        let fork = root(3, voice)
+        try await db.deliver([fork, edit(4, [fork], caption), edit(5, [fork], voice)])
+        try await rejects(.changed) { _ = try await db.addTranscript("Do not resolve", for: fork) }
+        let pending = root(6, voice)
+        try await db.deliver([pending])
+        let draft = JournalDraft(body: caption, parents: [pending.id], base: pending.id)
+        try await db.save(draft, replacing: nil)
+        try await rejects(.changed) { _ = try await db.addTranscript("Wait for caption", for: pending) }
+        try check(try await db.draft(draft.key) == draft)
+        let replaced = root(7, voice)
+        try await db.deliver([replaced, edit(8, [replaced], text("Replaced"))])
+        try await rejects(.changed) { _ = try await db.addTranscript("Unrelated", for: replaced) }
+        try check(try await db.value("SELECT count(*) FROM pending") == "1")
     }
 
     static func delayedFile(_ db: JournalLocal) async throws {
