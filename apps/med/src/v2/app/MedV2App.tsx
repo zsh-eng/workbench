@@ -259,8 +259,12 @@ export default function MedV2App() {
     },
   );
 
+  function closeFile() {
+    if (compact) setLeftSidebarOpen(false);
+    files.close();
+  }
   const history = files.file
-    ? { ...threadHistory, canGoBack: true, goBack: files.close }
+    ? { ...threadHistory, canGoBack: true, goBack: closeFile }
     : threadHistory;
   // Notifications (live needs-you threads + comment replies).
   const notifications = useNotifications(liveThreads, sidebarView === "notifications");
@@ -364,7 +368,7 @@ export default function MedV2App() {
       case "resume-search":
         return run(resumeSearch);
       case "close-file":
-        return run(files.file ? files.close : undefined);
+        return run(files.file ? closeFile : undefined);
       case "symbols":
       case "files":
       case "content":
@@ -392,7 +396,7 @@ export default function MedV2App() {
       case "escape": {
         if (editing && !target?.matches('[data-slot="task-editor"]')) return;
         if (compact && leftSidebarOpen) return run(toggleThreads);
-        if (files.file) return run(files.close);
+        if (files.file) return run(closeFile);
         if (newThread.open)
           return run(() => {
             backToThread();
@@ -420,7 +424,7 @@ export default function MedV2App() {
         draftShown: !files.file && newThread.open,
         onFindFile: findFile,
         onResumeSearch: resumeSearch,
-        onCloseFile: files.file ? files.close : undefined,
+        onCloseFile: files.file ? closeFile : undefined,
         history,
         rightSidebarOpen,
         rightExpanded,
@@ -483,7 +487,7 @@ export default function MedV2App() {
           onShowLeftSidebar={() => setLeftSidebarOpen(true)}
           mainMode={mainMode}
           file={files.file}
-          onCloseFile={files.close}
+          onCloseFile={closeFile}
           onFindFile={() => findFile("files")}
           onBackToThread={() => {
             backToThread();

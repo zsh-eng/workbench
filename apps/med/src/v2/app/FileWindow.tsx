@@ -27,7 +27,7 @@ type Api = ReturnType<typeof createBrowseApi>;
 interface FileWindowProps {
   picker: PickerSession | null;
   symbols: SymbolScope | null;
-  file?: ReadingFile;
+  file?: ReadingFile & { revision: number };
   vaults: readonly Vault[];
   onOpen: (file: ReadingFile) => void;
   onCancel: () => void;
@@ -38,7 +38,7 @@ export default function FileWindow(props: FileWindowProps) {
   return (
     <>
       {props.file ? (
-        <FileReader {...props} api={api} file={props.file} />
+        <FileReader key={props.file.revision} {...props} api={api} file={props.file} />
       ) : (
         props.symbols && <FindSymbols {...props} api={api} symbols={props.symbols} />
       )}
@@ -189,6 +189,7 @@ function FileReader({
       event.shiftKey ||
       event.key.toLowerCase() !== "f" ||
       composing(event) ||
+      !document.querySelector('[data-slot="file-reader"]')?.checkVisibility() ||
       document.querySelector('[role="dialog"], [role="menu"]')
     )
       return;

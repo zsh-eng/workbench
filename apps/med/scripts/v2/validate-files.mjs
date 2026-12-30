@@ -1,4 +1,4 @@
-import { appendFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 // The CLI serves a temporary checkout and vault. Open real files and read the
 // text rendered by Pierre, not a mocked list or a shortcut dispatch log.
@@ -62,6 +62,22 @@ export async function files({ page, world, check, panel, dialog, count }) {
   check(
     "Enter opens the complete file",
     (await pane.locator('[data-line="6"]').textContent()).includes("Mean tidal range"),
+  );
+  const stationFile = join(world.repo, "src/stations.ts");
+  const text = await readFile(stationFile, "utf8");
+  await writeFile(stationFile, text.replace("Mean tidal range", "Daily tidal range"));
+  await key("Meta+Shift+k");
+  await files("stations.ts:6");
+  await preview.locator('[data-line="6"]').filter({ hasText: "Daily tidal range" }).waitFor();
+  await key("Enter");
+  await find.waitFor({ state: "hidden" });
+  const changed = pane.locator('[data-line="6"]').filter({ hasText: "Daily tidal range" });
+  check(
+    "reopening a changed file reads the same revision as its new preview",
+    await changed.waitFor({ timeout: 2000 }).then(
+      () => true,
+      () => false,
+    ),
   );
   await key("Meta+f");
   const search = reader.getByRole("textbox", { name: "Search in file" });
@@ -213,7 +229,7 @@ export async function files({ page, world, check, panel, dialog, count }) {
     await reader.getAttribute("aria-label"),
   );
   await key("Alt+w");
-  await task.waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches('[data-slot="task-editor"]'));
   check("Option W closes the file and returns to the draft", await verifyDraft());
   await key("Meta+Shift+k");
   await files("tides.ts");
@@ -245,6 +261,26 @@ export async function files({ page, world, check, panel, dialog, count }) {
     await task.evaluate((el) =>
       [document.activeElement?.tagName, el.selectionStart, el.selectionEnd].join(" "),
     ),
+  );
+  await key("Meta+Shift+k");
+  await files("tides.ts");
+  await option.first().click();
+  await pane.locator('[data-line="1"]').waitFor();
+  await page.locator('[data-slot="sidebar-toggle"]:visible').click();
+  await button("Back").waitFor();
+  await key("Meta+f");
+  check(
+    "a covered reader leaves Find alone",
+    (await reader.locator('[aria-label="Search in file"]').count()) === 0,
+  );
+  await button("Back").click();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  check(
+    "Back from the phone list uncovers the original draft",
+    (await task.isVisible()) && (await verifyDraft()),
   );
   check(
     "no file writes or thread submissions",

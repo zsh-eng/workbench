@@ -36,7 +36,7 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
   const [owner, setOwner] = useState({ mode, thread });
   const [request, setPicker] = useState<PickerSession | null>(null);
   const [symbols, setSymbols] = useState<SymbolScope | null>(null);
-  const [reading, setReading] = useState<ReadingFile>();
+  const [reading, setReading] = useState<ReadingFile & { revision: number }>();
   const trigger = useRef<HTMLElement | null>(null);
   if (owner.mode !== mode || owner.thread !== thread) {
     setOwner({ mode, thread });
@@ -84,7 +84,9 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     file: reading,
     symbols,
     close,
-    open: setReading,
+    // A new acceptance must read again, even for the exact same path.
+    // Local edits may have landed since this reader was first opened.
+    open: (file: ReadingFile) => setReading({ ...file, revision: (reading?.revision ?? 0) + 1 }),
     cancel: () => {
       if (symbols?.open) setSymbols({ ...symbols, open: false });
       if (request?.open) setPicker({ ...request, open: false });
