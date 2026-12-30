@@ -61,6 +61,22 @@ export async function extend(
 }
 
 const fold = (value: string) => value.normalize("NFKC").toLowerCase();
+// NFKC can expand a single ligature or combine many code units. Most
+// matches have the same offset in the source. Locate the original range
+// only on the slow path so the snippet still shows the author's spelling.
+function sourceIndex(text: string, query: string) {
+  const folded = fold(text);
+  const index = folded.indexOf(query);
+  if (index <= 0 || fold(text.slice(index, index + query.length)) === query) return index;
+  let lo = 0,
+    hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fold(text.slice(0, mid)).length <= index) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
 function summary(body: JournalBody) {
   switch (body.kind) {
     case "document":
@@ -116,13 +132,13 @@ export async function* results(store: Journal, raw: string, signal: AbortSignal,
       const head = page.rows[i],
         e = head.event;
       let text = summary(e.body),
-        index = fold(text).indexOf(query);
+        index = sourceIndex(text, query);
       if (index < 0 && e.body.kind === "document") {
         const content = await store.documentText(e.body.file);
         if (signal.aborted) return;
         if (content !== undefined) {
           text = content;
-          index = fold(text).indexOf(query);
+          index = sourceIndex(text, query);
         }
       }
       if (index >= 0) found.push({ head, excerpt: excerpt(text, index) });
