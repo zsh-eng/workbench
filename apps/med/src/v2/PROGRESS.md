@@ -52,9 +52,18 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 ## Everyday navigation
 
 - [x] `/new` and `/new/<id>`. The sidebar and command palette can reopen
-      independent local drafts. The task, repository, worktree choice and agent
-      preset survive a reload if browser storage is available. Unsent message
-      and review comment drafts stay in memory for this window.
+      independent local drafts. The task, screenshots, repository, worktree
+      choice, agent and model settings survive reload with browser storage.
+- [x] Reply drafts and unconfirmed delivery IDs survive reload in the same
+      tab. Images and references can be recalled from the queue while the
+      sending window has the originals. Review comment recovery remains
+      separate.
+- [x] A question card accepts numbered choices, several selections or a
+      typed answer separately from the reply. The model picker can report
+      live effort changes and deferred updates. Permission mode changes
+      stay pending across thread switches.
+- [x] The send menu lists queued follow-ups and shows the configured keys.
+      Settings changes reach open threads through the existing live stream.
 - [x] Installed title bar, fullscreen, narrow screens and resizing. CSS uses
       the overlay rectangle. The native buttons and Med's hit areas stay separate.
 - [x] Keyboard guide and command palette. [Keyboard shortcuts](../../docs/usage/keyboard.md)

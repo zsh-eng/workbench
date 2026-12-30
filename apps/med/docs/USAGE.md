@@ -14,6 +14,9 @@ questions about code, pull requests, files and notes, and how agents use Med.
 ## First steps in the current window
 
 - [Start a thread and come back to it](usage/threads.md#start-a-thread-or-return-to-a-draft).
+- [Resume a reply with screenshots](usage/threads.md#reply-drafts-and-screenshots)
+  or [queue a follow-up](usage/threads.md#send-now-or-queue-a-follow-up).
+- [Answer questions, change effort or switch modes](usage/threads.md#questions-and-agent-settings).
 - Press `?` outside a text field for [keyboard shortcuts](usage/keyboard.md).
   Use `⌘K` anywhere in the window to find a command, thread, or draft.
 - Use `⌘⇧K` to [open a file](usage/find.md). [Read a diagram](usage/markdown.md#copy)

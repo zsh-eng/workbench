@@ -71,13 +71,26 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
 - Keep each Mermaid diagram in a complete fenced block. Readers can open
   **Full screen** and copy a PNG, SVG, or the source from the diagram.
 - **New** saves drafts in the browser. A draft has no session or CLI thread
-  ID until the user starts it. Never turn an unsent draft into a message.
+  ID until the user starts it. Unsent replies, including image references,
+  survive reload in that tab. Never turn a draft into a message.
+- **Questions and settings**. The question card takes the answer separately
+  from the reply. Change the model, effort or mode in the composer, or use
+  **Agent settings** on a phone. On Codex, report a change as active for
+  this turn only after **Live**. **Next turn** leaves this turn unchanged.
+  Never assume a mode change was accepted or expand permissions on retry.
+- **Follow-ups**. The send menu shows the shortcut assignments. By default
+  `⌘↵` steers when supported and `⇧⌘↵` queues. The user's `session.followUp`
+  setting can reverse them. For a requested configuration change, use
+  `"now"` or `"queue"` in the active host's settings file, preserve other
+  settings, and verify the open window. See `med docs usage`.
 
 ## Comments, PRs, and threads
 
 - **Delivery**. A queued message can still arrive. `med thread read <id>
   --last 1` shows the transcript and omits the pending queue. Never resend
   just because a message is absent there. A new send creates a new message.
+  For an unconfirmed send or recall, have the user inspect **Send options**
+  and the thread. An unchanged retry in the reply box preserves the ID.
   Check the channel the reviewer used. Guide notes and the Markdown review
   file can diverge after creation. A window's recovery copy is local even
   when the original write reached the host.

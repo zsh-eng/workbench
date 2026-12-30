@@ -56,10 +56,15 @@ pushed, Open in says **Push to open on** the host or link.
 
 ## Files and sessions
 
-**Vim keys** in files, **Blame on the cursor's line**, the **Preview in Find
-file**, and what `⌘↩` does with **a message while the agent works**: send it
-at the agent's next step, or queue it for the turn's end (`⇧⌘↩` does the
-other).
+Here you can turn on **Vim keys** in files, **Blame on the cursor's line**
+and **Preview in Find file**.
+
+**A message while the agent works** sets the primary reply action. Enter
+or `⌘↵` sends at the agent's next step by default. Choose **Queue for the
+turn's end** to wait instead. `⇧⌘↵` selects the other action when supported.
+The send menu and [shortcut guide](keyboard.md#current-window) follow
+your choice. An edit to `session.followUp` in the [settings file](#the-settings-file)
+takes effect in an open thread without a reload.
 
 ## Sources
 
@@ -219,32 +224,32 @@ address, as it does the other [view settings](layout.md#view-settings), and
 the two stay the same. Med reads Open in's on its server. A choice from before the file goes to it once, the first time Med reads
 the file.
 
-| Key                     | Values                                                     | Default          |
-| ----------------------- | ---------------------------------------------------------- | ---------------- |
-| `appearance.theme`      | `"system"`, `"light"`, or `"dark"`                         | `"system"`       |
-| `appearance.lightTheme` | a light theme's id, such as `"graphite-light"`             | `"pierre-light"` |
-| `appearance.darkTheme`  | a dark theme's id, such as `"med-night"`                   | `"pierre-dark"`  |
-| `diffs.layout`          | `"split"` or `"unified"`                                   | `"split"`        |
-| `diffs.wrap`            | `true` or `false`: wrap long lines                         | `false`          |
-| `diffs.comments`        | `true` or `false`: comments in the diff                    | `true`           |
-| `code.textSize`         | `11`, `11.5`, `12`, `12.5`, `13`, `14`, `15`, `16`         | `12`             |
-| `files.vim`             | `true` or `false`: Vim keys in files                       | `true`           |
-| `files.lineBlame`       | `true` or `false`: the cursor line's blame                 | `true`           |
-| `files.findPreview`     | `true` or `false`: the preview in Find file                | `true`           |
-| `session.followUp`      | `"now"` or `"queue"`: what `⌘↩` does while the agent works | `"now"`          |
-| `comments.sendNow`      | `true` or `false`: a new comment goes to the agent at once | `true`           |
-| `sources.pullBase`      | `true` or `false`: pull each repository's base branch      | `true`           |
-| `claude.autoCompact`    | tokens where Claude Code compacts, such as `300000`        | Claude Code's    |
-| `codex.autoCompact`     | tokens where Codex compacts                                | Codex's          |
-| `pi.autoCompact`        | tokens past which Med sends Pi's `/compact`                | Pi's             |
-| `agy.autoCompact`       | tokens past which Med sends Antigravity's `/compact`       | Antigravity's    |
-| `openIn.hosts`          | a host's kind by host: `"github"`, `"gitlab"`, or `"off"`  | `{}`             |
-| `openIn.sourcegraph`    | your Sourcegraph's address, or `""` for none               | `""`             |
-| `openIn.editors`        | the editors to list, in order, such as `["vscode", "zed"]` | each one found   |
-| `openIn.links`          | other links by name, each a template                       | `{}`             |
-| `grafana.sites`         | the Grafanas that charts read, by address                  | `[]`             |
-| `grafana.keychain`      | the Keychain item that holds a Grafana's token, by address | `{}`             |
-| `charts.sources`        | the command that prints a chart link's data, by base       | `{}`             |
+| Key                     | Values                                                       | Default          |
+| ----------------------- | ------------------------------------------------------------ | ---------------- |
+| `appearance.theme`      | `"system"`, `"light"`, or `"dark"`                           | `"system"`       |
+| `appearance.lightTheme` | a light theme's id, such as `"graphite-light"`               | `"pierre-light"` |
+| `appearance.darkTheme`  | a dark theme's id, such as `"med-night"`                     | `"pierre-dark"`  |
+| `diffs.layout`          | `"split"` or `"unified"`                                     | `"split"`        |
+| `diffs.wrap`            | `true` or `false`: wrap long lines                           | `false`          |
+| `diffs.comments`        | `true` or `false`: comments in the diff                      | `true`           |
+| `code.textSize`         | `11`, `11.5`, `12`, `12.5`, `13`, `14`, `15`, `16`           | `12`             |
+| `files.vim`             | `true` or `false`: Vim keys in files                         | `true`           |
+| `files.lineBlame`       | `true` or `false`: the cursor line's blame                   | `true`           |
+| `files.findPreview`     | `true` or `false`: the preview in Find file                  | `true`           |
+| `session.followUp`      | `"now"` or `"queue"` for Enter or `⌘↵` while the agent works | `"now"`          |
+| `comments.sendNow`      | `true` or `false`: a new comment goes to the agent at once   | `true`           |
+| `sources.pullBase`      | `true` or `false`: pull each repository's base branch        | `true`           |
+| `claude.autoCompact`    | tokens where Claude Code compacts, such as `300000`          | Claude Code's    |
+| `codex.autoCompact`     | tokens where Codex compacts                                  | Codex's          |
+| `pi.autoCompact`        | tokens past which Med sends Pi's `/compact`                  | Pi's             |
+| `agy.autoCompact`       | tokens past which Med sends Antigravity's `/compact`         | Antigravity's    |
+| `openIn.hosts`          | a host's kind by host: `"github"`, `"gitlab"`, or `"off"`    | `{}`             |
+| `openIn.sourcegraph`    | your Sourcegraph's address, or `""` for none                 | `""`             |
+| `openIn.editors`        | the editors to list, in order, such as `["vscode", "zed"]`   | each one found   |
+| `openIn.links`          | other links by name, each a template                         | `{}`             |
+| `grafana.sites`         | the Grafanas that charts read, by address                    | `[]`             |
+| `grafana.keychain`      | the Keychain item that holds a Grafana's token, by address   | `{}`             |
+| `charts.sources`        | the command that prints a chart link's data, by base         | `{}`             |
 
 A key that Med does not know, or a value that its key does not take, changes
 nothing.

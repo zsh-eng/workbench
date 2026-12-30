@@ -18,35 +18,47 @@ your layout. Scrolling cancels a pending jump into older messages.
 
 ## Current window
 
-| Where             | Action                                           | Shortcut                                            |
-| ----------------- | ------------------------------------------------ | --------------------------------------------------- |
-| Window            | Commands, thread titles and drafts               | `⌘K`                                                |
-| Window            | New thread                                       | `⌥N` outside text fields, `⌘N` in the installed app |
-| Window            | Back or forward                                  | `⌘[` or `⌘]`, also `⌃-` or `⌃⇧-` on Mac             |
-| Window            | Toggle the thread list                           | `⌘B`                                                |
-| Thread list       | Filter, then open the first match                | `/` then Enter                                      |
-| Thread list       | Move, choose, open actions, pin or unpin         | `↑` `↓`, Enter, `⇧F10`, `P`                         |
-| Focused divider   | Move left or right, reset                        | `←` or `→`, Enter                                   |
-| New               | Start the thread or leave the draft              | `⌘↵` or Escape in the task                          |
-| Thread            | Find text, review the latest hand-off            | `⌘F`, `⌥↵` when offered                             |
-| Conversation      | Previous or next message                         | `[` or `]`                                          |
-| Conversation      | Previous or next prompt                          | `{` or `}`                                          |
-| Message           | Focus the conversation, return to writing        | Escape, then Enter                                  |
-| Thread            | Show Review or Changes                           | `⌥1` or `⌥2` outside text fields                    |
-| Thread            | Toggle the panel or expand it                    | `⌘⇧B` or `⌘E`                                       |
-| Message           | Insert a line break                              | `⇧↵`                                                |
-| Message           | Mention, choose a suggestion, send               | `@`, Tab or Enter, Enter                            |
-| Files             | Find a file by name, search its contents         | `⌘⇧K` or `⌘O`, `⌘⇧F`                                |
-| Files             | Symbols in the file or project                   | `⌘⇧O`                                               |
-| Files             | Find within an open file, toggle Markdown source | `⌘F`, `⌘⇧V`                                         |
-| Files             | Resume search, close file                        | `⌥R`, `⌥W` outside text fields                      |
-| Diagram           | Copy as image, SVG or text from Copy             | `I`, `S` or `T`                                     |
-| Menus and pickers | Move, accept, dismiss                            | `↑` `↓`, Enter, Escape                              |
-| Commands          | Enter a list, return from its empty query        | Tab, Backspace                                      |
+| Where             | Action                                                | Shortcut                                            |
+| ----------------- | ----------------------------------------------------- | --------------------------------------------------- |
+| Window            | Commands, thread titles and drafts                    | `⌘K`                                                |
+| Window            | New thread                                            | `⌥N` outside text fields, `⌘N` in the installed app |
+| Window            | Back or forward                                       | `⌘[` or `⌘]`, also `⌃-` or `⌃⇧-` on Mac             |
+| Window            | Toggle the thread list                                | `⌘B`                                                |
+| Thread list       | Filter, then open the first match                     | `/` then Enter                                      |
+| Thread list       | Move, choose, open actions, pin or unpin              | `↑` `↓`, Enter, `⇧F10`, `P`                         |
+| Focused divider   | Move left or right, reset                             | `←` or `→`, Enter                                   |
+| New               | Start the thread or leave the draft                   | `⌘↵` or Escape in the task                          |
+| Thread            | Find text, review the latest hand-off                 | `⌘F`, `⌥↵` when offered                             |
+| Conversation      | Previous or next message                              | `[` or `]`                                          |
+| Conversation      | Previous or next prompt                               | `{` or `}`                                          |
+| Message           | Focus the conversation, return to writing             | Escape, then Enter                                  |
+| Thread            | Show Review or Changes                                | `⌥1` or `⌥2` outside text fields                    |
+| Thread            | Toggle the panel or expand it                         | `⌘⇧B` or `⌘E`                                       |
+| Message           | Insert a line break                                   | `⇧↵`                                                |
+| Message           | Mention, choose a suggestion, send                    | `@`, Tab or Enter, Enter                            |
+| Message           | Send even with suggestions open                       | `⌘↵`                                                |
+| While working     | Send at the next step, queue for next turn            | `⌘↵`, `⇧⌘↵` by default                              |
+| Empty message box | Recall the last editable item at the end of the queue | `↑`                                                 |
+| Message           | Cycle available permission modes                      | `⇧Tab`                                              |
+| Agent question    | Choose an answer from the card or empty box           | `1`–`9`                                             |
+| Send options      | Move, choose, dismiss                                 | `↑` `↓`, Enter, Escape                              |
+| Files             | Find a file by name, search its contents              | `⌘⇧K` or `⌘O`, `⌘⇧F`                                |
+| Files             | Symbols in the file or project                        | `⌘⇧O`                                               |
+| Files             | Find within an open file, toggle Markdown source      | `⌘F`, `⌘⇧V`                                         |
+| Files             | Resume search, close file                             | `⌥R`, `⌥W` outside text fields                      |
+| Diagram           | Copy as image, SVG or text from Copy                  | `I`, `S` or `T`                                     |
+| Menus and pickers | Move, accept, dismiss                                 | `↑` `↓`, Enter, Escape                              |
+| Commands          | Enter a list, return from its empty query             | Tab, Backspace                                      |
 
 Escape closes the frontmost control first. For example, close Find, then
 the file, then leave the draft. Use **Stop** to interrupt a running agent.
 On Mac, Control keys such as `⌃B` and `⌃K` keep their text-editing behavior.
+
+When the agent supports both [follow-up actions](threads.md#send-now-or-queue-a-follow-up),
+search for “follow-ups” in `⌘K` or use [Settings](settings.md#files-and-sessions)
+to swap them. The guide and send menu show the current assignments. Plain
+Enter in a reply uses the primary action unless you are choosing a suggestion
+or submitting a completed set of answers. On the New page it adds a line.
 
 ## Classic window
 

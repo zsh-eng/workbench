@@ -69,7 +69,10 @@ does not load them or read their agents until you open one again.
 
 Open **New** in the sidebar or choose **New thread** in `⌘K`. Type the task
 first, then check the repository, agent, and worktree choice below it.
-Enter adds a line. **Start thread** (`⌘↵`) starts work.
+Select a model and reasoning effort if the agent offers them. The available
+levels follow the model. If an earlier choice is unavailable, choose a
+replacement or **Use default**. Enter adds a line. **Start thread** (`⌘↵`)
+starts work.
 
 You can leave halfway through. Once you type, the page has its own address
 and a **Drafts** row named after the task. Choose a different thread, press
@@ -85,28 +88,81 @@ Med warns you to keep the window open.
 A successful start clears that draft. A failed start leaves it editable.
 To remove it yourself, choose **Discard draft**, then **Discard**.
 
-## Reviewing in V2
+## Reply drafts and screenshots
 
 Select a passage in a message and click **Quote**. The draft shows a short
-preview. The agent receives the whole selection. You can switch threads and
-return to the draft in the same window. Reloading the window clears it.
+preview. The agent receives the whole selection.
+
+Paste, drop or attach up to ten PNG, JPEG, GIF or WebP images, up to 5 MB
+each. Click a thumbnail to inspect it. Use its × to remove it. A missing
+or unreadable image blocks sending until you replace or remove it. These
+controls also work on [New](#start-a-thread-or-return-to-a-draft).
+
+The reply box remembers unfinished text, references and screenshots for
+each thread in this tab, including on reload. Another tab can have its own
+reply. New thread drafts last across browser sessions. If browser storage
+is full or unavailable, keep the window open and save a copy before
+reloading. A local draft is private to that browser profile and address.
+
+When a session can take images directly, Med sends them with the prompt.
+Queued messages and agents that need files get paths to copies on the Med
+host. A reply with no text can still send a screenshot.
+
+## Send now or queue a follow-up
 
 Press Enter to send or Shift+Enter to add a line. A paste keeps its
-paragraphs. While the agent works, **Send** hands a follow-up to the
-inbox. **Stop** is separate.
+paragraphs. While the agent works, open **Send options** beside the send
+button to choose when it gets the message.
 
-Keep the window open while **Sending…** is visible. If the inbox rejects
-the reply or doesn't confirm it, Med restores the text and attachments.
-If you've already started another reply, choose **Review unsent reply**.
-**Return to draft** brings you back.
+| Default keys  | Action                  | When the agent reads it                                                               |
+| ------------- | ----------------------- | ------------------------------------------------------------------------------------- |
+| Enter or `⌘↵` | **Send now**            | At the next step of this turn, after Claude Code's running tools or by steering Codex |
+| `⇧⌘↵`         | **Queue for next turn** | When this turn finishes                                                               |
 
-**Unconfirmed** means the inbox may already have the message. Choose
-**Retry message** without editing to retry the same submission. Editing
-the reply creates a new submission.
+To swap the actions, search for “follow-ups” in `⌘K` or use
+[Files and sessions](settings.md#files-and-sessions). Some agents always
+wait for the next turn. **Stop** interrupts the agent separately.
 
-If the inbox accepts a follow-up but can't deliver it to the agent later,
-the message stays in the thread marked **Not sent**. It doesn't replace
-what you're writing.
+The clock by the send button lists the waiting messages, even while you
+read earlier replies. **Send now** moves one to the next step. **Edit**
+takes it out of the queue. In an empty box, `↑` recalls the last queued
+message if it is editable. If you typed while waiting, **Return to
+draft** switches between the two. **Remove** asks for confirmation.
+
+For a message with pictures or references, Edit needs the original
+attachments. Med keeps a limited copy in the sending window until delivery
+or reload. If the copy is unavailable, you can leave the message queued or
+remove it. Med never silently returns just its text.
+
+If Med cannot confirm a send or a recall, check the queue and conversation
+first. **Retry message** on the unchanged copy uses the same delivery ID and
+timing. Editing the message creates a new submission. Reloading never
+sends it. If another reply is in progress, choose **Review unsent reply**.
+
+If the inbox accepts a follow-up but cannot deliver it later, the message
+stays in the thread marked **Not sent**. Your current draft stays in place.
+
+## Questions and agent settings
+
+An agent's question appears above the message box. Pick a choice, press
+its number with the box empty, or type your own answer. One single-choice
+question goes through immediately. For several questions or a **Select
+any** list, complete the set and choose **Answer**. You can also skip when
+offered. Your reply draft stays separate. On an error, the answers remain
+available to correct or retry.
+
+Use the controls below the reply to change the model, effort or permission
+mode. On a narrow screen, open **Agent settings**. Shift+Tab in the reply
+cycles modes when the agent supports it. Review any request for broader
+access before confirming it. Sending waits while the change is pending.
+
+In a running Codex turn, a supported effort change shows **Live** when
+Codex accepts it. **Next turn** means the current turn continues at its
+previous setting. This can happen when changing models, when live updates
+are unavailable, or when they are disabled in Codex. A rejected change
+leaves the previous choice in place.
+
+## Reviewing in V2
 
 When you scroll up to read, you can keep sending messages. Incoming replies
 also leave that passage in view. Use **Jump to latest** or **New output below**
@@ -554,9 +610,10 @@ lines from `med skills instructions` to your CLAUDE.md or AGENTS.md. The agent
 gets your messages from Med as new turns. The message box has `/` commands
 and **Stop**; the model picker, with the effort, and the mode
 picker are under it, with the context and spend, as in Claude Desktop. They
-open from their right edge, as on the new thread page. Model and effort
-change while the agent works too, from its next step; Claude Code's max
-effort, or its default, waits for the turn to end. A tool call that
+open from their right edge, as on the new thread page. When a
+change takes effect depends on the provider. See [Questions and agent
+settings](#questions-and-agent-settings) for Codex. Claude Code's max effort
+or its default waits for the turn to end. A tool call that
 needs an answer shows **Allow** and **Deny**. While the agent works, **Send now**
 (`⌘↩`) sends a message at its next step: Claude Code reads it after the
 tools that run, in the same turn, and Codex takes it in the turn that runs.

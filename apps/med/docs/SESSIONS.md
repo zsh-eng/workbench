@@ -275,6 +275,25 @@ fork's own transcript, which starts with the same lines, replaces it when the
 first prompt writes it. Med keeps the fork's origin in `owned-sessions.json`
 (`forkOf`, `forkAt`) until then, also across a restart.
 
+### Changing effort during a Codex turn
+
+The composer uses the settings reported by the running session. When the
+app server offers the experimental `step_model_switching` feature and the
+user has not configured it, Med can enable it for that thread. An explicit
+opt-out stays off. This path does not write Codex's global configuration.
+
+For a working session, `src/host/codex-runner.ts` sends
+`turn/settings/update` with the active thread, turn and concrete effort.
+Only a successful response for that active turn can mark it **Live**. If
+the turn is unavailable, the selected model is for a later turn, or the
+server cannot change effort here, the composer can show **Next turn**.
+A rejected change surfaces the error. The holder checkpoint and replay
+keep the selected model, effort and permission policy across reconnects.
+
+Use `tests/host/owned-codex.test.ts` to exercise these transitions with the
+simulated app server. The [composer guide](usage/threads.md#questions-and-agent-settings)
+describes the controls and `Shift+Tab`.
+
 ### Model and effort of a session Med did not start
 
 A session that Med resumes or forks goes on with the model and effort of its
