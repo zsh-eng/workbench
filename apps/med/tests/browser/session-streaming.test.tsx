@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { Activity } from "react";
 import { SessionThread } from "../../src/web/components/session/SessionThread";
-import { withSentMessages, type SentMessage } from "../../src/web/data/agent-inbox";
+import { useAgentInbox, withSentMessages, type SentMessage } from "../../src/web/data/agent-inbox";
 import { type Streaming } from "../../src/web/components/session/streamed-replies";
 import "../../src/web/pierre-theme";
 import { initializeTheme } from "../../src/web/themes";
@@ -10,6 +10,7 @@ import {
   afterFrames,
   cleanUp,
   firstInView,
+  frame,
   follows,
   gapOf,
   holds,
@@ -28,6 +29,65 @@ import {
 } from "./session-fixture";
 
 afterEach(cleanUp);
+
+test("a slow send acknowledgment cannot roll a delivered reply back to pending", async () => {
+  const box = frame();
+  const message = {
+    id: "a",
+    sessionId: "example",
+    agent: "claude",
+    text: "Check the crossing.",
+    noteIds: [],
+    attachmentCount: 0,
+    createdAt: new Date().toISOString(),
+  };
+  const pending = { ...message, delivery: "pending" };
+  const delivered = { ...message, delivery: "delivered" };
+  let publish!: (messages: unknown[]) => void;
+  const events = new ReadableStream<Uint8Array>({
+    start(controller) {
+      publish = (messages) =>
+        controller.enqueue(
+          new TextEncoder().encode(
+            `event: state\ndata: ${JSON.stringify({ messages, drafts: [] })}\n\n`,
+          ),
+        );
+      publish([]);
+    },
+  });
+  let acknowledge!: () => void;
+  const fetcher: typeof fetch = async (input) => {
+    if (String(input).endsWith("/events")) return new Response(events);
+    if (!String(input).endsWith("/messages")) throw new Error("Unexpected inbox request");
+    return new Promise<Response>((resolve) => {
+      acknowledge = () =>
+        resolve(Response.json({ message: pending, state: { messages: [pending], drafts: [] } }));
+    });
+  };
+  let posted: Promise<unknown> | undefined;
+  function Inbox() {
+    const { state, send } = useAgentInbox("thread", fetcher);
+    return (
+      <button
+        type="button"
+        disabled={!state}
+        onClick={() => {
+          posted = send({ text: message.text, noteIds: [] });
+        }}
+      >
+        {state?.messages[0]?.delivery ?? "Send"}
+      </button>
+    );
+  }
+  box.render(<Inbox />);
+  await page.getByRole("button", { name: "Send" }).click();
+  publish([delivered]);
+  await expect.element(page.getByRole("button", { name: "delivered" })).toBeVisible();
+  acknowledge();
+  await posted;
+  await afterFrames(2);
+  await expect.element(page.getByRole("button", { name: "delivered" })).toBeVisible();
+});
 
 test("while a reply streams in, scroll stays at the reader's position without pinning at the bottom", async () => {
   await page.viewport(1280, 900);

@@ -34,6 +34,7 @@ your layout. Scrolling cancels a pending jump into older messages.
 | Message           | Focus the conversation, return to writing        | Escape, then Enter                                  |
 | Thread            | Show Review or Changes                           | `⌥1` or `⌥2` outside text fields                    |
 | Thread            | Toggle the panel or expand it                    | `⌘⇧B` or `⌘E`                                       |
+| Message           | Insert a line break                              | `⇧↵`                                                |
 | Message           | Mention, choose a suggestion, send               | `@`, Tab or Enter, Enter                            |
 | Files             | Find a file by name, search its contents         | `⌘⇧K` or `⌘O`, `⌘⇧F`                                |
 | Files             | Symbols in the file or project                   | `⌘⇧O`                                               |

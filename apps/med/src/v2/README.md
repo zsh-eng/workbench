@@ -152,14 +152,15 @@ the action through to the result, and check where Escape leaves focus.
 Keep the [shortcut guide](../../docs/usage/keyboard.md) and the in-app `?`
 list in step with what actually works.
 
-| Group                   | What to exercise                                                                         |
-| ----------------------- | ---------------------------------------------------------------------------------------- |
-| `newThread`, `recovery` | Leave an unfinished task, switch threads, return to the draft or recover a comment.      |
-| `continuity`            | Send while reading, open a fold, find hidden text and step across a history boundary.    |
-| `window`, `columns`     | Hide the installed title bar, resize a split, cross the phone breakpoint and restore it. |
-| `keyboard`, `focus`     | Try a command in and out of text, dismiss one layer at a time and check focus.           |
-| `files`                 | Open a file by shortcut or reference, preview a symbol and return to the selection.      |
-| `diagrams`              | Expand, turn, copy, and dismiss a diagram. Check incomplete and invalid fences too.      |
+| Group                   | What to exercise                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `newThread`, `recovery` | Leave an unfinished task, switch threads, return to the draft or recover a comment.         |
+| `replies`               | Write a multiline reply, switch threads during an outage, retry and recover the next draft. |
+| `continuity`            | Send while reading, open a fold, find hidden text and step across a history boundary.       |
+| `window`, `columns`     | Hide the installed title bar, resize a split, cross the phone breakpoint and restore it.    |
+| `keyboard`, `focus`     | Try a command in and out of text, dismiss one layer at a time and check focus.              |
+| `files`                 | Open a file by shortcut or reference, preview a symbol and return to the selection.         |
+| `diagrams`              | Expand, turn, copy, and dismiss a diagram. Check incomplete and invalid fences too.         |
 
 `v2:serve` keeps the demo host running until you stop it. It uses a
 temporary checkout, browser address, vault, and fake agents. Use that

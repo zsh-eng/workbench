@@ -3,7 +3,7 @@
 export async function keyboard({ page, check, dialog, panel, count }) {
   const press = (key) => page.keyboard.press(key);
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const input = page.locator('[data-slot="token-input"] input');
+  const input = page.getByLabel("Prompt input with tokens");
   const editor = page.getByRole("textbox", { name: "Task", exact: true });
   const row = page.locator('[data-slot="sidebar-row"][aria-selected="true"]');
   const toggle = page.locator('[data-slot="sidebar-toggle"]');

@@ -80,6 +80,7 @@ export function useReadingPosition(
         row: Exclude<ReadingPosition, "latest">;
         origin: number;
         width: number;
+        height: number;
         scrollTop: number;
         line: ReturnType<typeof readingLine>;
       }
@@ -174,6 +175,7 @@ export function useReadingPosition(
       row: saved,
       origin: el.getBoundingClientRect().top,
       width: el.clientWidth,
+      height: el.clientHeight,
       line: landed.current ? undefined : readingLine(el, node),
       scrollTop: el.scrollTop,
     };
@@ -257,7 +259,9 @@ export function useReadingPosition(
             } else wrapping.current = null;
           }
         }
-        settleEnd(el, resized);
+        // Replacing text can briefly shrink the box. WebKit clamps
+        // scrollTop to that intermediate height before the final wrap.
+        settleEnd(el, resized || last?.height !== el.clientHeight);
         remember(el);
       }
       return;

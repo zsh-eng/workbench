@@ -18,7 +18,8 @@ import { useGuidedReview } from "@/v2/app/use-guided-review";
 import { useReviewFile } from "@/v2/app/use-review-file";
 import { useThreadSession } from "@/v2/app/use-thread-session";
 import { useWorkingChanges } from "@/v2/app/use-working-changes";
-import type { TokenInputState, TriggerOption } from "@/v2/behaviors/token-input";
+import type { ReplyDrafts } from "@/v2/behaviors/reply-box";
+import type { TriggerOption } from "@/v2/behaviors/token-input";
 import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
 import { tokens } from "@/v2/theme/tokens.stylex";
@@ -32,7 +33,7 @@ interface ThreadWorkspaceProps {
   onReadFile: (file: ReadingFile, origin: HTMLElement) => void;
   positions: ReadingPositions;
   comments: ReturnType<typeof createDocumentDrafts>;
-  drafts: Map<string, TokenInputState>;
+  drafts: ReplyDrafts;
   /** A note or a page covers the thread: it stays mounted, so its stream and draft stay. */
   hidden: boolean;
   rightSidebarOpen: boolean;
@@ -210,22 +211,24 @@ export function ThreadWorkspace({
               reviewDock={reviewDock}
               composerBanner={composerBanner}
               hideComposer={!isSession}
-              onSend={(payload) => {
+              onSend={async (payload, id) => {
                 if (!isSession || (!payload.text.trim() && payload.tokens.length === 0)) return;
                 const attachments = payload.tokens.map((tok) => ({
                   label: tok.label,
                   text: tok.value,
                 }));
-                void inbox
-                  .send({
-                    id: crypto.randomUUID(),
+                // A silent connection must not strand later messages.
+                const message = await inbox.send(
+                  {
+                    id,
                     text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
                     noteIds: [],
                     ...(attachments.length > 0 ? { attachments } : {}),
-                  })
-                  .catch((err: unknown) => {
-                    onNotice(err instanceof Error ? err.message : "Could not send message.");
-                  });
+                  },
+                  AbortSignal.timeout(30_000),
+                );
+                if (message.delivery === "failed")
+                  return { failed: message.error || "The agent could not take this message." };
               }}
               onStop={
                 owned.state

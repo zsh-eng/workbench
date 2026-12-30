@@ -17,6 +17,7 @@ import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
+import { replies } from "./validate-replies.mjs";
 import { recovery } from "./validate-recovery.mjs";
 import { files } from "./validate-files.mjs";
 import { columns } from "./validate-columns.mjs";
@@ -42,6 +43,7 @@ const port = Number(option("port", "6433"));
 const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
 const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
 const groups = {
+  replies,
   recovery,
   files,
   diagrams,
@@ -52,7 +54,7 @@ const groups = {
   continuity,
   async combinations({ page, panel, check, row, world, origin }) {
     await row("Daylight saving times").click();
-    const input = page.locator('[data-slot="token-input"] input');
+    const input = page.getByLabel("Prompt input with tokens");
     await input.fill("Keep this draft");
     const toggle = page.locator('[data-slot="sidebar-toggle"]');
     const side = page.locator('[data-slot="v2-right-sidebar"]');
@@ -161,7 +163,7 @@ const groups = {
     await page.getByRole("button", { name: "Quote", exact: true }).waitFor({ timeout: 3000 });
     await page.screenshot({ path: join(out, "quote-selection.png") });
     await page.getByRole("button", { name: "Quote reply" }).last().click();
-    const input = page.locator('[data-slot="token-input"] input');
+    const input = page.getByLabel("Prompt input with tokens");
     await input.fill("Keep station time.");
     const chip = page.locator('[data-slot="token-chip"]');
     check(

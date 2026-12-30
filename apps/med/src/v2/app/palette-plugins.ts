@@ -270,6 +270,7 @@ export function createPalettePlugins({
       help("Conversation", "Focus the message box", "Enter");
       help("Message box", "Focus the conversation", "Escape");
       help("Message box", "Send message", "Enter");
+      help("Message box", "New line", "Shift+Enter");
       help("Message box", "Choose a mention", "@");
     }
     if (!compact && (leftSidebarOpen || (threadShown && rightSidebarOpen && !rightExpanded))) {

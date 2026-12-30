@@ -350,9 +350,9 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 2,
-    height: 24,
+    height: { default: 24, "@media (pointer: coarse)": 40 },
     marginTop: 4,
-    marginInline: -6,
+    marginInline: { default: -6, "@media (pointer: coarse)": -12 },
     opacity: {
       default: 0,
       [stylex.when.ancestor(":hover", threadReply)]: 1,
@@ -365,8 +365,8 @@ const styles = stylex.create({
   turnActionsShown: { opacity: 1 },
   turnAction: {
     width: "auto",
-    minWidth: 24,
-    height: 24,
+    minWidth: { default: 24, "@media (pointer: coarse)": 40 },
+    height: { default: 24, "@media (pointer: coarse)": 40 },
     paddingBlock: 1,
     paddingInline: 6,
     color: { default: tokens.faint, ":hover:not(:disabled)": tokens.text },

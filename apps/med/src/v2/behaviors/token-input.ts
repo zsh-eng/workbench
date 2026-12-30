@@ -184,12 +184,19 @@ export function serializeTokenInput(state: TokenInputState): {
         segment.token.kind === "branch" ? "#" : segment.token.kind === "command" ? "/" : "@";
       parts.push(`${prefix}${segment.token.value}`);
     } else if (segment.text) {
-      parts.push(segment.text.trim());
+      parts.push(segment.text);
     }
   }
-  if (state.draftText) parts.push(state.draftText.trim());
+  if (state.draftText) parts.push(state.draftText);
+  // An inserted reference normally gets a space. Respect explicit breaks
+  // and indentation on either side, including a pasted list or code block.
+  let text = "";
+  for (const part of parts) {
+    if (text && !/\s$/.test(text) && !/^\s/.test(part)) text += " ";
+    text += part;
+  }
   return {
-    text: parts.join(" ").trim(),
+    text: text.trim(),
     tokens,
   };
 }
@@ -214,6 +221,7 @@ export function tokenInputReducer(
         delta === 0 ||
         state.lastEditKind !== editKind ||
         Math.abs(delta) > 1 ||
+        insertedChar === "\n" ||
         insertedChar === " " ||
         insertedChar === "@" ||
         insertedChar === "#" ||
@@ -357,15 +365,16 @@ export function tokenInputReducer(
       });
 
       if (action.fromTrigger && state.trigger) {
-        const prefix = state.draftText.slice(0, state.trigger.startOffset).trimEnd();
+        const prefix = state.draftText.slice(0, state.trigger.startOffset).replace(/[ \t]+$/, "");
         const suffix = state.draftText
           .slice(state.trigger.startOffset + 1 + state.trigger.query.length)
-          .trimStart();
+          .replace(/^[ \t]+/, "");
         if (prefix) segments.push({ type: "text", text: prefix });
         segments.push({ type: "token", token });
         nextDraft = suffix;
       } else {
-        if (state.draftText.trim()) segments.push({ type: "text", text: state.draftText.trim() });
+        const prefix = state.draftText.replace(/[ \t]+$/, "");
+        if (prefix) segments.push({ type: "text", text: prefix });
         segments.push({ type: "token", token });
         nextDraft = "";
       }

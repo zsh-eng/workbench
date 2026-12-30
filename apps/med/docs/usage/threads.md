@@ -91,6 +91,15 @@ Select a passage in a message and click **Quote**. The draft shows a short
 preview. The agent receives the whole selection. You can switch threads and
 return to the draft in the same window. Reloading the window clears it.
 
+Press Enter to send or Shift+Enter to add a line. A paste keeps its
+paragraphs. While the agent works, **Send** hands a follow-up to the
+inbox. **Stop** is separate.
+
+If a send fails, the reply comes back for editing or retry. If you have
+already started another, **Review unsent reply** opens the earlier one
+and **Return to draft** brings you back. A slow confirmation shows
+**Sending…**. Keep this window open until it finishes.
+
 When you scroll up to read, you can keep sending messages. Incoming replies
 also leave that passage in view. Use **Jump to latest** or **New output below**
 when you want to catch up.

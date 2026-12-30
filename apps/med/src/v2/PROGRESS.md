@@ -35,7 +35,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] **`/design`**: one page of primitives on fixtures: controls, colour ramp, type, motion curves, Token Input, sidebar, comments, three diff modes, prose and Pele diagrams, dashboard, pull request.
 - [x] **Comments** (`CommentCards.tsx`, `comments/frame.tsx`): flat stack, foldable threads, resolved ones collapsed; agent notes and GitHub comments stay separate.
 - [x] **Diffs** (`DiffViewer.tsx`): guided review, branch or working diff, commit diff. An empty summary, an empty narrative, and a one-step strip do not draw.
-- [x] **Token Input** (`TokenInput.tsx`): classic message box with one "+" and a round send or stop button.
+- [x] **Token Input** (`TokenInput.tsx`): multiline message box with one "+", Send and a separate Stop while the agent works.
 - [x] **Sidebar** (`SidebarList.tsx`, `SidebarViews.tsx`): flat list, pointer lift-up drag, row menu, Notifications and Archived views.
 - [x] **Command palette** (`CommandPalette.tsx`, model in `behaviors/palette.ts`): classic Med's palette, value for value (640px, 54px search band, one hairline, 36px rows, section labels, glyph shortcuts, bold matches, foot fade). One list; a row can open another list in place (the notes scope), and Backspace in an empty query goes back.
 - [x] **Thread** (`SessionThreadView.tsx`): 812px column, right-aligned user bubble, folded work row, 14.5px prose, turn actions with relative time, recap strip (`4 files +59 −2`, `Review ⌥↵`, `Reply`).
@@ -62,8 +62,11 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] Read files and vault notes, search working files, jump to a symbol,
       and return to a draft. Classic still owns editable file tabs and Commit.
 - [x] Mermaid uses the shared lightbox and copy actions in both readers.
-- [x] The browser groups `newThread`, `window`, `keyboard`, `files`,
-      `continuity`, `diagrams`, and `recovery` exercise these flows on the
+- [x] Replies wrap and preserve line breaks. Follow-ups wait for the prior
+      acknowledgment, independently of whether the agent is working. On failure
+      a retry keeps the message ID for an unconfirmed delivery. A failed reply
+      and the next draft remain separate, in their own thread.
+- [x] The [browser checks](README.md#checks) exercise these flows on a
       disposable demo host. `continuity` sends to a fake inbox only.
 
 ## Known gaps

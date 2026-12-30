@@ -8,7 +8,7 @@ import { platform } from "@/web/data/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { Activity, useCallback, useMemo, useState } from "react";
-import type { TokenInputState } from "@/v2/behaviors/token-input";
+import type { ReplyDrafts } from "@/v2/behaviors/reply-box";
 import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
 import { EmptyWorkspace } from "@/v2/app/EmptyWorkspace";
@@ -52,7 +52,7 @@ import { useThreads } from "@/web/data/threads";
 export default function MedV2App() {
   const [comments] = useState(createDocumentDrafts);
   const [positions] = useState<ReadingPositions>(() => new Map());
-  const [drafts] = useState(() => new Map<string, TokenInputState>());
+  const [drafts] = useState<ReplyDrafts>(() => new Map());
   const { theme, toggleTheme } = useThemeMode();
   const compact = useCompactWorkspace();
   // Keep the desktop layout when the window returns from a narrow split.

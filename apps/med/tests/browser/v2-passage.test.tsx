@@ -10,6 +10,56 @@ import { cleanUp, frame } from "./session-fixture";
 
 afterEach(cleanUp);
 
+test("sending follow-ups while an agent works leaves Stop separate and the reader in place", async () => {
+  const root = frame({ width: "390px" });
+  const sent: string[] = [];
+  let stops = 0;
+  const items: SessionItem[] = Array.from({ length: 50 }, (_, i) => ({
+    kind: "agent",
+    id: String(i),
+    at: i + 1,
+    text: "Check the line at station " + i + ".",
+    endsTurn: true,
+  }));
+  const store = sessionSnapshotToStreamStore(
+    "sample",
+    { items, running: true, plan: [], toolCalls: 0 },
+    { seq: 1, streamingReplies: [{ id: "live", text: "Finding low water." }] },
+  );
+  root.render(
+    <ThemeScope theme="dark">
+      <SessionThreadView
+        triggerOptions={[]}
+        store={store}
+        onSend={({ text }) => {
+          sent.push(text);
+        }}
+        onStop={() => {
+          stops++;
+        }}
+      />
+    </ThemeScope>,
+  );
+  const stop = page.getByRole("button", { name: "Stop running agent" });
+  await expect.element(stop).toBeVisible();
+  const input = page.getByLabelText("Prompt input with tokens");
+  const view = document.querySelector('[data-slot="thread-scroll-viewport"]')!;
+  await expect.poll(() => view.scrollHeight > view.clientHeight + 300).toBe(true);
+  view.scrollTop = 200;
+  const start = stop.element().getBoundingClientRect().x;
+  for (const message of ["How soon?", "Check both.\n1. Dover\n2. Brest"]) {
+    await input.fill(message);
+    expect(stop.element().getBoundingClientRect().x).toBe(start);
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect.element(input).toHaveValue("");
+    expect(view.scrollTop).toBe(200);
+  }
+  expect(sent).toEqual(["How soon?", "Check both.\n1. Dover\n2. Brest"]);
+  expect(stops).toBe(0);
+  await stop.click();
+  expect(stops).toBe(1);
+});
+
 test("a selection in a growing reply is quoted in place, once, without an attachment", async () => {
   const root = frame({ width: "390px" });
   const sent: unknown[] = [];
@@ -33,7 +83,9 @@ test("a selection in a growing reply is quoted in place, once, without an attach
             { items, running: !!streaming, plan: [], toolCalls: 0 },
             { seq, streamingReplies },
           )}
-          onSend={(payload) => sent.push(payload)}
+          onSend={(payload) => {
+            sent.push(payload);
+          }}
         />
       </ThemeScope>
     );
@@ -100,7 +152,9 @@ test("scrolling to Quote reply keeps the selected passage", async () => {
           plan: [],
           toolCalls: 0,
         })}
-        onSend={(payload) => sent.push(payload)}
+        onSend={(payload) => {
+          sent.push(payload);
+        }}
       />
     </ThemeScope>,
   );

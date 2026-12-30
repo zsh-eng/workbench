@@ -1,7 +1,14 @@
 import { primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useRef, type ClipboardEvent, type KeyboardEvent } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  useMemo,
+  useRef,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   filterTriggerOptions,
   serializeTokenInput,
@@ -10,6 +17,7 @@ import {
   type TokenInputState,
   type TriggerOption,
 } from "@/v2/behaviors/token-input";
+import type { ReplyBox, SendReply } from "@/v2/behaviors/reply-box";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
@@ -32,10 +40,40 @@ interface TokenInputProps {
   options: readonly TriggerOption[];
   /** What the empty box says, with the agent's name: "Message Claude, or @ to mention…". */
   placeholder?: string;
-  /** The agent runs: the send button is the stop button. */
   streaming?: boolean;
-  onSubmit?: (payload: { text: string; tokens: readonly PromptToken[] }) => void;
+  onSubmit?: () => void;
+  failure?: string;
+  sending?: number;
+  saved?: { title: string; open(): void };
   onStop?: () => void;
+}
+
+export function ReplyComposer({
+  box,
+  onSend,
+  ...props
+}: Pick<TokenInputProps, "options" | "placeholder" | "streaming" | "onStop"> & {
+  box: ReplyBox;
+  onSend?: SendReply;
+}) {
+  const { active, saved, sending } = useSyncExternalStore(box.subscribe, box.read);
+  const earlier = saved[0];
+  return (
+    <TokenInput
+      {...props}
+      state={active.input}
+      dispatch={box.dispatch}
+      onSubmit={onSend ? () => void box.send(onSend) : undefined}
+      sending={sending}
+      failure={active.error && (active.retry ? "Unconfirmed · " : "Not sent · ") + active.error}
+      saved={
+        earlier && {
+          title: earlier.error ? "Review unsent reply" : "Return to draft",
+          open: box.swap,
+        }
+      }
+    />
+  );
 }
 
 export function TokenInput({
@@ -45,9 +83,13 @@ export function TokenInput({
   placeholder = "Message Claude, or @ to mention…",
   streaming = false,
   onSubmit,
+  failure,
+  sending = 0,
+  saved,
   onStop,
 }: TokenInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [sentHeight, setSentHeight] = useState(0);
   const filtered = useMemo(
     () => filterTriggerOptions(state.trigger, options),
     [state.trigger, options],
@@ -57,9 +99,14 @@ export function TokenInput({
   const canSend = serialized.text.length > 0 || serialized.tokens.length > 0;
 
   const commitSend = () => {
-    if (!canSend || streaming) return;
-    onSubmit?.(serialized);
-    dispatch({ type: "clear", resetHistory: true });
+    if (!canSend) return;
+    if (onSubmit) {
+      // An immediate rejection should not collapse and reopen the box
+      // between frames. The next draft takes its own height as soon as
+      // the reader starts typing.
+      setSentHeight(inputRef.current?.parentElement?.offsetHeight ?? 0);
+      onSubmit();
+    } else dispatch({ type: "clear", resetHistory: true });
   };
 
   const handleGlobalShortcut = (event: KeyboardEvent<HTMLElement>): boolean => {
@@ -105,14 +152,14 @@ export function TokenInput({
     dispatch({ type: "replace-all", text: "" });
   };
 
-  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!state.allSelected) return;
     event.preventDefault();
     const pasted = event.clipboardData.getData("text/plain");
     dispatch({ type: "replace-all", text: pasted });
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.defaultPrevented || composing(event.nativeEvent) || handleGlobalShortcut(event))
       return;
 
@@ -158,7 +205,7 @@ export function TokenInput({
         dispatch({ type: "move-highlight", delta: -1, optionCount: filtered.length });
         return;
       }
-      if (event.key === "Enter" || event.key === "Tab") {
+      if ((event.key === "Enter" && !event.shiftKey && !event.altKey) || event.key === "Tab") {
         event.preventDefault();
         const chosen = filtered[state.highlightedIndex] ?? filtered[0];
         if (chosen) dispatch({ type: "insert-token", option: chosen, fromTrigger: true });
@@ -267,7 +314,10 @@ export function TokenInput({
             inputRef.current?.focus();
           }
         }}
-        {...stylex.props(styles.buffer)}
+        {...stylex.props(
+          styles.buffer,
+          sending > 0 && !canSend && sentHeight > 44 && styles.held(sentHeight),
+        )}
       >
         {state.segments.map((segment, index) => {
           if (segment.type === "text") {
@@ -313,9 +363,9 @@ export function TokenInput({
             </span>
           );
         })}
-        <input
+        <textarea
           ref={inputRef}
-          type="text"
+          rows={2}
           value={state.draftText}
           onChange={(event) => {
             if (state.allSelected) {
@@ -339,7 +389,7 @@ export function TokenInput({
         />
       </div>
 
-      {/* The box's bar, as classic Med's: "+" at its start, send or stop at its end. */}
+      {/* Keep Send in the same place while an agent works. */}
       <div {...stylex.props(styles.bar)}>
         <IconButton
           aria-label="Add a mention"
@@ -355,9 +405,33 @@ export function TokenInput({
         >
           <V2Icon name="plus" size={15} />
         </IconButton>
-        {streaming ? (
+        <div role="status" {...stylex.props(styles.status)}>
+          {failure && (
+            <span {...tooltip(failure)} {...stylex.props(styles.failure, text.truncate)}>
+              {failure}
+            </span>
+          )}
+          {sending > 0 && (
+            <span {...stylex.props(styles.sending, text.truncate)}>
+              {sending === 1 ? "Sending…" : `Sending ${sending} replies…`}
+            </span>
+          )}
+          {saved && (
+            <Button
+              variant="ghost"
+              xstyle={styles.recover}
+              onClick={() => {
+                saved.open();
+                inputRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              {saved.title}
+            </Button>
+          )}
+        </div>
+        {streaming && (
           <Button
-            variant="primary"
+            variant="ghost"
             data-slot="stop-agent-btn"
             // An agent that Med does not run cannot be stopped from here.
             disabled={!onStop}
@@ -368,25 +442,30 @@ export function TokenInput({
           >
             <V2Icon name="stop" size={13} />
           </Button>
-        ) : (
-          <Button
-            variant="primary"
-            data-slot="send-btn"
-            disabled={!canSend}
-            onClick={commitSend}
-            aria-label="Send message"
-            title="Send message"
-            keys="Enter"
-            xstyle={styles.send}
-          >
-            <V2Icon name="arrow-up" size={15} />
-          </Button>
         )}
+        <Button
+          variant="primary"
+          data-slot="send-btn"
+          disabled={!canSend}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            commitSend();
+            if (event.detail === 0) inputRef.current?.focus({ preventScroll: true });
+          }}
+          aria-label={failure ? "Retry message" : "Send message"}
+          title={failure ? "Retry message" : "Send message"}
+          keys="Enter"
+          xstyle={styles.send}
+        >
+          <V2Icon name={failure ? "refresh" : "arrow-up"} size={15} />
+        </Button>
       </div>
     </div>
   );
 }
 
+// A local acknowledgment normally arrives before this appears.
+const showSending = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 const styles = stylex.create({
   // The message box, as classic Med's: a raised card with a hairline that
   // firms while anything inside has the focus, and a soft shadow under it.
@@ -436,7 +515,7 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 8,
-    height: 30,
+    height: { default: 30, "@media (pointer: coarse)": 40 },
     paddingBlock: 0,
     paddingInline: 8,
     borderWidth: 0,
@@ -467,11 +546,15 @@ const styles = stylex.create({
     columnGap: 6,
     rowGap: 4,
     minHeight: 44,
+    maxHeight: "max(60px, min(32dvh, 264px))",
+    overflowY: "auto",
     cursor: "text",
   },
+  held: (height: number) => ({ minHeight: `min(${height}px, max(60px, 32dvh))` }),
   segment: {
+    whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
-    fontSize: 14,
+    fontSize: { default: 14, "@media (pointer: coarse)": 16 },
     lineHeight: 1.55,
     borderRadius: 3,
   },
@@ -519,13 +602,17 @@ const styles = stylex.create({
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: "100%",
-    minWidth: 120,
+    minWidth: 0,
+    resize: "none",
+    fieldSizing: "content",
+    overflowWrap: "anywhere",
+    maxHeight: "max(60px, min(32dvh, 264px))",
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",
     color: tokens.text,
     fontFamily: font.ui,
-    fontSize: 14,
+    fontSize: { default: 14, "@media (pointer: coarse)": 16 },
     lineHeight: 1.55,
     outline: "none",
     "::placeholder": { color: tokens.faint },
@@ -536,14 +623,33 @@ const styles = stylex.create({
   bar: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 6,
     marginLeft: -8,
     marginRight: -6,
   },
-  add: { width: 28, height: 28, borderRadius: radius.pill },
+  status: { display: "flex", alignItems: "center", gap: 4, flexGrow: 1, flexBasis: 0, minWidth: 0 },
+  sending: {
+    color: tokens.muted,
+    fontSize: 12,
+    animationName: showSending,
+    animationFillMode: "backwards",
+    animationDelay: "160ms",
+    animationDuration: "1ms",
+  },
+  failure: { fontSize: 12, color: tokens.warning },
+  recover: {
+    fontSize: 12,
+    paddingInline: 6,
+    height: { default: 28, "@media (pointer: coarse)": 40 },
+  },
+  add: {
+    width: { default: 28, "@media (pointer: coarse)": 40 },
+    height: { default: 28, "@media (pointer: coarse)": 40 },
+    borderRadius: radius.pill,
+  },
   send: {
-    width: 28,
-    height: 28,
+    width: { default: 28, "@media (pointer: coarse)": 40 },
+    height: { default: 28, "@media (pointer: coarse)": 40 },
     paddingInline: 0,
     borderRadius: radius.pill,
     flexShrink: 0,

@@ -15,17 +15,11 @@ import {
   type SessionTurn,
   type StreamStoreState,
 } from "@/v2/behaviors/stream-store";
-import {
-  createTokenInputState,
-  tokenInputReducer,
-  type TokenInputState,
-  type PromptToken,
-  type TriggerOption,
-} from "@/v2/behaviors/token-input";
-import { useUnmount } from "@/v2/effects/use-unmount";
+import { type TriggerOption } from "@/v2/behaviors/token-input";
+import { createReplyBox, type SendReply, type ReplyDrafts } from "@/v2/behaviors/reply-box";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { Button, FloatingPill } from "@/v2/primitives/controls";
-import { TokenInput } from "@/v2/primitives/TokenInput";
+import { ReplyComposer } from "@/v2/primitives/TokenInput";
 import { FindBar } from "@/v2/primitives/thread/FindBar";
 import { replyOf, TurnRow } from "@/v2/primitives/thread/TurnItem";
 import { TurnRecap, type ReviewDockFacts } from "@/v2/primitives/thread/TurnRecap";
@@ -79,7 +73,7 @@ export function SessionThreadView({
   positions?: ReadingPositions;
   generation?: number;
   earlier?: { state: "idle" | "loading" | "failed"; load: () => void };
-  drafts?: Map<string, TokenInputState>;
+  drafts?: ReplyDrafts;
   triggerOptions: readonly TriggerOption[];
   reviewDock?: ReviewDockFacts;
   composerBanner?: ReactNode;
@@ -90,7 +84,7 @@ export function SessionThreadView({
   now?: number;
   /** The thread's first view is on its way: an empty thread says so. */
   loading?: boolean;
-  onSend?: (payload: { text: string; tokens: readonly PromptToken[] }) => void;
+  onSend?: SendReply;
   onStop?: () => void;
   onOpenReview?: (reviewId: string) => void;
   onForkTurn?: (turnId: string) => void;
@@ -107,18 +101,10 @@ export function SessionThreadView({
     undefined,
     createScrollAnchorState,
   );
-  const [composer, dispatchComposer] = useReducer(
-    tokenInputReducer,
-    undefined,
-    () => drafts?.get(store.threadId) ?? createTokenInputState(),
+  // Editing a draft repaints the composer alone, even in long conversations.
+  const [composer] = useState(
+    () => drafts?.get(store.threadId) ?? createReplyBox(store.threadId, drafts),
   );
-  // The workspace remounts on a thread switch. Keep unsent text and chips
-  // only in this window and only for their source thread.
-  useUnmount(() => {
-    if (!drafts) return;
-    if (composer.draftText || composer.segments.length) drafts.set(store.threadId, composer);
-    else drafts.delete(store.threadId);
-  });
 
   const liveTurnId = useMemo(() => liveAssistant(store), [store]);
   const latestReplyTurnId = useMemo(() => lastReply(store, liveTurnId), [store, liveTurnId]);
@@ -217,7 +203,7 @@ export function SessionThreadView({
 
   const focusComposer = useCallback(() => {
     composerDockRef.current
-      ?.querySelector<HTMLInputElement>('[data-slot="token-input"] input')
+      ?.querySelector<HTMLTextAreaElement>('[data-slot="token-input"] textarea')
       ?.focus();
   }, []);
 
@@ -233,7 +219,10 @@ export function SessionThreadView({
       if (anchor.findOpen && shell.current?.contains(target)) {
         event.preventDefault();
         dispatchAnchor({ type: "close-find" });
-      } else if (target instanceof HTMLInputElement && composerDockRef.current?.contains(target)) {
+      } else if (
+        target instanceof HTMLTextAreaElement &&
+        composerDockRef.current?.contains(target)
+      ) {
         event.preventDefault();
         el.focus({ preventScroll: true });
       }
@@ -263,7 +252,7 @@ export function SessionThreadView({
   const quote = useCallback(
     (id: string, words: string) => {
       if (!words) return;
-      dispatchComposer({
+      composer.dispatch({
         type: "insert-token",
         option: { id, kind: "quote", value: words, label: `“${quotePreview(words)}”` },
       });
@@ -271,7 +260,7 @@ export function SessionThreadView({
       clear();
       focusComposer();
     },
-    [clear, focusComposer],
+    [clear, focusComposer, composer],
   );
   const handleQuoteTurn = useCallback(
     (turn: SessionTurn) =>
@@ -431,13 +420,12 @@ export function SessionThreadView({
         {composerBanner && <div {...stylex.props(styles.bar, styles.banner)}>{composerBanner}</div>}
         {!hideComposer && (
           <div {...stylex.props(styles.bar, styles.composer)}>
-            <TokenInput
-              state={composer}
-              dispatch={dispatchComposer}
+            <ReplyComposer
+              box={composer}
               options={triggerOptions}
               placeholder={placeholder}
               streaming={store.status === "streaming"}
-              onSubmit={onSend}
+              onSend={onSend}
               onStop={onStop}
             />
           </div>

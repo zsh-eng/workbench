@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
   agentInboxStateSchema,
@@ -53,7 +53,7 @@ async function followInbox(
 
 export interface AgentInbox {
   state: AgentInboxState | null;
-  send(input: AgentMessageInput): Promise<AgentMessage>;
+  send(input: AgentMessageInput, signal?: AbortSignal): Promise<AgentMessage>;
   /** Takes back a queued message that the agent has not had, and returns it. */
   takeBack?(id: string): Promise<AgentMessage>;
   /** Send now on a queued message: the agent takes it at its next step, not
@@ -69,21 +69,30 @@ export function useAgentInbox(
   fetcher: typeof fetch = browserFetch,
 ): AgentInbox {
   const [state, setState] = useState<{ id: string; value: AgentInboxState } | null>(null);
+  // A slow POST can outlive the next inbox event, even the delivery of
+  // that same message. Its acknowledgment still belongs to the caller.
+  const revision = useRef(0);
   useEffect(() => {
+    revision.current++;
     if (!threadId) return;
     const controller = new AbortController();
     void followInbox(
       threadId,
-      (value) => setState({ id: threadId, value }),
+      (value) => {
+        if (controller.signal.aborted) return;
+        revision.current++;
+        setState({ id: threadId, value });
+      },
       controller.signal,
       fetcher,
     );
     return () => controller.abort();
   }, [threadId, fetcher]);
   const send = useCallback(
-    async (input: AgentMessageInput) => {
+    async (input: AgentMessageInput, signal?: AbortSignal) => {
       if (!threadId) throw new Error("This thread has no agent session.");
       const api = createApi(fetcher, readBrowserToken());
+      const request = ++revision.current;
       const result = await api.json(
         `/api/sessions/${encodeURIComponent(threadId)}/agent/messages`,
         z.object({ message: agentMessageSchema, state: agentInboxStateSchema }),
@@ -91,9 +100,10 @@ export function useAgentInbox(
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(input),
+          signal,
         },
       );
-      setState({ id: threadId, value: result.state });
+      if (request === revision.current) setState({ id: threadId, value: result.state });
       return result.message;
     },
     [threadId, fetcher],
@@ -102,6 +112,7 @@ export function useAgentInbox(
     async (id: string) => {
       if (!threadId) throw new Error("This thread has no agent session.");
       const api = createApi(fetcher, readBrowserToken());
+      const request = ++revision.current;
       const result = await api.json(
         `/api/sessions/${encodeURIComponent(threadId)}/agent/take`,
         z.object({ message: agentMessageSchema, state: agentInboxStateSchema }),
@@ -111,7 +122,7 @@ export function useAgentInbox(
           body: JSON.stringify({ id }),
         },
       );
-      setState({ id: threadId, value: result.state });
+      if (request === revision.current) setState({ id: threadId, value: result.state });
       return result.message;
     },
     [threadId, fetcher],
@@ -120,6 +131,7 @@ export function useAgentInbox(
     async (id: string) => {
       if (!threadId) throw new Error("This thread has no agent session.");
       const api = createApi(fetcher, readBrowserToken());
+      const request = ++revision.current;
       const result = await api.json(
         `/api/sessions/${encodeURIComponent(threadId)}/agent/send-now`,
         z.object({ state: agentInboxStateSchema }),
@@ -129,7 +141,7 @@ export function useAgentInbox(
           body: JSON.stringify({ id }),
         },
       );
-      setState({ id: threadId, value: result.state });
+      if (request === revision.current) setState({ id: threadId, value: result.state });
     },
     [threadId, fetcher],
   );
@@ -137,6 +149,7 @@ export function useAgentInbox(
     async (ids: string[]) => {
       if (!threadId) throw new Error("This thread has no agent session.");
       const api = createApi(fetcher, readBrowserToken());
+      const request = ++revision.current;
       const result = await api.json(
         `/api/sessions/${encodeURIComponent(threadId)}/agent/delete-comments`,
         z.object({ state: agentInboxStateSchema }),
@@ -146,7 +159,7 @@ export function useAgentInbox(
           body: JSON.stringify({ ids }),
         },
       );
-      setState({ id: threadId, value: result.state });
+      if (request === revision.current) setState({ id: threadId, value: result.state });
     },
     [threadId, fetcher],
   );

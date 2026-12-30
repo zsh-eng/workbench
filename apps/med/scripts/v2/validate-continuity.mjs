@@ -83,6 +83,15 @@ export async function continuity({ page, world, row, origin, check, count }) {
   const key = (chord) => page.keyboard.press(chord);
   const selected = view.locator('[data-slot="session-turn"][data-highlighted="true"]');
   const focused = (loc) => loc.evaluate((el) => document.activeElement === el);
+  const longDraft = "Check both crossings.\n".repeat(32);
+  await composer.fill(longDraft);
+  await settle();
+  check(
+    "a growing composer leaves the latest reply visible",
+    (await view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1)) &&
+      !(await pill.isVisible()),
+  );
+  await composer.fill("");
   await composer.focus();
   await page.keyboard.type("[UTC]");
   check(
@@ -231,15 +240,24 @@ export async function continuity({ page, world, row, origin, check, count }) {
   });
   await settle();
   const middle = await first();
+  await composer.fill(longDraft);
+  await saved("growing a draft keeps the passage", middle);
   // Queue from the middle twice. Only this world's mock session sees the inbox.
-  for (const text of ["Check tomorrow too", "Include the evening crossing"]) {
+  for (const text of [
+    "Check tomorrow too.\nKeep the list.\n\n  1. Departures\n  2. Arrivals",
+    "Include the evening crossing",
+  ]) {
     const queued = page.waitForResponse(
       (r) => r.url().endsWith("/agent/messages") && r.request().method() === "POST",
       { timeout: 6000 },
     );
     await composer.fill(text);
     await composer.press("Enter");
-    check("demo inbox accepts " + text, (await queued).ok());
+    const accepted = await queued;
+    check(
+      "demo inbox accepts the reply and its line breaks",
+      accepted.ok() && (await accepted.json()).message.text === text,
+    );
     await saved("sending keeps the passage", middle);
   }
   await key("Meta+f");
