@@ -171,3 +171,45 @@ test("touching rows preserves taps, short drags, scrolling and both dismiss dire
   await swipe(client, app, box.x + box.width / 2, box.y + box.height / 2, 2, 274);
   await expect(app.locator("dialog")).toHaveCount(0);
 });
+
+test("touch headings and body text share the same edge before and during editing", async ({
+  app,
+}) => {
+  const note = editor(app);
+  const first = note.getByRole("heading").first();
+  await expect(first).toContainText("The shape of silence");
+  const edges = () =>
+    note.evaluate(async (el) => {
+      await document.fonts.ready;
+      const left = (row: Element) => {
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const n = walker.currentNode;
+          const start = n.textContent?.search(/[^#\s]/) ?? -1;
+          if (start < 0) continue;
+          const r = document.createRange();
+          r.setStart(n, start);
+          r.setEnd(n, start + 1);
+          return r.getBoundingClientRect().left;
+        }
+        throw Error("No visible text");
+      };
+      const body = [...el.querySelectorAll(".cm-line")].find((n) =>
+        n.textContent?.includes("the refrigerator"),
+      )!;
+      return [...el.querySelectorAll('[role="heading"]')].map((h) =>
+        Math.abs(left(h) - left(body)),
+      );
+    });
+  const aligned = async () => {
+    const diffs = await edges();
+    expect(diffs.length).toBeGreaterThan(1);
+    expect(Math.max(...diffs)).toBeLessThan(1);
+  };
+  await aligned();
+  await first.tap({ position: { x: 106, y: 17 } });
+  await expect(note).toBeFocused();
+  await aligned();
+  await button(app, "Toggle Markdown source").tap();
+  await expect(note.locator(".cm-line").first()).toHaveText("# The shape of silence");
+});

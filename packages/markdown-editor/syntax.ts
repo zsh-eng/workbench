@@ -49,11 +49,16 @@ class Checkbox extends WidgetType {
   }
 }
 
+const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)");
+
 // Both editors use Lezer's Markdown offsets. Work on just the tokens their
 // viewport walks visit. Decorations never change the document or selection.
 export function liveSyntax(view: EditorView, marks: Range<Decoration>[], scope: string) {
   const { state } = view;
   const editing = view.hasFocus && !state.readOnly;
+  // On touch screens there isn't room for six hashes in the page margin.
+  // Keep the text flush with the column unless the prefix itself is being edited.
+  const touch = coarse && coarse.matches;
   // A caret just past a closing delimiter is already in the next run.
   // Likewise, a selection ending at a token's start doesn't select it.
   const active = (from: number, to: number) =>
@@ -78,10 +83,11 @@ export function liveSyntax(view: EditorView, marks: Range<Decoration>[], scope: 
     // Let a writer finish typing the prefix before changing the paragraph
     // size. Otherwise each # in a six-level heading resizes the line.
     if (atx && end === line.to) return false;
-    const reveal = active(line.from, line.to + 1);
+    const stop = end + (state.sliceDoc(end, end + 1) === " " ? 1 : 0);
+    const reveal = touch && atx ? active(from, stop) : active(line.from, line.to + 1);
     const prefix = from - line.from <= 64 ? state.sliceDoc(line.from, from) : null;
     const listHeading = prefix && /^[ \t]*(?:[-+*]|\d+[.)])[ \t]+$/.test(prefix);
-    const hang = atx && (listHeading || prefix?.trim() === "");
+    const hang = atx && (!touch || reveal) && (listHeading || prefix?.trim() === "");
     const hideInList = !!listHeading && !reveal;
     marks.push(
       Decoration.line({
@@ -98,7 +104,6 @@ export function liveSyntax(view: EditorView, marks: Range<Decoration>[], scope: 
     );
     if (!atx) return true;
 
-    const stop = end + (state.sliceDoc(end, end + 1) === " " ? 1 : 0);
     // Hang the whole line's first run, so a search or selection splitting
     // the marker into multiple spans cannot apply the outdent twice.
     if (!reveal && (hideInList || !hang)) replace(from, stop);
