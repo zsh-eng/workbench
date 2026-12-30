@@ -43,6 +43,11 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        #if os(iOS)
+        // Keep manual pinch zoom. WebKit uses the authored scale separately
+        // for automatic reveal when a small editable receives focus.
+        config.ignoresViewportScaleLimits = true
+        #endif
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "damai")
         web = WKWebView(frame: .zero, configuration: config)

@@ -43,7 +43,7 @@ class Packaging(unittest.TestCase):
             output = root / "Web"
             (source / "assets").mkdir(parents=True)
             entry = "assets/index-12345678.js"
-            html = f'<head><script type="module" src="/{entry}"></script></head>'
+            html = f'<head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script type="module" src="/{entry}"></script></head>'
             (source / "index.html").write_text(html)
             (source / entry).write_text("current")
             for name in ["sw.js", "workbox-12345678.js", "manifest.webmanifest", "icon-maskable.png",
@@ -59,6 +59,7 @@ class Packaging(unittest.TestCase):
             contents = (output / "index.html").read_text()
             self.assertLess(contents.index("damai-native.js"), contents.index(entry))
             self.assertIn("https://example.net", contents)
+            self.assertIn("initial-scale=1, maximum-scale=1,", contents)
             self.assertEqual((source / "index.html").read_text(), html)
             self.assertFalse((output / "sw.js").exists())
             self.assertFalse((output / "workbox-12345678.js").exists())
@@ -69,6 +70,8 @@ class Packaging(unittest.TestCase):
             self.assertEqual((output / "damai-hub.txt").read_text(), "")
             self.assertNotIn("example.net", (output / "index.html").read_text())
             self.assertFalse((output / "unused.js").exists())
+            prepare.web("android", source, output, "")
+            self.assertNotIn("maximum-scale=", (output / "index.html").read_text())
             # Rejected inputs must leave the prior staged build untouched.
             (source / entry).write_text("replacement")
             private = root / "private.md"

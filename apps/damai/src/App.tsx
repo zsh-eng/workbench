@@ -110,7 +110,9 @@ function useViewport() {
   const [keyboard, shown] = useState(false);
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
+    // On iOS the WKWebView already follows UIKeyboardLayoutGuide. Applying
+    // visualViewport offsets here as well moves the sheet twice during focus.
+    if (!viewport || window.damaiNative?.platform === "ios") return;
     function update() {
       if (!viewport || viewport.scale !== 1) return;
       const root = document.documentElement;

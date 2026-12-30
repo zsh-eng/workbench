@@ -74,6 +74,13 @@ def web(platform, source, dest, hub):
                + '" data-hub-origin="' + html.escape(hub, quote=True) + '"></script>')
         if page.count("<head>") != 1:
             raise SystemExit("Expected one <head> element in the Damai build.")
+        if platform == "ios":
+            # Only the iOS host opts into ignoring these limits for user zoom
+            # (Browser.swift). Cap the automatic focus scale in that host only.
+            marker = "initial-scale=1,"
+            if page.count(marker) != 1:
+                raise SystemExit("Expected one initial viewport scale in the Damai build.")
+            page = page.replace(marker, marker + " maximum-scale=1,")
         index.write_text(page.replace("<head>", "<head>" + tag), encoding="utf-8")
         if dest.exists():
             shutil.rmtree(dest)
