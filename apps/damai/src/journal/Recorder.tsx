@@ -53,6 +53,7 @@ type Props = {
 export function Recorder({ done, fail, trigger, recording }: Props) {
   const ref = useRef<Recording | null>(null);
   const hold = useRef<{
+    pointer: number;
     time: number;
     x: number;
     y: number;
@@ -140,26 +141,21 @@ export function Recorder({ done, fail, trigger, recording }: Props) {
   useImperativeHandle(trigger, () => start);
   useEffect(() => {
     const stop = () => {
-      if (ref.current) finish();
+      if (mode === "asking") abort();
+      else if (ref.current) finish();
     };
     window.addEventListener("damai:journal-stop", stop);
     return () => window.removeEventListener("damai:journal-stop", stop);
   });
   const press = (e: PointerEvent<HTMLButtonElement>) => {
-    if (
-      mode !== "idle" ||
-      !e.isPrimary ||
-      e.button !== 0 ||
-      navigator.userActivation?.isActive === false
-    )
-      return;
+    if (mode !== "idle" || !e.isPrimary || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    hold.current = { time: performance.now(), x: e.clientX, y: e.clientY };
-    start();
+    hold.current = { pointer: e.pointerId, time: performance.now(), x: e.clientX, y: e.clientY };
+    if (navigator.userActivation?.isActive !== false) start();
   };
   const move = (e: PointerEvent) => {
     const p = hold.current;
-    if (!p || p.lock) return;
+    if (!p || p.pointer !== e.pointerId || p.lock || !ref.current) return;
     p.cancel = p.x - e.clientX > 78;
     if (!p.cancel && p.y - e.clientY > 65) {
       p.lock = true;
@@ -167,12 +163,18 @@ export function Recorder({ done, fail, trigger, recording }: Props) {
     }
     gesture(p.cancel ? "cancel" : p.lock ? "lock" : "free");
   };
-  const release = () => {
+  const release = (e: PointerEvent) => {
     const p = hold.current;
-    if (!p) return;
+    if (!p || p.pointer !== e.pointerId) return;
     hold.current = null;
     if (p.cancel) abort();
-    else if (performance.now() - p.time >= 360 && !p.lock && mode === "active") finish();
+    else if (performance.now() - p.time >= 360 && !p.lock) {
+      // On a first touch activation may only arrive at pointerup.
+      // Never convert a completed long press into a new tap.
+      tap.current = true;
+      if (mode === "active") finish();
+      else if (mode === "asking") abort();
+    }
   };
   const live = mode !== "idle";
   const tap = useRef(false);
@@ -200,13 +202,14 @@ export function Recorder({ done, fail, trigger, recording }: Props) {
         disabled={mode === "saving"}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
           tap.current = mode === "idle" && navigator.userActivation?.isActive !== false;
           press(e);
         }}
         onPointerMove={move}
         onPointerUp={release}
-        onPointerCancel={() => {
-          if (hold.current && !hold.current.lock) abort();
+        onPointerCancel={(e) => {
+          if (hold.current?.pointer === e.pointerId && !hold.current.lock) abort();
         }}
         onClick={(e) => {
           if (e.detail !== 0 && tap.current) {
@@ -215,6 +218,7 @@ export function Recorder({ done, fail, trigger, recording }: Props) {
           }
           if (!live) start();
           else if (mode === "active") finish();
+          else if (mode === "asking") abort();
         }}
       >
         {live ? <Square size={15} fill="currentColor" /> : <Mic size={20} strokeWidth={1.8} />}

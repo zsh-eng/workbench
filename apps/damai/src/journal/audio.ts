@@ -33,17 +33,20 @@ export class Envelope {
 
 export class Recording {
   private envelope = new Envelope();
-  private cancelled = false;
+  private permission = new AbortController();
   private started?: number;
   private finished?: Promise<ClipData>;
   private source: ReturnType<typeof recordVoice>;
   constructor(level: (l: number) => void, interrupted: () => void) {
-    this.source = recordVoice((l) => {
-      this.envelope.add(l);
-      level(l);
-    }, interrupted).then((s) => {
+    this.source = recordVoice(
+      (l) => {
+        this.envelope.add(l);
+        level(l);
+      },
+      interrupted,
+      this.permission.signal,
+    ).then((s) => {
       this.started = performance.now();
-      if (this.cancelled) s.cancel();
       return s;
     });
   }
@@ -51,7 +54,8 @@ export class Recording {
     return this.source.then(() => {});
   }
   cancel() {
-    this.cancelled = true;
+    if (this.permission.signal.aborted) return;
+    this.permission.abort();
     void this.source.then(
       (s) => s.cancel(),
       () => {},
@@ -67,7 +71,8 @@ export class Recording {
       Math.round(performance.now() - (this.started ?? performance.now())),
     );
     const file = await pack(await source.stop());
-    if (!file.ref.size || this.cancelled) throw new DOMException("Cancelled", "AbortError");
+    if (!file.ref.size || this.permission.signal.aborted)
+      throw new DOMException("Cancelled", "AbortError");
     return {
       body: { kind: "voice", text: "", file: file.ref, peaks: this.envelope.bars(), duration },
       files: [file],

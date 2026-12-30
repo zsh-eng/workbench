@@ -103,17 +103,28 @@ export async function pickApplePhotos(camera: boolean): Promise<Photo[]> {
 export async function recordAppleVoice(
   onLevel: (level: number) => void,
   onInterrupted?: () => void,
+  pending?: AbortSignal,
 ) {
+  pending?.throwIfAborted();
   const { send, read, release } = capture();
+  let ended = false;
+  let timer: ReturnType<typeof setTimeout>;
+  window.addEventListener("pagehide", cancel);
+  pending?.addEventListener("abort", cancel, { once: true });
   try {
     await send("record");
+    if (ended) throw new DOMException("Recording cancelled.", "AbortError");
   } catch (error) {
-    await release();
+    if (!ended) {
+      finish();
+      await release();
+    }
     throw error;
+  } finally {
+    pending?.removeEventListener("abort", cancel);
   }
-  let ended = false;
   let result: Promise<Blob> | undefined;
-  let timer: ReturnType<typeof setTimeout>;
+
   function finish() {
     ended = true;
     clearTimeout(timer);
@@ -138,7 +149,6 @@ export async function recordAppleVoice(
     timer = setTimeout(meter, 80);
     onLevel(Math.max(0, Math.min(1, level)));
   }
-  window.addEventListener("pagehide", cancel);
   void meter();
   async function save() {
     if (ended) throw new DOMException("Recording ended.", "AbortError");

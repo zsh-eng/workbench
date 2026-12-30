@@ -188,3 +188,23 @@ test("manual pin, one fix, location cancellation and invalid coordinates", async
   await assert.rejects(locateApple(), /valid location/);
   assert.equal(calls.filter((p) => p.op === "cancel").length, 4);
 });
+
+test("cancellation while the permission prompt is open retires the native session before it can meter", async (t) => {
+  const permission = Promise.withResolvers();
+  const calls = phone(t, ({ op }) => {
+    assert.equal(op, "record");
+    return permission.promise;
+  });
+  const held = new AbortController();
+  const voice = recordAppleVoice(assert.fail, assert.fail, held.signal);
+  held.abort();
+  assert.deepEqual(
+    calls.map((p) => p.op),
+    ["record", "cancel"],
+  );
+  assert.equal(calls[0].session, calls[1].session);
+  permission.resolve(true);
+  await assert.rejects(voice, { name: "AbortError" });
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(calls.length, 2);
+});

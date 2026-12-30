@@ -41,11 +41,13 @@ export async function browserVoice(
   onLevel: (value: number) => void,
   onInterrupted: (() => void) | undefined,
   foreground: Foreground,
+  pending?: AbortSignal,
 ) {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined")
     throw Error(
       "Voice recording requires a browser with microphone access on a secure connection.",
     );
+  pending?.throwIfAborted();
   if (busy) throw Error("Finish the current recording first.");
   busy = true;
   let left = false;
@@ -56,10 +58,15 @@ export async function browserVoice(
       reject(cancelled());
     };
   });
+  // A released press must retire the prompt too. Drop a late stream
+  // before constructing a recorder, even if a new press is underway.
+  const abort = () => interrupt();
+  pending?.addEventListener("abort", abort, { once: true });
   const unwatch = foreground(() => interrupt());
   let source: MediaStream | undefined;
   let stopMeter: (() => void) | undefined;
   const release = () => {
+    pending?.removeEventListener("abort", abort);
     unwatch();
     for (const track of source?.getTracks() ?? []) {
       track.onended = null;
@@ -84,6 +91,7 @@ export async function browserVoice(
         return stream;
       });
     source = await Promise.race([permission, hidden]);
+    pending?.removeEventListener("abort", abort);
     if (left || document.hidden) throw cancelled();
     const preferred = [
       "audio/mp4",

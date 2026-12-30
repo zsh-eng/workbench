@@ -81,10 +81,11 @@ export async function pickPhotos(camera: boolean): Promise<PickedPhoto[]> {
 export async function recordVoice(
   onLevel: (level: number) => void,
   onInterrupted?: () => void,
+  permission?: AbortSignal,
 ): Promise<{ stop(): Promise<Blob>; cancel(): void }> {
   initiated();
-  if (appleCapture()) return recordAppleVoice(onLevel, onInterrupted);
-  return browserVoice(onLevel, onInterrupted, foreground);
+  if (appleCapture()) return recordAppleVoice(onLevel, onInterrupted, permission);
+  return browserVoice(onLevel, onInterrupted, foreground, permission);
 }
 
 type Place = { latitude: number; longitude: number; accuracy?: number; label?: string };

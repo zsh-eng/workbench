@@ -110,3 +110,46 @@ test("sliding left discards, sliding up locks and leaving Journal stops capture 
   await expect.poll(() => inputs(app)).toBe(0);
   await expect(button(app, "Record voice message")).toBeVisible();
 });
+
+test("releasing while permission is pending cannot start a late recording or interrupt a new one", async ({
+  app,
+}) => {
+  await journal(app);
+  await sound(app);
+  await app.evaluate(() => {
+    const devices = navigator.mediaDevices,
+      original = devices.getUserMedia.bind(devices);
+    const permission = Promise.withResolvers<void>();
+    let starts = 0;
+    const record = MediaRecorder.prototype.start;
+    MediaRecorder.prototype.start = function (...args) {
+      starts++;
+      record.apply(this, args);
+    };
+    Object.defineProperty(window, "recordingsStarted", { get: () => starts });
+    Object.defineProperty(window, "allowLateInput", { value: permission.resolve });
+    devices.getUserMedia = async (...args) => {
+      devices.getUserMedia = original;
+      const stream = await original(...args);
+      Reflect.set(window, "requestedAt", performance.now());
+      await permission.promise;
+      return stream;
+    };
+  });
+  const mic = button(app, "Record voice message");
+  await mic.hover();
+  await app.mouse.down();
+  await expect(app.locator("[data-composer]")).toContainText("Microphone…");
+  await app.waitForFunction(() => performance.now() - Reflect.get(window, "requestedAt") > 390);
+  await app.mouse.up();
+  await expect(mic).toBeVisible();
+  await attach(app, "Voice");
+  await expect.poll(() => inputs(app)).toBe(2);
+  await app.evaluate(() => Reflect.get(window, "allowLateInput")());
+  await expect.poll(() => inputs(app)).toBe(1);
+  await expect(button(app, "Stop recording")).toBeVisible();
+  expect(await app.evaluate(() => Reflect.get(window, "recordingsStarted"))).toBe(1);
+  await button(app, "Discard recording").click();
+  await expect.poll(() => inputs(app)).toBe(0);
+  await expect(rows(app)).toHaveCount(0);
+});
