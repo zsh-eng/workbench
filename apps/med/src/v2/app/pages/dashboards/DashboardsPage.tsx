@@ -2,7 +2,6 @@ import { useState } from "react";
 import { dashboardPath } from "@/shared/dashboards";
 import { DashboardList } from "@/v2/app/pages/dashboards/DashboardList";
 import { DashboardView } from "@/v2/app/pages/dashboards/DashboardView";
-import { useSettingsFileSync } from "@/v2/app/use-settings-page";
 import { stripV2Prefix } from "@/v2/behaviors/main-mode";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { dashboardIdOf } from "@/web/data/dashboards";
@@ -24,8 +23,6 @@ const currentAddress = () => `${stripV2Prefix(location.pathname)}${location.sear
  * v2 has its own. They share the window’s document theme.
  */
 export function DashboardsPage() {
-  // The charts read the Grafana sites and chart sources from the settings file.
-  useSettingsFileSync();
   const [address, setAddress] = useState(currentAddress);
   useWindowEvent("popstate", () => setAddress(currentAddress()));
   /** `step`: a change that Back undoes. */

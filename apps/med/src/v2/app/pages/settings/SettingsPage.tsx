@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { AgentSettings } from "@/v2/app/pages/settings/AgentSettings";
 import { GrafanaSettings } from "@/v2/app/pages/settings/GrafanaSettings";
 import { OpenInSettings } from "@/v2/app/pages/settings/OpenInSettings";
-import { useLoginItem, useSettingsFileSync } from "@/v2/app/use-settings-page";
+import { useLoginItem } from "@/v2/app/use-settings-page";
 import { Button } from "@/v2/primitives/controls";
 import { Page, PageHeading } from "@/v2/primitives/Page";
 import {
@@ -16,7 +16,7 @@ import { ThemeScope } from "@/v2/theme/ThemeScope";
 import type { MedThemeMode } from "@/v2/theme/tokens";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { useDocumentTitle } from "@/web/data/document-title";
-import type { SettingsFile } from "@/web/data/settings-file";
+import { useSettingsFile, type SettingsFile } from "@/web/data/settings-file";
 import { CODE_SIZES, useViewSetting, viewSettings } from "@/web/data/view-settings";
 
 interface SettingsPageProps {
@@ -33,7 +33,7 @@ interface SettingsPageProps {
  */
 export function SettingsPage({ theme, onThemeChange, onOpenSources }: SettingsPageProps) {
   useDocumentTitle("Settings", 3);
-  const file = useSettingsFileSync();
+  const file = useSettingsFile();
   return (
     <Page label="Settings">
       <PageHeading

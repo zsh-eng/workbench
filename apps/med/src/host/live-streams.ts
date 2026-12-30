@@ -18,7 +18,7 @@ export const liveInputSchema = z.object({
 
 /** The event streams that a channel can carry. */
 export const LIVE_PATH =
-  /^\/api\/(?:events|windows|threads\/events|pulls\/[A-Za-z0-9-]+\/events|sessions\/[A-Za-z0-9_-]+\/(?:agent\/|owned\/)?events)(?:\?[^#]*)?$/;
+  /^\/api\/(?:events|windows|settings\/events|threads\/events|pulls\/[A-Za-z0-9-]+\/events|sessions\/[A-Za-z0-9_-]+\/(?:agent\/|owned\/)?events)(?:\?[^#]*)?$/;
 
 /** The GET request that a channel gives to its stream handler. */
 export function channelRequest(request: IncomingMessage, path: string) {

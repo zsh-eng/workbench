@@ -75,6 +75,7 @@ test("a page reads all its event streams over one connection", async () => {
     `/api/sessions/${thread}/agent/events`,
     `/api/sessions/${thread}/agent/events`,
     "/api/threads/events",
+    "/api/settings/events",
   ];
   const opened = await Promise.all(paths.map(open));
   await vi.waitFor(() => {
@@ -89,7 +90,9 @@ test("a page reads all its event streams over one connection", async () => {
     "state",
     "state",
     "state",
+    "state",
   ]);
+  expect(JSON.parse(opened[8]!.events[0]!.data)).toMatchObject({ settings: {} });
   expect(JSON.parse(opened[5]!.events[0]!.data)).toEqual({
     messages: [],
     drafts: [],

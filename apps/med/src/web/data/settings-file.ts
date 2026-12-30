@@ -156,7 +156,7 @@ function apply(settings: SettingsFile["settings"], mirrors: readonly Mirror[]) {
  */
 export function startSettingsFile(
   fetcher: typeof fetch = fetch.bind(globalThis),
-  { syncAppearance = true } = {},
+  { syncAppearance = true, seed = true } = {},
 ) {
   // The main window has a separate palette. Neither import a Classic theme
   // into that window nor seed the file with this browser’s Classic choice.
@@ -197,7 +197,7 @@ export function startSettingsFile(
             if (!parsed.success) return;
             publish(parsed.data);
             apply(parsed.data.settings, mirrors);
-            if (!first) return;
+            if (!first || !seed) return;
             first = false;
             for (const mirror of mirrors) {
               const stored = read(mirror.storage);

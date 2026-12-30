@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { applyWindowTheme, readInitialTheme } from "../v2/app/use-theme-mode";
 import { initializeTheme } from "./themes";
 import { authorizeBrowser } from "./data/auth";
+import { browserFetch } from "./data/live";
 import { startSettingsFile } from "./data/settings-file";
 import { watchTitleBar } from "./data/title-bar";
 import { routeFirstRun } from "./data/setup";
@@ -52,8 +53,13 @@ async function prepare() {
 const [loaded] = await Promise.all([entry.catch(() => null), prepare()]);
 if (isDesignRoute || isClassicRoute) initializeTheme();
 else applyWindowTheme(readInitialTheme());
-// Classic manages its own settings stream. Other windows read on demand.
-if (loaded && isClassicRoute && location.pathname !== "/elements") startSettingsFile();
+// A shortcut can change while the reader is in a thread. Follow the
+// agent-editable file over the same live connection as the conversation.
+// Opening a v2 window never writes existing browser values into that file.
+if (loaded && !isDesignRoute && location.pathname !== "/elements") {
+  if (isClassicRoute) startSettingsFile();
+  else startSettingsFile(browserFetch, { syncAppearance: false, seed: false });
+}
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Application root is missing");

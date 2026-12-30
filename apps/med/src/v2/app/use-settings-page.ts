@@ -5,27 +5,8 @@ import { readBrowserToken } from "@/web/data/auth";
 import { grafanaSites } from "@/web/data/charts";
 import { browserFetch } from "@/web/data/live";
 import { createSetupApi, type SetupStatus } from "@/web/data/setup";
-import { startSettingsFile, useSettingsFile } from "@/web/data/settings-file";
 
 // The reads of the Settings page. The outside system of each is the host.
-
-/**
- * Med's settings file while the page shows: the host's stream of it, and the
- * page's stored settings kept the same as the file, as classic Med keeps them
- * (`startSettingsFile`). Null until the host answers, and on a host with no
- * settings file.
- */
-export function useSettingsFileSync() {
-  // Its own fetch, not `browserFetch`: the host's live stream does not carry
-  // the settings stream (`LIVE_PATH` in host/live-streams.ts), so it is a
-  // stream of its own, as in classic Med.
-  useEffect(() => startSettingsFile(undefined, { syncAppearance: false }), []);
-  const file = useSettingsFile();
-  // The file as an earlier visit read it can be old: a write built from it
-  // would undo another change. Null until this visit's stream answers.
-  const [before] = useState(file);
-  return file === before ? null : file;
-}
 
 const reason = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
