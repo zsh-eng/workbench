@@ -3,6 +3,7 @@ import {
   Compartment,
   EditorState,
   Prec,
+  Text,
   Transaction,
   type ChangeSpec,
 } from "@codemirror/state";
@@ -18,6 +19,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { search, searchKeymap, searchPanelOpen, closeSearchPanel } from "@codemirror/search";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { completionStatus, acceptCompletion } from "@codemirror/autocomplete";
+import { safeSelection } from "@workbench/markdown-editor/selection";
 import { cursor, yanked, watchVim } from "@workbench/markdown-editor";
 import { Vim, vim } from "@replit/codemirror-vim";
 import type { LoroEventBatch } from "loro-crdt/web";
@@ -56,12 +58,13 @@ export function editor(
     keys = new Compartment();
   const live = (raw: boolean) => (raw ? [] : [livePreview, pasteLink]);
   const vi = (enabled: boolean) => (enabled ? [vim(), yanked] : []);
-  const initialized = writing.value();
+  const initialized = Text.of(writing.value().split(/\r\n?|\n/));
+  const restored = selection && safeSelection(initialized, selection.anchor, selection.head);
   const view = new EditorView({
     parent: root,
     state: EditorState.create({
       doc: initialized,
-      selection,
+      selection: restored,
       extensions: [
         EditorView.contentAttributes.of({
           "aria-label": "Note",
@@ -146,8 +149,8 @@ export function editor(
       ],
     }),
   });
-  if (selection)
-    view.dispatch({ effects: EditorView.scrollIntoView(selection.head, { y: "nearest" }) });
+  if (restored)
+    view.dispatch({ effects: EditorView.scrollIntoView(restored.head, { y: "nearest" }) });
   actions.set(view, callbacks);
   let unwatch = watchVim(view, callbacks.mode);
   const stop = writing.doc.subscribe((batch: LoroEventBatch) => {

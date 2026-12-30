@@ -1,6 +1,6 @@
 import { completionStatus } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import { StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
+import { Prec, StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -9,6 +9,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
+import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { LiveApi } from "../live";
 import { literal, markdownLink, wikiTokens } from "./links";
 import { Preview, type RichBlock } from "./widgets";
@@ -204,7 +205,7 @@ export function blockPreview(api: LiveApi) {
         view.composing ||
         selection.ranges.length !== 1 ||
         (!extend && !main.empty) ||
-        completionStatus(state)
+        completionStatus(state) === "active"
       )
         return false;
       const line = doc.lineAt(main.head);
@@ -223,7 +224,7 @@ export function blockPreview(api: LiveApi) {
       const row = doc.lineAt(edge);
       const head = Math.min(row.to, row.from + main.head - line.from);
       view.dispatch({
-        selection: { anchor: extend ? main.anchor : head, head },
+        selection: safeSelection(doc, extend ? main.anchor : head, head),
         scrollIntoView: true,
         userEvent: "select",
       });
@@ -238,7 +239,8 @@ export function blockPreview(api: LiveApi) {
     extension: [
       field,
       viewport,
-      arrows,
+      // Before the default cursorLineDown/Up commands that skip widgets.
+      Prec.high(arrows),
       EditorView.focusChangeEffect.of((_, yes) => focus.of(yes)),
     ],
   };

@@ -29,6 +29,7 @@ import {
 } from "@codemirror/view";
 import { vim, Vim } from "@replit/codemirror-vim";
 import { cursor, watchVim, yanked } from "@workbench/markdown-editor";
+import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
 import { pulse } from "../shell/navigation";
@@ -278,13 +279,11 @@ export function writer(
   const formatted = (s: SettingsValue) => (s.live || s.reading ? local : []);
   let current = c.settings;
   let timer: number | undefined;
-  const missing = initial === undefined;
-  const clamp = (n: number) => Math.min(buffer.doc.length, Math.max(0, n));
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: buffer.doc,
-      selection: missing ? undefined : { anchor: clamp(initial.anchor), head: clamp(initial.head) },
+      selection: initial && safeSelection(buffer.doc, initial.anchor, initial.head),
       extensions: [
         theme,
         EditorView.scrollMargins.of(() =>

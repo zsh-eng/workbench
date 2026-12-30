@@ -1,5 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { StateEffect } from "@codemirror/state";
+import { safeSelection } from "@workbench/markdown-editor/selection";
 import { destination, external, stem } from "../search/links";
 import { displayName, directory } from "../vault/records";
 import { fileBlob } from "../vault/transfer";
@@ -94,8 +95,11 @@ export class Navigation {
       this.pending.delete(pane);
       const { view } = info;
       if (next.seek) {
-        const from = Math.min(view.state.doc.length, Math.max(0, next.seek.from));
-        const to = Math.min(view.state.doc.length, next.seek.to ?? from);
+        const { anchor: from, head: to } = safeSelection(
+          view.state.doc,
+          next.seek.from,
+          next.seek.to,
+        );
         view.dispatch({
           selection: { anchor: from },
           effects: [EditorView.scrollIntoView(from, { y: "center" }), pulse.of({ from, to })],

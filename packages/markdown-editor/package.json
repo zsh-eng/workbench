@@ -8,6 +8,7 @@
   "exports": {
     ".": "./cursor.ts",
     "./syntax": "./syntax.ts",
+    "./selection": "./selection.ts",
     "./tables": "./tables.ts",
     "./tables.css": "./tables.css"
   },
