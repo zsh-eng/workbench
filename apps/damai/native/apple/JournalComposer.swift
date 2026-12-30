@@ -15,6 +15,8 @@ final class JournalComposer: UIView, UITextViewDelegate {
     private let preview = UILabel()
     private let previewIcon = UIImageView()
     private let cancel = JournalChrome.button("xmark.circle.fill", "Remove attachment", "journal.remove", size: 16, glass: false)
+    private let playback = JournalSound(frame: .zero)
+    var voiceWriter: (() -> JournalWriter?)?
     private let voiceLabel = UILabel()
     private let level = CAShapeLayer()
     private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 17)
@@ -45,7 +47,8 @@ final class JournalComposer: UIView, UITextViewDelegate {
     override init(frame: CGRect) {
         super.init(frame: frame)
         for part in [attachment, voice, surface, cancelVoice] { addSubview(part) }
-        for part in [field, placeholder, send, previewIcon, preview, cancel, voiceLabel] {
+        playback.isHidden = true
+        for part in [field, placeholder, send, previewIcon, preview, playback, cancel, voiceLabel] {
             surface.contentView.addSubview(part)
         }
         surface.contentView.layer.addSublayer(level)
@@ -120,7 +123,8 @@ final class JournalComposer: UIView, UITextViewDelegate {
 
     @objc private func activate(_ tap: UITapGestureRecognizer) {
         let point = tap.location(in: surface.contentView)
-        guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point), !send.frame.contains(point),
+        guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point),
+              playback.isHidden || !playback.frame.contains(point), send.isHidden || !send.frame.contains(point),
               cancel.isHidden || !cancel.frame.contains(point) else { return }
         field.becomeFirstResponder()
     }
@@ -202,6 +206,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
     }
 
     func configure(_ value: JournalDraft, image: UIImage? = nil, animated: Bool = true) {
+        playback.showDraft(value.body.kind == .voice ? voiceWriter?() : nil)
         editing = value.base != nil
         media = value.body.kind != .text
         if field.text != value.body.text {
@@ -257,10 +262,10 @@ final class JournalComposer: UIView, UITextViewDelegate {
         field.isHidden = isRecording
         cancelVoice.isHidden = !isRecording
         attachment.isHidden = isRecording || editing || media
-        preview.isHidden = !editing && !media
+        preview.isHidden = (!editing && !media) || !playback.isHidden
         previewIcon.isHidden = preview.isHidden
-        cancel.isHidden = preview.isHidden
-        previewHeight = preview.isHidden ? 0 : 38
+        cancel.isHidden = !editing && !media
+        previewHeight = playback.isHidden ? (preview.isHidden ? 0 : 42) : 48
         let buttonChange = was != outgoing
         if buttonChange || !animated {
             send.isHidden = false
@@ -321,7 +326,8 @@ final class JournalComposer: UIView, UITextViewDelegate {
         send.center = CGPoint(x: sw - 22, y: h - 22)
         previewIcon.frame = CGRect(x: 14, y: 9, width: 28, height: 28)
         preview.frame = CGRect(x: 50, y: 6, width: max(5, sw - 100), height: 33)
-        cancel.frame = CGRect(x: sw - 43, y: 2, width: 44, height: 44)
+        cancel.frame = CGRect(x: sw - 44, y: 2, width: 44, height: 44)
+        playback.frame = CGRect(x: 6, y: 3, width: max(1, sw - 54), height: 44)
         voiceLabel.frame = CGRect(x: 16, y: 0, width: 62, height: 44)
     }
 }

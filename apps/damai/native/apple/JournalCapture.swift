@@ -245,7 +245,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
     }
     private var voice: JournalVoice?
     // AVAudioSession belongs to the process, even across document resets.
-    private static var releasingAudio: Task<Void, Never>?
+    private(set) static var releasingAudio: Task<Void, Never>?
     private var cancelled = false
 
     init(_ id: UUID, host: UIViewController) {

@@ -105,6 +105,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
         jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
 
+        composer.voiceWriter = { [weak self] in self?.writer }
         composer.changed = { [weak self] text in self?.typed(text) }
         composer.picked = { [weak self] action in self?.attach(action) }
         composer.resized = { [weak self] in self?.layoutPage() }
@@ -215,7 +216,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         guard !sending else { return }
         navigationController?.popViewController(animated: true)
     }
-    private func stopAudio() { for case let cell as JournalCell in table.visibleCells { cell.stopAudio() } }
+    private func stopAudio() { JournalSound.stopPlayback() }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -713,8 +714,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func fail(_ reason: String?) {
-        session?.cancel()
-        session = nil
+        if let session {
+            self.session = nil
+            session.cancel()
+            JournalSound.endCapture(session)
+        }
         start = nil
         meter?.cancel()
         if composer.isRecording { composer.recording(false) }
@@ -770,9 +774,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func record() {
         guard ready, !sending, session == nil, parked == nil, writer.draft.body.kind == .text else { return }
-        stopAudio()
-        composer.recording(true)
         let session = JournalSession(UUID(), host: self)
+        guard JournalSound.beginCapture(session) else {
+            journalError(JournalCaptureError("Another recording is in progress."))
+            return
+        }
+        composer.recording(true)
         self.session = session
         samples = JournalEnvelope()
         session.start("record") { [weak self, weak session] _, error in
