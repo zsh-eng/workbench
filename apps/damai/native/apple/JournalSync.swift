@@ -59,7 +59,8 @@ extension JournalLocal {
         guard let waiting = try db.one("SELECT count(*) FROM pending").flatMap(Int.init),
               let missing = try db.one("SELECT count(*) FROM needed").flatMap(Int.init)
         else { throw JournalProblem.storage }
-        return JournalSyncCounts(pending: waiting, missing: missing, backfilling: cursor?.before != nil, hub: cursor?.hub)
+        return JournalSyncCounts(pending: waiting, missing: missing, backfilling: cursor.map { $0.after == nil || $0.before != nil } ?? false,
+                                 hub: cursor?.hub)
     }
 
     @discardableResult
