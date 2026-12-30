@@ -1,3 +1,4 @@
+import { createAssetReader, type EmbeddedAssets } from "./static-assets";
 import { serveMedia, mediaHeaders } from "./media";
 import { imagesText, pruneImages, saveImages } from "./prompt-images";
 import { mediaType } from "../shared/media";
@@ -239,7 +240,7 @@ import type { ServiceManager } from "./service/manager";
 
 export interface StartHostOptions {
   service?: ServiceManager;
-  assets?: (path: string) => Promise<Uint8Array | undefined>;
+  assets?: EmbeddedAssets;
   repo: string;
   fileMode?: boolean;
   repos?: readonly string[];
@@ -1157,6 +1158,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   const latestRequests = new Map<string, () => void>();
   const embeddedAssets =
     options.assets ?? (globalThis as { __medAssets?: StartHostOptions["assets"] }).__medAssets;
+  const readAsset = createAssetReader(embeddedAssets);
   const webRoot =
     options.webRoot ??
     resolve(
@@ -1169,7 +1171,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     try {
       const html =
         (await embeddedAssets?.("/index.html")) ?? (await readFile(join(webRoot, "index.html")));
-      return webEntry(Buffer.from(html).toString("utf8"));
+      return html instanceof Uint8Array ? webEntry(Buffer.from(html).toString("utf8")) : null;
     } catch {
       return null;
     }
@@ -4415,15 +4417,14 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       const rel = relative(webRoot, file);
       if (rel.startsWith("..") || isAbsolute(rel))
         throw new HostError("invalid-path", "This asset path is not valid.", 403);
-      let data: Buffer;
+      let asset;
       try {
-        const embedded = await embeddedAssets?.(appRoute ? "/index.html" : path);
-        if (embedded) data = Buffer.from(embedded);
-        else {
-          const info = await stat(file);
-          if (!info.isFile() || info.size > 32 * 1024 * 1024) throw new Error("not an asset");
-          data = await readFile(file);
-        }
+        asset = await readAsset(
+          appRoute ? "/index.html" : path,
+          file,
+          request.headers["accept-encoding"],
+          request.method === "HEAD",
+        );
       } catch {
         if (appRoute) {
           response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -4434,8 +4435,16 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         }
         throw new HostError("not-found", "This application asset does not exist.", 404);
       }
+      if (!asset) {
+        response.writeHead(406, { vary: "Accept-Encoding", "cache-control": "no-store" });
+        response.end();
+        return;
+      }
       response.writeHead(200, {
         "content-type": MIME[extname(file)] ?? "application/octet-stream",
+        "content-length": asset.length,
+        ...(asset.vary ? { vary: "Accept-Encoding" } : {}),
+        ...(asset.gzip ? { "content-encoding": "gzip" } : {}),
         // Build assets and fonts keep their content in their names. Browsers
         // revalidate the manifest and icons so an installed app sees updates.
         "cache-control":
@@ -4449,7 +4458,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         "content-security-policy":
           "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
       });
-      response.end(request.method === "HEAD" ? undefined : data);
+      response.end(asset.data);
     })()
       .catch((error: unknown) => {
         // A request that fails because the host closes gets no answer, as

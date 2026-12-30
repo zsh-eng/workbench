@@ -191,6 +191,24 @@ Pierre gets a separate render copy, because context hydration changes metadata.
 Cache limits are not a process memory limit. Host requests, event streams, file
 inputs, note text, and note count have limits too.
 
+### Public web assets
+
+Only versioned `/assets/` JS and CSS from 1 KiB to 2 MiB are candidates for
+gzip. The packaged executable embeds one copy of each file, precompressed
+when that saves space. A browser can receive those bytes directly, and the
+host expands the file asynchronously for an identity client. The Node build
+keeps the ordinary Vite tree and compresses on demand, sharing concurrent
+requests. Its per-host cache counts pending and finished entries against 128
+files and 8 MiB of original bytes. A burst beyond the budget can use the
+identity representation. No interactive page or API response goes through
+this compressor.
+
+GET and HEAD negotiate the same representation with `Accept-Encoding`.
+A response that may vary carries `Vary: Accept-Encoding` and the selected
+length. The host returns 406 when the client excludes every available
+representation. Tests cover the wire contract and cache reuse in
+`tests/host/host.test.ts` and `tests/host/static-assets.test.ts`.
+
 ## Repositories and workspaces
 
 A repository family is identified by its canonical Git common directory.
