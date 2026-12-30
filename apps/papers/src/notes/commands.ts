@@ -4,6 +4,7 @@ import { keymap, EditorView } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { Snapshot } from "../library";
 import { byline, type Mark, type FileRef } from "../model";
+import { labelPrefix } from "./text";
 import { figureReference } from "./figures";
 import { excerpt } from "../Marginalia";
 import { routeTo } from "../context";
@@ -233,7 +234,7 @@ function libraryLinks({ papers, notes, visits }: ReturnType<Links>) {
     const title = names.get(note.paperId);
     if (!title || note.id === note.paperId || !note.body.trim()) continue;
     option(
-      excerpt({ ...note, body: note.body.slice(0, 190) }).split("\n", 1)[0],
+      excerpt({ ...note, body: labelPrefix(note.body, 190) }).split("\n", 1)[0],
       "Note · " + title,
       routeTo(note.paperId, note),
       note.updatedAt,

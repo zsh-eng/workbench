@@ -1,6 +1,7 @@
 import { reference } from "../files";
 import { checked, saveBlob, type Availability, type Library } from "../library";
 import { newRow, noteFiles, type Catalog, type Note, type NoteHead } from "../model";
+import { notePrefix, previewLimit } from "./text";
 import { Writing } from "./document";
 import type { Draft } from "./drafts";
 import type { DraftImage } from "./attachments";
@@ -250,7 +251,7 @@ export async function persist(
               ...newRow(id, now),
               paperId,
               markdown: true,
-              body: writing.value().slice(0, 12000),
+              body: notePrefix(writing.value()),
             }),
           );
         for (const image of attachments) {
@@ -422,11 +423,11 @@ export async function project(
 export async function exportNotes(library: Library, data: Catalog) {
   const notes = await project(library, data.notes, data.noteHeads);
   for (const note of notes) {
-    if (!note.markdown || note.body.length <= 12000) continue;
+    if (!note.markdown || note.body.length <= previewLimit) continue;
     const blob = new Blob([note.body], { type: "text/markdown" });
     const ref = await reference(blob, note.id + ".md");
     library.derived.set(ref, blob);
-    note.body = note.body.slice(0, 12000);
+    note.body = notePrefix(note.body);
     note.fullText = ref;
   }
   return notes;

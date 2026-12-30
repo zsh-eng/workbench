@@ -288,3 +288,18 @@ it("bounds history references and retains mergeable operations when resealing th
   restored.dispose();
   await unpack(await pack(await library.all(), (f) => library.file(f)));
 });
+
+it("keeps an emoji spanning the synchronized preview boundary intact in the full note", async () => {
+  const library = await open();
+  const prefix = "a".repeat(11_999);
+  const body = prefix + "🌊 in the morning";
+  await library.saveNote("note", body);
+  const data = await library.all();
+  expect(data.notes[0].body).toBe(prefix);
+  expect(await (await library.file(data.notes[0].fullText!)).text()).toBe(body);
+  const { data: copy, files } = await unpack(await pack(data, (ref) => library.file(ref)));
+  const restored = await open(copy, files);
+  const doc = await openWriting(restored, "note");
+  expect(doc.value()).toBe(body);
+  doc.dispose();
+});

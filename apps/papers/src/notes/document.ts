@@ -2,6 +2,7 @@ import type { LoroDoc } from "loro-crdt/web";
 import type init from "loro-crdt/web/loro_wasm.js";
 import type { Library } from "../library";
 import { noteFiles, type NoteHead, type Catalog, type FileRef } from "../model";
+import { notePrefix, previewLimit } from "./text";
 import { verifyBlob, type Materials } from "../files";
 
 // Resolve the binary through Vite so that the service worker precaches the
@@ -115,7 +116,10 @@ export async function verifyHistories(data: Catalog, files: Materials) {
       if (
         !note.markdown ||
         doc.value() !== text ||
-        (note.fullText && note.body !== text.slice(0, 12000))
+        // Keep old exports readable if the original UTF-16 slice cut a pair.
+        (note.fullText &&
+          note.body !== notePrefix(text) &&
+          note.body !== text.slice(0, previewLimit))
       )
         throw Error("Markdown does not match its history.");
     } catch (error) {

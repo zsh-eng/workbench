@@ -1,6 +1,7 @@
 import { EditorView } from "@codemirror/view";
 import type { Library } from "../library";
 import type { Media } from "./figures";
+import { labelPrefix } from "./text";
 import { MAX_FILE } from "../files";
 import { raster, type DraftImage } from "./attachments";
 
@@ -19,11 +20,13 @@ export function insertImages(
     const id = "image-" + crypto.randomUUID();
     const name = file.name || "Image";
     const label =
-      name
-        .replace(/\.[^.]+$/, "")
-        .replace(/[\r\n\\`*_[\]<>~$]/g, " ")
-        .trim()
-        .slice(0, 90) || "Image";
+      labelPrefix(
+        name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[\r\n\\`*_[\]<>~$]/g, " ")
+          .trim(),
+        90,
+      ) || "Image";
     return {
       file: { id, name, blob: file.slice(0, file.size, file.type) },
       markdown: "![" + label + "](papers-image:" + id + ")",

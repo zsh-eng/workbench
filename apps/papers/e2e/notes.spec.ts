@@ -883,3 +883,39 @@ test("horizontal and vertical Vim moves ease once, land exactly and respect redu
   await expect.poll(x).toBeCloseTo(initial, 0);
   await expect(block).not.toHaveAttribute("data-paused");
 });
+
+test("long image and note labels cannot put half a glyph into the editing history", async ({
+  page,
+}) => {
+  await start(page);
+  await begin(page);
+  const first = "Soundings " + "a".repeat(179);
+  await page.keyboard.insertText(first + "🌊 on the shore");
+  await button(page, "Save note").click();
+  await expect(page.locator(".rail-entry")).toHaveCount(1);
+  await begin(page);
+  await page.keyboard.type("[[Soundings");
+  await expect(page.locator(".cm-tooltip-autocomplete li").first()).toHaveText(/Soundings/);
+  await page.keyboard.press("Enter");
+  const base = "b".repeat(89);
+  await page
+    .locator('input[aria-label="Add note images"]')
+    .setInputFiles({ ...imageFile, name: base + "🌊.png" });
+  await expect(page.locator(".live-block img")).toHaveAttribute("src", /^blob:/);
+  const saved = await markdown(page);
+  expect(saved).toContain("[" + first + "](");
+  expect(saved).toContain("![" + base + "](papers-image:");
+  expect(saved).not.toContain("\uFFFD");
+  await button(page, "Save note").click();
+  await expect(page.locator(".rail-entry")).toHaveCount(2);
+  await page.reload();
+  await button(page, "Highlights and notes").click();
+  const entries = page.locator(".rail-entry");
+  await entries.filter({ hasText: base }).locator(".jump").click();
+  const entry = entries.filter({ has: page.getByRole("img", { name: base, exact: true }) });
+  await expect(entry.locator(".note-prose img")).toHaveAttribute("src", /^blob:/);
+  await entry.getByRole("button", { name: "Entry actions" }).click();
+  await button(page, "Edit note").click();
+  await expect(page.locator(".live-block img")).toHaveAttribute("src", /^blob:/);
+  expect(await markdown(page)).toBe(saved);
+});
