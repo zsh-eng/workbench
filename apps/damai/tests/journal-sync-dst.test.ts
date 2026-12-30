@@ -1,0 +1,315 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { createEvent, type JournalEvent } from "../src/journal/model";
+import { Journal, pack } from "../src/journal/store";
+import { syncJournal } from "../src/journal/sync";
+
+const id = (n: number) =>
+  ("00000000-0000-4000-8000-" + n.toString(16).padStart(12, "0")) as ReturnType<
+    Crypto["randomUUID"]
+  >;
+const pair = { address: "https://hub.example", token: "x".repeat(32) };
+const identity = { id: id(999), version: 1 };
+const note = (text: string) => ({ kind: "text" as const, text });
+const when = { at: 1700000000000, offset: 480 };
+const open: Journal[] = [];
+async function restart() {
+  const journal = await Journal.open("simulation");
+  open.push(journal);
+  return journal;
+}
+beforeEach(() => {
+  vi.stubGlobal("BroadcastChannel", undefined);
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  let serial = 1000;
+  vi.spyOn(crypto, "randomUUID").mockImplementation(() => id(serial++));
+});
+afterEach(() => {
+  for (const journal of open.splice(0)) journal.close();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const cuts = [
+  "identity",
+  "newest",
+  "cursor",
+  "upload",
+  "refusal",
+  "receipt",
+  "abort",
+  "ack",
+  "before",
+  "after",
+  "metadata",
+  "download",
+];
+const first = Number(process.env.DAMAI_JOURNAL_SYNC_SEED ?? 0);
+const runs = Number(
+  process.env.DAMAI_JOURNAL_SYNC_CASES ?? (process.env.DAMAI_JOURNAL_SYNC_SEED ? 1 : cuts.length),
+);
+if (first >>> 0 !== first || !Number.isInteger(runs) || runs < 1 || runs > 128)
+  throw Error("Use an unsigned DAMAI_JOURNAL_SYNC_SEED and 1–128 DAMAI_JOURNAL_SYNC_CASES.");
+
+// The oracle is an append-only array with sparse sequence numbers. Deliver
+// tiny, varying pages and insert a concurrent revision while a POST is in flight.
+for (let i = 0; i < runs; i++) {
+  const seed = (first + i) >>> 0,
+    cut = cuts[seed % cuts.length];
+  it("resumes the journal after " + cut + ", seed " + seed, async () => {
+    let state = Math.imul(seed, 0x9e3779b1) >>> 0;
+    const pick = (n: number) =>
+      Math.floor(((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
+    const ctrl = new AbortController();
+    let failed = false;
+    function fault(place: string) {
+      if (failed || place !== cut) return false;
+      failed = true;
+      return true;
+    }
+    let journal = await restart();
+    const attachment = await pack(new Blob(["# Drift 🌊 " + seed]), "text/markdown");
+    const root = await journal.send(
+      { kind: "document", title: "Drift", text: "Drift", file: attachment.ref },
+      { id: id(20), when, files: [attachment] },
+    );
+    const child = await journal.send(note("local"), { id: id(21), parents: [root], when });
+    const sibling = createEvent(
+      note("concurrent"),
+      id(98),
+      [root],
+      { ...when, at: when.at - 1 },
+      id(22),
+    );
+    const voice = await pack(new Blob(["Audio " + seed]), "audio/mp4");
+    const remote = [createEvent(note("start"), id(99), [], when, id(1))];
+    for (let n = 2; n <= 8; n++) {
+      const parents = pick(3) ? [remote[pick(remote.length)]] : [];
+      remote.push(createEvent(note("é\n" + n), id(99), parents, when, id(n)));
+    }
+    remote.push(
+      createEvent(
+        { kind: "voice", file: voice.ref, text: "", peaks: [0, 128], duration: 500 },
+        id(99),
+        [],
+        when,
+        id(9),
+      ),
+    );
+    const expected = [...remote, root, child, sibling];
+    const stride = 2 + pick(6);
+    const seq = (index: number) => stride * (index + 1);
+    let uploaded = false,
+      committed = false;
+    if (fault("cursor")) vi.spyOn(journal, "receive").mockRejectedValueOnce(Error("Disk full"));
+    if (fault("ack")) vi.spyOn(journal, "acknowledge").mockRejectedValueOnce(Error("Restart"));
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const { pathname, searchParams: q } = new URL(url);
+      if (pathname === "/api/journal")
+        return Response.json(fault("identity") ? { ...identity, version: 2 } : identity);
+      if (init.method === "HEAD")
+        return uploaded
+          ? new Response(null, { headers: { "Content-Length": String(attachment.ref.size) } })
+          : new Response(null, { status: 404 });
+      if (init.method === "PUT") {
+        expect(pathname.endsWith(attachment.ref.digest)).toBe(true);
+        expect(await (init.body as Blob).text()).toBe(await attachment.blob.text());
+        uploaded = true;
+        if (fault("upload")) throw Error("Lost upload response");
+        return Response.json({ ok: true });
+      }
+      if (init.method === "POST") {
+        expect(uploaded).toBe(true);
+        expect(JSON.parse(String(init.body)).events).toEqual([root, child]);
+        if (fault("refusal")) return new Response("Private rejection", { status: 409 });
+        if (!committed) {
+          remote.push(root, child, sibling);
+          committed = true;
+        }
+        if (fault("receipt")) return Response.json({ ok: false });
+        if (fault("abort")) ctrl.abort();
+        return Response.json({ ok: true });
+      }
+      if (pathname.endsWith(voice.ref.digest))
+        return new Response(
+          fault("download") ? new Blob([new Uint8Array(voice.ref.size)]) : voice.blob,
+        );
+      expect(pathname).toBe("/api/journal/changes");
+      const direction = q.has("before") ? "before" : q.has("after") ? "after" : "newest";
+      const edge = Number(q.get(direction));
+      const rows = remote
+        .map((event, index) => ({ event, n: seq(index) }))
+        .filter(({ n }) =>
+          direction === "after" ? n > edge : direction === "before" ? n < edge : true,
+        );
+      if (direction !== "after") rows.reverse();
+      const page = rows.slice(0, 1 + pick(3));
+      const keys = page.map((row) => row.n);
+      const data = {
+        events: page.map((row) => row.event),
+        more: page.length < rows.length,
+        low: keys.length ? Math.min(...keys) : 0,
+        high: keys.length ? Math.max(...keys) : 0,
+      };
+      if (fault(direction)) {
+        if (direction === "after") data.low = edge;
+        else if (direction === "before") data.high = edge;
+        else {
+          data.more = true;
+          data.events = [];
+        }
+      }
+      if (fault("metadata")) data.events[0] = { ...data.events[0], clock: -1 };
+      return Response.json(data);
+    });
+    await expect(syncJournal(journal, pair, ctrl.signal)).rejects.toThrow();
+    expect(failed).toBe(true);
+    const partial = await journal.cursor();
+    if (["identity", "newest", "metadata", "cursor"].includes(cut))
+      expect(partial?.after).toBeUndefined();
+    if (["upload", "refusal", "receipt", "abort", "ack"].includes(cut))
+      expect(await journal.unsent()).toBe(2);
+    if (cut === "download") {
+      expect(await journal.missing()).toBe(1);
+      expect(partial?.before).toBeUndefined();
+      expect(await journal.object(voice.ref)).toBeUndefined();
+    }
+    journal.close();
+    journal = await restart();
+    await syncJournal(journal, pair);
+    await syncJournal(journal, pair);
+    expect(await journal.cursor()).toEqual({
+      hub: identity.id,
+      after: seq(expected.length - 1),
+      before: undefined,
+    });
+    expect(await journal.unsent()).toBe(0);
+    expect(await journal.missing()).toBe(0);
+    expect(await journal.count()).toBe(new Set(expected.map((e) => e.message)).size);
+    for (const event of expected) expect(await journal.event(event.id)).toEqual(event);
+    expect(await journal.head(root.id)).toEqual({
+      event: child,
+      count: 3,
+      tips: [child.id, sibling.id],
+    });
+    expect(await (await journal.object(voice.ref))?.text()).toBe(await voice.blob.text());
+  });
+}
+
+it("ignores a slow window's stale newest page after a second has advanced both cursors", async () => {
+  const slow = await restart(),
+    fast = await restart();
+  const one = createEvent(note("First"), id(99), [], when, id(1));
+  const two = createEvent(note("Second"), id(99), [], when, id(2));
+  const gate = Promise.withResolvers<void>(),
+    pending = Promise.withResolvers<void>();
+  let held = false;
+  function page(events: JournalEvent[], low: number, high: number, more = false) {
+    return Response.json({ events, low, high, more });
+  }
+  vi.stubGlobal("fetch", async (url: string) => {
+    const { pathname, searchParams: q } = new URL(url);
+    if (pathname === "/api/journal") return Response.json(identity);
+    if (!held) {
+      held = true;
+      pending.resolve();
+      await gate.promise;
+      return page([one], 1, 1);
+    }
+    if (q.has("after")) {
+      expect(q.get("after")).toBe("2");
+      return page([], 0, 0);
+    }
+    return q.has("before") ? page([one], 1, 1) : page([two], 2, 2, true);
+  });
+  const late = syncJournal(slow, pair);
+  await pending.promise;
+  try {
+    await syncJournal(fast, pair);
+  } finally {
+    gate.resolve();
+  }
+  await late;
+  expect(await slow.cursor()).toEqual({ hub: identity.id, after: 2, before: undefined });
+  expect(await slow.count()).toBe(2);
+});
+
+it("drains several pages of attachments behind missing and corrupt previews, retrying each only once per pass", async () => {
+  const journal = await restart();
+  const media = await Promise.all(
+    Array.from({ length: 16 }, (_, i) => pack(new Blob(["image " + i]), "image/jpeg")),
+  );
+  const photos = media.slice(0, 8).map(({ ref }, i) => ({
+    name: String(i),
+    width: 10,
+    height: 10,
+    preview: ref,
+    file: media[i + 8].ref,
+  }));
+  const album = createEvent({ kind: "photos", text: "Album", photos }, id(99), [], when, id(1));
+  const cursor = await journal.bind(identity.id);
+  await journal.receive(cursor, [album], { ...cursor, after: 1 });
+  const [missing, broken] = await journal.needs(2, true);
+  const attempted: string[] = [];
+  let repaired = false;
+  vi.stubGlobal("fetch", async (url: string) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/journal") return Response.json(identity);
+    if (path.endsWith("/changes"))
+      return Response.json({ events: [], low: 0, high: 0, more: false });
+    const digest = path.split("/").at(-1)!;
+    attempted.push(digest);
+    if (!repaired && digest === missing.digest) return new Response(null, { status: 404 });
+    if (!repaired && digest === broken.digest) return new Response(new Uint8Array(broken.size));
+    return new Response(media.find((m) => m.ref.digest === digest)!.blob);
+  });
+  await expect(syncJournal(journal, pair)).rejects.toThrow(/HTTP 404/);
+  expect(attempted.slice(0, 8).sort()).toEqual(photos.map((p) => p.preview.digest).sort());
+  expect([...attempted].sort()).toEqual(media.map((m) => m.ref.digest).sort());
+  expect(await journal.needs()).toEqual([missing, broken]);
+  attempted.length = 0;
+  repaired = true;
+  await syncJournal(journal, pair);
+  expect(attempted).toEqual([missing.digest, broken.digest]);
+  expect(await journal.missing()).toBe(0);
+});
+
+it("stops a twenty-file queue on the first transport, authentication, abort or storage failure", async () => {
+  const journal = await restart();
+  const media = await Promise.all(
+    Array.from({ length: 20 }, (_, i) => pack(new Blob(["file " + i]), "image/jpeg")),
+  );
+  const photos = media.slice(0, 10).map(({ ref }, i) => ({
+    file: media[i + 10].ref,
+    preview: ref,
+    width: 1,
+    height: 1,
+    name: "Walk",
+  }));
+  const album = createEvent({ kind: "photos", text: "", photos }, id(99), [], when, id(1));
+  const cursor = await journal.bind(identity.id);
+  await journal.receive(cursor, [album], { ...cursor, after: 1 });
+  for (const fault of ["offline", "quota", "abort", 401, 403, 500] as const) {
+    const ctrl = new AbortController();
+    let attempted = 0;
+    if (fault === "quota")
+      vi.spyOn(journal, "download").mockRejectedValueOnce(
+        new DOMException("Full", "QuotaExceededError"),
+      );
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/journal") return Response.json(identity);
+      if (path.endsWith("/changes"))
+        return Response.json({ events: [], low: 0, high: 0, more: false });
+      attempted++;
+      if (fault === "offline") throw Error("Disconnected");
+      if (typeof fault === "number") return new Response(null, { status: fault });
+      if (fault === "abort") ctrl.abort();
+      return new Response(media.find((m) => path.endsWith(m.ref.digest))!.blob);
+    });
+    await expect(syncJournal(journal, pair, ctrl.signal)).rejects.toThrow();
+    expect(attempted).toBe(1);
+    expect(await journal.missing()).toBe(20);
+  }
+});
