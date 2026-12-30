@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +51,7 @@ async function hub() {
       throw Error("Journal hub exited. " + log);
     }),
   ]);
-  return { pair: { token, address: url as string }, id: id as string };
+  return { home, pair: { token, address: url as string }, id: id as string };
 }
 
 const stores: Journal[] = [];
@@ -170,6 +170,89 @@ it("resumes two offline journals against SQLite through a lost receipt, partial 
     expect(await (await db.object(photo.ref))?.text()).toBe("original");
     expect(await db.missing()).toBe(0);
   }
+});
+
+it("replicates healthy branches and history past a corrupt SQLite photo, retrying only held edits after repair", async () => {
+  const { pair, home } = await hub();
+  const writer = await open("desk");
+  let phone = await open("phone");
+  const preview = await pack(new Blob(["preview"]), "image/jpeg");
+  const photo = await pack(new Blob(["original"]), "image/jpeg");
+  const path = join(home, "objects", photo.ref.digest);
+  const requests: string[] = [];
+  let stopBeforeHistory = true,
+    damaged = false,
+    added = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    headers.set("Origin", origin);
+    if (stopBeforeHistory && new URL(url).searchParams.has("before")) throw Error("Disconnect");
+    if (url.endsWith(photo.ref.digest)) requests.push(init.method!);
+    const response = await realFetch(url, { ...init, headers });
+    if (damaged && init.method === "POST" && !added) {
+      added = true;
+      // A root inserted during this receipt sorts before every held edit.
+      const late = await phone.send(note("During upload"), { id: uuid(99) });
+      await phone.send(note("Later edit"), { id: uuid(350), parents: [late] });
+    }
+    return response;
+  });
+
+  const old = await pack(new Blob(["Old 🌊"]), "text/markdown");
+  const doc = await writer.send(
+    { kind: "document", text: "", title: "Before", file: old.ref },
+    { files: [old], id: uuid(1) },
+  );
+  for (let i = 2; i <= 54; i++) await writer.send(note("Entry " + i), { id: uuid(i) });
+  await syncJournal(writer, pair);
+
+  const body = {
+    kind: "photos" as const,
+    text: "Trip",
+    photos: [{ file: photo.ref, preview: preview.ref, width: 1, height: 1, name: "Day" }],
+  };
+  const album = await phone.send(body, { files: [photo, preview], id: uuid(100) });
+  const other = await phone.send(note("Evening"), { id: uuid(101) });
+  await expect(syncJournal(phone, pair)).rejects.toThrow("Disconnect");
+  expect(await phone.unsent()).toBe(0);
+  expect(await phone.event(doc.id)).toBeUndefined();
+  stopBeforeHistory = false;
+  damaged = true;
+  writeFileSync(path, "damaged");
+  const held = [];
+  for (let i = 0; i < 66; i++)
+    held.push(
+      await phone.send({ ...body, text: "Caption " + i }, { parents: [album], id: uuid(200 + i) }),
+    );
+  const healthy = await phone.send(note("Late evening"), { parents: [other], id: uuid(300) });
+  const sibling = await phone.send(note("Removed image"), { parents: [album], id: uuid(301) });
+  const merge = await phone.send(note("Merge"), { parents: [held[0], sibling], id: uuid(302) });
+  const child = await phone.send(note("Later"), { parents: [merge], id: uuid(303) });
+  held.push(merge, child);
+  for (let i = 0; i < 2; i++) {
+    requests.length = 0;
+    await expect(syncJournal(phone, pair)).rejects.toThrow(/HTTP 422/);
+    expect(requests).toEqual(["HEAD"]);
+    expect(readFileSync(path, "utf8")).toBe("damaged");
+    expect(await phone.pending(100)).toEqual(held);
+    expect((await phone.cursor())?.before).toBeUndefined();
+    expect(await phone.markdown(doc)).toBe("Old 🌊");
+    phone.close();
+    phone = await open("phone");
+  }
+  expect(added).toBe(true);
+  damaged = false;
+  // Only the owner repairs the original. A retry can now verify and adopt it.
+  writeFileSync(path, "original");
+  requests.length = 0;
+  await syncJournal(phone, pair);
+  expect(requests).toEqual(["HEAD"]);
+  expect(await phone.unsent()).toBe(0);
+  await syncJournal(writer, pair);
+  expect(await writer.event(healthy.id)).toEqual(healthy);
+  expect((await writer.event(uuid(99)))?.body).toEqual(note("During upload"));
+  expect((await writer.event(uuid(350)))?.parents).toEqual([uuid(99)]);
+  expect(await writer.versions(album.id)).toEqual(await phone.versions(album.id));
 });
 
 it("never uploads pending writing to a replacement hub even at the same address", async () => {

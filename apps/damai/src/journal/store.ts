@@ -437,9 +437,12 @@ export class Journal {
   missing() {
     return this.db.count("missing");
   }
-  async pending(limit = 24) {
+  async pending(limit = 24, skip?: ReadonlySet<string>) {
     const tx = this.db.transaction(["outbox", "events"]);
-    const ids = await tx.objectStore("outbox").getAll(undefined, limit);
+    // Recheck the front for new parents. Read only IDs past held rows,
+    // and load at most one batch of payloads in the same transaction.
+    const queue = await tx.objectStore("outbox").getAll(undefined, limit + (skip?.size ?? 0));
+    const ids = skip?.size ? queue.filter((id) => !skip.has(id)).slice(0, limit) : queue;
     return Promise.all(ids.map(async (id) => (await tx.objectStore("events").get(id))!));
   }
   async needs(limit = 12, previewsOnly = false) {

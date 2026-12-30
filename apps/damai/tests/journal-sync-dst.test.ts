@@ -313,3 +313,109 @@ it("stops a twenty-file queue on the first transport, authentication, abort or s
     expect(await journal.missing()).toBe(20);
   }
 });
+
+// A simulated object is corrupt on the first two passes. Remove it before
+// pass three so only a verified local copy can refill the missing digest.
+for (let i = 0; i < runs; i++) {
+  const seed = (first + i) >>> 0,
+    fault = ["HEAD", "PUT", "size"][seed % 3];
+  it("holds only dependent uploads through " + fault + " corruption, seed " + seed, async () => {
+    let state = seed;
+    const pick = (n: number) =>
+      Math.floor(((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
+    let journal = await restart();
+    const doc = await pack(new Blob(["Private draft"]), "text/markdown");
+    const body = { kind: "document" as const, file: doc.ref, title: "First", text: "" };
+    const blocked = await journal.send(body, { id: id(1), when, files: [doc] });
+    const healthy = await journal.send(note("Another"), { id: id(2), when });
+    const rows = [blocked, healthy];
+    for (let n = 3; n <= 20; n++) {
+      const parent = rows[pick(rows.length)];
+      rows.push(await journal.send(note("Revision " + n), { id: id(n), when, parents: [parent] }));
+    }
+    const pending = rows.filter((e) => e.message === blocked.id);
+    const committed = new Set<string>();
+    let repaired = false,
+      checks = 0,
+      writes = 0;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/journal") return Response.json(identity);
+      if (path.endsWith("/changes"))
+        return Response.json({ events: [], low: 0, high: 0, more: false });
+      if (init.method === "POST") {
+        const { events } = JSON.parse(String(init.body)) as { events: JournalEvent[] };
+        for (const event of events) {
+          expect(repaired || event.message !== blocked.id).toBe(true);
+          expect(event.parents.every((parent) => committed.has(parent))).toBe(true);
+          expect(committed.has(event.id)).toBe(false);
+          committed.add(event.id);
+        }
+        return Response.json({ ok: true });
+      }
+      expect(path.endsWith(doc.ref.digest)).toBe(true);
+      if (init.method === "HEAD") {
+        checks++;
+        if (!repaired && fault === "size")
+          return new Response(null, { headers: { "Content-Length": "99" } });
+        return new Response(null, { status: !repaired && fault === "HEAD" ? 422 : 404 });
+      }
+      expect(init.method).toBe("PUT");
+      if (!repaired) {
+        expect(fault).toBe("PUT");
+        return new Response(null, { status: 422 });
+      }
+      expect(await (init.body as Blob).text()).toBe(await doc.blob.text());
+      writes++;
+      return Response.json({ ok: true });
+    });
+    for (let pass = 1; pass <= 2; pass++) {
+      await expect(syncJournal(journal, pair)).rejects.toThrow(/422|size/);
+      expect(checks).toBe(pass);
+      expect(committed.size).toBe(rows.length - pending.length);
+      expect((await journal.pending()).map((e) => e.id).sort()).toEqual(
+        pending.map((e) => e.id).sort(),
+      );
+      journal.close();
+      journal = await restart();
+    }
+    repaired = true;
+    await syncJournal(journal, pair);
+    expect(writes).toBe(1);
+    expect(committed.size).toBe(rows.length);
+    expect(await journal.unsent()).toBe(0);
+  });
+}
+
+it("stops uploads immediately on global failures even when other entries are ready", async () => {
+  const journal = await restart();
+  const file = await pack(new Blob(["File"]), "text/markdown");
+  await journal.send(
+    { kind: "document", file: file.ref, title: "First", text: "" },
+    { id: id(1), when, files: [file] },
+  );
+  await journal.send(note("Later"), { id: id(2), when });
+  for (const fault of ["offline", "abort", "quota", 401, 403, 409, 500] as const) {
+    const ctrl = new AbortController();
+    const requests: string[] = [];
+    if (fault === "quota")
+      vi.spyOn(journal, "object").mockRejectedValueOnce(
+        new DOMException("Full", "QuotaExceededError"),
+      );
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/journal") return Response.json(identity);
+      if (path.endsWith("/changes"))
+        return Response.json({ events: [], low: 0, high: 0, more: false });
+      requests.push(init.method!);
+      if (fault === "offline") throw Error("Offline");
+      if (fault === "abort") ctrl.abort();
+      return new Response(null, {
+        status: typeof fault === "number" ? fault : fault === "abort" ? 422 : 404,
+      });
+    });
+    await expect(syncJournal(journal, pair, ctrl.signal)).rejects.toThrow();
+    expect(requests).toEqual(["HEAD"]);
+    expect(await journal.unsent()).toBe(2);
+  }
+});

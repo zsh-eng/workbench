@@ -126,7 +126,10 @@ export async function syncJournal(
     if (response.status !== 200) {
       await response.body?.cancel();
       const message = "Journal hub refused the request (HTTP " + response.status + ").";
-      if (method === "GET" && path.startsWith("/objects/") && [404, 422].includes(response.status))
+      if (
+        path.startsWith("/objects/") &&
+        (response.status === 422 || (method === "GET" && response.status === 404))
+      )
         throw new InvalidAttachment(message);
       throw Error(message);
     }
@@ -179,21 +182,42 @@ export async function syncJournal(
   }
 
   const uploaded = new Set<string>();
+  const deferred = new Set<string>();
+  const held = new Set<string>();
+  let mediaError: InvalidAttachment | undefined;
+  function defer(digest: string, error: unknown) {
+    signal?.throwIfAborted();
+    if (!(error instanceof InvalidAttachment)) throw error;
+    deferred.add(digest);
+    mediaError ??= error;
+  }
   async function confirm(path: string, body: string | Blob) {
     if ((await json(await request(path, hub, body))).ok !== true) throw invalid();
     signal?.throwIfAborted();
   }
   async function push() {
-    const pending = await journal.pending(64);
+    const pending = await journal.pending(64, held);
     if (!pending.length) return false;
     const batch: JournalEvent[] = [];
     const encoder = new TextEncoder();
     let bytes = '{"events":[]}'.length;
     let budget = 2;
-    for (const event of pending) {
-      bytes += encoder.encode(JSON.stringify(event)).byteLength + (batch.length ? 1 : 0);
-      if (bytes > 4 * 1024 * 1024) break;
+    // Outbox order is Lamport clock then ID. A parent always precedes its
+    // children, so a single pass can withhold just the affected branches.
+    queue: for (const event of pending) {
       const files = references(event);
+      if (
+        event.parents.some((id) => held.has(id)) ||
+        files.some((ref) => deferred.has(ref.digest))
+      ) {
+        held.add(event.id);
+        continue;
+      }
+      const size = encoder.encode(JSON.stringify(event)).byteLength + (batch.length ? 1 : 0);
+      if (bytes + size > 4 * 1024 * 1024) {
+        if (!batch.length) throw Error("Journal revision exceeds the upload limit.");
+        break;
+      }
       // Acknowledge a ready prefix before starting more uploads. After a
       // disconnect a verified HEAD lets even a partial album make progress.
       if (batch.length && files.some((ref) => !uploaded.has(ref.digest))) break;
@@ -202,25 +226,36 @@ export async function syncJournal(
         if (budget === 0) return true;
         budget--;
         const path = "/objects/" + ref.digest;
-        const exists = await request(path, hub, undefined, "HEAD");
-        if (exists.status === 404) {
-          const blob = await journal.object(ref);
-          if (!blob) throw Error("Missing local journal attachment.");
-          await confirm(path, blob);
-        } else if (exists.headers.get("content-length") !== String(ref.size)) throw invalid();
+        try {
+          const exists = await request(path, hub, undefined, "HEAD");
+          if (exists.status === 404) {
+            const blob = await journal.object(ref);
+            if (!blob) throw new InvalidAttachment("Missing local journal attachment.");
+            await confirm(path, blob);
+          } else {
+            const length = exists.headers.get("content-length");
+            if (length === null || !/^\d+$/.test(length)) throw invalid();
+            if (length !== String(ref.size))
+              throw new InvalidAttachment("Journal attachment size mismatch.");
+          }
+        } catch (error) {
+          defer(ref.digest, error);
+          held.add(event.id);
+          continue queue;
+        }
         uploaded.add(ref.digest);
         onProgress?.();
       }
+      bytes += size;
       batch.push(event);
     }
-    if (!batch.length) throw Error("Journal revision exceeds the upload limit.");
-    await confirm("/events", JSON.stringify({ events: batch }));
-    await journal.acknowledge(hub, batch);
-    onProgress?.();
+    if (batch.length) {
+      await confirm("/events", JSON.stringify({ events: batch }));
+      await journal.acknowledge(hub, batch);
+      onProgress?.();
+    }
     return true;
   }
-  const deferred = new Set<string>();
-  let mediaError: unknown;
   async function download(previewsOnly: boolean) {
     // Failed objects stay in the durable queue. Look beyond them on this
     // pass so one missing preview cannot starve other files on every retry.
@@ -237,10 +272,7 @@ export async function syncJournal(
         signal?.throwIfAborted();
         await journal.download(ref, blob);
       } catch (error) {
-        signal?.throwIfAborted();
-        if (!(error instanceof InvalidAttachment)) throw error;
-        deferred.add(ref.digest);
-        mediaError ??= error;
+        defer(ref.digest, error);
         continue;
       }
       uploaded.add(ref.digest);
@@ -265,7 +297,7 @@ export async function syncJournal(
     if (busy) check = true;
     else if (fetched) check = false;
     else if (!check) check = true; // One final forward check after draining media.
-    else if (deferred.size) throw mediaError;
+    else if (mediaError) throw mediaError;
     else return;
   }
 }
