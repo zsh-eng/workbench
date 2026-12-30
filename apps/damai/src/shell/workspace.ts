@@ -9,7 +9,7 @@ import type { Outcome } from "../vault/transfer";
 import { SearchClient } from "../search/client";
 import { AgentDisplays } from "../editor/agents";
 import { Documents } from "../editor/documents";
-import { active, clean, fileIn, fresh, loadLayout, type Layout } from "./layout";
+import { active, clean, fileIn, fresh, loadLayout, sharedLayout, type Layout } from "./layout";
 
 export type Profile = { id: string; name: string };
 export type Page = "writing" | "shortcuts" | "sync" | "vault";
@@ -137,7 +137,7 @@ function savedView(key: string, store: "localStorage" | "sessionStorage") {
   const value = readView(store, key);
   const saved = (
     value && typeof value === "object" && !Array.isArray(value) ? value : {}
-  ) as Partial<Persistent> & { typography?: number };
+  ) as Partial<Persistent> & { typography?: number; tabLayout?: Layout };
   if (saved.settings !== undefined) {
     try {
       saved.settings = restoreSettings(saved.settings, saved.typography === undefined);
@@ -165,6 +165,7 @@ function initial(vault: Vault, first?: string): State {
   }
   const layout =
     localLayout ??
+    loadLayout(prior.tabLayout, exists) ??
     loadLayout(prior.layout, exists) ??
     fresh(first ?? live.find((r) => r.kind === "note")?.id ?? live[0]?.id);
   const config = prior.sidebar;
@@ -380,6 +381,7 @@ export class Workspace {
     const pins = this.changedPins ? sidebar.pins : (prior.sidebar?.pins ?? sidebar.pins);
     const shared = JSON.stringify({
       ...snapshot,
+      ...sharedLayout(layout),
       sidebar: { ...sidebar, pins },
       settings: saved,
       typography: 1,

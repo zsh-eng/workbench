@@ -291,6 +291,29 @@ export function clean(layout: Layout, available: (id: string) => boolean): Layou
     zoomed: layout.zoomed === focused && root.type === "split" ? focused : undefined,
   };
 }
+// Existing installed versions accept only file IDs, including in the
+// Back and Forward stacks. Keep that projection readable on rollback.
+// A second view of a file has no equivalent there. Only those workspaces
+// need an additional copy of the complete tab layout for a new window.
+export function sharedLayout(layout: Layout) {
+  let additional = false;
+  function file(tab: Tab) {
+    if (tab.id !== tab.file) additional = true;
+    return tab.file;
+  }
+  function project(node: Tree): unknown {
+    if (node.type === "split") return { ...node, a: project(node.a), b: project(node.b) };
+    return {
+      ...node,
+      current: fileIn(node),
+      tabs: [...new Set(node.tabs.map(file))],
+      back: node.back.map(file),
+      forward: node.forward.map(file),
+    };
+  }
+  const root = project(layout.root);
+  return { layout: { ...layout, root }, tabLayout: additional ? layout : undefined };
+}
 export function loadLayout(data: unknown, available: (id: string) => boolean) {
   if (!data || typeof data !== "object" || !("root" in data)) return;
   const ids = new Set<string>();

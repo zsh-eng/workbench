@@ -133,10 +133,19 @@ test("browser windows reload their own layout while sharing durable text", async
   // Force a persisted starting layout without assuming a particular debounce.
   await app.reload();
   await expect(button(app, "Open tabs, Tide log · 2")).toBeVisible();
+  // Older installed shells parse only strings. A fresh window on the new
+  // shell still gets the extra view, even without this window's session.
+  const legacy = await app.evaluate(
+    () => JSON.parse(localStorage.getItem("damai.ui.sample")!).layout.root,
+  );
+  for (const records of [legacy.tabs, legacy.back, legacy.forward])
+    expect(records.every((item: unknown) => typeof item === "string")).toBe(true);
+  expect(legacy.tabs).toContain(legacy.current);
   const other = await context.newPage();
   try {
     await other.goto(app.url());
     await expect(editor(other)).toBeVisible();
+    await expect(button(other, "Open tabs, Tide log · 2")).toBeVisible();
     await open(other, "Tide log");
     await expect(editor(other)).toBeFocused();
     await key(other, "Mod+a");

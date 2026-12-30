@@ -19,6 +19,7 @@ import {
   fresh,
   geometry,
   loadLayout,
+  sharedLayout,
   MAX_PANES,
   openTab,
   panes,
@@ -318,6 +319,18 @@ for (const seed of [7, 331, 60107]) {
       }
       const json = JSON.stringify(layout);
       assert.equal(JSON.stringify(loadLayout(JSON.parse(json), always)), json, context);
+      const saved = sharedLayout(layout);
+      assert.equal(
+        JSON.stringify(loadLayout(saved.tabLayout ?? saved.layout, always)),
+        json,
+        context,
+      );
+      const rolledBack = loadLayout(saved.layout, always)!;
+      assert.deepEqual(
+        panes(rolledBack.root).map((p) => [p.id, fileIn(p), files(p)]),
+        after.map((p) => [p.id, fileIn(p), [...new Set(files(p))]]),
+        context,
+      );
       checkGeometry(layout, 320 + random(1900), 200 + random(1000), random(9) === 0);
     }
   });
