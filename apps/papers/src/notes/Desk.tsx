@@ -1,0 +1,382 @@
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import {
+  Check,
+  Download,
+  Eye,
+  FilePenLine,
+  Focus,
+  Maximize2,
+  Minimize2,
+  Plus,
+  WrapText,
+  X,
+} from "lucide-react";
+import type { Mark, Paper } from "../model";
+import { usePapers } from "../context";
+import { Delayed, IconButton, Menu, usePreference, download } from "../ui";
+import { message } from "../library";
+import { Session, openDraft, type Status } from "./session";
+import { blocks, insertBlock, insertQuote } from "./commands";
+import { NoteBody } from "./NoteBody";
+import { HighlightPicker } from "./HighlightPicker";
+import { raster } from "./attachments";
+import type { Target } from "./drafts";
+import "../reader/reader.css";
+import "./notes.css";
+import "./editor.css";
+
+interface Props {
+  target: Target;
+  paper: Paper;
+  wide: boolean;
+  expand?: (value: boolean) => void;
+  insertion?: Mark;
+  finish: (noteId?: string) => void;
+}
+export default function Desk({ target, paper, insertion, wide, expand, finish }: Props) {
+  const { library, data } = usePapers();
+  const issue = data.noteIssues.get(target.id);
+  const parent = useRef<HTMLDivElement>(null);
+  const [session, activate] = useState<Session>();
+  const [status, report] = useState<Status>("Draft");
+  const [error, fail] = useState("");
+  const [notice, inform] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => inform(""), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const [blank, empty] = useState(false);
+  const [mode, modeLabel] = useState("");
+  const [words, count] = useState(0);
+  const [picking, pick] = useState(false);
+  const picture = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string>();
+  const [vim, setVim] = usePreference("editor:vim", "off", ["on", "off"] as const);
+  const [format, setFormat] = usePreference("editor:view", "live", ["live", "source"] as const);
+  const [options] = useState(() => ({ source: format === "source", vim: vim === "on" }));
+  const done = useRef(finish);
+  useLayoutEffect(() => {
+    done.current = finish;
+  }, [finish]);
+  const previous = useRef<Mark>(undefined);
+  useEffect(() => {
+    let active = true,
+      mounted: Session | undefined;
+    void openDraft(library, target, paper.id)
+      .then((writing) => {
+        if (!active) {
+          writing.dispose();
+          return;
+        }
+        mounted = new Session(parent.current!, library, writing, target, paper.id, options, {
+          mode: modeLabel,
+          status: report,
+          words: count,
+          blank: empty,
+          preview: setPreview,
+          pick: () => pick(true),
+          error: fail,
+          notice: inform,
+          finish: (id) => done.current(id),
+        });
+        activate(mounted);
+        mounted.editor.view.focus();
+      })
+      .catch((e) => {
+        if (active) fail(message(e));
+      });
+    return () => {
+      active = false;
+      mounted?.destroy();
+    };
+  }, [library, paper.id, target, options]);
+
+  const editor = session?.editor;
+  const view = editor?.view;
+  const selected = useRef<Mark>(undefined);
+  const wasPicking = useRef(false);
+  useLayoutEffect(() => {
+    const dismissed = wasPicking.current && !picking;
+    wasPicking.current = picking;
+    if (!dismissed || !view) return;
+    // Only move the caret after the native modal has released the editor.
+    // A focused but still inert editor can drop the first keystroke.
+    const mark = selected.current;
+    selected.current = undefined;
+    view.focus();
+    if (!mark) return;
+    const name =
+      paper.id === mark.paperId ? undefined : data.papers.find((p) => p.id === mark.paperId)?.title;
+    insertQuote(view, mark, data.editions.find((e) => e.id === mark.editionId)?.pdf, name);
+  }, [view, picking, paper.id, data.editions, data.papers]);
+  const reading = preview !== undefined;
+  const previewPanel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (reading) previewPanel.current?.focus({ preventScroll: true });
+  }, [reading]);
+  function togglePreview() {
+    if (!session || !view) return;
+    session.showPreview(!reading);
+    if (reading)
+      requestAnimationFrame(() => {
+        view.requestMeasure();
+        view.focus();
+      });
+  }
+  useEffect(() => {
+    if (!session || !insertion || insertion === previous.current) return;
+    previous.current = insertion;
+    session.showPreview(false);
+    insertQuote(
+      session.editor.view,
+      insertion,
+      data.editions.find((e) => e.id === insertion.editionId)?.pdf,
+    );
+  }, [insertion, session, data.editions]);
+  function close() {
+    if (!session) return finish();
+    session.close();
+  }
+  return (
+    <aside
+      className={"writing-desk" + (wide ? " expanded" : "") + (reading ? " previewing" : "")}
+      aria-label="Note editor"
+      onKeyDownCapture={(e) => {
+        if (picking || e.nativeEvent.isComposing || !(e.metaKey || e.ctrlKey)) return;
+        const key = e.key.toLowerCase();
+        if (key === "e") {
+          e.preventDefault();
+          togglePreview();
+        }
+        if (expand && key === "enter" && e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          expand(!wide);
+        }
+        if ((key === "s" || key === "enter") && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          session?.save(key === "enter");
+        }
+      }}
+    >
+      <div className="write-bar">
+        <IconButton
+          label={blank ? "Cancel" : "Close note"}
+          title={blank ? "Close without saving empty text" : "Save and close"}
+          onClick={close}
+        >
+          <X />
+        </IconButton>
+        <div className="write-heading">
+          <span>{target.draft ? "Recovered draft" : target.notebook ? "New note" : "Note"}</span>
+          {!target.notebook && <small title={paper.title}>{paper.title}</small>}
+        </div>
+        <div className="write-buttons">
+          {!reading && (
+            <Menu label="Insert block" trigger={<Plus />}>
+              {!!data.marks.length && (
+                <button disabled={!view} onClick={() => pick(true)}>
+                  From highlights…
+                </button>
+              )}
+              <button disabled={!view} onClick={() => picture.current?.click()}>
+                Image…
+              </button>
+              {blocks.map(([label], index) => (
+                <button
+                  key={label}
+                  onClick={() => {
+                    if (view) insertBlock(view, index);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </Menu>
+          )}
+          {expand && (
+            <IconButton
+              label={wide ? "Write beside paper" : "Expand editor"}
+              title={(wide ? "Write beside paper" : "Expand editor") + " (⇧⌘↵)"}
+              className="expand-editor"
+              onClick={() => expand(!wide)}
+            >
+              {wide ? <Minimize2 /> : <Maximize2 />}
+            </IconButton>
+          )}
+          <IconButton
+            label={reading ? "Return to writing" : "Preview note"}
+            title={reading ? "Return to writing (⌘E)" : "Preview note (⌘E)"}
+            aria-pressed={reading}
+            disabled={!session}
+            onClick={togglePreview}
+          >
+            {reading ? <FilePenLine /> : <Eye />}
+          </IconButton>
+          <button
+            className="primary"
+            aria-label="Save note"
+            title="Save note and close (⌘↵)"
+            disabled={!session || blank}
+            onClick={() => session?.save(true)}
+          >
+            <Check /> Done
+          </button>
+        </div>
+      </div>
+      {notice && !issue && !error && (
+        <div role="status" className="image-notice">
+          <span>{notice}</span>
+          <IconButton label="Dismiss message" onClick={() => inform("")}>
+            <X />
+          </IconButton>
+        </div>
+      )}
+      {issue && !error && (
+        <div role="status" className="desk-error">
+          {issue}
+        </div>
+      )}
+      {error && (
+        <div className="desk-error" role="alert">
+          {error}
+          {session?.attachments().map(({ id, name, blob }) => (
+            <button
+              key={id}
+              className="secondary"
+              onClick={() => download(blob, id + "." + blob.type.slice(6))}
+            >
+              <Download /> <span>Download {name}</span>
+            </button>
+          ))}
+          {session && (
+            <button className="secondary" onClick={() => session.keepDraft()}>
+              Keep draft and close
+            </button>
+          )}
+        </div>
+      )}
+      <input
+        type="file"
+        hidden
+        ref={picture}
+        multiple
+        accept={raster.join(",")}
+        aria-label="Add note images"
+        onChange={(event) => {
+          session?.addImages([...(event.target.files ?? [])]);
+          event.target.value = "";
+        }}
+      />
+      <div className="writing-space" hidden={reading} ref={parent}>
+        {!session && !error && (
+          <Delayed>
+            <span role="status">Opening editor…</span>
+          </Delayed>
+        )}
+      </div>
+      {reading && (
+        <div
+          className="writing-preview"
+          ref={previewPanel}
+          aria-label="Note preview"
+          role="region"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              togglePreview();
+            }
+          }}
+          tabIndex={0}
+        >
+          <div>
+            <NoteBody source={preview} paperId={paper.id} drafts={session?.images} />
+          </div>
+        </div>
+      )}
+      <div className="write-bottom">
+        <span
+          className="write-status"
+          title="Drafts stay on this device. Notes save after a short pause."
+          role="status"
+        >
+          {mode && !reading && <b className="mode">{mode}</b>}
+          {status}
+        </span>
+        <span className="word-count">
+          {words.toLocaleString()} {words === 1 ? "word" : "words"}
+        </span>
+        <div className="write-buttons">
+          {!reading && (
+            <button
+              className="quiet"
+              title="Toggle Vim key bindings"
+              aria-label="Vim mode"
+              aria-pressed={vim === "on"}
+              onClick={() => {
+                const enabled = vim !== "on";
+                setVim(enabled ? "on" : "off");
+                editor?.vim(enabled);
+                view?.focus();
+              }}
+            >
+              Vim
+            </button>
+          )}
+          {!reading && (
+            <button
+              className="quiet"
+              title="Switch between source and live preview"
+              aria-label="Source mode"
+              aria-pressed={format === "source"}
+              onClick={() => {
+                const source = format !== "source";
+                setFormat(source ? "source" : "live");
+                editor?.source(source);
+                view?.focus();
+              }}
+            >
+              {format === "source" ? (
+                <>
+                  <WrapText />
+                  Source
+                </>
+              ) : (
+                <>
+                  <Focus />
+                  Live
+                </>
+              )}
+            </button>
+          )}
+          <IconButton
+            label="Download Markdown"
+            disabled={!view}
+            onClick={() => {
+              if (view)
+                download(
+                  new Blob([view.state.doc.toString()], { type: "text/markdown" }),
+                  "Note " + target.id + ".md",
+                );
+            }}
+          >
+            <Download />
+          </IconButton>
+        </div>
+      </div>
+      {picking && view && (
+        <HighlightPicker
+          paperId={paper.id}
+          close={() => pick(false)}
+          choose={(mark) => {
+            selected.current = mark;
+            pick(false);
+          }}
+        />
+      )}
+    </aside>
+  );
+}

@@ -85,8 +85,13 @@
     "build:moodboard": "bun run --cwd apps/x-moodboard build",
     "test:moodboard": "bun run --cwd apps/x-moodboard test",
     "check": "bun run build:packages && bun run cf-typegen && vp check --deny-warnings apps/reader apps/papers apps/spaced2 packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run format:check:med && bun run lint:med",
+    "dev:papers": "bun run --cwd apps/papers dev",
+    "build:papers": "bun run --cwd apps/papers build",
     "test:papers": "bun run --cwd apps/papers test",
-    "papers": "bun apps/papers/scripts/cli.ts"
+    "preview:papers": "bun run --cwd apps/papers preview",
+    "test:papers:e2e": "bun run --cwd apps/papers test:e2e",
+    "papers": "bun apps/papers/scripts/cli.ts",
+    "dev:papers:shared": "SHARED_APPS=papers SHARED_API_PORT=8896 SHARED_INSPECTOR_PORT=9346 SHARED_APP_PORT=5291 bun scripts/dev-shared.ts"
   },
   "devDependencies": {
     "@cloudflare/build-output-utils": "catalog:",

@@ -1,0 +1,254 @@
+/* One native scrolling table. Fixed tracks keep the title, years and
+   counts aligned across every row, independent of the sort order. */
+.table-shelf {
+  padding-inline: clamp(30px, 4.25cqw, 72px);
+}
+.table-shelf .lib-head {
+  margin-bottom: var(--space-6);
+}
+.list {
+  margin-inline: calc(-1 * var(--space-2));
+  width: calc(100% + var(--space-4));
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--type-ui);
+  letter-spacing: -0.012em;
+  --row-height: 29px;
+}
+.list thead {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--bg);
+}
+.list th {
+  height: var(--control);
+  padding: 0;
+  color: var(--muted);
+  font-weight: var(--weight-label);
+  text-align: left;
+  font-size: var(--type-caption);
+  border-bottom: 1px solid var(--line);
+}
+.list th:first-child {
+  border-radius: var(--radius-sm) 0 0 0;
+}
+.list th:last-child {
+  border-radius: 0 var(--radius-sm) 0 0;
+}
+.list th button {
+  width: 100%;
+  height: 100%;
+  padding-inline: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  border-radius: var(--radius-sm);
+  text-align: inherit;
+}
+.list th[aria-sort] button {
+  color: var(--text);
+}
+.list th button:hover {
+  color: var(--text);
+  background: var(--subtle);
+}
+.list .lucide {
+  width: 13px;
+  height: 13px;
+}
+.list th.col-author {
+  width: 19%;
+}
+.list th.col-year {
+  width: 70px;
+}
+.list th.col-format {
+  width: 82px;
+}
+.list th.col-marks,
+.list th.col-notes {
+  width: 74px;
+}
+.list th.col-added,
+.list th.col-last {
+  width: 115px;
+}
+.list th.col-action {
+  width: var(--control);
+}
+.list td {
+  height: var(--row-height);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.list .paper-item {
+  position: relative;
+  scroll-margin-top: var(--space-10);
+}
+.list .paper-item:is([data-pointed], :focus-within) {
+  background: var(--rail);
+}
+.list td.col-title,
+.list td.col-action {
+  overflow: visible;
+}
+.list .col-title {
+  color: var(--text);
+}
+.list .col-action {
+  padding: 0;
+}
+.list .col-action .icon {
+  width: 26px;
+  height: 26px;
+}
+.list .col-action .menu-options {
+  font-variant-numeric: normal;
+}
+.list td:is(.col-year, .col-format, .col-notes, .col-marks, .col-added, .col-last) {
+  font-size: var(--type-caption);
+}
+.list td.col-added,
+.list td.col-last,
+.more-authors {
+  color: var(--muted);
+}
+.list th:is(.col-year, .col-marks, .col-notes) button {
+  justify-content: flex-start;
+  flex-direction: row-reverse;
+}
+.list td:is(.col-year, .col-marks, .col-notes) {
+  text-align: right;
+}
+.list :is(td, th):is(.col-added, .col-last) {
+  padding-left: var(--space-4);
+}
+.list th:is(.col-added, .col-last) {
+  padding-left: var(--space-2);
+}
+.list .paper-link {
+  display: flex;
+  align-items: center;
+  height: calc(var(--row-height) - 1px);
+  gap: 6px;
+  position: static;
+  scroll-margin-block: var(--space-10);
+}
+.list .paper-link::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--control) 0 0;
+}
+.list .paper-link:focus-visible {
+  outline: 0;
+}
+.list .paper-link:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+.list-title {
+  display: block;
+  min-width: 0;
+}
+.row-dots {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    -5px 0,
+    5px 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .list .paper-item:not([data-pointed], :focus-within) .menu:not(.is-open) > .icon {
+    opacity: 0;
+  }
+}
+@container (width < 1010px) {
+  .list th.col-author {
+    width: 17%;
+  }
+  .list th.col-year {
+    width: 62px;
+  }
+  .list th.col-marks,
+  .list th.col-notes {
+    width: 68px;
+  }
+  .list :is(td, th):is(.col-added, .col-last) {
+    padding-left: var(--space-2);
+  }
+  .list th:is(.col-added, .col-last) {
+    padding-left: 0;
+  }
+}
+@container (width < 870px) {
+  .list[data-cols="8"] .col-format,
+  .list[data-cols="8"] .col-last,
+  .list[data-cols="7"] .col-format {
+    display: none;
+  }
+}
+@container (width < 735px) {
+  .list :is(.col-added, .col-last, .col-format) {
+    display: none;
+  }
+}
+@container (width < 550px) {
+  .table-shelf {
+    padding-inline: var(--space-4);
+  }
+  .list {
+    margin-inline: -4px;
+    width: calc(100% + 8px);
+  }
+  .list {
+    --row-height: 42px;
+  }
+  .list :is(.col-notes, .col-marks) {
+    display: none;
+  }
+  .list th.col-author {
+    width: 25%;
+  }
+  .list td.col-author {
+    font-size: var(--type-caption);
+  }
+  .list td,
+  .list th button {
+    padding-inline: var(--space-1);
+  }
+  .list th.col-year {
+    width: 53px;
+  }
+  .list .col-action .icon {
+    width: 32px;
+    height: 36px;
+  }
+  .view-settings > .menu:nth-child(2) {
+    display: none;
+  }
+}
+@container (width < 370px) {
+  .list .col-author {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .list .col-action .icon {
+    width: 32px;
+    height: 40px;
+  }
+  .list {
+    --row-height: 42px;
+  }
+}

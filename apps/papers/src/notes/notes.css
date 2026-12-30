@@ -1,0 +1,273 @@
+.note-page .article {
+  max-width: 36em;
+}
+.note-byline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font:
+    450 13px/1.5 Inter,
+    sans-serif;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 30px;
+}
+.note-byline > span {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-byline .quiet {
+  height: 31px;
+  gap: 6px;
+  font-weight: 500;
+}
+.note-byline svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.note-prose:is([data-ready="false"]) {
+  white-space: pre-wrap;
+}
+.note-prose > :first-child,
+.note-prose > div:first-child > :first-child {
+  margin-top: 0;
+}
+.note-prose :is(ul, ol) {
+  margin: 0 0 1em;
+  padding-inline-start: 1.4em;
+}
+.note-prose li {
+  margin: 0.24em 0;
+}
+.note-prose li :is(ul, ol, p) {
+  margin: 0.32em 0;
+}
+.note-prose li:has(> span[data-task]) {
+  list-style: none;
+}
+.note-prose li > span[data-task] {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: -0.055em;
+  margin-left: -1.35em;
+  margin-right: 0.2em;
+  border: 1.5px solid var(--muted);
+  border-radius: 0.24em;
+  position: relative;
+  overflow: hidden;
+  line-height: 1;
+  color: transparent;
+}
+.note-prose li > span[data-task="done"] {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.note-prose li > span[data-task="done"]::after {
+  position: absolute;
+  content: "";
+  width: 36%;
+  height: 69%;
+  left: 30%;
+  top: 5%;
+  border: solid var(--bg);
+  border-width: 0 0.11em 0.11em 0;
+  transform: rotate(43deg);
+}
+.note-prose li:has(> span[data-task="done"]) {
+  color: var(--muted);
+}
+.note-prose img {
+  cursor: zoom-in;
+  border-radius: 6px;
+}
+.prose img[data-figure^="papers-clip:"] {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  max-height: 460px;
+  object-fit: contain;
+  margin-inline: auto;
+  border-radius: 4px;
+  outline: 1px solid var(--line);
+}
+.note-prose [data-invalid] {
+  font:
+    0.88em ui-monospace,
+    monospace;
+  color: var(--secondary);
+}
+.note-prose [data-formula="display"] {
+  display: block;
+  overflow: auto;
+  max-width: 100%;
+}
+.note-page .note-prose h1 {
+  font-size: 1.95em;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+.note-page .note-prose :is(h2, h3) {
+  font-weight: 550;
+  margin-bottom: 0.6em;
+}
+.note-page .note-prose em {
+  font-style: italic;
+}
+.note-page .note-prose ol {
+  list-style: decimal;
+}
+.note-lightbox.modal {
+  width: min(1100px, 95vw);
+}
+.note-lightbox img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 74dvh;
+  margin: auto;
+}
+.note-window.modal {
+  width: min(900px, 95vw);
+  padding: 0;
+  overflow: hidden;
+}
+.note-window .modal-head {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 13px 23px;
+}
+.note-window .modal-head h2 {
+  font-size: 16px;
+}
+.note-window .article-scroll {
+  height: min(73dvh, 800px);
+}
+.note-window .article {
+  padding: 30px 0 80px;
+}
+.note-window .note-prose :is(h3, p, small) {
+  display: block;
+  line-height: inherit;
+  font-size: inherit;
+  white-space: normal;
+  color: inherit;
+  margin: 0 0 1.1em;
+}
+.note-window .note-prose :is(h3) {
+  font-size: 1.18em;
+}
+.note-warning {
+  color: var(--secondary);
+  font:
+    13px/1.6 Inter,
+    sans-serif;
+}
+.reader-picture {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+  margin: auto;
+  padding: 28px;
+  background: var(--rail);
+  height: 100%;
+  color: var(--secondary);
+}
+.reader-picture img {
+  object-fit: contain;
+  max-width: 100%;
+  max-height: calc(100% - 56px);
+  background: #fff;
+}
+.recovered-draft {
+  padding: 12px;
+  margin: 10px 0;
+  display: flex;
+  align-items: flex-start;
+  background: var(--accent);
+  border-radius: 12px;
+}
+.recovered-draft svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.note-diagram {
+  --pele-bg: var(--bg);
+  --pele-fg: var(--text);
+  --pele-muted: var(--muted);
+  --pele-line: color-mix(in srgb, var(--text) 46%, var(--bg));
+  --pele-surface: var(--subtle);
+  --pele-surface-alt: var(--rail);
+  --pele-accent: var(--blue);
+  --pele-border: color-mix(in srgb, var(--text) 28%, var(--bg));
+  margin: 1.35em auto 0.3em;
+  max-width: 100%;
+  min-width: 0;
+  font:
+    14px/1.45 Inter,
+    sans-serif;
+}
+.diagram-source {
+  margin: 0 0 2em;
+  font:
+    12px/1.5 Inter,
+    sans-serif;
+  color: var(--muted);
+}
+.diagram-source summary {
+  cursor: pointer;
+  text-align: center;
+}
+.diagram-source pre {
+  color: var(--text);
+}
+@media (max-width: 620px) {
+  .note-page .article {
+    width: calc(100% - 44px);
+    padding-top: 27px;
+  }
+  .note-page .note-prose h1 {
+    font-size: 1.7em;
+  }
+  .note-byline {
+    margin-bottom: 23px;
+    padding-bottom: 10px;
+  }
+}
+
+.note-prose table,
+.live-block table {
+  font-size: 0.88em;
+  width: 100%;
+  line-height: 1.6;
+}
+.note-prose th,
+.live-block th {
+  background: var(--subtle);
+  font-weight: 550;
+}
+.note-prose .table-scroll,
+.live-block .table-scroll {
+  border-radius: 7px;
+  border: 1px solid var(--line);
+}
+.live-block .table-scroll {
+  margin: 0;
+}
+.note-prose[data-empty] {
+  color: var(--muted);
+  font-style: italic;
+}
+.note-diagram {
+  display: grid;
+  place-items: center;
+}
+.note-diagram svg {
+  max-width: 100%;
+}
