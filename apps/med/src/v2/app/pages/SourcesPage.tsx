@@ -35,7 +35,8 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
     error,
     discovery,
     discovering,
-    busyPath,
+    adding,
+    clearPathError,
     pathError,
     busyId,
     discover,
@@ -44,7 +45,8 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
     removeSource,
   } = useSourcesPage();
   const [pathInput, setPathInput] = useState("");
-  const invalid = pathError?.path === pathInput ? pathError.message : undefined;
+  const invalid = pathError?.path === pathInput;
+  const addingPath = !!adding && !adding.kind;
   const [now] = useState(() => Date.now());
 
   const repos = sources.filter((entry) => entry.kind === "repo");
@@ -59,7 +61,7 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
   const submitPath = async (event: React.FormEvent) => {
     event.preventDefault();
     const ok = await addSource(pathInput);
-    if (ok) setPathInput("");
+    if (ok) setPathInput((current) => (current === pathInput ? "" : current));
   };
 
   return (
@@ -80,7 +82,7 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
           xstyle={styles.scanButton}
         >
           <V2Icon name="refresh" size={13} xstyle={discovering && motion.spin} />
-          <span>Scan computer</span>
+          <ActionLabel active={discovering} label="Scan computer" pending="Scanning…" />
         </Button>
       </PageHeading>
 
@@ -166,25 +168,29 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
           <input
             type="text"
             aria-label="Folder path"
-            aria-invalid={!!invalid}
+            aria-invalid={invalid}
             aria-describedby={invalid ? "folder-path-error" : undefined}
             placeholder="~/code/project or ~/Obsidian/Vault"
             value={pathInput}
-            onChange={(event) => setPathInput(event.target.value)}
+            onChange={(event) => {
+              clearPathError();
+              setPathInput(event.target.value);
+            }}
             {...stylex.props(text.mono, styles.input)}
           />
           <Button
             type="submit"
             variant="primary"
-            disabled={!pathInput.trim() || busyPath !== null}
+            aria-busy={addingPath}
+            disabled={!pathInput.trim() || adding !== null}
             xstyle={styles.addBtn}
           >
-            Add
+            <ActionLabel active={addingPath} label="Add" pending="Adding…" />
           </Button>
         </form>
-        {invalid && (
+        {pathError && (
           <p role="alert" id="folder-path-error" {...stylex.props(styles.error)}>
-            {invalid}
+            {invalid ? pathError.message : `Couldn’t add ${pathError.path}. ${pathError.message}`}
           </p>
         )}
       </SettingsSection>
@@ -207,12 +213,16 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
                 <Button
                   variant="outline"
                   pill
-                  aria-busy={busyPath === entry.path}
-                  disabled={busyPath !== null}
+                  aria-busy={adding?.path === entry.path && !!adding.kind}
+                  disabled={adding !== null}
                   onClick={() => void addSource(entry.path, "repo")}
                   xstyle={styles.smallBtn}
                 >
-                  Add
+                  <ActionLabel
+                    active={adding?.path === entry.path && !!adding.kind}
+                    label="Add"
+                    pending="Adding…"
+                  />
                 </Button>
               </SettingsRow>
             );
@@ -226,12 +236,16 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
                 <Button
                   variant="outline"
                   pill
-                  aria-busy={busyPath === entry.path}
-                  disabled={busyPath !== null}
+                  aria-busy={adding?.path === entry.path && !!adding.kind}
+                  disabled={adding !== null}
                   onClick={() => void addSource(entry.path, "vault")}
                   xstyle={styles.smallBtn}
                 >
-                  Add
+                  <ActionLabel
+                    active={adding?.path === entry.path && !!adding.kind}
+                    label="Add"
+                    pending="Adding…"
+                  />
                 </Button>
               </SettingsRow>
             );
@@ -242,9 +256,33 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
   );
 }
 
+// Both labels share a cell. A slow scan still has a visible status with
+// reduced motion, and a quick one doesn't change either label or width.
+function ActionLabel({
+  active,
+  label,
+  pending,
+}: {
+  active: boolean;
+  label: string;
+  pending: string;
+}) {
+  return (
+    <span {...stylex.props(styles.labels)}>
+      <span {...stylex.props(styles.label, active && motion.untilDelayed)}>{label}</span>
+      <span {...stylex.props(styles.label, active ? motion.delayed : styles.hidden)}>
+        {pending}
+      </span>
+    </span>
+  );
+}
+
 const styles = stylex.create({
+  labels: { display: "inline-grid", placeItems: "center" },
+  label: { gridColumn: "1", gridRow: "1" },
+  hidden: { visibility: "hidden" },
   scanButton: { height: 30, paddingBlock: 0, paddingInline: 10, gap: 6, fontSize: 12.5 },
-  error: { margin: 0, color: tokens.red, fontSize: 13, lineHeight: 1.5 },
+  error: { overflowWrap: "anywhere", margin: 0, color: tokens.red, fontSize: 13, lineHeight: 1.5 },
   empty: {
     display: "flex",
     alignItems: "center",

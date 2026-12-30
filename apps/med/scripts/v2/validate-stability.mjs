@@ -38,6 +38,55 @@ export async function stability({ page, check, origin }) {
     gate.resolve();
     await page.unroute(highlight);
   }
+  // Registration always stays in the browser. A late response describes
+  // the submitted folder, never the next path that the reader is typing.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const endpoint = "**/api/service/add";
+  await page.goto(origin + "/sources");
+  const sources = page.getByRole("main", { name: "Sources" });
+  const input = sources.getByLabel("Folder path");
+  const add = sources.locator('button[type="submit"]');
+  const alert = sources.getByRole("alert");
+  for (const status of [400, 200]) {
+    const submitted = "/example/submitted-" + status;
+    const next = "/example/next-" + status;
+    const sent = Promise.withResolvers();
+    await page.route(endpoint, async (route) => {
+      await sent.promise;
+      await route.fulfill({ status, json: status === 400 ? { error: "Folder not found" } : {} });
+    });
+    try {
+      await input.fill(submitted);
+      const start = await add.boundingBox();
+      await add.click();
+      await input.fill(next);
+      await add.getByText("Adding…").waitFor({ timeout: 1800 });
+      const busy = await add.boundingBox();
+      check(
+        "sources: a slow add has visible progress and a fixed target with reduced motion",
+        !!start &&
+          !!busy &&
+          start.width === busy.width &&
+          start.x === busy.x &&
+          (await add.getByText("Add", { exact: true }).isHidden()),
+      );
+      sent.resolve();
+      await sources.locator('button[type="submit"]:enabled').waitFor();
+      if (status === 400) await alert.waitFor();
+      check(
+        "sources: a late " + status + " belongs to the submitted path",
+        (await input.inputValue()) === next &&
+          (await input.getAttribute("aria-invalid")) === "false" &&
+          (status === 400
+            ? (await alert.innerText()).includes(submitted)
+            : (await alert.count()) === 0),
+      );
+    } finally {
+      sent.resolve();
+      await page.unroute(endpoint);
+    }
+  }
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1230, height: 770 });
   await page.goto(origin);
   await button("New").waitFor();

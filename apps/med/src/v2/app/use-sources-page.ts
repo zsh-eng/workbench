@@ -59,7 +59,7 @@ export function useSourcesPage() {
   const [pathError, setPathError] = useState<{ path: string; message: string } | null>(null);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [discovering, setDiscovering] = useState(false);
-  const [busyPath, setBusyPath] = useState<string | null>(null);
+  const [adding, setAdding] = useState<{ path: string; kind?: SourceKind } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const seenIds = useRef<string | undefined>(undefined);
   const autoScanned = useRef(false);
@@ -151,7 +151,7 @@ export function useSourcesPage() {
     async (path: string, kind?: SourceKind) => {
       const expanded = expandHomePath(path, resolvedHome);
       if (!expanded) return false;
-      setBusyPath(expanded);
+      setAdding({ path: expanded, kind });
       if (!kind) setPathError(null);
       setActionError(null);
       try {
@@ -164,7 +164,7 @@ export function useSourcesPage() {
         else setPathError({ path, message });
         return false;
       } finally {
-        setBusyPath(null);
+        setAdding(null);
       }
     },
     [setup, refresh, resolvedHome],
@@ -210,7 +210,8 @@ export function useSourcesPage() {
     error: actionError ?? statusError,
     discovery,
     discovering,
-    busyPath,
+    adding,
+    clearPathError: () => setPathError(null),
     busyId,
     discover,
     addSource,

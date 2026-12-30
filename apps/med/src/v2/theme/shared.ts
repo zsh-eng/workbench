@@ -31,6 +31,14 @@ export const motion = stylex.create({
     animationDelay: "300ms",
     animationFillMode: "backwards",
   },
+  /** Pair with delayed for two labels in the same space. */
+  untilDelayed: {
+    animationName: reveal,
+    animationDirection: "reverse",
+    animationDuration: "0ms",
+    animationDelay: "300ms",
+    animationFillMode: "forwards",
+  },
   /** A slow pulse for work in progress; still when motion is reduced. */
   pulse: {
     animationName: { default: pulse, "@media (prefers-reduced-motion: reduce)": "none" },
