@@ -577,11 +577,7 @@ export class Timeline extends PureComponent<Props, State> {
   getSnapshotBeforeUpdate(_: Props, prev: State) {
     return prev.rows !== this.state.rows ? this.visible() : null;
   }
-  componentDidUpdate(prev: Props, old: State, anchor: Anchor | null) {
-    if (this.props.kind !== prev.kind) {
-      if (!this.target) void this.newest();
-      return;
-    }
+  componentDidUpdate(_: Props, old: State, anchor: Anchor | null) {
     if (old.rows === this.state.rows) return;
     const chosen = this.state.message;
     if (chosen) {

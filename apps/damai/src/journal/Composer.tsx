@@ -359,8 +359,13 @@ export function Composer({
         e.preventDefault();
       }
     };
+    const closeMenu = () => reveal(false);
     window.addEventListener("damai:journal-back", escape);
-    return () => window.removeEventListener("damai:journal-back", escape);
+    window.addEventListener("damai:journal-stop", closeMenu);
+    return () => {
+      window.removeEventListener("damai:journal-back", escape);
+      window.removeEventListener("damai:journal-stop", closeMenu);
+    };
   }, [active, cancel, edit, field, menu, mobile, recording]);
 
   // A damaged draft cannot be sent to resolve a cross-window conflict.
@@ -422,7 +427,8 @@ export function Composer({
     }
   };
   const attach = async (kind: "camera" | "photos" | "place", pasted?: File[]) => {
-    if (busy.current || edit || recording || staged || missing || !draft) return;
+    if (!visible.current || busy.current || edit || recording || staged || missing || !draft)
+      return;
     busy.current = true;
     reveal(false);
     try {
@@ -641,13 +647,13 @@ export function Composer({
                 aria-expanded={menu}
                 {...stylex.props(s.add, menu && s.open)}
                 onClick={() => reveal(!menu)}
-                disabled={!!working || !draft}
+                disabled={!active || !!working || !draft}
               >
                 <span {...stylex.props(s.symbol, menu && s.turned)}>
                   <Plus size={22} strokeWidth={1.75} />
                 </span>
               </button>
-              {menu && (
+              {menu && active && (
                 <div {...stylex.props(s.floating)}>
                   <Options label="Add to Journal" dismiss={() => reveal(false)}>
                     {mobile && (
@@ -729,7 +735,13 @@ export function Composer({
           />
           {!edit && !staged && !working && !missing && draft && (
             <div {...stylex.props(content && !recording && s.hide, recording && s.preview)}>
-              <Recorder recording={record} trigger={trigger} done={stage} fail={fault} />
+              <Recorder
+                enabled={active}
+                recording={record}
+                trigger={trigger}
+                done={stage}
+                fail={fault}
+              />
             </div>
           )}
           {!recording && !missing && (content || edit) && (

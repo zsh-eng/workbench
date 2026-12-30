@@ -1058,6 +1058,136 @@ for (const kind of ["message", "document"] as const) {
   });
 }
 
+async function holdRead(app: Page, store: "heads" | "drafts", id: string, skip = 0) {
+  await app.evaluate(
+    ({ store, id, skip }) => {
+      const get = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (key) {
+        const req = get.call(this, key);
+        if (this.name === store && key === id && skip-- === 0) {
+          IDBObjectStore.prototype.get = get;
+          const listen = req.addEventListener.bind(req);
+          req.addEventListener = (
+            type: string,
+            listener: EventListenerOrEventListenerObject | null,
+            options?: boolean | AddEventListenerOptions,
+          ) => {
+            if (!listener) return;
+            if (type !== "success") return listen(type, listener, options);
+            listen(
+              type,
+              (event) => {
+                document.body.dataset.lookup = "held";
+                window.addEventListener(
+                  "finish-lookup",
+                  () => {
+                    if (typeof listener === "function") listener.call(req, event);
+                    else listener.handleEvent(event);
+                  },
+                  { once: true },
+                );
+              },
+              options,
+            );
+          };
+        }
+        return req;
+      };
+    },
+    { store, id, skip },
+  );
+}
+async function releaseRead(app: Page) {
+  await app.evaluate(async () => {
+    window.dispatchEvent(new Event("finish-lookup"));
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  });
+}
+
+test("a delayed day jump never replaces the next filter", async ({ app }) => {
+  await journal(app);
+  await send(app, "The tide is turning");
+  const id = await rows(app).first().getAttribute("data-message");
+  await button(app, "Jump to date").click();
+  const grid = app.getByRole("dialog", { name: "Jump to date" });
+  const date = grid.locator("button[data-day]:has(span)").first();
+  await expect(date).toBeVisible();
+  // Choose the day, then hold its fresh anchor during the bounded read around it.
+  await holdRead(app, "heads", id!, 1);
+  await date.click();
+  await expect(app.locator("body")).toHaveAttribute("data-lookup", "held");
+  await button(app, "Photos").click();
+  await releaseRead(app);
+  await expect(app.getByText("No photos yet")).toBeVisible({ timeout: 1600 });
+  await expect(rows(app)).toHaveCount(0);
+});
+
+test("a pending document read keeps the recorder and location picker inactive", async ({ app }) => {
+  await journal(app);
+  await create(app, "Landing", "A misty morning.");
+  const id = await rows(app).first().getAttribute("data-message");
+  await holdRead(app, "drafts", "document:" + id);
+  await button(app, "Open Landing").click();
+  await expect(app.locator("body")).toHaveAttribute("data-lookup", "held");
+  await expect(button(app, "Record voice message")).toBeDisabled();
+  await expect(button(app, "Add to Journal")).toBeDisabled();
+  await releaseRead(app);
+  await expect(doc(app)).toBeEditable();
+  await button(app, "Back to Journal").click();
+  await expect(button(app, "Record voice message")).toBeEnabled();
+  await expect(button(app, "Add to Journal")).toBeEnabled();
+});
+
+test("opening a new document cancels a pending lookup without replacing unsaved work", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await create(app, "Landing", "The tide is turning.");
+  await button(app, "Documents").click();
+  const id = await rows(app).first().getAttribute("data-message");
+  const peer = await context.newPage();
+  await peer.goto("/");
+  await journal(peer);
+  await holdRead(app, "drafts", "document:" + id);
+  await button(app, "Open Landing").click();
+  await expect(app.locator("body")).toHaveAttribute("data-lookup", "held");
+  for (const page of [app, peer]) {
+    await button(page, "New document").click();
+    await expect(doc(page)).toBeEditable();
+  }
+  await title(peer).fill("Another window");
+  await button(peer, "Back to Journal").click();
+  await expect(doc(peer)).not.toBeVisible();
+  await title(app).fill("Keep this title");
+  await expect(app.getByText(/another window/).first()).toBeVisible();
+  await releaseRead(app);
+  await expect(title(app)).toHaveValue("Keep this title", { timeout: 1500 });
+  await button(app, "Photos").click();
+  await expect(title(app)).toHaveValue("Keep this title", { timeout: 1500 });
+  await peer.close();
+});
+
+test("journal navigation saves a writing draft before following a sidebar link", async ({
+  app,
+}) => {
+  await journal(app);
+  await button(app, "New document").click();
+  await expect(doc(app)).toBeEditable();
+  await title(app).fill("Morning");
+  await doc(app).click();
+  await app.keyboard.insertText("The numbered steps");
+  await button(app, "Photos").click();
+  await expect(doc(app)).not.toBeVisible({ timeout: 1800 });
+  await expect(app.getByText("No photos yet")).toBeVisible();
+  await button(app, "New document").click();
+  await expect(title(app)).toHaveValue("Morning");
+  await expect(doc(app)).toContainText("The numbered steps");
+  await button(app, "Search Journal").click();
+  await expect(app.getByRole("search")).toBeVisible({ timeout: 1600 });
+  await expect(doc(app)).not.toBeVisible();
+});
+
 test("finishing an entry lookup rechecks the draft that would be replaced", async ({
   app,
   context,
@@ -1071,40 +1201,7 @@ test("finishing an entry lookup rechecks the draft that would be replaced", asyn
   await track(app);
   await track(peer);
   const id = await rows(app).last().getAttribute("data-message");
-  await app.evaluate((message) => {
-    const get = IDBObjectStore.prototype.get;
-    IDBObjectStore.prototype.get = function (key) {
-      const req = get.call(this, key);
-      if (this.name === "drafts" && key === "message:" + message) {
-        IDBObjectStore.prototype.get = get;
-        const listen = req.addEventListener.bind(req);
-        req.addEventListener = (
-          type: string,
-          listener: EventListenerOrEventListenerObject | null,
-          options?: boolean | AddEventListenerOptions,
-        ) => {
-          if (!listener) return;
-          if (type !== "success") return listen(type, listener, options);
-          listen(
-            type,
-            (event) => {
-              document.body.dataset.lookup = "held";
-              window.addEventListener(
-                "finish-lookup",
-                () => {
-                  if (typeof listener === "function") listener.call(req, event);
-                  else listener.handleEvent(event);
-                },
-                { once: true },
-              );
-            },
-            options,
-          );
-        };
-      }
-      return req;
-    };
-  }, id);
+  await holdRead(app, "drafts", "message:" + id);
   await rows(app).last().getByRole("button", { name: "Entry actions" }).click();
   await button(app, "Edit").click();
   await expect(app.locator("body")).toHaveAttribute("data-lookup", "held");
@@ -1113,10 +1210,7 @@ test("finishing an entry lookup rechecks the draft that would be replaced", asyn
   await expect(editing(peer)).not.toBeVisible();
   await editing(app).fill("Unpersisted keystroke");
   await expect(app.getByRole("alert").first()).toContainText("another window");
-  await app.evaluate(async () => {
-    window.dispatchEvent(new Event("finish-lookup"));
-    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-  });
+  await releaseRead(app);
   await expect(editing(app)).toHaveValue("Unpersisted keystroke", { timeout: 1400 });
   await button(app, "Save edit").click();
   await expect(rows(app).first()).toContainText("Unpersisted keystroke", { timeout: 1900 });

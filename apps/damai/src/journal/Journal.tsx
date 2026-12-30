@@ -224,10 +224,6 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   const [wire] = useState(() => new JournalConnection(db));
   useEffect(() => wire.start(), [wire]);
   const [pair, pairing] = useState(false);
-  const sync = () => {
-    show(false);
-    pairing(true);
-  };
   // A revision identifies content, not an editor session. Opening the same
   // revision again can replace a resumed draft with a different writer.
   const session = useRef(0);
@@ -237,7 +233,38 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     setDocument(target ? { ...target, session: ++session.current } : undefined);
   }, []);
   const [edit, change] = useState<Edit>();
-  const [selection, select] = useState<Selection>();
+  const [selection, setSelection] = useState<Selection>();
+  const pending = useRef<Selection | undefined>(undefined);
+  const select = useCallback((next?: Selection) => {
+    pending.current = next;
+    setSelection(next);
+  }, []);
+  // A sidebar click can overtake a draft lookup or the editor's final
+  // write. Only the most recent navigation may replace a mounted editor.
+  const navigate = useCallback(
+    (next: () => void) => {
+      select();
+      const ticket = ++session.current;
+      if (!workspace.current) next();
+      else
+        void workspace.current.leaveTo(() => {
+          if (ticket === session.current) next();
+        });
+    },
+    [select],
+  );
+  if (!active && selection) setSelection(undefined);
+  useLayoutEffect(() => {
+    if (!active) {
+      session.current++;
+      pending.current = undefined;
+    }
+  }, [active]);
+  const sync = () => {
+    select();
+    show(false);
+    pairing(true);
+  };
   const index = kind === "document";
   const [unfinished, setUnfinished] = useState(false);
   useEffect(() => {
@@ -270,18 +297,25 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     [c, fault],
   );
   const closePhoto = useCallback(() => view(undefined), []);
-  const open = useCallback((head: Head) => select({ row: head.event }), []);
-  const cancelSelection = useCallback(() => select(undefined), []);
-  const actions = useCallback((head: Head) => versions({ id: head.event.message }), []);
+  const open = useCallback((head: Head) => select({ row: head.event }), [select]);
+  const cancelSelection = useCallback(() => select(), [select]);
+  const actions = useCallback(
+    (head: Head) => {
+      select();
+      versions({ id: head.event.message });
+    },
+    [select],
+  );
   // Escape, Android Back and choosing a different entry can all unmount
   // the active edit. A failed write leaves this window with the only copy.
   const leaveEdit = useCallback(
     async (next: () => void) => {
+      const ticket = session.current;
       const writer = edit?.writer;
       const before = writer?.current;
       try {
         if (writer) await writer.flush();
-        if (writer?.current === before) next();
+        if (writer?.current === before && ticket === session.current) next();
       } catch (e) {
         error(describe(e));
       }
@@ -290,11 +324,12 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   );
   const editSelected = useCallback(
     (selected: Selection, writer: DraftWriter) => {
-      select(undefined);
+      if (pending.current !== selected) return;
       if (selected.row.body.kind === "document") {
-        write({ ...selected, writer });
+        navigate(() => write({ ...selected, writer }));
         return;
       }
+      select();
       // The previous entry stays editable while the lookup is pending.
       // Its last keystroke may have lost ownership in another window.
       void leaveEdit(() => {
@@ -302,42 +337,55 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
         change((current) => (current === edit ? next : current));
       });
     },
-    [edit, leaveEdit, write],
+    [edit, leaveEdit, write, navigate, select],
   );
   const cancel = useCallback(() => {
     void leaveEdit(() => change((value) => (value === edit ? undefined : value)));
   }, [leaveEdit, edit]);
   const compose = useCallback(() => {
-    show(false);
-    find(false);
-    if (workspace.current) void workspace.current.leaveTo(() => write({}));
-    else write({});
-  }, [write]);
-  const goAll = useCallback(() => {
-    show(false);
-    find(false);
-    filter(undefined);
-  }, []);
-  const choose = useCallback((k?: Kind) => {
-    show(false);
-    find(false);
-    filter(k);
-  }, []);
-  const dates = useCallback((iso?: string) => {
-    show(false);
-    find(false);
-    showCalendar(iso ?? list.current?.recordedDate() ?? "today");
-  }, []);
+    navigate(() => {
+      show(false);
+      find(false);
+      write({});
+    });
+  }, [write, navigate]);
+  const choose = useCallback(
+    (k?: Kind) => {
+      navigate(() => {
+        write();
+        show(false);
+        find(false);
+        filter(k);
+      });
+    },
+    [write, navigate],
+  );
+  const goAll = useCallback(() => choose(), [choose]);
+  const dates = useCallback(
+    (iso?: string) => {
+      show(false);
+      find(false);
+      select();
+      showCalendar(iso ?? list.current?.recordedDate() ?? "today");
+    },
+    [select],
+  );
   const jump = useCallback((head: Head) => {
     showCalendar(undefined);
     find(false);
-    requestAnimationFrame(() => void list.current?.jump(head));
+    const current = list.current;
+    requestAnimationFrame(() => {
+      if (current && current === list.current) void current.jump(head);
+    });
   }, []);
   const startSearch = useCallback(() => {
-    if (doc || photo || history || selection || calendar) return;
-    show(false);
-    find(true);
-  }, [doc, photo, history, selection, calendar]);
+    if (photo || history || pair || calendar || document.querySelector("dialog[open]")) return;
+    navigate(() => {
+      write();
+      show(false);
+      find(true);
+    });
+  }, [photo, history, pair, calendar, navigate, write]);
   // Each completion owns only its own editor. A slow media send can
   // finish underneath a newer edit, search, or Markdown document.
   const revealNew = (e: JournalEvent) => {
@@ -351,11 +399,13 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   }, [active, c, overlay, state.journalOverlay]);
   useEffect(() => {
     if (!active) return;
-    const latest = () => {
-      show(false);
-      find(false);
-      void list.current?.newest();
-    };
+    const latest = () =>
+      navigate(() => {
+        write();
+        show(false);
+        find(false);
+        void list.current?.newest();
+      });
     const back = (e: Event) => {
       if (e.defaultPrevented) return;
       if (calendar) showCalendar(undefined);
@@ -416,6 +466,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     active,
     cancel,
     calendar,
+    navigate,
+    select,
+    write,
     index,
     compose,
     doc,
@@ -557,7 +610,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
           </header>
           <div {...stylex.props(s.column, search && s.parked)} inert={search}>
             <ViewingJournal.Provider value={active && !doc && !search}>
+              {/* A pending date jump belongs to one filter, including during its async page reads. */}
               <Timeline
+                key={kind ?? "all"}
                 ref={list}
                 active={editorActive}
                 db={db}

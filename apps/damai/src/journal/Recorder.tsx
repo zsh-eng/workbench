@@ -45,12 +45,13 @@ const s = stylex.create({
   caption: { fontSize: d.small, whiteSpace: "nowrap" },
 });
 type Props = {
+  enabled: boolean;
   done: (value: ClipData) => void;
   fail: (msg: string) => void;
   trigger: Ref<() => void>;
   recording: (active: boolean) => void;
 };
-export function Recorder({ done, fail, trigger, recording }: Props) {
+export function Recorder({ done, fail, trigger, recording, enabled }: Props) {
   const ref = useRef<Recording | null>(null);
   const hold = useRef<{
     pointer: number;
@@ -98,7 +99,7 @@ export function Recorder({ done, fail, trigger, recording }: Props) {
     );
   };
   const start = () => {
-    if (ref.current) return;
+    if (!enabled || ref.current) return;
     window.dispatchEvent(new Event("damai:journal-stop"));
     recording(true);
     set("asking");
@@ -199,7 +200,7 @@ export function Recorder({ done, fail, trigger, recording }: Props) {
         {...stylex.props(s.button, live && s.stop)}
         aria-label={live ? "Stop recording" : "Record voice message"}
         title={live ? "Stop recording" : "Record voice message"}
-        disabled={mode === "saving"}
+        disabled={!enabled || mode === "saving"}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return;
