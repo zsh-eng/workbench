@@ -22,6 +22,7 @@ const s = stylex.create({
     color: "white",
     "::backdrop": { backgroundColor: "transparent" },
   },
+  returning: { display: "block", zIndex: 100, pointerEvents: "none" },
   shade: { position: "absolute", inset: 0, backgroundColor: "#08090a" },
   image: {
     position: "absolute",
@@ -102,12 +103,17 @@ export function Lightbox({ photo, dismiss }: { photo?: Photo; dismiss: () => voi
     };
   }, [active, dismiss]);
   useLayoutEffect(() => {
-    if (!photo && last) motion.current?.close(() => retain(undefined));
+    if (photo || !last) return;
+    // Release the modal focus trap on the same frame as dismissal. Keep
+    // only the inert image surface alive for its flight back to the source.
+    panel.current?.close();
+    motion.current?.close(() => retain(undefined));
   }, [photo, last]);
   if (!active) return null;
   return (
     <dialog
-      {...stylex.props(s.stage)}
+      {...stylex.props(s.stage, !photo && s.returning)}
+      inert={!photo}
       ref={panel}
       tabIndex={-1}
       data-lightbox=""
