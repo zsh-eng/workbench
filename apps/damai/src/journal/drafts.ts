@@ -154,3 +154,16 @@ export async function replaceDraft(
     throw Error("This draft changed in another window. Open the entry again.");
   return new DraftWriter(db, id, undefined, row, parents);
 }
+
+// CodeMirror works with logical lines. Keep the exact source for export,
+// title-only saves, and Undo. A document with one newline convention keeps
+// that convention when edited. Newly typed mixed-ending text uses LF.
+export function journalSource(source: string) {
+  if (!source.includes("\r")) return (text: string) => text;
+  const normalized = source.replace(/\r\n?/g, "\n");
+  const first = source.match(/\r\n?|\n/)?.[0];
+  const separator =
+    first && first !== "\n" && normalized.replaceAll("\n", first) === source ? first : "\n";
+  return (text: string) =>
+    text === normalized ? source : separator === "\n" ? text : text.replaceAll("\n", separator);
+}

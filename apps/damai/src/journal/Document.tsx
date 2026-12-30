@@ -7,7 +7,7 @@ import type { SettingsValue } from "../shell/workspace";
 import { d, t } from "../design/tokens.stylex";
 import { saveAs } from "../vault/transfer";
 import { Icon } from "./controls";
-import { DraftWriter, documentKey, resumeDraft } from "./drafts";
+import { DraftWriter, documentKey, journalSource, resumeDraft } from "./drafts";
 import type { JournalEvent } from "./model";
 import { type Journal, packMarkdown } from "./store";
 import { describe, summaryText, revisionTime } from "./stream";
@@ -117,7 +117,8 @@ export class DocumentView extends PureComponent<Props, State> {
   private timer = 0;
   private live = false;
   private open = 0;
-  private initial = "";
+  private initial: string | undefined;
+  private source = journalSource("");
   private name = "";
   private base?: JournalEvent;
   private pending = false;
@@ -155,16 +156,30 @@ export class DocumentView extends PureComponent<Props, State> {
     const base = writer?.base ?? row;
     if (restoring?.base && !base) throw Error("The original document is unavailable.");
     const existing = base?.body.kind === "document" ? base.body.title : "";
-    const text = base ? await db.markdown(base) : "";
+    let text: string | undefined, warning: string | undefined;
+    try {
+      text = base ? await db.markdown(base) : "";
+    } catch (error) {
+      // A local writing draft holds the entire document. Keep it editable
+      // and exportable even while the original is awaiting repair.
+      if (!restoring) throw error;
+      warning = "Original unavailable. You’re editing the draft saved on this device.";
+    }
     if (!this.live || this.open !== request) return;
     this.initial = text;
     this.name = existing;
     this.base = base;
     this.writer = writer;
     const title = restoring?.title ?? existing,
-      content = restoring?.text ?? text;
+      content = restoring?.text ?? text ?? "";
+    this.source = journalSource(content);
     this.setState(
-      { ready: true, title, dirty: title !== existing || content !== text || !!writer?.parents },
+      {
+        ready: true,
+        title,
+        warning,
+        dirty: title !== existing || content !== text || !!writer?.parents,
+      },
       () => {
         if (!this.live || request !== this.open) return;
         this.editor = journalWriter(
@@ -199,7 +214,7 @@ export class DocumentView extends PureComponent<Props, State> {
     const ed = this.editor;
     if (!ed || !this.writer || this.committed || this.pending) return;
     if (!this.state.dirty && !this.writer.current) return;
-    const text = ed.state.doc.toString(),
+    const text = this.source(ed.state.doc.toString()),
       title = this.field.current?.value ?? this.state.title;
     if (!this.writer.parents && this.name === title && text === this.initial) {
       // Undo to the original removes this draft, otherwise a subsequent
@@ -241,7 +256,7 @@ export class DocumentView extends PureComponent<Props, State> {
       writer = this.writer;
     if (!view || !writer || this.pending) return;
     const title = this.state.title.trim(),
-      text = view.state.doc.toString();
+      text = this.source(view.state.doc.toString());
     if (!title) {
       this.field.current?.focus();
       return;
@@ -293,6 +308,7 @@ export class DocumentView extends PureComponent<Props, State> {
       } else {
         this.pending = false;
         this.initial = text;
+        this.source = journalSource(text);
         this.name = title;
         this.base = saved;
         this.writer = new DraftWriter(this.props.db, documentKey(saved), undefined, saved);
@@ -309,7 +325,7 @@ export class DocumentView extends PureComponent<Props, State> {
       .replace(/[\p{Cc}/\\?%*:|"<>]/gu, "-")
       .slice(0, 140);
     void saveAs(
-      new Blob([this.editor.state.doc.toString()], { type: "text/markdown" }),
+      new Blob([this.source(this.editor.state.doc.toString())], { type: "text/markdown" }),
       name + ".md",
     ).catch(this.error);
   };

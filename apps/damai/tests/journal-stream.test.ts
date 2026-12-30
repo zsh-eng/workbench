@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   DraftWriter,
+  journalSource,
   entryKey,
   documentKey,
   resumeDraft,
@@ -87,6 +88,19 @@ it("does not erase a newer draft when an offline window sends its copy", async (
   await a.write("next");
   await a.discard();
   expect(await db.draft("test")).toBeUndefined();
+});
+
+it("retains the original Markdown bytes when opening, exporting and undoing a change", () => {
+  const s = "\uFEFFcafe\u0301\n\n🌊\n";
+  for (const join of ["\r", "\r\n", "\n"]) {
+    const original = s.replaceAll("\n", join);
+    const source = journalSource(original);
+    expect(source(s)).toBe(original);
+    expect(source(s + "after\n")).toBe(original + "after" + join);
+    expect(source(s)).toBe(original);
+  }
+  const mixed = "\uFEFFcafe\u0301\r\n\r🌊\n";
+  expect(journalSource(mixed)(s)).toBe(mixed);
 });
 
 it("keeps an unsent edit attached to the text that prompted it", async () => {

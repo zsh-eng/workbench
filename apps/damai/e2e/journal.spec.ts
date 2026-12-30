@@ -132,6 +132,72 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
   await expect(doc(app)).toContainText("Three knocks");
 });
 
+test("a complete draft stays accessible without its original, retaining line endings on export and title edits", async ({
+  app,
+}) => {
+  await journal(app);
+  await create(app, "Channel", "Committed original.");
+  const body = "\uFEFF# Cafe\u0301\r\n\r\nFirst 🌊\rSecond\n";
+  await app.evaluate(async (text) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("damai.personal.journal.1");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction(["heads", "drafts", "files"], "readwrite");
+      const rows = tx.objectStore("heads").getAll();
+      rows.onsuccess = () => {
+        const first = rows.result[0].event;
+        const key = "document:" + first.message;
+        tx.objectStore("drafts").put(
+          {
+            id: key,
+            base: first.id,
+            title: "From this device",
+            text,
+            updatedAt: Date.now(),
+            token: crypto.randomUUID(),
+          },
+          key,
+        );
+        tx.objectStore("files").delete(first.body.file.digest);
+      };
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, body);
+  const exportSource = async () => {
+    const download = app.waitForEvent("download");
+    await button(app, "Export Markdown").click();
+    const stream = await (await download).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(chunks).toString("utf8")).toBe(body);
+  };
+  await button(app, "Open Channel").click();
+  await expect(app.getByText(/Original unavailable/)).toBeVisible();
+  await expect(title(app)).toHaveValue("From this device");
+  await expect(doc(app)).toContainText("Second");
+  await exportSource();
+  await title(app).fill("Recovered");
+  await button(app, "Save").click();
+  await button(app, "Open Recovered").click();
+  await expect(app.getByText(/Original unavailable/)).not.toBeVisible();
+  await exportSource();
+  await title(app).fill("Title only");
+  await button(app, "Save").click();
+  await expect(button(app, "Open Title only")).toBeVisible();
+  await app.reload();
+  await journal(app);
+  await button(app, "Open Title only").click();
+  await exportSource();
+});
+
 test("Documents opens newest first and keeps an unsent thought separate from a writing draft", async ({
   app,
 }) => {
