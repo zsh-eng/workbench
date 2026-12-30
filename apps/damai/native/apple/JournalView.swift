@@ -20,6 +20,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     let table = UITableView(frame: .zero, style: .plain)
     let composer = JournalComposer(frame: .zero)
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
+    private let wallpaper = JournalWallpaper()
     private let header = JournalHeader()
     private let pull = JournalPull()
     private let notice = JournalNotice()
@@ -31,6 +32,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var width: CGFloat = 0
     private var contentHeight: CGFloat = 0
     private var layouts = [JournalLayout]()
+    private var documents: JournalDocuments?
     private var expanded = Set<String>()
     private var rows = [JournalEntry]()
     private var earlier = false, later = false
@@ -66,7 +68,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         title = "Journal"
-        let wallpaper = JournalWallpaper()
         wallpaper.frame = view.bounds
         wallpaper.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(wallpaper)
@@ -84,6 +85,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         table.sectionHeaderTopPadding = 0
         table.alwaysBounceVertical = true
         table.register(JournalCell.self, forCellReuseIdentifier: "message")
+        table.register(JournalDocumentRow.self, forCellReuseIdentifier: "document")
         table.delegate = self
         table.dataSource = self
         table.isPrefetchingEnabled = false
@@ -296,14 +298,28 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private var bottom: CGFloat { max(-insets.top, contentHeight - table.bounds.height + insets.bottom) }
-    private var atBottom: Bool { !later && table.contentOffset.y >= bottom - 6 }
+    // SQLite, sync and anchors stay chronological. Only the table's visual
+    // order and its paging edges flip for the newest-first document index.
+    private var indexOpen: Bool { documents != nil }
+    private var newestOffset: CGFloat { indexOpen ? -insets.top : bottom }
+    private var distanceToLatest: CGFloat { indexOpen ? table.contentOffset.y + insets.top : bottom - table.contentOffset.y }
+    private var atLatest: Bool { !later && distanceToLatest <= 6 }
+    private func oppositeIndex(_ position: Int) -> Int { indexOpen ? rows.count - 1 - position : position }
     private var safeTop: CGFloat { max(6, view.safeAreaInsets.top + 2) }
+
+    // The index has no composer. Keep the hidden input's last valid geometry
+    // while using the bottom safe area for scroll limits and notices.
+    private var footer: CGRect {
+        guard indexOpen else { return composer.frame }
+        return CGRect(x: 0, y: min(table.bounds.height, view.bounds.height - max(10, view.safeAreaInsets.bottom - 5)),
+                      width: view.bounds.width, height: 0)
+    }
 
     private func layoutPage() {
         guard !layingOut, view.bounds.width > 0, view.bounds.height > 0 else { return }
         layingOut = true
         defer { layingOut = false }
-        let pinned = initial || atBottom
+        let pinned = initial || atLatest
         let offset = table.contentOffset.y
         let bounds = view.bounds
         let safe = view.safeAreaInsets
@@ -319,20 +335,22 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let anchor = min(bounds.height - safe.bottom, keyboardY > 0 ? keyboardY : bounds.height)
         let typing = anchor < bounds.height - safe.bottom - 8
         let margin = max(typing ? 8 : 12, floor((bounds.width - 680) / 2), safe.left + 8, safe.right + 8)
-        let inputHeight = composer.measure(width: bounds.width, inset: margin, compact: anchor < 365)
-        let foot = typing ? anchor - 7 : bounds.height - max(10, safe.bottom - 5)
-        composer.frame = CGRect(x: 0, y: floor(foot - inputHeight), width: bounds.width, height: inputHeight)
-        jump.frame = CGRect(x: bounds.width-right-40, y: composer.frame.minY-49, width: 40, height: 40)
-        notice.layout(in: bounds, above: composer.frame)
+        if !indexOpen {
+            let height = composer.measure(width: bounds.width, inset: margin, compact: anchor < 365)
+            let foot = typing ? anchor - 7 : bounds.height - max(10, safe.bottom - 5)
+            composer.frame = CGRect(x: 0, y: floor(foot - height), width: bounds.width, height: height)
+        }
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
         if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
+        jump.frame = CGRect(x: bounds.width-right-40, y: footer.minY-49, width: 40, height: 40)
+        notice.layout(in: bounds, above: footer)
         if width != tableFrame.width {
             width = tableFrame.width
             measure(rows, invalidate: true)
             table.reloadData()
         }
         updateInsets()
-        if pinned { setOffset(bottom) }
+        if pinned { setOffset(newestOffset) }
         else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
     }
 
@@ -342,8 +360,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func updateInsets() {
-        let foot = table.bounds.height - composer.frame.minY + 12
-        let top = max(safeTop + 54, table.bounds.height - foot - contentHeight)
+        let foot = table.bounds.height - footer.minY + 12
+        let top = indexOpen ? safeTop + 49 : max(safeTop + 54, table.bounds.height - foot - contentHeight)
         let updated = UIEdgeInsets(top: top, left: 0, bottom: foot, right: 0)
         if insets != updated {
             insets = updated
@@ -352,6 +370,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
+        if indexOpen {
+            let list = JournalDocuments(entries, traits: traitCollection)
+            documents = list
+            contentHeight = list.total
+            return
+        }
         let cache = invalidate ? [:] : Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
         if !expanded.isEmpty { expanded.formIntersection(entries.map { $0.event.id }) }
         layouts = entries.enumerated().map { index, item in
@@ -394,11 +418,21 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let existing = table.indexPathsForVisibleRows?.first { $0.row < old.count }
         var anchor: (String, CGFloat)?
         if !pin, let path = existing {
-            anchor = (old[path.row].id, table.rectForRow(at: path).minY - table.contentOffset.y)
+            anchor = (old[oppositeIndex(path.row)].id, table.rectForRow(at: path).minY - table.contentOffset.y)
         }
         let before = table.contentOffset.y
         let wasStart = initial
-        let append = animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
+        let index = currentKind == .document
+        if index != indexOpen {
+            stopAudio()
+            documents = index ? JournalDocuments([], traits: traitCollection) : nil
+            layouts = []
+            wallpaper.isHidden = index
+            composer.isHidden = index
+            jump.configuration?.image = JournalChrome.symbol(index ? "chevron.up" : "chevron.down", size: 15, weight: .semibold)
+            view.setNeedsLayout()
+        }
+        let append = !index && animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
         measure(entries)
         rows = entries
         layingOut = true
@@ -418,11 +452,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             updateInsets()
             table.layoutIfNeeded()
             if let reveal, let index = rows.firstIndex(where: { $0.id == reveal }) {
-                let frame = table.rectForRow(at: IndexPath(row: index, section: 0))
-                setOffset(frame.midY - (safeTop + 44 + composer.frame.minY)/2)
-            } else if pin { setOffset(bottom) }
+                let frame = table.rectForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
+                setOffset(frame.midY - (safeTop + 44 + footer.minY)/2)
+            } else if pin { setOffset(newestOffset) }
             else if let anchor, let index = rows.firstIndex(where: { $0.id == anchor.0 }) {
-                setOffset(table.rectForRow(at: IndexPath(row: index, section: 0)).minY - anchor.1)
+                setOffset(table.rectForRow(at: IndexPath(row: oppositeIndex(index), section: 0)).minY - anchor.1)
             }
             table.layoutIfNeeded()
         }
@@ -450,9 +484,18 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         updateJump()
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { layouts.count }
-    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat { layouts[indexPath.row].height }
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        documents?.size(at: indexPath.row) ?? layouts[indexPath.row].height
+    }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if let documents {
+            let row = rows[oppositeIndex(indexPath.row)]
+            let cell = tableView.dequeueReusableCell(withIdentifier: "document", for: indexPath) as! JournalDocumentRow
+            cell.show(row, index: indexPath.row, style: documents, open: { [weak self] in self?.openDocument(row.event) },
+                      history: { [weak self] in self?.history(row) })
+            return cell
+        }
         let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
         let layout = layouts[indexPath.row]
         cell.display(layout, store: store, host: self)
@@ -466,7 +509,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return cell
     }
     private func updateJump() {
-        let show = later || bottom - table.contentOffset.y > 168
+        let show = later || distanceToLatest > 168
         if show == (jump.alpha == 1) { return }
         jump.isUserInteractionEnabled = show
         JournalChrome.animate({
@@ -477,12 +520,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard ready, !layingOut else { return }
         updateJump()
-        if scrollView.isDragging && !earlier { pull.stretch(-scrollView.contentOffset.y - insets.top) }
+        let moreAbove = indexOpen ? later : earlier
+        let moreBelow = indexOpen ? earlier : later
+        if scrollView.isDragging && !moreAbove { pull.stretch(-scrollView.contentOffset.y - insets.top) }
         guard !fetching, !rows.isEmpty else { return }
         let up = scrollView.contentOffset.y < lastOffset
         lastOffset = scrollView.contentOffset.y
-        if up && earlier && lastOffset + insets.top < 550 { extend(newer: false) }
-        if !up && later && bottom - lastOffset < 550 { extend(newer: true) }
+        if up && moreAbove && lastOffset + insets.top < 550 { extend(newer: indexOpen) }
+        if !up && moreBelow && bottom - lastOffset < 550 { extend(newer: !indexOpen) }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -515,13 +560,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
     private func latest() {
         if !later {
-            table.setContentOffset(CGPoint(x: 0, y: bottom), animated: JournalChrome.moving)
+            table.setContentOffset(CGPoint(x: 0, y: newestOffset), animated: JournalChrome.moving)
         } else { refresh(force: true) }
     }
 
     func refresh(force: Bool = false, target: JournalRecord? = nil) {
-        let pinned = target == nil && (force || atBottom)
-        let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[$0.row].event : nil })
+        let pinned = target == nil && (force || atLatest)
+        let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
         request += 1
         let ticket = request
         fetching = true
@@ -538,8 +583,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 earlier = previous.count > 40
                 later = next.count > 41
                 let entries = Array(previous.suffix(40)) + next.prefix(41)
-                if rows == Array(entries) && target == nil {
-                    if pinned && !table.isDragging { setOffset(bottom) }
+                if indexOpen == (currentKind == .document) && rows == Array(entries) && target == nil {
+                    if pinned && !table.isDragging { setOffset(newestOffset) }
                     for case let cell as JournalCell in table.visibleCells { cell.retryPhotos() }
                     updateJump()
                     return
@@ -720,13 +765,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             if let index = rows.firstIndex(where: { $0.id == entry.id }) {
                 var copy = rows
                 copy[index] = entry
-                apply(copy, pin: atBottom)
+                apply(copy, pin: atLatest)
             } else { refresh(target: entry.event) }
         } else if later || rows.count >= 160 ||
                     (rows.last.map { ($0.event.createdAt, $0.id) > (entry.event.createdAt, entry.id) } ?? false) {
             refresh(force: true)
         } else if !rows.contains(where: { $0.id == entry.id }) {
-            apply(rows + [entry], pin: true, animate: atBottom)
+            apply(rows + [entry], pin: true, animate: atLatest)
         }
     }
 
@@ -759,7 +804,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let options: [(JournalKind?,String,String)] = [
             (nil,"Journal","bubble.left.and.text.bubble.right"),
             (.document,"Documents","doc.text"), (.photos,"Photos","photo"),
-            (.voice,"Voice","waveform"), (.place,"Locations","mappin.and.ellipse")
+            (.voice,"Voice","waveform"), (.place,"Locations","mappin.and.ellipse"), (.text,"Text","text.bubble")
         ]
         let label = options.first { $0.0 == currentKind }?.1 ?? "Journal"
         heading.configuration?.title = label
@@ -770,6 +815,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let items = options.map { kind, label, symbol in
             UIAction(title: label, image: UIImage(systemName: symbol), state: currentKind == kind ? .on : .off) { [weak self] _ in
                 guard let self else { return }
+                guard !sending, session == nil else { return }
+                if kind == .document {
+                    composer.endEditing(true)
+                    persist()
+                }
                 currentKind = kind
                 configureTitle()
                 refresh(force: true)
