@@ -181,7 +181,9 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     }
 
     @objc private func pressed(_ press: UILongPressGestureRecognizer) {
-        let p = press.location(in: self)
+        // The keyboard can leave while the finger stays down. Measure in
+        // the window so the moving composer cannot accidentally lock a take.
+        let p = press.location(in: nil)
         switch press.state {
         case .began:
             guard !pending, !isRecording else { return }
