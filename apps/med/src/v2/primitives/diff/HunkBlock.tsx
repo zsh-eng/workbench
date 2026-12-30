@@ -202,16 +202,24 @@ export function HunkBlock({
                     }
                     {...stylex.props(styles.input, styles.draftInput)}
                   />
-                  <Button
-                    variant="primary"
-                    disabled={!canComment || saving || !draftBody.trim()}
-                    onClick={submitDraft}
-                  >
-                    {github ? "Add pending" : "Add note"}
-                  </Button>
-                  <Button variant="ghost" disabled={saving} onClick={cancelDraft}>
-                    Cancel
-                  </Button>
+                  <div {...stylex.props(styles.actions)}>
+                    <Button
+                      xstyle={styles.action}
+                      variant="primary"
+                      disabled={!canComment || saving || !draftBody.trim()}
+                      onClick={submitDraft}
+                    >
+                      {github ? "Add pending" : "Add note"}
+                    </Button>
+                    <Button
+                      xstyle={styles.action}
+                      variant="ghost"
+                      disabled={saving}
+                      onClick={cancelDraft}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>
@@ -293,7 +301,8 @@ const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: tokens.line,
   },
-  // The one-line form for a new comment, under its line.
+  // The two actions move together under the field when a narrow split
+  // or phone cannot fit both. Let the field shrink past its native size.
   draft: {
     paddingBlock: 8,
     paddingInline: 10,
@@ -304,7 +313,11 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 8,
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
   },
+  actions: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" },
+  action: { minHeight: { default: 28, "@media (pointer: coarse)": 40 } },
   draftAgent: { backgroundColor: tokens.panel },
   draftGitHub: { backgroundColor: tokens.ghHead },
   input: {
@@ -319,7 +332,15 @@ const styles = stylex.create({
     fontFamily: font.ui,
     outline: "none",
   },
-  draftInput: { flex: "1", paddingInline: 9, fontSize: 12.5 },
+  draftInput: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: { default: 156, "@media (pointer: coarse)": 200 },
+    minWidth: 0,
+    paddingInline: 9,
+    minHeight: { default: 28, "@media (pointer: coarse)": 40 },
+    fontSize: { default: 12.5, "@media (pointer: coarse)": 16 },
+  },
 });
 
 /** The text field style. The commit message field uses it too. */

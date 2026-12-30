@@ -1,5 +1,18 @@
 import { startOnLine } from "./validate-diff-comments.mjs";
 
+// The whole control must fit inside the visible file, even if the code scrolls.
+async function fitsFile(control) {
+  return control.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const file = element.closest('[data-slot="diff-file"]').getBoundingClientRect();
+    return (
+      box.width >= 28 &&
+      box.left >= Math.max(0, file.left) &&
+      box.right <= Math.min(window.innerWidth, file.right)
+    );
+  });
+}
+
 // No session request leaves the browser. The only successful writes are
 // comments in the validator's disposable review, as in guideDiffChecks.
 export async function noteRecovery({ page, check }) {
@@ -79,6 +92,12 @@ export async function noteRecovery({ page, check }) {
     await startOnLine(file, line);
     const input = file.locator('input[placeholder^="Add agent note"]');
     const text = "Keep my place at the pier";
+    const cancel = file.getByRole("button", { name: "Cancel", exact: true });
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await cancel.waitFor();
+      check(`guide: entire Cancel control fits at ${width}px`, await fitsFile(cancel));
+    }
     await input.fill(text);
     await input.press("Enter");
     await file.locator('input[aria-busy="true"]').waitFor();
@@ -98,6 +117,10 @@ export async function noteRecovery({ page, check }) {
     await card.getByRole("button", { name: "Reply", exact: true }).first().click();
     const reply = card.getByLabel("Reply to agent note");
     const body = "Wait for the next sailing";
+    check(
+      "guide: the reply action fits beside the draft",
+      await fitsFile(reply.locator("..").getByRole("button")),
+    );
     await reply.fill(body);
     const rejected = page.waitForResponse((r) => r.url().endsWith("/notes") && r.status() === 500);
     await reply.press("Enter");

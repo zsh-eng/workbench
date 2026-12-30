@@ -246,7 +246,12 @@ export function ReplyField({
         placeholder={placeholder}
         {...stylex.props(styles.replyInput)}
       />
-      <Button variant="primary" disabled={saving || !onSubmit || !body} onClick={send}>
+      <Button
+        xstyle={styles.replyAction}
+        variant="primary"
+        disabled={saving || !onSubmit || !body}
+        onClick={send}
+      >
         {submitLabel}
       </Button>
     </div>
@@ -395,9 +400,11 @@ const styles = stylex.create({
   tool: { width: 22, height: 22 },
   body: { fontSize: 13, lineHeight: "20px", color: tokens.text },
   replyRow: { display: "flex", alignItems: "center", gap: 6, paddingTop: 2 },
+  replyAction: { minHeight: { default: 28, "@media (pointer: coarse)": 40 } },
   replyInput: {
     flex: "1",
-    height: 28,
+    minWidth: 0,
+    height: { default: 28, "@media (pointer: coarse)": 40 },
     paddingBlock: 0,
     paddingInline: 9,
     borderRadius: 7,
@@ -407,7 +414,7 @@ const styles = stylex.create({
     backgroundColor: tokens.canvas,
     color: tokens.text,
     fontFamily: font.ui,
-    fontSize: 12.5,
+    fontSize: { default: 12.5, "@media (pointer: coarse)": 16 },
     outline: "none",
   },
 });
