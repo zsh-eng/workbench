@@ -23,7 +23,7 @@
     margin: 0;
     overflow: hidden;
     overscroll-behavior: none;
-    background: #fffcf0;
+    background: #fdfdfc;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     touch-action: manipulation;
@@ -31,12 +31,12 @@
   @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]),
     html:not([data-theme="light"]) :is(body, #app) {
-      background: #100f0f;
+      background: #1b1c1d;
     }
   }
   html[data-theme="dark"],
   html[data-theme="dark"] :is(body, #app) {
-    background: #100f0f;
+    background: #1b1c1d;
     color-scheme: dark;
   }
   html[data-theme="light"] {

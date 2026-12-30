@@ -62,16 +62,22 @@ const theme = EditorView.theme({
     minWidth: "0",
     maxWidth: "var(--measure)",
     marginInline: "auto",
-    padding: "var(--editor-top,22px) 0 max(var(--editor-end,140px),30dvh)",
+    padding: "var(--editor-top,32px) 0 max(var(--editor-end,140px),30dvh)",
     fontFamily: "var(--body)",
+    color: "var(--prose)",
     fontWeight: 400,
-    letterSpacing: "var(--tracking,-.017em)",
+    letterSpacing: "var(--tracking,-.012em)",
     fontSize: "var(--font-size)",
     lineHeight: "var(--leading)",
     flex: "1 0 auto",
-    caretColor: "var(--accent)",
+    caretColor: "var(--editor-caret, var(--accent))",
     overflowWrap: "anywhere",
     outline: "none",
+  },
+  // Touch typing and reading mode use native selection. Desktop drawing
+  // hides that layer via CodeMirror's own higher-priority theme.
+  ".cm-line::selection, .cm-line ::selection": {
+    backgroundColor: "var(--editor-selection)",
   },
   ".cm-line": { padding: "0" },
   ".cm-lineNumbers .cm-gutterElement": {
@@ -90,19 +96,6 @@ const theme = EditorView.theme({
   },
   ".cm-foldGutter": { color: "var(--faint)" },
   ".cm-placeholder": { color: "var(--faint)" },
-  ".cm-cursor": { border: "none", background: "var(--ink)", width: "2px", borderRadius: "999px" },
-  "@media (min-resolution: 2dppx)": { ".cm-cursor": { width: "1.5px" } },
-  ".cm-vimCursorLayer": { mixBlendMode: "difference" },
-  "& .cm-fat-cursor": {
-    background: "#eee",
-    color: "transparent !important",
-    borderRadius: 0,
-    minWidth: ".22em",
-  },
-  "&:not(.cm-focused) .cm-fat-cursor": { opacity: 0 },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
-    background: "color-mix(in srgb,var(--accent) 22%,var(--canvas))",
-  },
   ".cm-searchMatch": { background: "var(--hit)", borderRadius: "2px" },
   ".cm-searchMatch.cm-searchMatch-selected": { boxShadow: "inset 0 0 0 1px var(--ring)" },
   ".cm-panels": {
@@ -132,11 +125,6 @@ const theme = EditorView.theme({
   },
   ".dm-pulse": { animation: "dm-hit 1100ms var(--ease) both", borderRadius: "3px" },
   ".cm-matchingBracket": { backgroundColor: "var(--accent-soft)", color: "var(--accent)" },
-  "@media(forced-colors:active)": {
-    ".cm-vimCursorLayer": { mixBlendMode: "normal" },
-    ".cm-fat-cursor": { outline: "2px solid CanvasText" },
-    ".cm-cursor": { borderLeft: "2px solid CanvasText" },
-  },
 });
 const clearPulse = StateEffect.define<null>();
 const currentFlash = StateField.define<DecorationSet>({

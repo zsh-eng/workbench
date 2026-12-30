@@ -1,7 +1,7 @@
 import { tree } from "./tree";
 import { Sync } from "../vault/sync";
 import { Vault } from "../vault/store";
-import { defaults, validateSettings, type Settings } from "../vault/settings";
+import { defaults, restoreSettings, validateSettings, type Settings } from "../vault/settings";
 import { seedSample } from "../vault/sample";
 import type { Entry } from "../vault/types";
 import type { Outcome } from "../vault/transfer";
@@ -110,7 +110,7 @@ export const phone = () =>
 const useSample = (id: string) => id === "sample";
 export type Persistent = Pick<State, "layout" | "sidebar" | "detail" | "settings" | "recents">;
 function initial(vault: Vault, first?: string): State {
-  let prior: Partial<Persistent> = {};
+  let prior: Partial<Persistent> & { typography?: number } = {};
   try {
     prior = JSON.parse(localStorage.getItem("damai.ui." + vault.key) ?? "null") ?? {};
   } catch {
@@ -137,7 +137,7 @@ function initial(vault: Vault, first?: string): State {
   };
   let settings = defaults;
   try {
-    settings = { ...settings, ...validateSettings(prior.settings ?? {}) };
+    settings = restoreSettings(prior.settings ?? {}, prior.typography === undefined);
   } catch {
     /* defaults */
   }
@@ -326,7 +326,7 @@ export class Workspace {
     try {
       localStorage.setItem(
         "damai.ui." + this.vault.key,
-        JSON.stringify({ sidebar, settings, layout, recents, detail }),
+        JSON.stringify({ sidebar, settings, layout, recents, detail, typography: 1 }),
       );
     } catch {
       this.notify("Couldn’t remember this window’s layout.", true);

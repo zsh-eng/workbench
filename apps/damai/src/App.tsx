@@ -288,7 +288,7 @@ export function App({ c }: { c: Controller }) {
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute(
         "content",
-        material ? (dark ? "#101412" : "#f9faf5") : dark ? "#100f0f" : "#fffcf0",
+        material ? (dark ? "#101412" : "#f9faf5") : dark ? "#1b1c1d" : "#fdfdfc",
       );
   }, [dark, material]);
   useLayoutEffect(() => {
@@ -298,14 +298,14 @@ export function App({ c }: { c: Controller }) {
   useLayoutEffect(() => syncNativeBindings(settings.keymap), [settings.keymap]);
   const css = {
     "--heading-font": settings.font === "serif" ? "var(--serif)" : "var(--sans)",
-    "--heading-track": settings.font === "serif" ? "-.012em" : "-.025em",
-    "--title-track": settings.font === "serif" ? "-.024em" : "-.04em",
+    "--heading-track": settings.font === "serif" ? "-.012em" : "-.026em",
+    "--title-track": settings.font === "serif" ? "-.024em" : "-.033em",
     "--body": "var(--" + settings.font + ")",
     "--font-size": settings.fontSize + "px",
     "--measure": settings.measure + "ch",
     "--leading": settings.lineHeight,
     "--tracking":
-      settings.font === "sans" ? (mobile ? (material ? ".003em" : "-.01em") : "-.016em") : "normal",
+      settings.font === "sans" ? (mobile ? (material ? ".003em" : "-.01em") : "-.012em") : "normal",
     ...(mobile
       ? {
           "--chrome-top": material ? "64px" : "var(--native-top,58px)",

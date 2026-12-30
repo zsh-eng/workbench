@@ -26,8 +26,8 @@ export default defineConfig({
             short_name: "Damai",
             description: "Your workspace for Markdown notes and files.",
             display: "standalone",
-            theme_color: "#fffcf0",
-            background_color: "#fffcf0",
+            theme_color: "#fdfdfc",
+            background_color: "#fdfdfc",
             icons: [
               { src: "/icon.svg", type: "image/svg+xml", sizes: "any" },
               { src: "/icon-192.png", type: "image/png", sizes: "192x192" },

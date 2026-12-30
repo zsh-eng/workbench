@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { defaults, restoreSettings } from "../src/vault/settings";
 import { EditorState, Text, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -367,4 +368,21 @@ it("maps randomized Unicode changes without splitting surrogate pairs", () => {
       expect(inserted.toString().isWellFormed()).toBe(true);
     });
   }
+});
+
+it("changes only the original default type settings when opening an early workspace", () => {
+  const prior = {
+    ...defaults,
+    theme: "dark",
+    vim: true,
+    font: "serif",
+    fontSize: 18,
+    measure: 75,
+    lineHeight: 1.54,
+  };
+  expect(restoreSettings(prior, true)).toEqual({ ...defaults, theme: "dark", vim: true });
+  expect(restoreSettings(prior, false)).toEqual(prior);
+  expect(restoreSettings({ ...prior, measure: 80 }, true)).toEqual({ ...prior, measure: 80 });
+  expect(restoreSettings({ font: "serif" }, true)).toEqual({ ...defaults, font: "serif" });
+  expect(prior.font).toBe("serif");
 });

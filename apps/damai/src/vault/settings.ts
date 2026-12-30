@@ -22,10 +22,10 @@ export type Settings = z.infer<typeof settings>;
 export const defaults: Required<Settings> = {
   theme: "system",
   vim: false,
-  fontSize: 18,
-  measure: 75,
-  lineHeight: 1.54,
-  font: "serif",
+  fontSize: 15,
+  measure: 61,
+  lineHeight: 1.5,
+  font: "sans",
   spellcheck: false,
   lineNumbers: false,
   wrap: true,
@@ -38,4 +38,24 @@ export function validateSettings(input: unknown): Settings {
   if (Object.keys(input as object).some((k) => !Object.hasOwn(defaults, k)))
     throw Error("Unknown workspace preference.");
   return value;
+}
+
+/** Early previews persisted the full default profile on every navigation.
+ * Recognize just that typography tuple once. Keep partial preferences and
+ * custom sizes intact, including any later choice of the original profile. */
+export function restoreSettings(input: unknown, legacy: boolean) {
+  const saved = validateSettings(input);
+  if (
+    legacy &&
+    saved.font === "serif" &&
+    saved.fontSize === 18 &&
+    saved.lineHeight === 1.54 &&
+    saved.measure === 75
+  ) {
+    delete saved.font;
+    delete saved.fontSize;
+    delete saved.lineHeight;
+    delete saved.measure;
+  }
+  return { ...defaults, ...saved };
 }

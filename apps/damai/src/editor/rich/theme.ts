@@ -20,15 +20,15 @@ const link = {
 export const previewTheme = EditorView.baseTheme({
   ".cm-line.dm-heading": {
     fontFamily: "var(--heading-font)",
-    fontWeight: "600",
-    lineHeight: "1.3",
+    fontWeight: "500",
+    lineHeight: "1.34",
     color: "var(--ink)",
     letterSpacing: "var(--heading-track)",
     paddingTop: ".32em",
     paddingBottom: ".08em",
     textWrap: "pretty",
   },
-  ".cm-line.dm-after-heading": { lineHeight: "1.02" },
+  ".cm-line.dm-after-heading": { lineHeight: "1.06" },
   // A real, selectable marker. The gutter has room for one or two hashes.
   ".cm-line.dm-heading .dm-heading-marker": {
     fontFamily: "var(--mono)",
@@ -40,19 +40,19 @@ export const previewTheme = EditorView.baseTheme({
     marginInlineStart: "max(-18px, calc(-1 * var(--marker-width)))",
   },
   ".cm-line.dm-h1": {
-    fontSize: "1.83em",
-    fontWeight: "700",
+    fontSize: "1.86em",
+    fontWeight: "500",
     letterSpacing: "var(--title-track)",
     lineHeight: "1.2",
     paddingTop: ".14em",
   },
-  ".cm-line.dm-h2": { fontSize: "1.43em", letterSpacing: "var(--heading-track)" },
-  ".cm-line.dm-h3": { fontSize: "1.19em" },
+  ".cm-line.dm-h2": { fontSize: "1.26em", letterSpacing: "var(--heading-track)" },
+  ".cm-line.dm-h3": { fontSize: "1.12em" },
   ".cm-line.dm-h4": { fontSize: "1.06em" },
   ".cm-line.dm-h5": { fontSize: "1em" },
   ".cm-line.dm-h6": { fontSize: ".94em", color: "var(--muted)" },
   ".dm-syntax": { color: "var(--faint)", fontWeight: "400", fontStyle: "normal" },
-  ".dm-strong": { fontWeight: "700" },
+  ".dm-strong": { fontWeight: "600", color: "var(--ink)" },
   ".dm-em": { fontStyle: "italic" },
   ".dm-strike": { textDecoration: "line-through", textDecorationColor: "var(--muted)" },
   ".dm-code,.dm-math-source": {
