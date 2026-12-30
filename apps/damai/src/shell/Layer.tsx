@@ -285,7 +285,7 @@ const s = stylex.create({
     maxHeight: "46vh",
   },
 });
-type Props = { c: Controller; state: State; layer: LayerType };
+type Props = { c: Controller; state: State; layer: Exclude<LayerType, { type: "image" }> };
 type Action = Extract<LayerType, { type: "actions" }>;
 function Menu({ c, menu }: { c: Controller; menu: Action }) {
   const mobile = c.w.state.mobile;

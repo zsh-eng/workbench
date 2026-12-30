@@ -244,6 +244,11 @@ export const previewTheme = EditorView.baseTheme({
       marginInline: "calc((100% - var(--wide))/2)",
     },
   ".dm-inline.dm-embed-preview": { verticalAlign: "middle" },
+  ".dm-preview-body img[role=button]": { cursor: "zoom-in", userSelect: "none" },
+  ".dm-preview-body img[role=button]:focus-visible": {
+    outline: "2px solid var(--accent)",
+    outlineOffset: "3px",
+  },
   ".dm-image-frame": { position: "relative" },
   ".dm-image-frame:empty": { background: "var(--hover)" },
   ".dm-preview-body .dm-image-frame > img": {
@@ -261,7 +266,7 @@ export const previewTheme = EditorView.baseTheme({
     objectFit: "contain",
     borderRadius: "7px",
   },
-  ".dm-preview-body img:not([height])": { height: "auto" },
+  ".dm-preview-body > img:not([height])": { height: "auto" },
   ".dm-inline .dm-preview-body img:not([width]),.dm-inline .dm-image-frame:not([data-fixed])": {
     maxHeight: "5em",
   },

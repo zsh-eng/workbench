@@ -7,6 +7,7 @@ import { previewTheme } from "./rich/theme";
 type Syntax = "wiki" | "markdown";
 
 export type LiveApi = {
+  preview?: (source: HTMLImageElement, blob: Blob, name: string) => void;
   imageFrame?: (target: string, syntax: Syntax) => { width: number; height: number } | undefined;
   embed: (
     target: string,

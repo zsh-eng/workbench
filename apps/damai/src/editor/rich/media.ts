@@ -124,15 +124,43 @@ export function mountEmbed(
             : type.startsWith("video/")
               ? element("video")
               : element("audio");
-          objectURL = URL.createObjectURL(
-            content.type === type ? content : content.slice(0, content.size, type),
-          );
+          const loaded = content.type === type ? content : content.slice(0, content.size, type);
+          objectURL = URL.createObjectURL(loaded);
           if (media instanceof HTMLImageElement) {
             media.alt = label;
             media.decoding = "async";
             if (ref.width) media.width = ref.width;
             if (ref.height) media.height = ref.height;
             media.onload = measure;
+            if (api.preview) {
+              media.setAttribute("role", "button");
+              media.setAttribute("aria-label", "View " + label);
+              media.setAttribute("aria-haspopup", "dialog");
+              media.draggable = false;
+              media.tabIndex = 0;
+              media.onmousedown = (e) => {
+                if (e.button === 0) e.preventDefault();
+              };
+              media.onclick = (e) => {
+                if (
+                  e.altKey ||
+                  e.ctrlKey ||
+                  e.metaKey ||
+                  window.getSelection()?.isCollapsed === false
+                )
+                  return;
+                e.stopPropagation();
+                e.preventDefault();
+                if (!signal.aborted) api.preview?.(media, loaded, result.name);
+              };
+              media.onkeydown = (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!signal.aborted) api.preview?.(media, loaded, result.name);
+                }
+              };
+            }
           } else {
             media.controls = true;
             media.preload = "metadata";

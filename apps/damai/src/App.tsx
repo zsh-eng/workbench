@@ -20,6 +20,7 @@ import type { Controller } from "./shell/controller";
 import { Divider, Panes } from "./shell/Panes";
 import { Sidebar } from "./shell/Sidebar";
 import { Inspector } from "./shell/Inspector";
+import { Lightbox } from "./shell/Lightbox";
 import { Layer } from "./shell/Layer";
 import type { State } from "./shell/workspace";
 
@@ -375,7 +376,13 @@ export function App({ c }: { c: Controller }) {
         </div>
       )}
       <Footer c={c} state={state} />
-      {state.layer && <Layer c={c} state={state} layer={state.layer} />}
+      {state.layer && state.layer.type !== "image" && (
+        <Layer c={c} state={state} layer={state.layer} />
+      )}
+      <Lightbox
+        photo={state.layer?.type === "image" ? state.layer : undefined}
+        dismiss={c.dismiss}
+      />
     </div>
   );
 }

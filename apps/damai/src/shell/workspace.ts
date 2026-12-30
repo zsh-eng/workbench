@@ -20,7 +20,15 @@ export type Mode =
   | "pins"
   | "trash"
   | "backlinks";
+export type Photo = {
+  type: "image";
+  source: HTMLImageElement;
+  origin: DOMRect;
+  name: string;
+  blob: Blob;
+};
 export type Layer =
+  | Photo
   | { type: "palette"; mode: Mode; query?: string; treeFile?: string }
   | { type: "preferences"; page: Page }
   | {

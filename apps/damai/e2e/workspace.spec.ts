@@ -44,8 +44,20 @@ test("search accepts immediate Enter, opens beside and restores responsive split
   await expect(focus(app)).toHaveAttribute("aria-label", /silence.md$/);
 });
 
-test("the embedded soundings chart opens its local image on click", async ({ app }) => {
-  await editor(app).getByAltText("Soundings.svg").click();
+test("the soundings lightbox preserves the note and Open still visits the actual asset", async ({
+  app,
+}) => {
+  const chart = editor(app).getByAltText("Soundings.svg");
+  await chart.click();
+  const preview = app.getByRole("dialog", { name: "Media/Soundings.svg" });
+  await expect(preview.getByRole("img")).toBeVisible();
+  await key(app, "=");
+  await expect(preview).toHaveAttribute("data-zoom", "in");
+  await key(app, "Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(focus(app)).toHaveAttribute("aria-label", /silence.md$/);
+  await chart.hover();
+  await editor(app).getByRole("button", { name: "Open Soundings.svg" }).click();
   await expect(focus(app)).toHaveAttribute("aria-label", "Media/Soundings.svg");
   await expect(focus(app).locator("img")).toBeVisible();
 });

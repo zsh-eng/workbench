@@ -272,6 +272,16 @@ export class Navigation {
         vault.byPath(name, except),
       );
     return {
+      preview: (el: HTMLImageElement, blob: Blob, name: string) => {
+        if (el.isConnected && !this.w.state.layer)
+          this.w.layer({
+            type: "image",
+            source: el,
+            origin: el.getBoundingClientRect(),
+            name,
+            blob,
+          });
+      },
       imageFrame: (target: string, syntax: "wiki" | "markdown") => {
         const id = picture(target, syntax);
         return id ? vault.images.size(id) : undefined;
