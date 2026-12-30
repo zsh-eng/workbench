@@ -26,6 +26,7 @@ export type Draft = {
   text: string;
   title?: string;
   base?: string;
+  parents?: string[];
 };
 export type LoadOptions = {
   edge?: Order;

@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it } from "vite-plus/test";
-import { DraftWriter } from "../src/journal/drafts";
+import { DraftWriter, entryKey, documentKey, resumeDraft } from "../src/journal/drafts";
 import { Journal, pack } from "../src/journal/store";
 import { latest, around, extend, capacity, results, dayLabel } from "../src/journal/stream";
 
@@ -72,4 +72,42 @@ it("does not erase a newer draft when an offline window sends its copy", async (
   await a.write("next");
   await a.discard();
   expect(await db.draft("test")).toBeUndefined();
+});
+
+it("keeps an unsent edit attached to the text that prompted it", async () => {
+  const db = await open();
+  const a = await db.send({ kind: "text", text: "Apple" });
+  const draft = await resumeDraft(db, entryKey(a), a);
+  await draft.write("A local edit");
+  const b = await db.send({ kind: "text", text: "Pear" }, { parents: [a] });
+  const resumed = await resumeDraft(db, entryKey(b), b);
+  expect(resumed.current?.text).toBe("A local edit");
+  expect(resumed.base?.id).toBe(a.id);
+  const edit = await db.send(
+    { kind: "text", text: resumed.current!.text },
+    { parents: [resumed.base!], draft: await resumed.sending() },
+  );
+  expect((await db.head(a.id))?.tips.sort()).toEqual([edit.id, b.id].sort());
+});
+it("preserves the observed parents when a draft resolution is reopened via a different branch", async () => {
+  const db = await open(),
+    file = await pack(new Blob(["A"]), "text/markdown");
+  const body = { kind: "document" as const, title: "Title", text: "A", file: file.ref };
+  const a = await db.send(body, { files: [file] });
+  const b = await db.send({ ...body, title: "B" }, { parents: [a] });
+  const c = await db.send({ ...body, title: "C" }, { parents: [a] });
+  const draft = await resumeDraft(db, documentKey(b), b, [b, c]);
+  await draft.write("A", "Resolving");
+  const d = await db.send({ ...body, title: "D" }, { parents: [a] });
+  const resumed = await resumeDraft(db, documentKey(c), c, [b, c, d]);
+  expect(resumed.current?.title).toBe("Resolving");
+  expect(resumed.base?.id).toBe(b.id);
+  expect(resumed.parents?.map((e) => e.id)).toEqual([b.id, c.id]);
+  await resumed.write("A", "Ready");
+  const r = await db.send(
+    { ...body, title: "Ready" },
+    { parents: resumed.parents, draft: await resumed.sending() },
+  );
+  expect((await db.head(a.id))?.tips.sort()).toEqual([d.id, r.id].sort());
+  expect(await db.draft(documentKey(b))).toBeUndefined();
 });

@@ -14,6 +14,8 @@ export class DraftWriter {
     readonly db: Journal,
     readonly id: string,
     previous?: Draft,
+    readonly base?: JournalEvent,
+    readonly parents?: JournalEvent[],
   ) {
     this.saved = previous;
     this.value = previous;
@@ -21,7 +23,7 @@ export class DraftWriter {
   get current() {
     return this.value;
   }
-  write(text: string, title?: string, base?: string) {
+  write(text: string, title?: string, base: string | undefined = this.base?.id) {
     if (this.value?.text === text && this.value?.title === title && this.value?.base === base)
       return this.serial;
     const draft: Draft = {
@@ -31,6 +33,7 @@ export class DraftWriter {
       text,
       title,
       base,
+      parents: this.parents?.map((r) => r.id),
     };
     this.value = draft;
     return this.schedule(draft);
@@ -65,4 +68,27 @@ export class DraftWriter {
     if (current) await this.db.discard(current);
     this.cleared(current);
   }
+}
+
+// A draft belongs to the exact revision being changed. A different
+// current head cannot adopt the writer’s unsent bytes. Reopening a
+// partial conflict resolution keeps only the parents the author saw.
+export async function resumeDraft(
+  db: Journal,
+  key: string,
+  row?: JournalEvent,
+  parents?: JournalEvent[],
+) {
+  const previous = await db.draft(key);
+  if (!previous) return new DraftWriter(db, key, undefined, row, parents);
+  const read = async (id: string) => {
+    const found = await db.event(id);
+    if (!found || !row || found.message !== row.message || found.body.kind !== row.body.kind)
+      throw Error("The original entry for this draft is unavailable.");
+    return found;
+  };
+  const base = previous.base ? await read(previous.base) : undefined;
+  if (!!base !== !!row) throw Error("This draft belongs to another entry.");
+  const seen = previous.parents?.length ? await Promise.all(previous.parents.map(read)) : undefined;
+  return new DraftWriter(db, key, previous, base, seen);
 }
