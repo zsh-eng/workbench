@@ -705,6 +705,11 @@ function Versions({ c, id }: { c: Controller; id: string }) {
     </div>
   );
 }
+// A settings page change replaces its content, never the dialog or navigation.
+// Other invocations may carry fresh input, focus or submission state.
+function identity(layer?: LayerType) {
+  return layer?.type === "preferences" ? layer.type : layer;
+}
 // Dismissing changes app state immediately. Keep the visual surface alive
 // until it reaches the bottom. Return keyboard focus before opening a new editor.
 export function Layers({ c, state }: { c: Controller; state: State }) {
@@ -713,7 +718,11 @@ export function Layers({ c, state }: { c: Controller; state: State }) {
   if (!state.mobile && previous) retain(undefined);
   else if (state.mobile && layer && layer !== previous) retain(layer);
   const current = layer ?? (state.mobile ? previous : undefined);
-  const done = useCallback(() => retain((old) => (old === current ? undefined : old)), [current]);
+  const presentation = identity(current);
+  const done = useCallback(
+    () => retain((old) => (identity(old) === presentation ? undefined : old)),
+    [presentation],
+  );
   if (!current) return null;
   return (
     <Layer key={current.type} c={c} state={state} layer={current} exiting={!layer} done={done} />
@@ -722,8 +731,10 @@ export function Layers({ c, state }: { c: Controller; state: State }) {
 function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; done: () => void }) {
   // Keep the outer surface for a smooth reversal. A new command needs
   // fresh input, focus and submission state even before the exit finishes.
-  const [invocation, renew] = useState({ layer, generation: 0 });
-  if (invocation.layer !== layer) renew({ layer, generation: invocation.generation + 1 });
+  const presentation = identity(layer);
+  const [invocation, renew] = useState({ presentation, generation: 0 });
+  if (invocation.presentation !== presentation)
+    renew({ presentation, generation: invocation.generation + 1 });
   const shade = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const menu = layer.type === "actions",
@@ -732,11 +743,20 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    const input = dialog.querySelector<HTMLInputElement>("input:not([type=hidden])");
-    if (palette || layer.type === "prompt") input?.focus();
-    else if (mobile) dialog.focus({ preventScroll: true });
     return () => dialog.close();
-  }, [layer, palette, mobile]);
+  }, []);
+  useLayoutEffect(() => {
+    if (exiting) return;
+    const dialog = ref.current!;
+    if (!dialog.open) dialog.showModal();
+    if (
+      typeof presentation === "object" &&
+      (presentation.type === "palette" || presentation.type === "prompt")
+    ) {
+      const input = dialog.querySelector<HTMLInputElement>("input:not([type=hidden])");
+      if (input && document.activeElement !== input) input.focus({ preventScroll: true });
+    } else if (mobile) dialog.focus({ preventScroll: true });
+  }, [presentation, exiting, mobile]);
   useLayoutEffect(() => {
     const panel = ref.current!;
     if (!mobile) {
@@ -752,9 +772,9 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
     if (!panel.open) panel.showModal();
     slide(surface, true);
     return sheetDrag(surface, () => {
-      if (c.w.state.layer === layer) c.dismiss();
+      if (identity(c.w.state.layer) === presentation) c.dismiss();
     });
-  }, [mobile, exiting, c, done, layer]);
+  }, [mobile, exiting, c, done, presentation]);
   useLayoutEffect(() => {
     if (!menu || mobile) {
       ref.current?.style.removeProperty("top");
