@@ -104,9 +104,12 @@ test("dock tabs and sidebar notes without changing the text under the drop", asy
   await expect(app.getByRole("tablist")).toHaveCount(0);
   await run(app, "Show tab bar");
   const tab = app.getByRole("tab", { name: "The shape of silence" });
-  const box = await editor(app).boundingBox();
-  await tab.dragTo(editor(app), { targetPosition: { x: box!.width - 4, y: 135 } });
+  // Dock against the pane's edge, independent of the reading column width.
+  const box = await focus(app).boundingBox();
+  await tab.dragTo(focus(app), { targetPosition: { x: box!.width - 12, y: box!.height / 2 } });
   await expect(panes(app)).toHaveCount(2);
+  await expect(app.getByRole("separator", { name: "Resize columns" })).toHaveCount(1);
+  await expect(panes(app).first()).toHaveAttribute("aria-label", /Field recordings.md$/);
   await expect(focus(app)).toHaveAttribute("aria-label", /silence.md$/);
   const fieldNotes = app.getByRole("treeitem", { name: /Weather log/ });
   const bottom = await focus(app).boundingBox();
