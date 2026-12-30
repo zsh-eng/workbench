@@ -237,7 +237,11 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return
             }
             browser.web.endEditing(true)
-            let sheet = SFSafariViewController(url: url)
+            // Keep the Safari controls in the expanded arrangement throughout
+            // this scrollable preview. Safari owns the page menu and Reader.
+            let configuration = SFSafariViewController.Configuration()
+            configuration.barCollapsingEnabled = false
+            let sheet = SFSafariViewController(url: url, configuration: configuration)
             sheet.dismissButtonStyle = .close
             sheet.modalPresentationStyle = .pageSheet
             if let presentation = sheet.sheetPresentationController {
