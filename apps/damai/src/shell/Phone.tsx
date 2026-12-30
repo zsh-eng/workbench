@@ -184,6 +184,7 @@ const s = stylex.create({
 
 type Props = {
   nativeSheet: boolean;
+  nativeSidebar: boolean;
   c: Controller;
   state: State;
   keyboard: boolean;
@@ -260,7 +261,7 @@ function PhoneKey({
 
 // Keep the layer outside the scroller. Crossing the first heading changes
 // the compact title once, not on each scroll frame or editor transaction.
-export function Phone({ c, state, keyboard, dark, nativeSheet }: Props) {
+export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: Props) {
   const { mobile, drawer, layer, zen } = state;
   const current = c.w.current;
   const [raised, setRaised] = useState(false);
@@ -302,7 +303,12 @@ export function Phone({ c, state, keyboard, dark, nativeSheet }: Props) {
     };
   }, [mobile, file, c, state.layout.focused]);
 
-  const visible = mobile && (!layer || nativeSheet) && !drawer && !zen && !finding;
+  const visible =
+    mobile &&
+    (!layer || nativeSheet) &&
+    (!drawer || (nativeSidebar && drawer === "left")) &&
+    !zen &&
+    !finding;
   const name = current ? displayName(current.path) : c.w.profile.name;
   const hasHeading =
     current?.kind === "note" &&

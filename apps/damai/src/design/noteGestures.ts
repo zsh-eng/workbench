@@ -4,6 +4,7 @@ import { coast, place, released, type Surface } from "./panelMotion";
 
 type Side = "left" | "right";
 type Actions = {
+  nativeSidebar?: boolean;
   eligible: (scroller: HTMLElement) => boolean;
   reveal: (side: Side, cancel: () => void) => Surface | null;
   settle: (surface: Surface, open: boolean) => void;
@@ -52,7 +53,15 @@ const excluded =
 
 // Attach a cancellable listener only for the direction decision. Vertical
 // swipes outside the very top of a note are immediately returned to WebKit.
-export function noteGestures({ eligible, reveal, settle, search, cue, file }: Actions) {
+export function noteGestures({
+  eligible,
+  reveal,
+  settle,
+  search,
+  cue,
+  file,
+  nativeSidebar,
+}: Actions) {
   const owner = new AbortController();
   let end: (() => void) | undefined;
   let settleNote: Animation | undefined, fade: Animation | undefined;
@@ -166,7 +175,11 @@ export function noteGestures({ eligible, reveal, settle, search, cue, file }: Ac
           if (event.cancelable) event.preventDefault();
           const travel = Math.max(ax, ay);
           if (travel < 6 || (travel < 18 && travel < Math.min(ax, ay) * 1.25)) return;
-          if (sideways) {
+          if (sideways && dx > 0 && native && nativeSidebar) {
+            // The same UIKit pan that was granted this exact touch drives
+            // the entire page and both toolbars. No per-frame bridge traffic.
+            axis = "native";
+          } else if (sideways) {
             // Live DOM tracking owns this swipe. UIKit only rescues swipes
             // for which WebKit never delivered directional moves.
             native?.cancel();

@@ -36,6 +36,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var onBindings: (([Shortcut]) -> Void)?
 
     #if os(iOS)
+    var onReset: (() -> Void)?
     weak var host: UIViewController?
     var pickerResult: (([URL]) -> Void)?
     #endif
@@ -114,6 +115,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         onBindings?([])
+        #if os(iOS)
+        onReset?()
+        #endif
         bridge.reset()
     }
 
@@ -176,6 +180,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         onBindings?([])
+        #if os(iOS)
+        onReset?()
+        #endif
         bridge.reset()
         webView.reload()
     }

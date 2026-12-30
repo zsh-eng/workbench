@@ -57,8 +57,16 @@ const s = stylex.create({
   },
 });
 
-export function Drawer({ c, state }: { c: Controller; state: State }) {
-  const { drawer } = state;
+export function Drawer({
+  c,
+  state,
+  nativeSidebar,
+}: {
+  c: Controller;
+  state: State;
+  nativeSidebar: boolean;
+}) {
+  const drawer = nativeSidebar && state.drawer === "left" ? undefined : state.drawer;
   const [last, keep] = useState<State["drawer"]>(drawer);
   // An exit can retain the panel only while the mobile surface is mounted.
   const side = state.mobile ? (drawer ?? last) : undefined;
@@ -73,6 +81,7 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
     if (!state.mobile || !cue.current) return;
     return noteGestures({
       cue: cue.current,
+      nativeSidebar,
       file: () => c.w.current?.id,
       eligible: (el) => {
         const now = c.w.state;
@@ -109,7 +118,7 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
       },
       search: () => flushSync(() => c.run("view.quickOpen")),
     });
-  }, [state.mobile, c]);
+  }, [state.mobile, c, nativeSidebar]);
   useLayoutEffect(() => {
     if (!drawer) return;
     // Back or Escape can dismiss mid-swipe. Retire both gesture owners

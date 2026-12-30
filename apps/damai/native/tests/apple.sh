@@ -8,6 +8,9 @@ test=$(mktemp -d "$out/apple-test.XXXXXX")
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/NoteTypography.swift" "$base/tests/NoteTypographyTests.swift" -o "$test/Typography"
 "$test/Typography"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/SidebarTravel.swift" "$base/tests/SidebarTravelTests.swift" -o "$test/SidebarTravel"
+"$test/SidebarTravel"
 app="$test/Smoke.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 cat > "$app/Info.plist" <<'PLIST'

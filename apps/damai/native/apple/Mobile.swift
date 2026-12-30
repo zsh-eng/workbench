@@ -217,6 +217,8 @@ private final class WorkspaceController: UIViewController {
     let browser = Browser()
     private var shortcuts: [UIKeyCommand] = []
     private var bars: WorkspaceBars?
+    private let page = UIView()
+    private var sidebar: SidebarBridge?
     private var pan: NotePan?
     private var palette: PaletteBridge?
     private var history: HistoryBridge?
@@ -227,11 +229,16 @@ private final class WorkspaceController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        page.frame = view.bounds
+        page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        page.backgroundColor = .systemBackground
+        page.layer.cornerCurve = .continuous
+        view.addSubview(page)
         let web = browser.web
         browser.host = self
         colorObserver = web.observe(\.themeColor, options: [.new]) { [weak self] web, _ in
             guard let self, let color = web.themeColor else { return }
-            view.backgroundColor = color
+            self.page.backgroundColor = color
             var white: CGFloat = 0
             if color.getWhite(&white, alpha: nil) {
                 status = white < 0.5 ? .lightContent : .darkContent
@@ -239,7 +246,7 @@ private final class WorkspaceController: UIViewController {
             }
         }
         web.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(web)
+        page.addSubview(web)
         let safe = view.safeAreaLayoutGuide
         let typing = web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         let resting = web.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
@@ -249,8 +256,10 @@ private final class WorkspaceController: UIViewController {
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
             typing,
         ])
-        bars = WorkspaceBars(browser, in: view)
-        pan = NotePan(browser)
+        bars = WorkspaceBars(browser, in: page)
+        let files = SidebarBridge(browser, in: view, page: page)
+        sidebar = files
+        pan = NotePan(browser, sidebar: files)
         history = HistoryBridge(browser)
         palette = PaletteBridge(browser)
         // A sheet owns its keyboard. Keep the underlying note at rest while
@@ -265,8 +274,11 @@ private final class WorkspaceController: UIViewController {
             }
         }
         browser.onBindings = { [weak self] in self?.updateShortcuts($0) }
-        browser.onReady = { [weak self] in
+        browser.onReset = { [weak self] in
+            self?.sidebar?.reset()
             self?.history?.clear(animated: false)
+        }
+        browser.onReady = { [weak self] in
             self?.bars?.updateInsets(force: true)
         }
         browser.onFailure = { [weak self] message in
@@ -280,6 +292,7 @@ private final class WorkspaceController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         bars?.updateInsets()
+        sidebar?.layout()
     }
 
     private func updateShortcuts(_ bindings: [Shortcut]) {

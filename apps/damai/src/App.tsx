@@ -9,10 +9,11 @@ import {
 } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { X } from "lucide-react";
+import { NativeSidebar } from "./shell/NativeSidebar";
 import { Drawer } from "./shell/Drawer";
 import { Phone } from "./shell/Phone";
 import { syncNativeBindings } from "./design/bindings";
-import { android, applePalette } from "./design/platform";
+import { android, applePalette, appleSidebar } from "./design/platform";
 import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
 import { Button, Icon, Keys, ui } from "./design/ui";
 import { displayName } from "./vault/records";
@@ -279,6 +280,7 @@ export function App({ c }: { c: Controller }) {
   const { w } = c,
     state = useSyncExternalStore(w.subscribe, w.snapshot);
   const { settings, mobile, zen } = state;
+  const [files, setFiles] = useState(appleSidebar);
   const [palette, setPalette] = useState(applePalette);
   const [dropping, drop] = useState(false);
   const system = useDark(),
@@ -351,8 +353,24 @@ export function App({ c }: { c: Controller }) {
       }}
     >
       <Panels c={c} state={state} />
-      <Phone nativeSheet={!!native} c={c} state={state} keyboard={keyboard} dark={dark} />
-      <Drawer c={c} state={state} />
+      <Phone
+        nativeSidebar={!!files}
+        nativeSheet={!!native}
+        c={c}
+        state={state}
+        keyboard={keyboard}
+        dark={dark}
+      />
+      {mobile && files && (
+        <NativeSidebar
+          c={c}
+          state={state}
+          dark={dark}
+          channel={files}
+          fallback={() => setFiles(undefined)}
+        />
+      )}
+      <Drawer c={c} state={state} nativeSidebar={!!files} />
       <input
         hidden
         type="file"

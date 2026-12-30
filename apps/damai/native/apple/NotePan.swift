@@ -9,7 +9,7 @@ final class NotePan: NSObject, WKScriptMessageHandlerWithReply {
     private weak var browser: Browser?
     private let motion: NoteMotion
 
-    init(_ browser: Browser) {
+    init(_ browser: Browser, sidebar: SidebarBridge) {
         self.browser = browser
         motion = NoteMotion(in: browser.web) { [weak browser] command, file in
             guard let browser, browser.host?.presentedViewController == nil,
@@ -17,6 +17,7 @@ final class NotePan: NSObject, WKScriptMessageHandlerWithReply {
             browser.command(command, target: file)
         }
         super.init()
+        motion.sidebar = sidebar
         browser.web.configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: "damaiPan"
         )
@@ -138,7 +139,8 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
         let dark: Bool
     }
 
-    private enum Axis { case pull, horizontal(CGFloat), scroll }
+    weak var sidebar: SidebarBridge?
+    private enum Axis { case pull, library, horizontal(CGFloat), scroll }
     private let action: (String, String) -> Void
     private let pan = UIPanGestureRecognizer()
     private let tick = UIImpactFeedbackGenerator(style: .light)
@@ -204,14 +206,18 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
         let ended = pan.state == .ended
         defer { if ended { reset() } }
         guard let start else { return }
-        // Measure against the stationary parent, even when the note moves.
-        let delta = pan.translation(in: view.superview)
+        // Measure against the stationary window, even when the note moves.
+        let delta = pan.translation(in: view.window)
         let x = abs(delta.x), y = abs(delta.y)
         if axis == nil {
             let travel = max(x, y)
             if travel < 6 || (travel < 18 && travel < min(x, y) * 1.25) { return }
             if x > y {
-                axis = .horizontal(delta.x > 0 ? 1 : -1)
+                if delta.x > 0, sidebar?.begin(file: start.file) == true {
+                    axis = .library
+                } else {
+                    axis = .horizontal(delta.x > 0 ? 1 : -1)
+                }
             } else if delta.y > 0 && start.search {
                 axis = .pull
                 if spring?.state == .active {
@@ -254,12 +260,18 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
                 ticked = true
             }
             if ended && armed { action("view.quickOpen", start.file) }
+        case .library:
+            sidebar?.move(delta.x)
+            if ended {
+                sidebar?.finish(velocity: pan.velocity(in: view.window).x)
+                axis = nil
+            }
         case .horizontal(let sign):
             // Direct DOM tracking revokes this fallback. When WebKit instead
             // captures the scroll before a directional move, rescue on release.
             guard ended else { return }
             let distance = delta.x * sign
-            let speed = min(1300, max(-1300, pan.velocity(in: view.superview).x * sign))
+            let speed = min(1300, max(-1300, pan.velocity(in: view.window).x * sign))
             let width = min(364, size.width * 0.9)
             if distance >= 22 && (distance + speed * 0.145 > width * 0.34 || distance > width * 0.79) {
                 action(sign > 0 ? "view.sidebar" : "view.inspector", start.file)
@@ -277,6 +289,7 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
             armed = false
             carry = 0
         }
+        if case .library = axis { sidebar?.cancel() }
         guard case .pull = axis, let view = pan.view else { return }
         let baseline = view.center.y - size.height / 2 + (start?.header ?? 0)
         let restore = { [weak view, weak symbol] in
@@ -288,7 +301,7 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
         guard !UIAccessibility.isReduceMotionEnabled, height > 0 else { restore(); return }
         // Convert finger speed through the derivative of the drag curve, then
         // normalize it by the remaining travel back to rest. Cap short flicks.
-        let speed = pan.state == .ended ? pan.velocity(in: view.superview).y : 0
+        let speed = pan.state == .ended ? pan.velocity(in: view.window).y : 0
         let fraction = height / heightLimit
         let slope = (heightLimit / dragScale) * (1 - fraction * fraction)
         let velocity = min(14, max(-8, -speed * slope / height))
