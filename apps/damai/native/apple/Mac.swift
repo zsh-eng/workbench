@@ -33,10 +33,17 @@ extension Browser {
         }
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let destination = panel.url else { done(false, nil); return }
+            let approved: Documents.BackupVersion?
+            do {
+                approved = file.journalBackup ? try Documents.BackupVersion(destination) : nil
+            } catch {
+                done(nil, error.localizedDescription)
+                return
+            }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     // Replacement happens only after the native save sheet confirms it.
-                    try Documents.publish(file, to: destination)
+                    try Documents.publish(file, to: destination, approved: approved)
                     DispatchQueue.main.async { done(true, nil) }
                 } catch {
                     DispatchQueue.main.async { done(nil, error.localizedDescription) }

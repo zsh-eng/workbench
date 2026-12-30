@@ -1,12 +1,16 @@
 import Foundation
 import UniformTypeIdentifiers
+#if os(macOS)
+import Darwin
+#endif
 
 enum TransferError: LocalizedError {
-    case invalid, backupDestination
+    case invalid, backupDestination, backupChanged
     var errorDescription: String? {
         switch self {
         case .invalid: return "The file transfer could not continue. Choose your files again."
         case .backupDestination: return "Choose a visible .tar file outside Damai’s private storage."
+        case .backupChanged: return "The selected file changed. Choose where to save the backup again."
         }
     }
 }
@@ -69,12 +73,36 @@ final class Documents: @unchecked Sendable {
         return true
     }
 
+    // Capture the confirmation before queuing a potentially large copy.
+    // lstat reads the current directory entry without following a final link.
+    enum BackupVersion: Equatable, Sendable {
+        case absent
+        case file(device: dev_t, inode: ino_t, size: off_t, seconds: time_t, nanos: Int)
+
+        init(_ url: URL) throws {
+            var info = stat()
+            guard lstat(url.path, &info) == 0 else {
+                guard errno == ENOENT else { throw TransferError.backupDestination }
+                self = .absent
+                return
+            }
+            guard info.st_mode & S_IFMT == S_IFREG else { throw TransferError.backupDestination }
+            self = .file(device: info.st_dev, inode: info.st_ino, size: info.st_size,
+                         seconds: info.st_mtimespec.tv_sec, nanos: info.st_mtimespec.tv_nsec)
+        }
+    }
+
     // Copy on disk to the destination volume before replacing anything.
     // A failed copy (including running out of space) leaves the original intact.
-    static func publish(_ file: Export, to destination: URL, privateFolders: [URL] = restrictedFolders) throws {
-        if file.journalBackup && !backupLocation(destination, privateFolders) { throw TransferError.backupDestination }
+    static func publish(_ file: Export, to destination: URL, approved: BackupVersion? = nil,
+                        privateFolders: [URL] = restrictedFolders) throws {
         let manager = FileManager.default
-        let replacing = manager.fileExists(atPath: destination.path)
+        let original: BackupVersion?
+        if file.journalBackup {
+            guard let approved, backupLocation(destination, privateFolders) else { throw TransferError.backupDestination }
+            original = approved
+        } else { original = nil }
+        let replacing = original.map { $0 != .absent } ?? manager.fileExists(atPath: destination.path)
         let directory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                         appropriateFor: destination, create: true)
         defer { try? manager.removeItem(at: directory) }
@@ -82,18 +110,25 @@ final class Documents: @unchecked Sendable {
         guard let expected = try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw TransferError.invalid }
         try manager.copyItem(at: file.url, to: copy)
         guard try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize == expected else { throw TransferError.invalid }
-        if file.journalBackup {
+        let target = file.journalBackup ? URL(fileURLWithPath: destination.path, isDirectory: false) : destination
+        if let original {
             // Set mode on the private copy, never on a user-selected path.
             try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path)
+            if replacing, try target.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile == true {
+                throw TransferError.backupDestination
+            }
+            guard backupLocation(target, privateFolders), try BackupVersion(target) == original else {
+                throw TransferError.backupChanged
+            }
+        } else if replacing {
+            let info = try destination.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true else { throw TransferError.invalid }
         }
         if replacing {
-            let info = try destination.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey])
-            guard info.isRegularFile == true, info.isSymbolicLink != true else { throw TransferError.invalid }
-            if file.journalBackup && info.isAliasFile == true { throw TransferError.backupDestination }
-            _ = try manager.replaceItemAt(destination, withItemAt: copy,
+            _ = try manager.replaceItemAt(target, withItemAt: copy,
                                           options: file.journalBackup ? .usingNewMetadataOnly : [])
         } else {
-            try manager.moveItem(at: copy, to: destination)
+            try manager.moveItem(at: copy, to: target)
         }
     }
     #endif

@@ -91,6 +91,37 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func testChangedBackup(_ staged: Documents.Export, in root: URL) throws {
+        let manager = FileManager.default
+        let url = root.appendingPathComponent("changed.tar")
+        func preserved(_ approved: Documents.BackupVersion, _ bytes: Data) throws {
+            do {
+                try Documents.publish(staged, to: url, approved: approved, privateFolders: [Self.folder])
+                fail("changed backup was overwritten")
+            } catch TransferError.backupChanged {}
+            check(try Data(contentsOf: url) == bytes, "changed backup was damaged")
+        }
+        let missing = try Documents.BackupVersion(url)
+        try Data([1]).write(to: url)
+        try preserved(missing, Data([1]))
+
+        // A distinct file with the same length and timestamp must be caught
+        // by identity, even when Foundation has cached the original URL.
+        let date = Date(timeIntervalSince1970: 1_600_000_000)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        let first = try Documents.BackupVersion(url)
+        try Data([2]).write(to: url, options: .atomic)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        try preserved(first, Data([2]))
+
+        let second = try Documents.BackupVersion(url)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Data([3]))
+        try handle.close()
+        try manager.setAttributes([.modificationDate: date.addingTimeInterval(10)], ofItemAtPath: url.path)
+        try preserved(second, Data([3]))
+    }
+
     private func testJournalSelection() throws {
         let manager = FileManager.default
         let root = Self.folder.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -136,15 +167,18 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             try writer.write(data.base64EncodedString())
             let staged = try writer.finish(expected: data.count)
             check(try mode(staged.url) == 0o600, "Journal staging permissions")
-            try Documents.publish(staged, to: destination, privateFolders: [Self.folder])
+            let approved = try Documents.BackupVersion(destination)
+            try Documents.publish(staged, to: destination, approved: approved, privateFolders: [Self.folder])
             let result = try Data(contentsOf: destination)
             check(result == data, "Journal backup replacement")
             check(try mode(destination) == 0o600, "Journal backup permissions")
             check(accepted([destination]), "saved backup rejected by picker")
+            if byte == 0x61 { try testChangedBackup(staged, in: root) }
             for url in [alias, root.appendingPathComponent(".hidden.tar"), root.appendingPathComponent("other.zip"),
                         Self.folder.appendingPathComponent("private.tar")] {
                 do {
-                    try Documents.publish(staged, to: url, privateFolders: [Self.folder])
+                    let version = try Documents.BackupVersion(url)
+                    try Documents.publish(staged, to: url, approved: version, privateFolders: [Self.folder])
                     fail("unrestorable destination accepted")
                 } catch {}
             }
@@ -153,7 +187,8 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         check(try manager.destinationOfSymbolicLink(atPath: alias.path) == archive.path, "backup replaced a link")
         do {
             let missing = Documents.Export(url: root.appendingPathComponent("missing.tar"), journalBackup: true)
-            try Documents.publish(missing, to: destination, privateFolders: [Self.folder])
+            let approved = try Documents.BackupVersion(destination)
+            try Documents.publish(missing, to: destination, approved: approved, privateFolders: [Self.folder])
             fail("missing backup accepted")
         } catch {
             let intact = try Data(contentsOf: destination)
