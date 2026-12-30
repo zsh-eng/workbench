@@ -193,6 +193,10 @@ Try a *little emphasis*, a list, or a link to [[Field recordings]]. Click into a
 
 Turn on Vim in Settings. In normal mode, press Space then the vertical bar to split right, or Space then minus to split down.
 
+## Following links
+
+Try a [guide to Markdown](https://commonmark.org/help/), or tap a web address you paste into a note.
+
 ## Bringing your notes
 
 Choose **Import folder** to copy a vault, including local attachments. Damai leaves the original folder alone. Hidden folders and plugins stay out. Use **Export vault** for a ZIP of your current files.

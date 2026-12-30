@@ -46,7 +46,14 @@ export function localTarget(target: string) {
 // Web links require an explicit gesture and go through the host's open policy.
 // Only localTarget is ever used for media and embedded document reads.
 export function canFollow(target: string, image = false) {
-  return localTarget(target) || (!image && /^https?:\/\/[^\s]+$/i.test(target));
+  if (localTarget(target)) return true;
+  if (image || target.length > 8192 || !/^https?:\/\/[^\s\\]+$/i.test(target)) return false;
+  try {
+    const url = new URL(target);
+    return !url.username && !url.password && !!url.hostname;
+  } catch {
+    return false;
+  }
 }
 
 export function literal(node: SyntaxNode | null, rawTable = false) {
@@ -110,6 +117,27 @@ export function* wikiTokens(text: string, offset = 0): Generator<LinkToken> {
 }
 
 export function markdownLink(state: EditorState, node: SyntaxNode): LinkToken | undefined {
+  // GFM identifies bare URLs and bracketed autolinks. Avoid styling the
+  // hidden destination of a Markdown link a second time.
+  if (node.name === "URL" || node.name === "Autolink") {
+    const bare = node.name === "URL";
+    const part = bare ? node : node.getChild("URL");
+    if (!part || node.to - node.from > 8192) return;
+    if (bare && literal(node.parent)) return;
+    const label = state.sliceDoc(part.from, part.to);
+    const target = /^www\./i.test(label) ? "https://" + label : label;
+    if (!/^https?:\/\//i.test(target) || !canFollow(target)) return;
+    return {
+      syntax: "markdown",
+      target,
+      label,
+      image: false,
+      from: node.from,
+      to: node.to,
+      labelFrom: part.from,
+      labelTo: part.to,
+    };
+  }
   const url = node.getChild("URL"),
     [opening, closing] = node.getChildren("LinkMark");
   if (
@@ -148,7 +176,7 @@ export function atCaret(state: EditorState) {
   }
   for (const side of [-1, 1] as const) {
     for (let node: SyntaxNode | null = tree.resolveInner(pos, side); node; node = node.parent) {
-      if (node.name === "Link" || node.name === "Image") {
+      if (/^(?:Link|Image|URL|Autolink)$/.test(node.name)) {
         const ref = markdownLink(state, node);
         if (ref) return ref;
       }

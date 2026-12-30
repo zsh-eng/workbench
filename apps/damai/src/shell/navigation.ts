@@ -229,8 +229,19 @@ export class Navigation {
   }
   async follow(source: Entry, target: string, syntax: "wiki" | "markdown", beside: boolean) {
     if (external.test(target)) {
-      if (/^https?:\/\//i.test(target)) window.open(target, "_blank", "noopener,noreferrer");
-      else this.w.notify("Only local files and web links can be opened.");
+      if (!/^https?:\/\//i.test(target) || !URL.canParse(target)) {
+        this.w.notify("Only local files and web links can be opened.");
+        return;
+      }
+      const url = new URL(target);
+      if (url.username || url.password || url.href.length > 8192) {
+        this.w.notify("This link can’t be opened.");
+        return;
+      }
+      if (window.damaiNative?.openWeb) {
+        if (!(await window.damaiNative.openWeb(url.href)))
+          this.w.notify("Unable to open this link.");
+      } else window.open(url.href, "_blank", "noopener,noreferrer");
       return;
     }
     const { destination: name, fragment } = destination(target);

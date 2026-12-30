@@ -87,8 +87,8 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
       local ? "dm-link" : "dm-link dm-external",
       !reveal && canFollow(ref.target, ref.image) ? linkAttrs(ref, state.readOnly) : undefined,
     );
-    delimiter(from, labelFrom, reveal);
-    delimiter(labelTo, to, reveal);
+    if (from < labelFrom) delimiter(from, labelFrom, reveal);
+    if (labelTo < to) delimiter(labelTo, to, reveal);
   };
 
   const visited = new Set<number>();
@@ -210,11 +210,11 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
           return;
         }
         if (specials.get(line.from)?.some((r) => r.from <= start && r.to >= end)) return false;
-        if (name === "Link" || name === "Image") {
+        if (name === "Link" || name === "Image" || name === "URL" || name === "Autolink") {
           const reference = markdownLink(state, ref.node);
           if (reference) {
             link(reference);
-            if (reference.image) return false;
+            if (reference.image || name === "Autolink") return false;
           }
           return;
         }
