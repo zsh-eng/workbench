@@ -1,5 +1,13 @@
 # Read and edit Markdown
 
+In the current window, open a file with `⌘⇧K`. Use `⌘⇧V` to switch
+between the rendered Markdown and its read-only source. Escape brings
+you back to the conversation or draft. In a thread, note or file, open
+**Full screen** on a diagram to zoom or pan. [Copy as image](#copy)
+produces a PNG.
+
+## Edit a file in Classic
+
 A `.md`, `.markdown`, `.mdown`, or `.mkd` file opens rendered, to read. To edit
 it, select **Edit source** (the pencil, at the page's top corner) or press
 `⌘⇧V`: the source opens in the
@@ -39,7 +47,7 @@ for its fonts.
 
 ## Copy
 
-- **Copy page**, at the page's top corner beside **Edit source**, copies the
+- In Classic, **Copy page** beside **Edit source** copies the
   file's Markdown as written, with unsaved edits. The rendered page has no bar
   above it, and while the file loads it stays empty.
 - A code block's **Copy** button sits on its first line while the pointer or

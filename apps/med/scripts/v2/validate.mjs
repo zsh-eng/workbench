@@ -2,7 +2,8 @@
 // change in src/v2.
 //
 //   node scripts/v2/validate.mjs                 every check
-//   node scripts/v2/validate.mjs --only focus    one group: reviewer | links | flows | focus | pages
+//   node scripts/v2/validate.mjs --list          show group names
+//   node scripts/v2/validate.mjs --only focus    run one group
 //   options: --port 6433  --out <dir for failure shots>  --dist <dir with cli.js and web/>
 //
 // Build first (`bun run v2:build`). Each group gets a new demo world and
@@ -40,8 +41,6 @@ const only = option("only", "");
 const port = Number(option("port", "6433"));
 const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
 const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
-await mkdir(out, { recursive: true });
-
 const groups = {
   recovery,
   files,
@@ -1411,6 +1410,17 @@ groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
   await page.screenshot({ path: join(out, "pages-end.png") });
   await page.goto(`${origin}/`);
 };
+
+const names = Object.keys(groups).join(", ");
+if (args.includes("--list")) {
+  console.log(names);
+  process.exit(0);
+}
+if (args.includes("--only") && !Object.hasOwn(groups, only)) {
+  console.error(`Choose a group for --only from ${names}.`);
+  process.exit(1);
+}
+await mkdir(out, { recursive: true });
 
 let failed = false;
 for (const [name, run] of Object.entries(groups)) {

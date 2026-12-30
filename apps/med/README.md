@@ -151,6 +151,9 @@ Build and test tools: TypeScript, Vite, Vitest, Playwright, Oxlint, and Oxfmt. S
 
 Install dependencies from the Workbench root. Use the root `bun.lock`; do not create an app lockfile. Run app-specific checks with `bun run check:med`.
 
+For the current window, also run the [browser checks](src/v2/README.md#checks)
+against the demo host. It uses a temporary repository and fake agents.
+
 ```sh
 bun run dev:med /path/to/repository
 ```
