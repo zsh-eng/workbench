@@ -69,10 +69,16 @@ export function AgentQuestions({
     });
   }
   function advance(all: Selection[], index: number) {
-    const next = all.findIndex((entry, i) => i > index && !answer(entry));
-    if (next === -1) return;
+    const later = all.findIndex((entry, i) => i > index && !answer(entry));
+    const next = later < 0 ? all.findIndex((entry) => !answer(entry)) : later;
+    if (next < 0) return;
     setCurrent(next);
-    group(next)?.scrollIntoView({ block: "nearest" });
+    const target = group(next);
+    // Keep the empty composer as the keyboard entry point. Inside the card
+    // the focus must move with the numbered choices, even from a text field.
+    if (card.current?.contains(document.activeElement))
+      target?.querySelector<HTMLElement>("button,input")?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
   }
   function pick(index: number, label: string) {
     if (busy) return;

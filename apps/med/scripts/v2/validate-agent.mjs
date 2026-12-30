@@ -174,4 +174,19 @@ export async function questions({ page, row, check }) {
     "a question without options accepts a written answer",
     actions[4]?.answers[source.question] === "Station 18",
   );
+  publish({ permission: ask("five", [source, format]) });
+  await other(source).fill("Station 5");
+  await key("Enter");
+  await key("2");
+  check(
+    "Enter advances from custom text to the next question's number keys",
+    (await other(source).inputValue()) === "Station 5" && (await picked("Forecast")) === "true",
+  );
+  await reply.click();
+  await hidden();
+  check(
+    "the typed and numbered answers remain separate",
+    actions[5]?.answers[source.question] === "Station 5" &&
+      actions[5]?.answers[format.question] === "Forecast",
+  );
 }
