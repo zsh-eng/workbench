@@ -226,6 +226,7 @@ function asBlob(stored: Blob | ArrayBuffer, ref: ObjectRef) {
   return blob;
 }
 export class InvalidAttachment extends Error {}
+export class DraftChanged extends Error {}
 export class Journal {
   private listeners = new Set<(note: Notice) => void>();
   private channel?: BroadcastChannel;
@@ -529,7 +530,7 @@ export class Journal {
     const tx = this.db.transaction(["drafts", "files"]);
     const saved = await tx.objectStore("drafts").get(draft.id);
     if (saved?.token !== draft.token || saved.attachment?.kind !== "photos")
-      throw Error("This photo draft changed in another window.");
+      throw new DraftChanged("This photo draft changed in another window.");
     const photo = saved.attachment.photos[index];
     const data = photo && (await tx.objectStore("files").get(localKey(draft.id, photo.file)));
     if (!data) throw Error("The original photo is unavailable.");
@@ -567,7 +568,9 @@ export class Journal {
       if ((await sha(bytes)) !== ref.digest) damage.push({ index, ref, reason: "digest" });
     }
     if ((await this.draft(id))?.token !== draft.token)
-      throw Error("This draft changed in another window. Open the latest draft to continue.");
+      throw new DraftChanged(
+        "This draft changed in another window. Open the latest draft to continue.",
+      );
     if (damage.length) return { status: "damaged" as const, draft, damage };
     return { status: "ready" as const, draft, damage };
   }
@@ -591,7 +594,9 @@ export class Journal {
         files = tx.objectStore("files");
       const old = await drafts.get(draft.id);
       if (expected && old?.token !== expected.token)
-        throw Error("This draft changed in another window. Send your version to keep both.");
+        throw new DraftChanged(
+          "This draft changed in another window. Send your version to keep both.",
+        );
       const before = draftRefs(old);
       for (const item of before) {
         if (!next.some((f) => f.digest === item.digest))

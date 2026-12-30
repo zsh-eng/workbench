@@ -22,7 +22,7 @@ import { saveAs } from "../vault/transfer";
 import { missingItem, recoverAttachment, type RepairAction } from "./recovery";
 import { describe, excerpt } from "./stream";
 import type { JournalBody, JournalEvent, Photo } from "./model";
-import { pack, type Journal, type Packed, type Staged } from "./store";
+import { DraftChanged, pack, type Journal, type Packed, type Staged } from "./store";
 import { Clip, Place, useURL } from "./Media";
 import { Recorder } from "./Recorder";
 
@@ -276,6 +276,8 @@ export function Composer({
   }, [active]);
   const [draft, keep] = useState<DraftWriter>();
   const [unwritten, warn] = useState("");
+  const [ownershipLost, setLost] = useState(false);
+  const [readAttempt, retryOpen] = useState(0);
   const edit = draft?.base ?? requested;
   const parents = draft ? draft.parents : resolving;
   const resumed = !!draft && !draft.matches(requested, resolving);
@@ -284,6 +286,12 @@ export function Composer({
   const [retried, setRetried] = useState(false);
   const missing = draft?.unavailable;
   const problem = missing && missingItem(missing);
+  const report = (e: unknown) => {
+    if (missing && e instanceof DraftChanged) {
+      setLost(true);
+      warn("Another window changed this draft.");
+    } else warn(describe(e));
+  };
   const [staged, showAttachment] = useState<Staged>();
   const stage = (next?: Staged) => {
     showAttachment(next);
@@ -303,6 +311,7 @@ export function Composer({
       (writer) => {
         if (!live) return;
         keep(writer);
+        warn("");
         showAttachment(writer.staged);
         type(writer.current?.text ?? requested?.body.text ?? "");
         if (requested)
@@ -311,14 +320,14 @@ export function Composer({
           });
       },
       (e) => {
-        if (live) fault(describe(e));
+        if (live) warn(describe(e));
       },
     );
     return () => {
       live = false;
       alive.current = false;
     };
-  }, [db, requested, resolving, initial, field, fault]);
+  }, [db, requested, resolving, initial, field, readAttempt]);
   useLayoutEffect(() => {
     const el = field.current;
     if (!el || !active || recording) return;
@@ -354,6 +363,36 @@ export function Composer({
     return () => window.removeEventListener("damai:journal-back", escape);
   }, [active, cancel, edit, field, menu, mobile, recording]);
 
+  // A damaged draft cannot be sent to resolve a cross-window conflict.
+  // Read the new owner's version without discarding anything in storage.
+  const reopen = async (copy: boolean) => {
+    if (!ownershipLost || !missing || busy.current) return;
+    busy.current = true;
+    setWork("recovering");
+    try {
+      if (copy && text) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          warn("Copy the caption manually before opening the latest draft.");
+          return;
+        }
+      }
+      const next = await resumeDraft(db, entryKey());
+      if (!alive.current) return;
+      keep(next);
+      showAttachment(next.staged);
+      type(next.current?.text ?? "");
+      setRetried(false);
+      setLost(false);
+      warn("");
+    } catch (e) {
+      if (alive.current) report(e);
+    } finally {
+      busy.current = false;
+      if (alive.current) setWork("");
+    }
+  };
   const saveOriginal = async () => {
     if (!draft?.current || !problem?.previewOnly || busy.current) return;
     try {
@@ -361,7 +400,7 @@ export function Composer({
       const name = (file.name.split(/[\\/]/).pop() || "Photo").replace(/[\p{Cc}:*?"<>|]/gu, "-");
       await saveAs(file, name === "." || name === ".." ? "Photo" : name);
     } catch (e) {
-      if (alive.current) warn(describe(e));
+      if (alive.current) report(e);
     }
   };
   const repair = async (action: RepairAction) => {
@@ -376,8 +415,7 @@ export function Composer({
       setRetried(!!next.unavailable && action === "retry");
       warn("");
     } catch (e) {
-      if (alive.current && !(e instanceof DOMException && e.name === "AbortError"))
-        warn(describe(e));
+      if (alive.current && !(e instanceof DOMException && e.name === "AbortError")) report(e);
     } finally {
       busy.current = false;
       if (alive.current) setWork("");
@@ -486,6 +524,37 @@ export function Composer({
         {unwritten && (
           <div role="alert" {...stylex.props(s.alert)}>
             {unwritten}
+            {!draft && (
+              <button
+                type="button"
+                {...stylex.props(s.restore)}
+                onClick={() => retryOpen((n) => n + 1)}
+              >
+                Retry
+              </button>
+            )}
+            {ownershipLost && missing && (
+              <div>
+                {text && (
+                  <button
+                    type="button"
+                    {...stylex.props(s.restore)}
+                    disabled={!!working}
+                    onClick={() => void reopen(true)}
+                  >
+                    Copy caption and open latest
+                  </button>
+                )}
+                <button
+                  type="button"
+                  {...stylex.props(text ? s.discard : s.restore)}
+                  disabled={!!working}
+                  onClick={() => void reopen(false)}
+                >
+                  {text ? "Discard my caption" : "Open latest draft"}
+                </button>
+              </div>
+            )}
             {edit && (
               <button
                 {...stylex.props(s.discard)}
@@ -504,7 +573,7 @@ export function Composer({
             <Preview staged={staged} stage={stage} />
           </div>
         )}
-        {problem && missing && (
+        {problem && missing && !ownershipLost && (
           <div {...stylex.props(s.edit, s.recovery)} inert={!!working}>
             <div {...stylex.props(s.bar)} role="status">
               <div {...stylex.props(s.message)} title={problem.label}>
@@ -635,7 +704,7 @@ export function Composer({
                   if (alive.current && draft.current === value) warn("");
                 },
                 (e) => {
-                  if (alive.current && draft.current === value) warn(describe(e));
+                  if (alive.current && draft.current === value) report(e);
                 },
               );
             }}

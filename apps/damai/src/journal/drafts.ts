@@ -1,3 +1,4 @@
+import { DraftChanged } from "./store";
 import type { Draft, DraftDamage, Journal, Packed, Staged } from "./store";
 import type { JournalEvent } from "./model";
 
@@ -154,7 +155,7 @@ export async function inspectUnsent(db: Journal, expected?: Draft) {
   const id = entryKey();
   const result = await db.inspectDraft(id);
   if (expected && (result.status === "gone" || result.draft.token !== expected.token))
-    throw Error("This draft changed in another window. Reopen Journal to see it.");
+    throw new DraftChanged("This draft changed in another window. Reopen Journal to see it.");
   if (result.status !== "damaged") return;
   const media = result.draft.attachment;
   if (!media || media.kind === "place" || result.draft.base)

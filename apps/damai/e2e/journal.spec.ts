@@ -1067,3 +1067,71 @@ test("finishing an entry lookup rechecks the draft that would be replaced", asyn
   await expect(rows(app).first()).toContainText("Unpersisted keystroke", { timeout: 1900 });
   await peer.close();
 });
+
+test("a stale private album offers to copy its caption without replacing the new owner", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await stageJetty(app);
+  await expect
+    .poll(() =>
+      app.evaluate(
+        async () =>
+          new Promise<boolean>((resolve, reject) => {
+            const r = indexedDB.open("damai.personal.journal.1");
+            r.onsuccess = () => {
+              const db = r.result,
+                t = db.transaction(["drafts", "files"], "readwrite"),
+                get = t.objectStore("drafts").get("message:new");
+              get.onsuccess = () => {
+                const file = get.result?.attachment?.photos?.[0]?.file;
+                if (file) t.objectStore("files").delete("draft:message:new:" + file.digest);
+              };
+              t.oncomplete = () => {
+                db.close();
+                resolve(!!get.result?.attachment);
+              };
+              t.onabort = () => reject(t.error);
+            };
+          }),
+      ),
+    )
+    .toBe(true);
+  await app.reload();
+  await journal(app);
+  const peer = await context.newPage();
+  await peer.goto("/");
+  await journal(peer);
+  for (const p of [app, peer]) await expect(button(p, "Remove unavailable photo")).toBeVisible();
+  await input(peer).fill("Their caption");
+  await button(peer, "Remove unavailable photo").click();
+  await expect(button(peer, "Send message")).toBeVisible();
+  await input(app).fill("My caption");
+  await expect(button(app, "Copy caption and open latest")).toBeVisible();
+  await app.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          if (!document.body.dataset.allow) throw new Error("Access denied");
+          document.body.dataset.copied = text;
+        },
+      },
+    }),
+  );
+  await button(app, "Copy caption and open latest").click();
+  await expect(app.getByText(/Copy the caption manually/)).toBeVisible();
+  await expect(input(app)).toHaveValue("My caption");
+  await app.evaluate(() => {
+    document.body.dataset.allow = "true";
+  });
+  await button(app, "Copy caption and open latest").click();
+  await expect(input(app)).toHaveValue("Their caption");
+  await expect(app.locator("body")).toHaveAttribute("data-copied", "My caption");
+  await expect(rows(app)).toHaveCount(0);
+  await peer.reload();
+  await journal(peer);
+  await expect(input(peer)).toHaveValue("Their caption");
+  await peer.close();
+});

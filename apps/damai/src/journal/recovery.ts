@@ -1,6 +1,6 @@
 import { pickOriginal, preparePhoto } from "./capture";
 import { inspectUnsent, resumeDraft, type DraftWriter, type UnavailableMedia } from "./drafts";
-import { pack, type Packed } from "./store";
+import { DraftChanged, pack, type Packed } from "./store";
 
 export function missingItem({ body, damage }: UnavailableMedia) {
   if (body.kind === "voice")
@@ -56,6 +56,6 @@ export async function recoverAttachment(writer: DraftWriter, action: RepairActio
   if (remaining) return remaining;
   const next = await resumeDraft(writer.db, writer.id);
   if (next.current?.token !== saved?.token)
-    throw Error("This draft changed in another window. Reopen Journal to see it.");
+    throw new DraftChanged("This draft changed in another window. Reopen Journal to see it.");
   return next;
 }
