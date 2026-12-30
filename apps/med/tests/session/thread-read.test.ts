@@ -1,8 +1,8 @@
 import { expect, test } from "vite-plus/test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { readTranscriptPage } from "../../src/host/agent-transcripts";
+import { readTranscriptPage, transcriptTurns } from "../../src/host/agent-transcripts";
 import type { SessionEvent } from "../../src/shared/agent-session";
 import { readEnough, readTurns, threadText, transcriptEvents } from "../../src/host/thread-read";
 
@@ -183,6 +183,46 @@ test("the browser opens a child transcript while the CLI keeps only the parent a
     ]);
     expect(events[1]!.update).not.toHaveProperty("rawInput");
     expect(JSON.stringify(events)).not.toContain("raw tool data");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a Codex prompt is indexed once, at the message byte offset, as a rollout grows or is replaced", async () => {
+  const root = await mkdtemp(join(tmpdir(), "med-prompts-"));
+  const path = join(root, "rollout.jsonl");
+  const read = () => transcriptTurns({ agent: "codex", id: "sample" }, path);
+  const pair = (text: string) =>
+    lines([
+      {
+        timestamp,
+        type: "response_item",
+        payload: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+      },
+      {
+        timestamp,
+        type: "event_msg",
+        payload: { type: "user_message", message: text, kind: "plain" },
+      },
+    ]);
+  try {
+    const preface = lines([{ timestamp, type: "session_meta", payload: { cwd: "/月/🌕" } }]);
+    const first = preface + pair("Opening prompt");
+    await writeFile(path, first);
+    const initial = await read();
+    expect(initial).toEqual([{ offset: Buffer.byteLength(preface), at, text: "Opening prompt" }]);
+    const next = pair("A new question");
+    await appendFile(path, next.slice(0, 15));
+    expect(await read()).toEqual(initial);
+    await appendFile(path, next.slice(15));
+    const expected = [...initial, { offset: Buffer.byteLength(first), at, text: "A new question" }];
+    const indexes = await Promise.all([read(), read(), read()]);
+    for (const index of indexes) expect(index).toEqual(expected);
+    expect(initial).toHaveLength(1);
+    const replacement = join(root, "replacement.jsonl");
+    await writeFile(replacement, preface + pair("First question") + pair("Last question."));
+    await rename(replacement, path);
+    expect((await read()).map((turn) => turn.text)).toEqual(["First question", "Last question."]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

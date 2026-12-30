@@ -385,7 +385,11 @@ test("adopt keeps a Claude Code or Codex session as a thread by ID or by path, a
   const feet = adopted(await run("adopt", ids.feet, "--title", "Heights in feet"));
   expect(feet).toMatchObject({ id: `codex-${ids.feet}`, title: "Heights in feet" });
   expect((await tab(feet.id))?.session).toEqual({ agent: "codex", id: ids.feet, cwd: repo });
-  expect((await api(`/api/sessions/${feet.id}/turns`)).status).toBe(200);
+  const turns = await api<{ turns: { text: string }[] }>(`/api/sessions/${feet.id}/turns`);
+  expect(turns.status).toBe(200);
+  expect(turns.data.turns.map((turn) => turn.text)).toEqual([
+    "Readers in the US want heights in feet.",
+  ]);
 
   // Codex by path, from its archive, with JSON.
   const archived = JSON.parse(await run("adopt", archivedPath, "--json")) as {
@@ -400,7 +404,11 @@ test("adopt keeps a Claude Code or Codex session as a thread by ID or by path, a
     url: expect.stringMatching(new RegExp(`/review/codex-${ids.archived}$`)),
     session: { agent: "codex", id: ids.archived, archived: true, cwd: glossary },
   });
-  expect((await api(`/api/sessions/${archived.id}/turns`)).status).toBe(200);
+  const older = await api<{ turns: { text: string }[] }>(`/api/sessions/${archived.id}/turns`);
+  expect(older.status).toBe(200);
+  expect(older.data.turns.map((turn) => turn.text)).toEqual([
+    "Show the moon phase beside each tide.",
+  ]);
   // find shows which thread holds a session now.
   expect(await run("find", "feet")).toMatch(new RegExp(`\t${feet.id}$`));
 

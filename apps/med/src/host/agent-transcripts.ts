@@ -851,17 +851,23 @@ export interface TranscriptTurn {
   text: string;
 }
 const MAX_TURN_INDEXES = 32;
-const turnIndexes = new Map<
-  string,
-  { modifiedAt: number; scanned: number; turns: TranscriptTurn[] }
->();
-/** Lines that can be a prompt: a user line that is not a tool result. */
+interface TurnIndex {
+  dev: number;
+  ino: number;
+  size: number;
+  modifiedAt: number;
+  changedAt: number;
+  scanned: number;
+  turns: TranscriptTurn[];
+}
+const turnIndexes = new Map<string, TurnIndex>();
+
+// All three readers accept a message with role "user". In Codex this is a
+// response_item, not the event_msg echo named "user_message". Keep the byte
+// filter permissive. The provider's own reader decides what is a prompt.
 const promptLine = (agent: AgentSession["agent"], line: string) =>
-  agent === "codex"
-    ? line.includes('"user_message"')
-    : agent === "pi"
-      ? line.includes('"message"') && line.includes('"user"')
-      : line.includes('"type":"user"') && !line.includes('"tool_result"');
+  line.includes('"user"') &&
+  (agent === "claude" ? !line.includes('"tool_result"') : line.includes('"message"'));
 
 /**
  * Each prompt in a transcript, with its byte offset. One scan reads the file
@@ -872,27 +878,39 @@ export async function transcriptTurns(
   path: string,
 ): Promise<TranscriptTurn[]> {
   const info = await stat(path);
-  let index = turnIndexes.get(path);
-  if (!index || info.size < index.scanned) index = { modifiedAt: 0, scanned: 0, turns: [] };
-  if (index.modifiedAt === info.mtimeMs) {
+  const known = turnIndexes.get(path);
+  const sameFile = known && known.dev === info.dev && known.ino === info.ino;
+  if (
+    sameFile &&
+    known.size === info.size &&
+    known.modifiedAt === info.mtimeMs &&
+    known.changedAt === info.ctimeMs
+  ) {
     // Refresh LRU order.
     turnIndexes.delete(path);
-    turnIndexes.set(path, index);
-    return index.turns;
+    turnIndexes.set(path, known);
+    return known.turns;
   }
+  // Never append to the published array. Two windows may ask for the new
+  // turns concurrently, or a session file may be replaced at the same path.
+  const previous = sameFile && info.size > known.size ? known : undefined;
+  const turns = previous ? previous.turns.slice() : [];
   const handle = await open(path, "r");
   const reader = createTranscriptReader(session.agent);
   try {
-    let offset = index.scanned;
+    let offset = previous?.scanned ?? 0;
     while (offset < info.size) {
       const length = Math.min(PAGE_BYTES, info.size - offset);
-      const buffer = Buffer.alloc(length);
-      await handle.read(buffer, 0, length, offset);
+      const chunk = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(chunk, 0, length, offset);
+      if (!bytesRead) break;
+      const buffer = chunk.subarray(0, bytesRead);
       const end = buffer.lastIndexOf(10);
       // One line longer than a page: skip it whole.
       if (end < 0) {
-        if (offset + length >= info.size) break;
-        const next = await nextLine(handle, offset + length, info.size);
+        if (offset + bytesRead >= info.size) break;
+        const next = await nextLine(handle, offset + bytesRead, info.size);
+        if (next === undefined) break;
         offset = next;
         continue;
       }
@@ -908,7 +926,7 @@ export async function transcriptTurns(
             const text = update.content.text.trim().split("\n")[0]!.slice(0, 160);
             // Commands and reminders that Claude Code writes as user lines are not prompts.
             if (text && !text.startsWith("<"))
-              index.turns.push({ offset: offset + lineStart, at: event.at, text });
+              turns.push({ offset: offset + lineStart, at: event.at, text });
             break;
           }
         }
@@ -916,13 +934,19 @@ export async function transcriptTurns(
       }
       offset += end + 1;
     }
-    index.scanned = offset;
-    index.modifiedAt = info.mtimeMs;
     turnIndexes.delete(path);
-    turnIndexes.set(path, index);
+    turnIndexes.set(path, {
+      dev: info.dev,
+      ino: info.ino,
+      size: info.size,
+      modifiedAt: info.mtimeMs,
+      changedAt: info.ctimeMs,
+      scanned: offset,
+      turns,
+    });
     while (turnIndexes.size > MAX_TURN_INDEXES)
       turnIndexes.delete(turnIndexes.keys().next().value!);
-    return index.turns;
+    return turns;
   } finally {
     await handle.close();
   }
@@ -933,10 +957,16 @@ async function nextLine(handle: Awaited<ReturnType<typeof open>>, from: number, 
   const buffer = Buffer.alloc(64 * 1024);
   let offset = from;
   while (offset < size) {
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+    const { bytesRead } = await handle.read(
+      buffer,
+      0,
+      Math.min(buffer.length, size - offset),
+      offset,
+    );
+    if (!bytesRead) break;
     const newline = buffer.subarray(0, bytesRead).indexOf(10);
     if (newline >= 0) return offset + newline + 1;
     offset += bytesRead;
   }
-  return size;
+  return undefined;
 }
