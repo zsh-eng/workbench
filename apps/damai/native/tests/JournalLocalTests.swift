@@ -1,0 +1,381 @@
+import Foundation
+
+private struct Failure: Error { let reason: String }
+
+private func check(_ ok: Bool, _ context: String = "", line: Int = #line) throws {
+    if !ok { throw Failure(reason: "JournalLocalTests.swift \(line) \(context)") }
+}
+
+private func rejects(_ reason: JournalProblem, line: Int = #line,
+                     _ block: () async throws -> Void) async throws {
+    do { try await block() }
+    catch let problem as JournalProblem where problem == reason { return }
+    throw Failure(reason: "JournalLocalTests.swift \(line) expected \(reason)")
+}
+
+private func id(_ n: Int) -> String { String(format: "bf068780-c504-4c57-a652-%012llx", Int64(n)) }
+private let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+private extension JournalLocal {
+    func deliver(_ batch: [JournalRecord], local: Bool = false) throws {
+        let db = try database()
+        try db.transaction { for row in batch { try append(db, row, local: local) } }
+    }
+
+    func receiveFile(_ ref: JournalFile, _ data: Data) throws {
+        let db = try database()
+        try db.transaction { try put(db, ref, data) }
+    }
+
+    func inject(_ sql: String) throws { try database().run(sql) }
+    func value(_ sql: String) throws -> String? { try database().one(sql) }
+}
+
+private struct Random {
+    var state: UInt64
+    mutating func pick(_ n: Int) -> Int {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return Int(state >> 32) % n
+    }
+}
+
+private let telegram = JournalRecord.Source(type: "telegram", key: String(repeating: "a", count: 64))
+private func text(_ value: String) -> JournalBody { JournalBody(kind: .text, text: value) }
+private func root(_ n: Int, _ body: JournalBody, at: Int64 = 1_700_000_000_000,
+                  offset: Int = 480) -> JournalRecord {
+    JournalRecord(v: 1, id: id(n), message: id(n), actor: id(2001), clock: 1, parents: [],
+                  createdAt: at, editedAt: at, offset: offset, source: telegram, body: body)
+}
+
+private func edit(_ n: Int, _ parents: [JournalRecord], _ body: JournalBody,
+                  time: Int64 = 1_700_000_000_000) -> JournalRecord {
+    let first = parents[0]
+    return JournalRecord(v: 1, id: id(n), message: first.message, actor: id(2001 + n % 3),
+                         clock: parents.map(\.clock).max()! + 1, parents: parents.map(\.id).sorted(),
+                         createdAt: first.createdAt, editedAt: time, offset: first.offset,
+                         source: first.source, body: body)
+}
+
+// Derive every visible entry from the entire delivered set, with no
+// incremental tip maintenance, links, or SQLite indexes in the oracle.
+private func ranked(_ events: [JournalRecord]) -> [JournalRecord] {
+    events.sorted {
+        if $0.clock != $1.clock { return $0.clock > $1.clock }
+        if $0.editedAt != $1.editedAt { return $0.editedAt > $1.editedAt }
+        return $0.id > $1.id
+    }
+}
+private func project(_ events: [JournalRecord]) -> JournalEntry {
+    let obsolete = Set(events.flatMap(\.parents))
+    return JournalEntry(event: ranked(events)[0], count: events.count,
+                        tips: events.map(\.id).filter { !obsolete.contains($0) }.sorted())
+}
+
+@main
+struct JournalLocalTests {
+    static func main() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let env = ProcessInfo.processInfo.environment
+            let replay = env["DAMAI_JOURNAL_LOCAL_SEED"]
+            guard let first = UInt64(replay ?? "201"),
+                  let cases = Int(env["DAMAI_JOURNAL_LOCAL_CASES"] ?? (replay == nil ? "5" : "1")),
+                  (1...128).contains(cases) else { throw Failure(reason: "Bad Journal seed or case count") }
+            let sentinel = root.appendingPathComponent("outside.sqlite")
+            // An empty file would be a writable SQLite target without NOFOLLOW.
+            let marker = Data()
+            try marker.write(to: sentinel)
+            try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("entries.sqlite"), withDestinationURL: sentinel)
+            try await rejects(.storage) { _ = try await JournalLocal(home: root).page() }
+            try check(try Data(contentsOf: sentinel) == marker)
+            try await delayedFile(JournalLocal(home: root.appendingPathComponent("late")))
+            try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
+            try await limits(JournalLocal(home: root.appendingPathComponent("limits")))
+            try await collisions(JournalLocal(home: root.appendingPathComponent("collisions")))
+            for i in 0..<cases {
+                let seed = first &+ UInt64(i)
+                do { try await simulate(root, seed: seed) }
+                catch { throw Failure(reason: "DAMAI_JOURNAL_LOCAL_SEED=\(seed) \(error)") }
+            }
+            try await drafts(root.appendingPathComponent("staged"))
+            print("Journal local checks passed \(cases) schedules with three SQLite replicas per seed")
+        } catch {
+            print("Journal failed: \(error)")
+            exit(1)
+        }
+    }
+
+    static func delayedFile(_ db: JournalLocal) async throws {
+        let data = Data("A very long walk past the lighthouse 🌅".utf8)
+        let ref = JournalFile(data: data, type: "text/markdown")
+        let doc = JournalBody(kind: .document, text: "A short excerpt", title: "Evening", file: ref)
+        let record = try JournalRecord.make(body: doc, author: id(99), parents: [], now: now, id: id(1))
+        let old = root(2, doc)
+        let replacement = edit(3, [old], text("Replaced"))
+        try await db.deliver([record, old, replacement])
+        try check(try await db.value("SELECT count(*) FROM needed") == "1")
+        try await rejects(.corrupt) { try await db.receiveFile(ref, Data(repeating: 1, count: data.count)) }
+        try check(try await db.value("SELECT count(*) FROM needed") == "1")
+        try check(try await db.page(query: "Lighthouse").isEmpty)
+        try await db.receiveFile(ref, data)
+        try check(try await db.value("SELECT count(*) FROM needed") == "0")
+        try check(try await db.page(query: "Replaced").first?.id == old.id)
+        let malformed = Data([0xc0, 0xaf])
+        let invalid = JournalFile(data: malformed, type: "text/markdown")
+        let bad = root(4, JournalBody(kind: .document, text: "", title: "Test", file: invalid))
+        try await db.deliver([bad])
+        try await db.receiveFile(invalid, malformed)
+        try await rejects(.invalid) { _ = try await db.markdown(bad) }
+        try check(try await db.page(query: "Lighthouse").map(\.id) == [record.id], "late Markdown must become searchable")
+    }
+
+    static func damagedDraft(_ db: JournalLocal) async throws {
+        let clip = Data([2, 7, 4, 1])
+        let file = JournalFile(data: clip, type: "audio/mp4")
+        let voice = JournalBody(kind: .voice, text: "Lunch", file: file, duration: 1200, peaks: [0, 255])
+        let draft = JournalDraft(token: id(8), body: voice)
+        try await db.save(draft, replacing: nil, files: [file.digest: clip])
+        try await db.inject("UPDATE objects SET content=zeroblob(length(content))")
+        try await rejects(.corrupt) { _ = try await db.send(draft, replacing: draft.token, at: now) }
+        try check(try await db.draft(draft.key) == draft)
+        try check(try await db.page().isEmpty)
+    }
+}
+
+extension JournalLocalTests {
+    static func simulate(_ dir: URL, seed: UInt64) async throws {
+        var rng = Random(state: seed)
+        let offsets = [-840, -210, 0, 345, 765, 840]
+        let initial = (1...49).map { i -> JournalRecord in
+            let body = i % 4 == 0 ? JournalBody(kind: .place, text: "Map \(i)", latitude: 1, longitude: 103)
+                : text("Morning \(i) 入海 🌊")
+            return root(i, body, at: 1_835_481_600_000 + Int64(rng.pick(3)) - 1,
+                        offset: offsets[rng.pick(offsets.count)])
+        }
+        let base = initial[22]
+        var branches = (100...102).map { edit($0, [base], text("Writer \($0)")) }
+        // Each author works offline first. The first two exchange edits
+        // and race to resolve them while a third branch stays unseen.
+        var shared = [branches[0], branches[1]]
+        for i in 103...119 {
+            let a = shared[rng.pick(shared.count)]
+            let b = shared[rng.pick(shared.count)]
+            let parents = a.id == b.id || rng.pick(3) > 0 ? [a] : [a, b]
+            let event = edit(i, parents, text("Harbour \(i) 👩🏽‍🔬"), time: Int64(100 + rng.pick(3)))
+            shared.append(event)
+            branches.append(event)
+        }
+        let tips = Set(project(shared).tips)
+        let parents = shared.filter { tips.contains($0.id) }
+        branches += [edit(120, parents, text("Reef")), edit(121, parents, text("Beach")),
+                     edit(122, [branches[2]], text("Wind"))]
+
+        for replica in 0..<3 {
+            let home = dir.appendingPathComponent("seed-\(seed)-\(replica)")
+            var db = JournalLocal(home: home)
+            var waiting = initial + branches
+            var seen = [String: JournalRecord]()
+            if replica < 2 {
+                try await db.deliver([base])
+                try await db.deliver([branches[replica]], local: true)
+                seen[base.id] = base
+                seen[branches[replica].id] = branches[replica]
+            }
+            var restarted = false
+            while !waiting.isEmpty {
+                var batch = [JournalRecord]()
+                for _ in 0..<min(1 + rng.pick(9), waiting.count) {
+                    let i = replica == 2 ? waiting.count - 1 : rng.pick(waiting.count)
+                    batch.append(waiting.remove(at: i))
+                }
+                batch.append(batch[rng.pick(batch.count)])
+                try await db.deliver(batch)
+                for e in batch { seen[e.id] = e }
+                if !restarted && waiting.count < 35 {
+                    db = JournalLocal(home: home)
+                    restarted = true
+                }
+                let versions = seen.values.filter { $0.message == base.id }
+                if !versions.isEmpty {
+                    try check(try await db.head(base.id) == project(versions), "head during delivery")
+                }
+            }
+            let versions = ranked([base] + branches)
+            let first = try await db.history(base.id, limit: 7)
+            let rest = try await db.history(base.id, skip: 7)
+            try check(first + rest == versions)
+            let expected = project(versions)
+            try check(expected.tips == [id(120), id(121), id(122)])
+            let timeline = Dictionary(grouping: seen.values, by: \.message).values.map(project).sorted {
+                ($0.event.createdAt, $0.id) < ($1.event.createdAt, $1.id)
+            }
+            let k = 10 + rng.pick(28), anchor = timeline[k].event
+            try check(try await db.page(limit: 9) == Array(timeline.suffix(9)))
+            try check(try await db.page(edge: anchor, limit: 7) == Array(timeline[(k-7)..<k]))
+            try check(try await db.page(edge: anchor, newer: true, limit: 7) == Array(timeline[(k+1)...(k+7)]))
+            try check(try await db.page(kind: .place) == timeline.filter { $0.body.kind == .place })
+            let draft = JournalDraft(body: text("Café 🌊"), parents: expected.tips, base: base.id)
+            let accepted = try await db.send(draft, replacing: nil, at: Date(timeIntervalSince1970: 5))
+            try check(!accepted.conflict && accepted.count == versions.count + 1)
+            try check(accepted.event.offset == base.offset && accepted.event.source == telegram)
+            try check(accepted.event.createdAt == base.createdAt && accepted.event.day == base.day)
+            db = JournalLocal(home: home)
+            try check(try await db.head(base.id) == accepted)
+            try check(try await db.page(query: "ＣＡＦＥ") == [accepted])
+            try check(try await db.value("SELECT count(*) FROM pending") == (replica == 2 ? "1" : "2"))
+        }
+    }
+
+    static func limits(_ db: JournalLocal) async throws {
+        let edge = String(repeating: "🌊", count: 16_384)
+        try check(text(edge).valid() && !text(edge + "a").valid())
+        let blank = " \u{FEFF}\u{3000}\u{2003}\n\t"
+        try check(!text(blank).valid())
+        try check(text("\u{85}").valid() && text("\u{200B}").valid())
+        try await rejects(.invalid) {
+            _ = try await db.send(JournalDraft(name: blank, markdown: "Body"), replacing: nil, at: now)
+        }
+        let midnight: Int64 = 1_835_481_600_000
+        let before = root(1, text(edge), at: midnight, offset: -840)
+        let after = root(2, text("海"), at: midnight, offset: 840)
+        try check(after.day == before.day + 1)
+        try await db.deliver([before, after])
+        try await rejects(.invalid) { try root(3, text("Outside"), offset: 841).validate() }
+        try await rejects(.invalid) { try root(4, text("Outside"), at: -1).validate() }
+        try await rejects(.invalid) {
+            _ = try JournalRecord.make(body: text("Bad"), author: id(1), parents: [], now: now,
+                                       id: "01234567-1234-fabc-0000-01234567890a")
+        }
+
+        // Exercise wire limits without allocating a single oversized file.
+        func ref(_ bytes: Int, _ type: String) throws -> JournalFile {
+            let payload = #"{"digest":"\#(telegram.key)","size":\#(bytes),"type":"\#(type)"}"#
+            return try JSONDecoder().decode(JournalFile.self, from: Data(payload.utf8))
+        }
+        for mb in [4, 8, 32, 64] {
+            let bytes = mb * 1024 * 1024
+            try check(try ref(bytes, "image/jpeg").valid(upTo: mb))
+            try check(try !ref(bytes + 1, "image/jpeg").valid(upTo: mb))
+        }
+        let audio = JournalFile(data: Data([4]), type: "audio/mp4")
+        var voice = JournalBody(kind: .voice, text: "", file: audio, duration: 86_400_000,
+                                peaks: Array(repeating: 255, count: 128), transcript: edge)
+        try check(voice.valid())
+        voice.peaks?.append(0)
+        try check(!voice.valid())
+        let escaped = String(repeating: "\0", count: 32768)
+        voice = JournalBody(kind: .voice, text: escaped, file: audio, duration: 0, peaks: [], transcript: escaped)
+        try await rejects(.tooLarge) { try await db.deliver([root(7, voice)]) }
+        try check(try await db.event(id(7)) == nil)
+        var place = JournalBody(kind: .place, text: "", latitude: -90, longitude: 180, accuracy: 1e8,
+                                label: String(repeating: "👏", count: 256))
+        try check(place.valid())
+        place.longitude = 180.001
+        try check(!place.valid())
+
+        let records = (100..<165).map { edit($0, [before], text("Branch")) }
+        try await db.deliver(records)
+        try check(try await db.history(before.id).count == 64)
+        try check(try await db.history(before.id, skip: 64).count == 2)
+        try await rejects(.invalid) { try await db.deliver([edit(200, records, text("Too many"))]) }
+        let maxParents = edit(201, Array(records.prefix(64)), text("Partial resolution"))
+        try await db.deliver([maxParents])
+        try check(try await db.head(before.id)?.tips == [id(164), maxParents.id])
+    }
+
+    static func collisions(_ db: JournalLocal) async throws {
+        let original = root(1, text("Café"))
+        let other = root(2, text("Another"))
+        try await db.deliver([original, original])
+        // Swift considers these strings canonically equivalent. The wire
+        // payloads differ, so reusing the original ID must roll back all rows.
+        try await rejects(.invalid) { try await db.deliver([other, root(1, text("Cafe\u{301}"))]) }
+        try check(try await db.event(other.id) == nil)
+        try check(try await db.history(original.id) == [original])
+        let future = edit(3, [other], text("From another device"))
+        try await rejects(.invalid) { try await db.deliver([future], local: true) }
+        try await db.deliver([future])
+        try await rejects(.invalid) { try await db.deliver([root(2, other.body, offset: -240)]) }
+        try check(try await db.event(other.id) == nil)
+        try await db.deliver([other])
+        try check(try await db.head(other.id) == project([other, future]))
+        let invalid = JournalRecord(v: 1, id: id(5), message: id(4), actor: id(77), clock: 7, parents: [id(4)],
+                                    createdAt: other.createdAt, editedAt: 1, offset: other.offset,
+                                    source: telegram, body: text("Unproven"))
+        try await db.deliver([invalid])
+        try await rejects(.invalid) { try await db.deliver([root(4, text("Late parent"))]) }
+        try check(try await db.event(id(4)) == nil)
+    }
+
+    static func drafts(_ home: URL) async throws {
+        var db = JournalLocal(home: home)
+        let other = JournalLocal(home: home)
+        let original = Data("camera".utf8), small = Data("preview".utf8)
+        let file = JournalFile(data: original, type: "image/heic")
+        let preview = JournalFile(data: small, type: "image/jpeg")
+        let photo = JournalPhoto(file: file, preview: preview, name: "海 🌊.heic", width: 100000,
+                                 height: 1, takenAt: 2, modifiedAt: 3)
+        var album = JournalBody(kind: .photos, text: "Lunch", photos: Array(repeating: photo, count: 12))
+        try check(album.valid())
+        album.photos?.append(photo)
+        try check(!album.valid())
+        album.photos = [photo]
+        let files = [file.digest: original, preview.digest: small]
+        let draft = JournalDraft(token: id(1), body: album)
+        try await db.save(draft, replacing: nil, files: files)
+        let stale = JournalDraft(token: id(2), body: text("Different"))
+        try await rejects(.changed) { try await other.save(stale, replacing: nil) }
+        try await other.discard(draft.key, token: stale.token)
+        try check(try await db.draft(draft.key) == draft)
+
+        let missing = JournalDraft(token: id(3), body: JournalBody(kind: .voice, text: "",
+            file: JournalFile(data: Data([7]), type: "audio/mp4"), duration: 1, peaks: []))
+        try await rejects(.missing) { try await db.save(missing, replacing: draft.token) }
+        try check(try await db.draft(draft.key) == draft)
+        try check(try await db.value("SELECT count(*) FROM staged") == "2")
+
+        // Abort after revisions, pending, refs, heads and search have all been written.
+        try await db.inject("CREATE TEMP TRIGGER fail BEFORE DELETE ON drafts BEGIN SELECT raise(ABORT,'cut'); END")
+        try await rejects(.storage) { _ = try await db.send(draft, replacing: draft.token, at: now) }
+        try await db.inject("DROP TRIGGER fail")
+        for table in ["pending", "heads", "revisions", "refs", "search"] {
+            try check(try await other.value("SELECT count(*) FROM " + table) == "0")
+        }
+        try check(try await other.draft(draft.key) == draft)
+        try check(try await other.bytes(file) == original)
+        let isolated = JournalLocal(home: home.appendingPathComponent("isolated"))
+        try await rejects(.missing) { _ = try await isolated.bytes(file) }
+
+        let saved = try await db.send(draft, replacing: draft.token, at: now)
+        try check(try await db.draft(draft.key) == nil)
+        try check(try await db.page(query: "海").first?.body == album)
+        let newer = JournalDraft(token: id(4), body: album, parents: [saved.id], base: saved.id)
+        try await other.save(newer, replacing: nil)
+        try await other.discard(newer.key, token: newer.token)
+        try check(try await db.bytes(preview) == small)
+
+        let bytes = Data("Staged only".utf8)
+        let clip = JournalFile(data: bytes, type: "audio/mp4")
+        let voice = JournalBody(kind: .voice, text: "", file: clip, duration: 1, peaks: [])
+        let first = JournalDraft(token: id(10), body: voice)
+        let second = JournalDraft(token: id(11), body: voice, parents: [saved.id], base: saved.id)
+        try await db.save(first, replacing: nil, files: [clip.digest: bytes])
+        try await other.save(second, replacing: nil)
+        try await db.discard(first.key, token: first.token)
+        try check(try await other.bytes(clip) == bytes)
+        try await other.discard(second.key, token: second.token)
+        try await rejects(.missing) { _ = try await db.bytes(clip) }
+
+        let markdown = "\u{FEFF}# 測試\r\n\r\n" + String(repeating: "🧑🏻‍🚀", count: 180) + "\nCafé"
+        let doc = JournalDraft(name: "測試", markdown: markdown)
+        let value = try await db.send(doc, replacing: nil, at: now)
+        db = JournalLocal(home: home)
+        try check(try await db.bytes(value.body.file!) == Data(markdown.utf8), "SQLite preserved the original bytes")
+        let loaded = try await db.markdown(value.event)
+        try check(loaded.utf8.elementsEqual(markdown.utf8), "Markdown must preserve BOM and CRLF")
+        try check(value.body.text.utf16.count <= 640)
+        try check(try await db.page(query: "cafe").map(\.id) == [value.id])
+    }
+}

@@ -1,0 +1,376 @@
+import Foundation
+import SQLite3
+import Darwin
+
+// A dedicated store outside the vault and its agent API. Database handles,
+// image hashing, revision validation and body search all live off the UI actor.
+final class JournalSQL {
+    enum Arg {
+        case s(String), i(Int64), data(Data)
+    }
+    private let handle: OpaquePointer
+
+    init(_ folder: URL) throws {
+        // Darwin's /var alias is itself a symlink. Resolve only the system
+        // directory so SQLite can still refuse a substituted database file.
+        guard let root = realpath(folder.path, nil) else { throw JournalProblem.storage }
+        defer { free(root) }
+        let filename = String(cString: root) + "/entries.sqlite"
+        var db: OpaquePointer?
+        let flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX | SQLITE_OPEN_NOFOLLOW
+        guard sqlite3_open_v2(filename, &db, flags, nil) == SQLITE_OK, let opened = db else {
+            sqlite3_close(db)
+            throw JournalProblem.storage
+        }
+        handle = opened
+        sqlite3_busy_timeout(handle, 5000)
+    }
+    deinit { sqlite3_close_v2(handle) }
+
+    func run(_ sql: String, _ args: [Arg] = []) throws {
+        _ = try read(sql, args) { _ in () }
+    }
+
+    func read<Value>(_ sql: String, _ args: [Arg] = [], row: (OpaquePointer) throws -> Value) throws -> [Value] {
+        var ref: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, sql, -1, &ref, nil) == SQLITE_OK, let stmt = ref else {
+            throw JournalProblem.storage
+        }
+        defer { sqlite3_finalize(stmt) }
+        let copy = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        guard sqlite3_bind_parameter_count(stmt) == args.count else { throw JournalProblem.storage }
+        for (index, arg) in args.enumerated() {
+            let i = Int32(index + 1)
+            let code: Int32
+            switch arg {
+            case .s(let text):
+                code = sqlite3_bind_text(stmt, i, text, Int32(text.utf8.count), copy)
+            case .i(let value): code = sqlite3_bind_int64(stmt, i, value)
+            case .data(let data):
+                code = data.isEmpty ? sqlite3_bind_zeroblob(stmt, i, 0) : data.withUnsafeBytes {
+                    sqlite3_bind_blob(stmt, i, $0.baseAddress, Int32($0.count), copy)
+                }
+            }
+            guard code == SQLITE_OK else { throw JournalProblem.storage }
+        }
+        var results: [Value] = []
+        while true {
+            switch sqlite3_step(stmt) {
+            case SQLITE_ROW: results.append(try row(stmt))
+            case SQLITE_DONE: return results
+            default: throw JournalProblem.storage
+            }
+        }
+    }
+
+    static func bytes(_ stmt: OpaquePointer, _ column: Int32 = 0) -> Data {
+        let count = Int(sqlite3_column_bytes(stmt, column))
+        guard count > 0, let start = sqlite3_column_blob(stmt, column) else { return Data() }
+        return Data(bytes: start, count: count)
+    }
+    static func string(_ stmt: OpaquePointer, _ column: Int32 = 0) -> String {
+        String(decoding: bytes(stmt, column), as: UTF8.self)
+    }
+    func one(_ sql: String, _ args: [Arg] = []) throws -> String? {
+        try read(sql, args) { Self.string($0) }.first
+    }
+    func data(_ sql: String, _ args: [Arg] = []) throws -> Data? {
+        try read(sql, args) { Self.bytes($0) }.first
+    }
+    func transaction<T>(_ block: () throws -> T) throws -> T {
+        try run("BEGIN IMMEDIATE")
+        do {
+            let result = try block()
+            try run("COMMIT")
+            return result
+        } catch {
+            try? run("ROLLBACK")
+            throw error
+        }
+    }
+}
+
+actor JournalLocal {
+    static let personal = JournalLocal(home: URL.applicationSupportDirectory.appending(path: "Journal", directoryHint: .isDirectory))
+    let home: URL
+    private var connection: JournalSQL?
+    private var encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    init(home: URL) {
+        self.home = home
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
+    }
+
+    func database() throws -> JournalSQL {
+        if let connection { return connection }
+        var attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        #if os(iOS)
+        attributes[.protectionKey] = FileProtectionType.completeUntilFirstUserAuthentication
+        #endif
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: attributes)
+        let db = try JournalSQL(home)
+        try db.run("PRAGMA journal_mode=WAL")
+        try db.run("PRAGMA synchronous=FULL")
+        try db.run("PRAGMA foreign_keys=ON")
+        try db.transaction {
+            switch try db.one("PRAGMA user_version") {
+            case "0":
+                for sql in [
+                    "CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+                    "CREATE TABLE revisions(id TEXT PRIMARY KEY, message TEXT NOT NULL, clock INTEGER NOT NULL, edited INTEGER NOT NULL, payload BLOB NOT NULL)",
+                    "CREATE INDEX history ON revisions(message,clock DESC,edited DESC,id DESC)",
+                    "CREATE TABLE links(parent TEXT NOT NULL, child TEXT NOT NULL, PRIMARY KEY(parent,child)) WITHOUT ROWID",
+                    "CREATE TABLE heads(message TEXT PRIMARY KEY, created INTEGER NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL REFERENCES revisions(id), n INTEGER NOT NULL, tips BLOB NOT NULL)",
+                    "CREATE INDEX timeline ON heads(created,message)",
+                    "CREATE INDEX filtered ON heads(kind,created,message)",
+                    "CREATE TABLE search(message TEXT PRIMARY KEY, body TEXT NOT NULL)",
+                    "CREATE TABLE objects(digest TEXT PRIMARY KEY, content BLOB NOT NULL)",
+                    "CREATE TABLE refs(digest TEXT NOT NULL, revision TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY(digest,revision)) WITHOUT ROWID",
+                    "CREATE TABLE drafts(key TEXT PRIMARY KEY, token TEXT NOT NULL, content BLOB NOT NULL)",
+                    "CREATE TABLE staged(key TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(key,digest)) WITHOUT ROWID",
+                    "CREATE TABLE pending(clock INTEGER NOT NULL, id TEXT NOT NULL, PRIMARY KEY(clock,id)) WITHOUT ROWID",
+                    "CREATE TABLE needed(digest TEXT PRIMARY KEY, priority INTEGER NOT NULL, ref BLOB NOT NULL)",
+                    "PRAGMA user_version=1"
+                ] { try db.run(sql) }
+                try db.run("INSERT INTO settings VALUES ('author',?)", [.s(UUID().uuidString.lowercased())])
+            case "1": break
+            default: throw JournalProblem.version
+            }
+        }
+        connection = db
+        return db
+    }
+
+    func event(_ id: String) throws -> JournalRecord? {
+        guard let data = try database().data("SELECT payload FROM revisions WHERE id=?", [.s(id)]) else { return nil }
+        return try decoder.decode(JournalRecord.self, from: data)
+    }
+    func history(_ message: String, limit: Int = 64, skip: Int = 0) throws -> [JournalRecord] {
+        try database().read("""
+            SELECT payload FROM revisions WHERE message=? ORDER BY clock DESC,edited DESC,id DESC LIMIT ? OFFSET ?
+            """, [.s(message), .i(Int64(limit)), .i(Int64(skip))]) {
+            try decoder.decode(JournalRecord.self, from: JournalSQL.bytes($0))
+        }
+    }
+
+    private func entry(_ statement: OpaquePointer) throws -> JournalEntry {
+        try JournalEntry(event: decoder.decode(JournalRecord.self, from: JournalSQL.bytes(statement)),
+                         count: Int(sqlite3_column_int64(statement, 1)),
+                         tips: decoder.decode([String].self, from: JournalSQL.bytes(statement, 2)))
+    }
+
+    func head(_ message: String) throws -> JournalEntry? {
+        try database().read("""
+            SELECT r.payload,h.n,h.tips FROM heads h JOIN revisions r ON r.id=h.id WHERE h.message=?
+            """, [.s(message)], row: entry).first
+    }
+
+    func page(kind: JournalKind? = nil, edge: JournalRecord? = nil, newer: Bool = false,
+              limit: Int = 41, query: String? = nil) throws -> [JournalEntry] {
+        var sql = "SELECT r.payload,h.n,h.tips FROM heads h JOIN revisions r ON r.id=h.id WHERE 1"
+        var args: [JournalSQL.Arg] = []
+        if let kind {
+            sql += " AND h.kind=?"
+            args.append(.s(kind.rawValue))
+        }
+        if let edge {
+            sql += " AND (h.created,h.message)" + (newer ? ">" : "<") + "(?,?)"
+            args += [.i(edge.createdAt), .s(edge.message)]
+        }
+        if let query, !query.isEmpty {
+            sql += " AND EXISTS(SELECT 1 FROM search s WHERE s.message=h.message AND instr(s.body,?)>0)"
+            args.append(.s(Self.fold(query)))
+        }
+        sql += newer ? " ORDER BY h.created,h.message" : " ORDER BY h.created DESC,h.message DESC"
+        sql += " LIMIT ?"
+        args.append(.i(Int64(limit)))
+        let rows = try database().read(sql, args, row: entry)
+        return newer ? rows : rows.reversed()
+    }
+
+    private static func fold(_ text: String) -> String {
+        text.precomposedStringWithCompatibilityMapping.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    func index(_ db: JournalSQL, _ event: JournalRecord) throws {
+        let body = event.body
+        var text = [body.title, body.text, body.label, body.transcript].compactMap { $0 }.joined(separator: "\n")
+        if let photos = body.photos { for photo in photos { text += "\n" + photo.name } }
+        if body.kind == .document, let file = body.file,
+           let bytes = try db.data("SELECT content FROM objects WHERE digest=?", [.s(file.digest)]) {
+            text += "\n" + String(decoding: bytes, as: UTF8.self)
+        }
+        try db.run("INSERT OR REPLACE INTO search VALUES(?,?)", [.s(event.message), .s(Self.fold(text))])
+    }
+
+    func bytes(_ file: JournalFile) throws -> Data {
+        guard let data = try database().data("SELECT content FROM objects WHERE digest=?", [.s(file.digest)]) else {
+            throw JournalProblem.missing
+        }
+        guard data.count == file.size, JournalFile.hash(data) == file.digest else { throw JournalProblem.corrupt }
+        return data
+    }
+
+    func markdown(_ record: JournalRecord) throws -> String {
+        guard let file = record.body.file, record.body.kind == .document else { throw JournalProblem.invalid }
+        // Foundation's String(data:encoding:) consumes a leading BOM. Keep
+        // it as part of the editable source and reject invalid UTF-8.
+        let data = try bytes(file), text = String(decoding: data, as: UTF8.self)
+        guard text.utf8.elementsEqual(data) else { throw JournalProblem.invalid }
+        return text
+    }
+
+    func draft(_ key: String) throws -> JournalDraft? {
+        guard let data = try database().data("SELECT content FROM drafts WHERE key=?", [.s(key)]) else { return nil }
+        return try decoder.decode(JournalDraft.self, from: data)
+    }
+
+    private func unstage(_ db: JournalSQL, _ key: String, token: String?) throws {
+        guard let token, try db.one("SELECT token FROM drafts WHERE key=?", [.s(key)]) == token else { return }
+        let files = try db.read("SELECT digest FROM staged WHERE key=?", [.s(key)]) { JournalSQL.string($0) }
+        try db.run("DELETE FROM drafts WHERE key=?", [.s(key)])
+        try db.run("DELETE FROM staged WHERE key=?", [.s(key)])
+        for digest in files {
+            try db.run("""
+                DELETE FROM objects WHERE digest=? AND NOT EXISTS(SELECT 1 FROM refs WHERE digest=?)
+                 AND NOT EXISTS(SELECT 1 FROM staged WHERE digest=?)
+                """, [.s(digest), .s(digest), .s(digest)])
+        }
+    }
+
+    func discard(_ key: String, token: String?) throws {
+        let db = try database()
+        try db.transaction { try unstage(db, key, token: token) }
+    }
+
+    func save(_ value: JournalDraft, replacing token: String?, files: [String: Data] = [:]) throws {
+        let db = try database()
+        try db.transaction {
+            guard try db.one("SELECT token FROM drafts WHERE key=?", [.s(value.key)]) == token else { throw JournalProblem.changed }
+            let old = try db.read("SELECT digest FROM staged WHERE key=?", [.s(value.key)]) { JournalSQL.string($0) }
+            try db.run("DELETE FROM staged WHERE key=?", [.s(value.key)])
+            for ref in value.body.files {
+                if let data = files[ref.digest] { try put(db, ref, data) }
+                guard try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)]) == String(ref.size)
+                else { throw JournalProblem.missing }
+                try db.run("INSERT OR IGNORE INTO staged VALUES(?,?)", [.s(value.key), .s(ref.digest)])
+            }
+            try db.run("INSERT OR REPLACE INTO drafts VALUES(?,?,?)", [.s(value.key), .s(value.token), .data(try encoder.encode(value))])
+            for digest in old where !value.body.files.contains(where: { $0.digest == digest }) {
+                try db.run("""
+                    DELETE FROM objects WHERE digest=? AND NOT EXISTS(SELECT 1 FROM refs WHERE digest=?)
+                     AND NOT EXISTS(SELECT 1 FROM staged WHERE digest=?)
+                    """, [.s(digest), .s(digest), .s(digest)])
+            }
+        }
+    }
+
+    func put(_ db: JournalSQL, _ file: JournalFile, _ data: Data) throws {
+        guard file.size == data.count, JournalFile.hash(data) == file.digest else { throw JournalProblem.corrupt }
+        try db.run("INSERT OR REPLACE INTO objects VALUES (?,?)", [.s(file.digest), .data(data)])
+        try db.run("DELETE FROM needed WHERE digest=?", [.s(file.digest)])
+        let documents = try db.read("""
+            SELECT r.payload FROM refs f JOIN revisions r ON r.id=f.revision
+            JOIN heads h ON h.message=r.message AND h.id=r.id
+            WHERE f.digest=? AND h.kind='document'
+            """, [.s(file.digest)]) { try decoder.decode(JournalRecord.self, from: JournalSQL.bytes($0)) }
+        for doc in documents { try index(db, doc) }
+    }
+
+    // Validate both sides of every link. A newer page can include children
+    // before their parents have arrived, including during a partial restart.
+    @discardableResult
+    func append(_ db: JournalSQL, _ record: JournalRecord, local: Bool) throws -> Bool {
+        try record.validate()
+        if let existing = try event(record.id) {
+            guard try encoder.encode(existing) == encoder.encode(record) else { throw JournalProblem.invalid }
+            return false
+        }
+        let payload = try encoder.encode(record)
+        guard payload.count <= 256 * 1024 else { throw JournalProblem.tooLarge }
+        let known = try record.parents.compactMap { try event($0) }
+        if local && known.count != record.parents.count { throw JournalProblem.invalid }
+        try record.verify(known)
+        let previous = try head(record.message)
+        if let before = previous?.event {
+            guard before.createdAt == record.createdAt && before.offset == record.offset && before.source == record.source else {
+                throw JournalProblem.invalid
+            }
+        }
+        let children = try db.read("SELECT child FROM links WHERE parent=?", [.s(record.id)]) { JournalSQL.string($0) }
+        try db.run("INSERT INTO revisions VALUES (?,?,?,?,?)",
+                   [.s(record.id), .s(record.message), .i(record.clock), .i(record.editedAt), .data(payload)])
+        for parent in record.parents { try db.run("INSERT INTO links VALUES(?,?)", [.s(parent), .s(record.id)]) }
+        for id in children {
+            guard let child = try event(id) else { throw JournalProblem.invalid }
+            try child.verify(try child.parents.compactMap { try event($0) })
+        }
+        for ref in record.body.files {
+            if let length = try db.one("SELECT size FROM refs WHERE digest=? LIMIT 1", [.s(ref.digest)]),
+               length != String(ref.size) { throw JournalProblem.invalid }
+            try db.run("INSERT OR IGNORE INTO refs VALUES(?,?,?)", [.s(ref.digest), .s(record.id), .i(Int64(ref.size))])
+            let length = try db.one("SELECT length(content) FROM objects WHERE digest=?", [.s(ref.digest)])
+            if let length {
+                guard length == String(ref.size) else { throw JournalProblem.corrupt }
+            } else {
+                guard !local else { throw JournalProblem.missing }
+                let small = record.body.kind == .document || record.body.photos?.contains { $0.preview.digest == ref.digest } == true
+                try db.run("""
+                    INSERT INTO needed VALUES(?,?,?) ON CONFLICT(digest)
+                     DO UPDATE SET priority=min(priority,excluded.priority)
+                    """, [.s(ref.digest), .i(small ? 0 : 1), .data(try encoder.encode(ref))])
+            }
+        }
+        var tips = (previous?.tips ?? []).filter { !record.parents.contains($0) }
+        if children.isEmpty { tips.append(record.id) }
+        let winner = previous.map { record.wins(over: $0.event) ? record : $0.event } ?? record
+        let count = Int64(previous?.count ?? 0) + 1
+        try db.run("INSERT OR REPLACE INTO heads VALUES (?,?,?,?,?,?)",
+                   [.s(record.message), .i(record.createdAt), .s(winner.body.kind.rawValue), .s(winner.id), .i(count),
+                    .data(try encoder.encode(tips.sorted()))])
+        if winner.id == record.id { try index(db, winner) }
+        if local { try db.run("INSERT INTO pending VALUES(?,?)", [.i(record.clock), .s(record.id)]) }
+        return true
+    }
+
+    func send(_ draft: JournalDraft, replacing token: String?, files: [String: Data] = [:],
+              at now: Date = .now) throws -> JournalEntry {
+        let db = try database()
+        var body = draft.body
+        var attachments = files
+        if let text = draft.markdown {
+            guard !text.trimmingCharacters(in: .journalSpaces).isEmpty, let title = draft.name else {
+                throw JournalProblem.invalid
+            }
+            let data = Data(text.utf8)
+            guard data.count <= 8 * 1024 * 1024 else { throw JournalProblem.tooLarge }
+            let file = JournalFile(data: data, type: "text/markdown")
+            attachments[file.digest] = data
+            let excerpt = text.prefix(2048).split(separator: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "#*>"))) }
+                .first { !$0.isEmpty && $0 != title } ?? ""
+            // UTF-16 wire limit. Cut at a grapheme boundary.
+            var short = ""
+            for ch in excerpt.prefix(180) {
+                if short.utf16.count + ch.utf16.count > 640 { break }
+                short.append(ch)
+            }
+            body = JournalBody(kind: .document, text: short, title: title.trimmingCharacters(in: .journalSpaces), file: file)
+        }
+        guard let author = try db.one("SELECT value FROM settings WHERE key='author'") else { throw JournalProblem.storage }
+        let parents = try draft.parents.compactMap { try event($0) }
+        guard draft.parents.count == parents.count, draft.base == parents.first?.message else { throw JournalProblem.invalid }
+        let record = try JournalRecord.make(body: body, author: author, parents: parents, now: now)
+        return try db.transaction {
+            for ref in body.files {
+                if let data = attachments[ref.digest] { try put(db, ref, data) }
+                else { _ = try bytes(ref) }
+            }
+            try append(db, record, local: true)
+            try unstage(db, draft.key, token: token)
+            guard let result = try head(record.message) else { throw JournalProblem.storage }
+            return result
+        }
+    }
+}
