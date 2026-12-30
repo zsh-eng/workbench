@@ -1291,40 +1291,6 @@ describe("saved reviews", () => {
     await expect.element(view).toMatchTextContent(/Looks right\./);
   });
 
-  test("⌘⇧B shows and hides the review, the pane beside the session", async () => {
-    await mountApp({ savedReview: true });
-    const pane = page.getByRole("region", { name: "Agent session" });
-    const shows = (id: string) =>
-      document.querySelector(`[data-pane="${id}"]`)?.checkVisibility() ?? false;
-    const press = () => userEvent.keyboard("{Control>}{Shift>}B{/Shift}{/Control}");
-    // The session hides at first: hiding the review brings it back, alone.
-    await expect.element(page.getByRole("button", { name: "Show agent session" })).toBeVisible();
-    await press();
-    await expect.element(pane).toBeVisible();
-    await expect.poll(() => shows("review")).toBe(false);
-    // The review shows beside the session, and hides again.
-    await press();
-    await expect.poll(() => shows("review")).toBe(true);
-    await expect.element(pane).toBeVisible();
-    await press();
-    await expect.poll(() => shows("review")).toBe(false);
-    await expect.element(pane).toBeVisible();
-
-    // An expanded review hides at one press, and the session fills the row.
-    await press();
-    await expect.poll(() => shows("review")).toBe(true);
-    await page.getByRole("button", { name: "Expand review" }).click();
-    await expect
-      .poll(() => document.querySelector('[data-pane="session"]')?.hasAttribute("inert"))
-      .toBe(true);
-    await press();
-    await expect.poll(() => shows("review")).toBe(false);
-    await expect
-      .poll(() => document.querySelector('[data-pane="session"]')?.hasAttribute("inert"))
-      .toBe(false);
-    await expect.element(pane).toBeVisible();
-  });
-
   test("shows Codex review findings read-only, at their lines or in the Codex panel", async () => {
     const finding = (id: string, path: string, line: number, priority: number, title: string) => ({
       id,

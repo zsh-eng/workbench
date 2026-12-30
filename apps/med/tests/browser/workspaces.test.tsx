@@ -84,6 +84,49 @@ test("keeps branch workspaces live, switches by shortcut, and restores them", as
   expect(document.querySelectorAll("[data-review-status]")).toHaveLength(1);
 });
 
+test("⌘⇧B shows and hides the review, the pane beside the session", async () => {
+  // A saved review needs its thread workspace for the panel shortcut.
+  // A standalone review has no adjacent session to return to.
+  const host = createHost();
+  render(host);
+  await expect.poll(() => shown()?.dataset.reviewStatus).toBe("ready");
+  host.setThreads([thread("agent")]);
+  await page.getByRole("button", { name: /^Agent review/ }).click();
+  await expect.poll(() => shown()?.dataset.reviewId).toBe("agent-target");
+  const slot = document.querySelector('[data-workspace-slot="thread-agent"]')!;
+
+  const pane = page.getByRole("region", { name: "Agent session" });
+  const shows = (id: string) =>
+    slot.querySelector(`[data-pane="${id}"]`)?.checkVisibility() ?? false;
+  const press = () => userEvent.keyboard("{Control>}{Shift>}B{/Shift}{/Control}");
+  // The session hides at first: hiding the review brings it back, alone.
+  await expect.element(page.getByRole("button", { name: "Show agent session" })).toBeVisible();
+  await press();
+  await expect.element(pane).toBeVisible();
+  await expect.poll(() => shows("review")).toBe(false);
+  // The review shows beside the session, and hides again.
+  await press();
+  await expect.poll(() => shows("review")).toBe(true);
+  await expect.element(pane).toBeVisible();
+  await press();
+  await expect.poll(() => shows("review")).toBe(false);
+  await expect.element(pane).toBeVisible();
+
+  // An expanded review hides at one press, and the session fills the row.
+  await press();
+  await expect.poll(() => shows("review")).toBe(true);
+  await userEvent.keyboard("{Meta>}e{/Meta}");
+  await expect
+    .poll(() => slot.querySelector('[data-pane="session"]')?.hasAttribute("inert"))
+    .toBe(true);
+  await press();
+  await expect.poll(() => shows("review")).toBe(false);
+  await expect
+    .poll(() => slot.querySelector('[data-pane="session"]')?.hasAttribute("inert"))
+    .toBe(false);
+  await expect.element(pane).toBeVisible();
+});
+
 test("a thread in view loads out of sight, and its first visit shows that slot", async () => {
   const host = createHost();
   render(host);
