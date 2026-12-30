@@ -267,7 +267,8 @@ export async function changeText(
   // Deleting one of two equal lines and appending a new one leaves
   // the same string. Dropping those explicit edits would let a stale
   // offline delete erase a different line after the next merge.
-  if (text === a.text && !edits?.length) return a;
+  if (text === a.text && !edits?.some(([from, to, start, end]) => from !== to || start !== end))
+    return a;
   if (!text.isWellFormed()) throw Error("Incomplete Unicode character.");
   const writing = await openNote(a);
   try {

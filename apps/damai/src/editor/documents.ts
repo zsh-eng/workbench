@@ -438,17 +438,24 @@ export class Documents {
           throw Error("A draft contains an incomplete character. It remains on this device.");
         const latest = this.vault.entries.get(draft.id);
         const options = { draft, recovering: true };
-        // Only replay exact positions against the same snapshot under
-        // the writer lock. A line move can leave the text identical and
-        // still change the IDs that a disconnected writer is editing.
+        const owned = locks && !draft.separate;
         const exact =
-          locks &&
+          owned &&
           latest &&
-          !draft.separate &&
           latest.text === draft.base.text &&
           latest.snapshot === draft.base.snapshot;
+        // Two independent moves can each leave the string unchanged.
+        // Replay from our own base and let Loro merge into the latest
+        // snapshot. An unresolved preceding checkpoint may already have
+        // incorporated a prefix, so don't replay that ambiguous draft.
+        const moved =
+          owned &&
+          !draft.after &&
+          draft.edits?.length &&
+          draft.base.text === draft.text &&
+          latest?.text === draft.text;
         if (latest && (exact || latest.text === draft.text)) {
-          const entry = exact ? await this.write(draft) : latest;
+          const entry = exact || moved ? await this.write(draft) : latest;
           try {
             if ((await this.vault.commit([entry], { ...options, unchanged: [latest] })).length)
               recovered++;

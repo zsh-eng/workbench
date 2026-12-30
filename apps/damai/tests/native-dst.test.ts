@@ -102,7 +102,7 @@ for (let i = 0; i < cases; i++) {
   );
 }
 
-it.each(["checkpoint", "restart"])(
+it.each(["checkpoint", "restart", "independent"])(
   "a native line move survives the same offline deletion after %s",
   async (phase) => {
     vi.stubGlobal("indexedDB", new IDBFactory());
@@ -121,10 +121,11 @@ it.each(["checkpoint", "restart"])(
     const restored = new Documents(copy, (e) => errors.push(e), direct);
     try {
       const line = "海🌊\n",
-        content = line.repeat(2);
+        suffix = "b\nb\n",
+        content = line.repeat(2) + suffix;
       const base = newNote("Jetty", content, "origin", 1000);
       await vault.commit([base]);
-      const remote = await changeText(base, line, "other", 1001, [[0, line.length, 0, 0]]);
+      const remote = await changeText(base, line + suffix, "other", 1001, [[0, line.length, 0, 0]]);
       const buffer = docs.get(base);
       const { changes } = new NativeEdits(buffer.doc).apply(
         [
@@ -138,15 +139,28 @@ it.each(["checkpoint", "restart"])(
       const [draft] = await vault.drafts();
       expect(draft.edits).toEqual([
         [0, line.length, 0, 0],
-        [content.length, content.length, line.length, content.length],
+        [line.length * 2, line.length * 2, line.length, line.length * 2],
       ]);
-      if (phase === "restart") {
+      if (phase !== "checkpoint") {
         // Recreate exactly the durable state at the journal boundary.
         await copy.commit([base]);
         await copy.saveDraft(draft);
+        if (phase === "independent") {
+          // A second move, entirely outside the phone's edits, changes
+          // the snapshot while leaving the visible journal text intact.
+          const from = line.length * 2;
+          const removed = await changeText(base, line.repeat(2) + "b\n", "peer", 1010, [
+            [from, from + 2, from, from],
+          ]);
+          const moved = await changeText(removed, content, "peer", 1011, [
+            [from + 2, from + 2, from + 2, from + 4],
+          ]);
+          await copy.commit([moved], { origin: "pull" });
+        }
         expect(await restored.recover()).toBe(1);
+        expect(await restored.recover()).toBe(0);
       } else await docs.flush();
-      const db = phase === "restart" ? copy : vault;
+      const db = phase !== "checkpoint" ? copy : vault;
       await db.commit([remote], { origin: "pull" });
       expect(db.entries.get(base.id)?.text).toBe(content);
       expect(await db.drafts()).toEqual([]);
@@ -159,3 +173,8 @@ it.each(["checkpoint", "restart"])(
     }
   },
 );
+
+it("an empty patch never allocates new Loro IDs or advances the edit clock", async () => {
+  const note = newNote("Jetty", "Tide", "origin", 1000);
+  expect(await changeText(note, note.text, "agent", 1010, [[4, 4, 4, 4]])).toBe(note);
+});
