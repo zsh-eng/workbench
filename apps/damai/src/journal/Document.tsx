@@ -192,10 +192,17 @@ export class DocumentView extends PureComponent<Props, State> {
   private store = () => {
     clearTimeout(this.timer);
     const ed = this.editor;
-    if (!ed || !this.writer || !this.state.dirty || this.committed || this.pending) return;
-    void this.writer
-      .write(ed.state.doc.toString(), this.field.current?.value ?? this.state.title, this.base?.id)
-      .catch(this.error);
+    if (!ed || !this.writer || this.committed || this.pending) return;
+    if (!this.state.dirty && !this.writer.current) return;
+    const text = ed.state.doc.toString(),
+      title = this.field.current?.value ?? this.state.title;
+    if (!this.writer.parents && this.name === title && text === this.initial) {
+      // Undo to the original removes this draft, otherwise a subsequent
+      // peer edit would appear to have vanished on the next open.
+      void this.writer.discard().catch(this.error);
+      return;
+    }
+    void this.writer.write(text, title, this.base?.id).catch(this.error);
   };
   private back = (e: Event) => {
     if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
@@ -227,15 +234,21 @@ export class DocumentView extends PureComponent<Props, State> {
       return;
     }
     if (!writer.parents && this.name === title && text === this.initial) {
-      if (!leave) {
-        this.setState({ dirty: false });
-        return;
-      }
+      clearTimeout(this.timer);
+      this.pending = true;
+      this.setState({ busy: true });
       try {
         await writer.discard();
-        this.committed = true;
-        this.props.close();
+        if (!this.live) return;
+        if (leave) {
+          this.committed = true;
+          this.props.close();
+        } else {
+          this.pending = false;
+          this.setState({ busy: false, dirty: false, title, warning: undefined });
+        }
       } catch (e) {
+        this.pending = false;
         this.error(e);
       }
       return;
@@ -246,16 +259,16 @@ export class DocumentView extends PureComponent<Props, State> {
     this.setState({ busy: true, warning: undefined });
     try {
       const packed = await packMarkdown(text);
-      const draft = await writer.sending();
+      const submission = await writer.sending();
       const saved = await this.props.db.send(
         { kind: "document", file: packed.ref, title, text: summaryText(text) },
         {
           files: [packed],
           parents: writer.parents ?? (this.base ? [this.base] : []),
-          draft,
+          draft: submission.draft,
         },
       );
-      writer.cleared(draft);
+      submission.committed();
       if (!this.live) return;
       if (leave) {
         this.committed = true;

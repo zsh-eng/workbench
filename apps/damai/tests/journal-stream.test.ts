@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { DraftWriter, entryKey, documentKey, resumeDraft } from "../src/journal/drafts";
 import { Journal, pack } from "../src/journal/store";
 import {
@@ -76,7 +76,7 @@ it("does not erase a newer draft when an offline window sends its copy", async (
   const writes = Array.from({ length: 40 }, (_, i) => a.write("entry " + i));
   await Promise.all(writes);
   await expect(b.write("other")).rejects.toThrow(/another window/);
-  await db.send({ kind: "text", text: "other" }, { draft: await b.sending() });
+  await db.send({ kind: "text", text: "other" }, { draft: (await b.sending()).draft });
   expect((await db.draft("test"))?.text).toBe("entry 39");
   await a.write("next");
   await a.discard();
@@ -94,7 +94,7 @@ it("keeps an unsent edit attached to the text that prompted it", async () => {
   expect(resumed.base?.id).toBe(a.id);
   const edit = await db.send(
     { kind: "text", text: resumed.current!.text },
-    { parents: [resumed.base!], draft: await resumed.sending() },
+    { parents: [resumed.base!], draft: (await resumed.sending()).draft },
   );
   expect((await db.head(a.id))?.tips.sort()).toEqual([edit.id, b.id].sort());
 });
@@ -115,7 +115,7 @@ it("preserves the observed parents when a draft resolution is reopened via a dif
   await resumed.write("A", "Ready");
   const r = await db.send(
     { ...body, title: "Ready" },
-    { parents: resumed.parents, draft: await resumed.sending() },
+    { parents: resumed.parents, draft: (await resumed.sending()).draft },
   );
   expect((await db.head(a.id))?.tips.sort()).toEqual([d.id, r.id].sort());
   expect(await db.draft(documentKey(b))).toBeUndefined();
@@ -148,7 +148,7 @@ it("restores a caption and files together, excluding unsent originals from the o
   const ready = await resumeDraft(db, name);
   const sent = await db.send(
     { ...ready.staged!.body, text: ready.current!.text },
-    { draft: await ready.sending(), files: ready.staged!.files },
+    { draft: (await ready.sending()).draft, files: ready.staged!.files },
   );
   expect((await db.pending()).map((e) => e.id)).toEqual([sent.id]);
   expect((await db.resume(name)).draft).toBeUndefined();
@@ -208,4 +208,63 @@ it("keeps the document title out of excerpts and emphasizes the original spellin
     const span = matchRange(source, query)!;
     expect(source.slice(...span)).toBe(selected);
   }
+});
+
+for (const action of ["send", "discard"])
+  for (const newer of [false, true])
+    it(
+      "retires only this tab’s durable clip on " +
+        action +
+        " after a failed removal, newer tab = " +
+        newer,
+      async () => {
+        const db = await open(),
+          writer = await resumeDraft(db, entryKey());
+        const file = await pack(new Blob(["clip"]), "audio/mp4");
+        await writer.attach({
+          body: { kind: "voice", text: "", duration: 750, peaks: [0, 10], file: file.ref },
+          files: [file],
+        });
+        await writer.write("First");
+        vi.spyOn(db, "saveDraft").mockRejectedValueOnce(Error("Out of storage"));
+        await expect(writer.attach()).rejects.toThrow(/storage/);
+        if (newer) {
+          const next = await resumeDraft(db, entryKey());
+          await next.write("Other window");
+        }
+        if (action === "discard") await writer.discard();
+        else {
+          const sent = await writer.sending();
+          await db.send({ kind: "text", text: "Final" }, { draft: sent.draft });
+          sent.committed();
+        }
+        const reloaded = await resumeDraft(db, entryKey());
+        expect(reloaded.current?.text).toBe(newer ? "Other window" : undefined);
+        expect(reloaded.staged?.body.kind).toBe(newer ? "voice" : undefined);
+        expect(writer.current).toBeUndefined();
+        expect(await db.object(file.ref)).toBeUndefined();
+        expect(await db.unsent()).toBe(action === "discard" ? 0 : 1);
+      },
+    );
+it("keeps all observed parents of a mixed-kind conflict when reopening a draft", async () => {
+  const db = await open(),
+    root = await db.send({ kind: "text", text: "Root" }),
+    text = await db.send({ kind: "text", text: "Pier" }, { parents: [root] }),
+    place = await db.send(
+      { kind: "place", latitude: 8, longitude: 10, text: "Here" },
+      { parents: [root] },
+    );
+  const writer = await resumeDraft(db, entryKey(text), text, [text, place]);
+  await writer.write("On pier");
+  const reopened = await resumeDraft(db, entryKey(text), text);
+  expect(reopened.parents?.map((p) => p.id)).toEqual([text.id, place.id]);
+});
+it("saves text retyped while discarding the old copy", async () => {
+  const db = await open(),
+    writer = await resumeDraft(db, entryKey());
+  await writer.write("A");
+  const pending = writer.discard();
+  const next = writer.write("A");
+  await Promise.all([pending, next]);
+  expect((await db.draft(entryKey()))?.text).toBe("A");
 });

@@ -393,3 +393,34 @@ test.describe("touch Journal", () => {
     await expect(input(app)).toHaveValue("Still here");
   });
 });
+
+test("saving a document after undoing changes retires the auto-saved draft", async ({ app }) => {
+  await journal(app);
+  await create(app, "Breakwater", "Watching the water.");
+  await button(app, "Open Breakwater").click();
+  const drafts = () =>
+    app.evaluate(
+      () =>
+        new Promise<string[]>((resolve, reject) => {
+          const req = indexedDB.open("damai.personal.journal.1");
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const db = req.result;
+            const q = db.transaction("drafts").objectStore("drafts").getAll();
+            q.onsuccess = () => resolve(q.result.map((x) => x.title));
+            q.onerror = () => reject(q.error);
+            db.close();
+          };
+        }),
+    );
+  await title(app).fill("Changes");
+  await expect.poll(drafts).toEqual(["Changes"]);
+  await title(app).fill("Breakwater");
+  await key(app, "Mod+s");
+  await expect(button(app, "Save")).toBeDisabled();
+  await expect.poll(drafts).toEqual([]);
+  await button(app, "Back to Journal").click();
+  await button(app, "Open Breakwater").click();
+  await expect(title(app)).toHaveValue("Breakwater");
+  await expect(button(app, "Save")).toBeDisabled();
+});

@@ -68,25 +68,39 @@ export class DraftWriter {
   }
   async flush() {
     if (this.value && this.value !== this.saved) await this.schedule(this.value);
+    else await this.serial;
     return this.saved;
   }
   // An explicit Send remains possible even after a conflicting draft.
   // The transaction will only clear the exact token it has written.
   async sending() {
+    // A failed save can leave the last durable version behind. Retire the
+    // version we really wrote, never an unpersisted token or a newer tab's.
+    const submitted = this.value;
     await this.serial.catch(() => {});
-    return this.value;
+    const draft = this.saved;
+    return {
+      draft,
+      committed: () => {
+        if (this.value === submitted) {
+          this.value = undefined;
+          this.media = undefined;
+        }
+        if (this.saved === draft) this.saved = undefined;
+      },
+    };
   }
-  cleared(previous?: Draft) {
-    if (this.value === previous) {
-      this.value = undefined;
-      this.media = undefined;
-    }
-    if (this.saved === previous) this.saved = undefined;
-  }
-  async discard() {
-    const current = await this.sending();
-    if (current) await this.db.discard(current);
-    this.cleared(current);
+  discard() {
+    this.value = undefined;
+    this.media = undefined;
+    const next = this.serial
+      .catch(() => {})
+      .then(async () => {
+        if (this.saved) await this.db.discard(this.saved);
+        this.saved = undefined;
+      });
+    this.serial = next;
+    return next;
   }
 }
 
@@ -103,12 +117,13 @@ export async function resumeDraft(
   if (!previous) return new DraftWriter(db, key, undefined, row, parents);
   const read = async (id: string) => {
     const found = await db.event(id);
-    if (!found || !row || found.message !== row.message || found.body.kind !== row.body.kind)
+    if (!found || !row || found.message !== row.message)
       throw Error("The original entry for this draft is unavailable.");
     return found;
   };
   const base = previous.base ? await read(previous.base) : undefined;
-  if (!!base !== !!row) throw Error("This draft belongs to another entry.");
+  if (!!base !== !!row || (base && row && base.body.kind !== row.body.kind))
+    throw Error("This draft belongs to another entry.");
   const seen = previous.parents?.length ? await Promise.all(previous.parents.map(read)) : undefined;
   return new DraftWriter(db, key, previous, base, seen, staged);
 }

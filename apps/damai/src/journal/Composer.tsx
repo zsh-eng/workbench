@@ -350,9 +350,9 @@ export function Composer({
       const result = await db.send(body, {
         parents: parents ?? (edit ? [edit] : []),
         files: staged?.files,
-        draft: version,
+        draft: version.draft,
       });
-      draft.cleared(version);
+      version.committed();
       if (!alive.current) return;
       type("");
       showAttachment(undefined);
