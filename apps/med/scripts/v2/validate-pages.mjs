@@ -259,6 +259,19 @@ export async function dashboards({ page, check, origin, world }) {
   await pageMain("Tide stations").locator("[data-dashboard-panel]").first().waitFor();
   check("dashboards: Back from it opens the dashboard again", path() === link, path());
 
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const task = page.getByRole("textbox", { name: "Task", exact: true });
+  await task.fill("Read about tide heights");
+  await page.waitForURL(/\/new\/[^/]+$/);
+  await task.press("Escape");
+  await page.waitForURL(/\/dashboards/);
+  await pageMain("Tide stations").locator("[data-dashboard-panel]").first().waitFor();
+  check(
+    "dashboards: leaving a draft restores the exact dashboard and its values",
+    path() === link,
+    path(),
+  );
+
   await pageMain("Tide stations").getByRole("tab", { name: "Overview" }).click();
   await page.waitForTimeout(500);
   // The grid by its width: a tiny one gives each panel the row; on a narrow

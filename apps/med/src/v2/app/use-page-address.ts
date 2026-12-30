@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   isDraftPage,
   pageOfPath,
@@ -23,6 +23,9 @@ export function usePageAddress(
   onAddress: (page: PageName | null) => void,
   onReviewLink: (reviewId: string) => void,
 ) {
+  // A dashboard or Settings section may have a more specific address than
+  // its page name. Keep it for as long as a draft covers that page.
+  const covered = useRef<{ page: PageName; path: string } | null>(null);
   useEffect(() => {
     const canonical = windowPathOfClassic(location.pathname);
     if (canonical) {
@@ -37,13 +40,19 @@ export function usePageAddress(
       return;
     }
     const current = pageOfPath(location.pathname);
+    const creating = page === "new" || isDraftPage(page);
+    if (creating && current && current !== "new" && !isDraftPage(current)) {
+      covered.current = { page: current, path: location.pathname + location.search };
+    }
     if (current === "new" && isDraftPage(page)) {
       // The first word gives this page a durable address. Back should go to
       // where the writer came from, without an empty prompt in between.
       history.replaceState(null, "", pathOfPage(page));
     } else if (current !== page) {
-      history.pushState(null, "", pathOfPage(page));
+      const path = covered.current?.page === page ? covered.current.path : pathOfPage(page);
+      history.pushState(null, "", path);
     }
+    if (!creating) covered.current = null;
   }, [page, pendingReviewId]);
 
   useWindowEvent("popstate", () => {
