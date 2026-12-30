@@ -271,9 +271,16 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return
             }
             browser.web.endEditing(true)
-            let sheet = Browser.preview(url)
-            host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
-            reply(true, nil)
+            let present = {
+                let sheet = Browser.preview(url)
+                host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
+                reply(true, nil)
+            }
+            if url.scheme == "https", url.host == "maps.apple.com", url.port == nil {
+                UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { opened in
+                    if opened { reply(true, nil) } else { present() }
+                }
+            } else { present() }
             #else
             reply(NSWorkspace.shared.open(url), nil)
             #endif

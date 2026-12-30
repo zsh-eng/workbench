@@ -62,6 +62,28 @@ function getPosition(view: EditorView, file: string): Position {
     offset: snapshot?.value.yMargin,
   };
 }
+// All entry points use the same allow-list. On a native shell the web
+// view cannot navigate away from its local origin.
+export async function openWebsite(target: string, notify: (reason: string) => void) {
+  if (!/^https?:\/\//i.test(target) || !URL.canParse(target)) {
+    notify("Only local files and web links can be opened.");
+    return;
+  }
+  const url = new URL(target);
+  if (!url.hostname || url.username || url.password || url.href.length > 8192) {
+    notify("This link can’t be opened.");
+    return;
+  }
+  if (window.damaiNative) {
+    try {
+      if (await window.damaiNative.openWeb?.(url.href)) return;
+    } catch {
+      /* The web view stays on the offline app. */
+    }
+    notify("Unable to open this link.");
+  } else window.open(url.href, "_blank", "noopener,noreferrer");
+}
+
 export class Navigation {
   readonly pdfPositions: PdfPositions;
   readonly undoMemory = new UndoMemory();
@@ -382,22 +404,7 @@ export class Navigation {
     });
   }
   async follow(source: Entry, target: string, syntax: "wiki" | "markdown", beside: boolean) {
-    if (external.test(target)) {
-      if (!/^https?:\/\//i.test(target) || !URL.canParse(target)) {
-        this.w.notify("Only local files and web links can be opened.");
-        return;
-      }
-      const url = new URL(target);
-      if (url.username || url.password || url.href.length > 8192) {
-        this.w.notify("This link can’t be opened.");
-        return;
-      }
-      if (window.damaiNative?.openWeb) {
-        if (!(await window.damaiNative.openWeb(url.href)))
-          this.w.notify("Unable to open this link.");
-      } else window.open(url.href, "_blank", "noopener,noreferrer");
-      return;
-    }
+    if (external.test(target)) return openWebsite(target, (message) => this.w.notify(message));
     const { destination: name, fragment } = destination(target);
     const found = name
       ? await this.w.index.resolve(source.id, target, syntax)
