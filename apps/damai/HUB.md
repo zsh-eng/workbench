@@ -155,6 +155,40 @@ retains assets, including unreferenced uploads. Stop writers and copy the
 entire private directory to preserve SQLite and its journal files. Protect
 that copy like the original and keep independent exports of important notes.
 
+## Replay a collaboration failure
+
+Run from the repository root with the pinned Node version. A failing test
+prints its seed. Specify that seed to run the same schedule again.
+
+```sh
+DAMAI_AGENT_SEED=7304 bun run heavy bun run test:damai tests/agent-convergence.test.ts
+DAMAI_OVERLAP_SEED=1431 bun run heavy bun run test:damai tests/overlap-dst.test.ts
+DAMAI_PRESENCE_SEED=5209 bun run heavy bun run test:damai tests/presence-dst.test.ts
+DAMAI_JOURNAL_SEED=1330 bun run heavy bun run test:damai tests/journal-dst.test.ts
+```
+
+For a wider sweep, run the suites in sequence.
+
+```sh
+DAMAI_AGENT_CASES=128 DAMAI_OVERLAP_CASES=128 DAMAI_PRESENCE_CASES=128 \
+DAMAI_JOURNAL_CASES=1400 bun run heavy bun run test:damai --maxWorkers=1 \
+  tests/agent-convergence.test.ts tests/overlap-dst.test.ts \
+  tests/presence-dst.test.ts tests/journal-dst.test.ts tests/journal-failure.test.ts
+```
+
+- [Disjoint changes](tests/agent-convergence.test.ts) check cursor identity
+  and text against a separate model. One case also runs the CLI, socket,
+  SQLite and HTTP merge.
+- [Overlapping changes](tests/overlap-dst.test.ts) compare surviving Loro
+  character IDs and cursor positions across delivery orders. Either order of
+  concurrent inserts at one gap is acceptable if all replicas agree.
+- [Presence](tests/presence-dst.test.ts) schedules expiry, worker replies,
+  retries and reconnects with simulated time and transport.
+- [Journal recovery](tests/journal-dst.test.ts) interrupts real checkpoints
+  using an in-memory IndexedDB and simulated locks. The
+  [browser tests](e2e/departure.spec.ts) also inject lost transactions during
+  navigation. Neither simulates power loss at the filesystem level.
+
 ## Verify locally
 
 The browser smoke test starts two disposable loopback origins, exercises
