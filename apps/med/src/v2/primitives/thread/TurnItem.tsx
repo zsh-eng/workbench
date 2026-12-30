@@ -73,11 +73,18 @@ export function PureTurnItem({
         data-slot="session-turn"
         data-role="user"
         data-highlighted={highlighted ? "true" : "false"}
-        {...stylex.props(styles.turn, highlighted && styles.turnHighlighted)}
+        {...stylex.props(styles.turn)}
       >
         <div {...stylex.props(styles.unit)}>
           <div {...stylex.props(styles.userRow)}>
-            <div data-quote-source="" {...stylex.props(styles.userBubble)}>
+            <div
+              data-quote-source=""
+              {...stylex.props(
+                styles.userBubble,
+                styles.markable,
+                highlighted && styles.turnHighlighted,
+              )}
+            >
               {turn.blocks.map((block) => {
                 if (block.kind !== "markdown") return null;
                 // What the user typed is plain text, with its line breaks and
@@ -139,7 +146,7 @@ export function PureTurnItem({
       data-slot="session-turn"
       data-role="assistant"
       data-highlighted={highlighted ? "true" : "false"}
-      {...stylex.props(styles.turn, highlighted && styles.turnHighlighted)}
+      {...stylex.props(styles.turn, styles.markable, highlighted && styles.turnHighlighted)}
     >
       {folds && (
         <div {...stylex.props(styles.unit)}>
@@ -269,11 +276,10 @@ export const TurnRow = memo(function TurnRow({
 });
 
 const styles = stylex.create({
-  // A turn: the user's bubble, or the agent's work and reply. The ring marks
-  // the turn that holds the active Find match.
-  turn: {
-    minWidth: 0,
-    borderRadius: radius.row,
+  turn: { minWidth: 0, borderRadius: radius.row },
+  // Frame the prompt itself. Marking its full row would put a ring around
+  // mostly empty space, particularly on a wide display.
+  markable: {
     outlineWidth: 1.5,
     outlineStyle: "solid",
     outlineColor: "transparent",

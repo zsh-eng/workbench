@@ -110,6 +110,18 @@ export async function continuity({ page, world, row, origin, check, count }) {
   await settle();
   await step("BracketLeft", /Tide marker 500/, "left bracket picks the last reply");
   await step("Shift+BracketLeft", /Check station 500/, "left brace reaches the last prompt");
+  check(
+    "the prompt alone carries the keyboard focus ring",
+    await selected.evaluate((node) => {
+      const view = node.closest('[data-slot="thread-scroll-viewport"]');
+      const bubble = node.querySelector("[data-quote-source]");
+      return (
+        getComputedStyle(view).outlineStyle === "none" &&
+        getComputedStyle(node).outlineStyle === "none" &&
+        getComputedStyle(bubble).outlineStyle === "solid"
+      );
+    }),
+  );
   await step("Shift+BracketLeft", /Check station 499/, "left brace skips the reply");
   await step("BracketRight", /Tide marker 499/, "right bracket reaches the next reply");
   await step("Shift+BracketRight", /Check station 500/, "right brace steps to the next prompt");

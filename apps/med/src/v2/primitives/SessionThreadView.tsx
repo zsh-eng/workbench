@@ -236,6 +236,7 @@ export function SessionThreadView({
       return;
     }
     if (target !== el) return;
+    if (cursor && /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(key)) clearStep();
     if (plain && key === "Enter" && !hideComposer) {
       event.preventDefault();
       if (!event.repeat) focusComposer();
@@ -330,7 +331,7 @@ export function SessionThreadView({
               },
             });
           }}
-          {...stylex.props(styles.viewport)}
+          {...stylex.props(styles.viewport, Boolean(cursor) && styles.marked)}
         >
           <div {...stylex.props(styles.column, heldHeight > 0 && styles.held(heldHeight))}>
             {earlier && (
@@ -472,6 +473,8 @@ const styles = stylex.create({
       backgroundColor: `color-mix(in srgb, ${tokens.text} 16%, transparent)`,
     },
   },
+  // Once a bracket selects a message, that message carries the focus ring.
+  marked: { outline: { default: "none", ":focus-visible": "none" } },
   // The reading column: its text is 768 wide, between 22 pixel sides. Its
   // foot clears the fade of the message box's dock.
   column: {
