@@ -1,0 +1,158 @@
+import { startOnLine } from "./validate-diff-comments.mjs";
+
+// No session request leaves the browser. The only successful writes are
+// comments in the validator's disposable review, as in guideDiffChecks.
+export async function noteRecovery({ page, check }) {
+  const button = (name) => page.getByRole("button", { name, exact: true }).first();
+  const endpoint = "**/api/reviews/*/targets/*/notes";
+  const inbox = "**/api/sessions/*/agent/messages";
+  let status = "failed";
+  let posts = 0,
+    reads = 0;
+  const gate = Promise.withResolvers();
+  const writing = Promise.withResolvers();
+  const refresh = Promise.withResolvers();
+  await page.route(inbox, async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    const input = route.request().postDataJSON();
+    const message = {
+      ...input,
+      agent: "codex",
+      sessionId: "example",
+      createdAt: new Date().toISOString(),
+      attachmentCount: 0,
+      delivery: status,
+      error: "The test agent could not receive the file.",
+    };
+    await route.fulfill({ json: { message, state: { messages: [], drafts: [] } } });
+  });
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() === "GET") {
+      if (++reads === 3) await refresh.promise;
+      else if (reads !== 1) return route.continue();
+    } else {
+      posts++;
+      if (posts === 1) await gate.promise;
+      if (posts === 4) await writing.promise;
+      if (posts % 2 === 0) return route.continue();
+    }
+    await route.fulfill({ status: 500, json: { error: "Review notes are offline." } });
+  });
+  try {
+    const send = page.locator('[data-slot="review-send"]');
+    await send.click();
+    await page
+      .getByText("The test agent could not receive the file.", { exact: true })
+      .first()
+      .waitFor();
+    check(
+      "file: failed delivery cannot report success",
+      (await page.getByText(/has the review's file/).count()) === 0,
+    );
+    status = "pending";
+    await send.click();
+    await page
+      .getByText(/Queued the review file for/)
+      .first()
+      .waitFor();
+    check(
+      "file: pending delivery is identified as queued",
+      (await page.getByText(/has the review's file/).count()) === 0,
+    );
+    await button("Guide").click();
+    const error = page.getByRole("alert").filter({ hasText: "Could not read review notes" });
+    await error.waitFor();
+    const file = page.locator('[data-slot="guided-review"] [data-slot="diff-file"]').first();
+    const line = file.locator('[data-line][data-line-type="change-addition"]').first();
+    await line.hover();
+    check(
+      "guide: a failed read leaves the patch readable without a false local note",
+      (await line.isVisible()) && (await file.locator("[data-utility-button]").count()) === 0,
+    );
+    await button("Retry").click();
+    await error.waitFor({ state: "detached" });
+    await startOnLine(file, line);
+    const input = file.locator('input[placeholder^="Add agent note"]');
+    const text = "Keep my place at the pier";
+    await input.fill(text);
+    await input.press("Enter");
+    await file.locator('input[aria-busy="true"]').waitFor();
+    await input.press("Enter");
+    gate.resolve();
+    await file.locator('input[aria-busy="false"]').waitFor();
+    check(
+      "guide: one failed write retains the note and focus",
+      posts === 1 &&
+        (await input.inputValue()) === text &&
+        (await input.evaluate((el) => el.matches(":focus"))),
+    );
+    await input.press("Enter");
+    const card = file.locator('[data-slot="agent-comment"]').filter({ hasText: text }).first();
+    await card.waitFor();
+    await card.hover();
+    await card.getByRole("button", { name: "Reply", exact: true }).first().click();
+    const reply = card.getByLabel("Reply to agent note");
+    const body = "Wait for the next sailing";
+    await reply.fill(body);
+    const rejected = page.waitForResponse((r) => r.url().endsWith("/notes") && r.status() === 500);
+    await reply.press("Enter");
+    await rejected;
+    await card.locator('input[aria-busy="false"]').waitFor();
+    check(
+      "guide: a failed reply stays in the field",
+      posts === 3 && (await reply.inputValue()) === body,
+    );
+    await reply.press("Enter");
+    await card.locator('input[aria-busy="true"]').waitFor();
+    const toggle = card.getByRole("button", { name: "Reply", exact: true }).first();
+    await toggle.click();
+    await reply.waitFor({ state: "detached" });
+    await toggle.click();
+    await reply.press("Enter");
+    check(
+      "guide: folding a pending reply keeps the write lock with the draft",
+      !(await reply.isEditable()) && (await reply.inputValue()) === body,
+    );
+    writing.resolve();
+    await card.getByText(body, { exact: true }).first().waitFor();
+    check(
+      "guide: both retries save once to the same note",
+      posts === 4 && (await reply.count()) === 0,
+    );
+    await button("File").click();
+    await button("Guide").click();
+    await startOnLine(file, line);
+    await input.fill("Draft after reopening");
+    await toggle.click();
+    await reply.fill("Reply after reopening");
+    refresh.resolve();
+    await error.waitFor();
+    await input.press("Enter");
+    await reply.press("Enter");
+    const add = file.getByRole("button", { name: "Add note", exact: true });
+    check(
+      "guide: a failed refresh keeps both drafts and suspends saving",
+      posts === 4 &&
+        (await add.isDisabled()) &&
+        (await input.inputValue()) === "Draft after reopening" &&
+        (await reply.inputValue()) === "Reply after reopening" &&
+        (await card.getByRole("button", { name: "Send", exact: true }).isDisabled()),
+    );
+    await button("Retry").click();
+    await error.waitFor({ state: "detached" });
+    check(
+      "guide: retry re-enables the same unsent drafts",
+      posts === 4 &&
+        (await add.isEnabled()) &&
+        (await input.inputValue()) === "Draft after reopening" &&
+        (await reply.inputValue()) === "Reply after reopening",
+    );
+    await button("File").click();
+  } finally {
+    writing.resolve();
+    refresh.resolve();
+    gate.resolve();
+    await page.unroute(endpoint);
+    await page.unroute(inbox);
+  }
+}

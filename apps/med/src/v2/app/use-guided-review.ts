@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { savedReviewSchema, type SavedReview } from "@/shared/saved-review";
 import type { Thread } from "@/shared/threads";
@@ -7,11 +7,7 @@ import {
   parseUnifiedPatchToDiffFiles,
 } from "@/v2/app/daemon-adapter";
 import type { RightPanel } from "@/v2/app/types";
-import {
-  agentCommentsReducer,
-  type AgentCommentsAction,
-  type AgentCommentThread,
-} from "@/v2/behaviors/comments";
+import type { AgentCommentThread } from "@/v2/behaviors/comments";
 import { diffsOfPatchAfter, type PatchDiffs } from "@/v2/behaviors/diff-lines";
 import { createRevisionChain, type RevisionChain } from "@/v2/behaviors/revision-chain";
 import type { DiffFile, GuidedReviewData } from "@/v2/primitives/DiffViewer";
@@ -24,6 +20,8 @@ type Notes = z.infer<typeof notesSchema>;
 /** What the host gave for one saved review. Each field is for `reviewId` only. */
 interface LoadedReview {
   reviewId: string;
+  attempt: number;
+  readError: "notes" | "review" | null;
   /** Null when the review could not be read. */
   review: GuidedReviewData | null;
   /** The review's patch as Pierre read it. */
@@ -34,21 +32,13 @@ interface LoadedReview {
 
 const NO_DIFFS: PatchDiffs = { diffs: new Map(), parts: new Map() };
 
-type Drafts = Readonly<Record<string, readonly AgentCommentThread[]>>;
 const NO_COMMENTS: readonly AgentCommentThread[] = [];
-
-/** The drafts of each review: a draft shows only on the review that it was written on. */
-function draftsReducer(
-  drafts: Drafts,
-  { reviewId, action }: { reviewId: string; action: AgentCommentsAction },
-): Drafts {
-  return { ...drafts, [reviewId]: agentCommentsReducer(drafts[reviewId] ?? NO_COMMENTS, action) };
-}
 
 /**
  * The saved review that the Review panel shows, read each time the panel
- * shows, and its comments: the daemon's notes when the review has them, else
- * drafts that live in this window. What the hook gives is always for the
+ * shows. Without the host's revision the page cannot save a comment.
+ * A failed notes read leaves the patch readable, with a way to retry.
+ * What the hook gives is always for the
  * active review: another review's answer, notes or drafts never show, and a
  * comment never goes to another review's notes.
  */
@@ -62,7 +52,7 @@ export function useGuidedReview(
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
   const activeReviewId = selectedReviewId ?? thread.reviews[0]?.id ?? null;
   const [loaded, setLoaded] = useState<LoadedReview | null>(null);
-  const [drafts, dispatchDrafts] = useReducer(draftsReducer, {});
+  const [attempt, setAttempt] = useState(0);
   // The writes of each notes URL, in order. A chain lasts past a new read of
   // its review, so a write in flight and the read agree on the revision.
   const chains = useRef(new Map<string, RevisionChain<Notes>>());
@@ -74,7 +64,6 @@ export function useGuidedReview(
   const shownReviewId = shows && rightPanel === "review" ? activeReviewId : null;
   const current = loaded && loaded.reviewId === activeReviewId ? loaded : null;
   const noteContext = current?.notes ?? null;
-  const localComments = (activeReviewId ? drafts[activeReviewId] : undefined) ?? NO_COMMENTS;
 
   useEffect(() => {
     if (!shownReviewId) return;
@@ -89,13 +78,16 @@ export function useGuidedReview(
         let diffFiles: DiffFile[] = [];
         let read = NO_DIFFS;
         let notes: LoadedReview["notes"] = null;
+        let requestedNotes: string | undefined;
         if (primaryTarget) {
           const targetBase = `${reviewUrl}/targets/${encodeURIComponent(primaryTarget.id)}`;
           const notesUrl = `${targetBase}/notes`;
+          requestedNotes = notesUrl;
           const [targetReview, targetNotes] = await Promise.all([
             api.json(`${targetBase}/review`, reviewSchema, { signal }),
             api.json(notesUrl, notesSchema, { signal }).catch(() => null),
           ]);
+          if (signal.aborted) return;
           diffFiles = parseUnifiedPatchToDiffFiles(targetReview.patch, targetReview.files);
           const before = lastRead.current;
           read = diffsOfPatchAfter(
@@ -132,8 +124,10 @@ export function useGuidedReview(
                 files: diffFiles,
               },
             ];
-        setLoaded({
+        setLoaded((previous) => ({
           reviewId: shownReviewId,
+          attempt,
+          readError: primaryTarget && !notes ? "notes" : null,
           review: {
             id: saved.id,
             title: saved.title,
@@ -143,15 +137,30 @@ export function useGuidedReview(
             sections: guideSections,
           },
           read,
-          notes,
-        });
+          // A refresh can fail while the reader is writing a reply on the
+          // cached page. Keep that card mounted, but lock writes until retry.
+          notes:
+            notes ??
+            (previous?.notes && previous.notes.notesUrl === requestedNotes ? previous.notes : null),
+        }));
       } catch {
         if (!signal.aborted)
-          setLoaded({ reviewId: shownReviewId, review: null, read: NO_DIFFS, notes: null });
+          setLoaded((previous) =>
+            previous?.reviewId === shownReviewId
+              ? { ...previous, attempt, readError: "review" }
+              : {
+                  reviewId: shownReviewId,
+                  attempt,
+                  readError: "review",
+                  review: null,
+                  read: NO_DIFFS,
+                  notes: null,
+                },
+          );
       }
     })();
     return () => controller.abort();
-  }, [shownReviewId, thread.id]);
+  }, [shownReviewId, thread.id, attempt]);
 
   const notesUrl = noteContext?.notesUrl;
   const persistNoteMutation = useCallback(
@@ -235,13 +244,6 @@ export function useGuidedReview(
     );
   }, []);
 
-  const dispatchLocalComments = useCallback(
-    (action: AgentCommentsAction) => {
-      if (activeReviewId) dispatchDrafts({ reviewId: activeReviewId, action });
-    },
-    [activeReviewId],
-  );
-
   return {
     activeReviewId,
     setSelectedReviewId,
@@ -249,10 +251,11 @@ export function useGuidedReview(
     guidedDiffs: current?.read.diffs ?? NO_DIFFS.diffs,
     // The first read of a review. A later read keeps the review on screen.
     reviewLoading: shownReviewId !== null && !current,
-    noteContext,
-    displayedAgentComments: noteContext ? noteContext.threads : localComments,
+    retrying: current !== null && current.attempt !== attempt,
+    retry: () => setAttempt((number) => number + 1),
+    readError: current?.readError ?? null,
+    displayedAgentComments: noteContext?.threads ?? NO_COMMENTS,
     toggleNoteResolved,
-    dispatchLocalComments,
     persistNoteMutation,
   };
 }

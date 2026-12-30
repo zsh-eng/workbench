@@ -1,7 +1,8 @@
+import type { AgentMessage } from "@/shared/agent-inbox";
 import { motion } from "@/v2/theme/shared";
 import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
-import { memo } from "react";
+import { memo, useState } from "react";
 import type { ReviewAs } from "@/v2/app/types";
 import type { GuidedReview } from "@/v2/app/use-guided-review";
 import type { ReviewFileView } from "@/v2/app/use-review-file";
@@ -45,9 +46,8 @@ const fileMessage = (path: string) =>
  *
  * The file (`@/shared/review-file`) holds its comments: a comment, a reply
  * and a thread's state are edits of the file, and "Send" tells the thread's
- * agent to read it. The guide keeps its comments as the daemon's notes, or as
- * drafts here when the review has none; they went into the file when it was
- * first written, and not after.
+ * agent to read it. Guide comments are the daemon's notes. They went
+ * into the file when it was first written, and not after.
  *
  * `ThreadWorkspace` owns the box: the guide scrolls in it, and the file's
  * page is as high as it and scrolls itself.
@@ -55,6 +55,7 @@ const fileMessage = (path: string) =>
 export function ReviewPanel(props: ReviewPanelProps) {
   const { file, as, onAs, expanded, isSession, agentLabel, inbox, onNotice } = props;
   const { path } = file;
+  const [sending, setSending] = useState(false);
   return (
     <>
       <div
@@ -78,13 +79,17 @@ export function ReviewPanel(props: ReviewPanelProps) {
           <button
             type="button"
             data-slot="review-send"
+            disabled={sending}
+            aria-busy={sending}
             onClick={() => {
+              setSending(true);
               void inbox
                 .send({ id: crypto.randomUUID(), text: fileMessage(path), noteIds: [] })
-                .then(() => onNotice(`${agentLabel} has the review's file.`))
+                .then((message) => onNotice(deliveryNotice(message, agentLabel, "file")))
                 .catch((err: unknown) =>
                   onNotice(err instanceof Error ? err.message : "Could not send the review."),
-                );
+                )
+                .finally(() => setSending(false));
             }}
             {...stylex.props(styles.view, styles.send)}
           >
@@ -159,101 +164,109 @@ const FileView = memo(function FileView({
   );
 });
 
-function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
+function deliveryNotice(message: AgentMessage, agent: string, kind: "file" | "comment") {
+  const what = kind === "file" ? "review file" : "comment";
+  if (message.delivery === "failed") return message.error || `Could not send the ${what}.`;
+  if (message.delivery !== "delivered") return `Queued the ${what} for ${agent}.`;
+  return kind === "file" ? `${agent} has the review's file.` : `${agent} received the comment.`;
+}
+
+function ReadError({ review, notes }: { review: GuidedReview; notes?: boolean }) {
+  return (
+    <div {...stylex.props(styles.error)}>
+      <span role="alert" {...stylex.props(styles.message)}>
+        {notes
+          ? "Could not read review notes. Adding notes is unavailable."
+          : "Could not read this review."}
+      </span>
+      <button
+        type="button"
+        disabled={review.retrying}
+        aria-busy={review.retrying}
+        onClick={review.retry}
+        {...stylex.props(styles.view)}
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function GuideView({ review, isSession, agentLabel, inbox, onNotice }: ReviewPanelProps) {
   const {
     guidedReview,
     guidedDiffs,
-    noteContext,
+    readError,
     displayedAgentComments,
     toggleNoteResolved,
-    dispatchLocalComments,
     persistNoteMutation,
   } = review;
   if (review.reviewLoading) {
     return <div {...stylex.props(styles.message, motion.delayed)}>Loading review…</div>;
   }
+  if (!guidedReview && review.activeReviewId) return <ReadError review={review} />;
   if (!guidedReview) {
     return <div {...stylex.props(styles.message)}>No review attached to this thread.</div>;
   }
   return (
-    <GuidedReviewView
-      review={guidedReview}
-      diffs={guidedDiffs}
-      agentComments={displayedAgentComments}
-      onAddAgentComment={({ path, line, endLine, side }, body) => {
-        if (noteContext) {
-          void persistNoteMutation({
-            type: "add",
-            note: {
-              path,
-              side: side ?? "new",
-              line,
-              ...(endLine !== undefined && { endLine }),
-              text: body,
-            },
-          });
-        } else {
-          dispatchLocalComments({
-            type: "add-draft",
-            id: `ac-${Date.now()}`,
-            path,
-            line,
-            ...(endLine !== undefined && { endLine }),
-            ...(side && { side }),
-            body,
-            createdAt: "just now",
-          });
+    <>
+      {readError && <ReadError review={review} notes={readError === "notes"} />}
+      <GuidedReviewView
+        review={guidedReview}
+        diffs={guidedDiffs}
+        agentComments={displayedAgentComments}
+        onAddAgentComment={
+          readError
+            ? undefined
+            : ({ path, line, endLine, side }, body) =>
+                persistNoteMutation({
+                  type: "add",
+                  note: {
+                    path,
+                    side: side ?? "new",
+                    line,
+                    ...(endLine !== undefined && { endLine }),
+                    text: body,
+                  },
+                })
         }
-      }}
-      onSendAgentComment={(id) => {
-        const target = displayedAgentComments.find((c) => c.id === id);
-        if (!noteContext) {
-          dispatchLocalComments({ type: "send-to-agent", ids: [id] });
+        onSendAgentComment={(id) => {
+          const target = displayedAgentComments.find((c) => c.id === id);
+          const body = target?.replies[0]?.body ?? "";
+          if (isSession && target && body) {
+            void inbox
+              .send({
+                id: crypto.randomUUID(),
+                text: `Review comment on ${target.path}:${target.line}:\n${body}`,
+                noteIds: [id],
+              })
+              .then((message) => onNotice(deliveryNotice(message, agentLabel, "comment")))
+              .catch((err: unknown) =>
+                onNotice(err instanceof Error ? err.message : "Could not send comment."),
+              );
+          }
+        }}
+        onUserReplyAgent={
+          readError
+            ? undefined
+            : (id, body) => {
+                const parent = displayedAgentComments.find((c) => c.id === id);
+                if (!parent) return Promise.resolve(false);
+                return persistNoteMutation({
+                  type: "add",
+                  note: {
+                    path: parent.path,
+                    side: parent.side ?? "new",
+                    line: parent.line,
+                    text: body,
+                    parentId: parent.id,
+                  },
+                });
+              }
         }
-        const body = target?.replies[0]?.body ?? "";
-        if (isSession && target && body) {
-          void inbox
-            .send({
-              id: crypto.randomUUID(),
-              text: `Review comment on ${target.path}:${target.line}:\n${body}`,
-              noteIds: noteContext ? [id] : [],
-            })
-            .catch((err: unknown) =>
-              onNotice(err instanceof Error ? err.message : "Could not send comment."),
-            );
-        }
-      }}
-      onUserReplyAgent={(id, body) => {
-        const parent = displayedAgentComments.find((c) => c.id === id);
-        if (noteContext && parent) {
-          void persistNoteMutation({
-            type: "add",
-            note: {
-              path: parent.path,
-              side: parent.side ?? "new",
-              line: parent.line,
-              text: body,
-              parentId: parent.id,
-            },
-          });
-        } else {
-          dispatchLocalComments({
-            type: "user-reply",
-            threadId: id,
-            replyId: `r-${Date.now()}`,
-            body,
-            createdAt: "just now",
-          });
-        }
-      }}
-      onToggleResolveAgent={(id) => {
-        if (noteContext) {
-          toggleNoteResolved(id);
-        } else {
-          dispatchLocalComments({ type: "toggle-resolve", threadId: id });
-        }
-      }}
-    />
+        onToggleResolveAgent={toggleNoteResolved}
+      />
+    </>
   );
 }
 
@@ -289,6 +302,7 @@ const styles = stylex.create({
   viewChosen: { color: tokens.text },
   send: { color: { default: tokens.muted, ":hover": tokens.text } },
   file: { flex: "1", minHeight: 0 },
+  error: { display: "flex", alignItems: "center", gap: 8, paddingBlock: 8 },
   message: { fontSize: 12.5, color: tokens.muted },
   messageFile: { padding: 14 },
 });

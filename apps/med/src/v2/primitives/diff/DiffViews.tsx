@@ -1,3 +1,4 @@
+import type { CommentSave } from "@/v2/primitives/comments/use-comment-save";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
@@ -35,9 +36,9 @@ export function GuidedReviewView({
   review: GuidedReviewData;
   diffs: Diffs;
   agentComments: readonly AgentCommentThread[];
-  onAddAgentComment: (at: CommentAnchor, body: string) => void;
+  onAddAgentComment?: (at: CommentAnchor, body: string) => CommentSave;
   onSendAgentComment: (id: string) => void;
-  onUserReplyAgent: (id: string, body: string) => void;
+  onUserReplyAgent?: (id: string, body: string) => CommentSave;
   onToggleResolveAgent: (id: string) => void;
 }) {
   const [activeSectionId, setActiveSectionId] = useState(review.sections[0]?.id ?? "");

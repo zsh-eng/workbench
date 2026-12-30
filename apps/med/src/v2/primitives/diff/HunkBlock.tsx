@@ -1,3 +1,4 @@
+import { useCommentSave, type CommentSave } from "@/v2/primitives/comments/use-comment-save";
 import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo, useState } from "react";
@@ -57,9 +58,9 @@ export function HunkBlock({
   agentComments?: readonly AgentCommentThread[];
   githubComments?: readonly GitHubCommentThread[];
   githubConnectorReady?: boolean;
-  onAddAgentComment?: (at: CommentAnchor, body: string) => void;
+  onAddAgentComment?: (at: CommentAnchor, body: string) => CommentSave;
   onSendAgentComment?: (id: string) => void;
-  onUserReplyAgent?: (id: string, body: string) => void;
+  onUserReplyAgent?: (id: string, body: string) => CommentSave;
   onToggleResolveAgent?: (id: string) => void;
   onAddGitHubComment?: (at: CommentAnchor, body: string) => void;
   onReplyGitHub?: (id: string, body: string) => void;
@@ -90,6 +91,7 @@ export function HunkBlock({
   if (current !== kept) setKept(current);
   const picked = useMemo(() => (draft ? rangeOf(draft) : null), [draft]);
 
+  const { writing, saving, submit } = useCommentSave();
   const canComment =
     commentMode === "agent"
       ? Boolean(onAddAgentComment)
@@ -97,17 +99,23 @@ export function HunkBlock({
   // One function for the life of the file: Pierre draws again for a new one.
   const startComment = useCallback(
     (range: SelectedLineRange) => {
+      if (writing.current) return;
       setDraft(anchorOfRange(path, range));
       setDraftBody("");
     },
-    [path],
+    [path, writing],
   );
   const submitDraft = () => {
     const body = draftBody.trim();
-    if (!draft || !body) return;
-    (github ? onAddGitHubComment : onAddAgentComment)?.(draft, body);
-    setDraft(undefined);
-    setDraftBody("");
+    const add = github ? onAddGitHubComment : onAddAgentComment;
+    if (!draft || !body || !canComment || !add) return;
+    void submit(
+      () => add(draft, body),
+      () => {
+        setDraft(undefined);
+        setDraftBody("");
+      },
+    );
   };
 
   const card = (thread: Thread) =>
@@ -173,9 +181,12 @@ export function HunkBlock({
                     ref={focusWhenShown}
                     type="text"
                     value={draftBody}
+                    readOnly={saving}
+                    aria-busy={saving}
                     aria-label={`${github ? "Comment" : "Note"} on ${anchorText(draft)}`}
                     onChange={(event) => setDraftBody(event.target.value)}
                     onKeyDown={(event) => {
+                      if (saving || event.repeat || event.nativeEvent.isComposing) return;
                       if (event.key === "Enter") submitDraft();
                       if (event.key === "Escape") setDraft(undefined);
                     }}
@@ -186,10 +197,14 @@ export function HunkBlock({
                     }
                     {...stylex.props(styles.input, styles.draftInput)}
                   />
-                  <Button variant="primary" onClick={submitDraft}>
+                  <Button
+                    variant="primary"
+                    disabled={!canComment || saving || !draftBody.trim()}
+                    onClick={submitDraft}
+                  >
                     {github ? "Add pending" : "Add note"}
                   </Button>
-                  <Button variant="ghost" onClick={() => setDraft(undefined)}>
+                  <Button variant="ghost" disabled={saving} onClick={() => setDraft(undefined)}>
                     Cancel
                   </Button>
                 </div>

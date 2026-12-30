@@ -1,3 +1,4 @@
+import type { CommentSave } from "@/v2/primitives/comments/use-comment-save";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import type {
@@ -30,7 +31,7 @@ export function AgentCommentCard({
 }: {
   thread: AgentCommentThread;
   onSendToAgent?: (threadId: string) => void;
-  onUserReply?: (threadId: string, body: string) => void;
+  onUserReply?: (threadId: string, body: string) => CommentSave;
   onToggleResolve?: (threadId: string) => void;
 }) {
   const isResolved = thread.status === "resolved";
@@ -111,13 +112,13 @@ export function AgentCommentCard({
         </div>
       )}
 
-      {fold.replyOpen && canReply && (
+      {fold.replyOpen && !isResolved && (
         <ReplyField
           {...fold.replyField}
           label="Reply to agent note"
           placeholder={last?.role === "agent" ? "Reply to agent…" : "Add follow-up…"}
           submitLabel="Send"
-          onSubmit={(body) => onUserReply?.(thread.id, body)}
+          onSubmit={onUserReply ? (body) => onUserReply(thread.id, body) : undefined}
         />
       )}
     </OpenThread>

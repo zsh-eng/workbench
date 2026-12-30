@@ -1,3 +1,4 @@
+import { useCommentSave, type CommentSave } from "@/v2/primitives/comments/use-comment-save";
 import * as stylex from "@stylexjs/stylex";
 import { useState, type ReactNode } from "react";
 import type {
@@ -196,6 +197,8 @@ export function OpenThread({
 }
 
 interface ReplyFieldState {
+  saving: boolean;
+  submit: ReturnType<typeof useCommentSave>["submit"];
   value: string;
   onChange: (value: string) => void;
   onClose: () => void;
@@ -208,21 +211,22 @@ export function ReplyField({
   onChange,
   onClose,
   onSent,
+  saving,
+  submit,
   onSubmit,
   label,
   placeholder,
   submitLabel,
 }: ReplyFieldState & {
-  onSubmit: (body: string) => void;
+  onSubmit?: (body: string) => CommentSave;
   label: string;
   placeholder: string;
   submitLabel: string;
 }) {
   const body = value.trim();
   const send = () => {
-    if (!body) return;
-    onSubmit(body);
-    onSent();
+    if (!body || !onSubmit) return;
+    void submit(() => onSubmit(body), onSent);
   };
   return (
     <div {...stylex.props(styles.replyRow)}>
@@ -231,15 +235,18 @@ export function ReplyField({
         type="text"
         aria-label={label}
         value={value}
+        readOnly={saving}
+        aria-busy={saving}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
+          if (saving || event.repeat || event.nativeEvent.isComposing) return;
           if (event.key === "Enter") send();
           if (event.key === "Escape") onClose();
         }}
         placeholder={placeholder}
         {...stylex.props(styles.replyInput)}
       />
-      <Button variant="primary" disabled={!body} onClick={send}>
+      <Button variant="primary" disabled={saving || !onSubmit || !body} onClick={send}>
         {submitLabel}
       </Button>
     </div>
@@ -261,7 +268,12 @@ export function useThreadFold(isResolved: boolean) {
     setFolded(isResolved);
     if (isResolved) setReplyOpen(false);
   }
+  // The reply line unmounts when closed. Its text and its write lock
+  // both belong to this thread until the pending save acknowledges.
+  const { saving, submit } = useCommentSave();
   const replyField: ReplyFieldState = {
+    saving,
+    submit,
     value: draft,
     onChange: setDraft,
     onClose: () => setReplyOpen(false),
