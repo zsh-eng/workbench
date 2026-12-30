@@ -428,6 +428,10 @@ across 25 packages. These are file sizes before shared-store deduplication.
   [replica.ts](src/notes/replica.ts) stores Loro updates inside Workbench’s
   existing sync rules. A second editor document format would require another
   round trip for every imported or downloaded Markdown note.
+  [Note simulations](tests/note-convergence.test.ts) cover offline writers,
+  duplicate heads and archive restore. To replay a schedule, run
+  `PAPERS_NOTE_SEED=8501 bun run heavy bun run test:papers tests/note-convergence.test.ts`
+  from the repository root. Use `PAPERS_NOTE_CASES=64` for a wider sweep.
 - Keep Marked, DOMPurify and KaTeX for parsing, sanitizing and typesetting.
   The tests cover inert HTML, text offsets and offline math. Reading order in
   a raw PDF text layer can still be imperfect.
