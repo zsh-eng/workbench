@@ -1,0 +1,344 @@
+import { expect } from "@playwright/test";
+import { button, editor, key, run, test } from "./steps";
+
+import {
+  input,
+  editing,
+  doc,
+  title,
+  rows,
+  tabs,
+  journal,
+  attach,
+  send,
+  track,
+  create,
+} from "./journal-steps";
+
+const sample = "A quiet minute before the first ferry.";
+test("a private timeline keeps dates, captions, named Markdown, drafts and prior versions on reload", async ({
+  app,
+}) => {
+  const before = await editor(app).innerText();
+  await journal(app);
+  await send(app, sample);
+  await input(app).fill("Not sent yet");
+  await create(
+    app,
+    "Field notes",
+    "# Field notes\n\nThe first minute was quiet.\n\n## Recordings\n\nThree knocks under the jetty.",
+  );
+  await expect(rows(app)).toHaveCount(2);
+  await expect(rows(app).last()).not.toContainText("##");
+  await expect(rows(app).last()).not.toContainText("Three knocks");
+  const date = await rows(app).first().locator("time").getAttribute("datetime");
+  await track(app);
+  await editing(app).fill("The night ferry.");
+  await button(app, "Save edit").click();
+  await expect(rows(app).first()).toContainText("The night ferry.");
+  await expect(rows(app).first().locator("time")).toHaveAttribute("datetime", date!);
+  await button(app, "Edited · Entry history").click();
+  await button(app, "History").click();
+  const history = app.getByRole("dialog", { name: "Entry history" });
+  await expect(history).toContainText(sample);
+  await expect(history).toContainText("The night ferry.");
+  await button(app, "Close").click();
+  await key(app, "Mod+f");
+  const search = app.getByRole("textbox", { name: "Search journal entries" });
+  await search.fill("THREE KNOCKS");
+  await app
+    .getByRole("search")
+    .getByText(/Three knocks/i)
+    .first()
+    .click();
+  await expect(button(app, "Open Field notes")).toBeInViewport();
+  await button(app, "Documents").click();
+  await expect(rows(app)).toHaveCount(1);
+  await button(app, "Open Field notes").click();
+  await expect(doc(app)).toContainText("Three knocks");
+  await title(app).fill("Tide log");
+  await button(app, "Back to Journal").click();
+  await tabs(app, "Notes").click();
+  await expect(editor(app)).toHaveText(before, { useInnerText: true });
+  await expect(input(app)).not.toBeVisible();
+  await app.reload();
+  await journal(app);
+  await expect(input(app)).toHaveValue("Not sent yet");
+  await button(app, "Open Field notes").click();
+  await expect(title(app)).toHaveValue("Tide log");
+  await button(app, "Save").click();
+  await expect(rows(app)).toHaveCount(2);
+  await expect(button(app, "Open Tide log")).toBeVisible();
+  await button(app, "Open Tide log").click();
+  await button(app, "Document history").click();
+  await app.getByRole("dialog").getByText("Field notes", { exact: true }).click();
+  await expect(doc(app)).toHaveAttribute("contenteditable", "false");
+  await expect(title(app)).toHaveValue("Field notes");
+  await expect(doc(app)).toContainText("Three knocks");
+});
+
+test("another window's newer draft and an independent revision both survive a send", async ({
+  app,
+  context,
+}) => {
+  await journal(app);
+  await send(app, "One");
+  const b = await context.newPage();
+  await b.goto("/");
+  await journal(b);
+  await track(app);
+  await track(b);
+  await editing(app).fill("North");
+  await editing(b).fill("South");
+  await button(b, "Save edit").click();
+  await expect(rows(app).first()).toContainText("South");
+  await expect(editing(app)).toHaveValue("North");
+  await key(app, "Escape");
+  await expect(editing(app)).not.toBeVisible();
+  await track(app);
+  await expect(editing(app)).toHaveValue("North");
+  await button(app, "Save edit").click();
+  await expect(rows(b).first()).toContainText("Concurrent edits");
+  await rows(b).first().getByRole("button", { name: "Entry actions" }).click();
+  const versions = b.getByRole("dialog");
+  await expect(versions).toContainText("North");
+  await expect(versions).toContainText("South");
+  await versions.getByRole("button", { name: "Edit from here" }).first().click();
+  await editing(b).fill("Both drafts");
+  await key(b, "Escape");
+  await rows(b).first().getByRole("button", { name: "Entry actions" }).click();
+  await versions.getByRole("button", { name: "Edit from here" }).last().click();
+  await expect(editing(b)).toHaveValue("Both drafts");
+  await button(b, "Save edit").click();
+  await expect(rows(app).first()).toContainText("Both drafts");
+  await expect(rows(app).first()).not.toContainText("Concurrent edits");
+  await button(app, "Edited · Entry history").click();
+  await button(app, "History").click();
+  for (const text of ["One", "North", "South", "Both drafts"])
+    await expect(app.getByRole("dialog")).toContainText(text);
+  await b.close();
+});
+
+test("Vim document writes stay in Journal, including a second write after :w", async ({ app }) => {
+  const before = await editor(app).innerText();
+  await run(app, "Turn Vim on");
+  await journal(app);
+  await attach(app, "Document");
+  await title(app).fill("Private");
+  await doc(app).click();
+  await key(app, "i");
+  await app.keyboard.insertText("First draft");
+  await key(app, "Escape");
+  await app.keyboard.type(":w");
+  await key(app, "Enter");
+  await expect(button(app, "Save")).toBeDisabled();
+  await expect(doc(app)).toBeVisible();
+  await key(app, "A");
+  await app.keyboard.insertText(" revised");
+  await key(app, "Escape");
+  await app.keyboard.type(":wq");
+  await key(app, "Enter");
+  await expect(button(app, "Open Private")).toContainText("First draft revised");
+  await button(app, "Open Private").click();
+  await doc(app).click();
+  await key(app, "Escape");
+  await app.keyboard.type(":q");
+  await key(app, "Enter");
+  await expect(doc(app)).not.toBeVisible();
+  await tabs(app, "Notes").click();
+  expect(await editor(app).innerText()).toBe(before);
+});
+
+test("photo originals, dimensions, caption edit and temporary media URLs survive an offline restart", async ({
+  app,
+  browserName,
+}) => {
+  await journal(app);
+  const png = await app.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#217f70";
+    ctx.fillRect(0, 0, 1080, 720);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const [chooser] = await Promise.all([app.waitForEvent("filechooser"), attach(app, "Photos")]);
+  await chooser.setFiles({
+    name: "Jetty.png",
+    buffer: Buffer.from(png, "base64"),
+    mimeType: "image/png",
+  });
+  await expect(button(app, "Remove photo")).toBeVisible();
+  await send(app, "Day one");
+  await expect(button(app, "View Jetty.png")).toBeEnabled();
+  await button(app, "View Jetty.png").click();
+  await expect(app.getByRole("dialog", { name: "Jetty.png" })).toBeVisible();
+  await button(app, "Close image").click();
+  await expect(app.getByRole("dialog")).toHaveCount(0);
+  await track(app, "Edit caption");
+  await editing(app).fill("Day two");
+  await button(app, "Save edit").click();
+  await expect(rows(app)).toContainText("Day two");
+  const image = button(app, "View Jetty.png").locator("img");
+  await expect(image).toBeVisible();
+  const url = await image.getAttribute("src");
+  expect(url).toMatch(/^blob:/);
+  await tabs(app, "Notes").click();
+  await expect
+    .poll(() =>
+      app.evaluate(async (src) => {
+        try {
+          await fetch(src!);
+          return true;
+        } catch {
+          return false;
+        }
+      }, url),
+    )
+    .toBe(false);
+  if (browserName === "chromium") {
+    await app.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await app.context().setOffline(true);
+  }
+  try {
+    await app.reload();
+    await journal(app);
+    const box = button(app, "View Jetty.png");
+    await expect(box).toBeEnabled();
+    const original = await app.evaluate(async () => {
+      const req = indexedDB.open("damai.personal.journal.1");
+      const db = await new Promise<IDBDatabase>((yes, no) => {
+        req.onsuccess = () => yes(req.result);
+        req.onerror = () => no(req.error);
+      });
+      try {
+        const tx = db.transaction(["heads", "files"]);
+        const read = <T>(request: IDBRequest<T>) =>
+          new Promise<T>((yes, no) => {
+            request.onsuccess = () => yes(request.result);
+            request.onerror = () => no(request.error);
+          });
+        const [head] = await read(tx.objectStore("heads").getAll());
+        const photo = head.event.body.photos[0],
+          raw = await read(tx.objectStore("files").get(photo.file.digest));
+        const bytes = new Uint8Array(raw instanceof Blob ? await raw.arrayBuffer() : raw);
+        return {
+          width: photo.width,
+          height: photo.height,
+          size: bytes.byteLength,
+          short: photo.preview.size,
+          edits: head.count,
+        };
+      } finally {
+        db.close();
+      }
+    });
+    expect(original).toMatchObject({
+      width: 1080,
+      height: 720,
+      size: Buffer.from(png, "base64").length,
+      edits: 2,
+    });
+    await expect(rows(app)).toContainText("Day two");
+    const a = await box.boundingBox();
+    expect(a!.width / a!.height).toBeCloseTo(1.5, 1);
+  } finally {
+    await app.context().setOffline(false);
+  }
+});
+
+test("place and web links route through the native opener only on a tap", async ({ app }) => {
+  await journal(app);
+  await app.evaluate(() => {
+    Object.defineProperty(navigator, "geolocation", {
+      value: {
+        watchPosition(done: (v: unknown) => void) {
+          queueMicrotask(() =>
+            done({ coords: { latitude: 1.251, longitude: 103.8, accuracy: 17 } }),
+          );
+          return 1;
+        },
+        clearWatch() {},
+      },
+    });
+  });
+  await attach(app, "Location");
+  await expect(button(app, "Remove attachment")).toBeVisible();
+  await send(app, "Tide table");
+  await send(app, "https://example.org/forecast");
+  await app.evaluate(() => {
+    Object.defineProperty(window, "damaiNative", {
+      value: {
+        platform: "ios",
+        openWeb: async (url: string) => {
+          const o = document.createElement("output");
+          o.className = "web-link";
+          o.textContent = url;
+          document.body.append(o);
+          return !url.includes("example.org");
+        },
+      },
+    });
+  });
+  const links = app.locator("output.web-link");
+  await expect(links).toHaveCount(0);
+  await app.getByRole("link", { name: "Open in Apple Maps" }).click();
+  await expect(links.first()).toContainText("https://maps.apple.com/?ll=1.251%2C103.8");
+  await app.getByRole("link", { name: "https://example.org/forecast" }).click();
+  await expect(links).toHaveCount(2);
+  await expect(app.getByText("Unable to open this link.")).toBeVisible();
+});
+
+test.describe("touch Journal", () => {
+  test.use({ viewport: { width: 375, height: 790 }, hasTouch: true, isMobile: true });
+  test("a focused composer never moves an attachment tap, Back preserves drafts and the search pull fires only on release", async ({
+    app,
+  }) => {
+    await journal(app);
+    await input(app).fill("A quiet day");
+    const add = button(app, "Add to Journal");
+    const area = await add.boundingBox();
+    await add.tap();
+    await expect(button(app, "Document")).toBeVisible();
+    expect((await add.boundingBox())?.y).toBe(area?.y);
+    await button(app, "Add to Journal").tap();
+    await expect(button(app, "Document")).not.toBeVisible();
+    await button(app, "Send message").tap();
+    await expect(rows(app)).toHaveCount(1);
+    await expect(button(app, "Search Journal")).toHaveCount(0);
+    const header = app.locator("[data-journal] header");
+    const pull = (phase: string, y = 0) =>
+      header.evaluate(
+        (node, { phase, y }) => {
+          const ev = new Event(phase, { bubbles: true, cancelable: true });
+          Object.defineProperty(ev, "touches", {
+            value: phase === "touchend" ? [] : [{ clientX: 18, clientY: y }],
+          });
+          node.dispatchEvent(ev);
+        },
+        { phase, y },
+      );
+    await pull("touchstart", 16);
+    await pull("touchmove", 98);
+    await pull("touchmove", 32);
+    await pull("touchend");
+    await expect(app.getByRole("search")).toHaveCount(0);
+    await pull("touchstart", 16);
+    await pull("touchmove", 100);
+    await expect(app.getByRole("search")).toHaveCount(0);
+    await pull("touchend");
+    await expect(app.getByRole("textbox", { name: "Search journal entries" })).toBeFocused();
+    await button(app, "Close search").tap();
+    await expect(input(app)).toBeEditable();
+    await input(app).fill("Still here");
+    await app.evaluate(() => window.dispatchEvent(new Event("damai:back", { cancelable: true })));
+    await expect(input(app)).toHaveValue("Still here");
+    await tabs(app, "Notes").tap();
+    await expect(editor(app)).toBeVisible();
+    await journal(app);
+    await expect(input(app)).toHaveValue("Still here");
+  });
+});
