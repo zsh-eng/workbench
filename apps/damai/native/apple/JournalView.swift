@@ -20,6 +20,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     let composer = JournalComposer(frame: .zero)
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
     private let header = JournalHeader()
+    private let pull = JournalPull()
     private let back = JournalChrome.button("chevron.backward", "Notes", "journal.notes", size: 17, weight: .semibold)
     private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
     private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 15, weight: .semibold)
@@ -97,6 +98,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             table.topEdgeEffect.style = .soft
             table.bottomEdgeEffect.style = .soft
         }
+        pull.install(in: view, header: header, table: table, enabled: { [weak self] in
+            guard let self else { return false }
+            return ready && session == nil && !sending && presentedViewController == nil
+                && navigationController?.topViewController === self
+                && view.keyboardLayoutGuide.layoutFrame.minY >= view.bounds.height - view.safeAreaInsets.bottom - 8
+        }) { [weak self] in self?.search() }
         jump.alpha = 0
         heading.showsMenuAsPrimaryAction = true
         heading.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { old in
@@ -165,6 +172,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        pull.cancel()
         table.scrollsToTop = false
         persist()
         stopAudio()
@@ -276,7 +284,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.frame = CGRect(x: 0, y: floor(foot - inputHeight), width: bounds.width, height: inputHeight)
         jump.frame = CGRect(x: bounds.width-right-40, y: composer.frame.minY-49, width: 40, height: 40)
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
-        if table.frame != tableFrame { table.frame = tableFrame }
+        if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
         if width != tableFrame.width {
             width = tableFrame.width
             measure(rows, invalidate: true)
@@ -408,11 +416,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard ready, !layingOut else { return }
         updateJump()
+        if scrollView.isDragging && !earlier { pull.stretch(-scrollView.contentOffset.y - insets.top) }
         guard !fetching, !rows.isEmpty else { return }
         let up = scrollView.contentOffset.y < lastOffset
         lastOffset = scrollView.contentOffset.y
         if up && earlier && lastOffset + insets.top < 550 { extend(newer: false) }
         if !up && later && bottom - lastOffset < 550 { extend(newer: true) }
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        let state = scrollView.panGestureRecognizer.state
+        pull.release(cancelled: state == .cancelled || state == .failed)
     }
 
     private func extend(newer: Bool) {
@@ -722,7 +736,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func search() {
-        guard ready else { return }
+        guard ready && session == nil && presentedViewController == nil else { return }
         let results = JournalSheet(store: store, kind: currentKind)
         results.pick = { [weak self] entry in self?.refresh(target: entry.event) }
         showSheet(results)
