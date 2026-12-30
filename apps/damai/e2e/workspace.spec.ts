@@ -175,7 +175,13 @@ test("the file tree stays quiet while pins, tabs and actions remain accessible",
   app,
 }) => {
   const files = app.getByRole("complementary", { name: "Files" });
-  await expect(files.getByRole("button")).toHaveCount(3);
+  const header = files.locator("header");
+  const workspaces = files.getByRole("group", { name: "Workspaces" });
+  await expect(header.getByRole("button")).toHaveCount(3);
+  await expect(header.getByRole("button", { name: "Quick open" })).toBeVisible();
+  await expect(workspaces.getByRole("button", { name: "Notes", pressed: true })).toBeVisible();
+  await expect(workspaces.getByRole("button", { name: "Journal", pressed: false })).toBeVisible();
+  await expect(files.getByRole("button")).toHaveCount(5);
   await expect(files.locator("footer,nav,[role=status]")).toHaveCount(0);
   await expect(files.locator("[role=treeitem][aria-selected] svg")).toHaveCount(0);
   const vault = button(app, "Vault menu");
