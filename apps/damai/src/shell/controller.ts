@@ -153,7 +153,8 @@ export class Controller extends Files {
         if (id) this.run(id);
         return;
       }
-      if (key === " " && !control && !e.altKey && !e.shiftKey && !vim.inputState?.operator) {
+      if (key === " " && !control && !e.altKey && !e.shiftKey) {
+        if (vim.expectLiteralNext || vim.inputState?.operator) return;
         take();
         if (e.repeat) return;
         this.leader = true;

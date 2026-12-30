@@ -44,9 +44,15 @@ test("search accepts immediate Enter, opens beside and restores responsive split
   await expect(focus(app)).toHaveAttribute("aria-label", /silence.md$/);
 });
 
+test("the embedded soundings chart opens its local image on click", async ({ app }) => {
+  await editor(app).getByAltText("Soundings.svg").click();
+  await expect(focus(app)).toHaveAttribute("aria-label", "Media/Soundings.svg");
+  await expect(focus(app).locator("img")).toBeVisible();
+});
+
 test("Vim leader, directional movement and reopening a closed tab", async ({ app }) => {
   await run(app, "Turn Vim on");
-  await editor(app).click();
+  await editor(app).focus();
   await key(app, "Escape");
   await expect(focus(app).locator("[data-mode]")).toHaveText("normal");
   await key(app, "Space");

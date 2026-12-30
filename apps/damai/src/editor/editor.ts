@@ -145,7 +145,7 @@ const currentFlash = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-const running = new WeakMap<EditorView, Controller>();
+const running = new WeakMap<EditorView, { c: Controller; pane: string; file: string }>();
 for (const [name, short, id] of [
   ["write", "w", "editor.save"],
   ["quit", "q", "pane.close"],
@@ -157,16 +157,17 @@ for (const [name, short, id] of [
   ["bprevious", "bp", "tab.prev"],
 ] as const) {
   Vim.defineEx(name, short, (cm) => {
-    queueMicrotask(() => running.get(cm.cm6)?.run(id));
+    queueMicrotask(() => running.get(cm.cm6)?.c.run(id));
   });
 }
 Vim.defineEx("wq", undefined, (cm) => {
-  const c = running.get(cm.cm6);
-  if (c)
-    void c.w.documents
-      .flush()
-      .then(() => c.closeTab())
-      .catch(c.w.error);
+  const source = running.get(cm.cm6);
+  if (!source) return;
+  const { c, file, pane } = source;
+  void c.w.documents
+    .flush()
+    .then(() => c.closeTab(file, pane))
+    .catch(c.w.error);
 });
 function surround(view: EditorView, prefix: string, suffix = prefix) {
   if (view.state.readOnly) return false;
@@ -360,7 +361,7 @@ export function writer(
   }
   const detach = buffer.attach(view),
     unregister = c.register(pane, file, view);
-  running.set(view, c);
+  running.set(view, { c, pane, file });
   let stop = watchVim(view, onMode);
   return {
     view,

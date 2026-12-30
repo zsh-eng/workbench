@@ -157,9 +157,15 @@ export class Navigation {
     if (place) this.bring(layout);
   }
   closeTab = (file = this.w.active, id = this.w.pane.id) => {
-    if (!file && panes(this.w.state.layout.root).length > 1) return this.closePane(id);
-    if (file) this.closed = [file, ...this.closed.slice(0, 24)];
-    this.visit(closeTab(this.w.state.layout, file, id));
+    const { layout } = this.w.state;
+    if (!file && panes(layout.root).length > 1) return this.closePane(id);
+    const next = closeTab(layout, file, id);
+    // A delayed :wq may finish after its tab moved or closed. A background
+    // close must leave the current pane, editor and any open palette alone.
+    if (next === layout) return;
+    this.closed = [file, ...this.closed.slice(0, 24)];
+    if (id === layout.focused && file === this.w.active) this.visit(next);
+    else this.w.update({ layout: next });
   };
   closePane(id = this.w.pane.id) {
     this.visit(closePane(this.w.state.layout, id));
