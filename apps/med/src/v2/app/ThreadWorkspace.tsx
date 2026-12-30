@@ -176,13 +176,10 @@ export function ThreadWorkspace({
       <ComposerBanner
         reconnecting={reconnecting}
         permission={permission}
-        onAnswerPermission={(id, option) => {
-          void owned
-            .act({ action: "permission", id, option })
-            .catch((err: unknown) =>
-              onNotice(err instanceof Error ? err.message : "Could not answer permission."),
-            );
-        }}
+        onNotice={onNotice}
+        onAnswerPermission={(id, option, reply) =>
+          owned.act({ action: "permission", id, option, ...reply })
+        }
         elsewherePlace={elsewherePlace}
         isSession={isSession}
       />

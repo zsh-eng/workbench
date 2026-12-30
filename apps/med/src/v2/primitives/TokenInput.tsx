@@ -247,6 +247,7 @@ export function TokenInput({
       role="group"
       aria-label="Prompt composer"
       data-slot="token-input"
+      data-empty={!state.segments.length && !state.draftText}
       data-all-selected={state.allSelected ? "true" : "false"}
       {...stylex.props(styles.card)}
       onCopy={handleCopy}

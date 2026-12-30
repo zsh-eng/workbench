@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { SessionPlace } from "@/shared/agent-inbox";
-import type { OwnedPermission } from "@/shared/owned-session";
+import { AgentQuestions } from "@/v2/app/AgentQuestions";
+import type { OwnedPermission, PermissionReply } from "@/shared/owned-session";
 import { Button } from "@/v2/primitives/controls";
 import { motion, text } from "@/v2/theme/shared";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
@@ -9,7 +10,12 @@ import { SESSION_PLACES } from "@/web/data/agent-inbox";
 interface ComposerBannerProps {
   /** The agent waits for this answer. */
   permission: OwnedPermission | undefined;
-  onAnswerPermission: (permissionId: string, optionId: string) => void;
+  onAnswerPermission: (
+    permissionId: string,
+    optionId: string,
+    reply?: PermissionReply,
+  ) => Promise<void>;
+  onNotice(message: string): void;
   /** The session is open in another place, which has its messages first. */
   elsewherePlace: SessionPlace | null | undefined;
   isSession: boolean;
@@ -21,31 +27,45 @@ interface ComposerBannerProps {
 export function ComposerBanner({
   permission,
   onAnswerPermission,
+  onNotice,
   elsewherePlace,
   isSession,
   reconnecting = false,
 }: ComposerBannerProps) {
   return (
     <div {...stylex.props(styles.stack)}>
-      {permission && (
-        <div data-slot="permission-card" {...stylex.props(styles.permission)}>
-          <div {...stylex.props(styles.permissionTitle)}>{permission.title}</div>
-          {permission.detail && (
-            <div {...stylex.props(text.mono, styles.permissionDetail)}>{permission.detail}</div>
-          )}
-          <div {...stylex.props(styles.options)}>
-            {permission.options.map((opt) => (
-              <Button
-                key={opt.id}
-                variant={opt.kind.startsWith("allow") ? "primary" : "ghost"}
-                xstyle={styles.option}
-                onClick={() => onAnswerPermission(permission.id, opt.id)}
-              >
-                {opt.name}
-              </Button>
-            ))}
+      {permission?.questions?.length ? (
+        <AgentQuestions
+          key={permission.id}
+          permission={permission}
+          questions={permission.questions}
+          onReply={onAnswerPermission}
+        />
+      ) : (
+        permission && (
+          <div data-slot="permission-card" {...stylex.props(styles.permission)}>
+            <div {...stylex.props(styles.permissionTitle)}>{permission.title}</div>
+            {permission.detail && (
+              <div {...stylex.props(text.mono, styles.permissionDetail)}>{permission.detail}</div>
+            )}
+            <div {...stylex.props(styles.options)}>
+              {permission.options.map((opt) => (
+                <Button
+                  key={opt.id}
+                  variant={opt.kind.startsWith("allow") ? "primary" : "ghost"}
+                  xstyle={styles.option}
+                  onClick={() =>
+                    void onAnswerPermission(permission.id, opt.id).catch((err: unknown) =>
+                      onNotice(err instanceof Error ? err.message : "Could not answer permission."),
+                    )
+                  }
+                >
+                  {opt.name}
+                </Button>
+              ))}
+            </div>
           </div>
-        </div>
+        )
       )}
       {elsewherePlace && (
         <div {...stylex.props(styles.hint)}>

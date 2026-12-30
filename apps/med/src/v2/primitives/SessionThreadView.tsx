@@ -427,7 +427,7 @@ export function SessionThreadView({
       {/* The banners and the message box, over the thread's foot: a soft
           fade, then the box on the canvas. Each sits 12 pixels in from the
           column's sides, clear of the scroll bar. */}
-      <div ref={composerDockRef} {...stylex.props(styles.dock)}>
+      <div data-slot="reply-dock" ref={composerDockRef} {...stylex.props(styles.dock)}>
         {composerBanner && <div {...stylex.props(styles.bar, styles.banner)}>{composerBanner}</div>}
         {!hideComposer && (
           <div {...stylex.props(styles.bar, styles.composer)}>
