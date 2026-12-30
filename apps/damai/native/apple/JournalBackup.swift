@@ -27,6 +27,80 @@ private enum BackupError: LocalizedError {
     }
 }
 
+// Files imports are private copies. Give both directions a single owner,
+// independent of file names and of any one window. A hard kill skips deinit,
+// so reclaim only our own abandoned staging directories on the next launch.
+struct JournalStaging: Sendable {
+    static let live = JournalStaging(
+        temporary: FileManager.default.temporaryDirectory,
+        inbox: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appending(path: "Inbox")
+    )
+
+    private let root: URL
+    private let temporary: URL
+    private let inbox: URL?
+
+    init(temporary: URL, inbox: URL? = nil) {
+        let manager = FileManager.default
+        self.temporary = temporary.resolvingSymlinksInPath()
+        self.inbox = inbox?.resolvingSymlinksInPath()
+        self.root = self.temporary.appending(path: "Damai-Journal-Transfers", directoryHint: .isDirectory)
+        if let old = try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil),
+           Self.type(root) == .typeDirectory {
+            for dir in old where UUID(uuidString: dir.lastPathComponent) != nil && Self.type(dir) == .typeDirectory {
+                try? manager.removeItem(at: dir)
+            }
+        }
+    }
+
+    private static func type(_ url: URL) -> FileAttributeType? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.type]) as? FileAttributeType
+    }
+
+    private func directory() throws -> URL {
+        let manager = FileManager.default
+        let permissions: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        if Self.type(root) == nil {
+            do { try manager.createDirectory(at: root, withIntermediateDirectories: false, attributes: permissions) }
+            catch { if Self.type(root) != .typeDirectory { throw error } }
+        }
+        guard Self.type(root) == .typeDirectory else { throw BackupError.write }
+        let folder = root.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: permissions)
+        return folder
+    }
+
+    func exporting() throws -> JournalStagedBackup {
+        let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        return JournalStagedBackup(try directory().appending(path: "Journal \(day).tar"))
+    }
+
+    func importingCopy(_ url: URL) throws -> JournalStagedBackup {
+        let file = url.resolvingSymlinksInPath()
+        guard url.isFileURL, url.host?.isEmpty != false, Self.type(url) == .typeRegular,
+              !file.path.hasPrefix(root.path + "/"),
+              file.path.hasPrefix(temporary.path + "/") || file.deletingLastPathComponent().path == inbox?.path
+        else { throw BackupError.open }
+        let manager = FileManager.default
+        let transfer = JournalStagedBackup(try directory().appending(path: "Import.tar"))
+        do {
+            try manager.moveItem(at: file, to: transfer.url)
+            #if os(iOS) && !targetEnvironment(macCatalyst) && !targetEnvironment(simulator)
+            try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: transfer.url.path)
+            #endif
+            return transfer
+        } catch {
+            throw BackupError.open
+        }
+    }
+}
+
+final class JournalStagedBackup: Sendable {
+    let url: URL
+    fileprivate init(_ url: URL) { self.url = url }
+    deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+}
+
 // This is a single strict ustar layout, never a general-purpose extractor.
 // Every member name is derived locally. No archive path reaches the filesystem.
 private enum Tar {
@@ -92,6 +166,10 @@ private enum Tar {
         guard fd >= 0 else { throw failure }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         do {
+            #if os(iOS) && !targetEnvironment(macCatalyst) && !targetEnvironment(simulator)
+            let partial = url.deletingLastPathComponent().appending(path: part)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: partial.path)
+            #endif
             // A failed or cancelled export must never replace a prior copy.
             let result = try use(handle)
             try handle.synchronize()

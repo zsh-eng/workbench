@@ -156,6 +156,7 @@ struct JournalBackupTests {
         try await wrongHistory(folder, info)
         try await sharedDocuments(folder)
         try await guards(folder, file, source, info)
+        try await staging(folder, file, bytes)
         print("Native Journal backup passed tar, graph, integrity, atomicity, draft and pairing checks")
         let env = ProcessInfo.processInfo.environment
         if let path = env["JOURNAL_BACKUP_EXPORT"] {
@@ -173,6 +174,48 @@ struct JournalBackupTests {
             try check(try await fresh.count("needed") == 0)
             print("Synthetic external restore", result)
         }
+    }
+
+    private static func staging(_ folder: URL, _ source: URL, _ bytes: Data) async throws {
+        let fm = FileManager.default
+        let temp = folder.appending(path: "private-picker")
+        let inbox = folder.appending(path: "Inbox")
+        for dir in [temp, inbox] { try fm.createDirectory(at: dir, withIntermediateDirectories: false) }
+        let stage = JournalStaging(temporary: temp, inbox: inbox)
+        try await rejects { _ = try stage.importingCopy(source) }
+        let alias = temp.appending(path: "alias.tar")
+        try fm.createSymbolicLink(at: alias, withDestinationURL: source)
+        try await rejects { _ = try stage.importingCopy(alias) }
+
+        for dir in [temp, inbox] {
+            let picked = dir.appending(path: "document")
+            try fm.copyItem(at: source, to: picked)
+            let stagedPath: String
+            do {
+                let held = try stage.importingCopy(picked)
+                stagedPath = held.url.path
+                try withExtendedLifetime(held) {
+                    try check(try Data(contentsOf: held.url) == bytes)
+                    try check(!fm.fileExists(atPath: picked.path))
+                }
+            }
+            try check(!fm.fileExists(atPath: stagedPath))
+        }
+
+        // Model a kill after choosing an export name and before cleanup.
+        let held = try stage.exporting()
+        let next = try stage.exporting()
+        let other = temp.appending(path: UUID().uuidString)
+        try fm.createDirectory(at: other, withIntermediateDirectories: false)
+        try withExtendedLifetime((held, next)) {
+            try bytes.write(to: held.url)
+            try bytes.write(to: next.url)
+            try check(held.url != next.url)
+            _ = JournalStaging(temporary: temp)
+            try check(!fm.fileExists(atPath: held.url.path) && !fm.fileExists(atPath: next.url.path))
+            try check(fm.fileExists(atPath: other.path))
+        }
+        try check(try Data(contentsOf: source) == bytes)
     }
 
     private static func pristine(_ db: JournalLocal) async throws {
