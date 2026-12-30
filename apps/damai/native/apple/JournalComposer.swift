@@ -6,18 +6,18 @@ enum JournalAction {
 }
 
 final class JournalComposer: UIView, UITextViewDelegate {
-    let attachment = JournalChrome.button("paperclip", "Add to Journal", "journal.add", size: 21, weight: .regular)
-    private let voice = JournalChrome.button("mic", "Record voice message", "journal.mic", size: 22, weight: .regular)
+    let attachment = JournalChrome.button("paperclip", "Add to Journal", "journal.add", size: 17, weight: .regular)
+    private let voice = JournalChrome.button("mic", "Record voice message", "journal.mic", size: 18, weight: .regular)
     let field = UITextView(frame: .zero, textContainer: nil)
     private let placeholder = UILabel()
     private let surface = JournalChrome.glass()
-    private let send = JournalChrome.button("arrow.up", "Send", "journal.send", size: 20, glass: false, weight: .semibold)
+    private let send = JournalChrome.button("arrow.up", "Send", "journal.send", size: 17, glass: false, weight: .semibold)
     private let preview = UILabel()
     private let previewIcon = UIImageView()
-    private let cancel = JournalChrome.button("xmark.circle.fill", "Remove attachment", "journal.remove", size: 19, glass: false)
+    private let cancel = JournalChrome.button("xmark.circle.fill", "Remove attachment", "journal.remove", size: 16, glass: false)
     private let voiceLabel = UILabel()
     private let level = CAShapeLayer()
-    private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 19)
+    private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 17)
     private var outgoing = false
     private var pending = false
     private var acceptsTyping = false
@@ -181,7 +181,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         cancelVoice.transform = .identity
         voiceLabel.text = "0:00"
         voiceLabel.isHidden = !active
-        voice.configuration?.image = JournalChrome.symbol(active ? "stop.fill" : "mic", size: active ? 17 : 22)
+        voice.configuration?.image = JournalChrome.symbol(active ? "stop.fill" : "mic", size: active ? 15 : 18)
         voice.configuration?.baseForegroundColor = active ? .systemRed : .label
         voice.accessibilityLabel = active ? "Stop recording" : "Record voice message"
         voice.accessibilityHint = active ? "Slide up to lock, left to cancel" : "Hold to record"
@@ -224,7 +224,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         preview.text = editing ? "Edit message" : detail.1
         previewIcon.image = image ?? JournalChrome.symbol(detail.0, size: 18)
         cancel.accessibilityLabel = editing ? "Cancel edit" : "Remove attachment"
-        send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 21, weight: .bold)
+        send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 17, weight: .semibold)
         update(animated: animated)
     }
 

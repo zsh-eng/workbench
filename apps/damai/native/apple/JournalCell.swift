@@ -65,10 +65,10 @@ struct JournalLayout {
             let label = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
             let w = min(maxBubble - 2*inset, 258)
             let title = item.body.title ?? ""
-            let titleRect = (title as NSString).boundingRect(with: CGSize(width: max(30, w - 51), height: 1000),
+            let titleRect = (title as NSString).boundingRect(with: CGSize(width: max(30, w - 46), height: 1000),
                                                            options: [.usesLineFragmentOrigin, .usesFontLeading],
                                                            attributes: [.font: label], context: nil)
-            mediaSize = CGSize(width: w, height: max(43, min(ceil(titleRect.height), ceil(label.lineHeight) * 2) + 20))
+            mediaSize = CGSize(width: w, height: max(44, min(ceil(titleRect.height), ceil(label.lineHeight) * 2) + 20))
         case .text: break
         }
         let edited = item.count > 1 ? (item.conflict ? "Versions" : "edited") : ""
@@ -327,7 +327,7 @@ extension JournalCell: UIContextMenuInteractionDelegate {
 }
 
 private final class JournalDocumentButton: UIControl {
-    private let icon = UIImageView(image: JournalChrome.symbol("doc.text.fill", size: 20, weight: .regular))
+    private let icon = UIImageView(image: JournalChrome.symbol("doc.text.fill", size: 16, weight: .regular))
     private let name = UILabel()
     private let subtitle = UILabel()
     override init(frame: CGRect) {
@@ -335,7 +335,7 @@ private final class JournalDocumentButton: UIControl {
         icon.contentMode = .center
         icon.tintColor = .white
         icon.backgroundColor = JournalChrome.send
-        icon.layer.cornerRadius = 21
+        icon.layer.cornerRadius = 18
         icon.clipsToBounds = true
         name.numberOfLines = 2
         name.font = UIFont.preferredFont(forTextStyle: .headline)
@@ -358,10 +358,10 @@ private final class JournalDocumentButton: UIControl {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = max(20, bounds.width - 51), h = min(21, subtitle.font.lineHeight.rounded(.up))
-        icon.frame = CGRect(x: 0, y: floor((bounds.height-42)/2), width: 42, height: 42)
-        name.frame = CGRect(x: 51, y: 0, width: w, height: bounds.height - h - 2)
-        subtitle.frame = CGRect(x: 51, y: bounds.height - h - 2, width: w, height: h)
+        let w = max(20, bounds.width - 46), h = min(21, subtitle.font.lineHeight.rounded(.up))
+        icon.frame = CGRect(x: 0, y: floor((bounds.height-36)/2), width: 36, height: 36)
+        name.frame = CGRect(x: 46, y: 0, width: w, height: bounds.height - h - 2)
+        subtitle.frame = CGRect(x: 46, y: bounds.height - h - 2, width: w, height: h)
     }
 }
 #endif

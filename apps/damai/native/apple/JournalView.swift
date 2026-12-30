@@ -17,9 +17,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     let composer = JournalComposer(frame: .zero)
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
     private let header = JournalHeader()
-    private let back = JournalChrome.button("chevron.backward", "Notes", "journal.notes", size: 19, weight: .semibold)
-    private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 19)
-    private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 16, weight: .semibold)
+    private let back = JournalChrome.button("chevron.backward", "Notes", "journal.notes", size: 17, weight: .semibold)
+    private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
+    private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 15, weight: .semibold)
     private var initial = true
     private var layingOut = false
     private var width: CGFloat = 0
@@ -638,7 +638,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let label = options.first { $0.0 == currentKind }?.1 ?? "Journal"
         heading.configuration?.title = label
         heading.accessibilityLabel = label
-        heading.configuration?.image = JournalChrome.symbol("chevron.down", size: 10, weight: .semibold)
+        heading.configuration?.image = JournalChrome.symbol("chevron.down", size: 9, weight: .semibold)
         heading.configuration?.imagePlacement = .trailing
         heading.configuration?.imagePadding = 6
         let items = options.map { kind, label, symbol in
