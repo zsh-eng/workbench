@@ -8,7 +8,7 @@ import type { SelectionJob, SelectionReply } from "../src/editor/agent-positions
 import type { EditorView } from "@codemirror/view";
 import { ChangeSet } from "@codemirror/state";
 
-vi.mock("../src/editor/agent-layer", () => ({ publish: vi.fn() }));
+vi.mock("../src/editor/agent-layer", () => ({ publish: vi.fn(), retainAgents: vi.fn() }));
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

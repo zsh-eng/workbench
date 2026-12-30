@@ -38,6 +38,13 @@ export function publish(view: EditorView, items: readonly AgentMark[]) {
   view.dispatch({ effects, annotations: Transaction.addToHistory.of(false) });
 }
 
+export function retainAgents(view: EditorView, sessions: ReadonlySet<string>) {
+  const visible = view.state.field(positions, false);
+  if (!visible) return;
+  const keep = visible.filter((agent) => sessions.has(agent.session));
+  if (keep.length !== visible.length) publish(view, keep);
+}
+
 const colors = ["#087466", "#3566a3", "#b5522d", "#91621b", "#b43f57"];
 function tone(session: string) {
   let hash = 0;

@@ -3,7 +3,7 @@ import type { AgentFeed } from "../vault/agent-feed";
 import type { Entry } from "../vault/types";
 import type { PresenceView } from "../vault/presence";
 import type { Buffer } from "./documents";
-import { publish } from "./agent-layer";
+import { publish, retainAgents } from "./agent-layer";
 import { mapMark, type SelectionJob, type SelectionReply } from "./agent-positions";
 
 type Slot = {
@@ -117,6 +117,12 @@ export class AgentDisplays {
       slot.base = base;
       return;
     }
+    // Remove expired or departing agents immediately, even while a
+    // costly snapshot for a different selection is still resolving.
+    if (!same && previous.some((old) => !peers.some((now) => now.session === old.session))) {
+      const live = new Set(peers.map((p) => p.session));
+      for (const view of slot.views) retainAgents(view, live);
+    }
     if (slot.base !== base) {
       this.forget(slot);
       slot.base = base;
@@ -195,6 +201,7 @@ export class AgentDisplays {
     this.active = undefined;
     this.pending.clear();
     for (const slot of this.slots.values()) {
+      slot.peers = [];
       slot.cached = false;
       for (const view of slot.views) publish(view, []);
     }
