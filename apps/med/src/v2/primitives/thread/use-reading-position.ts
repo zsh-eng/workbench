@@ -41,12 +41,17 @@ export function useReadingPosition(
   thread: string,
   positions: ReadingPositions | undefined,
   loading: boolean,
+  openFolds: Readonly<Record<string, boolean>>,
   viewport: { scrollTop: number; clientHeight: number },
   measurements: Readonly<Record<string, number>>,
   align: (el: HTMLDivElement) => void,
 ) {
   const [target, seek] = useState<ReadingPosition | null>(() => positions?.get(thread) ?? "latest");
-  const landed = useRef<{ turns: readonly SessionTurn[]; top: number } | null>(null);
+  const landed = useRef<{
+    turns: readonly SessionTurn[];
+    top: number;
+    openFolds: typeof openFolds;
+  } | null>(null);
   const visible = useRef<{ row: Exclude<ReadingPosition, "latest">; origin: number } | undefined>(
     undefined,
   );
@@ -100,7 +105,7 @@ export function useReadingPosition(
 
   const remember = (el: HTMLElement) => {
     if (!el.clientHeight) return;
-    landed.current = atEnd(el) ? { turns, top: el.scrollTop } : null;
+    landed.current = atEnd(el) ? { turns, top: el.scrollTop, openFolds } : null;
     const row = firstVisible(el);
     if (!row) return;
     const { node, id, top } = row;
@@ -202,8 +207,8 @@ export function useReadingPosition(
     const last = landed.current;
     if (!last || last.turns === turns) return;
     const el = box.current;
-    landed.current = el?.clientHeight && atEnd(el) ? { turns, top: el.scrollTop } : null;
-  }, [box, turns]);
+    landed.current = el?.clientHeight && atEnd(el) ? { turns, top: el.scrollTop, openFolds } : null;
+  }, [box, turns, openFolds]);
 
   function jumpToBottom() {
     const el = box.current;
@@ -218,6 +223,9 @@ export function useReadingPosition(
     if (
       last &&
       last.turns === turns &&
+      // An intentional fold (including one opened by Find) owns its
+      // position. It is not a late measurement of the previous view.
+      last.openFolds === openFolds &&
       el.clientHeight &&
       el.scrollTop === last.top &&
       !atEnd(el)

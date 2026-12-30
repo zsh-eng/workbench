@@ -79,11 +79,58 @@ export async function continuity({ page, world, row, origin, check }) {
     const text = (await selected.allInnerTexts()).join("");
     check(name, pattern.test(text) && (await focused(view)), text.slice(0, 70));
   };
+  // A second Find should select the open query even after moving back to
+  // the conversation. Escape from the composer dismisses Find first.
+  const find = page.getByRole("textbox", { name: "Find from newest" });
+  await key("Meta+f");
+  await find.fill("Tide");
+  await view.focus();
+  await key("Meta+f");
+  check(
+    "repeating Find refocuses and selects the query",
+    await find.evaluate(
+      (el) => document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === 4,
+    ),
+  );
+  await composer.focus();
+  await key("Escape");
+  check(
+    "Escape closes Find before leaving the message box",
+    !(await find.isVisible()) && (await focused(composer)),
+  );
+  await key("Escape");
+  await key("End");
+  await settle();
   await step("BracketLeft", /Tide marker 500/, "left bracket picks the last reply");
   await step("Shift+BracketLeft", /Check station 500/, "left brace reaches the last prompt");
   await step("Shift+BracketLeft", /Check station 499/, "left brace skips the reply");
   await step("BracketRight", /Tide marker 499/, "right bracket reaches the next reply");
   await step("Shift+BracketRight", /Check station 500/, "right brace steps to the next prompt");
+  const bracket = (key, ctrlKey) =>
+    view.evaluate(
+      (el, modifiers) =>
+        !el.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            ...modifiers,
+            altKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      { key, ctrlKey },
+    );
+  const option = await bracket("{", false);
+  await settle();
+  check(
+    "Option can produce a brace in the conversation",
+    option && /Check station 499/.test(await selected.innerText()),
+  );
+  const altGr = await bracket("]", true);
+  await settle();
+  check(
+    "AltGr can produce a bracket in the conversation",
+    altGr && /Tide marker 499/.test(await selected.innerText()),
+  );
   await key("Enter");
   check(
     "Enter focuses the composer without sending",
@@ -183,15 +230,68 @@ export async function continuity({ page, world, row, origin, check }) {
   check("history is not new output", (await pill.innerText()).trim() === "Jump to latest");
   // Reopen the tail without the page just loaded. A backward keyboard
   // step should fetch it and place the preceding prompt in view.
-  await page.reload();
-  await long.click();
-  await earlier.waitFor({ timeout: 6000 });
-  await end.waitFor();
+  const atOldest = async () => {
+    await page.reload();
+    await long.click();
+    await earlier.waitFor({ timeout: 6000 });
+    await end.waitFor();
+    await settle();
+    await view.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await settle();
+    await view.focus();
+  };
+  await atOldest();
+  const pause = Promise.withResolvers();
+  await page.route(
+    lookup,
+    async (route) => {
+      await pause.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const loading = page.waitForRequest(lookup, { timeout: 6000 });
+  const loaded = page.waitForResponse(lookup, { timeout: 8000 });
+  let place;
+  try {
+    await key("Shift+BracketLeft");
+    await loading;
+    await view.hover();
+    await page.mouse.wheel(0, 450);
+    await page.waitForFunction(
+      () => document.querySelector('[data-slot="thread-scroll-viewport"]').scrollTop > 100,
+    );
+    await settle();
+    // Older pages can uncover the subagent bar, moving the viewport's
+    // top. Compare a fully visible line on the screen, not the first clip.
+    place = await view.evaluate((box) => {
+      const { top, bottom } = box.getBoundingClientRect();
+      for (const line of box.querySelectorAll("[data-role=user]")) {
+        const row = line.getBoundingClientRect();
+        if (row.top >= top + 50 && row.bottom <= bottom)
+          return { text: line.innerText, y: row.top };
+      }
+      throw Error("No visible prompt after scrolling");
+    });
+  } finally {
+    pause.resolve();
+  }
+  await loaded;
+  await earlier.waitFor({ state: "detached", timeout: 6000 });
   await settle();
-  await view.evaluate((el) => {
-    el.scrollTop = 0;
-  });
-  await settle();
+  const restored = await view
+    .locator("[data-role=user]")
+    .filter({ hasText: place.text })
+    .boundingBox();
+  check(
+    "scrolling cancels a pending keyboard jump",
+    restored && Math.abs(restored.y - place.y) <= 1,
+    JSON.stringify({ before: place.y, after: restored?.y }),
+  );
+  check("no stale keyboard mark", (await selected.count()) === 0);
+  await atOldest();
   const number = (s) => Number(/Check station (\d+)/.exec(s)?.[1]);
   const oldest = number(await view.locator('[data-role="user"]').first().innerText());
   await view.focus();

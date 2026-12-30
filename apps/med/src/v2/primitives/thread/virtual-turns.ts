@@ -19,6 +19,7 @@ export function useVirtualTurns(
   thread: string,
   positions: ReadingPositions | undefined,
   loading: boolean,
+  openFolds: Readonly<Record<string, boolean>>,
 ) {
   const turnRefs = useRef<Record<string, HTMLDivElement | null>>({});
   // The measured height of each turn that was in the window.
@@ -65,6 +66,7 @@ export function useVirtualTurns(
       thread,
       positions,
       loading,
+      openFolds,
       viewportMetrics,
       measuredHeights,
       (el) => {

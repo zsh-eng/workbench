@@ -163,6 +163,7 @@ export function SessionThreadView({
     scrollRef,
   });
 
+  const shell = useRef<HTMLDivElement>(null);
   // Cmd+F opens backward-first find; Option+Enter opens the review of the turn recap.
   // A thread out of view, under a note, a page, or an expanded panel, takes no keys.
   useWindowEvent("keydown", (event) => {
@@ -180,7 +181,13 @@ export function SessionThreadView({
       return;
     event.preventDefault();
     if (find) {
-      dispatchAnchor({ type: "open-find" });
+      const input = shell.current?.querySelector<HTMLInputElement>(
+        '[data-slot="thread-find-bar"] input',
+      );
+      if (input) {
+        input.focus({ preventScroll: true });
+        input.select();
+      } else dispatchAnchor({ type: "open-find" });
     } else if (review) {
       onOpenReview?.(reviewDock.reviewId);
     }
@@ -200,7 +207,7 @@ export function SessionThreadView({
     stepMessage,
     clearStep,
     cursor,
-  } = useVirtualTurns(store.turns, scrollRef, store.threadId, positions, loading);
+  } = useVirtualTurns(store.turns, scrollRef, store.threadId, positions, loading, openFolds);
 
   // A seek to the very top need not produce any native scroll event.
   useStreamAppend(store.turns, loading, generation, viewportMetrics, (appended) => {
@@ -231,36 +238,33 @@ export function SessionThreadView({
   // Reading and writing are separate keyboard contexts. Local pickers,
   // text selection and IME composition get the first chance at Escape.
   useWindowEvent("keydown", (event) => {
-    if (
-      event.defaultPrevented ||
-      event.altKey ||
-      event.metaKey ||
-      event.ctrlKey ||
-      composing(event) ||
-      anchor.findOpen
-    )
-      return;
+    if (event.defaultPrevented || composing(event) || event.metaKey) return;
     const el = scrollRef.current;
     if (!el) return;
-    const key = event.key;
-    if (
-      key === "Escape" &&
-      !event.shiftKey &&
-      event.target instanceof HTMLInputElement &&
-      composerDockRef.current?.contains(event.target)
-    ) {
-      event.preventDefault();
-      el.focus({ preventScroll: true });
+    const { key, target } = event;
+    const plain = !event.altKey && !event.ctrlKey && !event.shiftKey;
+    if (plain && key === "Escape" && target instanceof HTMLElement) {
+      if (anchor.findOpen && shell.current?.contains(target)) {
+        event.preventDefault();
+        dispatchAnchor({ type: "close-find" });
+      } else if (target instanceof HTMLInputElement && composerDockRef.current?.contains(target)) {
+        event.preventDefault();
+        el.focus({ preventScroll: true });
+      }
       return;
     }
-    if (event.target !== el) return;
-    if (key === "Enter" && !event.shiftKey && !hideComposer) {
+    if (target !== el) return;
+    if (plain && key === "Enter" && !hideComposer) {
       event.preventDefault();
       if (!event.repeat) focusComposer();
       return;
     }
+    // Option or AltGr (Ctrl+Alt) types these characters on several layouts.
+    // Only the focused transcript takes them. Keep Ctrl+[ and Ctrl+] for history.
+    if (event.ctrlKey && !event.altKey) return;
     if (key !== "[" && key !== "]" && key !== "{" && key !== "}") return;
     event.preventDefault();
+    if (anchor.findOpen) dispatchAnchor({ type: "close-find" });
     stepMessage(
       key === "[" || key === "{" ? -1 : 1,
       key === "{" || key === "}",
@@ -293,6 +297,7 @@ export function SessionThreadView({
 
   return (
     <div
+      ref={shell}
       data-slot="session-thread-shell"
       data-virtualized={shouldVirtualize ? "true" : "false"}
       {...stylex.props(
