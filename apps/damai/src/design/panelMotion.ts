@@ -134,6 +134,7 @@ export function pull(event: ReactPointer<HTMLElement>, surface: Surface, dismiss
     target.removeEventListener("pointerup", finish);
     target.removeEventListener("pointercancel", finish);
     target.removeEventListener("lostpointercapture", finish);
+    if (captured && target.hasPointerCapture(id)) target.releasePointerCapture(id);
   }
   function track(e: PointerEvent) {
     if (e.pointerId !== id) return;
@@ -165,7 +166,6 @@ export function pull(event: ReactPointer<HTMLElement>, surface: Surface, dismiss
     if (e.pointerId !== id || (e.type === "lostpointercapture" && e.target !== target)) return;
     cleanup();
     if (!captured) return;
-    if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
     coast(panel, e.type === "pointerup" && e.timeStamp - time < 85 ? speed : 0);
     if (
       e.type === "pointerup" &&
@@ -178,6 +178,7 @@ export function pull(event: ReactPointer<HTMLElement>, surface: Surface, dismiss
   target.addEventListener("pointerup", finish);
   target.addEventListener("pointercancel", finish);
   target.addEventListener("lostpointercapture", finish);
+  return cleanup;
 }
 
 export function sheetDrag(surface: Surface, dismiss: () => void) {

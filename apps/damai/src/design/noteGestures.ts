@@ -5,7 +5,7 @@ import { coast, place, released, type Surface } from "./panelMotion";
 type Side = "left" | "right";
 type Actions = {
   eligible: (scroller: HTMLElement) => boolean;
-  reveal: (side: Side) => Surface | null;
+  reveal: (side: Side, cancel: () => void) => Surface | null;
   settle: (surface: Surface, open: boolean) => void;
   search: () => void;
   cue: HTMLElement;
@@ -108,7 +108,7 @@ export function noteGestures({ eligible, reveal, settle, search, cue }: Actions)
           ) {
             event.preventDefault();
             sign = dx > 0 ? 1 : -1;
-            surface = reveal(dx > 0 ? "left" : "right");
+            surface = reveal(dx > 0 ? "left" : "right", cancel);
             if (!surface) return cancel();
             extent = Math.max(1, surface.panel.offsetWidth);
             axis = "drawer";

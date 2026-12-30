@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { button, editor, focus, field, test } from "./steps";
 
 const ios =
@@ -13,11 +13,7 @@ test.use({
   userAgent: async ({ browserName }, use) => use(browserName === "webkit" ? ios : android),
 });
 
-test("a swipe follows the finger, allows reversal and only arms Quick open at the top", async ({
-  app,
-  browserName,
-}) => {
-  test.skip(browserName !== "chromium", "Real multi-point touch input requires CDP");
+async function touch(app: Page) {
   const client = await app.context().newCDPSession(app);
   const finger = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", x = 0, y = 0) =>
     client.send("Input.dispatchTouchEvent", {
@@ -32,6 +28,60 @@ test("a swipe follows the finger, allows reversal and only arms Quick open at th
   const release = () => finger("touchEnd");
   const pause = async () => app.waitForTimeout(138);
   const stop = () => finger("touchCancel");
+  return { finger, move, release, pause, stop, detach: () => client.detach() };
+}
+
+test("a drawer stays dismissed after crossing the desktop breakpoint and rotating back", async ({
+  app,
+}) => {
+  const panel = app.locator('div[role="dialog"]');
+  await button(app, "Show files").tap();
+  await expect(panel.getByRole("tree")).toBeVisible();
+  await app.setViewportSize({ width: 1360, height: 820 });
+  await expect(app.locator("[data-platform=desktop]")).toBeVisible();
+  await app.setViewportSize({ width: 393, height: 852 });
+  await expect(button(app, "Show files")).toBeVisible();
+  // The hidden, inert surface still paints. Check the DOM, including hidden roles.
+  await expect(panel).toHaveCount(0);
+  await expect(app.locator('[aria-label="Close drawer"]')).toHaveCount(0);
+  await button(app, "Note details").tap();
+  await expect(app.getByRole("dialog", { name: "Note details" })).toBeVisible();
+});
+
+for (const direction of ["opening", "closing"] as const) {
+  test(`Back cancels the drawer’s ${direction} swipe before touchend`, async ({
+    app,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Real multi-point touch input requires CDP");
+    const { finger, move, release, detach } = await touch(app);
+    const drawer = app.getByRole("dialog", { name: "Files", exact: true });
+    if (direction === "opening") {
+      await move(55, 146, 142, 4);
+    } else {
+      await button(app, "Show files").tap();
+      await expect(drawer).toBeVisible();
+      await expect.poll(() => drawer.evaluate((n) => n.getAnimations().length)).toBe(0);
+      await move(242, 176, -48, 2);
+    }
+    await expect(drawer).toBeVisible();
+    expect((await drawer.boundingBox())!.x).toBeLessThan(-20);
+    await app.evaluate(() => window.dispatchEvent(new Event("damai:back", { cancelable: true })));
+    await expect(drawer).toHaveCount(0);
+    await finger("touchMove", 226, 150);
+    await release();
+    await expect(app.locator('div[role="dialog"]')).toHaveCount(0);
+    await expect(app.locator('[aria-label="Close drawer"]')).toHaveCount(0);
+    await detach();
+  });
+}
+
+test("a swipe follows the finger, allows reversal and only arms Quick open at the top", async ({
+  app,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Real multi-point touch input requires CDP");
+  const { finger, move, release, pause, stop, detach } = await touch(app);
   const drawer = app.getByRole("dialog", { name: "Files", exact: true });
   const details = app.getByRole("dialog", { name: "Note details", exact: true });
   const page = focus(app).locator(".cm-scroller");
@@ -78,5 +128,5 @@ test("a swipe follows the finger, allows reversal and only arms Quick open at th
   await release();
   await expect(field(app)).toHaveCount(0);
   await expect(editor(app)).not.toBeFocused();
-  await client.detach();
+  await detach();
 });

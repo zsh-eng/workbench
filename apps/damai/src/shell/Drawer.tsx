@@ -63,11 +63,13 @@ const s = stylex.create({
 export function Drawer({ c, state }: { c: Controller; state: State }) {
   const { drawer } = state;
   const [last, keep] = useState<State["drawer"]>(drawer);
-  if (drawer && drawer !== last) keep(drawer);
-  const side = drawer ?? last;
+  // An exit can retain the panel only while the mobile surface is mounted.
+  const side = state.mobile ? (drawer ?? last) : undefined;
+  if (side !== last) keep(side);
   const panel = useRef<HTMLDivElement>(null),
     shade = useRef<HTMLButtonElement>(null);
-  const direct = useRef(false),
+  const direct = useRef<(() => void) | undefined>(undefined),
+    cancelPull = useRef<ReturnType<typeof pull>>(undefined),
     cue = useRef<HTMLDivElement>(null);
   const close = () => c.w.update({ drawer: undefined });
   useLayoutEffect(() => {
@@ -86,11 +88,11 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
           !el.closest("[data-pane]")?.querySelector('[role="search"]')
         );
       },
-      reveal: (edge) => {
-        direct.current = true;
+      reveal: (edge, cancel) => {
+        direct.current = cancel;
         flushSync(() => c.w.update({ drawer: edge }));
         if (!panel.current) {
-          direct.current = false;
+          direct.current = undefined;
           return null;
         }
         const surface = { panel: panel.current, edge, shade: shade.current };
@@ -98,7 +100,7 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
         return surface;
       },
       settle: (surface, open) => {
-        direct.current = false;
+        direct.current = undefined;
         if (panel.current !== surface.panel || c.w.state.drawer !== surface.edge) return;
         if (!open) {
           c.w.update({ drawer: undefined });
@@ -110,6 +112,16 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
       search: () => flushSync(() => c.run("view.quickOpen")),
     });
   }, [state.mobile, c]);
+  useLayoutEffect(() => {
+    if (!drawer) return;
+    // Back or Escape can dismiss mid-swipe. Retire both gesture owners
+    // before a late move or release can interrupt the exit animation.
+    return () => {
+      direct.current?.();
+      cancelPull.current?.();
+      cancelPull.current = undefined;
+    };
+  }, [drawer]);
   useLayoutEffect(() => {
     if (!panel.current || !side || direct.current) return;
     if (drawer) {
@@ -163,9 +175,14 @@ export function Drawer({ c, state }: { c: Controller; state: State }) {
               side === "left" ? s.left : s.right,
               !drawer && s.inactive,
             )}
-            onPointerDown={(e) =>
-              pull(e, { panel: e.currentTarget, edge: side, shade: shade.current }, close)
-            }
+            onPointerDown={(e) => {
+              const cancel = pull(
+                e,
+                { panel: e.currentTarget, edge: side, shade: shade.current },
+                close,
+              );
+              if (cancel) cancelPull.current = cancel;
+            }}
           >
             {side === "left" ? <Sidebar c={c} state={state} /> : <Inspector c={c} state={state} />}
           </div>
