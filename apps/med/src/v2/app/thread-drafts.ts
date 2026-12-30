@@ -1,3 +1,4 @@
+import { threadTitle } from "@/shared/threads";
 import { z } from "zod";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
 
@@ -6,6 +7,7 @@ import type { DraftPage } from "@/v2/behaviors/main-mode";
 const prefix = "med:v2:thread-draft:";
 const fields = z.object({
   prompt: z.string(),
+  images: z.array(z.string().uuid()).max(10).optional(),
   repositoryId: z.string(),
   preset: z.string(),
   worktree: z.boolean(),
@@ -14,6 +16,10 @@ const fields = z.object({
 
 export type DraftFields = z.infer<typeof fields>;
 export type ThreadDraft = DraftFields & { page: DraftPage; saved: boolean; persisted?: string };
+
+export function draftTitle(draft: ThreadDraft) {
+  return draft.prompt.trim() ? threadTitle(draft.prompt.trimStart().slice(0, 128)) : "Image draft";
+}
 
 export function emptyDraft(): ThreadDraft {
   return {
@@ -38,7 +44,8 @@ export function readDraft(page: DraftPage): ThreadDraft | undefined {
     const persisted = localStorage.getItem(prefix + page);
     if (!persisted) return;
     const draft = fields.parse(JSON.parse(persisted));
-    if (draft.prompt.trim()) return { ...draft, page, saved: true, persisted };
+    if (draft.prompt.trim() || draft.images?.length)
+      return { ...draft, page, saved: true, persisted };
   } catch {
     // One bad entry must not hide the others.
   }

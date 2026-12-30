@@ -1,8 +1,16 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
+import {
+  refreshTaskImage,
+  forgetImages,
+  promptImages,
+  usePromptImages,
+} from "@/v2/effects/use-prompt-images";
 import type { ThreadList } from "@/shared/threads";
 import {
   createThreadDrafts,
+  readDrafts,
+  draftPageOfKey,
   emptyDraft,
   type DraftFields,
   type ThreadDraft,
@@ -58,11 +66,32 @@ export function useNewThread({
     [onOpen],
   );
 
-  useWindowEvent("storage", (event) => drafts.refresh(event.key));
+  useWindowEvent("storage", ({ key }) => {
+    const page = draftPageOfKey(key);
+    if (!page) return refreshTaskImage(key);
+    const before = drafts.find(page)?.images;
+    drafts.refresh(key);
+    const after = drafts.find(page)?.images;
+    release(before?.filter((id) => !after?.includes(id)));
+  });
 
+  // A conflict can give the same screenshot to two local copies. Only
+  // release the bytes when neither copy refers to it.
+  function release(ids: string[] | undefined) {
+    if (!ids?.length) return;
+    const used = new Set([...drafts.all(), ...readDrafts()].flatMap((draft) => draft.images ?? []));
+    forgetImages(
+      "task",
+      ids.filter((id) => !used.has(id)),
+    );
+  }
   function remove() {
+    const before = drafts.find(id)?.images;
     const result = drafts.remove(id);
-    if (result === "removed") return true;
+    if (result === "removed") {
+      release(before);
+      return true;
+    }
     setFailure({
       page: id,
       message:
@@ -76,12 +105,14 @@ export function useNewThread({
   function edit(fields: DraftFields) {
     if (pending === id) return;
     if (failure?.page === id) setFailure(null);
-    if (!fields.prompt.trim()) {
+    if (!fields.prompt.trim() && !fields.images?.length) {
       if (!remove()) return;
       setBlank({ ...fields, page: id, saved: false });
       return;
     }
+    const before = drafts.find(id)?.images;
     const target = drafts.write(id, fields);
+    if (before && before !== fields.images) release(before);
     if (id === blank.page) setBlank(emptyDraft());
     if (page !== target) onOpen(target);
     if (id !== target) onNotice("This draft changed in another window. Both versions were kept.");
@@ -133,12 +164,14 @@ export function useNewThread({
             repositoryId,
             preset,
             prompt: draft.prompt.trim(),
+            ...(draft.images?.length ? { images: promptImages("task", draft.images) } : {}),
             worktree: draft.worktree,
           }),
         },
       );
       const current = latest.current;
       const removed = drafts.find(id) === draft ? drafts.remove(id) : "changed";
+      if (removed === "removed") release(draft.images);
       if (removed === "changed") {
         current.onNotice("Thread started. Your newer draft is still here.");
         return;
@@ -195,7 +228,7 @@ export function useDraftEditor(form: NewThreadForm) {
   const agent = availablePresets.find((p) => p.id === agentId);
   const starting = form.pending === id;
   const length = prompt.trim().length;
-  const ready = !!repository && !!agent && length > 0 && length <= 100_000 && !form.pending;
+
   const focusEditor = useCallback(
     (node: HTMLTextAreaElement | null) => {
       if (!node) return;
@@ -217,12 +250,27 @@ export function useDraftEditor(form: NewThreadForm) {
   const edit = (patch: Partial<DraftFields>) =>
     form.edit({
       prompt,
+      images: draft.images,
       repositoryId: repoId,
       preset: agentId,
       worktree,
       updatedAt: Date.now(),
       ...patch,
     });
+  const pictures = usePromptImages(
+    "task",
+    draft.images,
+    (images) => edit({ images }),
+    starting,
+    (imageId) => readDrafts().some((entry) => entry.images?.includes(imageId)),
+  );
+  const ready =
+    !!repository &&
+    !!agent &&
+    length > 0 &&
+    length <= 100_000 &&
+    !form.pending &&
+    !pictures.blocked;
   const start = () => (ready ? form.start(draft, repoId, agentId) : undefined);
-  return { draft, repository, agent, edit, ready, start, starting, focusEditor };
+  return { draft, repository, agent, edit, ready, start, starting, focusEditor, pictures };
 }

@@ -231,6 +231,7 @@ export function withSentMessages(
   }
   for (const message of messages) {
     const sentAt = Date.parse(message.createdAt);
+    const imageOnly = !!message.imageCount && !message.text && !message.noteIds.length;
     const content: ContentBlock[] =
       message.text || !message.comments?.length
         ? [
@@ -238,25 +239,48 @@ export function withSentMessages(
               type: "text",
               text:
                 message.text ||
+                (imageOnly
+                  ? `${message.imageCount} ${message.imageCount === 1 ? "image" : "images"}`
+                  : "") ||
                 `${message.noteIds.length} ${message.noteIds.length === 1 ? "comment" : "comments"}`,
             },
           ]
         : [];
     const needle = needleOf(message);
-    const copy = needle
-      ? merged.findIndex(
-          (item) =>
-            item.kind === "user" &&
-            !item.sent &&
-            item.at >= sentAt - 1000 &&
-            textOf(item).includes(needle),
-        )
-      : -1;
+    // File prompts have a generated name. Only match that exact file,
+    // never another nearby prompt with the same number of pictures.
+    // Native image blocks have no paths and must contain no unrelated text.
+    const copy =
+      needle || (imageOnly && message.delivery === "delivered")
+        ? merged.findIndex(
+            (item) =>
+              item.kind === "user" &&
+              !item.sent &&
+              item.at >= sentAt - 1000 &&
+              (needle
+                ? textOf(item).includes(needle)
+                : message.imageFile
+                  ? textOf(item).startsWith("## Images\n") &&
+                    textOf(item)
+                      .split("\n")
+                      .some(
+                        (line) => line.startsWith("- ") && line.endsWith("/" + message.imageFile),
+                      ) &&
+                    !textOf(item).includes("\n\n---\n\n")
+                  : item.at <= Date.parse(message.deliveredAt ?? message.createdAt) + 5000 &&
+                    !textOf(item).trim() &&
+                    item.content.filter((block) => block.type === "image").length ===
+                      message.imageCount),
+          )
+        : -1;
     if (copy >= 0) {
       const own = merged[copy] as Extract<SessionItem, { kind: "user" }>;
       merged[copy] = {
         ...own,
-        content: [...own.content.filter((block) => block.type === "image"), ...content],
+        content:
+          imageOnly && !message.imageFile
+            ? own.content
+            : [...own.content.filter((block) => block.type === "image"), ...content],
         sent: message,
       };
       continue;

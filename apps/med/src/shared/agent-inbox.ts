@@ -73,6 +73,9 @@ export const agentMessageSchema = z.object({
   attachmentCount: z.number().int().nonnegative(),
   /** The images that went with it. */
   imageCount: z.number().int().positive().optional(),
+  /** The first generated file name, without its directory, when a queued
+   * or text-only agent received image paths instead of native blocks. */
+  imageFile: z.string().max(80).optional(),
   createdAt: z.string(),
   /**
    * pending: it waits for the agent that Med runs (queued). delivered: the

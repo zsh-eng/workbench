@@ -4,9 +4,8 @@ import { Keycaps } from "@/v2/primitives/Keycaps";
 import { newThreadButton } from "@/v2/theme/markers.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
-import { threadTitle } from "@/shared/threads";
 import type { ReplyDrafts } from "@/v2/app/reply-drafts";
-import type { ThreadDrafts } from "@/v2/app/thread-drafts";
+import { draftTitle, type ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
 import { motion, text } from "@/v2/theme/shared";
 import type { PageName, SidebarView } from "@/v2/app/types";
@@ -218,9 +217,7 @@ function Drafts({
           xstyle={[styles.navRow, page === draft.page && styles.navRowActive]}
           onClick={() => onOpenDraft(draft.page)}
         >
-          <span {...stylex.props(text.truncate)}>
-            {threadTitle(draft.prompt.trimStart().slice(0, 128))}
-          </span>
+          <span {...stylex.props(text.truncate)}>{draftTitle(draft)}</span>
         </Button>
       ))}
     </section>

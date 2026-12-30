@@ -305,6 +305,7 @@ export class AgentInbox {
       noteVersions?: Record<string, string>;
       attachmentCount: number;
       imageCount?: number;
+      imageFile?: string;
     },
     body: string,
     route: {
@@ -334,6 +335,7 @@ export class AgentInbox {
         : {}),
       attachmentCount: message.attachmentCount,
       ...(message.imageCount ? { imageCount: message.imageCount } : {}),
+      ...(message.imageFile ? { imageFile: message.imageFile } : {}),
       createdAt: new Date(this.now()).toISOString(),
       delivery: "pending",
       body,

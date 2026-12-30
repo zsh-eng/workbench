@@ -1,3 +1,5 @@
+import { putPicture } from "./validate-pictures.mjs";
+
 // Keep real session and transcript events. Only the owned state and the
 // user's actions on the simulated agent terminate at the browser.
 export async function sampleAgent(page, initial, handle) {
@@ -157,6 +159,44 @@ export async function questions({ page, row, check }) {
       bounds.height <= 265 &&
       (await reply.evaluate((btn) => btn.getBoundingClientRect().bottom <= innerHeight)),
   );
+  await input.fill("A long unsent reply.\n".repeat(10));
+  await putPicture(input);
+  await page.getByRole("button", { name: "Show attachment 1" }).waitFor();
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+    [390, 715],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    const rects = await page.evaluate(() =>
+      [
+        document.querySelector('[data-slot="send-btn"]'),
+        ...document.querySelectorAll('[data-slot="question-card"] button:not([aria-pressed])'),
+      ].map((el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        return {
+          left,
+          top,
+          right,
+          bottom,
+          reachable: el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)),
+        };
+      }),
+    );
+    check(
+      `${width} × ${height} keeps send, skip and answer in reach with a long reply and screenshot`,
+      rects.length === 3 &&
+        rects.every(
+          (r) => r.left >= 0 && r.top >= 0 && r.right <= width && r.bottom <= height && r.reachable,
+        ),
+      JSON.stringify(rects),
+    );
+  }
+  await page.getByRole("button", { name: "Remove attachment 1" }).click();
+  await input.fill("An unrelated reply");
   await card.getByRole("button", { name: "Skip" }).click();
   await hidden();
   check(

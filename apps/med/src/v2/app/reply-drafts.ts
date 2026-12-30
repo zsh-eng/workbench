@@ -1,6 +1,12 @@
 import { z } from "zod";
-import { createReplyBox, retryId, type ReplyBox, type ReplyDraft } from "@/v2/behaviors/reply-box";
-import { createTokenInputState, serializeTokenInput } from "@/v2/behaviors/token-input";
+import {
+  createReplyBox,
+  replyPayload,
+  retryId,
+  type ReplyBox,
+  type ReplyDraft,
+} from "@/v2/behaviors/reply-box";
+import { createTokenInputState } from "@/v2/behaviors/token-input";
 
 // The reader may have different unfinished messages in two windows of the
 // same thread. Keep each copy for the lifetime of its own tab, across reloads.
@@ -14,6 +20,7 @@ const token = z.object({
 });
 const record = z.object({
   draftText: z.string(),
+  images: z.array(z.string().uuid()).max(10).optional(),
   segments: z.array(
     z.discriminatedUnion("type", [
       z.object({ type: z.literal("text"), text: z.string() }),
@@ -28,19 +35,27 @@ const record = z.object({
 function copy(draft: ReplyDraft) {
   const { draftText, segments, nextTokenSeq } = draft.input;
   // No edit history or transient selection in storage.
-  return { draftText, segments, nextTokenSeq, error: draft.error, retryId: retryId(draft) };
+  return {
+    draftText,
+    segments,
+    nextTokenSeq,
+    images: draft.images,
+    error: draft.error,
+    retryId: retryId(draft),
+  };
 }
 function recover(raw: unknown): ReplyDraft[] {
   const parsed = record.safeParse(raw);
   if (!parsed.success) return [];
-  const { draftText, segments, nextTokenSeq, retryId, error } = parsed.data;
-  if (!draftText && !segments.length) return [];
+  const { draftText, segments, nextTokenSeq, retryId, error, images } = parsed.data;
+  if (!draftText && !segments.length && !images?.length) return [];
   const input = { ...createTokenInputState(), draftText, segments, nextTokenSeq };
   return [
     {
       input,
-      error,
-      retry: retryId ? { id: retryId, payload: serializeTokenInput(input) } : undefined,
+      images,
+      error: error ?? (retryId ? "Check the thread before retrying." : undefined),
+      retry: retryId ? { id: retryId, payload: replyPayload({ input, images }) } : undefined,
     },
   ];
 }
@@ -102,6 +117,23 @@ export function createReplyDrafts(storage: Storage | null = tab()) {
               else storage.removeItem(key);
               return true;
             } catch {
+              // A stale ordinary copy without its delivery ID would be a new
+              // message after reload. Preserve pending IDs first if possible,
+              // otherwise forget the stale record and flag the in-memory copy.
+              const unconfirmed = drafts
+                .map(copy)
+                .filter((entry) => entry.retryId)
+                .map((entry) => ({ ...entry, error: undefined }));
+              try {
+                if (unconfirmed.length) storage.setItem(key, JSON.stringify(unconfirmed));
+                else storage.removeItem(key);
+              } catch {
+                try {
+                  storage.removeItem(key);
+                } catch {
+                  /* Storage was disabled. */
+                }
+              }
               return false;
             }
           },

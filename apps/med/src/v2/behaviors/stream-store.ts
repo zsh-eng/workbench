@@ -44,6 +44,7 @@ export interface SessionTurn {
   readonly createdAt: string;
   /** When the turn's last item came, in epoch milliseconds: the thread shows its age. */
   readonly at?: number;
+  readonly images?: readonly { data: string; mimeType: string }[];
   readonly agentLabel?: string;
   /** Transcript message ID valid for `POST /api/sessions/:id/fork`; empty string if non-forkable. */
   readonly forkId?: string;

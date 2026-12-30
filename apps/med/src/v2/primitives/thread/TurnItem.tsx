@@ -1,3 +1,4 @@
+import { Pictures } from "@/v2/primitives/PromptImages";
 import * as stylex from "@stylexjs/stylex";
 import { memo, useCallback } from "react";
 import { splitInlineQuotes } from "@/v2/behaviors/reply-quote";
@@ -87,6 +88,7 @@ export function PureTurnItem({
                 highlighted && styles.turnHighlighted,
               )}
             >
+              {turn.images && <Pictures sent={turn.images} />}
               {turn.blocks.map((block) => {
                 if (block.kind !== "markdown") return null;
                 // What the user typed is plain text, with its line breaks and

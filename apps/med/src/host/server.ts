@@ -2528,8 +2528,11 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               // message, gets the paths of saved copies.
               const native =
                 !queue && (resume || (live && live.state().images)) ? input.images : [];
-              if (input.images.length && !native.length)
-                parts.push(imagesText(await saveImages(imageDirectory, input.images)));
+              const imagePaths =
+                input.images.length && !native.length
+                  ? await saveImages(imageDirectory, input.images)
+                  : [];
+              if (imagePaths.length) parts.push(imagesText(imagePaths));
               if (!parts.length && !native.length)
                 throw new HostError(
                   "empty-message",
@@ -2551,6 +2554,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                   noteVersions,
                   attachmentCount: input.attachments.length,
                   ...(input.images.length ? { imageCount: input.images.length } : {}),
+                  ...(imagePaths[0] ? { imageFile: basename(imagePaths[0]) } : {}),
                 },
                 parts.join("\n\n"),
                 queue

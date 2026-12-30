@@ -3,9 +3,33 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentInboxState, AgentMessage } from "../../src/shared/agent-inbox";
 import type { SavedReview } from "../../src/shared/saved-review";
-import { cleanup, fixture } from "./owned-fixture";
+import { cleanup, fixture, PNG } from "./owned-fixture";
 
 afterEach(cleanup);
+
+test("a queued picture has a stable transcript reference without its directory", async () => {
+  const { api, start } = await fixture();
+  const session = await start("claude");
+  await session.until((state) => state.status === "idle" && state.settings.length > 0);
+  await session.act({ action: "prompt", text: "Wait for the build." });
+  await session.until((state) => state.status === "working");
+  const base = `/api/sessions/${session.thread}/agent`;
+  const {
+    data: { message },
+  } = await api<{ message: AgentMessage }>(base + "/messages", {
+    text: "",
+    noteIds: [],
+    images: [{ mimeType: "image/png", data: PNG }],
+    afterTurn: true,
+  });
+  expect(message).toMatchObject({
+    delivery: "pending",
+    imageCount: 1,
+    imageFile: expect.stringMatching(/^[a-f0-9-]{36}\.png$/),
+  });
+  expect((await api<AgentInboxState>(base)).data.messages[0]?.imageFile).toBe(message.imageFile);
+  await api(base + "/take", { id: message.id });
+});
 
 test("a message sent while Claude Code works waits for its next step: it comes back until then, outlasts a host restart, and joins the turn when a tool runs", async () => {
   vi.stubEnv("MED_FAKE_TOOL_MS", "1500");

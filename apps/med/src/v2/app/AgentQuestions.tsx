@@ -269,6 +269,7 @@ const styles = stylex.create({
   card: {
     display: "flex",
     flexDirection: "column",
+    minHeight: 0,
     maxHeight: "min(46dvh, 440px)",
     borderRadius: radius.lg,
     backgroundColor: tokens.raised,

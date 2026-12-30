@@ -531,6 +531,8 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     marginTop: -FADE,
+    boxSizing: "border-box",
+    maxHeight: "100%",
     // The scroll bar's width.
     marginRight: 12,
     paddingTop: FADE,
@@ -543,6 +545,12 @@ const styles = stylex.create({
     marginInline: `max(12px, calc((100% - ${COLUMN}px) / 2 + 12px))`,
     pointerEvents: "auto",
   },
-  banner: { marginBottom: 8 },
-  composer: { marginBottom: 12 },
+  banner: {
+    marginBottom: 8,
+    display: "flex",
+    flexDirection: "column",
+    minHeight: 0,
+    overflowY: "auto",
+  },
+  composer: { marginBottom: 12, flexShrink: 0 },
 });

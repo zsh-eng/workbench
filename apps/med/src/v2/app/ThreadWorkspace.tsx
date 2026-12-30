@@ -1,3 +1,4 @@
+import { forgetImages, promptImages } from "@/v2/effects/use-prompt-images";
 import { WindowColumn } from "@/v2/app/WindowColumn";
 import { lastReply } from "@/v2/behaviors/turn-work";
 import { useThreadFiles } from "@/v2/app/use-thread-files";
@@ -217,7 +218,7 @@ export function ThreadWorkspace({
               composerBanner={composerBanner}
               hideComposer={!isSession}
               onSend={async (payload, id) => {
-                if (!isSession || (!payload.text.trim() && payload.tokens.length === 0)) return;
+                if (!isSession) return;
                 const attachments = payload.tokens.map((tok) => ({
                   label: tok.label,
                   text: tok.value,
@@ -228,12 +229,16 @@ export function ThreadWorkspace({
                     id,
                     text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
                     noteIds: [],
+                    ...(payload.images?.length
+                      ? { images: promptImages("reply", payload.images) }
+                      : {}),
                     ...(attachments.length > 0 ? { attachments } : {}),
                   },
                   AbortSignal.timeout(30_000),
                 );
                 if (message.delivery === "failed")
                   return { failed: message.error || "The agent could not take this message." };
+                forgetImages("reply", payload.images);
               }}
               onStop={
                 owned.state

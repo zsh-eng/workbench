@@ -137,3 +137,58 @@ describe("overlay routes and truncated history", () => {
     ]);
   });
 });
+
+describe("screenshot-only messages", () => {
+  const at = 34_000;
+  const sent = {
+    id: "e",
+    sessionId: "s",
+    agent: "claude" as const,
+    text: "",
+    noteIds: [],
+    attachmentCount: 0,
+    imageCount: 1,
+    createdAt: new Date(at).toISOString(),
+    delivery: "delivered" as const,
+  };
+  const user = (text: string): SessionItem => ({
+    kind: "user",
+    id: "u",
+    at,
+    content: [{ type: "text", text }],
+  });
+  const native: SessionItem = {
+    kind: "user",
+    id: "p",
+    at,
+    content: [{ type: "image", mimeType: "image/png", data: "cG5n" }],
+  };
+  test("uses the transcript thumbnail without a duplicate, with text left alone", () => {
+    const items = withSentMessages([user("Before"), native], [sent]);
+    expect(items).toMatchObject([{ id: "u" }, { ...native, sent }]);
+    expect(withSentMessages([{ ...native, at: at + 10000 }], [sent])).toHaveLength(2);
+    expect(
+      withSentMessages(
+        [{ ...native, content: [...native.content, { type: "text", text: "Another" }] }],
+        [sent],
+      ),
+    ).toHaveLength(2);
+    expect(withSentMessages([native], [{ ...sent, delivery: "pending" }])).toHaveLength(2);
+  });
+  test("recognizes only the saved image prompt with its own file name", () => {
+    const message = { ...sent, imageFile: "first.png" };
+    const prompt =
+      "## Images\n\nThe user attached an image. Open it to see it:\n\n- /state/images/first.png";
+    expect(withSentMessages([user(prompt)], [message])).toMatchObject([
+      { id: "u", content: [{ type: "text", text: "1 image" }], sent: message },
+    ]);
+    for (const other of [
+      prompt.replace("first", "second"),
+      prompt + ".old",
+      prompt + "\n\n---\n\nAnother request",
+      "Earlier " + prompt,
+    ]) {
+      expect(withSentMessages([user(other)], [message])).toHaveLength(2);
+    }
+  });
+});

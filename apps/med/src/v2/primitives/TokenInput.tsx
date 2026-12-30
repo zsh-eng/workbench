@@ -1,3 +1,5 @@
+import { AddImages, Pictures } from "@/v2/primitives/PromptImages";
+import { usePromptImages, type DraftPictures } from "@/v2/effects/use-prompt-images";
 import { primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
@@ -42,6 +44,7 @@ interface TokenInputProps {
   placeholder?: string;
   streaming?: boolean;
   onSubmit?: () => void;
+  pictures?: DraftPictures;
   failure?: string;
   temporary?: boolean;
   sending?: number;
@@ -59,9 +62,11 @@ export function ReplyComposer({
 }) {
   const { active, saved, sending, temporary } = useSyncExternalStore(box.subscribe, box.read);
   const earlier = saved[0];
+  const pictures = usePromptImages("reply", active.images, box.attach);
   return (
     <TokenInput
       {...props}
+      pictures={onSend ? pictures : undefined}
       state={active.input}
       dispatch={box.dispatch}
       onSubmit={onSend ? () => void box.send(onSend) : undefined}
@@ -86,6 +91,7 @@ export function TokenInput({
   streaming = false,
   onSubmit,
   failure,
+  pictures,
   temporary,
   sending = 0,
   saved,
@@ -99,7 +105,9 @@ export function TokenInput({
   );
   const menuOpen = Boolean(state.trigger) && filtered.length > 0;
   const serialized = useMemo(() => serializeTokenInput(state), [state]);
-  const canSend = serialized.text.length > 0 || serialized.tokens.length > 0;
+  const canSend =
+    !pictures?.blocked &&
+    Boolean(serialized.text || serialized.tokens.length || pictures?.images.length);
 
   const commitSend = () => {
     if (!canSend) return;
@@ -156,7 +164,8 @@ export function TokenInput({
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!state.allSelected) return;
+    pictures?.field.onPaste(event);
+    if (event.defaultPrevented || !state.allSelected) return;
     event.preventDefault();
     const pasted = event.clipboardData.getData("text/plain");
     dispatch({ type: "replace-all", text: pasted });
@@ -250,7 +259,9 @@ export function TokenInput({
       role="group"
       aria-label="Prompt composer"
       data-slot="token-input"
-      data-empty={!state.segments.length && !state.draftText}
+      data-empty={!state.segments.length && !state.draftText && !pictures?.images.length}
+      onDragOver={pictures?.field.onDragOver}
+      onDrop={pictures?.field.onDrop}
       data-all-selected={state.allSelected ? "true" : "false"}
       {...stylex.props(styles.card)}
       onCopy={handleCopy}
@@ -308,91 +319,93 @@ export function TokenInput({
         </div>
       )}
 
-      {/* Hybrid token chips + text buffer */}
-      <div
-        role="presentation"
-        onMouseDown={(event) => {
-          if (state.allSelected) dispatch({ type: "clear-selection" });
-          if (event.target === event.currentTarget) {
-            event.preventDefault();
-            inputRef.current?.focus();
-          }
-        }}
-        {...stylex.props(
-          styles.buffer,
-          sending > 0 && !canSend && sentHeight > 44 && styles.held(sentHeight),
-        )}
-      >
-        {state.segments.map((segment, index) => {
-          if (segment.type === "text") {
-            return (
-              <span
-                key={`txt:${index}`}
-                {...stylex.props(styles.segment, state.allSelected && styles.segmentSelected)}
-              >
-                {segment.text}
-              </span>
-            );
-          }
-          const { token } = segment;
-          return (
-            <span
-              key={token.id}
-              data-slot="token-chip"
-              data-kind={token.kind}
-              data-selected={state.allSelected ? "true" : "false"}
-              {...stylex.props(styles.chip, state.allSelected && styles.chipSelected)}
-            >
-              <span {...stylex.props(styles.chipIcon)}>
-                <V2Icon name={TOKEN_ICON[token.kind]} size={12} />
-              </span>
-              <span
-                {...tooltip(token.kind === "quote" ? token.value : undefined)}
-                {...stylex.props(text.truncate)}
-              >
-                {token.label}
-              </span>
-              <button
-                type="button"
-                aria-label={`Remove ${token.label}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  dispatch({ type: "remove-token", id: token.id });
-                  inputRef.current?.focus();
-                }}
-                {...stylex.props(styles.chipRemove)}
-              >
-                <V2Icon name="x" size={11} />
-              </button>
-            </span>
-          );
-        })}
-        <textarea
-          ref={inputRef}
-          rows={2}
-          value={state.draftText}
-          onChange={(event) => {
-            if (state.allSelected) {
-              dispatch({ type: "replace-all", text: event.target.value });
-            } else {
-              dispatch({
-                type: "set-draft",
-                text: event.target.value,
-                caret: event.target.selectionStart ?? event.target.value.length,
-              });
+      <div {...stylex.props(styles.contents)}>
+        {pictures && <Pictures pictures={pictures} />}
+        {/* Hybrid token chips + text buffer */}
+        <div
+          role="presentation"
+          onMouseDown={(event) => {
+            if (state.allSelected) dispatch({ type: "clear-selection" });
+            if (event.target === event.currentTarget) {
+              event.preventDefault();
+              inputRef.current?.focus();
             }
           }}
-          onPaste={handlePaste}
-          onBlur={() => {
-            if (state.allSelected) dispatch({ type: "clear-selection" });
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder={state.segments.length === 0 ? placeholder : undefined}
-          aria-label="Prompt input with tokens"
-          {...stylex.props(styles.input)}
-        />
+          {...stylex.props(
+            styles.buffer,
+            sending > 0 && !canSend && sentHeight > 44 && styles.held(sentHeight),
+          )}
+        >
+          {state.segments.map((segment, index) => {
+            if (segment.type === "text") {
+              return (
+                <span
+                  key={`txt:${index}`}
+                  {...stylex.props(styles.segment, state.allSelected && styles.segmentSelected)}
+                >
+                  {segment.text}
+                </span>
+              );
+            }
+            const { token } = segment;
+            return (
+              <span
+                key={token.id}
+                data-slot="token-chip"
+                data-kind={token.kind}
+                data-selected={state.allSelected ? "true" : "false"}
+                {...stylex.props(styles.chip, state.allSelected && styles.chipSelected)}
+              >
+                <span {...stylex.props(styles.chipIcon)}>
+                  <V2Icon name={TOKEN_ICON[token.kind]} size={12} />
+                </span>
+                <span
+                  {...tooltip(token.kind === "quote" ? token.value : undefined)}
+                  {...stylex.props(text.truncate)}
+                >
+                  {token.label}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${token.label}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    dispatch({ type: "remove-token", id: token.id });
+                    inputRef.current?.focus();
+                  }}
+                  {...stylex.props(styles.chipRemove)}
+                >
+                  <V2Icon name="x" size={11} />
+                </button>
+              </span>
+            );
+          })}
+          <textarea
+            ref={inputRef}
+            rows={2}
+            value={state.draftText}
+            onChange={(event) => {
+              if (state.allSelected) {
+                dispatch({ type: "replace-all", text: event.target.value });
+              } else {
+                dispatch({
+                  type: "set-draft",
+                  text: event.target.value,
+                  caret: event.target.selectionStart ?? event.target.value.length,
+                });
+              }
+            }}
+            onPaste={handlePaste}
+            onBlur={() => {
+              if (state.allSelected) dispatch({ type: "clear-selection" });
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={state.segments.length === 0 ? placeholder : undefined}
+            aria-label="Prompt input with tokens"
+            {...stylex.props(styles.input)}
+          />
+        </div>
       </div>
-
       {/* Keep Send in the same place while an agent works. */}
       <div {...stylex.props(styles.bar)}>
         <IconButton
@@ -409,8 +422,9 @@ export function TokenInput({
         >
           <V2Icon name="plus" size={15} />
         </IconButton>
+        {pictures && <AddImages pictures={pictures} />}
         <div role="status" {...stylex.props(styles.status)}>
-          {temporary && !failure && (
+          {temporary && (
             <span
               {...tooltip("Storage is unavailable. Copy the draft before reloading.")}
               {...stylex.props(styles.failure, text.truncate)}
@@ -548,6 +562,17 @@ const styles = stylex.create({
 
   // Chips and the text input wrap together as lines of prose, from the top
   // of a box two lines high.
+  // The actions stay outside this scroll area on a short phone with both a
+  // question above the reply and multiple screenshots above the editor.
+  contents: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+    minWidth: 0,
+    maxHeight: "max(72px, 40dvh)",
+    overflowY: "auto",
+    overscrollBehaviorY: "contain",
+  },
   buffer: {
     display: "flex",
     flexWrap: "wrap",
@@ -555,6 +580,7 @@ const styles = stylex.create({
     alignContent: "flex-start",
     columnGap: 6,
     rowGap: 4,
+    flexShrink: 0,
     minHeight: 44,
     maxHeight: "max(60px, min(32dvh, 264px))",
     overflowY: "auto",

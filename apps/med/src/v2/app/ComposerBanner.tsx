@@ -86,7 +86,7 @@ export function ComposerBanner({
 }
 
 const styles = stylex.create({
-  stack: { display: "flex", flexDirection: "column", gap: 8 },
+  stack: { minHeight: 0, display: "flex", flexDirection: "column", gap: 8 },
   // As classic Med's permission request: a raised card with an accent hairline.
   permission: {
     padding: 10,

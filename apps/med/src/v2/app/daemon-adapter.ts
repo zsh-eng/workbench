@@ -4,6 +4,7 @@
  * behavior states with zero React or DOM coupling.
  */
 
+import { PROMPT_IMAGE_TYPES } from "@/shared/agent-inbox";
 import type { z } from "zod";
 import type { OwnedState } from "@/shared/owned-session";
 import { finishedUnseen, needsYou, type Thread, type ThreadReview } from "@/shared/threads";
@@ -158,11 +159,13 @@ function mapToolStatus(status: ToolCallState["status"]): "running" | "done" | "e
   return "running";
 }
 
+const displayImage = (image: { mimeType: string; data: string }) =>
+  Boolean(image.data) && PROMPT_IMAGE_TYPES.some((type) => type === image.mimeType);
 function userTextOf(item: Extract<SessionItem, { kind: "user" }>): string {
   return item.content
     .map((block) => {
       if (block.type === "text") return block.text;
-      if (block.type === "image") return `[image: ${block.mimeType}]`;
+      if (block.type === "image" && !displayImage(block)) return `[image: ${block.mimeType}]`;
       return "";
     })
     .filter(Boolean)
@@ -315,14 +318,18 @@ export function sessionSnapshotToStreamStore(
           promptAt = item.at;
         }
         const text = userTextOf(item).trim();
-        if (!text) break;
+        const images = item.content.flatMap((block) =>
+          block.type === "image" && displayImage(block) ? [block] : [],
+        );
+        if (!text && !images.length) break;
         (parked ? waiting : turns).push({
           id: item.id,
           role: "user",
           createdAt: formatTurnTime(item.at),
           ...(timed(item.at) ? { at: item.at } : {}),
           ...(delivery ? { delivery } : {}),
-          blocks: [{ id: `${item.id}:md`, kind: "markdown", text }],
+          ...(images.length ? { images } : {}),
+          blocks: text ? [{ id: `${item.id}:md`, kind: "markdown", text }] : [],
         });
         break;
       }

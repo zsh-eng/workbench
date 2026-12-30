@@ -24,6 +24,7 @@ export type V2IconName =
   | "review"
   | "pr"
   | "files"
+  | "image"
   | "comments"
   | "dashboard"
   | "note"
@@ -81,6 +82,7 @@ const MAP: Record<V2IconName, IconName> = {
   review: "guide",
   pr: "pullRequest",
   files: "file",
+  image: "image",
   comments: "note",
   dashboard: "dashboard",
   note: "vault",

@@ -112,3 +112,38 @@ it("a malformed copy or a full tab cannot stop typing or sending", async () => {
   denied.open("a").dispatch({ type: "set-draft", text: "Session only" });
   expect(denied.open("a").read().active.input.draftText).toBe("Session only");
 });
+
+it("never recovers an ordinary draft in place of a pending delivery at quota", async () => {
+  const storage = tab();
+  const save = storage.setItem;
+  const box = createReplyDrafts(storage).open("x");
+  box.dispatch({ type: "set-draft", text: "Keep one copy" });
+  expect(storage.length).toBe(1);
+  storage.setItem = (key, value) => {
+    if (value.includes("retryId")) throw new Error("Quota");
+    save(key, value);
+  };
+  await box.send(() => {
+    throw new Error("Check the connection");
+  });
+  expect(box.read().active.error).toMatch(/connection/);
+  expect(box.read().temporary).toBe(true);
+  expect(createReplyDrafts(storage).open("x").read().active.input.draftText).toBe("");
+});
+
+it("keeps the identity of an unconfirmed message when only its error cannot fit", async () => {
+  const storage = tab();
+  const save = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (value.includes("Too long")) throw new Error("Quota");
+    save(key, value);
+  };
+  const box = createReplyDrafts(storage).open("x");
+  box.dispatch({ type: "set-draft", text: "One copy" });
+  await box.send(() => {
+    throw new Error("Too long");
+  });
+  const retry = box.read().active.retry;
+  expect(retry).toBeDefined();
+  expect(createReplyDrafts(storage).open("x").read().active.retry).toEqual(retry);
+});

@@ -1,3 +1,4 @@
+import { AddImages, Pictures } from "@/v2/primitives/PromptImages";
 import { motion } from "@/v2/theme/shared";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
@@ -16,10 +17,10 @@ export function NewThreadPage({
   onOpenSources: () => void;
 }) {
   const { loading, availablePresets, repos, waitingForRepos } = form;
-  const { draft, ready, starting, edit, start, repository, agent, focusEditor } =
+  const { draft, ready, starting, edit, start, repository, agent, focusEditor, pictures } =
     useDraftEditor(form);
   const [confirmation, setConfirmation] = useState<typeof draft>();
-  const hasText = Boolean(draft.prompt.trim());
+  const hasDraft = Boolean(draft.prompt.trim() || draft.images?.length);
   function keep(button: HTMLButtonElement) {
     setConfirmation(undefined);
     button.closest("main")?.querySelector("textarea")?.focus({ preventScroll: true });
@@ -34,7 +35,7 @@ export function NewThreadPage({
       <div {...stylex.props(styles.column)}>
         <div {...stylex.props(styles.heading)}>
           <h1 {...stylex.props(styles.title)}>New thread</h1>
-          {hasText &&
+          {hasDraft &&
             !starting &&
             (confirmation === draft ? (
               <>
@@ -52,7 +53,9 @@ export function NewThreadPage({
               </>
             ) : (
               <>
-                {draft.saved && <span {...stylex.props(styles.saved)}>Saved locally</span>}
+                {draft.saved && !pictures.temporary && !pictures.blocked && (
+                  <span {...stylex.props(styles.saved)}>Saved locally</span>
+                )}
                 <IconButton
                   shape="pill"
                   aria-label="Discard draft"
@@ -64,7 +67,8 @@ export function NewThreadPage({
               </>
             ))}
         </div>
-        <div {...stylex.props(styles.composer)}>
+        <div {...stylex.props(styles.composer)} {...pictures.field}>
+          <Pictures pictures={pictures} />
           <textarea
             ref={focusEditor}
             data-slot="task-editor"
@@ -88,7 +92,9 @@ export function NewThreadPage({
                 if (!e.repeat) void start();
               }
             }}
-            placeholder="What would you like to work on?"
+            placeholder={
+              draft.images?.length ? "What should I look for?" : "What would you like to work on?"
+            }
             {...stylex.props(styles.prompt)}
           />
           <div {...stylex.props(styles.actions)}>
@@ -149,6 +155,9 @@ export function NewThreadPage({
                 ))}
               </select>
             </label>
+            <div {...stylex.props(styles.attachment)}>
+              <AddImages pictures={pictures} />
+            </div>
             <label {...stylex.props(styles.picker, styles.worktree)}>
               <V2Icon name="branch" size={14} />
               <select
@@ -205,7 +214,7 @@ export function NewThreadPage({
             No agents are available on this computer.
           </div>
         )}
-        {hasText && !draft.saved && (
+        {hasDraft && !draft.saved && (
           <div role="alert" {...stylex.props(styles.hint)}>
             Draft kept in this window only. Browser storage is unavailable.
           </div>
@@ -293,14 +302,20 @@ const styles = stylex.create({
   actions: {
     display: "grid",
     gridTemplateColumns: {
-      default: "minmax(0, 1fr) minmax(0, 0.88fr) minmax(0, 1.24fr) 44px",
+      default: "minmax(0, 1fr) minmax(0, 0.88fr) minmax(0, 1.24fr) 44px 44px",
       [narrow]: "minmax(0, 1fr) minmax(0, 1fr) 44px",
     },
     alignItems: "center",
     gap: 2,
     marginTop: 6,
   },
-  agent: { gridColumn: { default: "auto", [narrow]: "2 / -1" } },
+  agent: { gridColumn: "2" },
+  attachment: {
+    gridColumn: { default: "4", [narrow]: "3" },
+    gridRow: "1",
+    display: "flex",
+    justifyContent: "center",
+  },
   worktree: { gridColumn: { default: "auto", [narrow]: "1 / 3" } },
   picker: {
     display: "flex",

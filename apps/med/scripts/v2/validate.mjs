@@ -19,6 +19,7 @@ import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
 import { replies } from "./validate-replies.mjs";
+import { pictures } from "./validate-pictures.mjs";
 import { replyDrafts } from "./validate-reply-drafts.mjs";
 import { questions } from "./validate-agent.mjs";
 import { recovery } from "./validate-recovery.mjs";
@@ -48,6 +49,7 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 const groups = {
   replies,
   replyDrafts,
+  pictures,
   questions,
   recovery,
   files,

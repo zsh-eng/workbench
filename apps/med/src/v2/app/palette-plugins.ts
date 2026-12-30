@@ -1,7 +1,6 @@
 import { isMarkdownPath } from "@/shared/local-file";
-import { threadTitle } from "@/shared/threads";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
-import type { ThreadDrafts } from "@/v2/app/thread-drafts";
+import { draftTitle, type ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
 import { newThreadKeys, isInstalledApp } from "@/web/data/title-bar";
@@ -306,7 +305,7 @@ export function createPalettePlugins({
       id: draft.page,
       group: "Drafts",
       icon: "note" as const,
-      title: threadTitle(draft.prompt.trimStart().slice(0, 128)),
+      title: draftTitle(draft),
       aside: "Draft",
       run: () => onResumeDraft(draft.page),
     })),
