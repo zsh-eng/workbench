@@ -118,17 +118,26 @@ final class Documents implements Closeable {
                 != PackageManager.PERMISSION_GRANTED) throw new IOException("Invalid document.");
     }
 
+    // Restore and Save select one document. A provider may repeat that
+    // selection in ClipData, but neither representation takes precedence.
+    static Uri singleDocument(Intent data) throws IOException {
+        Uri direct = data.getData();
+        ClipData clip = data.getClipData();
+        if (clip == null && direct != null) return direct;
+        int count = clip == null ? 0 : clip.getItemCount();
+        return singleClip(direct, count, count == 1 ? clip.getItemAt(0).getUri() : null);
+    }
+
+    static <T> T singleClip(T direct, int count, T selected) throws IOException {
+        if (count != 1 || selected == null || (direct != null && !direct.equals(selected)))
+            throw new IOException("Choose one document.");
+        return selected;
+    }
+
     // Never pass arbitrary intent URIs (including private camera content)
     // into Chromium. Require one explicit SAF grant and a regular local file.
     Uri journalBackup(Context context, Intent data) throws IOException {
-        Uri uri = data.getData();
-        ClipData clip = data.getClipData();
-        if (clip != null) {
-            if (clip.getItemCount() != 1) throw new IOException("Choose one backup.");
-            Uri selected = clip.getItemAt(0).getUri();
-            if (uri != null && !uri.equals(selected)) throw new IOException("Ambiguous backup.");
-            uri = selected;
-        }
+        Uri uri = singleDocument(data);
         requireDocument(context, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         long reported = backupMetadata(uri);
         try (ParcelFileDescriptor file = resolver.openFileDescriptor(uri, "r")) {

@@ -369,6 +369,15 @@ public final class DamaiActivity extends Activity {
             return;
         }
         if (result != RESULT_OK || data == null) { reply(port, false, null); return; }
+        if (code == EXPORT) {
+            try {
+                Uri destination = Documents.singleDocument(data);
+                background(port, () -> { documents.save(this, destination); return true; });
+            } catch (IOException error) {
+                reply(port, null, error);
+            }
+            return;
+        }
         ArrayList<Uri> urls = new ArrayList<>();
         ClipData clip = data.getClipData();
         if (clip != null) {
@@ -379,8 +388,7 @@ public final class DamaiActivity extends Activity {
         } else if (data.getData() != null) urls.add(data.getData());
         if (urls.isEmpty()) { reply(port, false, null); return; }
         background(port, () -> {
-            if (code == EXPORT) documents.save(this, urls.get(0));
-            else if (code == PHOTOS) documents.photos(urls, false);
+            if (code == PHOTOS) documents.photos(urls, false);
             else documents.select(urls, code == FOLDER);
             return true;
         });

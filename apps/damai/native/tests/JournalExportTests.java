@@ -22,7 +22,22 @@ public final class JournalExportTests {
         }
     }
 
+    private static void rejectSelection(String direct, int count, String selected) {
+        try {
+            Documents.singleClip(direct, count, selected);
+            throw new AssertionError("Ambiguous picker result accepted.");
+        } catch (IOException expected) {}
+    }
+
     public static void main(String[] args) throws IOException {
+        String a = "content://example/document/A.tar", b = "content://example/document/B.tar";
+        if (!a.equals(Documents.singleClip(null, 1, a)) || !a.equals(Documents.singleClip(a, 1, a)))
+            throw new AssertionError("A single document should be accepted.");
+        rejectSelection(a, 1, b);
+        rejectSelection(a, 2, a);
+        rejectSelection(null, 2, b);
+        rejectSelection(a, 1, null);
+        rejectSelection(null, 0, null);
         Documents.requireBackupName("Holiday.TAR");
         for (String name : new String[]{null, "Holiday", "Holiday.backup", ".hidden.tar", "a/b.tar", "a\\b.tar"}) {
             try {
