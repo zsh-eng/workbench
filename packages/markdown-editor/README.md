@@ -47,6 +47,17 @@ For rendered tables, import `@workbench/markdown-editor/tables.css`. Call
 after constructing a table in a `.md-table-scroll` wrapper. The wrapper
 adapts to the available width using container units.
 
+## Applying a whole-note edit
+
+The `@workbench/markdown-editor/reconcile` entry point has no editor or
+browser dependencies. Damai and Papers use it when a script supplies a
+new string without a list of changes. Pass a disposable Loro text and
+its exact current value. Commit only after the result matches the
+requested value, and discard the draft if comparison fails. Both
+offsets and lengths use UTF-16. Repeated passages can have several
+equivalent matches. When an editor already knows which ranges changed,
+use those ranges instead.
+
 ## Private distribution
 
 From the Workbench root run `bun run heavy bun run --cwd packages/markdown-editor archive`.

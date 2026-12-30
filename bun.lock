@@ -537,7 +537,7 @@
     },
     "packages/markdown-editor": {
       "name": "@workbench/markdown-editor",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@codemirror/commands": "6.11.1",
         "@codemirror/lang-markdown": "6.5.3",

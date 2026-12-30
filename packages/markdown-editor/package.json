@@ -1,6 +1,6 @@
 {
   "name": "@workbench/markdown-editor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "sideEffects": [
@@ -11,6 +11,7 @@
     "./language": "./language.ts",
     "./syntax": "./syntax.ts",
     "./selection": "./selection.ts",
+    "./reconcile": "./reconcile.ts",
     "./tables": "./tables.ts",
     "./tables.css": "./tables.css"
   },

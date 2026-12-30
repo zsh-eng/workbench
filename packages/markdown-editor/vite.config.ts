@@ -2,7 +2,7 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   pack: {
-    entry: ["index.ts", "language.ts", "selection.ts", "syntax.ts", "tables.ts"],
+    entry: ["index.ts", "language.ts", "selection.ts", "reconcile.ts", "syntax.ts", "tables.ts"],
     format: ["esm"],
     fixedExtension: false,
     clean: true,
