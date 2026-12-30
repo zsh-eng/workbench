@@ -42,6 +42,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     private var discarding = false
     private(set) var isRecording = false
     private var fieldWidth: CGFloat = 0
+    private var limit: CGFloat = 120
+    private var lastFit: (width: CGFloat, font: UIFont?, height: CGFloat)?
     private var inset: CGFloat = 12
     var changed: ((String) -> Void)?
     var resized: (() -> Void)?
@@ -263,6 +265,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         editing = value.base != nil
         media = value.body.kind != .text
         if !preservingInput && !journalSameText(field.text, value.body.text) {
+            lastFit = nil
             field.text = value.body.text
             field.undoManager?.removeAllActions()
             field.setContentOffset(.zero, animated: false)
@@ -325,17 +328,24 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     }
     func textViewDidBeginEditing(_ textView: UITextView) { onFocus?() }
     func textViewDidChange(_ textView: UITextView) {
+        lastFit = nil
         if field.markedTextRange == nil { changed?(field.text) }
-        update(animated: true)
+        update(animated: true, typing: true)
     }
     func textViewDidEndEditing(_ textView: UITextView) {
         if !pending || acceptsTyping { changed?(field.text) }
     }
 
-    private func update(animated: Bool) {
+    private func update(animated: Bool, typing: Bool = false) {
         let was = outgoing
         outgoing = !isRecording && (!loading.isHidden || media || !field.text.trimmingCharacters(in: .journalSpaces).isEmpty)
         placeholder.isHidden = !field.text.isEmpty || isRecording
+        // Same-line typing, including marked text, doesn't move the
+        // composer. Avoid a new spring and a parent layout per keystroke.
+        if typing && was == outgoing && !isRecording && fieldWidth > 0 {
+            let height = fit()
+            if textHeight == clamped(height), field.isScrollEnabled == (height > limit) { return }
+        }
         field.isHidden = isRecording
         cancelVoice.isHidden = !isRecording
         attachment.isHidden = isRecording || editing || media
@@ -374,15 +384,26 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         else { resize() }
     }
 
+    private func fit() -> CGFloat {
+        if let lastFit, lastFit.width == fieldWidth, lastFit.font == field.font { return lastFit.height }
+        let height = ceil(field.sizeThatFits(CGSize(width: fieldWidth, height: .greatestFiniteMagnitude)).height)
+        lastFit = (fieldWidth, field.font, height)
+        return height
+    }
+
+    private func clamped(_ height: CGFloat) -> CGFloat {
+        isRecording ? 44 : max(44, min(limit, height) + 20)
+    }
+
     func measure(width: CGFloat, inset: CGFloat, compact: Bool) -> CGFloat {
         self.inset = inset
         let start = (editing || media) ? inset : inset + 50
         let end = (outgoing || editing) ? inset : inset + 50
         fieldWidth = max(40, width - start - end - (outgoing || editing ? 60 : 28))
-        let fit = ceil(field.sizeThatFits(CGSize(width: fieldWidth, height: .greatestFiniteMagnitude)).height)
-        let limit: CGFloat = compact ? 70 : 120
-        textHeight = isRecording ? 44 : max(44, min(limit, fit) + 20)
-        field.isScrollEnabled = fit > limit
+        let fit = fit()
+        limit = compact ? 70 : 120
+        textHeight = clamped(fit)
+        if field.isScrollEnabled != (fit > limit) { field.isScrollEnabled = fit > limit }
         return textHeight + previewHeight
     }
 
