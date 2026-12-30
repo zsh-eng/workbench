@@ -51,6 +51,27 @@ final class Documents: @unchecked Sendable {
         let path = url.resolvingSymlinksInPath().path
         return !privateFolders.contains { path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
     }
+
+    // Copy on disk to the destination volume before replacing anything.
+    // A failed copy (including running out of space) leaves the original intact.
+    static func publish(_ file: URL, to destination: URL) throws {
+        let manager = FileManager.default
+        let replacing = manager.fileExists(atPath: destination.path)
+        let directory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                        appropriateFor: destination, create: true)
+        defer { try? manager.removeItem(at: directory) }
+        let copy = directory.appendingPathComponent(file.lastPathComponent)
+        guard let expected = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw TransferError.invalid }
+        try manager.copyItem(at: file, to: copy)
+        guard try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize == expected else { throw TransferError.invalid }
+        if replacing {
+            let info = try destination.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true else { throw TransferError.invalid }
+            _ = try manager.replaceItemAt(destination, withItemAt: copy)
+        } else {
+            try manager.moveItem(at: copy, to: destination)
+        }
+    }
     #endif
 
     func select(_ urls: [URL]) throws {
@@ -192,9 +213,10 @@ final class Documents: @unchecked Sendable {
         try output.handle.write(contentsOf: data)
     }
 
-    func finish() throws -> URL {
+    func finish(expected: Int) throws -> URL {
         guard let output else { throw TransferError.invalid }
         try output.handle.close()
+        guard try output.url.resourceValues(forKeys: [.fileSizeKey]).fileSize == expected else { throw TransferError.invalid }
         return output.url
     }
 }

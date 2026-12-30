@@ -26,7 +26,7 @@ extension Browser {
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     // Replacement happens only after the native save sheet confirms it.
-                    try Data(contentsOf: file, options: .mappedIfSafe).write(to: destination, options: .atomic)
+                    try Documents.publish(file, to: destination)
                     DispatchQueue.main.async { done(true, nil) }
                 } catch {
                     DispatchQueue.main.async { done(nil, error.localizedDescription) }

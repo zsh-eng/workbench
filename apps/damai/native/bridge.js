@@ -204,18 +204,22 @@
 
   async function saveBlob(blob, filename, signal) {
     signal?.throwIfAborted();
+    const size = blob.size;
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error("Invalid export size.");
     begin();
     try {
       await request("begin", { filename });
       const step = 192 * 1024;
-      for (let offset = 0; offset < blob.size; offset += step) {
+      for (let offset = 0; offset < size; offset += step) {
         signal?.throwIfAborted();
-        const bytes = new Uint8Array(await blob.slice(offset, offset + step).arrayBuffer());
+        const end = Math.min(size, offset + step);
+        const bytes = new Uint8Array(await blob.slice(offset, end).arrayBuffer());
         signal?.throwIfAborted();
+        if (bytes.byteLength !== end - offset) throw new Error("The export was interrupted.");
         await request("write", { data: encode(bytes) });
       }
       signal?.throwIfAborted();
-      return await request("save");
+      return await request("save", { size });
     } finally {
       try {
         await request("reset");

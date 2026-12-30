@@ -82,6 +82,7 @@ final class Documents implements Closeable {
     private File staged;
     private FileOutputStream output;
     private String filename;
+    private long exportSize;
 
     Documents(ContentResolver resolver, File cache) {
         this.resolver = resolver;
@@ -104,6 +105,14 @@ final class Documents implements Closeable {
         return index < 0 || row.isNull(index) ? fallback : row.getLong(index);
     }
 
+    private static void requireDocument(Context context, Uri uri, int permission) throws IOException {
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ||
+            uri.getUserInfo() != null || DocumentsContract.isTreeUri(uri) ||
+            !DocumentsContract.isDocumentUri(context, uri) ||
+            context.checkUriPermission(uri, Process.myPid(), Process.myUid(), permission)
+                != PackageManager.PERMISSION_GRANTED) throw new IOException("Invalid document.");
+    }
+
     // Never pass arbitrary intent URIs (including private camera content)
     // into Chromium. Require one explicit SAF grant and a regular local file.
     Uri journalBackup(Context context, Intent data) throws IOException {
@@ -115,11 +124,7 @@ final class Documents implements Closeable {
             if (uri != null && !uri.equals(selected)) throw new IOException("Ambiguous backup.");
             uri = selected;
         }
-        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ||
-            uri.getUserInfo() != null || DocumentsContract.isTreeUri(uri) ||
-            !DocumentsContract.isDocumentUri(context, uri) ||
-            context.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                != PackageManager.PERMISSION_GRANTED) throw new IOException("Invalid backup.");
+        requireDocument(context, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         String[] columns = { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE,
                              Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS };
         try (Cursor row = resolver.query(uri, columns, null, null, null)) {
@@ -297,23 +302,49 @@ final class Documents implements Closeable {
         output.write(bytes);
     }
 
-    String finish() throws IOException {
+    String finish(long expected) throws IOException {
         if (output == null) throw new IOException("No active export.");
         output.close();
         output = null;
+        if (expected < 0 || staged.length() != expected) throw new IOException("The export was interrupted.");
+        exportSize = expected;
         return filename;
     }
 
-    void save(Uri destination) throws IOException {
+    void save(Context context, Uri destination) throws IOException {
         if (!ContentResolver.SCHEME_CONTENT.equals(destination.getScheme())) {
             throw new IOException("Invalid export destination.");
         }
-        try (InputStream from = new FileInputStream(staged);
-             OutputStream to = resolver.openOutputStream(destination, "wt")) {
-            if (to == null) throw new IOException("The file provider did not allow writing.");
-            int n;
-            while ((n = from.read(buffer)) != -1) to.write(buffer, 0, n);
+        if (filename.toLowerCase(java.util.Locale.ROOT).endsWith(".tar")) {
+            // ACTION_CREATE_DOCUMENT should supply a new, empty file. Open
+            // without truncation so a faulty provider cannot destroy an old backup.
+            requireDocument(context, destination, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            try (InputStream from = new FileInputStream(staged);
+                 ParcelFileDescriptor file = resolver.openFileDescriptor(destination, "rw")) {
+                if (file == null || file.getStatSize() != 0) throw new IOException("Choose a new empty local file.");
+                try (FileOutputStream stream = new ParcelFileDescriptor.AutoCloseOutputStream(file)) {
+                    copyTo(from, stream);
+                    stream.getFD().sync();
+                    if (file.getStatSize() != exportSize) throw new IOException("The backup was not fully written.");
+                }
+            }
+        } else {
+            try (InputStream from = new FileInputStream(staged);
+                 OutputStream to = resolver.openOutputStream(destination, "wt")) {
+                if (to == null) throw new IOException("The file provider did not allow writing.");
+                copyTo(from, to);
+            }
         }
+    }
+
+    private void copyTo(InputStream from, OutputStream to) throws IOException {
+        long copied = 0;
+        int n;
+        while ((n = from.read(buffer)) != -1) {
+            to.write(buffer, 0, n);
+            copied += n;
+        }
+        if (copied != exportSize) throw new IOException("The export was interrupted.");
     }
 
     @Override public void close() {

@@ -111,6 +111,31 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         check(accepted([archive]), "large Journal backup")
         check(!accepted([archive, archive]) && !accepted([directory]) && !accepted([alias]), "unsafe backup")
         check(!Documents.isJournalBackup([archive], privateFolders: [root]), "private backup")
+
+        let writer = Documents()
+        defer { writer.reset() }
+        try writer.begin("Journal.tar")
+        try writer.write("YQ==")
+        do {
+            _ = try writer.finish(expected: 2_147_483_649)
+            fail("truncated Journal backup accepted")
+        } catch TransferError.invalid {}
+        let destination = root.appendingPathComponent("saved.tar")
+        for byte: UInt8 in [0x61, 0x62] {
+            try writer.begin("Journal.tar")
+            let data = Data([byte])
+            try writer.write(data.base64EncodedString())
+            try Documents.publish(writer.finish(expected: data.count), to: destination)
+            let result = try Data(contentsOf: destination)
+            check(result == data, "Journal backup replacement")
+        }
+        do {
+            try Documents.publish(root.appendingPathComponent("missing.tar"), to: destination)
+            fail("missing backup accepted")
+        } catch {
+            let intact = try Data(contentsOf: destination)
+            check(intact == Data([0x62]), "failed copy replaced existing backup")
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

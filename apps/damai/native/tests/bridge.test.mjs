@@ -82,6 +82,7 @@ await test("Android receives its port without requesting documents and emits a s
     if (packet.op === "read")
       return { result: { parts: packets.shift(), done: packets.length === 0 } };
     if (packet.op === "write") exported.push(Buffer.from(packet.data, "base64"));
+    if (packet.op === "save") assert.equal(packet.size, payload.length);
     return { result: true };
   });
   assert.equal(native.platform, "android");
@@ -307,6 +308,59 @@ await test("cancelling a staged export resets the native writer before opening S
   assert.deepEqual(operations, ["begin", "write", "reset"]);
   assert.equal(await native.saveBlob(new Blob(["next"]), "Two.zip"), true);
   assert.deepEqual(operations.slice(3), ["begin", "write", "save", "reset"]);
+});
+
+await test("a short archive read never opens Save and releases the writer", async (t) => {
+  const operations = [];
+  const native = android(t, ({ op }) => {
+    operations.push(op);
+    return { result: op !== "save" };
+  });
+  const short = { size: 193, slice: () => new Blob(["truncated"]) };
+  await assert.rejects(native.saveBlob(short, "Journal.tar"), /interrupted/);
+  assert.deepEqual(operations, ["begin", "reset"]);
+  assert.equal(await native.saveBlob(new Blob(["again"]), "Journal.tar"), false);
+  assert.deepEqual(operations.slice(2), ["begin", "write", "save", "reset"]);
+});
+
+await test("backup export offsets and the final length cross 2 GiB without wrapping", async () => {
+  // Count rather than allocate the bytes. The small-file round trip above
+  // exercises the real binary encoding.
+  const size = 2 ** 31 + 17;
+  let written = 0;
+  let saved;
+  const blob = {
+    size,
+    slice(start, end) {
+      assert.equal(start, written);
+      assert.equal(end, Math.min(size, start + 192 * 1024));
+      return { arrayBuffer: () => end - start };
+    },
+  };
+  const damai = {
+    postMessage({ op, data, size }) {
+      if (op === "write") written += Number(data);
+      if (op === "save") saved = size;
+      return true;
+    },
+  };
+  const window = { webkit: { messageHandlers: { damai } } };
+  window.top = window;
+  runInNewContext(source, {
+    window,
+    document: { currentScript: { dataset: { platform: "macos" } } },
+    Uint8Array: class {
+      constructor(length) {
+        this.byteLength = length;
+      }
+      toBase64() {
+        return String(this.byteLength);
+      }
+    },
+  });
+  assert.equal(await window.damaiNative.saveBlob(blob, "Journal.tar"), true);
+  assert.equal(written, size);
+  assert.equal(saved, size);
 });
 
 await test("cancelling while reading a large file discards the partial file and stops requesting bytes", async (t) => {

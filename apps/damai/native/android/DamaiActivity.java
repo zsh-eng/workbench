@@ -265,7 +265,7 @@ public final class DamaiActivity extends Activity {
             case "save":
                 io.execute(() -> {
                     try {
-                        String name = documents.finish();
+                        String name = documents.finish(request.getLong("size"));
                         runOnUiThread(() -> {
                             if (port != bridge) return;
                             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -376,7 +376,7 @@ public final class DamaiActivity extends Activity {
         } else if (data.getData() != null) urls.add(data.getData());
         if (urls.isEmpty()) { reply(port, false, null); return; }
         background(port, () -> {
-            if (code == EXPORT) documents.save(urls.get(0));
+            if (code == EXPORT) documents.save(this, urls.get(0));
             else if (code == PHOTOS) documents.photos(urls, false);
             else documents.select(urls, code == FOLDER);
             return true;
