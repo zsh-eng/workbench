@@ -1,0 +1,185 @@
+#if os(iOS)
+import UIKit
+
+@MainActor
+enum JournalChrome {
+    static let ink = UIColor { $0.userInterfaceStyle == .dark ? .white : UIColor(red: 0.035, green: 0.08, blue: 0.077, alpha: 1) }
+    static let bubble = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.09, green: 0.32, blue: 0.39, alpha: 1)
+        : UIColor(red: 0.87, green: 0.993, blue: 0.92, alpha: 1) }
+    static let time = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.66, green: 0.88, blue: 0.91, alpha: 1)
+        : UIColor(red: 0.105, green: 0.49, blue: 0.38, alpha: 1) }
+    static let action = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.48, green: 0.84, blue: 1, alpha: 1)
+        : UIColor(red: 0, green: 0.44, blue: 0.84, alpha: 1) }
+    static let send = UIColor(red: 0.013, green: 0.468, blue: 0.984, alpha: 1)
+    static var moving: Bool { !UIAccessibility.isReduceMotionEnabled }
+    static func glass(_ interactive: Bool = false) -> UIVisualEffectView {
+        if #available(iOS 26, *) {
+            let effect = UIGlassEffect(style: .regular)
+            effect.isInteractive = interactive
+            let surface = UIVisualEffectView(effect: effect)
+            surface.cornerConfiguration = .capsule(maximumRadius: 23)
+            return surface
+        } else {
+            let surface = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+            surface.clipsToBounds = true
+            surface.layer.cornerRadius = 22
+            return surface
+        }
+    }
+
+    static func button(_ symbol: String?, _ name: String, _ id: String, size: CGFloat = 19,
+                       glass: Bool = true, weight: UIImage.SymbolWeight = .medium) -> UIButton {
+        let result = UIButton(type: .system)
+        var config: UIButton.Configuration
+        if #available(iOS 26, *), glass {
+            config = .glass()
+        } else {
+            config = .plain()
+            if glass { config.background.backgroundColor = .secondarySystemGroupedBackground }
+        }
+        config.cornerStyle = .capsule
+        config.contentInsets = .zero
+        config.baseForegroundColor = .label
+        if let symbol {
+            config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: weight))
+        }
+        result.configuration = config
+        result.accessibilityLabel = name
+        result.accessibilityIdentifier = id
+        result.isPointerInteractionEnabled = true
+        return result
+    }
+
+    static func animate(_ block: @escaping () -> Void, duration: TimeInterval = 0.32, bounce: CGFloat = 0.86,
+                        done: ((Bool) -> Void)? = nil) {
+        guard moving else { block(); done?(true); return }
+        UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: bounce, initialSpringVelocity: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction], animations: block, completion: done)
+    }
+
+    static func symbol(_ name: String, size: CGFloat = 20, weight: UIImage.SymbolWeight = .regular) -> UIImage? {
+        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: weight))
+    }
+
+    static func dateText(_ row: JournalRecord, today: Date = .now) -> String {
+        var calendar = Calendar.autoupdatingCurrent
+        calendar.timeZone = TimeZone(secondsFromGMT: row.offset * 60) ?? .current
+        if calendar.isDate(row.date, inSameDayAs: today) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
+           calendar.isDate(row.date, inSameDayAs: yesterday) { return "Yesterday" }
+        let sameYear = calendar.component(.year, from: row.date) == calendar.component(.year, from: today)
+        var format = Date.FormatStyle().month(.wide).day()
+        format.timeZone = calendar.timeZone
+        return row.date.formatted(sameYear ? format : format.year())
+    }
+
+    static func clock(_ row: JournalRecord) -> String {
+        var format = Date.FormatStyle(date: .omitted, time: .shortened)
+        format.timeZone = TimeZone(secondsFromGMT: row.offset * 60) ?? .current
+        return row.date.formatted(format)
+    }
+}
+
+// A static drawing behind the scroll view. No live blur on messages,
+// scroll-linked wallpaper or per-frame path generation.
+@MainActor
+final class JournalWallpaper: UIImageView {
+    private static var renders = [Bool: UIImage]()
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        contentMode = .scaleAspectFill
+        clipsToBounds = true
+        render()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+            (wallpaper: JournalWallpaper, _) in wallpaper.render()
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func render() {
+        let dark = traitCollection.userInterfaceStyle == .dark
+        let flat = dark ? UIColor(red: 0.054, green: 0.111, blue: 0.155, alpha: 1)
+                        : UIColor(red: 0.80, green: 0.90, blue: 0.87, alpha: 1)
+        backgroundColor = flat
+        guard traitCollection.accessibilityContrast != .high else { image = nil; return }
+        if let existing = Self.renders[dark] { image = existing; return }
+
+        let size = CGSize(width: 480, height: 960)
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = true
+        format.scale = 2
+        let result = UIGraphicsImageRenderer(size: size, format: format).image { drawing in
+            let ctx = drawing.cgContext
+            flat.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            func glow(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ rgb: UInt32) {
+                let c = UIColor(red: CGFloat(rgb >> 16)/255, green: CGFloat(rgb >> 8 & 0xff)/255, blue: CGFloat(rgb & 0xff)/255, alpha: 1)
+                let colors = [c.cgColor, c.withAlphaComponent(0).cgColor] as CFArray
+                let center = CGPoint(x: x, y: y)
+                guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) else { return }
+                ctx.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center, endRadius: r, options: [])
+            }
+            glow(45, 45, 670, dark ? 0x113F43 : 0xB4DECB)
+            glow(442, 164, 505, dark ? 0x173449 : 0xADCEE6)
+            glow(185, 568, 526, dark ? 0x152B35 : 0xE2EDD2)
+            glow(-12, 810, 425, dark ? 0x123037 : 0x95CDBF)
+            glow(452, 1024, 570, dark ? 0x091E2A : 0x9ECEDD)
+            // Scattered line illustrations are rendered once at the same
+            // scale as a paper notebook. Keep a clear tonal gap to ink.
+            let line = dark ? UIColor(red: 0.56, green: 0.91, blue: 0.94, alpha: 0.103)
+                            : UIColor(red: 0.06, green: 0.29, blue: 0.28, alpha: 0.13)
+            let motifs = ["moon.stars", "paperplane", "fish", "camera", "sun.max", "leaf", "cup.and.saucer",
+                          "cloud", "mountain.2", "bird", "sailboat", "pencil.and.ruler", "book", "umbrella",
+                          "bicycle", "eyeglasses", "globe.asia.australia", "headphones", "sparkles", "star",
+                          "water.waves", "signpost.right", "binoculars", "paperclip", "ladybug", "map",
+                          "tree", "lightbulb", "tortoise", "guitars", "kite", "wind", "hare", "moon.zzz",
+                          "bubbles.and.sparkles", "tent", "butterfly", "sun.horizon", "airplane", "rainbow"]
+            var seed: UInt32 = 8826
+            func next(_ max: CGFloat) -> CGFloat {
+                seed = seed &* 1664525 &+ 1013904223
+                return CGFloat(seed >> 8) / 16777216 * max
+            }
+            for r in 0...16 {
+                for c in 0...7 {
+                    let x = CGFloat(c) * 72 + (r.isMultiple(of: 2) ? 9 : 45) + next(12) - 6
+                    let y = CGFloat(r) * 61 + next(16) - 5
+                    let symbol = motifs[(r * 13 + c * 7 + r / 4) % motifs.count]
+                    ctx.saveGState()
+                    ctx.translateBy(x: x, y: y)
+                    ctx.rotate(by: next(1.1) - 0.55)
+                    let side = 24 + next(18)
+                    if let mark = JournalChrome.symbol(symbol, size: side, weight: .ultraLight)?.withTintColor(line, renderingMode: .alwaysOriginal) {
+                        let factor = min(1, 52 / mark.size.width)
+                        mark.draw(in: CGRect(x: -mark.size.width * factor * 0.5, y: -mark.size.height * factor * 0.5,
+                                             width: mark.size.width * factor, height: mark.size.height * factor))
+                    }
+                    ctx.restoreGState()
+                    ctx.setStrokeColor(line.cgColor)
+                    ctx.setLineWidth(0.9)
+                    let p = CGPoint(x: x + 23 + next(9), y: y + next(13) + 13)
+                    if next(1) > 0.47 {
+                        let arm = 2 + next(3)
+                        ctx.move(to: CGPoint(x: p.x, y: p.y - arm))
+                        for i in 1...8 {
+                            let angle = CGFloat(i) * .pi / 4
+                            let radius = i.isMultiple(of: 2) ? arm : arm * 0.35
+                            ctx.addLine(to: CGPoint(x: p.x + sin(angle) * radius, y: p.y - cos(angle) * radius))
+                        }
+                        ctx.strokePath()
+                    } else {
+                        ctx.strokeEllipse(in: CGRect(x: p.x, y: p.y, width: 3, height: 3))
+                    }
+                }
+            }
+        }
+        Self.renders[dark] = result
+        image = result
+    }
+}
+#endif

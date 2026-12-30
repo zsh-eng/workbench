@@ -242,6 +242,23 @@ export class Controller extends Files {
       settings = s.settings;
     if (id === "view.journal" || id === "journal.notes" || id === "journal.open") {
       const next = id === "view.journal" ? !s.journal : id === "journal.open";
+      if (next && window.damaiNative?.platform === "ios") {
+        const native = (
+          window as Window & {
+            webkit?: {
+              messageHandlers?: {
+                damaiJournal?: { postMessage(message: { open: boolean }): Promise<unknown> };
+              };
+            };
+          }
+        ).webkit?.messageHandlers?.damaiJournal;
+        if (native) {
+          this.stopLeader();
+          w.update({ layer: undefined, drawer: undefined, hint: undefined });
+          void native.postMessage({ open: true }).catch(w.error);
+          return;
+        }
+      }
       if (!!s.journal === next) {
         if (next) window.dispatchEvent(new Event("damai:journal-latest"));
         return;

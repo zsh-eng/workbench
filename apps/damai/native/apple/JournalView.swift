@@ -1,0 +1,814 @@
+#if os(iOS)
+import UIKit
+
+@MainActor
+final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataSource, UIGestureRecognizerDelegate {
+    let store: JournalLocal
+    let table = UITableView(frame: .zero, style: .plain)
+    let composer = JournalComposer(frame: .zero)
+    let heading = JournalChrome.button(nil, "Journal", "journal.title")
+    private let back = JournalChrome.button("chevron.backward", "Notes", "journal.notes", size: 19, weight: .semibold)
+    private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 19)
+    private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 16, weight: .semibold)
+    private var initial = true
+    private var layingOut = false
+    private var width: CGFloat = 0
+    private var contentHeight: CGFloat = 0
+    private var layouts = [JournalLayout]()
+    private var rows = [JournalEntry]()
+    private var earlier = false, later = false
+    private var fetching = false
+    private var request = 0
+    private var pendingComposer: Task<Void, Never>?
+    private var writer: JournalWriter
+    private var parked: JournalWriter?
+    private var currentKind: JournalKind?
+    private var original = JournalBody(kind: .text, text: "")
+    private var sending = false
+    private var session: JournalSession?
+    private var meter: Task<Void,Never>?
+    private var start: ContinuousClock.Instant?
+    private var samples = JournalEnvelope()
+    private let demo: Bool
+    private var ready = false
+    private var lastOffset: CGFloat = 0
+    private var insets = UIEdgeInsets.zero
+
+    init(store: JournalLocal, demo: Bool = false) {
+        self.store = store
+        writer = JournalWriter(store: store, initial: JournalDraft())
+        self.demo = demo
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        title = "Journal"
+        let wallpaper = JournalWallpaper()
+        wallpaper.frame = view.bounds
+        wallpaper.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(wallpaper)
+        table.backgroundColor = .clear
+        table.separatorStyle = .none
+        table.accessibilityIdentifier = "journal.timeline"
+        table.contentInsetAdjustmentBehavior = .never
+        table.automaticallyAdjustsScrollIndicatorInsets = false
+        table.showsVerticalScrollIndicator = false
+        table.keyboardDismissMode = .interactive
+        table.allowsSelection = false
+        table.estimatedRowHeight = 0
+        table.estimatedSectionHeaderHeight = 0
+        table.estimatedSectionFooterHeight = 0
+        table.sectionHeaderTopPadding = 0
+        table.alwaysBounceVertical = true
+        table.register(JournalCell.self, forCellReuseIdentifier: "message")
+        table.delegate = self
+        table.dataSource = self
+        table.isPrefetchingEnabled = false
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        table.addGestureRecognizer(tap)
+        for part in [table, jump, composer, back, heading, write] { view.addSubview(part) }
+        jump.alpha = 0
+        heading.showsMenuAsPrimaryAction = true
+        heading.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { old in
+            var next = old
+            next.font = .systemFont(ofSize: 17, weight: .semibold)
+            return next
+        }
+        configureTitle()
+        back.addAction(UIAction { [weak self] _ in self?.leave() }, for: .touchUpInside)
+        write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
+        jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
+
+        composer.changed = { [weak self] text in self?.typed(text) }
+        composer.picked = { [weak self] action in self?.attach(action) }
+        composer.resized = { [weak self] in self?.layoutPage() }
+        composer.onSend = { [weak self] in self?.submit() }
+        composer.remove = { [weak self] in self?.clearStage() }
+        composer.voiceStart = { [weak self] in self?.record() }
+        composer.voiceEnd = { [weak self] discard in self?.finishVoice(discard) }
+        composer.busy(true)
+        let guide = view.keyboardLayoutGuide
+        guide.followsUndockedKeyboard = false
+        // A constrained probe makes interactive keyboard frames participate
+        // in UIKit layout, including emoji dictation and cancelled drags.
+        let probe = UIView()
+        probe.isUserInteractionEnabled = false
+        probe.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(probe)
+        NSLayoutConstraint.activate([
+            probe.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            probe.heightAnchor.constraint(equalToConstant: 0),
+            probe.widthAnchor.constraint(equalToConstant: 0),
+            probe.topAnchor.constraint(equalTo: guide.topAnchor)
+        ])
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (vc: JournalView, _) in
+            vc.width = 0
+            vc.view.setNeedsLayout()
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(background),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(active),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        prepare()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        navigationController?.interactivePopGestureRecognizer?.delegate = self
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        table.scrollsToTop = true
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        table.scrollsToTop = false
+        persist()
+        stopAudio()
+        if composer.isRecording { finishVoice(false) }
+    }
+
+    @objc private func background() {
+        persist()
+        stopAudio()
+        if composer.isRecording { finishVoice(false) }
+    }
+    @objc private func active() {
+        if ready { refresh() }
+    }
+
+    private func prepare() {
+        Task { [self] in
+            do {
+                #if targetEnvironment(simulator)
+                if demo { try await store.examples() }
+                #endif
+                let recent = try await store.page()
+                let saved = try await store.draft("message:new")
+                if let saved { writer = JournalWriter(store: store, initial: saved, restored: true) }
+                watchWriter()
+                composer.configure(writer.draft, animated: false)
+                earlier = recent.count > 40
+                apply(Array(recent.suffix(40)), pin: true)
+                ready = true
+                composer.busy(false)
+            } catch { journalError(error) }
+        }
+    }
+
+    private func watchWriter() {
+        writer.onError = { [weak self] err in self?.journalError(err) }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === navigationController?.interactivePopGestureRecognizer {
+            return (navigationController?.viewControllers.count ?? 0) >= 2 && !sending
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer.view === table else { return true }
+        var hit = touch.view
+        while let view = hit {
+            if view is UIControl || view is UITextView { return false }
+            hit = view.superview
+        }
+        return true
+    }
+
+    @objc private func tapped() { composer.field.resignFirstResponder() }
+    private func leave() {
+        guard !sending else { return }
+        navigationController?.popViewController(animated: true)
+    }
+    private func stopAudio() { for case let cell as JournalCell in table.visibleCells { cell.stopAudio() } }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutPage()
+    }
+
+    private var bottom: CGFloat { max(-insets.top, contentHeight - table.bounds.height + insets.bottom) }
+    private var atBottom: Bool { !later && table.contentOffset.y >= bottom - 6 }
+    private var safeTop: CGFloat { max(6, view.safeAreaInsets.top + 2) }
+
+    private func layoutPage() {
+        guard !layingOut, view.bounds.width > 0, view.bounds.height > 0 else { return }
+        layingOut = true
+        defer { layingOut = false }
+        let pinned = initial || atBottom
+        let offset = table.contentOffset.y
+        let bounds = view.bounds
+        let safe = view.safeAreaInsets
+        let left = max(12, safe.left + 9), right = max(12, safe.right + 9)
+        let y = safeTop
+        back.frame = CGRect(x: left, y: y, width: 44, height: 44)
+        write.frame = CGRect(x: bounds.width - right - 44, y: y, width: 44, height: 44)
+        let titleWidth = max(110, min(bounds.width - left - right - 114, heading.intrinsicContentSize.width + 38))
+        heading.frame = CGRect(x: round((bounds.width - titleWidth)/2), y: y + 1, width: titleWidth, height: 42)
+
+        let keyboardY = view.keyboardLayoutGuide.layoutFrame.minY
+        let anchor = min(bounds.height - safe.bottom, keyboardY > 0 ? keyboardY : bounds.height)
+        let typing = anchor < bounds.height - safe.bottom - 8
+        let margin = max(typing ? 8 : 12, floor((bounds.width - 680) / 2), safe.left + 8, safe.right + 8)
+        let inputHeight = composer.measure(width: bounds.width, inset: margin, compact: anchor < 365)
+        let foot = typing ? anchor - 7 : bounds.height - max(10, safe.bottom - 5)
+        composer.frame = CGRect(x: 0, y: floor(foot - inputHeight), width: bounds.width, height: inputHeight)
+        jump.frame = CGRect(x: bounds.width-right-40, y: composer.frame.minY-49, width: 40, height: 40)
+        let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: bounds.height)
+        if table.frame != tableFrame { table.frame = tableFrame }
+        if width != tableFrame.width {
+            width = tableFrame.width
+            measure(rows, invalidate: true)
+            table.reloadData()
+        }
+        updateInsets()
+        if pinned { setOffset(bottom) }
+        else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
+    }
+
+    private func setOffset(_ y: CGFloat) {
+        let target = min(bottom, max(-insets.top, y))
+        if abs(target - table.contentOffset.y) > 0.1 { table.contentOffset = CGPoint(x: 0, y: target) }
+    }
+
+    private func updateInsets() {
+        let foot = table.bounds.height - composer.frame.minY + 12
+        let top = max(safeTop + 54, table.bounds.height - foot - contentHeight)
+        let updated = UIEdgeInsets(top: top, left: 0, bottom: foot, right: 0)
+        if insets != updated {
+            insets = updated
+            table.contentInset = updated
+        }
+    }
+
+    private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
+        let cache = invalidate ? [:] : Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
+        layouts = entries.enumerated().map { index, item in
+            let prior = index == 0 ? nil : entries[index-1]
+            let following = index + 1 == entries.count ? nil : entries[index+1]
+            if let old = cache[item.id], old.row == item,
+               old.previous == JournalLayout.group(prior, item),
+               old.next == JournalLayout.group(item, following),
+               (old.day == nil) == (prior?.event.day == item.event.day) { return old }
+            return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection)
+        }
+        contentHeight = layouts.reduce(CGFloat.zero) { $0 + $1.height }
+    }
+
+    private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false) {
+        if width == 0 { view.layoutIfNeeded() }
+        let old = rows
+        let existing = table.indexPathsForVisibleRows?.first { $0.row < old.count }
+        var anchor: (String, CGFloat)?
+        if !pin, let path = existing {
+            anchor = (old[path.row].id, table.rectForRow(at: path).minY - table.contentOffset.y)
+        }
+        let before = table.contentOffset.y
+        let wasStart = initial
+        let append = animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
+        measure(entries)
+        rows = entries
+        layingOut = true
+        initial = false
+        UIView.performWithoutAnimation {
+            if append {
+                table.insertRows(at: [IndexPath(row: rows.count-1, section: 0)], with: .none)
+                if rows.count >= 2 {
+                    let index = rows.count - 2
+                    if let cell = table.cellForRow(at: IndexPath(row: index, section: 0)) as? JournalCell {
+                        cell.display(layouts[index], store: store, host: self)
+                    }
+                }
+            } else {
+                table.reloadData()
+            }
+            updateInsets()
+            table.layoutIfNeeded()
+            if let reveal, let index = rows.firstIndex(where: { $0.id == reveal }) {
+                let frame = table.rectForRow(at: IndexPath(row: index, section: 0))
+                setOffset(frame.midY - (safeTop + 44 + composer.frame.minY)/2)
+            } else if pin { setOffset(bottom) }
+            else if let anchor, let index = rows.firstIndex(where: { $0.id == anchor.0 }) {
+                setOffset(table.rectForRow(at: IndexPath(row: index, section: 0)).minY - anchor.1)
+            }
+            table.layoutIfNeeded()
+        }
+        layingOut = false
+        if append && JournalChrome.moving {
+            let dy = table.contentOffset.y - before
+            for case let cell as JournalCell in table.visibleCells {
+                let newest = table.indexPath(for: cell)?.row == rows.count-1
+                let scroll = CABasicAnimation(keyPath: "transform.translation.y")
+                scroll.fromValue = newest ? min(92, max(32, dy)) : dy
+                scroll.toValue = 0
+                scroll.duration = 0.29
+                scroll.timingFunction = CAMediaTimingFunction(controlPoints: 0.18, 0.81, 0.25, 1)
+                scroll.isAdditive = true
+                cell.layer.add(scroll, forKey: "send")
+                if newest {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = 0
+                    fade.toValue = 1
+                    fade.duration = 0.15
+                    cell.layer.add(fade, forKey: "arrive")
+                }
+            }
+        }
+        updateJump()
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { layouts.count }
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat { layouts[indexPath.row].height }
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
+        let layout = layouts[indexPath.row]
+        cell.display(layout, store: store, host: self)
+        cell.onOpen = { [weak self] row in
+            if row.body.kind == .document { self?.openDocument(row) }
+            else { self?.history(layout.row) }
+        }
+        cell.onLongPress = { [weak self] row in self?.actions(row) }
+        cell.onURL = { [weak self] url in self?.present(Browser.preview(url), animated: true) }
+        return cell
+    }
+    func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        (cell as? JournalCell)?.stopAudio()
+    }
+
+    private func updateJump() {
+        let show = later || bottom - table.contentOffset.y > 168
+        if show == (jump.alpha == 1) { return }
+        jump.isUserInteractionEnabled = show
+        JournalChrome.animate({
+            self.jump.alpha = show ? 1 : 0
+            self.jump.transform = show ? .identity : CGAffineTransform(translationX: 0, y: 10)
+        }, duration: 0.2)
+    }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard ready, !layingOut else { return }
+        updateJump()
+        guard !fetching, !rows.isEmpty else { return }
+        let up = scrollView.contentOffset.y < lastOffset
+        lastOffset = scrollView.contentOffset.y
+        if up && earlier && lastOffset + insets.top < 550 { extend(newer: false) }
+        if !up && later && bottom - lastOffset < 550 { extend(newer: true) }
+    }
+
+    private func extend(newer: Bool) {
+        guard let edge = (newer ? rows.last : rows.first)?.event else { return }
+        fetching = true
+        let ticket = request
+        Task { [self] in
+            defer { if ticket == request { fetching = false } }
+            do {
+                let page = try await store.page(kind: currentKind, edge: edge, newer: newer)
+                guard ticket == request else { return }
+                if newer {
+                    later = page.count > 40
+                    let combined = rows + page.prefix(40)
+                    if combined.count > 160 { earlier = true }
+                    apply(Array(combined.suffix(160)), pin: false)
+                } else {
+                    earlier = page.count > 40
+                    let combined = page.suffix(40) + rows
+                    if combined.count > 160 { later = true }
+                    apply(Array(combined.prefix(160)), pin: false)
+                }
+            } catch { journalError(error) }
+        }
+    }
+    private func latest() {
+        if !later {
+            table.setContentOffset(CGPoint(x: 0, y: bottom), animated: JournalChrome.moving)
+        } else { refresh(force: true) }
+    }
+
+    func refresh(force: Bool = false, target: JournalRecord? = nil) {
+        let pinned = target == nil && (force || atBottom)
+        let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[$0.row].event : nil })
+        request += 1
+        let ticket = request
+        fetching = true
+        Task { [self] in
+            defer { if ticket == request { fetching = false } }
+            do {
+                let previous = try await store.page(kind: currentKind, edge: center)
+                var next = [JournalEntry]()
+                if let center, let item = try await store.head(center.message) {
+                    if currentKind == nil || item.body.kind == currentKind { next = [item] }
+                    next += try await store.page(kind: currentKind, edge: center, newer: true)
+                }
+                guard request == ticket else { return }
+                earlier = previous.count > 40
+                later = next.count > 41
+                let entries = Array(previous.suffix(40)) + next.prefix(41)
+                apply(Array(entries), pin: pinned, reveal: target?.message)
+            } catch { journalError(error) }
+        }
+    }
+
+    private func typed(_ text: String) {
+        guard ready, !sending, text != writer.draft.body.text else { return }
+        writer.draft.body.text = text
+        pendingComposer?.cancel()
+        pendingComposer = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(105))
+            if !Task.isCancelled { self?.persist() }
+        }
+    }
+    private func persist() {
+        pendingComposer?.cancel()
+        pendingComposer = nil
+        guard ready, !sending else { return }
+        if composer.field.markedTextRange == nil { writer.draft.body.text = composer.field.text }
+        writer.save(discard: writer.draft.body == original && writer.draft.parents.count <= 1)
+    }
+
+    private func clearStage() {
+        if let prior = parked {
+            pendingComposer?.cancel()
+            writer.save(discard: true)
+            writer = prior
+            parked = nil
+            original = JournalBody(kind: .text, text: "")
+        } else {
+            writer.draft.body = JournalBody(kind: .text, text: composer.field.text)
+            writer.files.removeAll()
+            persist()
+        }
+        composer.configure(writer.draft)
+    }
+
+    private func edit(_ event: JournalRecord, parents: [String]? = nil) {
+        if event.body.kind == .document { openDocument(event, parents: parents); return }
+        guard !sending, session == nil else { return }
+        persist()
+        Task { [self] in
+            do {
+                await writer.flush()
+                let initial = JournalDraft(body: event.body, parents: parents ?? [event.id], base: event.message)
+                let draft = try await store.draft(initial.key)
+                let first: JournalRecord?
+                if let base = draft?.parents.first { first = try await store.event(base) }
+                else { first = event }
+                if parked == nil { parked = writer }
+                writer = JournalWriter(store: store, initial: draft ?? initial, restored: draft != nil)
+                original = first?.body ?? event.body
+                watchWriter()
+                composer.configure(writer.draft)
+                composer.field.becomeFirstResponder()
+            } catch { journalError(error) }
+        }
+    }
+
+    private func submit() {
+        guard ready, !sending, session == nil else { return }
+        writer.draft.body.text = composer.field.text
+        guard writer.draft.body.canSend else { return }
+        if parked != nil && writer.draft.body == original && writer.draft.parents.count <= 1 {
+            clearStage()
+            return
+        }
+        persist()
+        sending = true
+        composer.busy(true)
+        Task { [self] in
+            do {
+                let result = try await writer.send()
+                let edit = parked != nil
+                writer = parked ?? JournalWriter(store: store, initial: JournalDraft())
+                original = JournalBody(kind: .text, text: "")
+                parked = nil
+                watchWriter()
+                composer.configure(writer.draft)
+                sent(result, edit: edit)
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
+            } catch { journalError(error) }
+            sending = false
+            composer.busy(false)
+        }
+    }
+
+    private func sent(_ entry: JournalEntry, edit: Bool) {
+        request += 1
+        fetching = false
+        if currentKind != nil && currentKind != entry.body.kind {
+            currentKind = nil
+            configureTitle()
+            refresh(force: true, target: edit ? entry.event : nil)
+        } else if edit {
+            if let index = rows.firstIndex(where: { $0.id == entry.id }) {
+                var copy = rows
+                copy[index] = entry
+                apply(copy, pin: atBottom)
+            } else { refresh(target: entry.event) }
+        } else if later || rows.count >= 160 ||
+                    (rows.last.map { ($0.event.createdAt, $0.id) > (entry.event.createdAt, entry.id) } ?? false) {
+            refresh(force: true)
+        } else if !rows.contains(where: { $0.id == entry.id }) {
+            apply(rows + [entry], pin: true, animate: atBottom)
+        }
+    }
+
+    func openDocument(_ record: JournalRecord? = nil, parents: [String]? = nil, readOnly: Bool = false) {
+        guard ready, !sending, session == nil, navigationController?.topViewController === self else { return }
+        persist()
+        Task { [self] in
+            do {
+                let initial = JournalDraft(parents: parents ?? (record.map { [$0.id] } ?? []), name: "", markdown: "", base: record?.message)
+                let saved = readOnly ? nil : try await store.draft(initial.key)
+                let base: JournalRecord?
+                if let baseID = saved?.parents.first { base = try await store.event(baseID) } else { base = record }
+                let text: String
+                if let base { text = try await store.markdown(base) } else { text = "" }
+                var value = initial
+                value.name = base?.body.title ?? ""
+                value.markdown = text
+                let author = JournalWriter(store: store, initial: saved ?? value, restored: saved != nil)
+                let editor = JournalDocument(author, record: base, name: value.name ?? "", markdown: text, readOnly: readOnly)
+                editor.sent = { [weak self] entry in self?.sent(entry, edit: record != nil) }
+                guard navigationController?.topViewController === self else { return }
+                navigationController?.pushViewController(editor, animated: JournalChrome.moving)
+            } catch { journalError(error) }
+        }
+    }
+
+    private func configureTitle() {
+        let options: [(JournalKind?,String,String)] = [
+            (nil,"Journal","bubble.left.and.text.bubble.right"),
+            (.document,"Documents","doc.text"), (.photos,"Photos","photo"),
+            (.voice,"Voice","waveform"), (.place,"Locations","mappin.and.ellipse")
+        ]
+        let label = options.first { $0.0 == currentKind }?.1 ?? "Journal"
+        heading.configuration?.title = label
+        heading.accessibilityLabel = label
+        heading.configuration?.image = JournalChrome.symbol("chevron.down", size: 10, weight: .semibold)
+        heading.configuration?.imagePlacement = .trailing
+        heading.configuration?.imagePadding = 6
+        let items = options.map { kind, label, symbol in
+            UIAction(title: label, image: UIImage(systemName: symbol), state: currentKind == kind ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                currentKind = kind
+                configureTitle()
+                refresh(force: true)
+            }
+        }
+        heading.menu = UIMenu(children: [
+            UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
+            UIMenu(options: .displayInline, children: items)
+        ])
+        view.setNeedsLayout()
+    }
+
+    private func actions(_ row: JournalEntry) -> UIMenu {
+        var items = [UIMenuElement]()
+        if row.body.kind == .document {
+            items.append(UIAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] _ in self?.openDocument(row.event) })
+        } else {
+            items.append(UIAction(title: row.body.kind == .text ? "Edit" : "Edit caption", image: UIImage(systemName: "pencil")) {
+                [weak self] _ in self?.edit(row.event)
+            })
+        }
+        if !row.body.text.isEmpty || row.body.kind == .document {
+            items.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+                guard let self else { return }
+                Task { [self] in
+                    do {
+                        let text = row.body.kind == .document ? try await self.store.markdown(row.event) : row.body.text
+                        UIPasteboard.general.string = text
+                    } catch { self.journalError(error) }
+                }
+            })
+        }
+        items.append(UIAction(title: "History", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in self?.history(row) })
+        return UIMenu(children: items)
+    }
+
+    private func search() {
+        guard ready else { return }
+        let results = JournalSheet(store: store, kind: currentKind)
+        results.pick = { [weak self] entry in self?.refresh(target: entry.event) }
+        showSheet(results)
+    }
+
+    private func history(_ entry: JournalEntry) {
+        let details = JournalSheet(store: store, item: entry)
+        details.pick = { [weak self] item in
+            if item.body.kind == .document { self?.openDocument(item.event, readOnly: true) }
+            else { self?.edit(item.event) }
+        }
+        details.resolve = { [weak self] event in self?.edit(event, parents: entry.tips) }
+        showSheet(details)
+    }
+
+    private func showSheet(_ screen: UIViewController) {
+        let nav = UINavigationController(rootViewController: screen)
+        nav.navigationBar.tintColor = .label
+        nav.modalPresentationStyle = .pageSheet
+        if let sheet = nav.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.selectedDetentIdentifier = .medium
+            sheet.prefersGrabberVisible = true
+        }
+        present(nav, animated: true)
+    }
+
+    private func fail(_ reason: String?) {
+        session?.cancel()
+        session = nil
+        start = nil
+        meter?.cancel()
+        if composer.isRecording { composer.recording(false) }
+        composer.busy(false)
+        if let reason { journalError(JournalCaptureError(reason)) }
+    }
+
+    private func attach(_ action: JournalAction) {
+        guard ready, !sending, session == nil else { return }
+        if action == .document { openDocument(); return }
+        if action == .voice { record(); return }
+        composer.field.resignFirstResponder()
+        let session = JournalSession(UUID(), host: self)
+        self.session = session
+        composer.busy(true)
+        let op = action == .location ? "location" : action == .camera ? "camera" : "photos"
+        session.start(op) { [weak self, weak session] value, error in
+            guard let self, let session, session === self.session else { return }
+            if let pin = value as? [String: Double], let lat = pin["latitude"], let lng = pin["longitude"] {
+                writer.draft.body = JournalBody(kind: .place, text: composer.field.text, latitude: lat, longitude: lng, accuracy: pin["accuracy"])
+                persist()
+                composer.configure(writer.draft)
+                fail(nil)
+            } else if let count = value as? Int, count > 0 {
+                stagePhoto(session, remaining: count)
+            } else { fail(error) }
+        }
+    }
+
+    private func stagePhoto(_ session: JournalSession, remaining: Int) {
+        session.receive("next", [:]) { [weak self, weak session] _, error in
+            guard let self, let session, session === self.session else { return }
+            guard let asset = session.takeAttachment() else { fail(error); return }
+            Task { [self] in
+                do {
+                    let (photo, files) = try await self.store.preparePhoto(asset)
+                    guard session === self.session else { return }
+                    let photos = (self.writer.draft.body.photos ?? []) + [photo]
+                    self.writer.draft.body = JournalBody(kind: .photos, text: self.composer.field.text, photos: photos)
+                    self.writer.files.merge(files) { _, new in new }
+                    self.persist()
+                    // Decode one selection at a time. A 12-photo album should
+                    // never buffer all 12 originals above SQLite at once.
+                    await self.writer.flush()
+                    guard session === self.session else { return }
+                    self.composer.configure(self.writer.draft, image: files[photo.preview.digest].flatMap { UIImage(data: $0) })
+                    if remaining > 1 && self.writer.files.isEmpty { self.stagePhoto(session, remaining: remaining-1) }
+                    else { self.fail(nil) }
+                } catch { self.fail(error.localizedDescription) }
+            }
+        }
+    }
+
+    private func record() {
+        guard ready, !sending, session == nil, parked == nil, writer.draft.body.kind == .text else { return }
+        stopAudio()
+        composer.recording(true)
+        let session = JournalSession(UUID(), host: self)
+        self.session = session
+        samples = JournalEnvelope()
+        session.start("record") { [weak self, weak session] _, error in
+            guard let self, let session, session === self.session else { return }
+            if let error { fail(error); return }
+            start = .now
+            updateMeter(session)
+        }
+    }
+
+    private func updateMeter(_ session: JournalSession) {
+        session.receive("level", [:]) { [weak self, weak session] value, _ in
+            guard let self, let session, session === self.session, let start else { return }
+            guard let level = value as? Double else { finishVoice(false); return }
+            samples.add(level)
+            composer.meter(level, time: elapsed(start))
+            meter = Task { [weak self = self, weak session = session] in
+                try? await Task.sleep(for: .milliseconds(45))
+                guard !Task.isCancelled, let self, let session, session === self.session else { return }
+                updateMeter(session)
+            }
+        }
+    }
+
+    private func elapsed(_ origin: ContinuousClock.Instant) -> Double {
+        let delta = origin.duration(to: .now).components
+        return Double(delta.seconds) + Double(delta.attoseconds) * 1e-18
+    }
+
+    private func finishVoice(_ discard: Bool) {
+        guard let session, composer.isRecording else { return }
+        meter?.cancel()
+        guard !discard, let start else { fail(nil); return }
+        let ms = Int(elapsed(start) * 1_000)
+        self.start = nil
+        composer.recording(false)
+        composer.busy(true)
+        session.receive("stop", [:]) { [weak self, weak session] _, error in
+            guard let self, let session, session === self.session else { return }
+            guard let audio = session.takeAttachment() else { fail(error); return }
+            Task { [self] in
+                let file = await Task.detached { JournalFile(data: audio.data, type: audio.type) }.value
+                guard self.session === session else { return }
+                self.writer.draft.body = JournalBody(kind: .voice, text: self.composer.field.text, file: file, duration: ms, peaks: self.samples.bars())
+                self.writer.files = [file.digest: audio.data]
+                self.persist()
+                self.composer.configure(self.writer.draft)
+                self.fail(nil)
+            }
+        }
+    }
+}
+
+private struct JournalEnvelope {
+    var samples: [UInt8] = []
+    var peak: UInt8 = 0
+    var count = 0
+    var group = 1
+    mutating func add(_ value: Double) {
+        peak = max(peak, UInt8(clamping: Int(value * 255)))
+        count += 1
+        guard count == group else { return }
+        samples.append(peak)
+        peak = 0
+        count = 0
+        guard samples.count >= 512 else { return }
+        for i in 0..<256 { samples[i] = max(samples[i*2], samples[i*2+1]) }
+        samples.removeLast(256)
+        group *= 2
+    }
+    func bars() -> [UInt8] {
+        let all = count > 0 ? samples + [peak] : samples
+        if all.count <= 50 { return all }
+        return (0..<50).map { i in all[(i*all.count/50)..<((i+1)*all.count/50)].max() ?? 0 }
+    }
+}
+#endif
+
+#if os(iOS) && targetEnvironment(simulator)
+// Only the simulator harness passes -JournalDemo. A throwaway database
+// keeps the example timeline out of personal storage and sync.
+extension JournalLocal {
+    func examples() throws {
+        let base = Date().addingTimeInterval(-1620)
+        func send(_ text: String, _ offset: Double) throws {
+            _ = try self.send(JournalDraft(body: JournalBody(kind: .text, text: text)),
+                              replacing: nil, at: base.addingTimeInterval(offset))
+        }
+        try send("Found the little ferry landing again.", -86400)
+        try send("Next time, take the path behind the theatre.", -86310)
+        try send("Walked the long way home.", 0)
+        try send("Just in time for the light.", 55)
+        let imageURL = URL.documentsDirectory.appending(path: "DamaiMarina.jpg")
+        if FileManager.default.fileExists(atPath: imageURL.path) {
+            let asset = try JournalAttachment.photo(imageURL, suggestedName: "Marina.jpg")
+            let (photo, files) = try preparePhoto(asset)
+            let body = JournalBody(kind: .photos, text: "The bay at dusk", photos: [photo])
+            _ = try self.send(JournalDraft(body: body), replacing: nil, files: files, at: base.addingTimeInterval(98))
+        }
+        try send("There’s a minute when all the windows turn gold at once.", 566)
+        let audio = Self.chime()
+        let clip = JournalFile(data: audio, type: "audio/wav")
+        let peaks: [UInt8] = [9,28,80,42,15,63,98,220,110,58,60,34,95,189,165,71,52,11,97,54,41,6,13,19,42,78,42,15,132,177,110,165,202,89,44,82,34,12,67,94,38,97,18,40,26,3]
+        let sound = JournalBody(kind: .voice, text: "", file: clip, duration: 4000, peaks: peaks)
+        _ = try self.send(JournalDraft(body: sound), replacing: nil, files: [clip.digest:audio], at: base.addingTimeInterval(673))
+        _ = try self.send(JournalDraft(name: "Blue hour at the marina",
+                                      markdown: "Notes for the next photo walk.\n\n## Bring along\n\n- The little tripod\n- A wide lens\n\nStay for the **last ferry**."),
+                          replacing: nil, at: base.addingTimeInterval(1135))
+        try send("Come back on Sunday, before the boats go out.", 1234)
+    }
+
+    private static func chime() -> Data {
+        var audio = Data()
+        func word<T: FixedWidthInteger>(_ n: T) { withUnsafeBytes(of: n.littleEndian) { audio.append(contentsOf: $0) } }
+        let count = 32_000
+        audio.append(contentsOf: "RIFF".utf8)
+        word(UInt32(36 + count * 2))
+        audio.append(contentsOf: "WAVEfmt ".utf8)
+        word(UInt32(16)); word(UInt16(1)); word(UInt16(1)); word(UInt32(8000))
+        word(UInt32(16000)); word(UInt16(2)); word(UInt16(16))
+        audio.append(contentsOf: "data".utf8)
+        word(UInt32(count * 2))
+        for i in 0..<count {
+            let t = Double(i % 8000) / 8000
+            let notes: [Double] = [440, 554.36, 659.25, 880]
+            word(Int16(2100 * sin(2 * .pi * notes[i/8000] * t) * exp(-5 * t)))
+        }
+        return audio
+    }
+}
+#endif

@@ -1,0 +1,325 @@
+#if os(iOS)
+import UIKit
+
+enum JournalAction {
+    case photos, camera, voice, location, document
+}
+
+final class JournalComposer: UIView, UITextViewDelegate {
+    let attachment = JournalChrome.button("paperclip", "Add to Journal", "journal.add", size: 21, weight: .regular)
+    private let voice = JournalChrome.button("mic", "Record voice message", "journal.mic", size: 22, weight: .regular)
+    let field = UITextView(frame: .zero, textContainer: nil)
+    private let placeholder = UILabel()
+    private let surface = JournalChrome.glass()
+    private let send = JournalChrome.button("arrow.up", "Send", "journal.send", size: 20, glass: false, weight: .semibold)
+    private let preview = UILabel()
+    private let previewIcon = UIImageView()
+    private let cancel = JournalChrome.button("xmark.circle.fill", "Remove attachment", "journal.remove", size: 19, glass: false)
+    private let voiceLabel = UILabel()
+    private let level = CAShapeLayer()
+    private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 19)
+    private var outgoing = false
+    private var pending = false
+    private var editing = false
+    private var media = false
+    private var previewHeight: CGFloat = 0
+    private var textHeight: CGFloat = 44
+    private var hold: UILongPressGestureRecognizer!
+    private var origin = CGPoint.zero
+    private var samples: [CGFloat] = []
+    private var locked = false
+    private var discarding = false
+    private(set) var isRecording = false
+    private var fieldWidth: CGFloat = 0
+    private var inset: CGFloat = 12
+    var changed: ((String) -> Void)?
+    var resized: (() -> Void)?
+    var onSend: (() -> Void)?
+    var picked: ((JournalAction) -> Void)?
+    var remove: (() -> Void)?
+    var voiceStart: (() -> Void)?
+    var voiceEnd: ((Bool) -> Void)?
+    var onFocus: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        for part in [attachment, voice, surface, cancelVoice] { addSubview(part) }
+        for part in [field, placeholder, send, previewIcon, preview, cancel, voiceLabel] {
+            surface.contentView.addSubview(part)
+        }
+        surface.contentView.layer.addSublayer(level)
+        level.fillColor = UIColor.systemRed.cgColor
+        voiceLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
+        voiceLabel.textColor = .systemRed
+        voiceLabel.isHidden = true
+        cancelVoice.isHidden = true
+
+        field.delegate = self
+        field.accessibilityLabel = "Message"
+        field.accessibilityIdentifier = "journal.input"
+        field.backgroundColor = .clear
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.textContainer.lineFragmentPadding = 0
+        field.textContainerInset = .zero
+        field.contentInsetAdjustmentBehavior = .never
+        field.isScrollEnabled = false
+        field.scrollsToTop = false
+        field.returnKeyType = .default
+        field.autocapitalizationType = .sentences
+        field.keyboardAppearance = .default
+        field.enablesReturnKeyAutomatically = false
+        field.allowsEditingTextAttributes = false
+        placeholder.font = field.font
+        placeholder.adjustsFontForContentSizeCategory = true
+        placeholder.text = "Message"
+        placeholder.textColor = .secondaryLabel
+        placeholder.isUserInteractionEnabled = false
+        preview.textColor = JournalChrome.action
+        preview.font = .preferredFont(forTextStyle: .subheadline)
+        previewIcon.contentMode = .scaleAspectFit
+        previewIcon.tintColor = JournalChrome.action
+        previewIcon.clipsToBounds = true
+        previewIcon.layer.cornerRadius = 5
+        cancel.configuration?.baseForegroundColor = .tertiaryLabel
+        cancel.addAction(UIAction { [weak self] _ in self?.remove?() }, for: .touchUpInside)
+        cancelVoice.configuration?.baseForegroundColor = .systemRed
+        cancelVoice.addAction(UIAction { [weak self] _ in self?.voiceEnd?(true) }, for: .touchUpInside)
+        send.configuration?.baseForegroundColor = .white
+        send.configuration?.baseBackgroundColor = JournalChrome.send
+        send.configuration?.background.backgroundColor = JournalChrome.send
+        send.addAction(UIAction { [weak self] _ in self?.submit() }, for: .touchUpInside)
+        attachment.showsMenuAsPrimaryAction = true
+        attachment.menu = menu()
+        voice.addAction(UIAction { [weak self] _ in self?.tapMic() }, for: .touchUpInside)
+        hold = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
+        hold.minimumPressDuration = 0.19
+        hold.allowableMovement = 32
+        voice.addGestureRecognizer(hold)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(activate(_:)))
+        tap.cancelsTouchesInView = false
+        surface.contentView.addGestureRecognizer(tap)
+        update(animated: false)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func menu() -> UIMenu {
+        func item(_ action: JournalAction, _ title: String, _ glyph: String) -> UIAction {
+            UIAction(title: title, image: UIImage(systemName: glyph)) { [weak self] _ in self?.picked?(action) }
+        }
+        return UIMenu(children: [
+            item(.camera, "Camera", "camera"),
+            item(.photos, "Photos", "photo.on.rectangle"),
+            item(.voice, "Voice", "waveform"),
+            item(.location, "Location", "location"),
+            UIMenu(options: .displayInline, children: [item(.document, "Document", "doc.text")])
+        ])
+    }
+
+    @objc private func activate(_ tap: UITapGestureRecognizer) {
+        let point = tap.location(in: surface.contentView)
+        guard !isRecording, !pending, !field.frame.contains(point), !send.frame.contains(point),
+              cancel.isHidden || !cancel.frame.contains(point) else { return }
+        field.becomeFirstResponder()
+    }
+
+    private func submit() {
+        guard !pending, !isRecording, field.markedTextRange == nil else { return }
+        onSend?()
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        [UIKeyCommand(input: "\r", modifierFlags: [.command], action: #selector(sendShortcut))]
+    }
+    @objc private func sendShortcut() { submit() }
+
+    private func tapMic() {
+        if isRecording { voiceEnd?(false) }
+        else { locked = true; voiceStart?() }
+    }
+
+    @objc private func pressed(_ press: UILongPressGestureRecognizer) {
+        let p = press.location(in: self)
+        switch press.state {
+        case .began:
+            guard !pending, !isRecording else { return }
+            origin = p
+            locked = false
+            discarding = false
+            voiceStart?()
+        case .changed:
+            guard isRecording, !locked else { return }
+            let slide = max(0, origin.x - p.x)
+            let lift = max(0, origin.y - p.y)
+            if lift > 74 && slide < 64 {
+                locked = true
+                discarding = false
+                UISelectionFeedbackGenerator().selectionChanged()
+                voice.transform = .identity
+                voice.accessibilityHint = "Tap to stop"
+                return
+            }
+            if discarding != (slide > 82) {
+                discarding = slide > 82
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+            voice.transform = CGAffineTransform(translationX: -min(64, slide * 0.55), y: -min(64, lift * 0.75))
+            cancelVoice.transform = discarding ? CGAffineTransform(scaleX: 1.15, y: 1.15) : .identity
+        case .ended, .cancelled, .failed:
+            if isRecording && !locked { voiceEnd?(discarding || press.state != .ended) }
+        default: break
+        }
+    }
+
+    func recording(_ active: Bool) {
+        isRecording = active
+        samples.removeAll(keepingCapacity: true)
+        level.path = nil
+        voice.transform = .identity
+        cancelVoice.transform = .identity
+        voiceLabel.text = "0:00"
+        voiceLabel.isHidden = !active
+        voice.configuration?.image = JournalChrome.symbol(active ? "stop.fill" : "mic", size: active ? 17 : 22)
+        voice.configuration?.baseForegroundColor = active ? .systemRed : .label
+        voice.accessibilityLabel = active ? "Stop recording" : "Record voice message"
+        voice.accessibilityHint = active ? "Slide up to lock, left to cancel" : "Hold to record"
+        update(animated: true)
+    }
+
+    func meter(_ value: Double, time: TimeInterval) {
+        voiceLabel.text = String(format: "%d:%02d", Int(time) / 60, Int(time) % 60)
+        samples.append(CGFloat(value))
+        if samples.count > 45 { samples.removeFirst() }
+        let path = UIBezierPath()
+        let width = max(0, Int((surface.bounds.width - 90) / 4))
+        for (i, v) in samples.suffix(width).enumerated() {
+            let h = max(3, min(27, 29 * v))
+            path.append(UIBezierPath(roundedRect: CGRect(x: 75 + 4 * CGFloat(i), y: 22 - h/2, width: 2.5, height: h), cornerRadius: 1.25))
+        }
+        level.path = path.cgPath
+    }
+
+    func configure(_ value: JournalDraft, image: UIImage? = nil, animated: Bool = true) {
+        editing = value.base != nil
+        media = value.body.kind != .text
+        if field.text != value.body.text {
+            field.text = value.body.text
+            field.undoManager?.removeAllActions()
+            field.setContentOffset(.zero, animated: false)
+        }
+        placeholder.text = media ? "Add a caption" : "Message"
+        let detail: (String, String)
+        switch value.body.kind {
+        case .photos:
+            let count = value.body.photos?.count ?? 0
+            detail = ("photo", count == 1 ? "Photo" : "\(count) photos")
+        case .voice:
+            let secs = (value.body.duration ?? 0) / 1000
+            detail = ("waveform", String(format: "Voice message   %d:%02d", secs/60, secs%60))
+        case .place: detail = ("mappin.and.ellipse", value.body.label ?? "Location")
+        default: detail = ("pencil", "Edit message")
+        }
+        preview.text = editing ? "Edit message" : detail.1
+        previewIcon.image = image ?? JournalChrome.symbol(detail.0, size: 18)
+        cancel.accessibilityLabel = editing ? "Cancel edit" : "Remove attachment"
+        send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 21, weight: .bold)
+        update(animated: animated)
+    }
+
+    func busy(_ saving: Bool) {
+        pending = saving
+        // Never resign the first responder just to append a message.
+        attachment.isEnabled = !saving
+        send.isEnabled = !saving
+        voice.isEnabled = !saving
+        cancel.isEnabled = !saving
+    }
+
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        !pending
+    }
+    func textViewDidBeginEditing(_ textView: UITextView) { onFocus?() }
+    func textViewDidChange(_ textView: UITextView) {
+        if field.markedTextRange == nil { changed?(field.text) }
+        update(animated: true)
+    }
+    func textViewDidEndEditing(_ textView: UITextView) {
+        if !pending { changed?(field.text) }
+    }
+
+    private func update(animated: Bool) {
+        let was = outgoing
+        outgoing = !isRecording && (media || !field.text.trimmingCharacters(in: .journalSpaces).isEmpty)
+        placeholder.isHidden = !field.text.isEmpty || isRecording
+        field.isHidden = isRecording
+        cancelVoice.isHidden = !isRecording
+        attachment.isHidden = isRecording || editing || media
+        preview.isHidden = !editing && !media
+        previewIcon.isHidden = preview.isHidden
+        cancel.isHidden = preview.isHidden
+        previewHeight = preview.isHidden ? 0 : 38
+        let buttonChange = was != outgoing
+        if buttonChange || !animated {
+            send.isHidden = false
+            voice.isHidden = false
+            send.isUserInteractionEnabled = outgoing
+            voice.isUserInteractionEnabled = !outgoing
+            let change = {
+                self.send.alpha = self.outgoing ? 1 : 0
+                self.voice.alpha = self.outgoing ? 0 : 1
+                self.send.transform = self.outgoing ? .identity : CGAffineTransform(scaleX: 0.35, y: 0.35)
+                self.voice.transform = self.outgoing ? CGAffineTransform(scaleX: 0.6, y: 0.6) : .identity
+            }
+            let finish: (Bool) -> Void = { [weak self] _ in
+                guard let self else { return }
+                self.voice.isHidden = self.outgoing
+                self.send.isHidden = !self.outgoing
+            }
+            if animated { JournalChrome.animate(change, duration: 0.23, done: finish) }
+            else { change(); finish(true) }
+        }
+        let resize = {
+            self.setNeedsLayout()
+            self.resized?()
+            self.layoutIfNeeded()
+        }
+        if animated { JournalChrome.animate(resize, duration: 0.28, bounce: 0.93) }
+        else { resize() }
+    }
+
+    func measure(width: CGFloat, inset: CGFloat, compact: Bool) -> CGFloat {
+        self.inset = inset
+        let start = (editing || media) ? inset : inset + 50
+        let end = (outgoing || editing) ? inset : inset + 50
+        fieldWidth = max(40, width - start - end - (outgoing || editing ? 60 : 28))
+        let fit = ceil(field.sizeThatFits(CGSize(width: fieldWidth, height: .greatestFiniteMagnitude)).height)
+        let limit: CGFloat = compact ? 70 : 120
+        textHeight = isRecording ? 44 : max(44, min(limit, fit) + 20)
+        field.isScrollEnabled = fit > limit
+        return textHeight + previewHeight
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = bounds.width, h = bounds.height
+        let start = (editing || media) ? inset : inset + 50
+        let end = (outgoing || editing) ? inset : inset + 50
+        attachment.frame = CGRect(x: inset, y: h - 44, width: 44, height: 44)
+        cancelVoice.frame = attachment.frame
+        voice.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        voice.center = CGPoint(x: w - inset - 22, y: h - 22)
+        surface.frame = CGRect(x: start, y: 0, width: max(1, w - start - end), height: h)
+        let sw = surface.bounds.width
+        let fontHeight = field.font?.lineHeight ?? 21
+        let pad = max(0, min(11, floor((textHeight - fontHeight) / 2)))
+        field.frame = CGRect(x: 14, y: previewHeight + pad, width: fieldWidth, height: max(1, textHeight - pad * 2))
+        placeholder.frame = CGRect(x: 14, y: previewHeight, width: max(1, sw - 34), height: textHeight)
+        send.bounds = CGRect(x: 0, y: 0, width: 36, height: 36)
+        send.center = CGPoint(x: sw - 22, y: h - 22)
+        previewIcon.frame = CGRect(x: 14, y: 9, width: 28, height: 28)
+        preview.frame = CGRect(x: 50, y: 6, width: max(5, sw - 100), height: 33)
+        cancel.frame = CGRect(x: sw - 43, y: 2, width: 44, height: 44)
+        voiceLabel.frame = CGRect(x: 16, y: 0, width: 62, height: 44)
+    }
+}
+#endif

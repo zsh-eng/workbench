@@ -51,6 +51,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     private var showing: Bool?
     private var journal = false
     var workspaceChanged: ((Bool) -> Void)?
+    var openJournal: (() -> Void)?
     private var editing = false
     private var insets = UIEdgeInsets.zero
 
@@ -59,6 +60,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         super.init()
         let web = browser.web
         web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "damaiChrome")
+        web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "damaiJournal")
         for bar in [navigation, tools] as [UIView] {
             bar.isHidden = true
             bar.translatesAutoresizingMaskIntoConstraints = false
@@ -90,8 +92,9 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func action(_ id: String, _ title: String, _ symbol: String) -> UIAction {
-        UIAction(title: title, image: UIImage(systemName: symbol)) { [weak browser] _ in
-            browser?.command(id)
+        UIAction(title: title, image: UIImage(systemName: symbol)) { [weak self] _ in
+            if id == "journal.open", let open = self?.openJournal { open(); return }
+            self?.browser?.command(id)
         }
     }
 
@@ -183,6 +186,12 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
+        if message.name == "damaiJournal" {
+            guard let browser, browser.accepts(message), let openJournal else { reply(nil, "Journal is unavailable."); return }
+            openJournal()
+            reply(true, nil)
+            return
+        }
         guard let browser, browser.accepts(message),
               let state = message.body as? [String: Any],
               let visible = state["visible"] as? Bool, let dark = state["dark"] as? Bool,
@@ -277,6 +286,7 @@ private final class WorkspaceController: UIViewController {
             typing,
         ])
         bars = WorkspaceBars(browser, in: page)
+        bars?.openJournal = { [weak self] in self?.openJournal() }
         let files = SidebarBridge(browser, in: view, page: page)
         sidebar = files
         pan = NotePan(browser, sidebar: files)
@@ -318,6 +328,30 @@ private final class WorkspaceController: UIViewController {
         browser.start()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = false
+        browser.web.scrollView.scrollsToTop = true
+    }
+
+    private var chat: JournalView?
+    private func openJournal() {
+        guard let nav = navigationController, nav.topViewController === self, presentedViewController == nil else { return }
+        browser.web.endEditing(true)
+        browser.web.scrollView.scrollsToTop = false
+        sidebar?.reset()
+        if chat == nil {
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-JournalDemo") {
+                chat = JournalView(store: JournalLocal(home: URL.temporaryDirectory.appending(path: UUID().uuidString)), demo: true)
+            }
+            #endif
+            if chat == nil { chat = JournalView(store: .personal) }
+        }
+        if let chat { nav.pushViewController(chat, animated: JournalChrome.moving) }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         bars?.updateInsets()
@@ -349,7 +383,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = WorkspaceController()
+        let navigation = UINavigationController(rootViewController: WorkspaceController())
+        navigation.setNavigationBarHidden(true, animated: false)
+        navigation.navigationBar.tintColor = .label
+        window.rootViewController = navigation
         self.window = window
         window.makeKeyAndVisible()
     }

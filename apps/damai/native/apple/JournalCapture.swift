@@ -129,7 +129,7 @@ struct JournalAttachment {
         return bytes as Data
     }
 
-    private static func thumbnail(_ source: CGImageSource) throws -> Data {
+    static func thumbnail(_ source: CGImageSource) throws -> Data {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -227,7 +227,7 @@ final class JournalCapture: NSObject, WKScriptMessageHandlerWithReply {
 /// A distinct delegate per request keeps callbacks from a dismissed picker,
 /// delayed permission prompt or retired document out of the next session.
 @MainActor
-private final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate,
+final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate,
                                     UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
     typealias Reply = @MainActor (Any?, String?) -> Void
     let id: UUID
@@ -237,6 +237,12 @@ private final class JournalSession: NSObject, PHPickerViewControllerDelegate, UI
     private var providers: [NSItemProvider] = []
     private var loading: Progress?
     private var attachment: JournalAttachment?
+    // A native caller can transfer ownership of the prepared bytes without
+    // the chunked WebKit transport used by older clients.
+    func takeAttachment() -> JournalAttachment? {
+        defer { attachment = nil }
+        return attachment
+    }
     private var voice: JournalVoice?
     // AVAudioSession belongs to the process, even across document resets.
     private static var releasingAudio: Task<Void, Never>?
@@ -618,7 +624,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 34, weight: .semibold)))
         pin.tintColor = .systemRed
         pin.isAccessibilityElement = false
-        caption.text = "Move the map to place the pin."
+        caption.text = "Move the pin to preview a place in Apple Maps."
         caption.numberOfLines = 0
         caption.textAlignment = .center
         caption.textColor = .secondaryLabel
@@ -684,6 +690,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
         if let fix, fix.distance(from: CLLocation(latitude: center.latitude, longitude: center.longitude)) < 1 {
             result["accuracy"] = fix.horizontalAccuracy
         }
+        JournalGallery.prepareMap(at: center, traits: map.traitCollection)
         finish(result)
     }
 
@@ -733,7 +740,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
         let width = max(500, point.horizontalAccuracy * 3)
         map.setRegion(MKCoordinateRegion(center: point.coordinate, latitudinalMeters: width,
                                          longitudinalMeters: width), animated: false)
-        caption.text = "Check the pin, then tap Use Pin."
+        caption.text = "Use Pin adds an Apple Maps preview."
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -754,7 +761,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
         waiting = false
         current.isEnabled = true
         navigationItem.rightBarButtonItem?.isEnabled = true
-        caption.text = "Move the map to place the pin."
+        caption.text = "Move the pin to preview a place in Apple Maps."
     }
 }
 #endif
