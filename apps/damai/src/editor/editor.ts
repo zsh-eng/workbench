@@ -141,6 +141,8 @@ const currentFlash = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+type JournalCommand = "write" | "quit" | "wq";
+const journalCommands = new WeakMap<EditorView, (action: JournalCommand) => void>();
 const running = new WeakMap<EditorView, { c: Controller; pane: string; tab: string }>();
 for (const [name, short, id] of [
   ["write", "w", "editor.save"],
@@ -153,10 +155,20 @@ for (const [name, short, id] of [
   ["bprevious", "bp", "tab.prev"],
 ] as const) {
   Vim.defineEx(name, short, (cm) => {
+    const action = journalCommands.get(cm.cm6);
+    if (action) {
+      if (name === "write" || name === "quit") queueMicrotask(() => action(name));
+      return;
+    }
     queueMicrotask(() => running.get(cm.cm6)?.c.run(id));
   });
 }
 Vim.defineEx("wq", undefined, (cm) => {
+  const action = journalCommands.get(cm.cm6);
+  if (action) {
+    queueMicrotask(() => action("wq"));
+    return;
+  }
   const source = running.get(cm.cm6);
   if (!source) return;
   const { c, tab, pane } = source;
@@ -216,10 +228,22 @@ const markdownKeys: KeyBinding[] = [
   },
   { key: "Shift-Tab", run: (v) => indentLess(v) },
 ];
-function options(settings: SettingsValue): Extension {
+const writing = () => [
+  markdownInput,
+  closeBrackets(),
+  keymap.of([
+    ...markdownKeys,
+    ...closeBracketsKeymap,
+    ...historyKeymap,
+    ...foldKeymap,
+    ...defaultKeymap,
+  ]),
+];
+
+function options(settings: SettingsValue, label = "Note"): Extension {
   return [
     EditorView.contentAttributes.of({
-      "aria-label": "Note",
+      "aria-label": label,
       "aria-multiline": "true",
       "aria-readonly": String(settings.reading),
       tabindex: "0",
@@ -256,21 +280,14 @@ export function writer(
     // WebKit treats Backspace in non-editable content as browser history.
     keymap.of([...foldKeymap, { key: "Backspace", run: () => true, shift: () => true }]),
   ];
-  const writing = [
-    markdownInput,
-    closeBrackets(),
-    keymap.of([
-      ...markdownKeys,
-      ...closeBracketsKeymap,
-      ...historyKeymap,
-      ...foldKeymap,
-      ...defaultKeymap,
-    ]),
-  ];
   const input = (s: SettingsValue) =>
     s.reading
       ? reading
-      : [s.vim ? Prec.highest(vimEditing()) : [], touch && !s.vim ? [] : editorSelection, writing];
+      : [
+          s.vim ? Prec.highest(vimEditing()) : [],
+          touch && !s.vim ? [] : editorSelection,
+          writing(),
+        ];
   const formatted = (s: SettingsValue) => (s.live || s.reading ? local : []);
   let current = c.settings;
   let timer: number | undefined;
@@ -427,3 +444,49 @@ export function writer(
 }
 
 export { theme as editorTheme };
+
+// Journal Markdown shares note editing and presentation. It is deliberately
+// detached from vault links, agent presence, wiki completion and vault undo.
+export function journalWriter(
+  parent: HTMLElement,
+  settings: SettingsValue,
+  mobile: boolean,
+  text: string,
+  changed: () => void,
+  readOnly = false,
+  command?: (action: JournalCommand) => void,
+) {
+  const vim = !mobile && !readOnly && settings.vim;
+  const opts = { ...settings, reading: readOnly, wrap: true, lineNumbers: false };
+  const rich = livePreview(
+    { embed: async () => undefined, search: async () => [], follow: () => {} },
+    true,
+  );
+  const journal = new EditorView({
+    parent,
+    doc: text,
+    extensions: [
+      theme,
+      options(opts, "Document body"),
+      placeholder("Start writing…"),
+      readOnly
+        ? [EditorState.changeFilter.of((tr) => !tr.docChanged)]
+        : [
+            vim ? Prec.highest(vimEditing()) : [],
+            mobile ? [] : editorSelection,
+            writing(),
+            EditorView.updateListener.of((u) => {
+              if (u.docChanged) changed();
+            }),
+          ],
+      settings.live || readOnly ? rich : [],
+      markdownSupport,
+      history(),
+      bracketMatching(),
+      indentUnit.of("  "),
+      EditorState.tabSize.of(2),
+    ],
+  });
+  if (vim && command) journalCommands.set(journal, command);
+  return journal;
+}

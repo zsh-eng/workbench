@@ -1,0 +1,392 @@
+import { createRef, PureComponent } from "react";
+import type { EditorView } from "@codemirror/view";
+import * as stylex from "@stylexjs/stylex";
+import { ChevronLeft, Download, History } from "lucide-react";
+import { journalWriter } from "../editor/editor";
+import type { SettingsValue } from "../shell/workspace";
+import { d, t } from "../design/tokens.stylex";
+import { saveAs } from "../vault/transfer";
+import { Icon } from "./controls";
+import { DraftWriter, documentKey, resumeDraft } from "./drafts";
+import type { JournalEvent } from "./model";
+import { type Journal, pack } from "./store";
+import { describe, summaryText, revisionTime } from "./stream";
+
+const s = stylex.create({
+  root: {
+    position: "absolute",
+    inset: 0,
+    backgroundColor: t.canvas,
+    display: "flex",
+    flexDirection: "column",
+    minHeight: 0,
+    zIndex: 5,
+    "--editor-top": "10px",
+    "--editor-end": "72px",
+    "--gutter": "clamp(20px,6cqi,74px)",
+    containerType: "inline-size",
+  },
+  nav: {
+    display: "flex",
+    flexShrink: 0,
+    alignItems: "center",
+    gap: 4,
+    paddingInline: 12,
+    height: 50,
+    justifyContent: "space-between",
+  },
+  back: {
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    minHeight: 40,
+    fontSize: 14,
+    color: t.muted,
+    paddingRight: 8,
+    letterSpacing: "-.012em",
+    ":hover": { color: t.ink },
+  },
+  actions: { display: "flex", alignItems: "center", gap: 4 },
+  scroll: { flex: "1 1 0", minHeight: 0 },
+  name: { marginInline: "var(--gutter)", paddingTop: "clamp(6px,5vh,62px)" },
+  area: {
+    width: "100%",
+    maxWidth: "var(--measure)",
+    marginInline: "auto",
+    fontSize: "var(--font-size)",
+    paddingInline: 2,
+  },
+  title: {
+    width: "100%",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    display: "block",
+    fontFamily: d.sans,
+    fontWeight: 635,
+    lineHeight: "1.3",
+    fontSize: "clamp(25px,4cqi,32px)",
+    letterSpacing: "-.031em",
+    color: t.ink,
+    outline: "none",
+    caretColor: t.accent,
+    padding: "5px 0",
+    minWidth: 0,
+    "::placeholder": { color: t.quiet },
+  },
+  save: {
+    borderRadius: 99,
+    fontSize: 14,
+    fontWeight: 540,
+    paddingInline: 16,
+    height: 34,
+    marginLeft: 6,
+    color: t.canvas,
+    backgroundColor: t.ink,
+    ":disabled": { opacity: 0.44 },
+  },
+  warning: { fontSize: d.ui, color: t.danger, paddingBlock: 6 },
+  detail: {
+    color: t.faint,
+    fontSize: d.small,
+    fontVariantNumeric: "tabular-nums",
+    paddingBlock: 6,
+  },
+  note: { paddingInline: 20, fontSize: d.ui, color: t.faint },
+});
+export type Target = { row?: JournalEvent; readOnly?: boolean; parents?: JournalEvent[] };
+type Props = {
+  db: Journal;
+  settings: SettingsValue;
+  mobile: boolean;
+  target: Target;
+  close: () => void;
+  sent: (event: JournalEvent) => void;
+  history: (id: string) => void;
+};
+type State = { ready: boolean; title: string; busy: boolean; warning?: string; dirty: boolean };
+export class DocumentView extends PureComponent<Props, State> {
+  state: State = { ready: false, title: "", dirty: false, busy: false };
+  private holder = createRef<HTMLDivElement>();
+  private field = createRef<HTMLInputElement>();
+  private editor?: EditorView;
+  private writer?: DraftWriter;
+  private timer = 0;
+  private live = false;
+  private open = 0;
+  private initial = "";
+  private name = "";
+  private base?: JournalEvent;
+  private pending = false;
+  private committed = false;
+  componentDidMount() {
+    this.live = true;
+    document.addEventListener("visibilitychange", this.store);
+    window.addEventListener("pagehide", this.store);
+    window.addEventListener("damai:journal-back", this.back);
+    void this.start().catch(this.error);
+  }
+  componentWillUnmount() {
+    this.live = false;
+    this.open++;
+    this.store();
+    this.editor?.destroy();
+    document.removeEventListener("visibilitychange", this.store);
+    window.removeEventListener("pagehide", this.store);
+    window.removeEventListener("damai:journal-back", this.back);
+  }
+  private error = (e: unknown) => {
+    if (this.live) this.setState({ warning: describe(e), busy: false });
+  };
+  private start = async () => {
+    const {
+      db,
+      target: { row, readOnly, parents },
+      mobile,
+      settings,
+    } = this.props;
+    const request = ++this.open;
+    const key = documentKey(row);
+    const writer = readOnly ? undefined : await resumeDraft(db, key, row, parents);
+    const restoring = writer?.current;
+    const base = writer?.base ?? row;
+    if (restoring?.base && !base) throw Error("The original document is unavailable.");
+    const existing = base?.body.kind === "document" ? base.body.title : "";
+    const text = base ? await db.markdown(base) : "";
+    if (!this.live || this.open !== request) return;
+    this.initial = text;
+    this.name = existing;
+    this.base = base;
+    this.writer = writer;
+    const title = restoring?.title ?? existing,
+      content = restoring?.text ?? text;
+    this.setState(
+      { ready: true, title, dirty: title !== existing || content !== text || !!writer?.parents },
+      () => {
+        if (!this.live || request !== this.open) return;
+        this.editor = journalWriter(
+          this.holder.current!,
+          settings,
+          mobile,
+          content,
+          this.edited,
+          readOnly,
+          (action) => {
+            if (!this.live) return;
+            if (action === "quit") void this.close();
+            else void this.save(action === "wq");
+          },
+        );
+        if (!readOnly && !mobile) {
+          if (!title) this.field.current?.focus({ preventScroll: true });
+          else this.editor.focus();
+        }
+      },
+    );
+  };
+  private edited = () => {
+    if (this.committed || this.pending) return;
+    if (!this.state.dirty) this.setState({ dirty: true });
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(this.store, 145);
+  };
+  private store = () => {
+    clearTimeout(this.timer);
+    const ed = this.editor;
+    if (!ed || !this.writer || !this.state.dirty || this.committed || this.pending) return;
+    void this.writer
+      .write(ed.state.doc.toString(), this.field.current?.value ?? this.state.title, this.base?.id)
+      .catch(this.error);
+  };
+  private back = (e: Event) => {
+    if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    void this.close();
+  };
+  private close = async () => {
+    if (this.pending) return;
+    this.store();
+    try {
+      await this.writer?.flush();
+      if (this.live) this.props.close();
+    } catch (e) {
+      this.error(e);
+    }
+  };
+  private save = async (leave = true) => {
+    const view = this.editor,
+      writer = this.writer;
+    if (!view || !writer || this.pending) return;
+    const title = this.state.title.trim(),
+      text = view.state.doc.toString();
+    if (!title) {
+      this.field.current?.focus();
+      return;
+    }
+    if (!text.trim()) {
+      view.focus();
+      return;
+    }
+    if (!writer.parents && this.name === title && text === this.initial) {
+      if (!leave) {
+        this.setState({ dirty: false });
+        return;
+      }
+      try {
+        await writer.discard();
+        this.committed = true;
+        this.props.close();
+      } catch (e) {
+        this.error(e);
+      }
+      return;
+    }
+    this.store();
+    this.pending = true;
+    view.contentDOM.blur();
+    this.setState({ busy: true, warning: undefined });
+    try {
+      const data = new Blob([text], { type: "text/markdown" });
+      if (data.size > 8 * 1024 * 1024) throw Error("A journal document can be up to 8 MB.");
+      const packed = await pack(data);
+      const draft = await writer.sending();
+      const saved = await this.props.db.send(
+        { kind: "document", file: packed.ref, title, text: summaryText(text) },
+        {
+          files: [packed],
+          parents: writer.parents ?? (this.base ? [this.base] : []),
+          draft,
+        },
+      );
+      writer.cleared(draft);
+      if (!this.live) return;
+      if (leave) {
+        this.committed = true;
+        this.props.sent(saved);
+      } else {
+        this.pending = false;
+        this.initial = text;
+        this.name = title;
+        this.base = saved;
+        this.writer = new DraftWriter(this.props.db, documentKey(saved), undefined, saved);
+        this.setState({ busy: false, dirty: false, title }, () => view.focus());
+      }
+    } catch (e) {
+      this.pending = false;
+      this.error(e);
+    }
+  };
+  private download = () => {
+    if (!this.editor) return;
+    const name = (this.state.title.trim() || "Document")
+      .replace(/[\p{Cc}/\\?%*:|"<>]/gu, "-")
+      .slice(0, 140);
+    void saveAs(
+      new Blob([this.editor.state.doc.toString()], { type: "text/markdown" }),
+      name + ".md",
+    ).catch(this.error);
+  };
+  render() {
+    const {
+      target: { row, readOnly },
+      history,
+    } = this.props;
+    const { dirty, busy, ready, title, warning } = this.state;
+    const current = this.base ?? row;
+    return (
+      <section
+        {...stylex.props(s.root)}
+        data-journal-document=""
+        aria-label="Markdown document"
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && ["Enter", "s"].includes(e.key)) {
+            e.preventDefault();
+            if (!readOnly) void this.save(e.key === "Enter");
+          }
+          if (
+            e.key === "Escape" &&
+            !e.defaultPrevented &&
+            (!this.props.settings.vim || this.props.mobile || e.target === this.field.current)
+          ) {
+            e.preventDefault();
+            void this.close();
+          }
+        }}
+      >
+        <div {...stylex.props(s.nav)}>
+          <button
+            {...stylex.props(s.back)}
+            onClick={() => void this.close()}
+            aria-label="Back to Journal"
+          >
+            <ChevronLeft size={19} />
+            Journal
+          </button>
+          <div {...stylex.props(s.actions)}>
+            {current && !readOnly && (
+              <Icon
+                glyph={History}
+                label="Document history"
+                onClick={() => {
+                  this.store();
+                  void this.writer
+                    ?.flush()
+                    .then(() => history(current.message))
+                    .catch(this.error);
+                }}
+              />
+            )}
+            {ready && <Icon glyph={Download} label="Export Markdown" onClick={this.download} />}
+            {!readOnly && (
+              <button
+                {...stylex.props(s.save)}
+                disabled={!title.trim() || !ready || busy || !dirty}
+                onClick={() => void this.save()}
+              >
+                {current ? "Save" : "Send"}
+              </button>
+            )}
+          </div>
+        </div>
+        <div {...stylex.props(s.name)}>
+          <div {...stylex.props(s.area)}>
+            {warning && (
+              <div role="alert" {...stylex.props(s.warning)}>
+                {warning}
+              </div>
+            )}
+            {ready && (
+              <>
+                {readOnly && row && <div {...stylex.props(s.detail)}>{revisionTime(row)}</div>}
+                {!readOnly && row && this.writer?.current && this.base?.id !== row.id && (
+                  <div {...stylex.props(s.detail)}>
+                    Draft based on an earlier version. Saving will keep both.
+                  </div>
+                )}
+                <input
+                  {...stylex.props(s.title)}
+                  ref={this.field}
+                  placeholder="Untitled"
+                  value={title}
+                  maxLength={256}
+                  readOnly={readOnly || busy}
+                  onChange={(e) => {
+                    this.setState({ title: e.currentTarget.value });
+                    this.edited();
+                  }}
+                  aria-label="Document title"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+                      e.preventDefault();
+                      this.editor?.focus();
+                    }
+                  }}
+                />
+              </>
+            )}
+          </div>
+        </div>
+        <div {...stylex.props(s.scroll)} inert={busy} ref={this.holder} />
+      </section>
+    );
+  }
+}

@@ -77,6 +77,21 @@ function summary(body: JournalBody) {
 }
 
 export type Found = { head: Head; excerpt: string };
+// The card quotes the first prose paragraph. Markdown stays in the
+// separate file. Limit work here to a small prefix even on book-length notes.
+export function summaryText(markdown: string) {
+  const blocks = markdown
+    .slice(0, 4096)
+    .trim()
+    .split(/\r?\n\s*\r?\n/);
+  const first = blocks.find((p) => !/^#{1,6}\s|^---$|^\x60\x60\x60/.test(p)) ?? blocks[0];
+  const plain = first
+    .replace(/^\s*(?:#{1,6}|[-+*>]|\d+\.)\s+/gm, "")
+    .replace(/!?\[([^\]\n]{0,300})\]\([^)\n]{1,1000}\)/g, "$1")
+    .replace(/(?:\*\*|__|~~|\x60)/g, "")
+    .trim();
+  return excerpt(plain);
+}
 export function excerpt(text: string, offset = 0) {
   const a = Math.max(0, offset - 46);
   return (
