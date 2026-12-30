@@ -16,7 +16,7 @@ questions about code, pull requests, files and notes, and how agents use Med.
 - [Start a thread and come back to it](usage/threads.md#start-a-thread-or-return-to-a-draft).
 - Press `?` outside a text field for [keyboard shortcuts](usage/keyboard.md).
   Use `⌘K` anywhere in the window to find a command, thread, or draft.
-- [Open a file](usage/find.md) with `⌘⇧K`. [Read a diagram](usage/markdown.md#copy)
+- Use `⌘⇧K` to [open a file](usage/find.md). [Read a diagram](usage/markdown.md#copy)
   in full screen or copy it as an image.
 - In the [installed app](usage/run-med.md#install-as-an-app), hide the title
   bar to put Med's controls beside the window buttons.
