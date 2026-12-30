@@ -101,6 +101,7 @@ private final class WritingMarks: UIView {
 /// the characters or the selection. Neither delegate callback is then required.
 private final class WritingTextView: UITextView {
     var onUnmark: (() -> Void)?
+    var onViewport: (() -> Void)?
     let marks = WritingMarks()
 
     override func layoutSubviews() {
@@ -111,6 +112,7 @@ private final class WritingTextView: UITextView {
             addSubview(marks)
         }
         marks.setNeedsLayout()
+        onViewport?()
     }
 
     override func unmarkText() {
@@ -188,22 +190,27 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
             editor.setNeedsLayout()
         }
 
-        editor.translatesAutoresizingMaskIntoConstraints = false
+        editor.frame = bounds
+        editor.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(editor)
-        NSLayoutConstraint.activate([
-            editor.leadingAnchor.constraint(equalTo: leadingAnchor),
-            editor.trailingAnchor.constraint(equalTo: trailingAnchor),
-            editor.topAnchor.constraint(equalTo: topAnchor),
-            editor.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-        editor.text = text
-        editor.selectedRange = Self.selection(selection, in: editor.textStorage.mutableString)
+
+        // UITextView.text moves the selection to EOF and lays out that
+        // paragraph at the unmounted view's zero width. Seed TextKit once
+        // before observing changes, then let UIKit use the actual width.
+        editor.textStorage.replaceCharacters(in: NSRange(), with: text)
+        let requested = Self.selection(selection, in: editor.textStorage.mutableString)
+        if editor.selectedRange != requested { editor.selectedRange = requested }
         refresh()
         editor.delegate = self
         let tap = UITapGestureRecognizer(target: self, action: #selector(activateTap))
         tap.delegate = self
         editor.addGestureRecognizer(tap)
         editor.onUnmark = { [weak self] in self?.scheduleRefresh() }
+        editor.onViewport = { [weak self] in
+            guard let self, self.live, !self.scheduled,
+                  self.typography.needsViewport(in: self.textView) else { return }
+            self.scheduleRefresh()
+        }
         NotificationCenter.default.addObserver(
             self, selector: #selector(storageChanged(_:)),
             name: NSTextStorage.didProcessEditingNotification, object: editor.textStorage

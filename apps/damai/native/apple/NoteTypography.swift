@@ -68,6 +68,7 @@ struct NoteLine {
         }
     }
 
+    static let maximumLength = 4096
     private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})[ \t]"#)
     private static let quote = try! NSRegularExpression(pattern: #"^ {0,3}>[ \t]?"#)
     private static let list = try! NSRegularExpression(pattern: #"^([ \t]*)([-+*]|\d{1,9}[.)])[ \t]+(\[[xX ]\][ \t]+)?"#)
@@ -113,7 +114,7 @@ struct NoteLine {
     init(_ text: String, selection: NSRange? = nil, live: Bool = true) {
         self.selection = selection
         let raw = text as NSString
-        guard live, raw.length > 0, raw.length <= 16_384 else { return }
+        guard live, raw.length > 0, raw.length <= Self.maximumLength else { return }
         let all = NSRange(location: 0, length: raw.length)
         if let match = Self.heading.firstMatch(in: text, range: all) {
             level = match.range(at: 1).length
@@ -134,7 +135,19 @@ struct NoteLine {
                 checked = NSRange(location: NSMaxRange(task), length: raw.length - NSMaxRange(task))
             }
         }
-        if text.contains(where: { "*_~`".contains($0) }) { addInline(text, raw) }
+        // A dense run of delimiters can create thousands of tiny parser
+        // runs even on a short line. Preserve the source and block style.
+        var punctuation = 0, inline = false
+        for byte in text.utf8 {
+            switch byte {
+            case 42, 95, 126, 96: inline = true
+            case 91, 93, 40, 41, 60, 62: break
+            default: continue
+            }
+            punctuation += 1
+            if punctuation > 192 { return }
+        }
+        if inline { addInline(text, raw) }
         if text.contains("[") || text.contains("://") || text.localizedCaseInsensitiveContains("www.") {
             addLinks(text, raw, all)
         }
@@ -267,6 +280,101 @@ struct NoteLine {
     }
 }
 
+/// TextKit owns every character. Cache only which paragraphs have received
+/// live attributes. Visiting a new part of a long note paints that neighborhood
+/// once. Select All and paste do not expand the paint pass to the full source.
+struct NoteWindow {
+    private var painted = IndexSet()
+    private var targets = IndexSet()
+    private var count = 0
+
+    // Work in whole lines, bounded by both characters and rows. A single
+    // oversized line remains one uniform run without a parser or string copy.
+    static func neighborhood(_ text: NSString, at index: Int) -> NSRange {
+        guard text.length > 0 else { return NSRange() }
+        let focus = min(max(0, index), text.length - 1)
+        let line = text.lineRange(for: NSRange(location: focus, length: 0))
+        var start = line.location, end = NSMaxRange(line)
+        for _ in 0..<20 {
+            guard start > 0, focus - start < 1024 else { break }
+            let before = text.lineRange(for: NSRange(location: start - 1, length: 0))
+            guard focus - before.location <= 1536 else { break }
+            start = before.location
+        }
+        for _ in 0..<56 {
+            guard end < text.length, end - focus < 2560 else { break }
+            let after = text.lineRange(for: NSRange(location: end, length: 0))
+            guard NSMaxRange(after) - focus <= 4096 else { break }
+            end = NSMaxRange(after)
+        }
+        return NSRange(location: start, length: end - start)
+    }
+
+    mutating func plan(_ text: NSString, edit: NSRange?, old: NSRange?, selection: NSRange?,
+                       caret: Int, viewport: NSRange?, reset: Bool, live: Bool) -> [NSRange] {
+        let delta = text.length - count
+        count = text.length
+        targets.removeAll()
+        if reset || !live || count == 0 {
+            painted.removeAll()
+        } else if let edit {
+            // Text storage reports post-edit offsets. Shift previously painted
+            // paragraphs along with their characters, including after undo.
+            let oldEnd = NSMaxRange(edit) - delta
+            if oldEnd >= edit.location, oldEnd <= count - delta {
+                painted.remove(integersIn: edit.location..<oldEnd)
+                if delta != 0 { painted.shift(startingAt: oldEnd, by: delta) }
+            } else { painted.removeAll() }
+        }
+        guard live, count > 0 else { return [] }
+        let invalid = NotePaint.regions(text, edit: edit, old: old, selection: selection, force: reset)
+        for range in invalid { painted.remove(integersIn: range.location..<NSMaxRange(range)) }
+
+        func include(_ position: Int) {
+            let index = min(max(position, 0), count - 1)
+            guard !targets.contains(index), !painted.contains(index) else { return }
+            let area = Self.neighborhood(text, at: index)
+            targets.insert(integersIn: area.location..<NSMaxRange(area))
+        }
+        if reset { include(0) }
+        if let edit {
+            include(edit.location)
+            include(NSMaxRange(edit))
+        }
+        if reset || old != selection || edit != nil { include(caret) }
+        if let viewport, let first = missing(in: viewport) {
+            include(first)
+            include(NSMaxRange(viewport) - 1)
+        }
+        // The active line can be between two already painted viewport edges.
+        // Restore old markers even when the selection left this screen.
+        if !reset {
+            for range in invalid where range.length > 0 {
+                include(range.location)
+                include(NSMaxRange(range) - 1)
+            }
+        }
+        let missing = targets.subtracting(painted)
+        painted.formUnion(missing)
+        return missing.rangeView.map { NSRange($0) }
+    }
+
+    mutating func followQuote(at index: Int) -> Bool {
+        guard !targets.contains(index) else { return true }
+        // A changed opener in a very long callout is resolved on demand.
+        painted.remove(integersIn: index..<count)
+        return false
+    }
+
+    func missing(in range: NSRange) -> Int? {
+        let span = range.location..<NSMaxRange(range)
+        guard !painted.contains(integersIn: span) else { return nil }
+        return IndexSet(integersIn: span).subtracting(painted).first
+    }
+
+    func contains(_ index: Int) -> Bool { painted.contains(index) }
+}
+
 struct NotePaint {
     typealias Attributes = [NSAttributedString.Key: Any]
     let range: NSRange
@@ -290,6 +398,11 @@ struct NotePaint {
                     touched.insert(integersIn: previous.location..<line.location)
                 }
             }
+            // A newline can split a formerly styled heading into two rows.
+            // The suffix is still indexed as painted after its offsets shift.
+            if following, input.length > 0, end < text.length, end == NSMaxRange(input) {
+                end = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
+            }
             if following && end < text.length && ([10, 13].contains(text.character(at: end))
                 || NoteCallout.quoted(text, at: end)) {
                 end = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
@@ -308,15 +421,20 @@ struct NotePaint {
         var changes: [Self] = []
         desired.enumerateAttributes(in: NSRange(location: 0, length: desired.length)) { wanted, local, _ in
             let range = NSRange(location: local.location + offset, length: local.length)
-            storage.enumerateAttributes(in: range) { old, span, _ in
-                let actual = old.filter { keys.contains($0.key) }
-                if (actual as NSDictionary).isEqual(to: wanted) { return }
-                var attributes = old.filter { !keys.contains($0.key) }
-                attributes.merge(wanted) { _, value in value }
-                changes.append(Self(range: span, attributes: attributes))
-            }
+            appendChanges(wanted, range: range, in: storage, owning: keys, to: &changes)
         }
         return changes
+    }
+
+    static func appendChanges(_ wanted: Attributes, range: NSRange, in storage: NSAttributedString,
+                              owning keys: Set<NSAttributedString.Key>, to changes: inout [Self]) {
+        storage.enumerateAttributes(in: range) { old, span, _ in
+            let actual = old.filter { keys.contains($0.key) }
+            if (actual as NSDictionary).isEqual(to: wanted) { return }
+            var attributes = old.filter { !keys.contains($0.key) }
+            attributes.merge(wanted) { _, value in value }
+            changes.append(Self(range: span, attributes: attributes))
+        }
     }
 }
 
@@ -340,6 +458,8 @@ final class NoteTypography {
     private var style: Style?
     private var lastSelection: NSRange?
     private var composing: NSRange?
+    private var window = NoteWindow()
+    private var body: NotePaint.Attributes = [:]
     private var applying = false
     private(set) var openingInset: CGFloat = 0
     private static let owned: Set<NSAttributedString.Key> = [
@@ -613,10 +733,48 @@ final class NoteTypography {
         guard index >= 0, index < text.length,
               view.textStorage.attribute(.link, at: index, effectiveRange: nil) as? URL == Self.action else { return nil }
         let line = text.lineRange(for: NSRange(location: index, length: 0))
+        guard line.length <= NoteLine.maximumLength + 2 else { return nil }
         let parsed = NoteLine(text.substring(with: line).trimmingCharacters(in: .newlines))
         guard let link = parsed.links.first(where: { NSLocationInRange(index - line.location, $0.label) }),
               link.followable else { return nil }
         return (link.target, link.syntax, NSRange(location: line.location + link.range.location, length: link.range.length))
+    }
+
+    private func viewport(in view: UITextView) -> NSRange? {
+        guard view.bounds.height > 0, let manager = view.textLayoutManager,
+              let content = manager.textContentManager,
+              let visible = manager.textViewportLayoutController.viewportRange else { return nil }
+        let start = content.offset(from: content.documentRange.location, to: visible.location)
+        let end = content.offset(from: content.documentRange.location, to: visible.endLocation)
+        guard start >= 0, end > start, end <= view.textStorage.length else { return nil }
+        return NSRange(location: start, length: end - start)
+    }
+
+    func needsViewport(in view: UITextView) -> Bool {
+        guard !applying, view.markedTextRange == nil, let visible = viewport(in: view) else { return false }
+        return window.missing(in: visible) != nil
+    }
+
+    // A cold jump can land in the middle of an as yet unpainted quote.
+    // Bound the lookbehind and prefer a known neighboring row when present.
+    private func quoteKind(at index: Int, in storage: NSTextStorage) -> String? {
+        let text = storage.mutableString
+        var start = index
+        for _ in 0..<64 {
+            if window.contains(start) {
+                return (storage.attribute(.noteCallout, at: start, effectiveRange: nil) as? Mark)?.row.kind
+            }
+            let prior = start > 0 ? text.lineRange(for: NSRange(location: start - 1, length: 0)).location : nil
+            guard let prior, NoteCallout.quoted(text, at: prior) else {
+                var end = 0
+                text.getLineStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: start, length: 0))
+                let raw = text.substring(with: NSRange(location: start, length: min(320, end - start)))
+                return NoteCallout(raw, line: NoteLine(raw), previousQuote: false,
+                                   previousKind: nil, last: false)?.kind
+            }
+            start = prior
+        }
+        return nil
     }
 
     /// Pass a post-edit range (zero length for deletion), or nil on focus/selection
@@ -639,13 +797,29 @@ final class NoteTypography {
         let storage = view.textStorage
         let text = storage.mutableString
         let edit = composing.map { NSUnionRange($0, editedRange ?? $0) } ?? editedRange
-        let regions = NotePaint.regions(text, edit: edit, old: lastSelection, selection: selected, force: reset)
-        if text.length == 0 { openingInset = 0 }
+        let regions = window.plan(text, edit: edit, old: lastSelection, selection: selected,
+                                  caret: view.selectedRange.location, viewport: viewport(in: view),
+                                  reset: reset, live: live)
+        if reset || text.length == 0 { openingInset = 0 }
         composing = nil
         owner = view
         style = next
         lastSelection = selected
         var changes: [NotePaint] = []
+        if reset {
+            let sample = render(" ", line: NoteLine(""), style: next, afterHeading: false)
+            body = sample.attributes(at: 0, effectiveRange: nil)
+        }
+        // Initialize the unvisited portions in one pass over existing runs.
+        // This also clears inherited tiny/transparent marker attributes on paste.
+        let all = NSRange(location: 0, length: text.length)
+        if let fill = reset ? all : edit.map({ NSIntersectionRange($0, all) }), fill.length > 0 {
+            var plain = IndexSet(integersIn: fill.location..<NSMaxRange(fill))
+            for region in regions { plain.remove(integersIn: region.location..<NSMaxRange(region)) }
+            for span in plain.rangeView {
+                NotePaint.appendChanges(body, range: NSRange(span), in: storage, owning: Self.owned, to: &changes)
+            }
+        }
         var through = 0
         var previousQuote = false
         var previousKind: String?
@@ -654,13 +828,21 @@ final class NoteTypography {
             if start > through {
                 let before = text.lineRange(for: NSRange(location: start - 1, length: 0)).location
                 previousQuote = NoteCallout.quoted(text, at: before)
-                previousKind = (storage.attribute(.noteCallout, at: before, effectiveRange: nil) as? Mark)?.row.kind
+                previousKind = previousQuote && drawsMarks ? quoteKind(at: before, in: storage) : nil
             }
             var limit = NSMaxRange(region)
             while start < limit {
                 var end = 0, contentEnd = 0
                 text.getLineStart(nil, end: &end, contentsEnd: &contentEnd, for: NSRange(location: start, length: 0))
                 let range = NSRange(location: start, length: end - start)
+                if contentEnd - start > NoteLine.maximumLength {
+                    if start == 0 { openingInset = 0 }
+                    previousQuote = false
+                    previousKind = nil
+                    NotePaint.appendChanges(body, range: range, in: storage, owning: Self.owned, to: &changes)
+                    start = end
+                    continue
+                }
                 let raw = text.substring(with: NSRange(location: start, length: contentEnd - start))
                 let cursor = selected.flatMap { selection -> NSRange? in
                     guard selection.location < end && NSMaxRange(selection) >= start else { return nil }
@@ -682,7 +864,7 @@ final class NoteTypography {
                 // matches again. Ordinary typing has no block-sized scan.
                 if drawsMarks, edit != nil, more, end >= limit {
                     let cached = storage.attribute(.noteCallout, at: end, effectiveRange: nil) as? Mark
-                    if cached?.row.kind != previousKind || cached?.row.marker != nil {
+                    if (cached?.row.kind != previousKind || cached?.row.marker != nil), window.followQuote(at: end) {
                         limit = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
                     }
                 }
@@ -717,8 +899,7 @@ final class NoteTypography {
             || view.typingAttributes[.noteCallout] != nil
             || (view.typingAttributes[.foregroundColor] as? UIColor)?.cgColor.alpha == 0
             || ((view.typingAttributes[.font] as? UIFont)?.pointSize ?? size) < 1 {
-            let body = render(" ", line: NoteLine(""), style: next, afterHeading: false)
-            view.typingAttributes = body.attributes(at: 0, effectiveRange: nil)
+            view.typingAttributes = body
         }
     }
 }

@@ -17,6 +17,7 @@ enum NoteTypographyTests {
         links()
         callouts()
         incremental()
+        windowed()
         if failures > 0 { exit(EXIT_FAILURE) }
         print("Note typography: rhythm, Markdown, UTF-16 links and incremental patches passed")
     }
@@ -150,6 +151,54 @@ enum NoteTypographyTests {
         check(regions == [text.range(of: "> a\n> b\n> c\n")])
         check(NotePaint.regions(text, edit: nil, old: nil, selection: NSRange(location: at, length: 0),
                                 force: false) == [text.range(of: "> b\n")])
+    }
+
+    private static func windowed() {
+        // Even a file of thousands of tiny paragraphs gets a bounded opening
+        // pass. A later viewport jump and a paste fill separate neighborhoods.
+        let row = "## Tide\n\n- [[Sea]]\n\n"
+        let text = NSMutableString(string: String(repeating: row, count: 2_000))
+        let first = NSRange(location: 0, length: 0)
+        var window = NoteWindow()
+        func plan(_ edit: NSRange? = nil, caret: Int = 0, viewport: NSRange? = nil,
+                  selection: NSRange? = nil, reset: Bool = false, live: Bool = true) -> [NSRange] {
+            window.plan(text, edit: edit, old: nil, selection: selection, caret: caret, viewport: viewport,
+                        reset: reset, live: live)
+        }
+        let initial = plan(reset: true)
+        check(initial.count == 1 && initial[0].location == 0 && initial[0].length < 1024)
+        check(plan(viewport: NSRange(location: 42, length: 160)).isEmpty)
+        let middle = row.utf16.count * 1000
+        let viewport = NSRange(location: middle, length: 240)
+        let jump = plan(viewport: viewport)
+        check(jump.count == 1 && NSIntersectionRange(jump[0], viewport) == viewport)
+        check(plan(viewport: viewport).isEmpty)
+        let payload = String(repeating: row, count: 512)
+        text.insert(payload, at: 0)
+        let paste = NSRange(location: 0, length: payload.utf16.count)
+        let changes = plan(paste, caret: NSMaxRange(paste))
+        check(changes.reduce(0) { $0 + $1.length } < 2048)
+        check(window.contains(middle + paste.length) && !window.contains(paste.length / 2))
+        text.deleteCharacters(in: paste)
+        _ = plan(first)
+        check(window.contains(middle) && !window.contains(middle + paste.length))
+        let char = NSRange(location: middle + 4, length: 1)
+        text.insert("X", at: char.location)
+        let edit = plan(char, caret: NSMaxRange(char), viewport: viewport)
+        check(edit.count == 1 && edit[0].length < 24)
+        text.insert("\n", at: char.location)
+        let split = plan(char, caret: NSMaxRange(char))
+        let suffix = text.lineRange(for: NSRange(location: NSMaxRange(char), length: 0))
+        check(split.contains { NSIntersectionRange($0, suffix) == suffix })
+        let selected = plan(viewport: viewport, selection: NSRange(location: 0, length: text.length))
+        check(selected.reduce(0) { $0 + $1.length } < 2400)
+        check(plan(reset: true, live: false).isEmpty && !window.contains(middle))
+        let shortLines = String(repeating: "\n", count: 100_000) as NSString
+        check(NoteWindow.neighborhood(shortLines, at: 50_000).length < 100)
+        let oneLine = String(repeating: "a", count: 100_000) as NSString
+        check(NoteWindow.neighborhood(oneLine, at: 50_000).length == oneLine.length)
+        let noisy = NoteLine("## " + String(repeating: "**a** [[b]] ", count: 100))
+        check(noisy.level == 2 && noisy.inline.isEmpty && noisy.links.isEmpty)
     }
 
     private static func incremental() {
