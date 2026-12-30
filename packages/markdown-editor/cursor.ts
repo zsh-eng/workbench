@@ -6,7 +6,8 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import { getCM } from "@replit/codemirror-vim";
+import { getCM, vim } from "@replit/codemirror-vim";
+import { vimSearch, watchSearch } from "./vim-search";
 import { vimChangeHistory, watchGraphemes } from "./vim-grapheme";
 
 // CodeMirror and Vim draw separate cursor layers. Match the specificity of
@@ -247,11 +248,16 @@ export const yanked = StateField.define<DecorationSet>({
   provide: (field) => [EditorView.decorations.from(field), vimChangeHistory],
 });
 
+export function vimEditing() {
+  return [vim(), yanked, vimSearch];
+}
+
 export function watchVim(view: EditorView, mode: (value: string) => void) {
   const cm = getCM(view);
   mode(cm ? "normal" : "");
   if (!cm) return;
   const stopGraphemes = watchGraphemes(cm);
+  const stopSearch = watchSearch(cm);
   const change = (e: { mode: string }) => {
     mode(e.mode);
     view.plugin(cursor)?.refresh();
@@ -315,6 +321,7 @@ export function watchVim(view: EditorView, mode: (value: string) => void) {
     stopped = true;
     clearTimeout(timer);
     stopGraphemes();
+    stopSearch();
     cm.openNotification = notify;
     cm.getRange = range;
     cm.off("vim-keypress", key);

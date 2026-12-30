@@ -28,8 +28,8 @@ import {
   type DecorationSet,
   type KeyBinding,
 } from "@codemirror/view";
-import { vim, Vim } from "@replit/codemirror-vim";
-import { cursor, watchVim, yanked } from "@workbench/markdown-editor";
+import { Vim } from "@replit/codemirror-vim";
+import { cursor, watchVim, vimEditing } from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
@@ -276,7 +276,7 @@ export function writer(
   const input = (s: SettingsValue) =>
     s.reading
       ? reading
-      : [s.vim ? [Prec.highest(vim()), yanked] : [], touch && !s.vim ? [] : selection, writing];
+      : [s.vim ? Prec.highest(vimEditing()) : [], touch && !s.vim ? [] : selection, writing];
   const formatted = (s: SettingsValue) => (s.live || s.reading ? local : []);
   let current = c.settings;
   let timer: number | undefined;

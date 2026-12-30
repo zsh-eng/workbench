@@ -90,3 +90,171 @@ test("a failed :wq leaves both the requested tab and the new tab open", async ({
   await expect(tab).toHaveCount(0);
   await expect(focus(app)).toHaveAttribute("aria-label", /Weather log.md$/);
 });
+
+test("Vim search paints during input, previews from the origin and keeps n/N stable on cancel", async ({
+  app,
+}) => {
+  const content =
+    "At dawn.\nThe harbour mouth.\nHarbour seals.\nA HARBOUR light.\nAnd again at the harbour.";
+  await addNote(app, "Sea", content);
+  await run(app, "Turn Vim on");
+  const ed = editor(app);
+  const hit = ed.locator(".cm-vimCurrent");
+  const all = ed.locator(".cm-vimMatch");
+  const block = focus(app).locator(".cm-fat-cursor.cm-cursor-primary");
+  await app.keyboard.type("gg0/");
+  const f = app.getByRole("textbox", { name: "Search forward" });
+  await expect(f).toBeFocused();
+  // Held keys and paste have no keyup. Inspect the same input turn.
+  await app.keyboard.down("h");
+  expect(await hit.textContent({ timeout: 500 })).toBe("h");
+  await app.keyboard.up("h");
+  await app.keyboard.insertText("arb");
+  expect(await all.allTextContents()).toEqual(["harb", "Harb", "HARB", "harb"]);
+  expect(await hit.textContent()).toBe("harb");
+  await f.fill("Harb");
+  expect(await all.allTextContents()).toEqual(["Harb"]);
+  await f.fill("harbour");
+  await key(app, "Enter");
+  await expect(block).toHaveText("h");
+  await app.keyboard.type("n");
+  await expect(block).toHaveText("H");
+  await app.keyboard.type("?");
+  const b = app.getByRole("textbox", { name: "Search backward" });
+  await b.fill("harbour");
+  expect(await hit.textContent()).toBe("harbour");
+  await b.fill("HARBOUR");
+  expect(await all.allTextContents()).toEqual(["HARBOUR"]);
+  await b.fill("[");
+  expect(await all.count()).toBe(0);
+  await b.fill("dawn");
+  await key(app, "Escape");
+  await expect(block).toHaveText("H");
+  await expect(ed.locator(".cm-searchMatch")).toHaveCount(0);
+  await app.keyboard.type("n");
+  await expect(block).toHaveText("H");
+  await app.keyboard.type("n");
+  await expect(block).toHaveText("h");
+  await app.keyboard.type("N");
+  await expect(block).toHaveText("H");
+  await app.keyboard.type("gg0/");
+  await f.fill("HARBOUR");
+  await key(app, "Control+u");
+  await expect(f).toHaveValue("");
+  await expect(hit).toHaveCount(0);
+  await key(app, "Escape");
+  await expect(block).toHaveText("A");
+  await expect(ed.locator(".cm-line")).toHaveText(content.split("\n"));
+});
+
+test("Vim keeps the operator range while previewing a search motion", async ({ app }) => {
+  await addNote(app, "Search motion", "The first target and another target.");
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("A!");
+  await key(app, "Escape");
+  await app.keyboard.type("gg0d/");
+  await app.keyboard.insertText("target");
+  const match = editor(app).locator(".cm-vimCurrent");
+  await expect(match).toHaveText("target");
+  await expect(editor(app)).toHaveText("The first target and another target.!");
+  await key(app, "Enter");
+  await expect(editor(app)).toHaveText("target and another target.!");
+  await app.keyboard.type("u");
+  await expect(editor(app)).toHaveText("The first target and another target.!");
+});
+
+test("Vim search cancels an abandoned delete before another pane receives focus", async ({
+  app,
+}) => {
+  const text = "The first target and another target.";
+  await addNote(app, "Origin", text);
+  await open(app, "Weather log", true);
+  await expect(panes(app)).toHaveCount(2);
+  await run(app, "Turn Vim on");
+  const a = app.locator('[data-pane][aria-label="Origin.md"] .cm-content');
+  const b = app.locator('[data-pane][aria-label$="Weather log.md"] .cm-content');
+  await a.click();
+  await app.keyboard.type("gg0d/");
+  await app.keyboard.insertText("target");
+  await expect(a.locator(".cm-vimCurrent")).toHaveText("target");
+  await b.click();
+  await expect(b).toBeFocused();
+  await expect(app.getByRole("textbox", { name: "Search forward" })).toHaveCount(0);
+  await app.keyboard.type("w");
+  await expect(b).toBeFocused();
+  await a.click();
+  await app.keyboard.type("w");
+  await expect(a).toHaveText(text);
+});
+
+test("Vim search validates before accepting a destructive motion and handles braces and empty hits", async ({
+  app,
+}) => {
+  const content = "The target, {two} and Target.\nOnly one.\nAnother line.";
+  await addNote(app, "Pattern", content);
+  await run(app, "Turn Vim on");
+  const f = app.getByRole("textbox", { name: "Search forward" });
+  const ed = editor(app);
+  const hit = ed.locator(".cm-vimCurrent");
+  const block = focus(app).locator(".cm-fat-cursor.cm-cursor-primary");
+  await app.keyboard.type("gg0/");
+  await f.fill("{");
+  await expect(hit).toHaveText("{");
+  await f.fill("^");
+  await expect(ed.locator(".cm-vimPoint")).toHaveCount(1);
+  await f.fill("target\\C");
+  await expect(ed.locator(".cm-vimMatch")).toHaveCount(1);
+  await f.fill("Target\\c");
+  await expect(ed.locator(".cm-vimMatch")).toHaveCount(2);
+  await f.fill("target");
+  await key(app, "Enter");
+  await expect(block).toHaveText("t");
+  for (const bad of ["\\q", "/path", "["]) {
+    await app.keyboard.type("gg0d/");
+    await f.fill(bad);
+    await expect(app.getByRole("status").filter({ hasText: "Incomplete pattern" })).toBeVisible();
+    await key(app, "Enter");
+    await expect(ed.locator(".cm-line")).toHaveText(content.split("\n"));
+    await app.keyboard.type("n");
+    await expect(block).toHaveText("t");
+  }
+  await app.keyboard.type("gg0/");
+  await f.fill("Only");
+  await expect(hit).toHaveText("Only");
+  await key(app, "Enter");
+  await expect(block).toHaveText("O");
+});
+
+test("Vim search lets Escape supersede a pending offscreen reveal before paint", async ({
+  app,
+}) => {
+  await addNote(app, "Long note", "Start\n" + "A longer line here\n".repeat(400) + "Destination");
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("gg0");
+  const scroll = focus(app).locator(".cm-scroller");
+  await expect(scroll.locator(".cm-line").first()).toHaveText("Start");
+  await expect(scroll.locator(".cm-line").first()).toBeInViewport();
+  const start = await scroll.evaluate((el) => el.scrollTop);
+  await app.keyboard.type("/");
+  const f = app.getByRole("textbox", { name: "Search forward" });
+  await f.evaluate((node) => {
+    const input = node as HTMLInputElement;
+    input.value = "Destination";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Escape",
+        code: "Escape",
+        keyCode: 27,
+      }),
+    );
+  });
+  await expect(f).toHaveCount(0);
+  await app.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+  expect(Math.abs((await scroll.evaluate((el) => el.scrollTop)) - start)).toBeLessThan(2);
+});

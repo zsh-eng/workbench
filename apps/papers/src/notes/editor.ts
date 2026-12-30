@@ -21,8 +21,8 @@ import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view
 import { completionStatus, acceptCompletion } from "@codemirror/autocomplete";
 import { markdownLanguage } from "@workbench/markdown-editor/language";
 import { safeSelection } from "@workbench/markdown-editor/selection";
-import { cursor, yanked, watchVim } from "@workbench/markdown-editor";
-import { Vim, vim } from "@replit/codemirror-vim";
+import { cursor, vimEditing, watchVim } from "@workbench/markdown-editor";
+import { Vim } from "@replit/codemirror-vim";
 import type { LoroEventBatch } from "loro-crdt/web";
 import { livePreview, figures } from "./live";
 import type { Media } from "./figures";
@@ -58,7 +58,7 @@ export function editor(
   const visual = new Compartment(),
     keys = new Compartment();
   const live = (raw: boolean) => (raw ? [] : [livePreview, pasteLink]);
-  const vi = (enabled: boolean) => (enabled ? [vim(), yanked] : []);
+  const vi = (enabled: boolean) => (enabled ? vimEditing() : []);
   const initialized = Text.of(writing.value().split(/\r\n?|\n/));
   const restored = selection && safeSelection(initialized, selection.anchor, selection.head);
   const view = new EditorView({

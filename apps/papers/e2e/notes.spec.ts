@@ -946,3 +946,31 @@ test("long image and note labels cannot put half a glyph into the editing histor
   await expect(page.locator(".live-block img")).toHaveAttribute("src", /^blob:/);
   expect(await markdown(page)).toBe(saved);
 });
+
+test("Vim finds on input, handles paste and removes cancelled results without a delayed repaint", async ({
+  page,
+}) => {
+  await start(page);
+  await begin(page);
+  await page.keyboard.insertText("Start here.\nHarbour harbour HARBOUR\nÉtude étude");
+  await button(page, "Vim mode").click();
+  await page.keyboard.type("gg0/");
+  const prompt = page.getByRole("textbox", { name: "Search forward" });
+  await expect(prompt).toBeFocused();
+  const hits = edit(page).locator(".cm-vimMatch");
+  await page.keyboard.insertText("harb");
+  expect(await hits.allTextContents()).toEqual(["Harb", "harb", "HARB"]);
+  await prompt.fill("Étu");
+  expect(await hits.allTextContents()).toEqual(["Étu"]);
+  await prompt.fill("étu");
+  expect(await hits.allTextContents()).toEqual(["Étu", "étu"]);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(90);
+  await expect(edit(page).locator(".cm-searchMatch")).toHaveCount(0);
+  await expect(page.locator(".cm-fat-cursor.cm-cursor-primary")).toHaveText("S");
+  await page.keyboard.type("/harbour");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".cm-fat-cursor.cm-cursor-primary")).toHaveText("H");
+  await page.keyboard.press("n");
+  await expect(page.locator(".cm-fat-cursor.cm-cursor-primary")).toHaveText("h");
+});

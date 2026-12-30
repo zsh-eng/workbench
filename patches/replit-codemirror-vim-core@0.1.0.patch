@@ -1,0 +1,146 @@
+diff --git a/vim.js b/vim.js
+--- a/vim.js
++++ b/vim.js
+@@ -1754,3 +1754,8 @@
+       var wholeWordOnly = command.searchArgs.wholeWordOnly;
+-      getSearchState(cm).setReversed(!forward);
++      // A draft search must not change n/N, the / register or the jump list.
++      var preview = cm.state.searchPreview;
++      var incremental = preview && getOption('incsearch', cm);
++      var ignore = !preview || getOption('ignorecase', cm);
++      var smart = !preview || getOption('smartcase', cm);
++      if (!preview) getSearchState(cm).setReversed(!forward);
+       var promptPrefix = (forward) ? '/' : '?';
+@@ -1764,4 +1769,6 @@
+         try {
+-          updateSearchQuery(cm, query, ignoreCase, smartCase);
+-        } catch (e) {
++          updateSearchQuery(cm, query, ignoreCase, smartCase, preview);
++          if (preview) getSearchState(cm).setReversed(!forward);
++        } catch (e) {
++          if (preview) preview.show();
+           showConfirm(cm, 'Invalid regex: ' + query);
+@@ -1779,4 +1786,9 @@
+       function onPromptClose(query) {
+-        cm.scrollTo(originalScrollPos.left, originalScrollPos.top);
+-        handleQuery(query, true /** ignoreCase */, true /** smartCase */);
++        if (!preview) cm.scrollTo(originalScrollPos.left, originalScrollPos.top);
++        // Enter is handled by the prompt, after the key's operation ended.
++        // A pending operator must begin a fresh undo group like a normal key.
++        cm.operation(function() {
++          if (cm.curOp) cm.curOp.isVimOp = true;
++          handleQuery(query, ignore, smart);
++        });
+         var macroModeState = vimGlobalState.macroModeState;
+@@ -1805,2 +1817,3 @@
+         }
++        if (preview && (e.isComposing || query === lastQuery)) return;
+         lastQuery = query;
+@@ -1810,2 +1823,11 @@
+         var parsedQuery;
++        if (preview) {
++          if (!incremental) return;
++          try {
++            if (lastQuery) parsedQuery = parseQuery(lastQuery, ignore, smart, true, preview);
++          } catch (e) { /* Incomplete pattern while typing. */ }
++          var hit = parsedQuery && findNext(cm, !forward, parsedQuery, vim.inputState.getRepeat() || 1, true);
++          preview.show(lastQuery, parsedQuery, hit);
++          return;
++        }
+         try {
+@@ -1830,3 +1852,3 @@
+           vimGlobalState.searchHistoryController.reset();
+-          updateSearchQuery(cm, originalQuery?.source || "");
++          if (!preview) updateSearchQuery(cm, originalQuery?.source || "");
+           clearSearchHighlight(cm);
+@@ -1843,2 +1865,3 @@
+           close('');
++          if (preview) { lastQuery = ''; onChange(); }
+         }
+@@ -1850,6 +1873,17 @@
+             let query = macroModeState.replaySearchQueries.shift();
+-            handleQuery(query || '', true /** ignoreCase */, false /** smartCase */);
+-          } else {
+-            showPrompt(cm, {
+-                onClose: onPromptClose,
++            handleQuery(query || '', ignore, preview ? smart : false);
++          } else {
++            if (preview && getSearchState(cm).getOverlay()) clearSearchHighlight(cm);
++            showPrompt(cm, {
++                onClose: onPromptClose,
++                onDismiss: preview ? () => {
++                  vimGlobalState.searchHistoryController.reset();
++                  if (cm.state.vim) clearInputState(cm);
++                } : undefined,
++                onInput: incremental ? (event, query) => {
++                  if (event.isComposing || query === lastQuery) return;
++                  vimGlobalState.searchHistoryController.reset();
++                  lastQuery = query;
++                  onChange();
++                } : undefined,
+                 prefix: promptPrefix,
+@@ -5236,6 +5270,3 @@
+    */
+-  function parseQuery(query, ignoreCase, smartCase) {
+-    // First update the last search register
+-    var lastSearchRegister = vimGlobalState.registerController.getRegister('/');
+-    lastSearchRegister.setText(query);
++  function parseQuery(query, ignoreCase, smartCase, draft, adapter) {
+     // First try to extract regex + flags from the input. If no flags found,
+@@ -5256,2 +5287,4 @@
+     if (!regexPart) {
++      // A nonempty incomplete query must not repeat a prior d/ motion.
++      if (adapter && query) throw new SyntaxError("Missing pattern");
+       return null;
+@@ -5261,7 +5294,7 @@
+     }
+-    if (smartCase) {
+-      ignoreCase = (/^[^A-Z]*$/).test(regexPart);
+-    }
+-    var regexp = new RegExp(regexPart,
+-        (ignoreCase || forceIgnoreCase) ? 'im' : 'm');
++    if (ignoreCase && smartCase) ignoreCase = regexPart === regexPart.toLowerCase();
++    var regexp = adapter
++      ? adapter.compile(regexPart, !!(ignoreCase || forceIgnoreCase))
++      : new RegExp(regexPart, (ignoreCase || forceIgnoreCase) ? 'im' : 'm');
++    if (!draft) vimGlobalState.registerController.getRegister('/').setText(query);
+     return regexp;
+@@ -5334,2 +5367,4 @@
+     var template = makePrompt(options.prefix, options.desc);
++    if (options.onDismiss && cm.state.searchPreview)
++      return cm.state.searchPreview.open(template, options);
+     if (cm.openDialog) {
+@@ -5362,3 +5397,3 @@
+   */
+-  function updateSearchQuery(cm, rawQuery, ignoreCase, smartCase) {
++  function updateSearchQuery(cm, rawQuery, ignoreCase, smartCase, adapter) {
+     if (!rawQuery) {
+@@ -5367,3 +5402,3 @@
+     var state = getSearchState(cm);
+-    var query = parseQuery(rawQuery, !!ignoreCase, !!smartCase);
++    var query = parseQuery(rawQuery, !!ignoreCase, !!smartCase, false, adapter);
+     if (!query) {
+@@ -5418,2 +5453,13 @@
+   function highlightSearchMatches(cm, query) {
++    // The CM6 adapter replaces its one overlay in a single transaction.
++    // No global debounce: it can revive a cancelled query in another pane.
++    if (cm.state.searchPreview) {
++      var local = getSearchState(cm);
++      if (!regexEqual(query, local.getOverlay()?.query)) {
++        var next = searchOverlay(query);
++        cm.addOverlay(next);
++        local.setOverlay(next);
++      }
++      return;
++    }
+     clearTimeout(highlightTimeout);
+@@ -5443,3 +5489,3 @@
+   /** @arg {CodeMirror} cm @arg {boolean} prev @arg {RegExp} query @arg {number | undefined} [repeat] */
+-  function findNext(cm, prev, query, repeat) {
++  function findNext(cm, prev, query, repeat, range) {
+     return cm.operation(function() {
+@@ -5472,3 +5518,3 @@
+       }
+-      return cursor.from();
++      return range ? [cursor.from(), cursor.to()] : cursor.from();
+     });
