@@ -219,6 +219,7 @@ private final class WorkspaceController: UIViewController {
     private var bars: WorkspaceBars?
     private var pan: NotePan?
     private var palette: PaletteBridge?
+    private var history: HistoryBridge?
     private var colorObserver: NSKeyValueObservation?
     private var status: UIStatusBarStyle = .default
     override var preferredStatusBarStyle: UIStatusBarStyle { status }
@@ -250,6 +251,7 @@ private final class WorkspaceController: UIViewController {
         ])
         bars = WorkspaceBars(browser, in: view)
         pan = NotePan(browser)
+        history = HistoryBridge(browser)
         palette = PaletteBridge(browser)
         // A sheet owns its keyboard. Keep the underlying note at rest while
         // changing input modes, expanding, or dragging the sheet away.
@@ -263,7 +265,10 @@ private final class WorkspaceController: UIViewController {
             }
         }
         browser.onBindings = { [weak self] in self?.updateShortcuts($0) }
-        browser.onReady = { [weak self] in self?.bars?.updateInsets(force: true) }
+        browser.onReady = { [weak self] in
+            self?.history?.clear(animated: false)
+            self?.bars?.updateInsets(force: true)
+        }
         browser.onFailure = { [weak self] message in
             let alert = UIAlertController(title: "Damai couldn’t open", message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))

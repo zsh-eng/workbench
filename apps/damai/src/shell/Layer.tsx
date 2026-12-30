@@ -791,8 +791,8 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
     ) {
       const input = dialog.querySelector<HTMLInputElement>("input:not([type=hidden])");
       if (input && document.activeElement !== input) input.focus({ preventScroll: true });
-    } else if (mobile) dialog.focus({ preventScroll: true });
-  }, [presentation, exiting, mobile]);
+    } else if (state.mobile) dialog.focus({ preventScroll: true });
+  }, [presentation, exiting, state.mobile]);
   useLayoutEffect(() => {
     const panel = ref.current!;
     if (!mobile) {
