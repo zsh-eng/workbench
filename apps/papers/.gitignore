@@ -1,0 +1,6 @@
+*.papers
+*.papers.tmp
+playwright-report/
+test-results/
+.private/
+.env.local
