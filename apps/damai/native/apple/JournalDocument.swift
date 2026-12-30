@@ -1,5 +1,6 @@
 #if os(iOS)
 import UIKit
+import UniformTypeIdentifiers
 
 // The tab owns one writer per draft. Serialize delayed saves, retire only
 // the token actually persisted by this tab and never clear another window.
@@ -77,7 +78,7 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
     private let hint = UILabel()
     private let submit = UIBarButtonItem()
     private let readOnly: Bool
-    private let original: String
+    private let original: String?
     private let originalName: String
     private let record: JournalRecord?
     private var pending: Task<Void, Never>?
@@ -86,18 +87,19 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
     private var dirty = false
     private var live = true
     private var earlierTitle: String? {
-        writer.earlierDraft.map { "Draft · " + $0.formatted(date: .abbreviated, time: .shortened) }
+        if original == nil { return "Original unavailable" }
+        return writer.earlierDraft.map { "Draft · " + $0.formatted(date: .abbreviated, time: .shortened) }
     }
     var sent: ((JournalEntry) -> Void)?
 
-    init(_ writer: JournalWriter, record: JournalRecord?, name: String, markdown: String,
+    init(_ writer: JournalWriter, record: JournalRecord?, name: String, markdown: String?,
          readOnly: Bool = false) {
         self.writer = writer
         self.record = record
         self.readOnly = readOnly
         originalName = name
         original = markdown
-        surface = WritingSurface(text: writer.draft.markdown ?? markdown, selection: NSRange(), font: "sans", size: 16,
+        surface = WritingSurface(text: writer.draft.markdown ?? markdown ?? "", selection: NSRange(), font: "sans", size: 16,
                                  lineHeight: 1.53, live: true)
         super.init(nibName: nil, bundle: nil)
         self.name.text = writer.draft.name ?? name
@@ -336,9 +338,31 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
         }
     }
 
+    // Share a real file without leaving a second copy in temporary storage.
+    // Extensions request the exact UTF-8 data only after a destination is chosen.
+    func markdownProvider() -> NSItemProvider {
+        let source = surface.textView.textStorage.string
+        let provider = NSItemProvider()
+        let disallowed = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\?%*:|\"<>"))
+        let clean = (name.text ?? "").components(separatedBy: disallowed).joined(separator: "-")
+            .trimmingCharacters(in: .journalSpaces.union(CharacterSet(charactersIn: ".")))
+        var stem = ""
+        for letter in clean {
+            if stem.utf8.count + letter.utf8.count > 200 { break }
+            stem.append(letter)
+        }
+        provider.suggestedName = (stem.isEmpty ? "Document" : stem) + ".md"
+        let format = UTType(filenameExtension: "md", conformingTo: .plainText) ?? .plainText
+        provider.registerDataRepresentation(forTypeIdentifier: format.identifier, visibility: .all) { done in
+            done(Data(source.utf8), nil)
+            return nil
+        }
+        return provider
+    }
+
     private func share() {
-        let text = surface.textView.textStorage.string
-        let activity = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        let configuration = UIActivityItemsConfiguration(itemProviders: [markdownProvider()])
+        let activity = UIActivityViewController(activityItemsConfiguration: configuration)
         activity.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItems?.last
         present(activity, animated: true)
     }

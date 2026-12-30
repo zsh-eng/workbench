@@ -851,9 +851,19 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let initial = JournalDraft(parents: parents ?? (record.map { [$0.id] } ?? []), name: "", markdown: "", base: record?.message)
                 let saved = readOnly ? nil : try await chosenDraft(initial)
                 let base: JournalRecord?
-                if let baseID = saved?.parents.first { base = try await store.event(baseID) } else { base = record }
-                let text: String
-                if let base { text = try await store.markdown(base) } else { text = "" }
+                if let baseID = saved?.parents.first {
+                    guard let event = try await store.event(baseID) else { throw JournalProblem.missing }
+                    base = event
+                } else { base = record }
+                let text: String?
+                do {
+                    if let base { text = try await store.markdown(base) } else { text = "" }
+                } catch {
+                    // A draft contains the entire text and still knows its
+                    // parent. Only the comparison with that parent is missing.
+                    guard saved?.markdown != nil else { throw error }
+                    text = nil
+                }
                 var value = initial
                 value.name = base?.body.title ?? ""
                 value.markdown = text
