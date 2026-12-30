@@ -156,7 +156,12 @@ async function engine() {
 }
 let loading: ReturnType<typeof engine> | undefined;
 function unpack(data: string) {
-  return Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+  // Avoid the iterator's intermediate array of one value per byte when
+  // opening a large snapshot in an editor or a separate preview worker.
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
 function pack(data: Uint8Array) {
   const chunks: string[] = [];
@@ -165,7 +170,23 @@ function pack(data: Uint8Array) {
   return btoa(chunks.join(""));
 }
 
-async function open(a: Entry) {
+// Loro's second-resolution timestamps can be inherited by an untimed edit
+// or advanced by another device's clock. A tagged change message records
+// the actual local save time without adding a record field or a second write.
+const editTime = "damai:edit:";
+export function knownTime(value: number) {
+  return Number.isSafeInteger(value) && value > 0 && value <= 8.64e15 ? value : undefined;
+}
+export function savedAt(message?: string) {
+  if (message?.startsWith(editTime)) return knownTime(Number(message.slice(editTime.length)));
+}
+
+export async function initialPeer(id: string, text: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id + "\0" + text));
+  return new DataView(hash).getBigUint64(0) >> 1n;
+}
+
+export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot">) {
   if (a.kind !== "note") throw Error("Expected a note.");
   const Document = await (loading ??= engine().catch((error: unknown) => {
     loading = undefined;
@@ -181,12 +202,8 @@ async function open(a: Entry) {
     } else if (a.text) {
       // Two offline first edits must start with identical insertion IDs.
       // Include the immutable record id, never assign this peer to edits.
-      const hash = await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(a.id + "\0" + a.text),
-      );
       const peer = doc.peerIdStr;
-      doc.setPeerId(new DataView(hash).getBigUint64(0) >> 1n);
+      doc.setPeerId(await initialPeer(a.id, a.text));
       text.insert(0, a.text);
       doc.commit();
       doc.setPeerId(peer);
@@ -222,7 +239,7 @@ export async function validateEntry(data: unknown): Promise<Entry> {
       throw Error("Invalid note.");
     if (a.snapshot !== undefined) {
       if (!a.snapshot) throw Error("Incomplete history.");
-      (await open(a)).close();
+      (await openNote(a)).close();
     }
   }
   return a;
@@ -237,12 +254,12 @@ export async function changeText(
   if (a.kind !== "note") throw Error("Expected a note.");
   if (text === a.text) return a;
   if (!text.isWellFormed()) throw Error("Incomplete Unicode character.");
-  const writing = await open(a);
+  const writing = await openNote(a);
   try {
     // Loro computes edits against the exact base version on which the
     // caller started typing. A concurrent remote edit is merged later.
     writing.text.update(text);
-    writing.doc.commit();
+    writing.doc.commit({ timestamp: Math.floor(now / 1000), message: editTime + now });
     if (writing.text.toString() !== text) throw Error("Could not apply the change.");
     return {
       ...a,
@@ -279,7 +296,7 @@ export async function mergeEntries(a: Entry, b: Entry): Promise<Entry> {
       text = b.text;
       snapshot = b.snapshot;
     } else {
-      const writing = await open(a);
+      const writing = await openNote(a);
       try {
         const status = writing.doc.import(unpack(b.snapshot));
         if (status.pending?.size) throw Error("Incomplete remote history.");
