@@ -60,32 +60,47 @@ to a new database. Android intercepts the local origin in the WebView. Both
 origins support module workers, WebAssembly and browser storage. Keep the
 platform origin and app identity stable across upgrades.
 
-The default build allows no remote connections. A hub-enabled build permits
-one additional origin for data requests. Supply a public origin without a
-path, query, token or user information. Use HTTPS. macOS also accepts HTTP
-on the loopback interface for a development hub.
+Web content is local by default. Set `DAMAI_HUB_ORIGIN` to allow requests
+to a Notes hub. Android and Mac builds use the separate
+`DAMAI_JOURNAL_ORIGIN` setting for Journal. Supply a public HTTPS origin
+without a path, query, credentials or fragment. Mac also accepts a loopback
+HTTP origin for development.
 
 ```sh
-DAMAI_HUB_ORIGIN=https://hub.example.com bun run heavy sh apps/damai/native/build.sh android "$out"
+DAMAI_HUB_ORIGIN=https://notes.example.com \
+DAMAI_JOURNAL_ORIGIN=https://journal.example.com \
+bun run heavy sh apps/damai/native/build.sh android "$out"
 ```
 
-The selected endpoint is visible in the bundle as `window.damaiNative.hubOrigin`.
-Pairing remains a separate user action. Configure the hub to allow the correct
-local origin and to require its pairing key. The Android origin is shared by
-other WebView apps and is insufficient to authenticate a client. Only the
-hub-enabled Android manifest includes the internet permission. Top-level
-navigation, scripts, frames and images from a hub are still blocked.
+The configured origins are visible in the bundle. Pair each service
+separately. The Android origin is shared by other WebView apps and is
+insufficient to authenticate a client. Only hub-enabled Android builds
+include the internet permission. Top-level navigation, scripts, frames
+and images from a hub remain blocked.
 
-## Focus writing on iPhone and iPad
+## Journal
 
-In an editable note, open the **…** menu and choose **Focus writing**.
-This opens a native TextKit editor at the current selection. UIKit handles
-the keyboard, composition, undo, selection and caret. Use **…** to switch
-between live formatting and Markdown source. Images, tables, math and
-diagrams remain Markdown in this mode. Choose **Done** or press
-Command-Return to return to the full workspace.
+iPhone and iPad use a UIKit timeline, system pickers, voice recording,
+a map picker and TextKit writing for Journal documents. This is separate
+from the Notes browser. The Journal database lives in Application Support.
+Its opt-in native sync client can reach a user-selected HTTPS endpoint.
+Allow `https://journal.damai.invalid` as its client origin at the Journal
+hub. The native client doesn't use the web content's hub settings.
 
-Each confirmed batch is in the local journal or a saved checkpoint.
+On Mac and Android, Journal runs from the bundled web app. File pickers
+and saves use the platform bridge. Large exports need free space for a
+temporary copy as well as the final file. Pick a new file on Android.
+See [Journal](../JOURNAL.md) for storage, backup, restore and pairing.
+
+## Writing on iPhone and iPad
+
+Tap editable text on iPhone to start native writing at that position. The
+iPad retains **Focus writing** in the **…** menu. UIKit handles the keyboard,
+composition, undo, selection and caret. Use **…** to switch between live
+formatting and Markdown source. Choose **Done** or press Command-Return
+to return to the full workspace.
+
+Each confirmed batch is in the local Notes recovery log or a saved checkpoint.
 Marked text stays in the input method until committed. The session keeps
 its current text stable while changes from another editor are mapped
 into the shared buffer. Those changes appear on return. **Done** checks

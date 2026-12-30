@@ -5,6 +5,11 @@ create an empty vault for your own files. The [Mac preview](PREVIEW.md),
 [native builds](native/README.md) and [optional agent hub](HUB.md) have
 separate instructions.
 
+Use **Journal** to capture a message, photo, recording, place or named
+Markdown document during the day. It stays separate from every vault.
+See [Journal](JOURNAL.md) for editing, offline storage, backup and optional
+sync. A vault export does not include Journal.
+
 ## Run from the Workbench root
 
 Use the versions in [Workbench](../../README.md). Each origin and browser
@@ -89,8 +94,8 @@ menu button for files and the info button for details.
 
 ### Recovering a draft
 
-Each edit starts an IndexedDB journal write. Damai checkpoints it into the
-note with Loro. If a page leaves with a write still unconfirmed, it also tries
+Each note edit starts an IndexedDB recovery write. Damai checkpoints it into
+the note with Loro. If a page leaves with a write still unconfirmed, it also tries
 to put that note's text and edit offsets in local storage on the same origin.
 Recovery checks the writer lock, token and base before using the text. Both
 stores can contain private, unencrypted notes. Keep the browser profile private.

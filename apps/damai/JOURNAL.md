@@ -1,0 +1,129 @@
+# Journal
+
+Journal is a private timeline on this installation. Switch between **Notes**
+and **Journal** to leave a note open while capturing a thought. Switching
+vaults doesn't change the timeline. A vault ZIP, the Notes hub and its agent
+API leave Journal out.
+
+## Capture and revisit
+
+- Send a short message, or attach photos, a voice recording or a place.
+  A caption travels with its attachment. Photos keep the original file
+  the picker supplies, plus a smaller preview. The original may include
+  sensitive metadata even when the preview doesn't show it.
+- Choose **Document** for a longer piece. Give it a title, then write in
+  Markdown. Its card stays at the original point in the day. **Documents**
+  lists these pieces separately. Search also looks inside the saved text.
+- Use the date picker to revisit a day. Each entry remembers the local
+  offset at capture so crossing a time zone doesn't move it to a different day.
+- Edit an entry to save another version. Open its history to see earlier
+  wording and concurrent edits. A draft belongs to its device. Wait for a
+  successful send before expecting to see it on another device.
+
+Use the same browser profile and URL on return. On iPhone and iPad the
+native app stores Journal separately from Safari, an installed web app and the
+Notes web view. If two copies look different, check which one you're using
+before adding more entries.
+
+## Back up before changing devices
+
+Open **Sync & backup** from Journal. On iPhone, tap the title to see the menu.
+Choose **Back up to file** and wait for the save to finish. In a browser, check
+the download actually completed. Keep the resulting `.tar` private. It is
+**unencrypted** and includes earlier versions, location coordinates, audio
+and original attachments. It excludes unsent drafts, pairing keys, local
+preferences and vault contents. Export verifies the files it reads. Finish
+downloading missing history or attachments before trying again.
+
+To verify a copy, use an empty, unpaired Journal in a fresh profile or on a
+second device. Even a saved draft can block restore. Choose **Restore from
+file**, review the date and counts, then confirm. Restore rechecks the data
+before committing. Open an older entry, a document, its earlier wording and
+a photo before retiring the original installation. Keep the original and
+a separate backup until you've verified the new copy. Clearing app or site
+data can erase the only copy of a local journal.
+
+A restore never inherits a hub connection. Pair deliberately if you want
+it to upload the restored history. Restore is for an empty destination.
+There is no in-place merge of backup files.
+
+## What gets saved
+
+| Surface                  | Local store                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| iPhone and iPad app      | SQLite at `Application Support/Journal/entries.sqlite`, including object bytes |
+| Web, Android and Mac app | IndexedDB `damai.personal.journal.1` for the current app origin                |
+| Optional Journal hub     | `journal.sqlite`, its SQLite sidecars and `objects/` under the hub home        |
+
+The [record format](src/journal/model.ts) has five kinds. Text entries and
+captions allow 32,768 UTF-16 units. A photo entry has up to 12 originals of
+32 MiB each and separate previews. Voice entries reference up to 64 MiB
+of audio with a duration and waveform. Places carry coordinates, an optional
+label and accuracy. Documents point to up to 8 MiB of UTF-8 Markdown. Files
+are addressed by SHA-256. Revisions that refer to the same file can reuse it.
+
+Each send writes an immutable revision, its visible entry, referenced files
+and pending sync work in one local transaction. A revision records a stable
+message ID, its own ID, the authoring replica, creation and edit times and the
+revision IDs the writer saw. The first revision has clock 1. Each successor
+uses one more than the highest clock of its parents. Replicas display the
+greatest clock, breaking ties by edit time then revision ID. Concurrent
+branches remain in history. Editing a document saves a complete Markdown
+version. Live note editing uses Loro through the separate Notes workspace.
+
+Both clients start with 40 recent entries and load adjacent pages on demand.
+The timeline holds a bounded window. Older entries and originals stay in the
+local store. The backup reader accepts the [specific tar format](src/journal/archive.ts)
+written by Damai, with a manifest of at most 64 MiB, at most 100,000 revisions
+and at most 100,000 distinct files. A checksum detects accidental damage.
+Only open backups from a source you trust.
+
+## Optional sync
+
+The [Journal hub](scripts/journal-hub.ts) is independent of [Notes sync](HUB.md).
+Use a separate owner-only directory outside the checkout and a separate
+owner-only key file containing 32–256 random base64url characters. Keep the
+key outside the hub directory. To test with a local browser preview at
+`http://127.0.0.1:4292`, run from the Workbench root with your private paths.
+
+```sh
+bun --no-env-file apps/damai/scripts/journal-hub.ts \
+  --home "$HOME/.damai-journal" \
+  --token-file "$HOME/.damai-journal-key" \
+  --allow-origin http://127.0.0.1:4292 --port 4278
+```
+
+Open **Sync & backup**, choose **Connect to a hub** and enter
+`http://127.0.0.1:4278` plus the key. The origin must match exactly.
+Repeat `--allow-origin` for other trusted clients. The service listens
+on loopback. On a phone, loopback points back to the phone. A remote
+connection needs an HTTPS endpoint forwarding `/api/journal` and its
+subpaths to the local service, with the loopback Host expected by the hub.
+Preserve the client Origin and authorization header. See
+[native networking](native/README.md#storage-and-networking) for client origins.
+
+The key grants access to the whole journal. The hub can read entries and
+files. Web clients use tab session storage for the connection. Browser
+session restore may retain it. The native iPhone and iPad connection lasts
+for the app process. **Disconnect** ends that session and leaves local data
+and the last verified hub identity intact. It doesn't clear keys on other
+devices. Back up a stopped hub by copying its whole private directory,
+including sidecars and objects. Back up the key separately.
+
+A new client asks for recent changes first and fills earlier pages in the
+background. Upload retries use the same revision IDs. Clients verify the hub
+identity, log receipts, parent links and file digests. An upload receipt
+cannot skip unread edits from another client. If the hub reports a different
+identity or regresses behind an observed receipt, keep the local data and
+check the original hub before resuming.
+
+## Legacy captures
+
+The [legacy audit](scripts/journal-audit.ts) reports aggregate results from
+a closed, standalone, owner-only copy of the old capture database. It does
+not import entries or change the source. Use a consistent SQLite snapshot
+with no outstanding WAL and a maximum size of 256 MiB.
+
+```sh
+bun --no-env-file apps/damai/scripts/journal-audit.ts --snapshot /absolute/private/copy.sqlite
+```
