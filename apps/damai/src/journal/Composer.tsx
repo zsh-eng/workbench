@@ -268,6 +268,10 @@ export function Composer({
   fault,
 }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const visible = useRef(active);
+  useLayoutEffect(() => {
+    visible.current = active;
+  }, [active]);
   const [draft, keep] = useState<DraftWriter>();
   const [unwritten, warn] = useState("");
   const edit = draft?.base ?? requested;
@@ -416,9 +420,9 @@ export function Composer({
       type("");
       warn("");
       showAttachment(undefined);
-      haptic("snap");
-      sent(result);
-      if (!mobile && !edit) focus();
+      if (visible.current) haptic("snap");
+      if (visible.current || edit) sent(result);
+      if (visible.current && !mobile && !edit) focus();
     } catch (e) {
       // A stored Blob can become unreadable after the initial size check.
       // Only inspect the same private draft, never a peer's newer text.

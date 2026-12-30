@@ -537,11 +537,7 @@ test("Vim document writes stay in Journal, including a second write after :w", a
   expect(await editor(app).innerText()).toBe(before);
 });
 
-test("photo originals, dimensions, caption edit and temporary media URLs survive an offline restart", async ({
-  app,
-  browserName,
-}) => {
-  await journal(app);
+async function stageJetty(app: import("@playwright/test").Page) {
   const png = await app.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
@@ -558,6 +554,15 @@ test("photo originals, dimensions, caption edit and temporary media URLs survive
     mimeType: "image/png",
   });
   await expect(button(app, "Remove photo")).toBeVisible();
+  return png;
+}
+
+test("photo originals, dimensions, caption edit and temporary media URLs survive an offline restart", async ({
+  app,
+  browserName,
+}) => {
+  await journal(app);
+  const png = await stageJetty(app);
   await input(app).fill("Day one");
   // A draft has no timeline row or sync object until explicitly sent.
   await expect
@@ -908,5 +913,75 @@ for (const damage of ["missing", "corrupt"] as const) {
     await expect(button(app, "View First.png")).toBeEnabled();
     await expect(button(app, "View Third.png")).toBeEnabled();
     await expect(button(app, "View Second.png")).toHaveCount(damage === "missing" ? 1 : 0);
+  });
+}
+
+for (const kind of ["message", "document"] as const) {
+  test(`finishing a delayed album send leaves a newer ${kind} editing session alone`, async ({
+    app,
+    context,
+  }) => {
+    await journal(app);
+    await send(app, "Crossing");
+    await stageJetty(app);
+    await input(app).fill("Day one");
+    await expect
+      .poll(() =>
+        app.evaluate(
+          () =>
+            new Promise((resolve, reject) => {
+              const req = indexedDB.open("damai.personal.journal.1");
+              req.onsuccess = () => {
+                const db = req.result;
+                const q = db.transaction("drafts").objectStore("drafts").get("message:new");
+                q.onsuccess = () => {
+                  resolve(q.result?.text);
+                  db.close();
+                };
+                q.onerror = () => reject(q.error);
+              };
+            }),
+        ),
+      )
+      .toBe("Day one");
+    await app.reload();
+    await journal(app);
+    await expect(button(app, "Remove photo")).toBeVisible();
+    const peer = await context.newPage();
+    await peer.goto("/");
+    await journal(peer);
+    await app.evaluate(() => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = async (...args) => {
+        crypto.subtle.digest = digest;
+        document.body.dataset.sending = "blocked";
+        await new Promise<void>((resolve) =>
+          window.addEventListener("release-photo", () => resolve(), { once: true }),
+        );
+        return digest(...args);
+      };
+    });
+    await button(app, "Send message").click();
+    await expect(app.locator("body")).toHaveAttribute("data-sending", "blocked");
+    const field = kind === "message" ? editing : title;
+    for (const page of [app, peer]) {
+      if (kind === "message") await track(page);
+      else await button(page, "New document").click();
+      await expect(field(page)).toBeEditable();
+    }
+    await field(peer).fill("Their draft");
+    if (kind === "message") await key(peer, "Escape");
+    else await button(peer, "Back to Journal").click();
+    await expect(field(peer)).not.toBeVisible();
+    await field(app).fill("Still writing");
+    await expect(app.getByText(/another window/).first()).toBeVisible();
+    await app.evaluate(() => window.dispatchEvent(new Event("release-photo")));
+    await expect(button(peer, "View Jetty.png")).toBeVisible();
+    await expect(
+      app.locator("[data-composer] textarea[aria-label='Journal message']"),
+    ).not.toHaveAttribute("readonly", "");
+    await expect(field(app)).toHaveValue("Still writing", { timeout: 1850 });
+    await expect(field(app)).toBeFocused();
+    await peer.close();
   });
 }

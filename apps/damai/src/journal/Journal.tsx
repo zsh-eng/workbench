@@ -318,14 +318,12 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     show(false);
     find(true);
   }, [doc, photo, history, selection]);
-  const sent = (e: JournalEvent) => {
-    write(undefined);
-    if (e.body.kind !== "document") change(undefined);
-    versions(undefined);
-    if (!e.parents.length) {
-      if (kind && kind !== e.body.kind) filter(undefined);
-      requestAnimationFrame(() => void list.current?.newest(e.message));
-    }
+  // Each completion owns only its own editor. A slow media send can
+  // finish underneath a newer edit, search, or Markdown document.
+  const revealNew = (e: JournalEvent) => {
+    if (e.parents.length) return;
+    if (kind && kind !== e.body.kind) filter((current) => (current === kind ? undefined : current));
+    requestAnimationFrame(() => void list.current?.newest(e.message));
   };
   useLayoutEffect(() => {
     if (!active) return;
@@ -533,7 +531,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                 mobile={mobile}
                 active={editorActive && !edit && !index}
                 cancel={cancel}
-                sent={sent}
+                sent={revealNew}
                 newDocument={compose}
                 fault={error}
               />
@@ -549,7 +547,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                   mobile={mobile}
                   active={editorActive && !index}
                   cancel={cancel}
-                  sent={sent}
+                  sent={() => change((current) => (current === edit ? undefined : current))}
                   newDocument={compose}
                   fault={error}
                 />
@@ -568,7 +566,10 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             mobile={mobile}
             settings={state.settings}
             close={() => write(undefined)}
-            sent={sent}
+            sent={(event) => {
+              setDocument((current) => (current === doc ? undefined : current));
+              revealNew(event);
+            }}
             history={(id) => versions({ id, expanded: true })}
           />
         )}
