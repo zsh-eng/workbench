@@ -66,6 +66,27 @@ export async function continuity({ page, world, row, origin, check }) {
   });
   await settle();
   const middle = await first();
+  // Queue from the middle twice. Only this world's mock session sees the inbox.
+  const composer = page.getByLabel("Prompt input with tokens");
+  for (const text of ["Check tomorrow too", "Include the evening crossing"]) {
+    const queued = page.waitForResponse(
+      (r) => r.url().endsWith("/agent/messages") && r.request().method() === "POST",
+      { timeout: 6000 },
+    );
+    await composer.fill(text);
+    await composer.press("Enter");
+    check("demo inbox accepts " + text, (await queued).ok());
+    await saved("sending keeps the passage", middle);
+  }
+  session.user(Date.now(), "Include the evening crossing");
+  session.assistant(
+    Date.now() + 100,
+    [{ type: "text", text: "Evening crossing included." }],
+    "end_turn",
+  );
+  await session.save();
+  await page.getByText("New output below", { exact: true }).waitFor({ timeout: 10000 });
+  await saved("incoming output keeps the passage", middle);
   await row("Daylight saving times").click();
   await page
     .getByText(/One choice for you/)
