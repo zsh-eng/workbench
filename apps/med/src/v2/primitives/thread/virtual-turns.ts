@@ -31,6 +31,7 @@ export function useVirtualTurns(
     (el: HTMLDivElement) => {
       scrollRef.current = el;
       setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight || 560 });
+      let width = el.clientWidth;
       const observer =
         typeof ResizeObserver === "undefined"
           ? null
@@ -38,8 +39,10 @@ export function useVirtualTurns(
               // A covered transcript still owns its last visible window.
               // Measuring display:none as zero would evict the focused link.
               if (!el.clientHeight) return;
+              const reflow = width !== el.clientWidth;
+              width = el.clientWidth;
               setViewportMetrics((prev) =>
-                Math.abs(prev.clientHeight - el.clientHeight) > 1
+                reflow || Math.abs(prev.clientHeight - el.clientHeight) > 1
                   ? { ...prev, clientHeight: el.clientHeight }
                   : prev,
               );

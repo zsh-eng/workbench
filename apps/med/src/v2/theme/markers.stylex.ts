@@ -15,3 +15,4 @@ export const threadReply = stylex.defineMarker();
 export const paletteBand = stylex.defineMarker();
 export const pullRow = stylex.defineMarker();
 export const newThreadButton = stylex.defineMarker();
+export const columnDivider = stylex.defineMarker();

@@ -18,6 +18,7 @@ import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
 import { recovery } from "./validate-recovery.mjs";
 import { files } from "./validate-files.mjs";
+import { columns } from "./validate-columns.mjs";
 import { diagrams } from "./validate-diagrams.mjs";
 import { keyboard } from "./validate-keyboard.mjs";
 import { windowChecks } from "./validate-window.mjs";
@@ -47,6 +48,7 @@ const groups = {
   diagrams,
   keyboard,
   window: windowChecks,
+  columns,
   newThread,
   continuity,
   async combinations({ page, panel, check, row, world, origin }) {

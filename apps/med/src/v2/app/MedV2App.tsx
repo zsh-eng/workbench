@@ -325,6 +325,7 @@ export default function MedV2App() {
     ? () => {
         if (compact) setLeftSidebarOpen(false);
         setRightSidebarOpen((open) => !open);
+        if (rightSidebarOpen) focusSidebarToggle("right");
       }
     : undefined;
   const toggleExpansion =
@@ -422,6 +423,7 @@ export default function MedV2App() {
         },
         threadShown,
         draftShown: !files.file && newThread.open,
+        compact,
         onFindFile: findFile,
         onResumeSearch: resumeSearch,
         filePath: files.file?.path,

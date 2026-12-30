@@ -1,3 +1,4 @@
+import { WindowColumn } from "@/v2/app/WindowColumn";
 import { lastReply } from "@/v2/behaviors/turn-work";
 import { useThreadFiles } from "@/v2/app/use-thread-files";
 import type { ReadingFile } from "@/v2/app/use-file-window";
@@ -265,15 +266,15 @@ export function ThreadWorkspace({
       </main>
 
       {(rightSidebarOpen || fileKept) && (
-        <aside
-          data-slot="v2-right-sidebar"
-          {...stylex.props(
+        <WindowColumn
+          kind={rightPanel}
+          full={rightExpanded}
+          hidden={!rightSidebarOpen || hidden}
+          xstyle={[
             styles.sidebar,
-            rightPanel === "inspector" ? styles.sidebarNarrow : styles.sidebarWide,
-            rightPanel === "review" && styles.sidebarReview,
             rightExpanded && styles.sidebarExpanded,
             !rightSidebarOpen && styles.hidden,
-          )}
+          ]}
         >
           {/* A review's file has its own box, which stays when another panel shows. */}
           {(fileShows || fileKept) && (
@@ -353,7 +354,7 @@ export function ThreadWorkspace({
               )}
             </div>
           )}
-        </aside>
+        </WindowColumn>
       )}
     </div>
   );
@@ -377,7 +378,6 @@ const styles = stylex.create({
   // The right panel, on the canvas: a hairline at its left edge, drawn
   // inside it, so the inspector's content is its whole 300 pixels less the padding.
   sidebar: {
-    maxWidth: "48%",
     flexShrink: 0,
     boxShadow: `inset 1px 0 0 0 ${tokens.line}`,
     backgroundColor: tokens.canvas,
@@ -385,9 +385,6 @@ const styles = stylex.create({
     flexDirection: "column",
     minHeight: 0,
   },
-  sidebarNarrow: { width: 300 },
-  sidebarWide: { width: 440 },
-  sidebarReview: { width: "min(62%, 860px)", maxWidth: "max(50%, calc(100% - 400px))" },
   // Expanded: the panel is the workspace, with no hairline at its left edge.
   sidebarExpanded: { flex: "1", width: "auto", maxWidth: "none", boxShadow: "none" },
   // Each panel's padding and flow inside the shared scroll box.

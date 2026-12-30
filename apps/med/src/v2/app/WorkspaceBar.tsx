@@ -331,6 +331,7 @@ export function WorkspaceBar({
         {!file && mainMode.kind !== "page" && (
           <IconButton
             shape="pill"
+            data-slot="right-panel-toggle"
             xstyle={styles.rightToggle}
             keys="Mod+Shift+B"
             aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}

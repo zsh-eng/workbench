@@ -77,13 +77,12 @@ export function scrollIntoViewOnMount(node: HTMLElement | null) {
   node?.scrollIntoView({ block: "nearest" });
 }
 
-/** The sidebar and the workspace each own one of the two toggle buttons.
- * Keep the tab stop when the pressed button leaves with its parent. */
-export function focusSidebarToggle() {
+/** Follow a disappearing toggle, panel control or divider back to its
+ * toolbar button. A surviving editor keeps its focus and selection. */
+export function focusSidebarToggle(side: "left" | "right" = "left") {
+  const slot = side === "left" ? "sidebar-toggle" : "right-panel-toggle";
   requestAnimationFrame(() => {
     if (document.activeElement === document.body)
-      document
-        .querySelector<HTMLElement>('[data-slot="sidebar-toggle"]')
-        ?.focus({ preventScroll: true });
+      document.querySelector<HTMLElement>(`[data-slot="${slot}"]`)?.focus({ preventScroll: true });
   });
 }

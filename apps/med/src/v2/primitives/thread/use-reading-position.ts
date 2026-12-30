@@ -24,6 +24,28 @@ function firstVisible(box: HTMLElement) {
   }
 }
 
+/** A long reply can span several screens. Anchor a character on the
+ * first visible line so wrapping several paragraphs above it is harmless.
+ * A range never touches the user's selection. */
+function readingLine(box: HTMLElement, node: HTMLElement) {
+  const rect = node.getBoundingClientRect();
+  if (rect.height <= box.clientHeight) return;
+  const top = box.getBoundingClientRect().top;
+  const x = rect.left + 36,
+    y = top + 6;
+  const caret = document.caretPositionFromPoint?.(x, y);
+  const fallback = !caret ? document.caretRangeFromPoint?.(x, y) : null;
+  const text = caret?.offsetNode ?? fallback?.startContainer;
+  if (!(text instanceof Text) || !text.length || !node.contains(text)) return;
+  const start = Math.min(text.length - 1, caret?.offset ?? fallback?.startOffset ?? 0);
+  const range = document.createRange();
+  range.setStart(text, start);
+  range.setEnd(text, start + 1);
+  const line = range.getBoundingClientRect();
+  if (line.bottom <= top || line.top > y + 24) return;
+  return { range, top: line.top - top };
+}
+
 function indexOfPosition(
   turns: readonly SessionTurn[],
   position: Exclude<ReadingPosition, "latest">,
@@ -53,9 +75,25 @@ export function useReadingPosition(
     top: number;
     openFolds: typeof openFolds;
   } | null>(null);
-  const visible = useRef<{ row: Exclude<ReadingPosition, "latest">; origin: number } | undefined>(
-    undefined,
-  );
+  const visible = useRef<
+    | {
+        row: Exclude<ReadingPosition, "latest">;
+        origin: number;
+        width: number;
+        scrollTop: number;
+        line: ReturnType<typeof readingLine>;
+      }
+    | undefined
+  >(undefined);
+  // Reuse the unrounded offset through a drag, including any extra
+  // measurements from turns entering the virtual window above this one.
+  const wrapping = useRef<{
+    id: string;
+    top: number;
+    turns: typeof turns;
+    folds: typeof openFolds;
+    line: ReturnType<typeof readingLine>;
+  } | null>(null);
   const [cursor, mark] = useState<string>();
   const stepping = useRef<{ first: string; block?: string; top: number; prompts: boolean } | null>(
     null,
@@ -70,6 +108,7 @@ export function useReadingPosition(
     // A late first render can finish the jump to latest. Turning an
     // already-visible diagram is deliberate. Leave it under the pointer.
     const hold = () => {
+      wrapping.current = null;
       landed.current = null;
     };
     el.addEventListener(HOLD_PLACE, hold);
@@ -131,7 +170,13 @@ export function useReadingPosition(
         blockTop: block.getBoundingClientRect().top - el.getBoundingClientRect().top,
       }),
     };
-    visible.current = { row: saved, origin: el.getBoundingClientRect().top };
+    visible.current = {
+      row: saved,
+      origin: el.getBoundingClientRect().top,
+      width: el.clientWidth,
+      line: landed.current ? undefined : readingLine(el, node),
+      scrollTop: el.scrollTop,
+    };
     if (positions) rememberPosition(positions, thread, isNearBottom(el) ? "latest" : saved);
   };
 
@@ -172,14 +217,52 @@ export function useReadingPosition(
           blockTop: last.row.blockTop === undefined ? undefined : last.row.blockTop + shift,
         });
       } else {
-        // A late diagram can grow after the initial seek. The same turn
-        // observer also sees wrapping and viewport changes. Only complete
-        // the landing if neither the transcript nor the reader has moved.
-        settleEnd(el);
+        // When columns appear or disappear WebKit may move scrollTop in
+        // either direction, even all the way to the new end.
+        const resized = Boolean(last && last.width !== el.clientWidth);
+        // Only a layout change owns this correction. Scrolling, sending,
+        // selecting a message or opening a fold takes precedence.
+        if (
+          !last ||
+          landed.current ||
+          (!resized && el.scrollTop !== last.scrollTop) ||
+          (wrapping.current &&
+            (wrapping.current.turns !== turns || wrapping.current.folds !== openFolds))
+        ) {
+          wrapping.current = null;
+        } else {
+          if (resized)
+            wrapping.current ??= {
+              id: last.row.id,
+              top: last.row.top,
+              line: last.line,
+              turns,
+              folds: openFolds,
+            };
+          const held = wrapping.current;
+          if (held) {
+            const node = el.querySelector<HTMLElement>(
+              `[data-turn-measure-id="${CSS.escape(held.id)}"]`,
+            );
+            if (node) {
+              const line =
+                held.line && node.contains(held.line.range.startContainer) ? held.line : undefined;
+              const rect = (line?.range ?? node).getBoundingClientRect();
+              const shift =
+                rect.top -
+                el.getBoundingClientRect().top -
+                (line?.top ?? Math.max(held.top, 1 - rect.height));
+              if (Math.abs(shift) >= 0.5)
+                el.scrollBy({ top: Math.round(shift), behavior: "instant" });
+            } else wrapping.current = null;
+          }
+        }
+        settleEnd(el, resized);
         remember(el);
       }
       return;
     }
+    wrapping.current = null;
     // The inbox and owned session can publish provisional rows before
     // the transcript. They must not consume a saved destination.
     if (loading) return;
@@ -231,7 +314,7 @@ export function useReadingPosition(
       seek("latest");
     else el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }
-  function settleEnd(el: HTMLDivElement) {
+  function settleEnd(el: HTMLDivElement, resized = false) {
     const last = landed.current;
     if (
       last &&
@@ -242,8 +325,7 @@ export function useReadingPosition(
       el.clientHeight &&
       // A measured spacer can round a pixel forward. Never chase the
       // reader if they scrolled back, even within the "near bottom" zone.
-      el.scrollTop >= last.top &&
-      el.scrollTop - last.top <= 1 &&
+      (resized || (el.scrollTop >= last.top && el.scrollTop - last.top <= 1)) &&
       !atEnd(el)
     ) {
       el.scrollTo({ top: el.scrollHeight, behavior: "instant" });

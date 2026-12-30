@@ -1,3 +1,4 @@
+import { WindowColumn } from "@/v2/app/WindowColumn";
 import { newThreadKeys } from "@/web/data/title-bar";
 import { Keycaps } from "@/v2/primitives/Keycaps";
 import { newThreadButton } from "@/v2/theme/markers.stylex";
@@ -73,9 +74,10 @@ export function LeftSidebar({
   onUnreadChange,
 }: LeftSidebarProps) {
   return (
-    <aside
-      data-slot="v2-left-sidebar"
-      {...stylex.props(styles.sidebar, compact && styles.fullWidth)}
+    <WindowColumn
+      kind="threads"
+      full={compact}
+      xstyle={[styles.sidebar, compact && styles.fullWidth]}
     >
       {/* The top row, as high as the workspace bar: the toggle, then Back and Forward. */}
       <div {...stylex.props(styles.topRow, compact && styles.onlyRow)} data-med-title-row="">
@@ -185,7 +187,7 @@ export function LeftSidebar({
           <span>{row.label}</span>
         </Button>
       ))}
-    </aside>
+    </WindowColumn>
   );
 }
 
@@ -224,7 +226,6 @@ const styles = stylex.create({
   // Classic Med's sidebar: one padded column, 2px between its parts. The
   // hairline at its right edge is a shadow, so the content is the full width.
   sidebar: {
-    width: 272,
     boxSizing: "border-box",
     overflowY: "auto",
     flexShrink: 0,

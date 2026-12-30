@@ -51,6 +51,7 @@ interface PalettePluginOptions {
   /** A thread shows in the main column: its panels can open. */
   threadShown: boolean;
   draftShown: boolean;
+  compact: boolean;
   rightExpanded: boolean;
   rightSidebarOpen: boolean;
   togglePanel?: () => void;
@@ -93,6 +94,7 @@ export function createPalettePlugins({
   openVaultNote,
   threadShown,
   draftShown,
+  compact,
   rightExpanded,
   rightSidebarOpen,
   togglePanel,
@@ -269,6 +271,10 @@ export function createPalettePlugins({
       help("Message box", "Focus the conversation", "Escape");
       help("Message box", "Send message", "Enter");
       help("Message box", "Choose a mention", "@");
+    }
+    if (!compact && (leftSidebarOpen || (threadShown && rightSidebarOpen && !rightExpanded))) {
+      help("Divider", "Resize a column", "Left Right");
+      help("Divider", "Reset column width", "Enter");
     }
     help("Thread list", "Move between threads", "Up Down");
     help("Thread list", "Filter threads", "/");
