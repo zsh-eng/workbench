@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { watch, type FSWatcher } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -38,23 +38,31 @@ const isValue = (value: unknown): value is SettingValue =>
 export function createSettingsFile(path = settingsPath()) {
   let settings: Settings = {};
   let error: string | null = null;
-  let text = "";
+  let text: string | undefined;
+  let reading = 0;
+  let applied = 0;
   const listeners = new Set<() => void>();
-  async function read() {
-    const next = await readFile(path, "utf8").catch((reason: NodeJS.ErrnoException) =>
-      reason.code === "ENOENT" ? "" : Promise.reject(reason),
+  const load = () =>
+    readFile(path, "utf8").catch((reason: NodeJS.ErrnoException) =>
+      reason.code === "ENOENT" ? undefined : Promise.reject(reason),
     );
-    if (next === text) return false;
+  function document(source: string | undefined): Record<string, unknown> {
+    if (source === undefined) return {};
+    const parsed: unknown = JSON.parse(source);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw new Error("The file holds no object.");
+    return parsed as Record<string, unknown>;
+  }
+  async function read(notify = true) {
+    const request = ++reading;
+    const next = await load();
+    // A watcher and a client may read concurrently across an atomic save.
+    if (request < applied) return;
+    applied = request;
+    if (next === text) return;
     text = next;
-    if (!next.trim()) {
-      settings = {};
-      error = null;
-      return true;
-    }
     try {
-      const parsed: unknown = JSON.parse(next);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-        throw new Error("The file holds no object.");
+      const parsed = document(next);
       settings = Object.fromEntries(
         Object.entries(parsed).filter(
           (entry): entry is [string, SettingValue] =>
@@ -66,9 +74,11 @@ export function createSettingsFile(path = settingsPath()) {
       // A file mid-edit keeps the settings that Med read last.
       error = `Med could not read ${path}: ${reason instanceof Error ? reason.message : String(reason)}`;
     }
-    return true;
+    // A snapshot can see an external save before the watcher's interval.
+    // Publish here so a read by one window cannot hide it from the others.
+    if (notify) for (const listener of listeners) listener();
   }
-  const ready = read().catch((reason: unknown) => {
+  const ready = read(false).catch((reason: unknown) => {
     error = reason instanceof Error ? reason.message : String(reason);
   });
   let watcher: FSWatcher | null = null;
@@ -76,17 +86,13 @@ export function createSettingsFile(path = settingsPath()) {
   const changed = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      void read().then(
-        (fresh) => {
-          if (fresh) for (const listener of listeners) listener();
-        },
-        () => {},
-      );
+      void read().catch(() => {});
     }, 80);
   };
   async function startWatch() {
     if (watcher) return;
     await mkdir(dirname(path), { recursive: true }).catch(() => {});
+    if (watcher || !listeners.size) return;
     try {
       // The folder, as an editor that saves by replacing the file makes a new one.
       watcher = watch(dirname(path), (_event, name) => {
@@ -100,23 +106,34 @@ export function createSettingsFile(path = settingsPath()) {
   let writing: Promise<unknown> = Promise.resolve();
   async function setNow(key: string, value: SettingValue | null) {
     await ready;
-    let current: Record<string, unknown> = {};
-    try {
-      const parsed: unknown = text.trim() ? JSON.parse(text) : {};
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-        current = parsed as Record<string, unknown>;
-    } catch {
-      throw new Error(`${path} is not valid JSON; fix it before Med writes to it.`);
-    }
-    const { [key]: _old, ...rest } = current;
-    const next = `${JSON.stringify(value === null ? rest : { ...current, [key]: value }, null, 2)}\n`;
     await mkdir(dirname(path), { recursive: true });
-    const temporary = `${path}.${randomUUID()}.tmp`;
-    await writeFile(temporary, next);
-    await rename(temporary, path);
-    await read();
-    for (const listener of listeners) listener();
-    return { path, settings, error };
+    // An agent may have saved since our last refresh. Merge into the entire
+    // on-disk document, including keys this version does not understand.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = await load();
+      let current: Record<string, unknown>;
+      try {
+        current = document(before);
+      } catch {
+        throw new Error(`${path} must contain a valid JSON object before Med can change it.`);
+      }
+      if (value === null) delete current[key];
+      else current[key] = value;
+      const next = `${JSON.stringify(current, null, 2)}\n`;
+      const temporary = `${path}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, next);
+        // If a save arrived while the temporary was being written, retry
+        // from that version. A file being edited continuously wins.
+        if ((await load()) !== before) continue;
+        await rename(temporary, path);
+      } finally {
+        await rm(temporary, { force: true });
+      }
+      await read();
+      return { path, settings, error };
+    }
+    throw new Error(`${path} changed while saving. Try again after the edit finishes.`);
   }
   return {
     path,

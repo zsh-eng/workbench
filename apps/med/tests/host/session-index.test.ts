@@ -1,13 +1,23 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, realpath, utimes, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SessionEvent } from "../../src/shared/agent-session";
 import type { Thread, ThreadList } from "../../src/shared/threads";
 import { startHost, type RunningHost } from "../../src/host/server";
-import { claudeProjectFolder } from "../../src/host/session-index";
+import * as transcripts from "../../src/host/agent-transcripts";
+import { claudeProjectFolder, createSessionIndex } from "../../src/host/session-index";
 import { readServerEvents } from "../../src/web/data/sse";
 import { removeFolder } from "./remove-folder";
 
@@ -138,6 +148,37 @@ async function codex(home: string, cwd: string, id: string, prompt: string, day 
   );
   return path;
 }
+
+test("a recent scan repairs an archived path before the next direct read", async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "med-scanned-rollout-")));
+  directories.push(home);
+  const session = { agent: "codex" as const, id: "019a0000-4444-7444-8444-444444444444" };
+  const recent = await codex(home, home, session.id, "Tides.");
+  const archive = join(home, ".codex", "archived_sessions");
+  await mkdir(archive);
+  const saved = join(archive, basename(recent));
+  await rename(recent, saved);
+  const index = createSessionIndex({
+    repositories: () => [],
+    settingsFile: join(home, "settings.json"),
+    home: () => home,
+  });
+  const find = vi.spyOn(transcripts, "findTranscript");
+  try {
+    const first = await index.session(session);
+    expect(first?.path).toBe(saved);
+    await rename(saved, recent);
+    find.mockClear();
+    await index.scan();
+    expect(index.known(first!.key)?.path).toBe(recent);
+    expect((await index.session(session))?.path).toBe(recent);
+    expect((await index.session(session))?.path).toBe(recent);
+    expect(find).not.toHaveBeenCalled();
+  } finally {
+    find.mockRestore();
+    index.close();
+  }
+});
 
 /** Sets a file's modification time to `ago` milliseconds before now. */
 const age = (path: string, ago: number) =>

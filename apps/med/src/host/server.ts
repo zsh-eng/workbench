@@ -1,3 +1,4 @@
+import { createAssetReader, type EmbeddedAssets } from "./static-assets";
 import { serveMedia, mediaHeaders } from "./media";
 import { imagesText, pruneImages, saveImages } from "./prompt-images";
 import { mediaType } from "../shared/media";
@@ -230,7 +231,7 @@ import {
   type SavedReviewCreate,
 } from "../shared/saved-review";
 import { defaultStateDirectory, getPersistentToken, publishConnection } from "./runtime/connection";
-import { readEnough, readTurns, threadText, transcriptEvents } from "./thread-read";
+import { readTurns, threadText, transcriptEvents } from "./thread-read";
 import { medCommand } from "./runtime/med-command";
 import { ownedEnvironment, writeMedCommand } from "./thread-agents";
 import { lastSaid } from "../shared/comment-thread";
@@ -239,7 +240,7 @@ import type { ServiceManager } from "./service/manager";
 
 export interface StartHostOptions {
   service?: ServiceManager;
-  assets?: (path: string) => Promise<Uint8Array | undefined>;
+  assets?: EmbeddedAssets;
   repo: string;
   fileMode?: boolean;
   repos?: readonly string[];
@@ -844,19 +845,20 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
    * session thread's, by its key, or the session that handed off a review.
    * Undefined for a review that no session handed off.
    */
-  const threadSession = async (id: string): Promise<AgentSession | undefined> => {
+  type LocatedSession = { session: AgentSession; path?: string };
+  const locateSession = async (id: string): Promise<LocatedSession | undefined> => {
     const parsed = parseSessionKey(id);
     if (!parsed) {
       if (!REVIEW_ID.test(id))
         throw new HostError("thread-not-found", "Med has no thread with this ID.", 404);
       const review = await savedReviews.get(id);
-      return review.session && threadSession(sessionKey(review.session));
+      return review.session && locateSession(sessionKey(review.session));
     }
     // If this session key names an inner agent ID owned by a canonical ACP/Pi
     // runner (e.g. `pi-<pi-uuid>` -> `acp-<med-uuid>`), route to the canonical
     // session so SSE streams and messages never split or spawn a duplicate Pi.
     const canonical = ownedSessions.sessionOfAgentId(parsed.agent, parsed.id);
-    if (canonical && canonical.id !== parsed.id) return canonical;
+    if (canonical && canonical.id !== parsed.id) return { session: canonical };
     // Only a session that Med lists: one it keeps or runs, one that handed
     // off a review, or one it found. Med does not read other transcripts.
     const kept = store.entry(id)?.session ?? ownedSessions.get(parsed.id)?.session;
@@ -872,14 +874,27 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         : await found.session({ agent: parsed.agent, id: parsed.id }).catch(() => undefined);
     const base = kept ?? (read && { agent: read.agent, id: read.id, cwd: read.cwd });
     if (!base) throw new HostError("thread-not-found", "Med has no thread with this ID.", 404);
-    return read?.cwd ? { ...base, cwd: read.cwd } : base;
+    return { session: read?.cwd ? { ...base, cwd: read.cwd } : base, path: read?.path };
   };
-  /** A thread's session, which a session route needs. */
-  const requireSession = async (id: string) => {
-    const session = await threadSession(id);
-    if (!session)
+  const threadSession = async (id: string) => (await locateSession(id))?.session;
+  const requireLocation = async (id: string) => {
+    const location = await locateSession(id);
+    if (!location)
       throw new HostError("session-not-found", "This thread has no agent session.", 404);
-    return session;
+    return location;
+  };
+  const requireSession = async (id: string) => (await requireLocation(id)).session;
+
+  // The session index just checked the transcript while resolving cwd. Reuse
+  // that path within the request so a page, a stream and an agent read don't
+  // each walk every day of Codex history again. If the file moved, locate it
+  // from scratch. The path stays out of the AgentSession we give to clients.
+  const sessionFile = async (id: string) => {
+    const { session, path } = await requireLocation(id);
+    return {
+      session,
+      path: path ?? (session.agent === "acp" ? undefined : await findTranscript(session)),
+    };
   };
 
   /** The key that a thread's agent hands its reviews off with: its newest
@@ -1143,6 +1158,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   const latestRequests = new Map<string, () => void>();
   const embeddedAssets =
     options.assets ?? (globalThis as { __medAssets?: StartHostOptions["assets"] }).__medAssets;
+  const readAsset = createAssetReader(embeddedAssets);
   const webRoot =
     options.webRoot ??
     resolve(
@@ -1155,7 +1171,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     try {
       const html =
         (await embeddedAssets?.("/index.html")) ?? (await readFile(join(webRoot, "index.html")));
-      return webEntry(Buffer.from(html).toString("utf8"));
+      return html instanceof Uint8Array ? webEntry(Buffer.from(html).toString("utf8")) : null;
     } catch {
       return null;
     }
@@ -1779,7 +1795,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         const readRoute = /^\/api\/sessions\/([A-Za-z0-9_-]+)\/read$/.exec(url.pathname);
         if (readRoute && request.method === "GET") {
           const threadId = readRoute[1]!;
-          const session = await requireSession(threadId);
+          const { session, path } = await sessionFile(threadId);
           const last = url.searchParams.get("last");
           const choice = {
             ...(last !== null
@@ -1791,14 +1807,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           if (session.agent === "acp")
             read = { events: await ownedSessions.events(session.id), complete: true };
           else {
-            const path = await findTranscript(session);
             if (!path)
               throw new HostError(
                 "transcript-not-found",
                 "The session's transcript is not on this computer.",
                 404,
               );
-            read = await transcriptEvents(session, path, (events) => readEnough(events, choice));
+            read = await transcriptEvents(session, path, choice);
           }
           const entry = threads.entry(threadId);
           const text = threadText(
@@ -1821,15 +1836,12 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           url.pathname,
         );
         if (sessionPage && request.method === "GET") {
-          const session = await requireSession(sessionPage[1]!);
-          const own = session && session.agent !== "acp" && (await findTranscript(session));
+          const { session, path: own } = await sessionFile(sessionPage[1]!);
           // A fork before its first prompt reads the session that it forks.
           const fork =
-            session && !own && sessionPage[2] !== "transcript"
-              ? await forkSource(session)
-              : undefined;
+            !own && sessionPage[2] !== "transcript" ? await forkSource(session) : undefined;
           const path = own || fork?.path;
-          if (!session || !path)
+          if (!path)
             throw new HostError(
               "transcript-not-found",
               "The session's transcript is not on this computer.",
@@ -1869,9 +1881,9 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         // as the agent writes them.
         const sessionRoute = /^\/api\/sessions\/([A-Za-z0-9_-]+)\/events$/.exec(url.pathname);
         if (sessionRoute && request.method === "GET") {
-          const session = await requireSession(sessionRoute[1]!);
+          const { session, path: own } = await sessionFile(sessionRoute[1]!);
           const runner = ownedSessions.get(session.id);
-          let path = session.agent === "acp" ? undefined : await findTranscript(session);
+          let path = own;
           if (!path && session.agent !== "acp" && !runner)
             throw new HostError(
               "transcript-not-found",
@@ -4405,15 +4417,14 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       const rel = relative(webRoot, file);
       if (rel.startsWith("..") || isAbsolute(rel))
         throw new HostError("invalid-path", "This asset path is not valid.", 403);
-      let data: Buffer;
+      let asset;
       try {
-        const embedded = await embeddedAssets?.(appRoute ? "/index.html" : path);
-        if (embedded) data = Buffer.from(embedded);
-        else {
-          const info = await stat(file);
-          if (!info.isFile() || info.size > 32 * 1024 * 1024) throw new Error("not an asset");
-          data = await readFile(file);
-        }
+        asset = await readAsset(
+          appRoute ? "/index.html" : path,
+          file,
+          request.headers["accept-encoding"],
+          request.method === "HEAD",
+        );
       } catch {
         if (appRoute) {
           response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -4424,8 +4435,16 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         }
         throw new HostError("not-found", "This application asset does not exist.", 404);
       }
+      if (!asset) {
+        response.writeHead(406, { vary: "Accept-Encoding", "cache-control": "no-store" });
+        response.end();
+        return;
+      }
       response.writeHead(200, {
         "content-type": MIME[extname(file)] ?? "application/octet-stream",
+        "content-length": asset.length,
+        ...(asset.vary ? { vary: "Accept-Encoding" } : {}),
+        ...(asset.gzip ? { "content-encoding": "gzip" } : {}),
         // Build assets and fonts keep their content in their names. Browsers
         // revalidate the manifest and icons so an installed app sees updates.
         "cache-control":
@@ -4439,7 +4458,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         "content-security-policy":
           "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
       });
-      response.end(request.method === "HEAD" ? undefined : data);
+      response.end(asset.data);
     })()
       .catch((error: unknown) => {
         // A request that fails because the host closes gets no answer, as

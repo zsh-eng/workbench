@@ -1,7 +1,7 @@
-import { stat } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import type { SessionEvent } from "../shared/agent-session";
 import type { AgentSession } from "../shared/saved-review";
-import { readTranscriptPage } from "./agent-transcripts";
+import { readParentPage } from "./agent-transcripts";
 
 // A thread as text, for another agent (`med thread read`, docs/usage/threads.md):
 // the user's prompts, the agent's replies, and one line of each turn's tools.
@@ -139,23 +139,59 @@ export function threadText(
   return `${[...head, ...texts.slice(from)].join("\n\n")}\n`;
 }
 
-/** A transcript's updates, oldest first, read from its end in pages until
- * `enough` says the turns suffice. */
+/** Keep only the fields readTurns uses. In particular, a tool's output and
+ * screenshots must not stay in memory while --all reads the next page. */
+function textEvent(event: SessionEvent): SessionEvent | undefined {
+  const { at, update } = event;
+  if (update._meta?.med?.parentToolCallId) return;
+  switch (update.sessionUpdate) {
+    case "user_message_chunk":
+    case "agent_message_chunk":
+      return update.content.type === "text" ? event : undefined;
+    case "tool_call":
+      return {
+        at,
+        update: { sessionUpdate: "tool_call", toolCallId: update.toolCallId, title: update.title },
+      };
+    case "compaction_update":
+      return {
+        at,
+        update: {
+          sessionUpdate: "compaction_update",
+          compactionId: update.compactionId,
+          status: update.status,
+        },
+      };
+  }
+}
+
+/** Start a short read with the last 64 KiB. A long turn quickly grows the
+ * window while keeping individual reads bounded. --all starts at byte 0. */
 export async function transcriptEvents(
   session: Pick<AgentSession, "agent" | "id">,
   path: string,
-  enough: (events: SessionEvent[]) => boolean = () => false,
+  choice: ReadChoice = {},
 ) {
-  const pages: SessionEvent[][] = [];
-  let before = (await stat(path)).size;
-  while (before > 0) {
-    const page = await readTranscriptPage(session, path, before);
-    pages.unshift(page.events);
-    if (page.start >= before) break;
-    before = page.start;
-    if (enough(pages.flat())) break;
+  // A provider can replace a rollout while we read. Keep one handle and
+  // one high-water mark across all pages, ignoring later appends.
+  const handle = await open(path, "r");
+  try {
+    const { size, mtimeMs } = await handle.stat();
+    let bytes = choice.all ? size : choice.last ? 64 * 1024 : 256 * 1024;
+    let page = await readParentPage(session.agent, handle, size, bytes, textEvent);
+    // Grow the same window rather than joining independently parsed
+    // pieces. Provider state can span an arbitrarily long tool call.
+    while (page.start && !readEnough(page.events, choice)) {
+      bytes *= 4;
+      page = await readParentPage(session.agent, handle, size, bytes, textEvent);
+    }
+    const after = await handle.stat();
+    if (after.size < size || (after.size === size && after.mtimeMs !== mtimeMs))
+      throw new Error("The transcript changed during the read. Try again.");
+    return { events: page.events, complete: page.start === 0 };
+  } finally {
+    await handle.close();
   }
-  return { events: pages.flat(), complete: before <= 0 };
 }
 
 /** Whether the updates hold more than the turns that the choice prints: the
@@ -164,6 +200,7 @@ export function readEnough(events: SessionEvent[], choice: ReadChoice) {
   if (choice.all) return false;
   const turns = readTurns(events);
   if (choice.last !== undefined) return turns.length > choice.last;
+  if (turns.length < 2) return false;
   let size = 0;
   for (const turn of [...turns].reverse()) {
     size += turnText(turn, "").length;

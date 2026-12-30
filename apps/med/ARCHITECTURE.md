@@ -74,7 +74,7 @@ flowchart TB
 
 | Responsibility                               | Implementation                                                                         |
 | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Diff rendering, line virtualization, context | `@pierre/diffs` 1.6.4; one CodeView, no second virtualizer                             |
+| Diff rendering, line virtualization, context | `@pierre/diffs` uses one CodeView for rendering and virtualization                     |
 | File trees                                   | `@pierre/trees`                                                                        |
 | Syntax tokens                                | `@pierre/highlights` ([syntax highlighting](#syntax-highlighting))                     |
 | Editing                                      | CodeMirror 6 and `@replit/codemirror-vim`, loaded on demand                            |
@@ -190,6 +190,24 @@ Review and source caches have byte and entry limits (`src/shared/byte-lru.ts`).
 Pierre gets a separate render copy, because context hydration changes metadata.
 Cache limits are not a process memory limit. Host requests, event streams, file
 inputs, note text, and note count have limits too.
+
+### Public web assets
+
+Only versioned `/assets/` JS and CSS from 1 KiB to 2 MiB are candidates for
+gzip. The packaged executable embeds one copy of each file, precompressed
+when that saves space. A browser can receive those bytes directly, and the
+host expands the file asynchronously for an identity client. The Node build
+keeps the ordinary Vite tree and compresses on demand, sharing concurrent
+requests. Its per-host cache counts pending and finished entries against 128
+files and 8 MiB of original bytes. A burst beyond the budget can use the
+identity representation. No interactive page or API response goes through
+this compressor.
+
+GET and HEAD negotiate the same representation with `Accept-Encoding`.
+A response that may vary carries `Vary: Accept-Encoding` and the selected
+length. The host returns 406 when the client excludes every available
+representation. Tests cover the wire contract and cache reuse in
+`tests/host/host.test.ts` and `tests/host/static-assets.test.ts`.
 
 ## Repositories and workspaces
 
@@ -407,6 +425,26 @@ one off. `POST /api/threads/:id/close`
 with `removeWorktree` also runs `git worktree remove` without force, so Git
 keeps a worktree with changes and the host returns 409; it refuses a worktree
 that another tab uses. The branch stays.
+
+`med thread read` and the browser share the provider parsers. The host
+reuses the verified transcript path within one request. The browser can
+expand subagents. A text read needs only the parent, so it never opens a
+child transcript. It starts with a 64 KiB tail for `--last` or 256 KiB for
+the default text budget. The window grows as needed, with reads of at most
+4 MiB. A second prompt boundary guards against partial prompts. `--all`
+starts at byte zero. Each read pins an open file and replays the window in
+order through one parser, discarding tool bodies and images. The prompt
+index publishes byte offsets only for complete records. It expects append
+or atomic replacement and checks the header and old end before extending
+the index. An in-place rewrite confined to the middle can go undetected
+when the file grows.
+
+To measure the host and CLI separately after `bun run heavy bun run build:med`,
+run `bun run heavy node apps/med/scripts/perf/thread-read.mjs 6631` at the
+root with a free port. It uses a disposable home, generated transcripts and
+a local host. Two warmup calls precede each timed series. Pass a built
+`dist/cli.js` and a packaged executable as the next two arguments to include
+fresh launches of the packaged CLI.
 
 ### Panes
 
@@ -787,6 +825,15 @@ watchers, and the vault index queue. A private exclusive lock stops two managed
 servers from owning one state directory. `med web` starts a detached server
 only when needed; `med serve` runs the same owner in the foreground. Login
 service installation is a separate, explicit operation.
+
+The [settings file](docs/usage/settings.md) is shared by agents and the
+browser. The host reads the latest JSON object before merging a browser
+patch, retains unknown keys and retries if the file changed during staging.
+A malformed file keeps the last good settings active and blocks writes.
+The watcher and explicit reads publish changes to open windows. An agent
+should save a complete JSON object by atomic replacement and verify its
+edit. Independent processes can still race between the final read and
+rename.
 
 `GET /api/build` reports whether the code on disk differs from the running
 code. `POST /api/service/restart` first runs `--version` from disk, so a broken

@@ -1,4 +1,6 @@
-import { mkdtemp, readdir, writeFile, rm, mkdir } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
+import { gzipCandidate } from "../src/host/static-assets";
+import { mkdtemp, readdir, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join, relative } from "node:path";
 const root = resolve(import.meta.dir, "..");
@@ -9,16 +11,35 @@ try {
   const files = (await readdir(web, { recursive: true, withFileTypes: true }))
     .filter((e) => e.isFile() && !e.name.endsWith(".map"))
     .map((e) => join(e.parentPath, e.name));
-  const imports = files.map(
-    (file, i) => `import asset${i} from ${JSON.stringify(file)} with {type:"file"};`,
-  );
-  const map = files.map(
-    (file, i) => `${JSON.stringify("/" + relative(web, file).split("\\").join("/"))}:asset${i}`,
-  );
+  // Embed a single representation. Browsers get the compressed bytes
+  // directly, and an identity client can still request the original.
+  const imports: string[] = [];
+  const map: string[] = [];
+  for (const [i, file] of files.entries()) {
+    const path = "/" + relative(web, file).split("\\").join("/");
+    let source = file;
+    let value = `asset${i}`;
+    const size = Bun.file(file).size;
+    if (gzipCandidate(path, size)) {
+      const gzip = gzipSync(await readFile(file), { level: 7 });
+      if (gzip.length < size) {
+        source = join(temporary, `asset${i}.gz`);
+        await writeFile(source, gzip);
+        value = `[asset${i},${size}]`;
+      }
+    }
+    imports.push(`import asset${i} from ${JSON.stringify(source)} with {type:"file"};`);
+    map.push(`${JSON.stringify(path)}:${value}`);
+  }
   const entry = join(temporary, "entry.ts");
   await writeFile(
     entry,
-    `${imports.join("\n")}\nconst assets:Record<string,string>={${map.join(",")}};\n(globalThis as any).__medAssets=async(path:string)=>assets[path]?Bun.file(assets[path]).bytes():undefined;\nif(process.argv[2]==="__hold")await import(${JSON.stringify(join(root, "src", "host", "holder.ts"))});\nelse if(process.argv[2]==="__pi")await import(${JSON.stringify(join(root, "src", "host", "pi-acp.ts"))});\nelse await import(${JSON.stringify(join(root, "src", "cli", "index.ts"))});\n`,
+    `${imports.join("\n")}\nconst assets:Record<string,string | [string,number]>={${map.join(",")}};\n(globalThis as any).__medAssets=async(path:string)=>{
+  const entry=assets[path];
+  if (!entry) return;
+  if (typeof entry==="string") return Bun.file(entry).bytes();
+  return {gzip:await Bun.file(entry[0]).bytes(),size:entry[1]};
+};\nif(process.argv[2]==="__hold")await import(${JSON.stringify(join(root, "src", "host", "holder.ts"))});\nelse if(process.argv[2]==="__pi")await import(${JSON.stringify(join(root, "src", "host", "pi-acp.ts"))});\nelse await import(${JSON.stringify(join(root, "src", "cli", "index.ts"))});\n`,
   );
   await mkdir(resolve(output, ".."), { recursive: true });
   const build = await Bun.build({

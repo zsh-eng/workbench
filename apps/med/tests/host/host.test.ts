@@ -622,6 +622,25 @@ describe("HTTP boundary", () => {
     await writeFile(path, JSON.stringify({ "diffs.layout": "split", "code.textSize": 14 }));
     await until('"code.textSize":14');
     expect(received).toContain('"diffs.layout":"split"');
+    // An editor can save before the UI changes an unrelated key. Keep
+    // fields this Med does not display, and let a GET see the save first.
+    await writeFile(
+      path,
+      JSON.stringify({ "diffs.layout": "split", "code.textSize": 16, custom: { version: 1 } }),
+    );
+    await (await fetch(`${base}/api/settings`, { headers })).json();
+    await until('"code.textSize":16');
+    await writeFile(
+      path,
+      JSON.stringify({ "diffs.layout": "split", "code.textSize": 14, custom: { version: 2 } }),
+    );
+    expect((await put({ key: "diffs.wrap", value: false })).status).toBe(200);
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+      "diffs.layout": "split",
+      "code.textSize": 14,
+      "diffs.wrap": false,
+      custom: { version: 2 },
+    });
     abort.abort();
     // A file mid-edit keeps what Med read last, and says why.
     await writeFile(path, "{ broken");
@@ -631,6 +650,7 @@ describe("HTTP boundary", () => {
     expect((await (await fetch(`${base}/api/settings`, { headers })).json()).settings).toEqual({
       "diffs.layout": "split",
       "code.textSize": 14,
+      "diffs.wrap": false,
     });
     await rm(folder, { recursive: true, force: true });
   });
@@ -749,6 +769,49 @@ describe("HTTP boundary", () => {
     const first = await stream.body!.getReader().read();
     expect(new TextDecoder().decode(first.value)).toContain("event: ready");
     streamAbort.abort();
+  });
+  test("serves versioned public chunks in gzip while keeping HTML and APIs plain", async () => {
+    const repo = await repository();
+    await commit(repo, "one\n", "first");
+    const webRoot = join(repo, "web");
+    await mkdir(join(webRoot, "assets"), { recursive: true });
+    const body = "/* A generated source line. 🌕 */\n".repeat(100);
+    const file = "/assets/app-sH3_g5eB.js";
+    await writeFile(join(webRoot, file), body);
+    await writeFile(join(webRoot, "index.html"), body);
+    const host = await startHost({ repo, webRoot });
+    hosts.push(host);
+    const get = (path: string, accept = "gzip", method = "GET") =>
+      fetch(`http://127.0.0.1:${host.port}${path}`, {
+        method,
+        headers: { "accept-encoding": accept, authorization: `Bearer ${host.token}` },
+      });
+    const zipped = await get(file);
+    expect(zipped.headers.get("content-encoding")).toBe("gzip");
+    expect(zipped.headers.get("vary")).toBe("Accept-Encoding");
+    expect(zipped.headers.get("cache-control")).toContain("immutable");
+    expect(Number(zipped.headers.get("content-length"))).toBeLessThan(Buffer.byteLength(body));
+    expect(await zipped.text()).toBe(body);
+    const head = await get(file, "gzip", "HEAD");
+    expect(head.headers.get("content-length")).toBe(zipped.headers.get("content-length"));
+    expect(head.headers.get("content-encoding")).toBe("gzip");
+    expect(await head.text()).toBe("");
+    const plain = await get(file, "gzip;q=0, *");
+    expect(plain.headers.get("content-encoding")).toBeNull();
+    expect(plain.headers.get("vary")).toBe("Accept-Encoding");
+    expect(Number(plain.headers.get("content-length"))).toBe(Buffer.byteLength(body));
+    expect(await plain.text()).toBe(body);
+    expect((await get(file, "br, identity;q=0")).status).toBe(406);
+    expect((await get("/settings", "*;q=0")).status).toBe(406);
+    for (const route of ["/", "/settings", "/api/settings", "/api/build"]) {
+      const page = await get(route);
+      expect(page.status).toBe(200);
+      expect(page.headers.get("content-encoding")).toBeNull();
+    }
+    // Even during a local rebuild, do not let a stale gzip entry hide the new file.
+    const changed = body + "// appended";
+    await writeFile(join(webRoot, file), changed);
+    expect(await (await get(file)).text()).toBe(changed);
   });
   test("serves assets only within the web root", async () => {
     const repo = await repository();

@@ -1,4 +1,4 @@
-import { open, readdir, stat } from "node:fs/promises";
+import { open, readdir, stat, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { SessionEvent, SessionUpdate, ToolCallContent } from "../shared/agent-session";
 import { createClaudeTranscriptReader } from "../shared/agent-session-claude";
@@ -183,6 +183,14 @@ async function readLines(path: string, offset: number, limit = Number.POSITIVE_I
     };
   } finally {
     await handle.close();
+  }
+}
+
+async function readExactly(handle: FileHandle, buffer: Buffer, position: number) {
+  for (let read = 0; read < buffer.length;) {
+    const { bytesRead } = await handle.read(buffer, read, buffer.length - read, position + read);
+    if (!bytesRead) throw new Error("The transcript changed during the read. Try again.");
+    read += bytesRead;
   }
 }
 
@@ -758,6 +766,53 @@ export function createTranscriptFeeds(linger = FEED_LINGER_MS) {
 /** An earlier page reads at most this much before its end. */
 const PAGE_BYTES = 4 * 1024 * 1024;
 
+/** A text-only read needs the parent transcript. The browser's richer page
+ * below also follows every child and includes tool results and images. */
+export async function readParentPage(
+  agent: AgentSession["agent"],
+  handle: FileHandle,
+  before: number,
+  bytes: number,
+  keep: (event: SessionEvent) => SessionEvent | undefined,
+) {
+  const start = Math.max(0, before - bytes);
+  const reader = createTranscriptReader(agent);
+  const events: SessionEvent[] = [];
+  // Replay forwards with a single reader. Claude, for example, reconciles
+  // queued prompts with their echo across arbitrarily large tool results.
+  // Only the pending line crosses a buffer boundary, in bytes so a UTF-8
+  // codepoint split between reads survives intact.
+  let partial = start > 0;
+  let pending: Buffer[] = [];
+  for (let offset = start; offset < before;) {
+    const chunk = Buffer.alloc(Math.min(before - offset, PAGE_BYTES));
+    await readExactly(handle, chunk, offset);
+    offset += chunk.length;
+    let from = 0;
+    if (partial) {
+      from = chunk.indexOf(10) + 1;
+      if (!from) continue;
+      partial = false;
+    }
+    const end = offset === before ? chunk.length : chunk.lastIndexOf(10) + 1;
+    if (!end) {
+      pending.push(chunk);
+      continue;
+    }
+    const body = chunk.subarray(from, end);
+    const complete = pending.length ? Buffer.concat([...pending, body]) : body;
+    pending = end < chunk.length ? [chunk.subarray(end)] : [];
+    for (const line of complete.toString("utf8").split("\n")) {
+      if (!line) continue;
+      for (const event of reader.line(line)) {
+        const selected = keep(event);
+        if (selected) events.push(selected);
+      }
+    }
+  }
+  return { events: events.sort((a, b) => a.at - b.at), start };
+}
+
 /**
  * The updates of the lines before byte offset `before`: a page that ends
  * where the first view or the page after it starts. Subagents that the page
@@ -769,7 +824,7 @@ export async function readTranscriptPage(
   before: number,
 ) {
   const end = Math.min(Math.max(0, before), (await stat(path)).size);
-  const { lines, first: start } = await readSpan(path, Math.max(0, end - PAGE_BYTES), end);
+  const { lines, first: start } = await readSpan(path, end - PAGE_BYTES, end);
   const events: SessionEvent[] = [];
   if (session.agent === "codex") {
     // The spawn's output and its activity event both name the child.
@@ -826,17 +881,36 @@ export interface TranscriptTurn {
   text: string;
 }
 const MAX_TURN_INDEXES = 32;
-const turnIndexes = new Map<
-  string,
-  { modifiedAt: number; scanned: number; turns: TranscriptTurn[] }
->();
-/** Lines that can be a prompt: a user line that is not a tool result. */
+interface TurnIndex {
+  dev: number;
+  ino: number;
+  size: number;
+  modifiedAt: number;
+  changedAt: number;
+  scanned: number;
+  edge: Buffer;
+  turns: TranscriptTurn[];
+}
+const turnIndexes = new Map<string, TurnIndex>();
+
+// Providers normally append. An editor may rewrite a longer file in
+// place, keeping its inode. Check the header and the previous end before
+// reusing offsets. Keep these bytes independent of the 4 MiB scan buffer.
+async function indexEdge(handle: FileHandle, size: number) {
+  const length = Math.min(size, 512);
+  const bytes = Buffer.alloc(length);
+  const first = length < size ? 256 : length;
+  if (first) await readExactly(handle, bytes.subarray(0, first), 0);
+  if (first < length) await readExactly(handle, bytes.subarray(first), size - 256);
+  return bytes;
+}
+
+// All three readers accept a message with role "user". In Codex this is a
+// response_item, not the event_msg echo named "user_message". Keep the byte
+// filter permissive. The provider's own reader decides what is a prompt.
 const promptLine = (agent: AgentSession["agent"], line: string) =>
-  agent === "codex"
-    ? line.includes('"user_message"')
-    : agent === "pi"
-      ? line.includes('"message"') && line.includes('"user"')
-      : line.includes('"type":"user"') && !line.includes('"tool_result"');
+  line.includes('"user"') &&
+  (agent === "claude" ? !line.includes('"tool_result"') : line.includes('"message"'));
 
 /**
  * Each prompt in a transcript, with its byte offset. One scan reads the file
@@ -846,28 +920,49 @@ export async function transcriptTurns(
   session: Pick<AgentSession, "agent" | "id">,
   path: string,
 ): Promise<TranscriptTurn[]> {
-  const info = await stat(path);
-  let index = turnIndexes.get(path);
-  if (!index || info.size < index.scanned) index = { modifiedAt: 0, scanned: 0, turns: [] };
-  if (index.modifiedAt === info.mtimeMs) {
+  const known = turnIndexes.get(path);
+  const current = known && (await stat(path));
+  if (
+    current &&
+    known.dev === current.dev &&
+    known.ino === current.ino &&
+    known.size === current.size &&
+    known.modifiedAt === current.mtimeMs &&
+    known.changedAt === current.ctimeMs
+  ) {
     // Refresh LRU order.
     turnIndexes.delete(path);
-    turnIndexes.set(path, index);
-    return index.turns;
+    turnIndexes.set(path, known);
+    return known.turns;
   }
+  // Never append to the published array. Two windows may ask for the new
+  // turns concurrently, or a session file may be replaced at the same path.
   const handle = await open(path, "r");
-  const reader = createTranscriptReader(session.agent);
   try {
-    let offset = index.scanned;
+    const info = await handle.stat();
+    const previous =
+      known &&
+      known.dev === info.dev &&
+      known.ino === info.ino &&
+      info.size > known.size &&
+      known.edge.equals(await indexEdge(handle, known.size))
+        ? known
+        : undefined;
+    const turns = previous ? previous.turns.slice() : [];
+    const reader = createTranscriptReader(session.agent);
+    const edge = await indexEdge(handle, info.size);
+    let offset = previous?.scanned ?? 0;
     while (offset < info.size) {
       const length = Math.min(PAGE_BYTES, info.size - offset);
+      // A short file read is not evidence of a line larger than a page.
       const buffer = Buffer.alloc(length);
-      await handle.read(buffer, 0, length, offset);
+      await readExactly(handle, buffer, offset);
       const end = buffer.lastIndexOf(10);
       // One line longer than a page: skip it whole.
       if (end < 0) {
         if (offset + length >= info.size) break;
         const next = await nextLine(handle, offset + length, info.size);
+        if (next === undefined) break;
         offset = next;
         continue;
       }
@@ -882,8 +977,8 @@ export async function transcriptTurns(
               continue;
             const text = update.content.text.trim().split("\n")[0]!.slice(0, 160);
             // Commands and reminders that Claude Code writes as user lines are not prompts.
-            if (text && !text.startsWith("<"))
-              index.turns.push({ offset: offset + lineStart, at: event.at, text });
+            if (text && (!text.startsWith("<") || text.startsWith("<quote>")))
+              turns.push({ offset: offset + lineStart, at: event.at, text });
             break;
           }
         }
@@ -891,13 +986,20 @@ export async function transcriptTurns(
       }
       offset += end + 1;
     }
-    index.scanned = offset;
-    index.modifiedAt = info.mtimeMs;
     turnIndexes.delete(path);
-    turnIndexes.set(path, index);
+    turnIndexes.set(path, {
+      dev: info.dev,
+      ino: info.ino,
+      size: info.size,
+      modifiedAt: info.mtimeMs,
+      changedAt: info.ctimeMs,
+      scanned: offset,
+      edge,
+      turns,
+    });
     while (turnIndexes.size > MAX_TURN_INDEXES)
       turnIndexes.delete(turnIndexes.keys().next().value!);
-    return index.turns;
+    return turns;
   } finally {
     await handle.close();
   }
@@ -908,10 +1010,16 @@ async function nextLine(handle: Awaited<ReturnType<typeof open>>, from: number, 
   const buffer = Buffer.alloc(64 * 1024);
   let offset = from;
   while (offset < size) {
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+    const { bytesRead } = await handle.read(
+      buffer,
+      0,
+      Math.min(buffer.length, size - offset),
+      offset,
+    );
+    if (!bytesRead) break;
     const newline = buffer.subarray(0, bytesRead).indexOf(10);
     if (newline >= 0) return offset + newline + 1;
     offset += bytesRead;
   }
-  return size;
+  return undefined;
 }
