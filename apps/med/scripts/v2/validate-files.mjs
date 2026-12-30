@@ -45,9 +45,11 @@ export async function files({ page, world, check, panel, dialog, count }) {
     await option.first().waitFor();
   };
   await key("Meta+Shift+k");
+  // No wait for the palette. Even the first letter belongs in Find file.
+  await page.keyboard.type("stations.ts:6");
   await find.waitFor();
   check("Command Shift K opens Find file", await active(find));
-  await files("stations.ts:6");
+  check("the first keystrokes go to Find file", (await find.inputValue()) === "stations.ts:6");
   const preview = page.locator('[data-file-pane="preview"]');
   await preview.locator('[data-line="6"]').waitFor();
   check(
@@ -120,10 +122,21 @@ export async function files({ page, world, check, panel, dialog, count }) {
   await key("Meta+[");
   await page.waitForFunction(() => document.activeElement?.matches('[data-slot="task-editor"]'));
   check("Back returns to the draft before traversing thread history", await verifyDraft());
-  await key("Meta+Shift+k");
-  await files("Harbour list");
-  await key("Enter");
-  await reader.locator(".med-md-page").waitFor();
+  // Vault notes load independently. Enter must do exactly what a click on
+  // the enabled row does, even if the checkout takes another few seconds.
+  const pending = Promise.withResolvers();
+  const listing = "**/api/browse/list";
+  await page.route(listing, (route) => pending.resolve(route), { times: 1 });
+  await Promise.all([page.waitForRequest(listing), key("Meta+Shift+k")]);
+  const route = await pending.promise;
+  try {
+    await find.fill("Harbour list");
+    await option.filter({ hasText: "Harbour list.md" }).waitFor();
+    await key("Enter");
+    await reader.locator(".med-md-page").waitFor();
+  } finally {
+    await route.continue();
+  }
   check(
     "a vault note opens in the same reader",
     (await reader.getAttribute("aria-label")) === "Harbour list.md",

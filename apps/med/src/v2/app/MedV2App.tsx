@@ -1,3 +1,4 @@
+import FileWindow from "@/v2/app/FileWindow";
 import { fileTarget } from "@/v2/behaviors/file-target";
 import { useFileWindow, type Picker } from "@/v2/app/use-file-window";
 import { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
@@ -6,7 +7,7 @@ import { focusSidebarToggle } from "@/v2/effects/focus";
 import { platform } from "@/web/data/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
-import { lazy, Suspense, Activity, useCallback, useMemo, useState } from "react";
+import { Activity, useCallback, useMemo, useState } from "react";
 import type { TokenInputState } from "@/v2/behaviors/token-input";
 import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
@@ -42,8 +43,6 @@ import { TooltipLayer } from "@/v2/primitives/Tooltip";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
 import { browserFetch } from "@/web/data/live";
 import { useThreads } from "@/web/data/threads";
-
-const FileWindow = lazy(() => import("@/v2/app/FileWindow"));
 
 /**
  * The `/v2` window. It holds what the whole window shares: the theme, which
@@ -489,18 +488,16 @@ export default function MedV2App() {
         />
 
         {(files.picker || files.file) && (
-          <Suspense fallback={null}>
-            <FileWindow
-              picker={files.picker}
-              file={files.file}
-              vaults={vaults}
-              onOpen={(file) => {
-                if (compact) setLeftSidebarOpen(false);
-                files.open(file);
-              }}
-              onCancel={files.cancel}
-            />
-          </Suspense>
+          <FileWindow
+            picker={files.picker}
+            file={files.file}
+            vaults={vaults}
+            onOpen={(file) => {
+              if (compact) setLeftSidebarOpen(false);
+              files.open(file);
+            }}
+            onCancel={files.cancel}
+          />
         )}
         <div {...stylex.props(files.file ? styles.hidden : styles.contents)}>
           {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}

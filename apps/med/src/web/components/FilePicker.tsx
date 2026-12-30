@@ -661,7 +661,7 @@ function PickerContents({
                       : "Search file contents…"
                   }
                   onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return;
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                     if (event.key === "Tab" && !event.shiftKey && repoMatches.length) {
                       event.preventDefault();
                       event.preventBaseUIHandler();
@@ -674,23 +674,9 @@ function PickerContents({
                       selectRepository();
                       return;
                     }
-                    if (
-                      event.key === "Enter" &&
-                      busy &&
-                      !selectedResult?.repository &&
-                      !event.nativeEvent.isComposing
-                    ) {
-                      event.preventDefault();
-                      event.preventBaseUIHandler();
-                      return;
-                    }
-                    if (
-                      event.key === "Enter" &&
-                      !event.nativeEvent.isComposing &&
-                      (!busy || !!selectedResult?.repository) &&
-                      (!failure || !!selectedResult?.repository) &&
-                      selectedResult
-                    ) {
+                    // Both click and Enter use choose(). Vault results and scopes
+                    // are ready even while the checkout is still listing files.
+                    if (event.key === "Enter" && selectedResult && !failure) {
                       event.preventDefault();
                       event.preventBaseUIHandler();
                       choose(selectedResult);
@@ -710,7 +696,7 @@ function PickerContents({
                 )}
               </div>
               <div {...stylex.props(styles.actions, small && styles.narrowActions)}>
-                {api?.search && (
+                {api?.search && source && (
                   <div {...stylex.props(ui.paletteSegments)} role="group" aria-label="Search mode">
                     <button
                       type="button"
