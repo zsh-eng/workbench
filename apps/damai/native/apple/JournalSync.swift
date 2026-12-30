@@ -7,7 +7,7 @@ struct JournalPairing: Sendable {
     let address: String
     let token: String
 
-    fileprivate func endpoint() throws -> URLRequest {
+    func endpoint() throws -> URLRequest {
         let raw = address.trimmingCharacters(in: .journalSpaces)
         let key = token.trimmingCharacters(in: .journalSpaces)
         guard raw.range(of: #"^https?://(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]{1,5})?/?\z"#,

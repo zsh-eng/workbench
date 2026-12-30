@@ -43,7 +43,8 @@ private actor JournalImages {
 @MainActor
 final class JournalGallery: UIView {
     private var tiles = [UIButton]()
-    private var requests = [Task<Void, Never>]()
+    private var requests = [Int: Task<Void, Never>]()
+    private var pending = [Int: () -> Void]()
     private var place: JournalPlaceCard?
     private var widePair = false
 
@@ -56,14 +57,33 @@ final class JournalGallery: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    deinit { requests.forEach { $0.cancel() } }
+    deinit { requests.values.forEach { $0.cancel() } }
 
     func clear() {
-        requests.forEach { $0.cancel() }
+        requests.values.forEach { $0.cancel() }
         requests.removeAll()
+        pending.removeAll()
         tiles.removeAll()
         place = nil
         subviews.forEach { $0.removeFromSuperview() }
+    }
+
+    private func loadTile(_ index: Int, _ file: JournalFile, store: JournalLocal, show: @escaping (UIImage) -> Void) {
+        requests[index] = Task { [weak self] in
+            let image = try? await JournalImages.shared.image(file, in: store, preview: true)
+            guard let self, !Task.isCancelled, tiles.indices.contains(index) else { return }
+            requests[index] = nil
+            if let image { show(image) }
+            else {
+                tiles[index].setImage(JournalChrome.symbol("icloud.and.arrow.down"), for: .normal)
+                pending[index] = { [weak self] in self?.loadTile(index, file, store: store, show: show) }
+            }
+        }
+    }
+    func retryPhotos() {
+        let retries = pending.values
+        pending.removeAll()
+        for retry in retries { retry() }
     }
 
     func show(_ body: JournalBody, store: JournalLocal, host: UIViewController) {
@@ -110,12 +130,7 @@ final class JournalGallery: UIView {
                     viewer.restorePreview = showPreview
                     host.present(viewer, animated: JournalChrome.moving)
                 }, for: .touchUpInside)
-                requests.append(Task { [weak tile] in
-                    let image = try? await JournalImages.shared.image(photo.preview, in: store, preview: true)
-                    guard !Task.isCancelled else { return }
-                    if let image { showPreview(image) }
-                    else { tile?.setImage(JournalChrome.symbol("icloud.and.arrow.down"), for: .normal) }
-                })
+                loadTile(i, photo.preview, store: store, show: showPreview)
             }
         case .place:
             guard let lat = body.latitude, let lon = body.longitude else { return }

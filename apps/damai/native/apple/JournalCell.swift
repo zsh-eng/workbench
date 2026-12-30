@@ -244,6 +244,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         media = nil
     }
 
+    func retryPhotos() { (media as? JournalGallery)?.retryPhotos() }
     func stopAudio() { (media as? JournalSound)?.stop() }
 
     func display(_ layout: JournalLayout, store: JournalLocal, host: UIViewController) {

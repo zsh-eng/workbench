@@ -14,6 +14,8 @@ private final class JournalHeader: UIView {
 @MainActor
 final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataSource, UIGestureRecognizerDelegate {
     let store: JournalLocal
+    private let link: JournalLink
+    private var deferredRefresh = false
     let table = UITableView(frame: .zero, style: .plain)
     let composer = JournalComposer(frame: .zero)
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
@@ -47,6 +49,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     init(store: JournalLocal, demo: Bool = false) {
         self.store = store
+        link = store === JournalLocal.personal ? .personal : JournalLink(store: store)
         writer = JournalWriter(store: store, initial: JournalDraft())
         self.demo = demo
         super.init(nibName: nil, bundle: nil)
@@ -145,6 +148,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                                                name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(active),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(remote(_:)),
+                                               name: JournalLink.contentChanged, object: link)
         prepare()
     }
 
@@ -155,6 +160,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
         if #available(iOS 26, *) { navigationController?.interactiveContentPopGestureRecognizer?.delegate = self }
         table.scrollsToTop = true
+        if deferredRefresh { deferredRefresh = false; refresh() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -171,7 +177,15 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if composer.isRecording { finishVoice(false) }
     }
     @objc private func active() {
-        if ready { refresh() }
+        if ready, navigationController?.topViewController === self { refresh() }
+    }
+    @objc private func remote(_ event: Notification) {
+        guard (event.userInfo?["sender"] as? UIViewController) !== self else { return }
+        guard ready, navigationController?.topViewController === self, !sending else {
+            deferredRefresh = true
+            return
+        }
+        refresh()
     }
 
     private func prepare() {
@@ -189,6 +203,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 apply(Array(recent.suffix(40)), pin: true)
                 ready = true
                 composer.busy(false)
+                if deferredRefresh { deferredRefresh = false; refresh() }
             } catch { journalError(error) }
         }
     }
@@ -448,6 +463,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 earlier = previous.count > 40
                 later = next.count > 41
                 let entries = Array(previous.suffix(40)) + next.prefix(41)
+                if rows == Array(entries) && target == nil {
+                    if pinned && !table.isDragging { setOffset(bottom) }
+                    for case let cell as JournalCell in table.visibleCells { cell.retryPhotos() }
+                    updateJump()
+                    return
+                }
                 apply(Array(entries), pin: pinned, reveal: target?.message)
             } catch { journalError(error) }
         }
@@ -599,6 +620,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func sent(_ entry: JournalEntry, edit: Bool) {
+        link.submitted(in: self)
+        defer { if deferredRefresh { deferredRefresh = false; refresh() } }
         request += 1
         fetching = false
         if currentKind != nil && currentKind != entry.body.kind {
@@ -665,7 +688,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         heading.menu = UIMenu(children: [
             UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
-            UIMenu(options: .displayInline, children: items)
+            UIMenu(options: .displayInline, children: items),
+            UIAction(title: "Journal sync", image: UIImage(systemName: "arrow.triangle.2.circlepath")) { [weak self] _ in
+                guard let self else { return }
+                showSheet(JournalPairScreen(link: link, preview: demo))
+            }
         ])
         view.setNeedsLayout()
     }
