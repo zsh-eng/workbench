@@ -3,6 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Check,
   ChevronLeft,
+  ChevronRight,
   CodeXml,
   Ellipsis,
   FileSearch,
@@ -139,8 +140,10 @@ const s = stylex.create({
     textAlign: "start",
   },
   md: { width: 48, height: 48 },
+  disabled: { opacity: 0.32, cursor: "default" },
   dock: { justifyContent: "center", gap: 12, paddingBottom: 12, paddingInline: 10 },
   bar: {
+    "@media(max-width:345px)": { gap: 0, paddingInline: 4 },
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -152,13 +155,6 @@ const s = stylex.create({
     color: t.ink,
     boxShadow: t.shadow,
     pointerEvents: "auto",
-  },
-  label: {
-    width: "auto",
-    paddingInline: 12,
-    backgroundColor: t.chosen,
-    fontWeight: 520,
-    "@media(max-width:350px)": { paddingInline: 8, gap: 3 },
   },
   fab: {
     width: 56,
@@ -181,7 +177,7 @@ const more: Action = ["view.more", "Pane actions", Ellipsis, "more_vert"];
 const quick: Action = ["view.quickOpen", "Quick open", Search, "search"];
 const create: Action = ["note.new", "New note", SquarePen, "add"];
 const back: Action = ["history.back", "Back", ChevronLeft, "arrow_back"];
-const commands: Action = ["view.commands", "Commands", Ellipsis, "bolt"];
+const forward: Action = ["history.forward", "Forward", ChevronRight, "arrow_forward"];
 const attach: Action = ["note.attach", "Add attachment", Paperclip, "attach_file"];
 const find: Action = ["editor.find", "Find in note", FileSearch, "find_in_page"];
 const source: Action = ["editor.live", "Toggle Markdown source", CodeXml, "code"];
@@ -190,11 +186,13 @@ const done: Action = ["done", "Finish editing", Check, "check"];
 
 function PhoneKey({
   action,
+  disabled,
   onPress,
   xstyle,
   children,
 }: {
   action: Action;
+  disabled?: boolean;
   onPress: (id: string) => void;
   xstyle?: stylex.StyleXStyles;
   children?: ReactNode;
@@ -204,7 +202,8 @@ function PhoneKey({
     <button
       type="button"
       aria-label={label}
-      {...stylex.props(s.key, android && s.md, xstyle)}
+      disabled={disabled}
+      {...stylex.props(s.key, android && s.md, xstyle, disabled && s.disabled)}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onPress(id)}
     >
@@ -290,9 +289,18 @@ export function Phone({ c, state, keyboard, dark }: Props) {
     /^#\s/.test(current.text);
   const title = !raised && hasHeading ? "" : name;
   const hasBack = !!c.w.pane.back.length;
+  const hasForward = !!c.w.pane.forward.length;
   useLayoutEffect(() => {
     if (!bridge) return;
-    const value: PhoneChrome = { visible, title, dark, back: hasBack, editing, keyboard };
+    const value: PhoneChrome = {
+      visible,
+      title,
+      dark,
+      back: hasBack,
+      forward: hasForward,
+      editing,
+      keyboard,
+    };
     let disposed = false;
     void bridge.postMessage(value).then(
       (ok) => {
@@ -305,7 +313,7 @@ export function Phone({ c, state, keyboard, dark }: Props) {
     return () => {
       disposed = true;
     };
-  }, [bridge, visible, title, dark, hasBack, editing, keyboard]);
+  }, [bridge, visible, title, dark, hasBack, hasForward, editing, keyboard]);
 
   if (!mobile || zen || finding || (bridge && !visible)) return null;
   const writing = editing && current?.kind === "note" && !state.settings.reading;
@@ -317,7 +325,13 @@ export function Phone({ c, state, keyboard, dark }: Props) {
     c.run(id);
   };
   const key = (action: Action, xstyle?: stylex.StyleXStyles, label?: string) => (
-    <PhoneKey action={action} key={action[0]} xstyle={xstyle} onPress={act}>
+    <PhoneKey
+      action={action}
+      disabled={action === forward ? !hasForward : action === back ? !hasBack : undefined}
+      key={action[0]}
+      xstyle={xstyle}
+      onPress={act}
+    >
       {label}
     </PhoneKey>
   );
@@ -344,16 +358,7 @@ export function Phone({ c, state, keyboard, dark }: Props) {
               android && raised && s.solid,
             )}
           >
-            {android ? (
-              key(files)
-            ) : hasBack ? (
-              <div {...stylex.props(s.glass, s.pair)}>
-                {key(back)}
-                {key(files)}
-              </div>
-            ) : (
-              <div {...stylex.props(s.leading)}>{single(files)}</div>
-            )}
+            {android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>}
             {currentTitle || !android ? (
               <button
                 {...stylex.props(
@@ -397,6 +402,12 @@ export function Phone({ c, state, keyboard, dark }: Props) {
               swipe.current = null;
             }}
           >
+            {!writing && !android && (
+              <div {...stylex.props(s.glass, s.pair)}>
+                {key(back)}
+                {key(forward)}
+              </div>
+            )}
             <div {...stylex.props(android ? s.bar : [s.glass, s.pair])}>
               {writing ? (
                 <>
@@ -406,9 +417,14 @@ export function Phone({ c, state, keyboard, dark }: Props) {
                 </>
               ) : (
                 <>
+                  {android && (
+                    <>
+                      {key(back)}
+                      {key(forward)}
+                    </>
+                  )}
                   {key(quick)}
                   {key(tabs)}
-                  {android && key(commands, s.label, "Actions")}
                 </>
               )}
             </div>

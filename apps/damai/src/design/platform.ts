@@ -12,6 +12,7 @@ export type PhoneChrome = {
   title: string;
   dark: boolean;
   back: boolean;
+  forward: boolean;
 };
 
 type AppleEnvironment = Window & {

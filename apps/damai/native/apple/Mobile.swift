@@ -44,6 +44,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     private let item = UINavigationItem()
     private let tools = UIToolbar()
     private let back = UIBarButtonItem()
+    private let forward = UIBarButtonItem()
     private var editing = false
     private var insets = UIEdgeInsets.zero
 
@@ -65,8 +66,10 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         tools.bottomAnchor.constraint(equalTo: web.bottomAnchor).isActive = true
 
         back.primaryAction = action("history.back", "Back", "chevron.backward")
-        back.isHidden = true
-        item.leftBarButtonItems = [back, button("view.sidebar", "Show files", "folder")]
+        forward.primaryAction = action("history.forward", "Forward", "chevron.forward")
+        back.isEnabled = false
+        forward.isEnabled = false
+        item.leftBarButtonItems = [button("view.sidebar", "Show files", "sidebar.left")]
         item.rightBarButtonItems = [
             button("view.more", "Pane actions", "ellipsis"),
             button("view.inspector", "Note details", "info.circle"),
@@ -89,6 +92,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private lazy var readingItems = [
+        back, forward, UIBarButtonItem.flexibleSpace(),
         button("view.quickOpen", "Quick open", "magnifyingglass"),
         button("view.tabs", "Open tabs", "square.on.square"),
         UIBarButtonItem.flexibleSpace(),
@@ -129,7 +133,8 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
             bar.isHidden = !visible
         }
         item.title = title
-        back.isHidden = !canGoBack
+        back.isEnabled = canGoBack
+        forward.isEnabled = state["forward"] as? Bool == true
         if editing != (focused || keyboard) {
             editing = focused || keyboard
             tools.setItems(editing ? writingItems : readingItems, animated: visible && !UIAccessibility.isReduceMotionEnabled)
