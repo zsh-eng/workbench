@@ -1,0 +1,109 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+    F00000000000000000000001 = {
+      isa = PBXProject;
+      attributes = { LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
+      buildConfigurationList = F00000000000000000000002;
+      compatibilityVersion = "Xcode 14.0";
+      developmentRegion = en;
+      knownRegions = (en, Base);
+      mainGroup = F00000000000000000000003;
+      productRefGroup = F00000000000000000000004;
+      projectDirPath = "";
+      projectRoot = "";
+      targets = (F00000000000000000000005);
+    };
+    F00000000000000000000002 = {
+      isa = XCConfigurationList;
+      buildConfigurations = (F00000000000000000000009, F0000000000000000000000A);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+    F00000000000000000000003 = {
+      isa = PBXGroup;
+      children = (
+        F00000000000000000000011, F00000000000000000000012, F00000000000000000000013,
+        F00000000000000000000014, F00000000000000000000015, F00000000000000000000016,
+        F00000000000000000000017, F00000000000000000000018, F00000000000000000000019, F00000000000000000000004
+      );
+      sourceTree = "<group>";
+    };
+    F00000000000000000000004 = {
+      isa = PBXGroup;
+      children = (F0000000000000000000000B);
+      name = Products;
+      sourceTree = "<group>";
+    };
+    F00000000000000000000005 = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = F00000000000000000000006;
+      buildPhases = (F00000000000000000000007, F00000000000000000000008);
+      buildRules = ();
+      dependencies = ();
+      name = Damai;
+      productName = Damai;
+      productReference = F0000000000000000000000B;
+      productType = "com.apple.product-type.application";
+    };
+    F00000000000000000000006 = {
+      isa = XCConfigurationList;
+      buildConfigurations = (F0000000000000000000000C, F0000000000000000000000D);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+    F00000000000000000000007 = {
+      isa = PBXSourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (F00000000000000000000021, F00000000000000000000022, F00000000000000000000023,
+               F00000000000000000000024, F00000000000000000000025);
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    F00000000000000000000008 = {
+      isa = PBXShellScriptBuildPhase;
+      alwaysOutOfDate = 1;
+      buildActionMask = 2147483647;
+      files = ();
+      inputPaths = ();
+      outputPaths = (
+        "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Web",
+        "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Assets.car",
+      );
+      name = "Bundle Damai web app and icon";
+      runOnlyForDeploymentPostprocessing = 0;
+      shellPath = /bin/sh;
+      shellScript = "set -eu\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ \"$PLATFORM_NAME\" = macosx ]; then platform=macos; else platform=ios; fi\n/usr/bin/python3 \"$SRCROOT/../prepare.py\" \"$platform\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" \"$DERIVED_FILE_DIR/damai\" --sdk \"$PLATFORM_NAME\" --source \"$DAMAI_WEB_DIR\"\n";
+    };
+    F00000000000000000000009 = {
+      isa = XCBuildConfiguration;
+      buildSettings = { SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ONLY_ACTIVE_ARCH = YES; };
+      name = Debug;
+    };
+    F0000000000000000000000A = {
+      isa = XCBuildConfiguration;
+      buildSettings = { SWIFT_OPTIMIZATION_LEVEL = "-O"; SWIFT_COMPILATION_MODE = wholemodule; };
+      name = Release;
+    };
+    F0000000000000000000000B = { isa = PBXFileReference; explicitFileType = wrapper.application; path = Damai.app; sourceTree = BUILT_PRODUCTS_DIR; };
+    F0000000000000000000000C = { isa = XCBuildConfiguration; baseConfigurationReference = F00000000000000000000016; buildSettings = {}; name = Debug; };
+    F0000000000000000000000D = { isa = XCBuildConfiguration; baseConfigurationReference = F00000000000000000000016; buildSettings = {}; name = Release; };
+    F00000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Browser.swift; sourceTree = "<group>"; };
+    F00000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledSite.swift; sourceTree = "<group>"; };
+    F00000000000000000000013 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Documents.swift; sourceTree = "<group>"; };
+    F00000000000000000000014 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mac.swift; sourceTree = "<group>"; };
+    F00000000000000000000015 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mobile.swift; sourceTree = "<group>"; };
+    F00000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Damai.xcconfig; sourceTree = "<group>"; };
+    F00000000000000000000017 = { isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Mac.entitlements; sourceTree = "<group>"; };
+    F00000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+    F00000000000000000000019 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Mac-Info.plist; sourceTree = "<group>"; };
+    F00000000000000000000021 = { isa = PBXBuildFile; fileRef = F00000000000000000000011; };
+    F00000000000000000000022 = { isa = PBXBuildFile; fileRef = F00000000000000000000012; };
+    F00000000000000000000023 = { isa = PBXBuildFile; fileRef = F00000000000000000000013; };
+    F00000000000000000000024 = { isa = PBXBuildFile; fileRef = F00000000000000000000014; };
+    F00000000000000000000025 = { isa = PBXBuildFile; fileRef = F00000000000000000000015; };
+  };
+  rootObject = F00000000000000000000001;
+}

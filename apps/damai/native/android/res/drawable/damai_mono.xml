@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="780"
+    android:viewportHeight="780">
+    <!-- The themed version uses negative space between pages. -->
+    <group android:translateX="134" android:translateY="134">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M314,118a50,50 0,1 1,-100 0a50,50 0,1 1,100 0Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M74,222q0,-11 12,-7c124,54 211,-80 341,-26q12,5 12,18v48q0,12 -12,8C297,222 217,346 86,298q-12,-4 -12,-16Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M74,347q0,-12 12,-8c132,44 219,-63 341,-35q12,3 12,15v19q0,14 -13,16C305,371 223,444 87,399q-13,-4 -13,-18Z" />
+    </group>
+</vector>

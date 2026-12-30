@@ -1,0 +1,243 @@
+import WebKit
+
+struct Shortcut {
+    let title: String
+    let id: String
+    let chord: String
+    let key: String
+    var shift: Bool { chord.contains("+Shift+") }
+    var option: Bool { chord.contains("+Alt+") }
+
+    init?(_ values: [String: String]) {
+        guard let title = values["title"], let id = values["id"], let chord = values["chord"],
+              let key = chord.last, let ascii = key.asciiValue, (33...126).contains(ascii),
+              ["Mod+", "Mod+Shift+", "Mod+Alt+", "Mod+Alt+Shift+"].contains(String(chord.dropLast()))
+        else { return nil }
+        self.title = title
+        self.id = id
+        self.chord = chord
+        self.key = String(key)
+    }
+}
+
+@MainActor
+final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
+    let web: WKWebView
+    private let bridge = DocumentBridge()
+    private var site: BundledSite?
+    var onFailure: ((String) -> Void)?
+    var onReady: (() -> Void)?
+    var onBindings: (([Shortcut]) -> Void)?
+
+    #if os(iOS)
+    weak var host: UIViewController?
+    var pickerResult: (([URL]) -> Void)?
+    #endif
+
+    override init() {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "damai")
+        web = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        bridge.browser = self
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = false
+        #if os(iOS)
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.keyboardDismissMode = .interactive
+        web.scrollView.bounces = false
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        #endif
+    }
+
+    func start() {
+        do {
+            guard let root = Bundle.main.resourceURL?.appendingPathComponent("Web", isDirectory: true) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            site = try BundledSite(root: root)
+            site?.start(ready: { [weak self] in
+                self?.web.load(URLRequest(url: BundledSite.origin, cachePolicy: .reloadIgnoringLocalCacheData))
+            }, fail: { [weak self] message in
+                self?.onFailure?("Couldn’t open Damai’s local workspace. \(message)")
+            })
+        } catch {
+            onFailure?("Couldn’t load the packaged app. \(error.localizedDescription)")
+        }
+    }
+
+    func command(_ id: String) {
+        guard BundledSite.isMainPage(web.url) else { return }
+        web.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent('damai:command', {detail: {id}}));",
+            arguments: ["id": id], in: nil, in: .page, completionHandler: nil
+        )
+    }
+
+    func shortcut(_ chord: String) {
+        guard BundledSite.isMainPage(web.url) else { return }
+        web.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent('damai:shortcut', {detail: chord}));",
+            arguments: ["chord": chord], in: nil, in: .page, completionHandler: nil
+        )
+    }
+
+    func accepts(_ message: WKScriptMessage) -> Bool {
+        let frame = message.frameInfo
+        let origin = frame.securityOrigin
+        return message.webView === web && frame.isMainFrame && origin.protocol == "http"
+            && origin.host == BundledSite.host && origin.port == Int(BundledSite.port)
+            && BundledSite.isMainPage(web.url)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // No other page or subframe can obtain the bridge or the vault's cookies/storage.
+        let allowed = action.targetFrame?.isMainFrame == true && BundledSite.isMainPage(action.request.url)
+        decisionHandler(allowed ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        onBindings?([])
+        bridge.reset()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onReady?() }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        self.webView(webView, didFail: navigation, withError: error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { onFailure?(error.localizedDescription) }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        dialog(message, cancel: false) { _ in completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        dialog(message, cancel: true) { completionHandler($0 != nil) }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        dialog(prompt, cancel: true, initial: defaultText ?? "", completion: completionHandler)
+    }
+
+    private func dialog(_ message: String, cancel: Bool, initial: String? = nil,
+                        completion: @escaping (String?) -> Void) {
+        guard BundledSite.isMainPage(web.url) else { completion(nil); return }
+        #if os(iOS)
+        guard let host, host.presentedViewController == nil else { completion(nil); return }
+        let alert = UIAlertController(title: "Damai", message: message, preferredStyle: .alert)
+        if let initial { alert.addTextField { $0.text = initial } }
+        if cancel { alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completion(nil) }) }
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
+            completion(alert?.textFields?.first?.text ?? "")
+        })
+        host.present(alert, animated: true)
+        #else
+        guard let window = web.window, window.attachedSheet == nil else { completion(nil); return }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        if cancel { alert.addButton(withTitle: "Cancel") }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        if let initial {
+            field.stringValue = initial
+            alert.accessoryView = field
+            alert.window.initialFirstResponder = field
+        }
+        alert.beginSheetModal(for: window) { result in
+            completion(result == .alertFirstButtonReturn ? field.stringValue : nil)
+        }
+        #endif
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        onBindings?([])
+        bridge.reset()
+        webView.reload()
+    }
+}
+
+@MainActor
+private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
+    typealias Reply = @MainActor (Any?, String?) -> Void
+    weak var browser: Browser?
+    private let io = DispatchQueue(label: "damai.documents", qos: .userInitiated)
+    private let documents = Documents()
+    private var generation = 0
+
+    func reset() {
+        generation += 1
+        io.async { [documents] in documents.reset() }
+    }
+
+    private func background(_ reply: @escaping Reply, _ operation: @escaping (Documents) throws -> Any) {
+        io.async { [documents] in
+            do {
+                let result = try operation(documents)
+                DispatchQueue.main.async { reply(result, nil) }
+            } catch {
+                DispatchQueue.main.async { reply(nil, error.localizedDescription) }
+            }
+        }
+    }
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping Reply) {
+        guard let browser, browser.accepts(message),
+              let body = message.body as? [String: Any], let op = body["op"] as? String else {
+            reply(nil, "This page cannot access Damai files.")
+            return
+        }
+
+        let current = generation
+        switch op {
+        case "bindings":
+            guard let rows = body["bindings"] as? [[String: String]] else {
+                reply(nil, "Invalid keyboard shortcuts.")
+                return
+            }
+            browser.onBindings?(rows.compactMap(Shortcut.init))
+            reply(true, nil)
+        case "pick":
+            browser.pick(folder: body["folder"] as? Bool == true) { [weak self] urls in
+                guard let self, current == generation, !urls.isEmpty else { reply(false, nil); return }
+                background(reply) { try $0.select(urls); return true }
+            }
+        case "read":
+            background(reply) { try $0.read() }
+        case "begin":
+            let filename = body["filename"] as? String ?? ""
+            background(reply) { try $0.begin(filename); return true }
+        case "write":
+            let encoded = body["data"] as? String ?? ""
+            background(reply) { try $0.write(encoded); return true }
+        case "save":
+            background({ [weak self] result, error in
+                guard let self, current == generation, let url = result as? URL else {
+                    reply(nil, error ?? "Export interrupted.")
+                    return
+                }
+                browser.save(url, reply)
+            }) { try $0.finish() }
+        case "reset":
+            reset()
+            reply(true, nil)
+        default:
+            reply(nil, "Unknown file operation.")
+        }
+    }
+}

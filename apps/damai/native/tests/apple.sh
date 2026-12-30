@@ -1,0 +1,37 @@
+#!/bin/sh
+# Build an isolated, background-only WKWebView test executable for synthetic data.
+set -eu
+umask 077
+base=$(cd "$(dirname "$0")/.." && pwd)
+out=$(mkdir -p "$1" && cd "$1" && pwd)
+test=$(mktemp -d "$out/apple-test.XXXXXX")
+app="$test/Smoke.app/Contents"
+mkdir -p "$app/MacOS" "$app/Resources"
+cat > "$app/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>app.zsheng.damai.native-tests</string>
+  <key>CFBundleExecutable</key><string>Smoke</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSUIElement</key><true/>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>
+PLIST
+/usr/bin/python3 "$base/prepare.py" macos "$app/Resources" "$test" --sdk macosx --source "$2"
+printf '\0asm\1\0\0\0' > "$app/Resources/Web/test-module.wasm"
+cat > "$app/Resources/Web/test-module.js" <<'WORKER'
+onmessage = async () => {
+  try {
+    await WebAssembly.compileStreaming(fetch("/test-module.wasm"));
+    postMessage("wasm");
+  } catch (error) { postMessage(error.message); }
+};
+WORKER
+xcrun swiftc -swift-version 5 -D DAMAI_TEST -module-cache-path "$out/modules" \
+    "$base/apple/Browser.swift" "$base/apple/Documents.swift" "$base/apple/BundledSite.swift" \
+    "$base/tests/NativeSmoke.swift" -o "$app/MacOS/Smoke"
+codesign --force --sign - "$test/Smoke.app"
+run=$(uuidgen)
+for attempt in 1 2; do
+    "$app/MacOS/Smoke" "$test/Synthetic" "$run" "$attempt"
+done
