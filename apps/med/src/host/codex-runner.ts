@@ -141,25 +141,28 @@ function skillsOf(result: unknown): { commands: OwnedCommand[]; paths: Map<strin
   return { commands, paths };
 }
 
-/**
- * The models that Codex offers. `model/list` answers without a thread, so
- * nothing is written and no model runs; Med stops the server after it.
- */
-export async function probeCodex(agent: Pick<RunnableAgent, "command" | "args">) {
+/** A one-shot app-server without a thread, holder or log. */
+async function probeServer<T>(
+  agent: Pick<RunnableAgent, "command" | "args">,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  timeout: number,
+  read: (rpc: JsonRpc) => Promise<T>,
+) {
   const child = spawn(agent.command, [...agent.args, "app-server"], {
-    cwd: userHome(),
-    env: agentEnvironment(),
+    cwd,
+    env,
     stdio: ["pipe", "pipe", "ignore"],
   });
   try {
-    return await new Promise<CodexModel[]>((resolve) => {
-      const timer = setTimeout(() => resolve([]), 20_000);
-      const done = (models: CodexModel[]) => {
+    return await new Promise<T | undefined>((resolve) => {
+      const timer = setTimeout(() => resolve(undefined), timeout);
+      const done = (result?: T) => {
         clearTimeout(timer);
-        resolve(models);
+        resolve(result);
       };
-      child.on("error", () => done([]));
-      child.on("exit", () => done([]));
+      child.on("error", () => done());
+      child.on("exit", () => done());
       child.stdin.on("error", () => {});
       const rpc = createJsonRpc((line) => child.stdin.write(`${line}\n`), {
         request: async () => {
@@ -174,17 +177,46 @@ export async function probeCodex(agent: Pick<RunnableAgent, "command" | "args">)
         .request("initialize", initialize)
         .then(() => {
           rpc.notify("initialized", undefined);
-          return rpc.request("model/list", {});
+          return read(rpc);
         })
-        .then(
-          (result) => done(modelsOf(result)),
-          () => done([]),
-        );
+        .then(done, () => done());
     });
   } finally {
     child.kill("SIGTERM");
   }
 }
+
+/** Model discovery does not start a thread or run a model. */
+export async function probeCodex(agent: Pick<RunnableAgent, "command" | "args">) {
+  return (
+    (await probeServer(agent, userHome(), agentEnvironment(), 20_000, async (rpc) =>
+      modelsOf(await rpc.request("model/list", {})),
+    )) ?? []
+  );
+}
+
+const EFFORT_FEATURE = "step_model_switching";
+// config/read can include unrelated private settings. Never send it through
+// a holder (whose protocol is recorded), and keep only the opt-in decision.
+// Probe alongside launch. Unsupported or slow discovery leaves Codex alone.
+const probeLiveEffort = (agent: RunnableAgent, cwd: string, env: NodeJS.ProcessEnv) =>
+  probeServer(agent, cwd, env, 1_000, async (rpc) => {
+    const list = await rpc.request<Json>("experimentalFeature/list", { names: [EFFORT_FEATURE] });
+    const feature =
+      Array.isArray(list?.data) && list.data.find((entry: Json) => entry?.name === EFFORT_FEATURE);
+    if (
+      feature?.enabled !== false ||
+      feature.defaultEnabled !== false ||
+      !["underDevelopment", "beta"].includes(feature.stage)
+    )
+      return;
+    const result = await rpc.request<Json>("config/read", { cwd, excludeOrigins: true });
+    const config = record(result?.config);
+    if (!config || (config.features !== undefined && !record(config.features))) return;
+    const configured = config.features?.[EFFORT_FEATURE];
+    if (configured === false) return "off";
+    if (configured === undefined) return "enable";
+  }).catch(() => undefined);
 
 /** Codex's approval and sandbox presets, as its `/approvals` names them. */
 const CODEX_MODES = [
@@ -233,8 +265,28 @@ const sandboxPolicy = (sandbox: "workspace-write" | "read-only" | "danger-full-a
           excludeSlashTmp: false,
         };
 
-/** How long Send now waits for Codex to start the turn that it steers. */
-const STEER_WAIT_MS = 10_000;
+/** How long to wait for a turn ID before steering or changing effort. */
+const TURN_WAIT_MS = 10_000;
+
+// Codex 0.180's experimental turn/settings/update. Older servers either
+// report method-not-found or reject the method while decoding the request.
+// Other invalid requests (including a rejected effort) are real errors.
+const UPDATE_EFFORT = "turn/settings/update";
+const DISABLED_EFFORT = "Live effort changes are disabled in this Codex session.";
+function deferredEffort(error: RpcError) {
+  if (
+    error.code === -32600 &&
+    error.message === `turn settings updates require the ${EFFORT_FEATURE} feature`
+  )
+    return DISABLED_EFFORT;
+  if (
+    error.code === -32601 ||
+    (error.code === -32600 &&
+      (error.message.includes(`unknown variant \`${UPDATE_EFFORT}\``) ||
+        error.message.includes(`${UPDATE_EFFORT} requires experimentalApi capability`)))
+  )
+    return "This Codex session can only change effort between turns.";
+}
 
 const capitalized = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const effortName = (level: string) =>
@@ -334,12 +386,19 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
   /** The thread is loaded in the app-server that runs now. */
   let loaded = false;
   let turnId: string | undefined;
+  let startingTurn: Json | undefined;
+  let turnModel: string | undefined;
+  let turnEffort: string | undefined;
+  let defaults: { model?: string; effort?: string } = {};
+  let effortChange: Pick<OwnedSetting, "applies" | "notice"> | undefined;
+  let effortDisabled = false;
   let models: CodexModel[] = Array.isArray(options.models) ? options.models : [];
   const skillState = { known: new Set<string>(), paths: new Map<string, string>() };
   const wanted = options.choices ?? {};
   let chosen = {
     model: wanted.model ?? "default",
     effort: wanted.effort ?? "default",
+    resetEffort: false,
     mode: wanted.mode ?? "default",
   };
   /** The mode changed since Codex last heard it: the next turn says so. */
@@ -354,9 +413,32 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     { method: string; params: Json; resolve(result: unknown): void; questions?: Json[] }
   >();
 
+  const selectedModel = () =>
+    models.find(
+      (entry) => entry.id === (chosen.model === "default" ? defaults.model : chosen.model),
+    ) ?? models.find((entry) => entry.isDefault);
+  // Null and omission both *keep* a prior override. Only an explicit reset
+  // should send the opening configuration (or the model's advertised default).
+  const defaultEffort = () => {
+    const model = selectedModel();
+    return [model?.id === defaults.model ? defaults.effort : undefined, model?.defaultEffort].find(
+      (level) => level && model?.efforts.includes(level),
+    );
+  };
+  // Keep the running choice while browsing models. Only a prompt commits
+  // the fallback when the new model cannot accept that effort.
+  const incompatible = (model: CodexModel | undefined) =>
+    chosen.effort !== "default" && model && !model.efforts.includes(chosen.effort);
   const settings = (): OwnedSetting[] => {
-    const model =
-      models.find((entry) => entry.id === chosen.model) ?? models.find((entry) => entry.isDefault);
+    const model = selectedModel();
+    const fallback = incompatible(model);
+    const change =
+      fallback && turnEffort
+        ? {
+            applies: "next" as const,
+            notice: `${effortName(turnEffort)} remains active. The selected model will use its default effort.`,
+          }
+        : effortChange;
     return [
       ...(models.length
         ? [
@@ -382,7 +464,8 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
               id: "effort",
               name: "Effort",
               category: "effort" as const,
-              value: model.efforts.includes(chosen.effort) ? chosen.effort : "default",
+              ...change,
+              value: fallback ? "default" : chosen.effort,
               options: [
                 { value: "default", name: "Default effort" },
                 ...model.efforts.map((level) => ({ value: level, name: effortName(level) })),
@@ -407,6 +490,76 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     store.set({ settings: settings() });
   });
 
+  const chooseEffort = (value: string, change?: typeof effortChange) => {
+    chosen.effort = value;
+    chosen.resetEffort = value === "default";
+    effortChange = change;
+    store.set({ settings: settings() });
+  };
+
+  // A queued prompt must see the result even if turn/completed arrives
+  // first. Keep the request in the holder log until its answer, so that a
+  // reconnect can pick it up without sending it again.
+  let waitingForTurn = false;
+  let pendingEffort:
+    | {
+        params: Json;
+        value: string;
+        done: Promise<HostError | undefined>;
+        finish(error?: HostError): void;
+      }
+    | undefined;
+  const cancelEffort = (error?: HostError) => {
+    pendingEffort?.finish(error);
+    pendingEffort = undefined;
+  };
+  const expectEffort = (params: Json, value: string) => {
+    let finish!: (error?: HostError) => void;
+    const done = new Promise<HostError | undefined>((resolve) => {
+      const timer = setTimeout(() => {
+        if (pendingEffort?.params !== params) return;
+        held?.record({ effortExpired: true });
+        cancelEffort(
+          new HostError("agent-error", "Codex did not confirm the effort change. Try again.", 502),
+        );
+      }, TURN_WAIT_MS);
+      finish = (error) => {
+        clearTimeout(timer);
+        resolve(error);
+      };
+    });
+    pendingEffort = { params, value, done, finish };
+    return done;
+  };
+
+  const effortAnswered = (params: Json | undefined, result?: Json, error?: RpcError) => {
+    const request = pendingEffort;
+    if (!request || request.params !== params) return;
+    pendingEffort = undefined;
+    if (!active || stopping)
+      return request.finish(new HostError("agent-error", "Codex stopped.", 502));
+    const notice = error
+      ? deferredEffort(error)
+      : result?.status === "targetUnavailable"
+        ? "Codex could not change this turn."
+        : undefined;
+    if (!notice && result?.status !== "applied")
+      return request.finish(
+        new HostError(
+          "agent-error",
+          error?.message ?? "Codex did not confirm the effort change.",
+          502,
+        ),
+      );
+    const live = store.get().status === "working" && turnId === request.params.turnId;
+    if (live && !notice) turnEffort = request.params.effort;
+    chooseEffort(
+      request.value,
+      live ? (notice ? { applies: "next", notice } : { applies: "live" }) : undefined,
+    );
+    request.finish();
+  };
+
   const write = (line: string) => {
     if (!replaying) held?.write(line);
   };
@@ -419,6 +572,12 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     streamTimer = undefined;
     streaming = undefined;
     turnId = undefined;
+    startingTurn = undefined;
+    turnModel = undefined;
+    turnEffort = undefined;
+    if (!effortChange && !store.get().settings.some((setting) => setting.applies)) return;
+    effortChange = undefined;
+    return { settings: settings() };
   };
   const ours = (params: Json | undefined) => !params?.threadId || params.threadId === session.id;
   const fail = (error: unknown) =>
@@ -570,7 +729,8 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
           return;
         case "turn/completed": {
           const turn = record(params?.turn);
-          clearTurn();
+          if (turnId && turn?.id && turn.id !== turnId) return;
+          const cleared = clearTurn();
           // Approvals of the turn have no use now.
           for (const entry of asking.values())
             entry.resolve(reply(entry.method, entry.params, "cancel"));
@@ -586,17 +746,20 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
             compactAfter(end, turn?.status === "completed");
           store.set({
             status: store.get().status === "exited" ? "exited" : compact ? "working" : "idle",
+            ...cleared,
             streaming: undefined,
             permission: undefined,
             ...(turn?.status === "failed"
               ? { error: String(turn.error?.message ?? "The turn failed.") }
               : { error: undefined }),
           });
-          if (!replaying)
+          if (!replaying && !pendingEffort)
             held?.checkpoint({
               state: kept(store.get()),
               chosen,
               models,
+              defaults,
+              effortDisabled,
               thread: session.id,
               lastId: rpc.last(),
             });
@@ -650,15 +813,21 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
   // What each answer to Med's requests changes, live or read again.
   const answered = (
     method: string,
-    _params: Json | undefined,
+    params: Json | undefined,
     result: Json | undefined,
     error?: RpcError,
   ) => {
+    if (method === UPDATE_EFFORT) return effortAnswered(params, result, error);
     if (method === "turn/start") {
+      if (params !== startingTurn || store.get().status !== "working") return;
+      startingTurn = undefined;
       if (error) {
         fail(error);
-        store.set({ status: "idle" });
-      } else if (result?.turn?.id) turnId = String(result.turn.id);
+        store.set({ status: "idle", ...clearTurn() });
+      } else if (!turnId && result?.turn?.id) {
+        turnId = String(result.turn.id);
+        if (waitingForTurn) store.set({ status: "working" });
+      }
       return;
     }
     if (error) return;
@@ -669,6 +838,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
         store.set({ sessionId: id });
       }
       loaded = true;
+      defaults = { model: result?.model, effort: result?.reasoningEffort };
       if (typeof result?.approvalPolicy === "string" && record(result.sandbox))
         ownPolicy = { approvalPolicy: result.approvalPolicy, sandboxPolicy: result.sandbox };
       if (
@@ -704,6 +874,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
   const sent = new Map<number, { method: string; params: Json }>();
   const asked = new Map<number | string, { method: string; params: unknown }>();
   let lastId = 0;
+  let replayDefault = false;
   const onSent = (line: string) => {
     const message = parseRpc(line);
     if (!message) return;
@@ -718,7 +889,17 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
         turns: store.get().turns + (message.method === "turn/steer" ? 0 : 1),
       });
     if (message.method !== undefined && typeof message.id === "number") {
-      sent.set(message.id, { method: message.method, params: record(message.params) ?? {} });
+      const params = record(message.params) ?? {};
+      if (message.method === "turn/start") {
+        startingTurn = params;
+        turnModel = params.model ?? defaults.model;
+        turnEffort = params.effort ?? defaults.effort;
+      }
+      if (message.method === UPDATE_EFFORT) {
+        void expectEffort(params, replayDefault ? "default" : params.effort);
+        replayDefault = false;
+      }
+      sent.set(message.id, { method: message.method, params });
       lastId = Math.max(lastId, message.id);
     } else if (message.method === undefined && message.id !== undefined) asked.delete(message.id);
   };
@@ -749,6 +930,8 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     if (!checkpoint?.state) return;
     chosen = checkpoint.chosen ?? chosen;
     models = checkpoint.models ?? models;
+    defaults = checkpoint.defaults ?? defaults;
+    effortDisabled = checkpoint.effortDisabled ?? false;
     if (typeof checkpoint.thread === "string" && !session.id)
       (session as { id: string }).id = checkpoint.thread;
     loaded = true;
@@ -771,8 +954,19 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       replaying = replay;
       try {
         if (entry.kind === "h") store.set({ halt: undefined });
-        else if (entry.kind === "m" && replay) restore(JSON.parse(entry.text).checkpoint);
-        else if (entry.kind === "o" && replay) onReplayed(entry.text);
+        else if (entry.kind === "m" && replay) {
+          const data = JSON.parse(entry.text);
+          if (data.defaultEffort) replayDefault = true;
+          else if (data.effortDisabled) effortDisabled = true;
+          else if (data.effortExpired) cancelEffort();
+          else if (typeof data.effort === "string") {
+            if (typeof data.model === "string") chosen.model = data.model;
+            chooseEffort(
+              data.effort,
+              data.notice ? { applies: "next", notice: data.notice } : undefined,
+            );
+          } else restore(data.checkpoint);
+        } else if (entry.kind === "o" && replay) onReplayed(entry.text);
         else if (entry.kind === "o") rpc.receive(entry.text);
         else if (entry.kind === "i" && replay) onSent(entry.text);
         else if (entry.kind === "e") errors = `${errors}${entry.text}\n`.slice(-4000);
@@ -811,7 +1005,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       asking.clear();
       if (stopping) return;
       const before = store.get().status;
-      clearTurn();
+      const cleared = clearTurn();
       // The thread stays on disk: the next prompt starts Codex again.
       const reason =
         exit.error ??
@@ -825,6 +1019,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       const lines = lastLines(exit.errors || errors);
       store.set({
         status: session.id ? "idle" : "exited",
+        ...cleared,
         permission: undefined,
         streaming: undefined,
         ...(exit.lost && before === "working"
@@ -856,6 +1051,8 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       holderKey = session.id;
       options.onHolder?.(holderKey);
     }
+    const env = agentEnvironment(options.env?.());
+    const feature = probeLiveEffort(agent, cwd, env);
     held = startHeld(
       options.holders,
       {
@@ -865,7 +1062,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
         command: agent.command,
         args: [...agent.args, "app-server"],
         cwd,
-        env: agentEnvironment(options.env?.()),
+        env,
       },
       events(token, () => {}),
     );
@@ -877,13 +1074,20 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       // The thread opens with Codex's own policy, which "Codex's setting"
       // goes back to; a chosen mode goes with the first turn. Med's
       // autocompact is the thread's model_auto_compact_token_limit.
+      const effortFeature = await feature;
+      effortDisabled = effortFeature === "off";
+      if (effortDisabled) held?.record({ effortDisabled: true });
       const autoCompact = options.autoCompact?.();
+      const config = {
+        ...(autoCompact ? { model_auto_compact_token_limit: autoCompact } : {}),
+        ...(effortFeature === "enable" ? { [`features.${EFFORT_FEATURE}`]: true } : {}),
+      };
       startedWith = autoCompact;
       store.set({ autoCompact });
       const common = {
         cwd,
         ...(chosen.model !== "default" ? { model: chosen.model } : {}),
-        ...(autoCompact ? { config: { model_auto_compact_token_limit: autoCompact } } : {}),
+        ...(Object.keys(config).length ? { config } : {}),
       };
       if (session.id)
         await call("thread/resume", { threadId: session.id, excludeTurns: true, ...common });
@@ -956,9 +1160,15 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
   /** The settings that a turn carries: the model, effort, and a changed mode. */
   const turnSettings = () => {
     const policy = modeChanged ? modePolicy(chosen.mode) : undefined;
+    const effort =
+      chosen.effort !== "default"
+        ? chosen.effort
+        : chosen.resetEffort
+          ? defaultEffort()
+          : undefined;
     return {
       ...(chosen.model !== "default" ? { model: chosen.model } : {}),
-      ...(chosen.effort !== "default" ? { effort: chosen.effort } : {}),
+      ...(effort ? { effort } : {}),
       ...(policy
         ? { approvalPolicy: policy.approvalPolicy, sandboxPolicy: sandboxPolicy(policy.sandbox) }
         : modeChanged && ownPolicy
@@ -973,14 +1183,16 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       error: undefined,
       halt: undefined,
     });
+    if (incompatible(selectedModel())) {
+      chosen.effort = "default";
+      chosen.resetEffort = true;
+    }
     const settings = turnSettings();
+    turnModel = settings.model ?? defaults.model;
+    turnEffort = settings.effort ?? defaults.effort;
     modeChanged = false;
-    await call("turn/start", {
-      threadId: session.id,
-      input: inputOf(text, images, skillState),
-      ...settings,
-    }).catch((error: unknown) => {
-      store.set({ status: "idle" });
+    startingTurn = { threadId: session.id, input: inputOf(text, images, skillState), ...settings };
+    await call("turn/start", startingTurn).catch((error: unknown) => {
       throw new HostError(
         "agent-error",
         error instanceof Error ? error.message : String(error),
@@ -1009,7 +1221,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     else store.set({ turns: store.get().turns + 1 });
     await call("thread/compact/start", { threadId: session.id }).catch((error: unknown) => {
       compactAsked = false;
-      store.set({ status: "idle" });
+      store.set({ status: "idle", ...clearTurn() });
       throw new HostError(
         "agent-error",
         error instanceof Error ? error.message : String(error),
@@ -1019,11 +1231,70 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
   };
 
   const prompt = async (text: string, images: { data: string; mimeType: string }[] = []) => {
+    if (pendingEffort) await pendingEffort.done;
     if (store.get().status === "exited")
       throw new HostError("session-stopped", "This session has stopped.", 409);
     await ensure();
     if (isCompact(text) && !images.length) return compactNow();
     await startTurn(text, images);
+  };
+
+  const working = () => store.get().status === "working";
+  const waitForTurn = () =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(done, TURN_WAIT_MS);
+      const turn = store.get().turns;
+      const unsubscribe = store.subscribe(() => {
+        if (turnId || !working() || turn !== store.get().turns) done();
+      });
+      function done() {
+        clearTimeout(timer);
+        unsubscribe();
+        resolve();
+      }
+    });
+
+  const changeEffort = async (value: string) => {
+    const effort = value === "default" ? defaultEffort() : value;
+    if (!effort && loaded)
+      throw new HostError(
+        "invalid-setting",
+        "Codex did not report a default effort. Choose a specific effort.",
+        400,
+      );
+    const token = active;
+    const turn = store.get().turns;
+    if (working() && !turnId && !effortDisabled) {
+      waitingForTurn = true;
+      try {
+        await waitForTurn();
+      } finally {
+        waitingForTurn = false;
+      }
+    }
+    const current = working() && active === token && turn === store.get().turns;
+    const modelChanged = turnModel && turnModel !== selectedModel()?.id;
+    if (!current || !turnId || !held || !effort || modelChanged || effortDisabled) {
+      const notice = !current
+        ? undefined
+        : effortDisabled
+          ? DISABLED_EFFORT
+          : modelChanged
+            ? "The selected model starts with the next turn."
+            : "Codex has not started the turn yet.";
+      held?.record({ effort: value, model: chosen.model, notice });
+      chooseEffort(value, notice ? { applies: "next", notice } : undefined);
+      return;
+    }
+
+    // The protocol only accepts a concrete level. Keep the reset choice
+    // in Med's log, never in the request sent to Codex.
+    if (value === "default") held.record({ defaultEffort: true });
+    const params = { threadId: session.id, turnId, effort };
+    const done = expectEffort(params, value);
+    void call(UPDATE_EFFORT, params).catch(() => {});
+    const error = await done;
+    if (error) throw error;
   };
 
   return {
@@ -1035,21 +1306,8 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     subscribe: store.subscribe,
     prompt,
     async steer(text, images = []) {
-      const working = () => store.get().status === "working";
       if (!working()) return prompt(text, images);
-      // A turn that Codex has not started yet has no ID to steer.
-      if (!turnId)
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(done, STEER_WAIT_MS);
-          const unsubscribe = store.subscribe(() => {
-            if (turnId || !working()) done();
-          });
-          function done() {
-            clearTimeout(timer);
-            unsubscribe();
-            resolve();
-          }
-        });
+      if (!turnId) await waitForTurn();
       if (!working()) return prompt(text, images);
       if (!turnId)
         throw new HostError("agent-busy", "Codex has not started the turn yet. Try again.", 409);
@@ -1092,13 +1350,12 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       const setting = store.get().settings.find((entry) => entry.id === id);
       if (!setting || !setting.options.some((option) => option.value === value))
         throw new HostError("invalid-setting", "The agent does not offer this choice.", 400);
-      // Codex takes each choice with the next turn.
+      if ((id === "effort" || id === "model") && (waitingForTurn || pendingEffort))
+        throw new HostError("agent-busy", "Wait for Codex to confirm the effort change.", 409);
+      if (id === "effort") return changeEffort(value);
       if (id === "model") {
         chosen.model = value;
-        const efforts = models.find((model) => model.id === value)?.efforts;
-        if (efforts && !efforts.includes(chosen.effort)) chosen.effort = "default";
-      } else if (id === "effort") chosen.effort = value;
-      else if (id === "mode") {
+      } else if (id === "mode") {
         chosen.mode = value;
         modeChanged = true;
       }
@@ -1116,13 +1373,20 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     stop() {
       stopping = true;
       held?.stop();
-      store.set({ status: "exited", permission: undefined, streaming: undefined, halt: undefined });
+      store.set({
+        status: "exited",
+        ...clearTurn(),
+        permission: undefined,
+        streaming: undefined,
+        halt: undefined,
+      });
     },
     release() {
       held?.stop();
     },
     detach() {
       active = undefined;
+      cancelEffort(new HostError("session-stopped", "Med disconnected from Codex.", 409));
       held?.detach();
       held = undefined;
     },

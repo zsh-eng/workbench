@@ -7,7 +7,7 @@
 // $MED_HOME_DIR/.codex/sessions, with a child rollout for the subagent.
 // Unknown requests get an error. It answers `model/list` and `thread/resume`
 // on their own, so a resumed thread works too.
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -128,6 +128,10 @@ const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 let asked = 0;
 /** The recorded IDs of the approvals that wait, by the ID that Med sees. */
 const approvals = new Map();
+function whenReady(answer) {
+  if (existsSync(join(home, "codex-hold"))) setTimeout(() => whenReady(answer), 10);
+  else answer();
+}
 let playing = Promise.resolve();
 const play = (lines, requestId) =>
   (playing = playing.then(async () => {
@@ -158,6 +162,64 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", (raw) 
     const next = segments.get(`answer:${recordedId}`)?.shift();
     if (next) void play(next.lines);
     return;
+  }
+  // Live effort arrived after this recording. Tests can hold an answer
+  // across a host restart, or finish the target while its update is pending.
+  if (
+    [
+      "initialize",
+      "thread/start",
+      "thread/resume",
+      "turn/start",
+      "turn/settings/update",
+      "config/read",
+    ].includes(message.method)
+  )
+    appendFileSync(join(home, "codex-turns.jsonl"), `${raw}\n`);
+  const feature = join(home, "codex-feature.json");
+  if (["experimentalFeature/list", "config/read"].includes(message.method) && existsSync(feature)) {
+    const { configured, fail, silent } = JSON.parse(readFileSync(feature, "utf8"));
+    if (silent) return;
+    if (message.method === "experimentalFeature/list") {
+      return write({
+        id: message.id,
+        result: {
+          data: [
+            {
+              name: "step_model_switching",
+              stage: "underDevelopment",
+              enabled: configured === true,
+              defaultEnabled: false,
+            },
+          ],
+        },
+      });
+    }
+    if (fail)
+      return write({ id: message.id, error: { code: -32600, message: "config unavailable" } });
+    return write({
+      id: message.id,
+      result: {
+        config: {
+          features: { step_model_switching: configured },
+          unrelated: "private-config-marker",
+        },
+      },
+    });
+  }
+  if (message.method === "turn/settings/update") {
+    const fixture = join(home, "codex-effort.json");
+    const { end, ...reply } = existsSync(fixture)
+      ? JSON.parse(readFileSync(fixture, "utf8"))
+      : { result: { status: "applied" } };
+    if (end) {
+      const { threadId, turnId } = message.params;
+      write({
+        method: "turn/completed",
+        params: { threadId, turn: { id: turnId, items: [], status: "completed" } },
+      });
+    }
+    return whenReady(() => write({ id: message.id, ...reply }));
   }
   // A test reads the config that Med gives each thread.
   if (message.method === "thread/start" || message.method === "thread/resume")
@@ -201,6 +263,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", (raw) 
     ]);
   }
   const next = segments.get(message.method)?.shift();
+  if (next && message.method === "turn/start") return whenReady(() => play(next.lines, message.id));
   if (next) return play(next.lines, message.id);
   if (message.id === undefined) return;
   if (message.method === "thread/resume")

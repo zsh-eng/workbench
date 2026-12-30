@@ -123,6 +123,10 @@ export const ownedSettingSchema = z.object({
       group: z.string().optional(),
     }),
   ),
+  /** Where a change made during this turn took effect. Cleared when it ends. */
+  applies: z.enum(["live", "next"]).optional(),
+  /** Why the running turn could not take the change. */
+  notice: z.string().optional(),
   /** Changes only between turns, such as Claude Code's effort. */
   idleOnly: z.boolean().optional(),
   /** The values that ⇧Tab steps through, in order, as in Claude Code's terminal. */
