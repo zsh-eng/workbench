@@ -519,6 +519,29 @@ test("origin's default branch that only origin has is origin's: origin/develop, 
   expect(repositories.find((entry) => entry.path === clone)?.defaultBranch).toBe("origin/develop");
 });
 
+test("a linked checkout sees a new shared Git ref through watcher events", async () => {
+  const { linked, repo } = await fixture();
+  let ready = false;
+  let changed = false;
+  const stop = await watchRepository(linked, {
+    ready: () => {
+      ready = true;
+    },
+    change: (gitChanged) => {
+      if (gitChanged) changed = true;
+    },
+  });
+  try {
+    // The reconciliation interval is a minute. This change must be observed
+    // through the real watcher on the common directory, not a timer.
+    await vi.waitFor(() => expect(ready).toBe(true), { timeout: 3000 });
+    git(repo, "branch", "new/topic");
+    await vi.waitFor(() => expect(changed).toBe(true), { timeout: 3000 });
+  } finally {
+    await stop();
+  }
+});
+
 test("live repository watcher detects newly created branches and reports gitChanged", async () => {
   const { repo } = await fixture();
   const changes: (boolean | undefined)[] = [];
