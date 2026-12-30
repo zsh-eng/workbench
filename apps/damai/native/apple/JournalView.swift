@@ -14,6 +14,7 @@ private final class JournalHeader: UIView {
 @MainActor
 final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataSource, UIGestureRecognizerDelegate {
     let store: JournalLocal
+    let playback = JournalPlayback()
     private let link: JournalLink
     private var deferredRefresh = false
     let table = UITableView(frame: .zero, style: .plain)
@@ -425,10 +426,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         cell.onURL = { [weak self] url in self?.present(Browser.preview(url), animated: true) }
         return cell
     }
-    func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        (cell as? JournalCell)?.stopAudio()
-    }
-
     private func updateJump() {
         let show = later || bottom - table.contentOffset.y > 168
         if show == (jump.alpha == 1) { return }

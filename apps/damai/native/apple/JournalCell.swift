@@ -321,15 +321,13 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
 
     private func releaseMedia() {
         (media as? JournalGallery)?.clear()
-        (media as? JournalSound)?.stop()
         media?.removeFromSuperview()
         media = nil
     }
 
     func retryPhotos() { (media as? JournalGallery)?.retryPhotos() }
-    func stopAudio() { (media as? JournalSound)?.stop() }
 
-    func display(_ layout: JournalLayout, store: JournalLocal, host: UIViewController) {
+    func display(_ layout: JournalLayout, store: JournalLocal, host: JournalView) {
         let event = layout.row.event
         let reuse = self.layout?.row.event.id == event.id
         self.layout = layout
@@ -374,7 +372,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
                 media = gallery
             case .voice:
                 let player = JournalSound(frame: layout.mediaFrame)
-                player.show(body, store: store)
+                player.show(event, store: store, playback: host.playback)
                 media = player
             case .document:
                 let button = JournalDocumentButton(frame: layout.mediaFrame)
