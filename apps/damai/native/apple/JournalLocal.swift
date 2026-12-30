@@ -137,6 +137,7 @@ actor JournalLocal {
             case "1": break
             default: throw JournalProblem.version
             }
+            try db.run("CREATE INDEX IF NOT EXISTS needed_priority ON needed(priority,digest)")
         }
         connection = db
         return db
