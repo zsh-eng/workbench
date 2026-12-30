@@ -77,6 +77,7 @@
         "@stylexjs/stylex": "0.19.1",
         "@workbench/markdown-editor": "workspace:*",
         "@workbench/pdf-runtime": "workspace:*",
+        "@workbench/workspace-icons": "workspace:*",
         "dompurify": "3.4.15",
         "fflate": "0.8.3",
         "idb": "7.1.1",
@@ -194,6 +195,7 @@
         "@workbench/file-batch": "workspace:*",
         "@workbench/markdown-editor": "workspace:*",
         "@workbench/pdf-runtime": "workspace:*",
+        "@workbench/workspace-icons": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
         "@zsh-eng/text-highlighter": "workspace:*",
         "dompurify": "3.4.15",
@@ -576,6 +578,12 @@
       "optionalPeers": [
         "react",
       ],
+    },
+    "packages/workspace-icons": {
+      "name": "@workbench/workspace-icons",
+      "dependencies": {
+        "lucide-react": "0.546.0",
+      },
     },
   },
   "patchedDependencies": {
@@ -1604,6 +1612,8 @@
     "@workbench/sync-backup": ["@workbench/sync-backup@workspace:apps/sync-backup"],
 
     "@workbench/sync-server": ["@workbench/sync-server@workspace:apps/sync-server"],
+
+    "@workbench/workspace-icons": ["@workbench/workspace-icons@workspace:packages/workspace-icons"],
 
     "@workbench/x-moodboard": ["@workbench/x-moodboard@workspace:apps/x-moodboard"],
 

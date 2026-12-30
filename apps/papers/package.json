@@ -26,6 +26,7 @@
     "@workbench/file-batch": "workspace:*",
     "@workbench/markdown-editor": "workspace:*",
     "@workbench/pdf-runtime": "workspace:*",
+    "@workbench/workspace-icons": "workspace:*",
     "@zsh-eng/local-sync": "workspace:*",
     "@zsh-eng/text-highlighter": "workspace:*",
     "dompurify": "3.4.15",

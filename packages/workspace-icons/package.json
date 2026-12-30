@@ -1,0 +1,12 @@
+{
+  "name": "@workbench/workspace-icons",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "lucide-react": "0.546.0"
+  }
+}
