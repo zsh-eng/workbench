@@ -6,6 +6,8 @@ same Google account. It shows Inbox, Favourites, Archive and History, with the
 phone's topics, reads the text of an article when the account has a copy of
 it, and saves new links.
 
+See [Arctic for Chrome](extension/README.md) for saving and highlighting the loaded publisher page.
+
 ## Run and check
 
 From the repository root:
@@ -101,7 +103,16 @@ this browser. It keeps your type and spacing changes.
 You can keep the toolbar visible, hide excerpts, turn off Continue reading
 or switch to a compact list. Turning off Continue reading keeps your place.
 
-Use **/** to search. Add articles with the list button beside each title.
+Tap Search or press **/** to look up titles, sites, bylines and tags.
+Choose **Search inside all articles** to carry the query into saved text,
+highlights and notes. On phones the action appears above the bottom field.
+**⌘⇧F** or **Ctrl+Shift+F** opens that search directly. Use quotes for a
+phrase or **Aa** for case. Articles are ranked by relevance. Passages within
+each article follow reading order. Tap an excerpt to preview it and use the
+arrows to move between matching passages. **Open article** jumps to the
+selected passage. Full text becomes searchable as copies arrive on this device.
+
+Add articles with the list button beside each title.
 On the shelf and in the phone list, swipe right to add or remove a queue
 item and left to archive it. A short swipe exposes a button. Swipe until
 the check appears and release to act, or slide back to cancel.

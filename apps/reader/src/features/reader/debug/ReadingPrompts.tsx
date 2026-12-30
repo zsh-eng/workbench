@@ -2,7 +2,7 @@ import { ArrowRight, ChevronLeft, RotateCcw, X } from "lucide-react";
 import { lazy, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { RatingControl } from "@/components/BookRating";
-import { READING_STATUS_LABELS } from "@/components/BookStatusSheet";
+import { READING_STATUS_LABELS } from "@/components/reading-status";
 import type { BookRating } from "@/data/books";
 import {
   SAMPLE_BOOK_TITLE,
@@ -153,7 +153,7 @@ function Example({ layout, situation }: { layout: Layout; situation: Situation }
       title={SAMPLE_BOOK_TITLE}
       prompt={prompt}
       onLibrary={prompt.onDismiss}
-      rating={<RatingControl compact rating={rating} onRate={setRating} />}
+      rating={<RatingControl layout="prompt" rating={rating} onRate={setRating} />}
     >
       {decision(layout, prompt)}
     </ReadingPrompt>

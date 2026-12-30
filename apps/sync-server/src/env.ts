@@ -27,6 +27,7 @@ export interface Bindings {
   SYNC_NOTIFIER?: DurableObjectNamespace;
   BASE_URL: string;
   APP_ORIGINS: string;
+  ARCTIC_EXTENSION_ORIGIN?: string;
   BETTER_AUTH_SECRET: string;
   MIGRATION_MODE?: "closed";
   LOCAL_DEVELOPMENT?: string;

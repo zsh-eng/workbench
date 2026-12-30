@@ -151,9 +151,12 @@ test("Highlights search with no match offers to show everything again", async ({
   await expect(highlight).toBeVisible();
   const yellow = page.getByRole("button", { name: "Yellow highlights" });
   await expect(yellow).toHaveAttribute("aria-pressed", "false");
-  // A filter's ink is a target 30 px wide and 36 px tall.
+  // Preserve compact desktop spacing. A phone gets a larger touch target.
   const target = (await yellow.boundingBox())!;
   expect([Math.round(target.width), Math.round(target.height)]).toEqual([30, 36]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(yellow).toHaveCSS("width", "36px");
+  await expect(yellow).toHaveCSS("height", "44px");
 });
 
 test.describe("Mobile highlight durability", () => {

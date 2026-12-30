@@ -1,6 +1,6 @@
-import { readerPath } from "@/lib/book-url";
+import { LibraryResults, LibraryScope, useBookSearch } from "./LibraryResults";
 import { useAppShellReady } from "@/components/AppShell";
-import { RatingStars } from "@/components/BookRating";
+import { BookRatingPanel } from "./BookRatingPanel";
 import { DetentSheet } from "@/components/ui/detent-sheet";
 import { AddBookIcon } from "@/components/AddBookIcon";
 import {
@@ -11,8 +11,7 @@ import {
   APP_HEADER_PRIMARY,
   APP_PAGE_FRAME,
 } from "@/components/app-header-styles";
-import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
-import { Button } from "@/components/ui/button";
+import { PlaceHeader } from "@/components/PlaceHeader";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -48,7 +47,6 @@ import { warmPaginationWorker } from "@/lib/pagination-v2/worker/pagination-work
 import { warmPlaces } from "@/hooks/place-queries";
 import { whenIdle } from "@/lib/prefetch";
 import { getReadingFont } from "@/lib/reading-fonts";
-import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { SlidersHorizontal } from "lucide-react";
@@ -64,14 +62,12 @@ import {
   type DragEvent,
 } from "react";
 import { useViewParams } from "@/hooks/use-view-params";
-import { useNavigate } from "react-router-dom";
 import { installCoverHover } from "./cover-hover";
-import { BookCover, BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
+import { BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
 import {
   LIBRARY_FILTERS,
   LIBRARY_SORTS,
   matchesFilter,
-  matchesSearch,
   readingProgress,
   readViewPreferences,
   sortBooks,
@@ -95,7 +91,6 @@ import {
   useOnDeviceFilter,
 } from "@/features/background-activity/LibraryActivity";
 import { useRestoreUnfinished } from "@/features/background-activity/LibraryRestoreIsland";
-import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 const filters = [
   LIBRARY_FILTERS[0]!,
@@ -114,23 +109,28 @@ const FADE = {
  * True while a row scrolls sideways and has more to its right. The row's
  * edge fades only then, so a row that fits shows each label in full.
  */
-function useMoreToTheRight(active: string) {
+function useLibraryFilters(filter: string) {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
-    const selected = row?.querySelector<HTMLElement>('button[aria-pressed="true"]');
-    if (!row || !selected) return;
-    const box = row.getBoundingClientRect();
-    const label = selected.getBoundingClientRect();
-    if (label.right > box.right - 20) row.scrollBy(label.right - box.right + 20, 0);
-    else if (label.left < box.left) row.scrollBy(label.left - box.left, 0);
-  }, [row, active]);
-  useLayoutEffect(() => {
     if (!row) return;
     const update = () => setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
-    update();
+    // Reveal a restored or newly selected filter, leaving room for the
+    // 20px fade. Never pull the row back while browsing other filters.
+    const reveal = () => {
+      const selected = row.querySelector('[aria-pressed="true"]');
+      if (selected) {
+        const bounds = row.getBoundingClientRect();
+        const active = selected.getBoundingClientRect();
+        if (active.left < bounds.left) row.scrollBy(active.left - bounds.left, 0);
+        else if (active.right > bounds.right - 20)
+          row.scrollBy(active.right - bounds.right + 20, 0);
+      }
+      update();
+    };
+    reveal();
     // Labels can widen when fonts load, so watch them as well as the row.
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(reveal);
     observer.observe(row);
     for (const child of row.children) observer.observe(child);
     row.addEventListener("scroll", update, { passive: true });
@@ -138,7 +138,7 @@ function useMoreToTheRight(active: string) {
       observer.disconnect();
       row.removeEventListener("scroll", update);
     };
-  }, [row]);
+  }, [row, filter]);
   return { ref: setRow, more };
 }
 
@@ -258,7 +258,6 @@ function LibraryPage({
   holdingBook: boolean;
 }) {
   const shelf = useShelfInsertion(holdingBook);
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { settings } = useReaderSettings();
@@ -273,7 +272,7 @@ function LibraryPage({
   const setFilter = (value: string) => update({ filter: value === "all" ? null : value });
   const onDevice = useBooksOnDevice(data?.books);
   const onDeviceIds = useOnDeviceFilter(onDevice, filter === ON_DEVICE_FILTER.value);
-  const { ref: filterRef, more: moreFilters } = useMoreToTheRight(filter);
+  const { ref: filterRef, more: moreFilters } = useLibraryFilters(filter);
   // Opening a link should never change this device's saved Library defaults.
   const [preferences, setPreferences] = useState(readViewPreferences);
   const layout = params.get("layout");
@@ -285,8 +284,7 @@ function LibraryPage({
     layout: layout === "list" || layout === "covers" ? layout : preferences.layout,
   };
   const [rating, setRating] = useState<{ book: Book; open: boolean }>();
-  const placeSearch = usePlaceSearch();
-  const { terms } = placeSearch;
+  const find = useBookSearch(data?.books, archive);
 
   const setView = (next: Partial<LibraryViewPreferences>) => {
     const updated = { ...preferences, ...next };
@@ -298,7 +296,7 @@ function LibraryPage({
 
   const { found, reading, shown } = useMemo(() => {
     if (!data) return { found: [], reading: [], shown: [] };
-    const found = terms ? data.books.filter((book) => matchesSearch(book, terms)) : data.books;
+    const found = data.books;
     if (filter === "archive") {
       const archived = found.filter((book) => book.archived);
       return { found, reading: [], shown: sortBooks(archived, view.sort, data.lastReadByBook) };
@@ -317,7 +315,7 @@ function LibraryPage({
       data.lastReadByBook,
     );
     return { found, reading, shown };
-  }, [data, filter, onDeviceIds, terms, view.sort]);
+  }, [data, filter, onDeviceIds, view.sort]);
 
   const displayedBooks = useMemo(() => [...reading, ...shown], [reading, shown]);
   const { coverUrls, initialCoversReady, requestCover } = useLibraryCoverUrls(displayedBooks, {
@@ -448,23 +446,11 @@ function LibraryPage({
     [deleteBook, toast],
   );
 
-  const first = reading[0] ?? shown[0];
-  const openFirstMatch = () => {
-    if (!terms || !first) return;
-    enterReadingFullscreen();
-    beginReaderTrace({
-      bookId: first.id,
-      bookTitle: first.title,
-      source: "library-search",
-    });
-    void navigate(readerPath(first.id, first.title));
-  };
-
   // Arriving books hold their places where they will stay: newest first,
   // on the shelf the import started on.
   const gridItems = useArrivalGrid(
     shown,
-    view.sort === "added" && (filter === "all" || filter === "want-to-read" || archive) && !terms,
+    view.sort === "added" && (filter === "all" || filter === "want-to-read" || archive),
     archive,
   );
   const arriving = usePendingArrivalCount();
@@ -474,20 +460,18 @@ function LibraryPage({
   // an offline start that left the restore unfinished.
   const unfinished = useRestoreUnfinished();
   const libraryEmpty = !archive && noBooks && !unfinished;
-  const nothingFound = terms !== "" && found.length === 0;
+
   const showShelf = reading.length > 0;
   // A restore shows the Library's frame from the start: the filter row,
   // with the glyph that the island folds into on a phone, and quiet covers.
-  const showRest =
-    (!noBooks || unfinished || archive) &&
-    !nothingFound &&
-    (!terms || shown.length > 0 || filter !== "all" || found.some((book) => book.archived));
+  const showRest = !noBooks || unfinished || archive;
 
   // The page's main action: an icon in a filled circle, the same size as the
   // other tools, so the row reads as one set beside the titles.
   const addBooks = (
     <button
       type="button"
+      data-press="compact"
       aria-label={archive ? "Add to Archive" : "Add books"}
       title={archive ? "Add to Archive" : "Add books"}
       disabled={isProcessing}
@@ -581,11 +565,17 @@ function LibraryPage({
       <h1 className="sr-only">Library</h1>
       <PlaceHeader
         current="library"
-        search={placeSearch}
+        search={find.place}
         label="Search library"
-        placeholder="Title or author"
-        count={`${found.length} of ${data?.books.length ?? 0}`}
-        onSubmit={openFirstMatch}
+        placeholder={find.inside ? "Inside books" : "Title or author"}
+        find={{
+          exact: find.exact,
+          inside: find.inside,
+          toggle: () => find.setExact(!find.exact),
+          step: find.step,
+          scope: <LibraryScope search={find} />,
+        }}
+        onSubmit={find.submit}
         status={<LibraryActivity place="header" books={data?.books.length ?? 0} />}
         actions={
           <div className={cn("flex items-center max-md:hidden", APP_HEADER_GAP)}>
@@ -600,144 +590,127 @@ function LibraryPage({
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
         {libraryEmpty && <EmptyLibrary onChooseFiles={openFilePicker} disabled={isProcessing} />}
 
-        {nothingFound && (
-          <div className="py-20 text-center">
-            <p className="text-[14px] text-muted-foreground">No books match “{terms}”.</p>
-            <Button
-              variant="ghost"
-              className="mt-3"
-              onClick={() => {
-                placeSearch.setSearch("");
-                placeSearch.openSearch();
-              }}
-            >
-              Clear search
-            </Button>
-          </div>
-        )}
-
-        {showShelf && (
-          <ReadingShelf count={reading.length}>
-            {reading.map((book) => (
-              <ShelfBook
-                key={book.id}
-                {...bookProps(book)}
-                progress={readingProgress(book, "reading", data?.latestCheckpoints.get(book.id))}
-              />
-            ))}
-          </ReadingShelf>
-        )}
-
-        {showRest && (
+        {find.active ? (
+          <LibraryResults search={find} covers={{ coverUrls, requestCover }} />
+        ) : (
           <>
-            <h2 className="sr-only">Books</h2>
-            <div
-              className={cn(
-                "flex items-center justify-between gap-3",
-                showShelf ? "mt-9 md:mt-14" : APP_CONTENT_TOP,
-              )}
-            >
-              <div
-                ref={filterRef}
-                role="group"
-                aria-label="Show"
-                data-more={moreFilters || undefined}
-                className="flex min-w-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] max-md:data-[more]:[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] md:gap-4"
-              >
-                {filters.map((option) => {
-                  const active = option.value === filter;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setFilter(option.value)}
-                      className={cn(
-                        "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "font-medium text-foreground"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="shrink-0 font-numeric text-[12px] text-muted-foreground tabular-nums max-md:hidden">
-                {shown.length} {shown.length === 1 ? "book" : "books"}
-              </span>
-              {/* The glyph goes first: when it comes or goes, the buttons
-                  after it keep their places. */}
-              <div className="flex shrink-0 items-center md:hidden">
-                <LibraryActivity place="row" books={data?.books.length ?? 0} />
-                {addBooks}
-                {viewMenu}
-              </div>
-            </div>
+            {showShelf && (
+              <ReadingShelf count={reading.length}>
+                {reading.map((book) => (
+                  <ShelfBook
+                    key={book.id}
+                    {...bookProps(book)}
+                    progress={readingProgress(
+                      book,
+                      "reading",
+                      data?.latestCheckpoints.get(book.id),
+                    )}
+                  />
+                ))}
+              </ReadingShelf>
+            )}
 
-            <div className="mt-6">
-              {gridItems.length === 0 && unfinished && !terms ? (
-                <RestoreCovers />
-              ) : gridItems.length === 0 ? (
-                <p className="py-20 text-center text-[14px] text-muted-foreground">
-                  {terms ? (
-                    !archive && found.some((book) => book.archived) ? (
-                      <button
-                        type="button"
-                        className="text-foreground underline underline-offset-4"
-                        onClick={() => setFilter("archive")}
-                      >
-                        See matches in Archive
-                      </button>
-                    ) : (
-                      "No books here match."
-                    )
-                  ) : archive ? (
-                    "No archived books."
-                  ) : filter === ON_DEVICE_FILTER.value ? (
-                    "No books on this device yet. Sort and layout → Download all for offline."
-                  ) : filter === "all" ? (
-                    found.some((book) => book.archived) ? (
-                      <button
-                        type="button"
-                        className="text-foreground underline underline-offset-4"
-                        onClick={() => setFilter("archive")}
-                      >
-                        View Archive
-                      </button>
-                    ) : (
-                      "No books here."
-                    )
-                  ) : (
-                    "No books here. Change a book’s status from its menu to file it here."
+            {showRest && (
+              <>
+                <h2 className="sr-only">Books</h2>
+                <div
+                  className={cn(
+                    "flex items-center justify-between gap-3",
+                    showShelf ? "mt-9 md:mt-14" : APP_CONTENT_TOP,
                   )}
-                </p>
-              ) : view.layout === "covers" ? (
-                <ul
-                  ref={shelf}
-                  className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8"
                 >
-                  {gridItems.map((item) =>
-                    "book" in item ? (
-                      <BookTile key={item.book.id} {...bookProps(item.book)} />
-                    ) : (
-                      <ArrivalTile key={item.arrivalKey} arrivalKey={item.arrivalKey} />
-                    ),
+                  <div
+                    ref={filterRef}
+                    role="group"
+                    aria-label="Show"
+                    data-more={moreFilters || undefined}
+                    className="-ml-1.5 flex min-w-0 items-center gap-3 overflow-x-auto pl-1.5 [scrollbar-width:none] max-md:data-[more]:[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] md:gap-4"
+                  >
+                    {filters.map((option) => {
+                      const active = option.value === filter;
+                      return (
+                        <button
+                          key={option.value}
+                          data-press="fade"
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setFilter(option.value)}
+                          className={cn(
+                            "-mx-1.5 min-h-11 shrink-0 rounded-sm px-1.5 py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                            active
+                              ? "font-medium text-foreground"
+                              : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="shrink-0 font-numeric text-[12px] text-muted-foreground tabular-nums max-md:hidden">
+                    {shown.length} {shown.length === 1 ? "book" : "books"}
+                  </span>
+                  {/* The glyph goes first: when it comes or goes, the buttons
+                  after it keep their places. */}
+                  <div className="flex shrink-0 items-center md:hidden">
+                    <LibraryActivity place="row" books={data?.books.length ?? 0} />
+                    {addBooks}
+                    {viewMenu}
+                  </div>
+                </div>
+
+                <div className="mt-6">
+                  {gridItems.length === 0 && unfinished ? (
+                    <RestoreCovers />
+                  ) : gridItems.length === 0 ? (
+                    <p className="py-20 text-center text-[14px] text-muted-foreground">
+                      {archive ? (
+                        "No archived books."
+                      ) : filter === ON_DEVICE_FILTER.value ? (
+                        "No books on this device yet. Sort and layout → Download all for offline."
+                      ) : filter === "all" ? (
+                        found.some((book) => book.archived) ? (
+                          <button
+                            type="button"
+                            className="text-foreground underline underline-offset-4"
+                            onClick={() => setFilter("archive")}
+                          >
+                            View Archive
+                          </button>
+                        ) : (
+                          "No books here."
+                        )
+                      ) : (
+                        "No books here. Change a book’s status from its menu to file it here."
+                      )}
+                    </p>
+                  ) : view.layout === "covers" ? (
+                    <ul
+                      ref={shelf}
+                      className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8"
+                    >
+                      {gridItems.map((item) =>
+                        "book" in item ? (
+                          <BookTile key={item.book.id} {...bookProps(item.book)} />
+                        ) : (
+                          <ArrivalTile key={item.arrivalKey} arrivalKey={item.arrivalKey} />
+                        ),
+                      )}
+                    </ul>
+                  ) : (
+                    <ul ref={shelf}>
+                      {shown.map((book) => (
+                        <BookRow
+                          key={book.id}
+                          {...bookProps(book)}
+                          lastRead={data?.lastReadByBook.get(book.id)}
+                        />
+                      ))}
+                    </ul>
                   )}
-                </ul>
-              ) : (
-                <ul ref={shelf}>
-                  {shown.map((book) => (
-                    <BookRow
-                      key={book.id}
-                      {...bookProps(book)}
-                      lastRead={data?.lastReadByBook.get(book.id)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
@@ -749,23 +722,11 @@ function LibraryPage({
           isOpen={rating.open}
           onOpenChange={(open) => setRating({ ...rating, open })}
         >
-          <div
+          <BookRatingPanel
             key={rating.book.id}
-            className="flex shrink-0 flex-col items-center px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center"
-          >
-            <div className="rating-book">
-              <BookCover
-                book={rating.book}
-                coverUrl={coverUrls.get(rating.book.id)}
-                className="size-full rounded-[3px]"
-              />
-            </div>
-            <h3 className="mt-4 line-clamp-2 text-balance font-serif text-[22px] leading-[1.12]">
-              {rating.book.title}
-            </h3>
-            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{rating.book.author}</p>
-            <RatingStars bookId={rating.book.id} />
-          </div>
+            book={rating.book}
+            coverUrl={coverUrls.get(rating.book.id)}
+          />
         </DetentSheet>
       )}
       {drop.overlay}

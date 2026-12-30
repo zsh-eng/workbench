@@ -182,7 +182,7 @@ export function Margin({
           active={item.id === active || item.id === editing}
           editing={item.id === editing}
           onActivate={() => onActivate(item.id)}
-          onSave={(note) => onSave(item, note)}
+          onSave={(note, previous) => onSave({ ...item, note: previous }, note)}
           onRemove={() => onRemove(item)}
           onDone={onDone}
           onHover={(over) => onHover(over ? item.id : undefined)}
@@ -207,7 +207,7 @@ function NoteCard({
   active: boolean;
   editing: boolean;
   onActivate: () => void;
-  onSave: (note: string) => void;
+  onSave: (note: string, previous: string) => void;
   onRemove: () => void;
   onDone: () => void;
   onHover: (over: boolean) => void;
@@ -258,7 +258,7 @@ function CardEditor({
   onDone,
 }: {
   value: string;
-  onSave: (note: string) => void;
+  onSave: (note: string, previous: string) => void;
   onDone: () => void;
 }) {
   // A new card starts at the top of the article until Margin positions it.
@@ -276,14 +276,17 @@ function CardEditor({
   useEffect(() => {
     if (draft === saved.current) return;
     const timer = setTimeout(() => {
+      // Consecutive drafts can queue before the first save is acknowledged.
+      const previous = saved.current;
       saved.current = draft;
-      save.current(draft);
+      save.current(draft, previous);
     }, 500);
     return () => clearTimeout(timer);
   }, [draft]);
   useEffect(
     () => () => {
-      if (latest.current !== saved.current) save.current(latest.current);
+      if (latest.current !== saved.current)
+        save.current(latest.current, saved.current);
     },
     [],
   );

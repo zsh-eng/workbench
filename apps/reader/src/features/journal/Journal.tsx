@@ -69,7 +69,7 @@ function Shelf({
       {rows.slice(0, limit).map((b) => {
         const count = b.marks.filter((m) => m.kind === "highlight").length;
         return (
-          <button className="jr-item" key={b.id} onClick={() => open(b)}>
+          <button data-press="ink" className="jr-item" key={b.id} onClick={() => open(b)}>
             <Cover book={b} />
             <span className="jr-info">
               <strong>{b.title}</strong>

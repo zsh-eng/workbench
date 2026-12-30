@@ -125,7 +125,8 @@ export function PaperModeTiles({ compact = false }: { compact?: boolean }) {
             aria-pressed={selected}
             title={papers[mode.value]}
             onClick={() => setAppearanceMode(mode.value)}
-            className="flex min-w-0 cursor-pointer flex-col gap-2 rounded-[10px] text-left outline-none transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-[0.98] motion-reduce:active:scale-100"
+            data-press="fade"
+            className="flex min-w-0 cursor-pointer flex-col gap-2 rounded-[10px] text-left outline-none transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <PaperTile
               mode={mode.value}

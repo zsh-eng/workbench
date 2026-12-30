@@ -165,17 +165,20 @@ function markLabel(marks: Mark[]) {
 }
 function Activity({ book, show }: { book: Book; show: (day: string) => void }) {
   const dates = [...new Set([...book.events, ...book.marks].map((e) => e.date))].sort().reverse();
-  if (!dates.length && !book.recalledFinish) return null;
+  if (!dates.length && !book.recalledFinish && !book.reconstructedYear) return null;
   return (
     <section className="jr-journey">
       <h3>Activity</h3>
+      {book.reconstructedYear && (
+        <p className="jr-hint">Finished · {book.reconstructedYear} (estimated)</p>
+      )}
       {book.recalledFinish && !book.finish && <p className="jr-hint">Finished · Date unknown</p>}
       {book.status === "Loan only" && <p className="jr-hint">No reading activity recorded.</p>}
       {dates.map((day) => (
         <div key={day} className="jr-day">
           <time>
             {shortDate(day)}
-            <small>{day.slice(0, 4)}</small>
+            {day.length > 4 && <small>{day.slice(0, 4)}</small>}
           </time>
           <div>
             {sources.map((source) => {
@@ -289,9 +292,7 @@ export function Detail({
           <span className="jr-status">
             <Icons list={book.sources} />
             <span>
-              {book.finish && book.status === "DNF"
-                ? "Finished · DNF in Reader"
-                : readingLabel(book)}
+              {readingLabel(book)}
               {book.finish && book.status === "Finished" && book.reads <= 1
                 ? " · " + shortDate(book.finish, true)
                 : ""}

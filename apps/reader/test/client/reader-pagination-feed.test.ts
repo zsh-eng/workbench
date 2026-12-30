@@ -334,6 +334,30 @@ it("keeps notebook and history page lookups independent", () => {
   });
 });
 
+it("adopts a Find result inside a temporary highlight visit only on Read from here", () => {
+  localStorage.removeItem(READER_HISTORY_STORAGE_KEY);
+  const open = () =>
+    renderHook((visiting: boolean) => useReaderJumpHistory("nested", "source", 123, visiting), {
+      initialProps: true,
+    });
+  const target = { type: "block" as const, chapterIndex: 1, blockId: "result" };
+  const reader = open();
+  act(() => {
+    reader.result.current.record(
+      { ...target, blockId: "highlight" },
+      { kind: "jump", source: "highlight" },
+    );
+    reader.result.current.record(target, { kind: "jump", source: "search" });
+    reader.result.current.record(target, { kind: "replace" });
+  });
+  expect(localStorage.getItem(READER_HISTORY_STORAGE_KEY)).toBeNull();
+  reader.rerender(false);
+  reader.unmount();
+  const reopened = open();
+  expect(reopened.result.current.initialAnchor).toEqual(target);
+  reopened.unmount();
+});
+
 it("isolates arbitrary lookup trails until Read from here and never adopts previews", () => {
   localStorage.removeItem(READER_HISTORY_STORAGE_KEY);
   const open = (lookup: boolean) =>

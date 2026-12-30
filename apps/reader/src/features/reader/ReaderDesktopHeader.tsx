@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, PanelRight } from "lucide-react";
+import { Search, ChevronLeft, PanelRight } from "lucide-react";
 import { motion } from "motion/react";
 import { FullscreenButton } from "./FullscreenRow";
 import { ReaderDesktopToolbar } from "./ReaderDesktopToolbar";
@@ -7,7 +7,7 @@ import { MOTION } from "@/lib/motion";
 import type { ReaderHeaderProps } from "./ReaderHeader";
 
 const CHROME_BUTTON_CLASS_NAME =
-  "size-9 rounded-xl text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground active:scale-95 motion-reduce:active:scale-100 aria-pressed:bg-secondary/70 aria-pressed:text-foreground";
+  "size-9 rounded-xl text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground aria-pressed:bg-secondary/70 aria-pressed:text-foreground";
 
 type ReaderDesktopHeaderProps = Omit<ReaderHeaderProps, "isMobile">;
 
@@ -22,6 +22,7 @@ export function ReaderDesktopHeader({
   onBackToLibrary,
   isMenuOpen,
   onOpenMenu,
+  onFind,
   toolsTriggerRef,
 }: ReaderDesktopHeaderProps) {
   const visible = chromeVisible || Boolean(accessory);
@@ -47,7 +48,7 @@ export function ReaderDesktopHeader({
           <Button
             variant="ghost"
             onClick={onBackToLibrary}
-            className="h-9 gap-1 rounded-xl pr-3 pl-2 text-[13px] font-normal text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground active:scale-95 motion-reduce:active:scale-100"
+            className="h-9 gap-1 rounded-xl pr-3 pl-2 text-[13px] font-normal text-muted-foreground transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary/70 hover:text-foreground"
           >
             <ChevronLeft className="size-4" />
             {backLabel}
@@ -57,6 +58,19 @@ export function ReaderDesktopHeader({
         actions={
           <>
             {earlierTools}
+            {onFind && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onFind}
+                aria-label="Find in book"
+                aria-keyshortcuts="Meta+f Control+f"
+                title="Find in book"
+                className={CHROME_BUTTON_CLASS_NAME}
+              >
+                <Search className="size-4" strokeWidth={1.8} />
+              </Button>
+            )}
             <FullscreenButton className={CHROME_BUTTON_CLASS_NAME} />
             <Button
               ref={toolsTriggerRef}

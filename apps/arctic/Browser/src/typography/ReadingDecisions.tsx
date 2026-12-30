@@ -1,3 +1,4 @@
+import { HighlightChoices } from "./HighlightChoices";
 import {
   ArchiveBox,
   Marker,
@@ -13,14 +14,7 @@ import { ArticleLinks } from "./ArticleLinks";
 import type { Sample } from "./Study";
 import type { Annotation } from "../annotations";
 import { Popover } from "@base-ui/react/popover";
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  Ellipsis,
-  ChevronLeft,
-  Hash,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Ellipsis, Hash, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 export type Outcome = "saved" | "finished" | "dnf" | "archived";
@@ -122,7 +116,53 @@ function Favourite({ actions }: { actions: Actions }) {
     </button>
   );
 }
+export function OutcomeChoices({
+  status,
+  setOutcome,
+}: Pick<Actions, "status" | "setOutcome">) {
+  return (
+    <div className="decision-group">
+      {status !== "saved" && (
+        <button onClick={() => setOutcome("saved")}>
+          <SavedBook />
+          Move to Inbox
+        </button>
+      )}
+      {status === "saved" && (
+        <button onClick={() => setOutcome("archived")}>
+          <ArchiveBox />
+          Archive
+        </button>
+      )}
+      {status !== "dnf" && (
+        <button onClick={() => setOutcome("dnf")}>
+          <StoppedSeal />
+          Didn’t finish
+        </button>
+      )}
+      {status !== "finished" && (
+        <button onClick={() => setOutcome("finished")}>
+          <FinishedSeal />
+          Mark as finished
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function RemoveFromLibrary({ remove }: { remove: () => void }) {
+  return (
+    <div className="decision-group">
+      <button className="remove-article" onClick={remove}>
+        <Trash2 size={18} />
+        Remove from library
+      </button>
+    </div>
+  );
+}
+
 export function ReadingMenu({
+  remove,
   article,
   queuePosition,
   refreshQueue,
@@ -133,6 +173,7 @@ export function ReadingMenu({
   tags,
   search,
 }: {
+  remove?: () => void;
   actions: Actions;
   article: Sample;
   queuePosition: number;
@@ -188,32 +229,13 @@ export function ReadingMenu({
                     Highlights<span>{highlights.length}</span>
                   </button>
                 )}
-                <div className="decision-group">
-                  {status !== "saved" && (
-                    <button onClick={() => setOutcome("saved")}>
-                      <SavedBook />
-                      Move to Inbox
-                    </button>
-                  )}
-                  {status === "saved" && (
-                    <button onClick={() => setOutcome("archived")}>
-                      <ArchiveBox />
-                      Archive
-                    </button>
-                  )}
-                  {status !== "dnf" && (
-                    <button onClick={() => setOutcome("dnf")}>
-                      <StoppedSeal />
-                      Didn’t finish
-                    </button>
-                  )}
-                  {status !== "finished" && (
-                    <button onClick={() => setOutcome("finished")}>
-                      <FinishedSeal />
-                      Mark as finished
-                    </button>
-                  )}
-                </div>
+                <OutcomeChoices
+                  status={status}
+                  setOutcome={(value) => {
+                    setOpen(false);
+                    setOutcome(value);
+                  }}
+                />
                 {tags.length > 0 && (
                   <div className="decision-group">
                     {tags.map((tag) => (
@@ -224,35 +246,24 @@ export function ReadingMenu({
                     ))}
                   </div>
                 )}
+                {remove && (
+                  <RemoveFromLibrary
+                    remove={() => {
+                      setOpen(false);
+                      remove();
+                    }}
+                  />
+                )}
               </>
             ) : (
-              <>
-                <button
-                  className="decision-back"
-                  onClick={() => showNotes(false)}
-                >
-                  <ChevronLeft size={16} />
-                  Highlights
-                </button>
-                <div className="decision-group">
-                  {highlights.map((item) => (
-                    <button
-                      className="decision-quote"
-                      key={item.id}
-                      onClick={() => {
-                        setOpen(false);
-                        reveal(item.id);
-                      }}
-                    >
-                      <i data-colour={item.colour ?? "yellow"} />
-                      <span>
-                        {item.quote?.exact}
-                        {item.note && <small>{item.note}</small>}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
+              <HighlightChoices
+                highlights={highlights}
+                back={() => showNotes(false)}
+                reveal={(id) => {
+                  setOpen(false);
+                  reveal(id);
+                }}
+              />
             )}
           </Popover.Popup>
         </Popover.Positioner>

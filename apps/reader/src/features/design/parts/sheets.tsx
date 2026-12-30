@@ -1,3 +1,5 @@
+import { BookActionsMenu } from "@/features/reader/ReaderBookActions";
+import type { ReadingStatus } from "@/lib/db";
 import { SURFACE_TITLE_TYPE } from "@/components/type-voices";
 import { NotebookFilters, type NotebookKindFilter } from "@/features/reader/NotebookFilters";
 import { HighlightBody, NotebookNote } from "@/features/reader/NotebookNote";
@@ -111,20 +113,20 @@ export function SamplePanel({
 }) {
   const [settings, setSettings] = useState<ReaderSettings>(SAMPLE_SETTINGS);
   const [tab, setTab] = useState<ReaderSettingsPanelTab>("type");
+  const [status, setStatus] = useState<ReadingStatus>("reading");
   const [chapter, setChapter] = useState(WALDEN_READING.href);
   switch (page) {
     case "book":
       return (
         <ReaderControlMenu
           book={WALDEN_BOOK}
-          status="reading"
+          bookActions={<BookActionsMenu status={status} onStatus={setStatus} />}
           chapterTitle={WALDEN_CHAPTERS.find((entry) => entry.href === chapter)?.title}
           pages={WALDEN_PAGES}
           chapterStartPages={WALDEN_START_PAGES}
           fontFamily={settings.fontFamily}
           fontSize={settings.fontSize}
           onOpenContents={() => onOpen?.("contents")}
-          onOpenBookActions={() => {}}
           onOpenSettings={() => onOpen?.("settings")}
           onOpenNotes={() => onOpen?.("notes")}
           sample={{

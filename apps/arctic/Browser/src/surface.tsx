@@ -50,6 +50,7 @@ export function useAboveKeyboard(
     if (!active || !element || !viewport) return;
     const place = () => {
       const keyboard = keyboardHeight();
+      element.toggleAttribute("data-keyboard", keyboard > 1);
       element.style.transform = keyboard
         ? `translateY(${-Math.round(keyboard)}px)`
         : "";
@@ -61,6 +62,7 @@ export function useAboveKeyboard(
       viewport.removeEventListener("resize", place);
       viewport.removeEventListener("scroll", place);
       element.style.transform = "";
+      element.removeAttribute("data-keyboard");
     };
   }, [ref, active]);
 }

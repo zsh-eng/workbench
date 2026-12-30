@@ -1327,7 +1327,8 @@ export function ScrollStage({
                   type="button"
                   data-reader-next-chapter=""
                   onClick={onOpenNextChapter}
-                  className="flex w-full flex-col items-start rounded-[1.25rem] border border-border/60 bg-secondary/35 px-4 py-3.5 text-left transition-[background-color,scale] duration-150 active:scale-[0.98] hover:bg-secondary/55"
+                  data-press="ink"
+                  className="flex w-full flex-col items-start rounded-[1.25rem] border border-border/60 bg-secondary/35 px-4 py-3.5 text-left transition-[background-color,scale] duration-150 hover:bg-secondary/55"
                 >
                   <span className="text-[12.5px] text-muted-foreground">End of chapter</span>
                   <span className="mt-1.5 line-clamp-2 text-[15px] leading-snug text-foreground">

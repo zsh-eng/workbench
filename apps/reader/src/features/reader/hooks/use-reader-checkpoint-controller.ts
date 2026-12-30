@@ -165,9 +165,14 @@ export function useReaderCheckpointController({
 
   useEffect(() => {
     const location = scrollLocation ?? readerLocationFromSpread(spread, anchor);
-    if (!bookId || !location || !shouldTrackCheckpointIntent(location.intent)) {
-      return;
-    }
+    if (!bookId || !location) return;
+    // Read from here can adopt the current search match before any reflow.
+    const adoptingSearch =
+      saveInitialPosition &&
+      !latestSnapshotRef.current &&
+      location.intent.kind === "preview" &&
+      location.intent.source === "search";
+    if (!adoptingSearch && !shouldTrackCheckpointIntent(location.intent)) return;
 
     const checkpoint = createReaderCheckpointSnapshotFromLocation(
       bookId,

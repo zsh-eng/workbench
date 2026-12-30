@@ -1,2 +1,4 @@
 # Personal Chrome titles, URLs and article bodies stay on this computer.
 public/seed/
+dist-extension/
+dist-extension-release/

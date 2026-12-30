@@ -586,6 +586,12 @@ export function TimeChart({
   const [preview, setPreview] = useState<string>();
   const selectDay = days ? onDay : undefined;
   const selected = selectDay ? selectedDay : pinned;
+  const drag = useRef<{ id: number; x: number; y: number; key?: string } | null>(null);
+  function choose(key: string) {
+    setDismissedDay(undefined);
+    if (selectDay) selectDay(key);
+    else setPinned(selected === key ? undefined : key);
+  }
   const [dismissedDay, setDismissedDay] = useState<string>();
   const shown = preview ?? (selected === dismissedDay ? undefined : selected);
   useEffect(() => {
@@ -626,7 +632,71 @@ export function TimeChart({
     <div className="relative pt-10 md:pt-14" aria-label="Reading time by period">
       <div ref={barsRef} className="relative">
         <ol
-          className="@container relative grid h-36 items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
+          className="@container relative grid h-36 touch-pan-y touch-pinch-zoom items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
+          onKeyDown={(event) => {
+            const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+            if (!keys.includes(event.key) || event.altKey || event.metaKey || event.ctrlKey) return;
+            const buttons = [...event.currentTarget.querySelectorAll("button")];
+            const index = buttons.findIndex((button) => button === event.target);
+            if (index < 0) return;
+            event.preventDefault();
+            const next =
+              event.key === "Home"
+                ? 0
+                : event.key === "End"
+                  ? buttons.length - 1
+                  : index + (event.key === "ArrowRight" ? 1 : -1);
+            buttons[next]?.focus({ preventScroll: true });
+          }}
+          onPointerDown={(event) => {
+            if (event.isPrimary && event.button === 0)
+              drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          }}
+          onPointerMove={(event) => {
+            const start = drag.current;
+            if (!start || event.pointerId !== start.id || !event.buttons) return;
+            if (!start.key) {
+              const dx = Math.abs(event.clientX - start.x);
+              const dy = Math.abs(event.clientY - start.y);
+              if (Math.max(dx, dy) < 6) return;
+              if (dy > dx) {
+                drag.current = null;
+                return;
+              }
+              // Capture only horizontal scrubs. The ensuing click targets the
+              // chart, so no button can also activate the original day.
+              event.currentTarget.setPointerCapture(start.id);
+            }
+            const rect = event.currentTarget.getBoundingClientRect();
+            const position = ((event.clientX - rect.left) / rect.width) * buckets.length - 0.5;
+            let distance = Infinity;
+            for (const [i, bucket] of buckets.entries()) {
+              if (bucket.activeMs > 0 && Math.abs(i - position) < distance) {
+                distance = Math.abs(i - position);
+                start.key = bucket.key;
+              }
+            }
+            setPreview(start.key);
+          }}
+          onPointerUp={(event) => {
+            const start = drag.current;
+            if (!start || event.pointerId !== start.id) return;
+            drag.current = null;
+            if (start.key) {
+              setPreview(undefined);
+              choose(start.key);
+            }
+          }}
+          onLostPointerCapture={(event) => {
+            if (drag.current?.id === event.pointerId && event.target === event.currentTarget) {
+              drag.current = null;
+              setPreview(undefined);
+            }
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+            setPreview(undefined);
+          }}
           style={{
             gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`,
           }}
@@ -640,15 +710,13 @@ export function TimeChart({
                     aria-label={selectDay ? "Visits on " + bucket.label : bucket.label}
                     aria-description={formatReadingDuration(bucket.activeMs)}
                     aria-pressed={bucket.key === selected}
-                    onClick={() => {
-                      setDismissedDay(undefined);
-                      if (selectDay) selectDay(bucket.key);
-                      else setPinned(selected === bucket.key ? undefined : bucket.key);
-                    }}
+                    onClick={() => choose(bucket.key)}
                     onPointerEnter={(event) => {
                       if (event.pointerType === "mouse") setPreview(bucket.key);
                     }}
-                    onPointerLeave={() => setPreview(undefined)}
+                    onPointerLeave={() => {
+                      if (!drag.current?.key) setPreview(undefined);
+                    }}
                     onFocus={(event) => {
                       if (event.currentTarget.matches(":focus-visible")) setPreview(bucket.key);
                     }}
@@ -661,6 +729,7 @@ export function TimeChart({
                     className={cn(
                       "pointer-events-none block w-full outline-none transition-colors duration-150",
                       selected === bucket.key && "ring-1 ring-foreground",
+                      preview === bucket.key && index !== longest && "!bg-foreground/70",
                       index === longest
                         ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
                         : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",

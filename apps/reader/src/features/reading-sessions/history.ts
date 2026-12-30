@@ -26,14 +26,18 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
   const byId = new Map(works.map((book) => [book.readerId ?? book.id, book]));
   const includes = (name: Source) => !source || source === name;
   const visible = (row: { bookId: string }) => !filtered || byId.has(row.bookId);
+  // Keep both timelines intact. Count the linked Goodreads works once
+  // when combining sources, even if the Reader status was set a day later.
+  const linked = new Set(source ? [] : works.flatMap((b) => b.readerFinishIds ?? []));
   const native: ReadingSessionsData = {
     books: records.books,
     sessions: includes("Reader") ? records.sessions.filter(visible) : [],
     finishes: includes("Reader")
-      ? records.states.filter((s) => s.status === "finished" && visible(s))
+      ? records.states.filter((s) => s.status === "finished" && visible(s) && !linked.has(s.id))
       : [],
   };
   const times: HistoricalTime[] = [];
+  const monthFinishes: { bookId: string; month: string; reconstructed?: boolean }[] = [];
   const days = new Set<string>();
   const rereads: { bookId: string; dates: string[]; undated: number }[] = [];
   const undatedFinishes = new Set<string>();
@@ -41,23 +45,33 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
 
   for (const [bookId, b] of byId) {
     const reads = completedReads(b, source);
+    if (reads.year) monthFinishes.push({ bookId, month: reads.year, reconstructed: true });
     if (reads.total > 1) {
       rereads.push({
         bookId,
-        dates: reads.repeatedEvents.map((event) => event.date),
+        dates: [
+          ...reads.repeatedEvents.map((event) => event.date),
+          ...(reads.repeatedYear ? [reads.repeatedYear] : []),
+        ].sort(),
         undated: reads.undatedRereads,
       });
     }
     // Keep the Reader ID on matching editions so the same finish counts
     // once, while a later reread can still appear in its own year.
-    if (includes("Goodreads") && b.shelf === "read") {
+    if (includes("Goodreads") && b.goodreadsReads > 0) {
       if (!b.goodreadsDate) undatedFinishes.add(bookId);
       else
-        native.finishes.push({
-          bookId,
-          source: "Goodreads",
-          timestamp: new Date(b.goodreadsDate + "T00:00").getTime(),
-        });
+        for (const date of b.days.Goodreads) {
+          if (date.length < 10) {
+            monthFinishes.push({ bookId, month: date });
+            continue;
+          }
+          native.finishes.push({
+            bookId,
+            source: "Goodreads",
+            timestamp: new Date(date + "T00:00").getTime(),
+          });
+        }
     }
     for (const app of ["Readest", "Play Books"] as const) {
       if (includes(app)) for (const date of b.days[app]) days.add(date);
@@ -86,5 +100,9 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
       }
     }
   }
-  return { native, byId, history: { times, days, undatedFinishes, recalledFinishes, rereads } };
+  return {
+    native,
+    byId,
+    history: { times, days, monthFinishes, undatedFinishes, recalledFinishes, rereads },
+  };
 }

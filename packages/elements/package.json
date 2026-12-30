@@ -16,6 +16,8 @@
     "./sheet.css": "./src/sheet.css",
     "./size-class": "./src/size-class.ts",
     "./detent-sheet": "./src/detent-sheet.tsx",
+    "./passage-sheet": "./src/passage-sheet.tsx",
+    "./passage-sheet.css": "./src/passage-sheet.css",
     "./detent-sheet.css": "./src/detent-sheet.css",
     "./keyboard": "./src/keyboard.ts",
     "./stream-motion": "./src/stream-motion.ts",

@@ -36,6 +36,7 @@ type Event = {
   extra: string;
   finish?: boolean;
   restart?: boolean;
+  matchedFinish?: boolean;
   reread?: boolean;
   activeMs?: number;
 };
@@ -48,6 +49,7 @@ export interface Book {
   review: string;
   goodreadsDate: string;
   goodreadsReads: number;
+  readerFinishIds?: string[];
   goodreadsThrough?: string;
   reads: number;
   stars: number | null;
@@ -55,6 +57,8 @@ export interface Book {
   readerRating?: number;
   shelf?: string;
   recalledFinish?: boolean;
+  recalledReads?: number;
+  reconstructedYear?: string;
   finish: string;
   last: string;
   active: string[];
@@ -177,27 +181,46 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     b.stars = g.rating || null;
     b.goodreadsRating = g.rating || undefined;
     b.review = g.review;
-    b.goodreadsDate = g.dateRead ?? "";
+    const dates = [
+      ...(g.yearsRead ?? []),
+      ...(g.datesRead ?? (g.dateRead ? [g.dateRead] : [])),
+    ].sort();
+    b.goodreadsDate = dates.at(-1) ?? "";
     b.goodreadsThrough = goodreadsThrough;
     b.shelf = g.shelf;
     b.status = shelves.get(g.shelf) ?? "On shelf";
     if (g.shelf === "did-not-finish") b.stopped = [{ after: "" }];
-    const finished = g.shelf === "read";
-    b.goodreadsReads = finished ? Math.max(1, g.readCount ?? 1) : 0;
-    b.finish = finished ? (g.dateRead ?? "") : "";
-    b.events.push({
-      source: "Goodreads",
-      detail: finished ? "Marked read" : shelfName(g.shelf),
-      date: b.finish,
-      extra: [
-        g.rating ? "★ " + g.rating : "",
-        b.goodreadsReads > 1 ? b.goodreadsReads + " reads" : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      finish: finished,
-    });
-    if (b.finish) b.days.Goodreads.push(b.finish);
+    // A later shelf change can leave a past finish and an open reread.
+    // Only count dated finishes outside Read, never the open attempt.
+    const onRead = g.shelf === "read";
+    const pastFinish =
+      ["half-read", "currently-reading", "to-read"].includes(g.shelf) &&
+      dates.length > 0 &&
+      (g.readCount ?? 0) > 0;
+    const finished = onRead || pastFinish;
+    b.goodreadsReads = onRead
+      ? Math.max(1, dates.length, g.readCount ?? 1)
+      : pastFinish
+        ? dates.length
+        : 0;
+    b.finish = finished ? b.goodreadsDate : "";
+    for (const date of finished && dates.length ? dates : [""])
+      b.events.push({
+        source: "Goodreads",
+        detail: finished ? "Marked read" : shelfName(g.shelf),
+        date,
+        extra: [
+          g.rating ? "★ " + g.rating : "",
+          b.goodreadsReads > 1 ? b.goodreadsReads + " reads" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        finish: finished,
+      });
+    if (finished && dates.length) {
+      b.days.Goodreads.push(...dates);
+      b.readerFinishIds = g.readerFinishIds;
+    }
   }
   if (row.playBooks) {
     b.sources.push("Play Books");
@@ -314,7 +337,10 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
     ["On shelf", "Want to read"].includes(b.status)
   )
     b.status = "Loan only";
-  if (row.recalledFinish) {
+  if (row.recalledPartial) b.status = "Partly read";
+  if (row.reconstructedYear) b.reconstructedYear = row.reconstructedYear;
+  if (row.recalledReads) b.recalledReads = row.recalledReads;
+  if (row.recalledFinish || row.recalledReads) {
     b.recalledFinish = true;
     b.stopped = undefined;
     b.status = "Finished";
@@ -395,6 +421,7 @@ export function journalBooks(
       source: "Reader",
       date: when,
       restart,
+      matchedFinish: finished && b.readerFinishIds?.includes(state.id),
       detail: restart ? "Started rereading" : action[state.status],
       extra: "",
       finish: finished,
@@ -468,6 +495,10 @@ export function completedReads(book: Book, source?: Source) {
     if (event.source !== "Reader" || (source && source !== "Reader")) continue;
     if (event.restart) restarted = true;
     if (!event.finish) continue;
+    if (!source && event.matchedFinish) {
+      restarted = false;
+      continue;
+    }
     if (restarted || !nativeDays.has(event.date)) dated.push(event);
     nativeDays.add(event.date);
     restarted = false;
@@ -475,29 +506,48 @@ export function completedReads(book: Book, source?: Source) {
   const includeGoodreads = !source || source === "Goodreads";
   const imported = Math.max(
     includeGoodreads ? book.goodreadsReads : 0,
-    !source && book.recalledFinish ? 1 : 0,
+    !source && book.recalledFinish ? (book.recalledReads ?? 1) : 0,
   );
-  if (imported && book.goodreadsDate && !nativeDays.has(book.goodreadsDate)) {
-    const finish = book.events.find((e) => e.source === "Goodreads" && e.finish);
-    if (finish) dated.push(finish);
+  if (includeGoodreads) {
+    for (const event of book.events) {
+      if (event.source !== "Goodreads" || !event.finish || !event.date) continue;
+      if (nativeDays.has(event.date)) continue;
+      if (
+        event.date.length < 10 &&
+        [...nativeDays].some(
+          (day) =>
+            day.startsWith(event.date) && (!book.goodreadsThrough || day <= book.goodreadsThrough),
+        )
+      )
+        continue;
+      dated.push(event);
+    }
   }
   dated.sort((a, b) => a.date.localeCompare(b.date));
   // A later Reader finish follows any known pre-export read, even when
   // Goodreads has no date. With no cutoff, assume overlap conservatively.
   const through = book.goodreadsThrough;
   const prior = through ? dated.filter((e) => e.date <= through).length : dated.length;
-  const undated = Math.max(0, imported - prior);
-  const firstIsUndated = undated > 0 && prior === 0;
-  const repeatedEvents = dated.slice(firstIsUndated ? 0 : 1);
+  // A reconstruction can locate a known read, never add one. Keep it
+  // separate from provider events and from the daily activity timeline.
+  const year = !source && imported > prior ? book.reconstructedYear : undefined;
+  const undated = Math.max(0, imported - prior - (year ? 1 : 0));
+  const firstIsUndated = undated > 0 && prior === 0 && !year;
+  const firstIsReconstructed = year && (!dated.length || year < dated[0].date);
+  const repeatedEvents = dated.slice(firstIsUndated || firstIsReconstructed ? 0 : 1);
   return {
-    total: dated.length + undated,
+    total: dated.length + undated + (year ? 1 : 0),
+    year,
+    repeatedYear: firstIsReconstructed ? undefined : year,
     repeatedEvents,
     undatedRereads: firstIsUndated ? undated - 1 : undated,
   };
 }
 
 function labelFinishes(book: Book, source?: Source) {
-  const { total, repeatedEvents } = completedReads(book, source);
+  const { total, repeatedEvents, year } = completedReads(book, source);
+  book.reconstructedYear = year;
+  if (year && year > book.finish) book.finish = year;
   book.reads = total;
   const repeats = new Set(repeatedEvents);
   for (const event of book.events) {
@@ -508,8 +558,10 @@ function labelFinishes(book: Book, source?: Source) {
 }
 
 export function readingLabel(book: Book) {
-  if (book.reads > 1 && book.status === "Finished")
-    return book.reads === 2 ? "Read twice" : "Read " + book.reads + " times";
+  const finished = book.reads === 2 ? "Read twice" : "Read " + book.reads + " times";
+  if (book.finish && book.status === "DNF")
+    return (book.reads > 1 ? finished : "Finished") + " · DNF in Reader";
+  if (book.reads > 1 && book.status === "Finished") return finished;
   return book.status;
 }
 

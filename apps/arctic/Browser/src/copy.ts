@@ -56,9 +56,14 @@ export function copyRecord(
  */
 export async function saveCopy(
   session: Session,
-  article: Article,
+  article: Pick<Article, "url" | "id" | "title" | "subtitle">,
   body: string,
-  details: { byline?: string; published?: string; source: Source },
+  details: {
+    byline?: string;
+    published?: string;
+    source: Source;
+    initialOnly?: boolean;
+  },
 ) {
   const html = cleanArticle(body, article.url, {
     title: article.title,
@@ -72,14 +77,17 @@ export async function saveCopy(
     throw new Error("This page is a browser check, not the article.");
   const file = await session.uploadFile(html);
   await session.copies.write([
-    copyRecord(article, {
-      file: file.id,
-      bytes: file.bytes,
-      words,
-      byline: cleanByline(details.byline),
-      published: normalizePublishedDate(details.published),
-      source: details.source,
-    }),
+    {
+      initialOnly: details.initialOnly,
+      ...copyRecord(article, {
+        file: file.id,
+        bytes: file.bytes,
+        words,
+        byline: cleanByline(details.byline),
+        published: normalizePublishedDate(details.published),
+        source: details.source,
+      }),
+    },
   ]);
   session.syncSoon(400);
   return words;

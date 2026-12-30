@@ -1,11 +1,11 @@
-import { useReadingStatus } from "@/hooks/use-reading-status";
+import { BookRatingPanel } from "@/features/library/BookRatingPanel";
 import { BookHistory } from "@/features/reading-history/BookHistory";
 import { useBookReadingHistory } from "@/features/reading-history/use-book-reading-history";
 import { useMemo, useState, type ReactNode, type RefObject } from "react";
 import type { Book, TOCItem } from "@/lib/db";
 import type { ReaderSettings } from "@/types/reader.types";
 import { ReaderContentsPanel } from "./ReaderContentsPanel";
-import { ReaderBookActionsSheet } from "./ReaderBookActionsSheet";
+import { ReaderBookActions } from "./ReaderBookActions";
 import { ReaderSettingsPanel, type ReaderSettingsPanelTab } from "./ReaderSettingsPanel";
 import { ReaderDetentSheets } from "./ReaderDetentSheets";
 import { ReaderControlMenu } from "./ReaderControlMenu";
@@ -68,7 +68,6 @@ export function ReaderSheetHost({
   toolsTriggerRef,
 }: ReaderSheetHostProps) {
   const [settingsTab, setSettingsTab] = useState<ReaderSettingsPanelTab>("type");
-  const { status } = useReadingStatus(book.id);
   const chapterTitles = useMemo(() => chapterEntries.map((entry) => entry.title), [chapterEntries]);
   // Read when the tools open, or the History panel on a wider window.
   const history = useBookReadingHistory({
@@ -109,14 +108,13 @@ export function ReaderSheetHost({
       {page === "tools" && (
         <ReaderControlMenu
           book={book}
-          status={status}
+          bookActions={<ReaderBookActions book={book} onRate={() => onOpenSheet("rating")} />}
           chapterTitle={chapterEntries.find((entry) => entry.href === currentChapterHref)?.title}
           pages={pages}
           chapterStartPages={chapterStartPages}
           fontFamily={settings.fontFamily}
           fontSize={settings.fontSize}
           onOpenContents={() => onOpenSheet("contents")}
-          onOpenBookActions={() => onOpenSheet("book-actions")}
           onOpenSettings={() => onOpenSheet("settings")}
           onOpenNotes={() => onOpenSheet("notes")}
           onOpenSearch={searchPanel ? () => onOpenSheet("search") : undefined}
@@ -126,15 +124,9 @@ export function ReaderSheetHost({
           onOpenHistory={() => onOpenSheet("history")}
         />
       )}
-      {page === "book-actions" && (
-        <ReaderBookActionsSheet
-          embedded
-          isOpen
-          onClose={onCloseSheet}
-          onBack={() => onOpenSheet("tools")}
-          book={book}
-        />
-      )}
+      {page === "rating" && <BookRatingPanel book={book} />}
+      {/* WebKit needs the panel's intrinsic basis to measure a fit-height
+          sheet. A zero flex basis can put its Back button below the screen. */}
       {page === "contents" && (
         <ReaderContentsPanel
           isOpen
@@ -143,7 +135,7 @@ export function ReaderSheetHost({
           chapterStartPages={chapterStartPages}
           currentChapterHref={currentChapterHref}
           onNavigateToHref={onNavigateToHref}
-          className="min-h-0 flex-1"
+          className="min-h-0 flex-auto"
         />
       )}
       {page === "settings" && (

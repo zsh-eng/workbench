@@ -490,6 +490,16 @@
   transition: none !important;
 }
 
+/* More room to go back without moving the sheet handle or chapter list. */
+.detent-sheet-bar .detent-sheet-back {
+  position: relative;
+}
+.detent-sheet-bar .detent-sheet-back::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

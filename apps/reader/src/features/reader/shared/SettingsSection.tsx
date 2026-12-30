@@ -8,7 +8,7 @@ import {
   READER_FONT_SIZE_MAX_PX,
   READER_FONT_SIZE_MIN_PX,
 } from "@/types/reader.types";
-import { READING_FONTS } from "@/lib/reading-fonts";
+import { getReadingFont, getReadingFonts } from "@/lib/reading-fonts";
 import type { ReaderSettings, TextAlign } from "@/types/reader.types";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
 import { InspectorSection } from "./InspectorSection";
@@ -81,6 +81,7 @@ export function SettingsSection({
   columnSpacingPx,
   onColumnSpacingPxChange,
 }: SettingsSectionProps) {
+  const currentFont = getReadingFont(settings.fontFamily);
   const alignmentValue = isJustifiedTextAlign(settings.textAlign) ? "justify" : settings.textAlign;
   const segmentedGroupClassName = "w-full rounded-lg bg-secondary/40 p-1";
   const segmentedItemClassName = "h-8 flex-1 rounded-md";
@@ -92,15 +93,16 @@ export function SettingsSection({
         <div className="space-y-1.5">
           <span className="text-[11px] text-muted-foreground">Font</span>
           <div className="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            {READING_FONTS.map((font) => {
-              const isSelected = settings.fontFamily === font.id;
+            {getReadingFonts().map((font) => {
+              const isSelected = currentFont.id === font.id;
               return (
                 <button
+                  data-press="fade"
                   key={font.id}
                   title={font.description}
                   onClick={() => onUpdateSettings({ fontFamily: font.id })}
                   className={cn(
-                    "flex h-14 w-14 flex-shrink-0 cursor-pointer flex-col items-center justify-center rounded-lg border transition-[background-color,border-color,opacity,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:active:opacity-80",
+                    "flex h-14 w-14 flex-shrink-0 cursor-pointer flex-col items-center justify-center rounded-lg border transition-[background-color,border-color,opacity,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
                     isSelected
                       ? "border-foreground/30 bg-muted"
                       : "border-transparent hover:bg-muted/50",

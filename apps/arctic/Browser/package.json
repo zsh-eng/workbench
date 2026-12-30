@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:extension": "bun extension/build.ts",
     "dev": "bun run build:packages && vp dev",
     "build": "bun run build:packages && tsc --noEmit && vp build",
     "lint": "vp lint --config ../../../vite.config.ts .",
@@ -23,6 +24,7 @@
     "@workbench/background-activity": "workspace:*",
     "@workbench/elements": "workspace:*",
     "@workbench/file-batch": "workspace:*",
+    "@workbench/search": "workspace:*",
     "@zsh-eng/local-sync": "workspace:*",
     "@zsh-eng/text-highlighter": "workspace:*",
     "defuddle": "0.19.13",
@@ -37,10 +39,12 @@
   "devDependencies": {
     "@playwright/test": "^1.59.1",
     "@types/bun": "1.3.9",
+    "@types/chrome": "0.3.10",
     "@types/node": "26.6.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",
+    "@workbench/search-study": "workspace:*",
     "cf": "catalog:",
     "typescript": "7.0.2",
     "vite": "catalog:",

@@ -87,11 +87,23 @@ export class Session {
   private listeners = new Set<() => void>();
   private files = new Map<string, Promise<string>>();
 
+  private filePeers?: BroadcastChannel;
+
   private constructor(
     readonly account: Account,
     private readonly db: IDBDatabase,
     private readonly channels: Channels,
+    private readonly deferUploads: boolean,
   ) {
+    // Another tab may download text after this tab has seen the record.
+    // Send only its key, then read from the current account's database.
+    if (typeof BroadcastChannel !== "undefined") {
+      this.filePeers = new BroadcastChannel("arctic:files:" + db.name);
+      this.filePeers.onmessage = ({ data }) => {
+        if (typeof data !== "string") return;
+        for (const listener of this.fileListeners) listener(data);
+      };
+    }
     // The first sync of a page load is timed: arctic:sync:<namespace> for
     // each pull and push, and arctic:commit for each page that IndexedDB
     // commits (see the first-sync lab, docs/FIRST_SYNC.md).
@@ -188,7 +200,11 @@ export class Session {
    * (`checkAccount`). A new device's first pull uses it instead of asking
    * `/sync/v3/state`; the server checks it on the pull.
    */
-  static async open(account: Account, linksScope?: SyncScope) {
+  static async open(
+    account: Account,
+    linksScope?: SyncScope,
+    { deferUploads = false } = {},
+  ) {
     const db = await openDatabase(account.userId);
     const channel = async (ns: string, normalize?: typeof normalizeLibrary) => {
       const stateStore = createSyncClientStateStore(
@@ -214,6 +230,23 @@ export class Session {
         storage,
         remote: {
           ...http.remote,
+          // An offline save puts the file in this account's IndexedDB first.
+          // Upload the exact files named by this immutable push batch. If the
+          // worker stops, the content outbox retries both together.
+          push: async (device, changes) => {
+            if (deferUploads && ns === NAMESPACES.content) {
+              for (const change of changes) {
+                if (change.isDeleted) continue;
+                const { file } = JSON.parse(change.value);
+                const local = await cachedFile(db, file);
+                if (!local) throw Error("Saved text is missing.");
+                const bytes = new TextEncoder().encode(local.html);
+                if (xxh64(bytes) !== file) throw Error("Saved text changed.");
+                await putCopy(http.request, file, bytes);
+              }
+            }
+            return http.remote.push(device, changes);
+          },
           getScope: (mode) => {
             const scope = known;
             known = undefined;
@@ -235,7 +268,12 @@ export class Session {
       channel(NAMESPACES.annotations),
       channel(NAMESPACES.reading),
     ]);
-    return new Session(account, db, { library, content, annotations, reading });
+    return new Session(
+      account,
+      db,
+      { library, content, annotations, reading },
+      deferUploads,
+    );
   }
 
   get arctic() {
@@ -300,10 +338,7 @@ export class Session {
       return existing;
     }
     const work = (async () => {
-      const cached = await transact(this.db, ["files"], "readonly", (tx) =>
-        promised<{ html: string } | undefined>(tx.objectStore("files").get(id)),
-      );
-      return cached ? cached.html : this.download(id);
+      return (await this.localFile(id)) ?? this.download(id);
     })();
     this.files.set(id, work);
     // The reader keeps its own cleaned copies (src/text.ts); a few raw ones
@@ -312,6 +347,20 @@ export class Session {
       this.files.delete(old);
     work.catch(() => this.files.delete(id));
     return work;
+  }
+
+  /** Indexing must never request a missing file or evict a prefetched copy. */
+  async localFile(id: string) {
+    const cached = await cachedFile(this.db, id);
+    return cached?.html;
+  }
+
+  private fileListeners = new Set<(id: string) => void>();
+  onLocalFile(listener: (id: string) => void) {
+    this.fileListeners.add(listener);
+    return () => {
+      this.fileListeners.delete(listener);
+    };
   }
 
   /** The copies that this browser keeps. */
@@ -414,15 +463,8 @@ export class Session {
     if (/<script\b/i.test(html))
       throw new Error("This copy contains a script.");
     const id = xxh64(bytes);
-    await this.channels.content.request(
-      `/files/${id}`,
-      {
-        method: "PUT",
-        body: bytes,
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      },
-      false,
-    );
+    if (!this.deferUploads)
+      await putCopy(this.channels.content.request, id, bytes);
     await this.storeFile(id, html);
     this.files.set(id, Promise.resolve(html));
     return { id, bytes: bytes.byteLength };
@@ -449,13 +491,17 @@ export class Session {
     return html;
   }
 
-  private storeFile(id: string, html: string) {
-    return transact(this.db, ["files"], "readwrite", async (tx) => {
+  private async storeFile(id: string, html: string) {
+    await transact(this.db, ["files"], "readwrite", async (tx) => {
       tx.objectStore("files").put({ id, html, savedAt: Date.now() });
     });
+    this.filePeers?.postMessage(id);
+    for (const listener of this.fileListeners) listener(id);
   }
 
   close() {
+    this.filePeers?.close();
+    this.filePeers = undefined;
     this.controller.dispose();
     for (const channel of Object.values(this.channels)) channel.storage.close();
     this.db.close();
@@ -483,4 +529,26 @@ export class Session {
   private emit() {
     for (const listener of this.listeners) listener();
   }
+}
+
+function cachedFile(db: IDBDatabase, id: string) {
+  return transact(db, ["files"], "readonly", (tx) =>
+    promised<{ html: string } | undefined>(tx.objectStore("files").get(id)),
+  );
+}
+
+function putCopy(
+  request: Channel["request"],
+  id: string,
+  bytes: Uint8Array<ArrayBuffer>,
+) {
+  return request(
+    `/files/${id}`,
+    {
+      method: "PUT",
+      body: bytes,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    },
+    false,
+  );
 }

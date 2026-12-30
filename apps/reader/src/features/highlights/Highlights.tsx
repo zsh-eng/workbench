@@ -41,7 +41,10 @@ import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useStoreQuery } from "@/lib/observe-stores";
-import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { DetentSheet } from "@/components/ui/detent-sheet";
+import { SharePassage } from "./SharePassage";
+import type { PassageImage } from "./passage-image";
+import { BookOpen, ChevronLeft, ChevronRight, Share } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
@@ -640,6 +643,22 @@ function HighlightPage({
     });
     void navigate(readerPath(book.id, book.title));
   };
+  // Freeze the text and attribution together. Each opening starts on page
+  // one, even if the previous sheet is still animating out for this mark.
+  const [sharing, setSharing] = useState<{
+    request: number;
+    open: boolean;
+    passage: PassageImage;
+  }>();
+  const shareAction = ({ passage, book }: Entry) => {
+    if (!passage?.trim()) return;
+    return () =>
+      setSharing((previous) => ({
+        request: (previous?.request ?? 0) + 1,
+        open: true,
+        passage: { text: passage, title: book.title, author: book.author },
+      }));
+  };
   const row = (entry: Entry, meta: string) => (
     <EntryRow
       passage={entry.passage}
@@ -657,6 +676,7 @@ function HighlightPage({
       review={
         entry.reviewBookId && <ReviewHighlight bookId={entry.reviewBookId} markId={entry.id} />
       }
+      onShare={shareAction(entry)}
       earlier={entry.earlier}
       onOpen={entry.imported && !entry.target ? undefined : () => open(entry)}
     />
@@ -682,6 +702,16 @@ function HighlightPage({
   return (
     <div className="min-h-full bg-background">
       <h1 className="sr-only">Highlights</h1>
+      {sharing && (
+        <DetentSheet
+          presentation="tray"
+          title="Share passage"
+          isOpen={sharing.open}
+          onOpenChange={(open) => setSharing({ ...sharing, open })}
+        >
+          <SharePassage key={sharing.request} passage={sharing.passage} />
+        </DetentSheet>
+      )}
       <PlaceHeader
         current="highlights"
         search={placeSearch}
@@ -788,20 +818,21 @@ function HighlightPage({
               <div className="mt-5 flex items-center justify-between gap-3 md:mt-8">
                 {/* A phone scrolls the filters sideways; the padding keeps their
                 rings and focus outlines inside the scrolling box. */}
-                <div className="flex min-w-0 items-center gap-5 max-md:-ml-1 max-md:overflow-x-auto max-md:pl-1 max-md:[scrollbar-width:none]">
+                <div className="flex min-w-0 items-center gap-5 max-md:-ml-1.5 max-md:overflow-x-auto max-md:pl-1.5 max-md:[scrollbar-width:none]">
                   <div role="group" aria-label="Show" className="flex items-center gap-3 md:gap-4">
                     {KINDS.map((option) => {
                       const active = option.value === kind;
                       return (
                         <button
                           key={option.value}
+                          data-press="fade"
                           type="button"
                           aria-pressed={active}
                           onClick={() =>
                             update({ kind: option.value === "all" ? null : option.value })
                           }
                           className={cn(
-                            "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                            "-mx-1.5 min-h-11 shrink-0 rounded-sm px-1.5 py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                             active
                               ? "font-medium text-foreground"
                               : "text-muted-foreground hover:text-foreground",
@@ -825,6 +856,7 @@ function HighlightPage({
                       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
                       <InkStrokes
                         label="Filter Reader colours"
+                        targetClassName="max-md:min-h-11 max-md:min-w-9"
                         className="shrink-0 max-md:pr-5"
                         size="small"
                         dimOthers
@@ -1020,6 +1052,7 @@ function EntryRow({
   meta,
   terms,
   copyText,
+  onShare,
   onOpen,
 }: {
   passage: string | null;
@@ -1028,6 +1061,7 @@ function EntryRow({
   meta: string;
   terms: string;
   copyText: string;
+  onShare?: () => void;
   earlier?: Passage;
   review?: React.ReactNode;
   onOpen?: () => void;
@@ -1058,8 +1092,13 @@ function EntryRow({
           className="mt-1 mb-6 w-[3px] shrink-0 self-stretch rounded-full"
           style={{ background: rule }}
         />
-        {/* Reserve separate hit areas for Open and History on a one-line quote. */}
-        <div className={cn("min-w-0 flex-1 pr-8", earlier && "flex min-h-[62px] flex-col")}>
+        {/* Reserve separate hit areas for Open, Share and History on a one-line quote. */}
+        <div
+          className={cn(
+            "min-w-0 flex-1 pr-8",
+            (earlier || (onOpen && onShare)) && "flex min-h-[62px] flex-col",
+          )}
+        >
           {passage && (
             <p
               data-passage=""
@@ -1084,6 +1123,20 @@ function EntryRow({
               <span role="status">{feedback}</span>
               {!feedback && meta}
             </p>
+            {onShare && (
+              <button
+                type="button"
+                aria-label="Share passage"
+                title="Share passage"
+                onClick={onShare}
+                className={cn(
+                  "pointer-events-auto relative -my-3 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground opacity-75 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+                  !earlier && !review && "-mr-2.5",
+                )}
+              >
+                <Share size={16} strokeWidth={1.65} />
+              </button>
+            )}
             {review}
             {earlier && (
               <button

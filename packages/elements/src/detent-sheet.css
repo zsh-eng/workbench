@@ -10,6 +10,12 @@
  * continuous drag <-> scroll handoff within a single gesture.
  */
 
+@property --ns-hidden {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @property --ns-float {
   syntax: "<number>";
   inherits: true;

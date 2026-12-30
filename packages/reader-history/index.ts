@@ -105,6 +105,13 @@ const work = z
     title: z.string().min(1),
     author: z.string(),
     recalledFinish: z.literal(true).optional(),
+    recalledPartial: z.literal(true).optional(),
+    // Assign a year to one existing undated completion, independently of source dates.
+    reconstructedYear: z
+      .string()
+      .regex(/^[1-9]\d{3}$/)
+      .optional(),
+    recalledReads: z.number().int().positive().optional(),
     readerId: z.string().min(1).optional(),
     cover: z
       .string()
@@ -114,11 +121,42 @@ const work = z
       .object({
         shelf: z.string().min(1),
         dateRead: day.nullable(),
-        // Goodreads exports one date even when it reports several reads.
+        // Explicit links only. An omnibus finish may back several works.
+        readerFinishIds: z.array(z.string().min(1)).min(1).optional(),
+        // The website lists individual reads, sometimes with month precision only.
+        datesRead: z
+          .array(z.union([day, z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)]))
+          .min(1)
+          .optional(),
+        // Keep bare years separate so older clients can still open the file.
+        yearsRead: z
+          .array(z.string().regex(/^\d{4}$/))
+          .min(1)
+          .optional(),
         readCount: z.number().int().nonnegative().optional(),
         rating: z.number().min(0).max(5).nullable(),
         review: z.string(),
       })
+      .refine(({ yearsRead, datesRead, dateRead, readCount, shelf }) => {
+        if (!yearsRead) return true;
+        const dated = datesRead ?? (dateRead ? [dateRead] : []);
+        return (
+          shelf === "read" &&
+          (readCount === undefined || dated.length + yearsRead.length <= readCount) &&
+          yearsRead.every(
+            (year, i) =>
+              (i === 0 || yearsRead[i - 1] < year) && !dated.some((date) => date.startsWith(year)),
+          )
+        );
+      })
+      .refine(
+        ({ datesRead, dateRead, readCount, shelf }) =>
+          !datesRead ||
+          (shelf === "read" &&
+            (!dateRead || datesRead.includes(dateRead)) &&
+            (readCount === undefined || datesRead.length <= readCount) &&
+            datesRead.every((date, i) => i === 0 || datesRead[i - 1] < date)),
+      )
       .optional(),
     libby: z.array(edition),
     kindle: kindle.optional(),
@@ -135,7 +173,9 @@ const work = z
       b.playBooks ||
       b.readest ||
       b.nlb ||
-      b.recalledFinish,
+      b.recalledFinish ||
+      b.recalledReads ||
+      b.recalledPartial,
   );
 
 export const historyFile = z
@@ -151,7 +191,13 @@ export const historyFile = z
   .refine(({ books, goodreadsThrough }) => {
     if (
       goodreadsThrough &&
-      books.some(({ goodreads }) => goodreads?.dateRead && goodreads.dateRead > goodreadsThrough)
+      books.some(
+        ({ goodreads, reconstructedYear }) =>
+          (reconstructedYear && reconstructedYear > goodreadsThrough) ||
+          (goodreads?.dateRead && goodreads.dateRead > goodreadsThrough) ||
+          goodreads?.yearsRead?.some((year) => year > goodreadsThrough) ||
+          goodreads?.datesRead?.some((date) => date > goodreadsThrough),
+      )
     )
       return false;
     const links = books.flatMap((b) => (b.readerId ? [b.readerId] : []));

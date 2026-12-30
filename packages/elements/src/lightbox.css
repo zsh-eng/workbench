@@ -2,6 +2,11 @@ img[data-lightbox] {
   cursor: zoom-in;
 }
 
+dialog.wb-lightbox[data-focus-viewer]:focus,
+img[data-lightbox-return]:focus {
+  outline: none;
+}
+
 dialog.wb-lightbox {
   position: fixed;
   inset: 0;

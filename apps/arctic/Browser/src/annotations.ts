@@ -145,10 +145,11 @@ export function resolve(root: Element, annotations: Annotation[]) {
 export function inkPassages(
   annotations: Annotation[],
   ranges: Map<string, Range>,
+  includeFlat = false,
 ): Passage[] {
   return annotations.flatMap((item) => {
     const range = ranges.get(item.id);
-    return item.isHighlighted && range && inkable(range)
+    return item.isHighlighted && range && (includeFlat || inkable(range))
       ? [{ id: item.id, colour: item.colour ?? "yellow", range }]
       : [];
   });

@@ -1050,6 +1050,7 @@ export function ReaderNotes({
             >
               <span>Editing note</span>
               <button
+                data-press="compact"
                 aria-label="Cancel editing"
                 disabled={notes.saving}
                 onPointerDown={(event) => event.preventDefault()}
@@ -1086,6 +1087,7 @@ export function ReaderNotes({
                 >
                   <span>Editing note</span>
                   <button
+                    data-press="compact"
                     aria-label="Cancel editing"
                     disabled={notes.saving}
                     onPointerDown={(event) => event.preventDefault()}
@@ -1102,8 +1104,9 @@ export function ReaderNotes({
                 <button
                   type="button"
                   aria-label={showsNotes ? "Show keyboard" : "Show notes"}
+                  data-press="compact"
                   {...dock.toggleProps}
-                  className="absolute right-0 bottom-0 grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-[scale,color] duration-150 ease-out before:absolute before:-inset-1 before:content-[''] focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90"
+                  className="absolute right-0 bottom-0 grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-[scale,color] duration-150 ease-out before:absolute before:-inset-1 before:content-[''] focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
                   {showsNotes ? (
                     <Keyboard className="size-[21px]" strokeWidth={1.6} />
@@ -1124,9 +1127,10 @@ export function ReaderNotes({
             // the field's focus, and the keyboard, before the click.
             onPointerDown={(event) => event.preventDefault()}
             onMouseDown={(event) => event.preventDefault()}
+            data-press="compact"
             onClick={() => (hasDraftText ? send() : close())}
             className={cn(
-              "grid size-10 shrink-0 place-items-center rounded-full outline-none transition-[scale,background-color,color] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90 disabled:opacity-40",
+              "grid size-10 shrink-0 place-items-center rounded-full outline-none transition-[scale,background-color,color] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40",
               hasDraftText
                 ? "bg-primary text-primary-foreground shadow-[0_6px_20px_-8px_color-mix(in_srgb,var(--foreground)_45%,transparent)]"
                 : "keyboard-dock-glass text-muted-foreground",
@@ -1153,6 +1157,7 @@ export function ReaderNotes({
           >
             <span>Editing note</span>
             <button
+              data-press="compact"
               aria-label="Cancel editing"
               disabled={notes.saving}
               className="self-stretch px-1 hover:text-foreground"

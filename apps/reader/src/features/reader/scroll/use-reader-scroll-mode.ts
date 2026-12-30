@@ -222,6 +222,7 @@ export function useReaderScrollMode({
   const restoredRef = useRef(false);
   // A navigation through the paged engine is a deliberate move even
   // though the scroll stage reaches its destination programmatically.
+  const searchPreview = useRef(false);
   const pendingMove = useRef<{ chapterIndex: number; intent: SpreadIntent } | null>(null);
   const generationRef = useRef(0);
   const lastSettledRef = useRef<ScrollPosition | null>(null);
@@ -318,7 +319,7 @@ export function useReaderScrollMode({
       if (anchor) {
         goToAnchor(
           anchor,
-          phase.entrySpread?.intent.kind === "preview"
+          searchPreview.current || phase.entrySpread?.intent.kind === "preview"
             ? { kind: "preview", source: "search" }
             : { kind: "linear", direction: "forward" },
         );
@@ -508,7 +509,11 @@ export function useReaderScrollMode({
     if (phase.kind !== "on" || !spread) return;
     if (handledSpreadRef.current === spread) return;
     handledSpreadRef.current = spread;
-    if (!NAVIGATION_INTENTS.has(spread.intent.kind)) return;
+    const searching =
+      (spread.intent.kind === "preview" || spread.intent.kind === "jump") &&
+      spread.intent.source === "search";
+    if (!NAVIGATION_INTENTS.has(spread.intent.kind) && !searching) return;
+    searchPreview.current = searching;
     const anchor = spreadWindow?.anchor ?? null;
     const page = targetPage(spread, anchor);
     if (!page) return;
@@ -556,7 +561,7 @@ export function useReaderScrollMode({
         totalPages: Math.max(totalPages, currentPage),
         anchor: next.topAnchor,
         pagesMoved,
-        intent,
+        intent: searchPreview.current ? { kind: "preview", source: "search" } : intent,
       };
     },
     [chapterStartPages, spread, stageColumn, totalPages],
@@ -596,9 +601,17 @@ export function useReaderScrollMode({
         (!previous?.topAnchor ||
           !next.topAnchor ||
           !sameReaderAnchor(previous.topAnchor, next.topAnchor));
+      if (moved && !jump) searchPreview.current = false;
       const direction = previous && previous.pageIndex > next.pageIndex ? "backward" : "forward";
       // A visit returns to pages, so it leaves no place to reopen at.
-      if (moved && !temporary && bookId && next.topAnchor && !phase.excursion) {
+      if (
+        moved &&
+        !searchPreview.current &&
+        !temporary &&
+        bookId &&
+        next.topAnchor &&
+        !phase.excursion
+      ) {
         saveScrollPlace(bookId, next.topAnchor);
       }
       onLocationChange(
@@ -808,6 +821,7 @@ export function useReaderScrollMode({
   const previewing =
     phase.kind === "on" &&
     spread?.intent.kind === "preview" &&
+    spread.intent.source !== "search" &&
     !(phase.entrySpread && getSpreadContentKey(spread) === getSpreadContentKey(phase.entrySpread));
   const stageGeneration =
     phase.kind === "on" || phase.kind === "closing" || phase.kind === "pulling"

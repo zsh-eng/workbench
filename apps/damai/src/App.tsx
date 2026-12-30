@@ -22,7 +22,7 @@ import { Sidebar } from "./shell/Sidebar";
 import { Inspector } from "./shell/Inspector";
 import { Lightbox } from "./shell/Lightbox";
 import { Layers } from "./shell/Layer";
-import type { State } from "./shell/workspace";
+import { defaultRail, type State } from "./shell/workspace";
 
 const rise = stylex.keyframes({
   from: { opacity: 0, transform: "translateY(5px)" },
@@ -237,7 +237,7 @@ function Panels({ c, state }: { c: Controller; state: State }) {
         style={left ? { right: -10, height: "100%", top: 0 } : { left: 0, height: "100%", top: 0 }}
         start={at}
         value={(100 * at) / width}
-        onReset={() => c.w.sidebar({ [key]: left ? 328 : 262 })}
+        onReset={() => c.w.sidebar({ [key]: defaultRail[key] })}
         onChange={(v, pixels, released) => {
           const x = pixels ? v : (width * v) / 100;
           const next = Math.min(limit(key), Math.max(left ? 190 : 210, left ? x : width - x));

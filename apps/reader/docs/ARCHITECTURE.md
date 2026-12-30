@@ -108,6 +108,12 @@ Journal counts distinct titles and reports completed rereads separately.
 Same-day finishes across sources overlap unless an explicit restart separates
 Reader finishes. On the Goodreads Read shelf, `readCount` is a lower bound
 through `goodreadsThrough`, or across all history if the cutoff is absent.
+An optional sorted `datesRead` list preserves individual Goodreads finishes
+and month-only precision. Month-only entries never create daily activity.
+Explicit `readerFinishIds` link duplicate status records to these imports,
+including one omnibus status for several volumes. Combined statistics use
+the imported dates while source-specific views retain the original records.
+A reconstructed year can place one existing undated finish in the combined annual statistics. It never adds a read, a source date or a day of activity.
 Only dated finishes enter calendar periods. Undated reads never acquire
 the date the book was rated, added to a shelf or imported.
 
@@ -322,3 +328,11 @@ hypotheses.
 - [New-device restore: critical path, lab and results](NEW_DEVICE_RESTORE.md)
 - [Agent workflow and current storage contracts](../AGENTS.md)
 - [Product and platform roadmap](../ROADMAP.md)
+
+### Reconstructed finishes
+
+A Goodreads record can carry exact days and months in `datesRead`, plus bare years
+in `yearsRead`. A bare year counts toward the year and all time. It has no month
+or day in the activity calendar. `recalledReads` supplies a minimum for combined
+totals without changing the source shelf or assigning a date. `recalledPartial`
+records an unfinished attempt. Later native reading states remain independent.

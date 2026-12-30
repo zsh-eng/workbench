@@ -73,7 +73,9 @@ export function monthsFor(books: Book[]): Month[] {
         }
       : original;
     const latest = new Map<string, string>();
-    for (const day of book.active) latest.set(day.slice(0, 7), day);
+    for (const day of book.active) {
+      if (day.length >= 7) latest.set(day.slice(0, 7), day);
+    }
     for (const [key, when] of latest) {
       const entries = months.get(key) ?? [];
       entries.push(entryFor(book, key, when));

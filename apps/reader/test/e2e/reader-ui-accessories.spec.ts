@@ -91,15 +91,29 @@ test.describe("mobile Reader accessories", () => {
     await waitForReaderReady(page);
     await expect(page.getByRole("button", { name: "Mark as reading" })).toHaveCount(0);
   });
-  test("offers the reading status and loads the book cover", async ({ page, localBook }) => {
+  test("the quick menu updates status and opens the shared rating tray", async ({
+    page,
+    localBook,
+  }) => {
     await openLocalBook(page, localBook.id);
     await expect(page.getByRole("button", { name: "Mark as reading", exact: true })).toBeVisible();
     await turnPastCover(page);
     await page.touchscreen.tap(195, 350);
     const tools = await openReaderTools(page);
-    await tools.getByRole("button", { name: /Reading status/ }).click();
-    const status = await waitForSheet(page, "Reading status");
-    const cover = status.locator("img");
+    const trigger = tools.getByRole("button", { name: /Reading status/ });
+    await trigger.tap();
+    const menu = page.getByRole("menu", { name: /^Reading status:/ });
+    await menu.getByRole("menuitemradio", { name: "Finished" }).tap();
+    await expect(menu).toBeHidden();
+    await expect(trigger).toHaveAccessibleName("Reading status: Finished");
+    await trigger.tap();
+    await expect(menu.getByRole("menuitemradio", { name: "Finished" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await menu.getByRole("menuitem", { name: "Rate book…" }).tap();
+    const tray = await waitForSheet(page, "Your rating");
+    const cover = tray.locator("img");
     await expect(cover).toBeVisible();
     await expect
       .poll(() =>
@@ -108,6 +122,19 @@ test.describe("mobile Reader accessories", () => {
         ),
       )
       .toBe(true);
+    const four = tray.getByRole("button", { name: "4 stars" });
+    await four.tap();
+    await expect(four).toHaveAttribute("aria-pressed", "true");
+    await tray.getByRole("button", { name: "Back to reader tools" }).tap();
+    await expect(tray).toBeHidden();
+    await expect(trigger).toHaveAccessibleName("Reading status: Finished");
+    await trigger.tap();
+    await menu.getByRole("menuitem", { name: "Edit rating…" }).tap();
+    await waitForSheet(page, "Your rating");
+    await expect(four).toHaveAttribute("aria-pressed", "true");
+    await tray.getByRole("button", { name: "Clear rating" }).tap();
+    await expect(four).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".lift-toast")).toHaveCount(0);
   });
 });
 
@@ -348,6 +375,24 @@ test("desktop status keeps the top toolbar visible until dismissed or saved", as
 test("offers to finish at the last page", async ({ page, localBook }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 850 });
+  // The last star in a fractional import has both a gray base and a gold tip.
+  await page.evaluate(async (readerId) => {
+    const path = "/src/data/journal.ts";
+    const journal = await import(path);
+    if (journal.accountHistory) throw new Error("Expected a local guest fixture");
+    const work = {
+      id: "finish",
+      readerId,
+      title: "Alice",
+      author: "Lewis Carroll",
+      libby: [],
+      cover: null,
+      goodreads: { shelf: "read", rating: 4.25, review: "", dateRead: null },
+    };
+    await journal.replaceHistory(
+      new File([JSON.stringify({ version: 1, books: [work] })], "History.json"),
+    );
+  }, localBook.id);
   await openLocalBook(page, localBook.id);
   await page
     .getByRole("button", {
@@ -388,6 +433,10 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await expect(review.getByRole("button", { name: "Back to library" })).toBeInViewport();
   await expect.poll(() => review.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(review.getByText("4.25 on Goodreads")).toBeVisible();
+  const fifth = review.getByRole("button", { name: "5 stars" });
+  await expect(fifth.locator(".rating-fill")).toHaveCSS("clip-path", "inset(0px 75% 0px 0px)");
+  await expect(fifth.locator(".rating-star")).toHaveCSS("filter", "none");
   // Start a drag and hold it past the normal eight-second dismissal.
   const firstStar = review.getByRole("button", { name: "1 star" });
   const thirdStar = review.getByRole("button", { name: "3 stars" });

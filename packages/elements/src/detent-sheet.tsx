@@ -603,6 +603,13 @@ export function DetentSheet({
     [detentLabelForY],
   );
 
+  // A tall sheet can pin actions above the clip at every detent. Keep the
+  // visible area fixed during entry and dismissal, beyond the lowest stop.
+  const clippedHeight = useCallback(
+    (y: number) => clamp(y, 0, geometryRef.current.mediumY) + "px",
+    [],
+  );
+
   const applyImmediate = useCallback(
     (y: number) => {
       const panel = panelRef.current;
@@ -614,13 +621,17 @@ export function DetentSheet({
       currentBackdrop.current = state.backdrop;
       lowerProgressRef.current = state.lowerRecede;
       lowerDimRef.current = state.lowerDim;
-      if (panel) panel.style.transform = `translate3d(0, ${y}px, 0)`;
+      if (panel) {
+        panel.style.transform = `translate3d(0, ${y}px, 0)`;
+        if (propsRef.current.height === "tall" && propsRef.current.hasDetents)
+          panel.style.setProperty("--ns-hidden", clippedHeight(y));
+      }
       if (stage) stage.style.setProperty("--ns-float", String(state.float));
       if (backdrop) backdrop.style.opacity = String(state.backdrop);
       syncVisualAttributes(y, state.float, false);
       notifyLowerSheets(id, state.lowerRecede, state.lowerDim);
     },
-    [id, syncVisualAttributes, visualStateForY],
+    [clippedHeight, id, syncVisualAttributes, visualStateForY],
   );
 
   /** Cancels running WAAPI animations and commits exact mid-flight visual state. */
@@ -757,6 +768,21 @@ export function DetentSheet({
         options,
       );
       waapi.push(panelAnim);
+      if (
+        propsRef.current.height === "tall" &&
+        propsRef.current.hasDetents &&
+        clippedHeight(fromY) !== clippedHeight(toY)
+      ) {
+        waapi.push(
+          panel.animate(
+            [
+              { "--ns-hidden": clippedHeight(fromY) } as Keyframe,
+              { "--ns-hidden": clippedHeight(toY) } as Keyframe,
+            ],
+            options,
+          ),
+        );
+      }
 
       if (Math.abs(target.float - fromFloat) > 0.001) {
         waapi.push(
@@ -811,6 +837,7 @@ export function DetentSheet({
       applyImmediate,
       cancelRunningAnimations,
       id,
+      clippedHeight,
       holdHeightAt,
       recordRestTarget,
       syncVisualAttributes,
@@ -1102,7 +1129,9 @@ export function DetentSheet({
       const { fullY, mediumY, closedY } = measureGeometry();
       const autoFocusField = panelRef.current?.querySelector<HTMLElement>("[data-sheet-autofocus]");
       const openAtFull =
-        !propsRef.current.hasDetents || propsRef.current.isCenteredForm || Boolean(autoFocusField);
+        !propsRef.current.hasDetents ||
+        propsRef.current.isCenteredForm ||
+        isTextField(autoFocusField ?? null);
       const restY = openAtFull ? fullY : mediumY;
       restTargetRef.current = openAtFull ? "full" : 0;
 

@@ -2,7 +2,7 @@ import { InkChoices, SettingsRow } from "@/components/appearance/settings-layout
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { READING_FONTS, type FontFamily } from "@/lib/reading-fonts";
+import { getReadingFont, getReadingFonts, type FontFamily } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import {
   isJustifiedTextAlign,
@@ -33,6 +33,7 @@ export function ReadingFontChoices({
   onChange: (font: FontFamily) => void;
   compact?: boolean;
 }) {
+  const current = getReadingFont(value);
   return (
     <div
       role="group"
@@ -42,8 +43,8 @@ export function ReadingFontChoices({
         compact ? "-mx-2 gap-x-1.5 gap-y-0.5 py-2" : "-mx-2.5 gap-x-3 gap-y-1 py-2.5",
       )}
     >
-      {READING_FONTS.map((font) => {
-        const selected = value === font.id;
+      {getReadingFonts().map((font) => {
+        const selected = current.id === font.id;
         return (
           <button
             key={font.id}
@@ -93,7 +94,9 @@ export function TextSizeRow({ settings, onUpdateSettings }: ControlProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
+          press="icon"
+          className="relative size-8 rounded-lg before:absolute before:-inset-1.5"
+          faceClassName="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
           onClick={() => step(-1)}
           disabled={settings.fontSize <= READER_FONT_SIZE_MIN_PX}
         >
@@ -109,7 +112,9 @@ export function TextSizeRow({ settings, onUpdateSettings }: ControlProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
+          press="icon"
+          className="relative size-8 rounded-lg before:absolute before:-inset-1.5"
+          faceClassName="size-8 rounded-lg bg-foreground/[0.07] hover:bg-foreground/[0.11]"
           onClick={() => step(1)}
           disabled={settings.fontSize >= READER_FONT_SIZE_MAX_PX}
         >

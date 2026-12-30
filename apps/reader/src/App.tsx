@@ -1,3 +1,4 @@
+import { BookSearchProvider } from "@/features/library/book-index";
 import { EarlierIndex } from "@/features/earlier/store";
 import { readerBookId } from "@/lib/book-url";
 import { JournalPage } from "@/features/journal/JournalPage";
@@ -159,6 +160,14 @@ function DebugPage({
   );
 }
 
+function LibraryRoutes({ children }: { children: ReactNode }) {
+  return (
+    <BookSearchProvider>
+      <Routes>{children}</Routes>
+    </BookSearchProvider>
+  );
+}
+
 function App({ children }: { children?: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
@@ -169,7 +178,7 @@ function App({ children }: { children?: ReactNode }) {
               <AppRouter>
                 <EpubImportProvider>
                   <EarlierIndex />
-                  <Routes>
+                  <LibraryRoutes>
                     <Route element={<AppShell />}>
                       <Route index element={<Library />} />
                       <Route
@@ -292,7 +301,7 @@ function App({ children }: { children?: ReactNode }) {
                         </DebugPage>
                       }
                     />
-                  </Routes>
+                  </LibraryRoutes>
                   <LiftMenuHost />
                   <LiftToastHost />
                   {/* A Design frame's driver (features/design/screens/frame). */}

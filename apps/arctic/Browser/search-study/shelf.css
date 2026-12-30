@@ -1,0 +1,100 @@
+body:has(.shelf-study) {
+  background: var(--paper);
+  --ui: var(--type-sans);
+  --mono: var(--type-mono);
+}
+.shelf-study {
+  --display: var(--ui);
+  --prose: var(--ui);
+  --hit: color-mix(in srgb, var(--ink) 17%, var(--bg));
+  --active: color-mix(in srgb, var(--ink) 31%, var(--bg));
+}
+.shelf-study .query-holder {
+  padding-left: 12px;
+  padding-right: 4px;
+  border-radius: 11px;
+  background: var(--wash);
+  font: 16px/1.2 var(--ui);
+}
+.shelf-study .query-holder:focus-within {
+  box-shadow: 0 0 0 1px var(--line);
+}
+.shelf-study .identity {
+  --thumb: clamp(70px, 21vw, 88px);
+  padding-right: calc(var(--thumb) + 12px);
+  min-height: calc(var(--thumb) * 0.79);
+}
+.shelf-study .names small {
+  order: -1;
+  display: block;
+  font-size: 12.5px;
+}
+.shelf-study .names strong {
+  font: 530 16.5px/1.31 var(--ui);
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+}
+.shelf-study .extract {
+  font: 400 15px/1.48 var(--ui);
+  color: color-mix(in srgb, var(--fg) 88%, var(--bg));
+}
+.shelf-study .tally {
+  display: none;
+}
+.shelf-study .shelf-thumb {
+  display: block;
+}
+.shelf-study article h2 {
+  font-weight: 580;
+  letter-spacing: -0.045em;
+}
+.shelf-study article p {
+  letter-spacing: -0.012em;
+}
+@media (min-width: 810px) {
+  .shelf-study .browser header .query-holder {
+    font-size: 14px;
+  }
+}
+@media (max-width: 809px) {
+  .shelf-study .browser header {
+    display: flex;
+    gap: 10px;
+  }
+  .shelf-study:not([data-search]) header h1 {
+    font-size: 17px;
+    letter-spacing: -0.03em;
+  }
+  .shelf-study .browser header h1 svg {
+    width: 20px;
+  }
+  .shelf-study .within .query-holder {
+    padding-left: 9px;
+  }
+}
+.shelf-study {
+  --active: color-mix(in srgb, var(--ink) 32%, #a7e7ff);
+}
+.shelf-study mark[data-current] {
+  color: #112d3e;
+}
+.shelf-study .identity .shelf-thumb img {
+  object-position: center;
+}
+#row-inlet .shelf-thumb img {
+  object-position: 50% 9%;
+}
+.study.shelf-study .reading article h2 {
+  margin: 10px 0 26px;
+  font-size: clamp(28px, 2.8vw, 37px);
+}
+.study.shelf-study .reading article p {
+  font-weight: 420;
+}
+
+.study.shelf-study .query-holder input:focus-visible {
+  outline: none;
+}
+.study.shelf-study .query-holder:has(input:focus-visible) {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 70%, transparent);
+}

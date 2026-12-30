@@ -4,7 +4,8 @@ import type {
   SearchWorkerRequest,
   SearchWorkerResponse,
 } from "./search-protocol";
-import { ChapterSearchText, foldQuery } from "./search-text";
+import { chapterWindow } from "./search-protocol";
+import { ChapterSearchText, foldQuery, preserveCase } from "./search-text";
 
 /** A chapter, or the part of it before or after the reader. */
 interface SearchPart {
@@ -85,7 +86,19 @@ export function createSearchHandler(
       post({ type: "folded", bookKey, chapters: foldedChapters, ms: foldMs });
   }
 
-  async function runSearch(searchId: number, query: string, limit: number, from?: SearchStart) {
+  async function runSearch({
+    searchId,
+    query,
+    limit,
+    from,
+    scope,
+    caseSensitive,
+  }: Extract<SearchWorkerRequest, { type: "search" }>) {
+    const order = searchOrder(from).filter(({ chapterIndex }) =>
+      chapterWindow(chapterIndex, scope),
+    );
+    const totalChapters = order.filter(({ range }) => range?.to === undefined).length;
+    const exact = caseSensitive ? preserveCase(query).trim() : undefined;
     const startedAt = performance.now();
     const foldedQuery = foldQuery(query);
     let firstMatchMs: number | null = null;
@@ -101,13 +114,13 @@ export function createSearchHandler(
         searchId,
         chapters: pending,
         searchedChapters,
-        totalChapters: chapters.length,
+        totalChapters,
         firstMatchMs,
       });
       pending = [];
     };
 
-    for (const { chapterIndex, range } of searchOrder(from)) {
+    for (const { chapterIndex, range } of order) {
       if (searchId !== activeSearchId) return;
       const chapter = chapters[chapterIndex];
       // The reader's chapter is read in two parts but counts once.
@@ -117,7 +130,13 @@ export function createSearchHandler(
         if (firstPart) missingChapters++;
         continue;
       }
-      const matches = foldedQuery ? chapter.search(foldedQuery, limit - totalMatches, range) : [];
+      const matches = foldedQuery
+        ? chapter.search(foldedQuery, limit - totalMatches, {
+            ...range,
+            ...chapterWindow(chapterIndex, scope),
+            exact,
+          })
+        : [];
       if (matches.length) {
         firstMatchMs ??= performance.now() - startedAt;
         totalMatches += matches.length;
@@ -169,7 +188,7 @@ export function createSearchHandler(
         return;
       case "search":
         activeSearchId = request.searchId;
-        void runSearch(request.searchId, request.query, request.limit, request.from);
+        void runSearch(request);
         return;
       case "cancel":
         if (request.searchId === activeSearchId) activeSearchId = 0;

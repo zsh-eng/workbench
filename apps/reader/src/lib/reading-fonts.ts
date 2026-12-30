@@ -6,14 +6,9 @@
  * agree. A list follows Pretext's rules for accurate measurement:
  *
  * - Name each family and end with a generic family.
- * - Use `system-ui` only where it measures like the page (see below).
  * - A bundled family (`@fontsource`) is imported in `main.tsx` for the page
  *   and in `pagination-v2/worker/fonts.ts` for the worker, with the same
  *   subsets and weights.
- *
- * Apple system families (Iowan Old Style, Seravek) come with iOS and macOS.
- * Elsewhere they fall back to a bundled family, in the page and the worker
- * alike.
  */
 
 export const READING_FONT_IDS = [
@@ -39,21 +34,9 @@ export interface ReadingFont {
   stack: string;
 }
 
-/**
- * Apple's WebKit resolves `system-ui` through Core Text in the page and in an
- * OffscreenCanvas alike, so San Francisco measures exactly (iOS 27 Safari:
- * identical widths at 14–24 px, regular to bold and italic). Chrome and
- * Firefox pick different optical sizes of San Francisco for a canvas and the
- * page (Pretext's PLATFORM_BUGS.md), so there System uses Source Sans.
- */
-const SYSTEM_FONT_MEASURES_EXACTLY =
-  typeof CSS !== "undefined" &&
-  typeof CSS.supports === "function" &&
-  CSS.supports("font", "-apple-system-body");
-
 const SOURCE_SANS = '"Source Sans 3"';
 
-export const READING_FONTS: readonly ReadingFont[] = [
+const READING_FONTS: readonly ReadingFont[] = [
   {
     id: "lora",
     label: "Lora",
@@ -81,10 +64,8 @@ export const READING_FONTS: readonly ReadingFont[] = [
   {
     id: "system",
     label: "System",
-    description: SYSTEM_FONT_MEASURES_EXACTLY
-      ? "San Francisco, the face of Apple’s own apps"
-      : "Source Sans here; San Francisco on Apple devices",
-    stack: SYSTEM_FONT_MEASURES_EXACTLY ? "system-ui, sans-serif" : `${SOURCE_SANS}, sans-serif`,
+    description: "Your device’s interface font",
+    stack: "system-ui, sans-serif",
   },
   {
     id: "seravek",
@@ -112,8 +93,30 @@ export function isReadingFontId(value: unknown): value is FontFamily {
   return READING_FONTS_BY_ID.has(value as FontFamily);
 }
 
+// A browser can hide an installed face. FontFaceSet.check also succeeds
+// when there is no such family. Compare against one known fallback locally,
+// only when listing the choices or opening a book set in Seravek.
+let seravekAvailable: boolean | undefined;
+function hasSeravek(): boolean {
+  if (seravekAvailable !== undefined) return seravekAvailable;
+  if (typeof document === "undefined") return false;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return false;
+  const sample = "Wimble iii WWW";
+  ctx.font = "24px monospace";
+  const fallback = ctx.measureText(sample).width;
+  ctx.font = "24px Seravek, monospace";
+  seravekAvailable = ctx.measureText(sample).width !== fallback;
+  return seravekAvailable;
+}
+
+export function getReadingFonts(): readonly ReadingFont[] {
+  return hasSeravek() ? READING_FONTS : READING_FONTS.filter((font) => font.id !== "seravek");
+}
+
 export function getReadingFont(id: FontFamily): ReadingFont {
-  return READING_FONTS_BY_ID.get(id)!;
+  // Keep a saved Seravek ID intact if the device can no longer draw it.
+  return READING_FONTS_BY_ID.get(id === "seravek" && !hasSeravek() ? "source-sans" : id)!;
 }
 
 /**

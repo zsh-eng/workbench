@@ -21,6 +21,8 @@ export interface LightboxSelection {
 interface LightboxProps {
   src: string | null;
   loading?: boolean;
+  /** Start on the viewer and quietly return to the source after dismissal. */
+  focusViewer?: boolean;
   resolveOrigin?: () => HTMLImageElement | undefined;
   alt: string;
   caption?: string;
@@ -36,6 +38,17 @@ interface LightboxProps {
   };
 }
 
+// Native restoration can inherit the last keyboard ring after a tap.
+// Suppress only this return. The next Tab visit uses the normal outline.
+function returnToImage(target?: HTMLImageElement) {
+  if (!target?.isConnected) return;
+  target.focus({ preventScroll: true });
+  if (target !== document.activeElement) return;
+  target.setAttribute("data-lightbox-return", "");
+  const clear = () => target.removeAttribute("data-lightbox-return");
+  target.addEventListener("blur", clear, { once: true });
+}
+
 /** A modal viewer for an original image. The caller owns the URL and its lifetime. */
 export function Lightbox({
   src,
@@ -44,6 +57,7 @@ export function Lightbox({
   origin,
   resolveOrigin,
   loading,
+  focusViewer = false,
   onClose,
   gallery,
 }: LightboxProps) {
@@ -68,21 +82,33 @@ export function Lightbox({
 
   useLayoutEffect(() => {
     const node = dialog.current!;
+    // Chromium can focus Close even with autofocus on the dialog. Keep
+    // controls out of initial focus selection, then let Tab reach Close.
+    if (focusViewer) chrome.current!.inert = true;
     node.showModal();
+    if (focusViewer) chrome.current!.inert = false;
+    let dismissed = false;
     const controller = lightboxMotion(
       stage.current!,
       track.current!,
       shade.current!,
       chrome.current!,
       () => actions.current.resolveOrigin?.() ?? actions.current.origin,
-      () => actions.current.onClose(),
+      () => {
+        dismissed = true;
+        actions.current.onClose();
+      },
     );
     motion.current = controller;
     return () => {
       controller.destroy();
       node.close();
+      if (focusViewer && dismissed) {
+        const { origin, resolveOrigin } = actions.current;
+        returnToImage(resolveOrigin?.() ?? origin);
+      }
     };
-  }, []);
+  }, [focusViewer]);
 
   useLayoutEffect(() => {
     const controller = motion.current!;
@@ -104,7 +130,7 @@ export function Lightbox({
       leave();
       binding.destroy();
     };
-  }, [index, hasGallery]);
+  }, [index, hasGallery, focusViewer]);
 
   function dismiss() {
     if (image.current) motion.current?.close(image.current);
@@ -142,6 +168,7 @@ export function Lightbox({
       ref={dialog}
       role="dialog"
       className="wb-lightbox"
+      data-focus-viewer={focusViewer || undefined}
       aria-label={label}
       onCancel={(event) => {
         event.preventDefault();

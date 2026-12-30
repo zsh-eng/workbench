@@ -54,7 +54,7 @@ const READER_SHEET_PAGES: Record<DetentSheetPageId, ReaderSheetPage> = {
     dim: true,
     bare: true,
   },
-  "book-actions": { title: "Reading status", stacks: true, dim: true },
+  rating: { title: "Your rating", stacks: true, dim: true },
   // A long read has many days: it opens at the medium detent and scrolls.
   history: {
     title: "History",

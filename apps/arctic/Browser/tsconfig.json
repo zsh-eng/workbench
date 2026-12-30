@@ -23,5 +23,5 @@
       "react-dom/*": ["./node_modules/@types/react-dom/*"]
     }
   },
-  "include": ["src", "scripts", "tests", "*.config.ts", "server"]
+  "include": ["src", "extension", "scripts", "tests", "*.config.ts", "server"]
 }

@@ -179,7 +179,9 @@ export function ArrivalSheet({ arrivalKey, onOpenBook, onDone, onChooseFile }: A
               ) : (
                 <Button
                   size="lg"
-                  className="h-11 w-full rounded-full text-[15px]"
+                  press="row"
+                  className="w-full rounded-full"
+                  faceClassName="h-11 w-full rounded-full text-[15px]"
                   disabled={!bookId}
                   onClick={read}
                 >

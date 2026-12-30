@@ -107,6 +107,7 @@ export function chooseProfile() {
   localStorage.setItem("damai.v1.current", current.id);
   return current;
 }
+export const defaultRail = { width: 268, wide: 262 } as const;
 const number = (n: unknown, lower: number, upper: number, or: number) =>
   typeof n === "number" && Number.isFinite(n) ? Math.min(upper, Math.max(lower, n)) : or;
 const strings = (x: unknown, other: string[] = []) =>
@@ -136,12 +137,12 @@ function initial(vault: Vault, first?: string): State {
   const config = prior.sidebar;
   const pins = useSample(vault.key) ? live.slice(0, 2).map((e) => e.id) : [];
   const sidebar: Sidebar = {
-    width: number(config?.width, 190, 465, 268),
+    width: number(config?.width, 190, 465, defaultRail.width),
     open: config?.open !== false,
     expanded: strings(config?.expanded, useSample(vault.key) ? ["Coast", "Ideas"] : []),
     pins: strings(config?.pins, pins).filter(exists),
     right: config?.right === true,
-    wide: number(config?.wide, 200, 465, 262),
+    wide: number(config?.wide, 200, 465, defaultRail.wide),
     tabBar: config?.tabBar === true,
   };
   let settings = defaults;

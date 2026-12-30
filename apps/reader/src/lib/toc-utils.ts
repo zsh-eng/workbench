@@ -86,6 +86,11 @@ export function getChapterTitleFromSpine(book: Book, spineIndex: number): string
     return tocItem.label;
   }
 
+  // Some EPUB generators put the cover in an unlisted wrap0000.xhtml.
+  // Only trust an explicit cover id, never the position or filename alone.
+  if (spineIndex === 0 && /^cover(?:[-_]?page)?(?:[-_]?wrapper)?$/i.test(manifestItem.id))
+    return "Cover";
+
   const hrefFallback = getChapterTitleFromHref(manifestItem.href);
   if (hrefFallback) {
     return hrefFallback;

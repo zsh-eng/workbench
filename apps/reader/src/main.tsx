@@ -1,3 +1,4 @@
+import { installPressFeedback } from "./components/ui/press";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -52,6 +53,7 @@ import { preloadReader, setReaderImport } from "./features/reader/load-reader";
 
 // Chromium's install prompt can fire before the app renders, and only once.
 listenForInstallPrompt();
+installPressFeedback();
 
 // Only the entry names the Reader's file (see load-reader.ts).
 setReaderImport(() => import("./features/reader/Reader"));

@@ -1,3 +1,4 @@
+import { FindControls } from "./FindControls";
 import { AccountMenu } from "@/components/AccountMenu";
 import { PlaceNav, type AppPlace } from "@/components/AppNavigation";
 import {
@@ -10,7 +11,7 @@ import {
 } from "@/components/app-header-styles";
 import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { Search, X } from "lucide-react";
+import { BookOpenText, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -45,8 +46,8 @@ export interface PlaceSearch {
  * opens it; Escape clears it, then closes it. Results start at the top of
  * the page.
  */
-export function usePlaceSearch(): PlaceSearch {
-  const [search, setSearch] = useState<string | null>(null);
+export function usePlaceSearch(initial?: string): PlaceSearch {
+  const [search, setSearch] = useState<string | null>(initial ?? null);
   const [focusKey, setFocusKey] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const terms = search?.trim() ?? "";
@@ -111,6 +112,7 @@ export function PlaceHeader({
   placeholder,
   count,
   onSubmit,
+  find,
   navigation,
   status,
   actions,
@@ -124,6 +126,13 @@ export function PlaceHeader({
   count?: string;
   /** Enter in the field, for example to open the first result. */
   onSubmit?: () => void;
+  find?: {
+    exact: boolean;
+    toggle: () => void;
+    step: (by: number) => void;
+    scope?: ReactNode;
+    inside?: boolean;
+  };
   /** A nested view can show the return path in place of the tabs. */
   navigation?: ReactNode;
   /** Controls that come and go, such as the activity glyph. */
@@ -131,6 +140,7 @@ export function PlaceHeader({
   actions?: ReactNode;
 }) {
   const searching = search !== null;
+  const FieldIcon = find?.inside ? BookOpenText : Search;
   return (
     <header
       className={cn(
@@ -149,10 +159,13 @@ export function PlaceHeader({
               <motion.div
                 key="search"
                 role="search"
-                className="absolute inset-0 flex items-center gap-2.5"
+                className={cn(
+                  "absolute inset-0 flex items-center gap-2.5",
+                  find && "reader-find-field library-field",
+                )}
                 {...FADE}
               >
-                <Search
+                <FieldIcon
                   className="size-4 shrink-0 text-muted-foreground md:size-[18px]"
                   strokeWidth={1.7}
                   aria-hidden="true"
@@ -163,7 +176,11 @@ export function PlaceHeader({
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") {
+                    if (event.nativeEvent.isComposing) return;
+                    if (find && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+                      event.preventDefault();
+                      find.step(event.key === "ArrowUp" ? -1 : 1);
+                    } else if (event.key === "Escape") {
                       event.preventDefault();
                       setSearch(search ? "" : null);
                     } else if (event.key === "Enter") {
@@ -175,12 +192,24 @@ export function PlaceHeader({
                   placeholder={placeholder}
                   enterKeyHint="search"
                   autoComplete="off"
+                  autoCapitalize="none"
                   spellCheck={false}
                   className={cn(
                     APP_TITLE_TYPE,
                     "min-w-0 flex-1 appearance-none bg-transparent text-foreground outline-none placeholder:text-muted-foreground/50 [&::-webkit-search-cancel-button]:hidden",
                   )}
                 />
+                {find && (
+                  <FindControls
+                    filled={!!search}
+                    sensitive={find.exact}
+                    toggle={find.toggle}
+                    clear={() => {
+                      setSearch("");
+                      inputRef.current?.focus();
+                    }}
+                  />
+                )}
                 {terms && count && (
                   <span
                     aria-live="polite"
@@ -198,18 +227,22 @@ export function PlaceHeader({
           </AnimatePresence>
         </div>
         <div className={cn("flex shrink-0 items-center", APP_HEADER_GAP)}>
-          {status}
+          {!(searching && find) && status}
           {/* One button opens and closes the search and keeps its place, so
               the row beside it does not move. Its meaning changes in place:
               a 150 ms cross-fade of the glyph, no movement. */}
           <button
             type="button"
+            data-press="compact"
             aria-label={searching ? "Close search" : "Search"}
             title={searching ? "Close search (Esc)" : "Search (/)"}
             onClick={() => (searching ? setSearch(null) : openSearch())}
             className={APP_HEADER_BUTTON}
           >
-            <span className={cn("relative grid place-items-center", APP_HEADER_ICON)}>
+            <span
+              data-press-face=""
+              className={cn("relative grid place-items-center", APP_HEADER_ICON)}
+            >
               <AnimatePresence initial={false}>
                 <motion.span
                   key={searching ? "close" : "search"}
@@ -225,13 +258,14 @@ export function PlaceHeader({
               </AnimatePresence>
             </span>
           </button>
-          {actions}
+          {!(searching && find) && actions}
           {/* The account stands a little apart from the page's tools. */}
-          <div className="flex md:ml-1.5">
+          <div className={searching && find ? "hidden" : "flex md:ml-1.5"}>
             <AccountMenu />
           </div>
         </div>
       </div>
+      {searching && find?.scope}
     </header>
   );
 }

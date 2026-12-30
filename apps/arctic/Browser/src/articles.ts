@@ -264,6 +264,7 @@ export async function removeArticle(
   arctic: RecordStorage,
   content: RecordStorage,
   article: Article,
+  undoInitialBy?: string,
 ) {
   const removed = (storage: RecordStorage, keys: string[]) =>
     keys.flatMap((key) => {
@@ -275,8 +276,13 @@ export async function removeArticle(
     ["article", "library", "tags"].map((family) => `${family}/${article.id}`),
   );
   const copies = removed(content, [`content/${article.id}`]);
-  await arctic.write(records.map((record) => ({ ...record, isDeleted: true })));
-  await content.write(copies.map((record) => ({ ...record, isDeleted: true })));
+  const tombstone = (record: (typeof records)[number]) => ({
+    ...record,
+    isDeleted: true,
+    undoInitialBy,
+  });
+  await arctic.write(records.map(tombstone));
+  await content.write(copies.map(tombstone));
   return async function undo() {
     await arctic.write(records);
     await content.write(copies);

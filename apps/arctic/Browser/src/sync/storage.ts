@@ -24,6 +24,11 @@ type Pending = {
   key: string;
   hlc: SyncHlc;
   rev: number;
+  /** The explicit Save behind an otherwise low-priority library insert. */
+  saveIntent?: SyncHlc;
+  /** Explicit fields changed before the provisional insert was acknowledged. */
+  saveFields?: Fields;
+  undoInitialBy?: string;
   patch?: Fields;
   base?: Fields;
   value?: string;
@@ -31,7 +36,13 @@ type Pending = {
 };
 
 type Snapshot = { key: string; row?: Stored; pending?: Pending };
-type Write = { key: string; value: string; isDeleted?: boolean };
+type Write = {
+  key: string;
+  value: string;
+  isDeleted?: boolean;
+  initialOnly?: boolean;
+  undoInitialBy?: string;
+};
 type View = { value: string; isDeleted: boolean };
 
 const same = (left: unknown, right: unknown) =>
@@ -257,6 +268,13 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
         this.normalize(applyFields(JSON.parse(previous.value), fields)),
       );
       next.isDeleted = previous.isDeleted;
+      if (previous.saveIntent) {
+        // The whole row still contains guessed defaults. Until the first
+        // pull or push resolves them, only explicit edits can win a merge.
+        next.saveIntent = next.hlc;
+        next.saveFields = { ...previous.saveFields, ...fields };
+        next.hlc = previous.hlc;
+      }
     } else {
       next.patch = { ...(previous?.patch ?? {}), ...fields };
       next.base = previous?.base ?? JSON.parse(row!.value);
@@ -283,10 +301,40 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     );
     for (const [i, change] of changes.entries()) {
       const item = state[i]!;
+      const existing = this.project(item.row, item.pending);
+      if (change.initialOnly && existing && !existing.isDeleted) continue;
+      // An offline capture may be racing an existing copy or phone save.
+      // Use the minimum logical clock for unseen defaults. Even if a real
+      // edit lands between pull and push, it wins at the server. Explicit
+      // resaves over a known deletion still advance the ordinary clock.
+      // Undo of an unseen capture should beat our provisional insert but
+      // never delete a phone save that has not reached this device yet.
+      const cancelling =
+        change.undoInitialBy &&
+        change.isDeleted &&
+        (item.pending ?? item.row)?.hlc.wallTimeMs === 0;
+      if (
+        change.undoInitialBy &&
+        item.row &&
+        !item.row.isDeleted &&
+        item.row.deviceId !== change.undoInitialBy
+      )
+        continue;
       item.pending = {
         ns: this.ns,
         key: change.key,
-        hlc: this.tick(item.row, item.pending),
+        hlc: cancelling
+          ? { wallTimeMs: 0, counter: 1 }
+          : change.initialOnly && !existing
+            ? { wallTimeMs: 0, counter: 0 }
+            : this.tick(item.row, item.pending),
+        ...(cancelling && { undoInitialBy: change.undoInitialBy }),
+        ...(change.initialOnly &&
+        !existing &&
+        this.ns === "arctic" &&
+        change.key.startsWith("library/")
+          ? { saveIntent: this.tick() }
+          : {}),
         rev: (item.pending?.rev ?? 0) + 1,
         value: change.value,
         isDeleted: change.isDeleted ?? false,
@@ -357,6 +405,34 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
 
   /** Records whose fields this browser changed: the base, the edit and the newer record merge. */
   private rebase(pending: Pending, record: SyncRecord): Pending | null {
+    // A pull precedes each push. Even another extension's (0,0) insert
+    // wins over cancellation of our own provisional (0,0) insert.
+    if (pending.undoInitialBy && pending.undoInitialBy !== record.deviceId)
+      return null;
+    // Another device may have visited but never saved the URL. Merge
+    // only the user's Save and subsequent edits, preserving remote fields.
+    if (
+      pending.saveIntent &&
+      pending.value &&
+      !record.isDeleted &&
+      compareSyncHlc(record.hlc, pending.saveIntent) < 0
+    ) {
+      const base = JSON.parse(record.value);
+      const patch: Fields = { ...pending.saveFields };
+      if (!base.saved && patch.saved !== false) {
+        patch.saved = true;
+        patch.savedAt = JSON.parse(pending.value).savedAt;
+      }
+      if (Object.keys(patch).some((key) => !same(base[key], patch[key])))
+        return {
+          ns: pending.ns,
+          key: pending.key,
+          rev: pending.rev + 1,
+          hlc: pending.saveIntent,
+          base,
+          patch,
+        };
+    }
     const later = compareSyncHlc(record.hlc, pending.hlc) >= 0;
     if (!pending.patch) return later ? null : pending;
     if (record.isDeleted) return null;
@@ -422,15 +498,18 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
           snapshot.row = { ...record, ns: this.ns };
           records.put(snapshot.row);
           if (!current) continue;
-          if (
+          const changedDuringPush =
             sent &&
             (compareSyncHlc(sent.hlc, current.hlc) !== 0 ||
               sent.value !== view?.value ||
-              sent.isDeleted !== view.isDeleted)
-          )
+              sent.isDeleted !== view.isDeleted);
+          // Even a stale reply resolves the base of a provisional insert.
+          // Reapply later edits to its winner instead of dropping them.
+          if (changedDuringPush && !current.undoInitialBy && !current.saveIntent)
             continue;
           const accepted =
             sent &&
+            !changedDuringPush &&
             sent.value === record.value &&
             sent.isDeleted === record.isDeleted &&
             compareSyncHlc(sent.hlc, record.hlc) === 0;

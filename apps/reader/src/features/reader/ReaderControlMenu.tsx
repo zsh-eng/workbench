@@ -1,20 +1,19 @@
-import { READING_STATUS_LABELS } from "@/components/BookStatusSheet";
 import { BookCover, COVER_SHADOW } from "@/features/library/LibraryBooks";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { useBookHighlightsQuery } from "@/hooks/use-highlights-query";
 import { useBookNotesQuery } from "@/hooks/use-notes-query";
-import type { Book, ReadingStatus } from "@/lib/db";
+import type { Book } from "@/lib/db";
 import { formatReadingDuration } from "@/lib/reading-session-stats";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import type { FontFamily } from "@/types/reader.types";
 import { format } from "date-fns";
-import { ChevronDown, ChevronRight, ClipboardCopy, Search } from "lucide-react";
+import { ChevronRight, ClipboardCopy, Search } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 interface ReaderControlMenuProps {
   book: Book;
-  status: ReadingStatus | null;
+  bookActions: ReactNode;
   /** The chapter the page is in, as Contents names it. */
   chapterTitle: string | undefined;
   /** The leading page and the book's pages, once every chapter is counted. */
@@ -24,7 +23,6 @@ interface ReaderControlMenuProps {
   fontFamily: FontFamily;
   fontSize: number;
   onOpenContents: () => void;
-  onOpenBookActions: () => void;
   onOpenSettings: () => void;
   onOpenNotes?: () => void;
   onOpenSearch?: () => void;
@@ -49,7 +47,9 @@ export interface ReaderToolsHistory {
 
 /** A card's surface: the grey of a settings group, a little rounder. */
 const CARD =
-  "relative rounded-[18px] bg-foreground/[0.04] text-left outline-none transition-[background-color,scale] duration-150 ease-out hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.985] active:bg-foreground/[0.075] disabled:pointer-events-none disabled:opacity-55";
+  "group relative min-w-0 rounded-[18px] text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-55";
+const CARD_FACE =
+  "block size-full rounded-[inherit] bg-foreground/[0.04] px-4 pt-3.5 pb-4 transition-colors duration-150 ease-out group-hover:bg-foreground/[0.06] group-active:bg-foreground/[0.075]";
 
 /**
  * "CHAPTER III. A Caucus-Race" names its place and its title apart:
@@ -167,29 +167,32 @@ function PlaceCard({
       onClick={onClick}
       aria-label="Contents"
       aria-describedby={descriptionId}
-      className={cn(CARD, "block w-full px-4 pt-3.5 pb-4")}
+      data-press="row"
+      className={cn(CARD, "block w-full")}
     >
-      <span id={descriptionId} className="block">
-        <span className="flex items-baseline justify-between gap-3 text-[12.5px] text-muted-foreground">
-          <span className="truncate">{place ?? "Contents"}</span>
-          {pages && (
-            <span className="shrink-0 font-numeric tabular-nums">
-              {pages.current} of {pages.total}
-            </span>
-          )}
-        </span>
-        <span className="mt-1 flex items-center gap-2">
-          <span className="line-clamp-2 min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
-            {name || "Contents"}
+      <span data-press-face="" className={CARD_FACE}>
+        <span id={descriptionId} className="block">
+          <span className="flex items-baseline justify-between gap-3 text-[12.5px] text-muted-foreground">
+            <span className="truncate">{place ?? "Contents"}</span>
+            {pages && (
+              <span className="shrink-0 font-numeric tabular-nums">
+                {pages.current} of {pages.total}
+              </span>
+            )}
           </span>
-          <ChevronRight
-            className="size-4 shrink-0 text-muted-foreground"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
+          <span className="mt-1 flex items-center gap-2">
+            <span className="line-clamp-2 min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
+              {name || "Contents"}
+            </span>
+            <ChevronRight
+              className="size-4 shrink-0 text-muted-foreground"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </span>
         </span>
+        {pages && <BookStrip starts={starts} current={pages.current} total={pages.total} />}
       </span>
-      {pages && <BookStrip starts={starts} current={pages.current} total={pages.total} />}
     </button>
   );
 }
@@ -215,40 +218,43 @@ function HistoryCard({ history, onClick }: { history: ReaderToolsHistory; onClic
       onClick={onClick}
       aria-label="History"
       aria-describedby={descriptionId}
-      className={cn(CARD, "block w-full px-4 pt-3.5 pb-4")}
+      data-press="row"
+      className={cn(CARD, "block w-full")}
     >
-      <span id={descriptionId} className="block">
-        <span className="flex items-baseline justify-between gap-3 text-[12.5px] text-muted-foreground">
-          <span>History</span>
-          <span className="shrink-0 font-numeric tabular-nums">
-            {formatReadingDuration(history.activeMs)}
+      <span data-press-face="" className={CARD_FACE}>
+        <span id={descriptionId} className="block">
+          <span className="flex items-baseline justify-between gap-3 text-[12.5px] text-muted-foreground">
+            <span>History</span>
+            <span className="shrink-0 font-numeric tabular-nums">
+              {formatReadingDuration(history.activeMs)}
+            </span>
           </span>
-        </span>
-        <span className="mt-1 flex items-center gap-2">
-          <span className="min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
-            {history.days.length} reading days since {format(history.startedAt, "d MMMM")}
-          </span>
-          <ChevronRight
-            className="size-4 shrink-0 text-muted-foreground"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </span>
-      </span>
-      <span className="mt-3 flex h-[18px] items-end gap-[2px]" aria-hidden="true">
-        {days.map((day) => {
-          const ms = byDay.get(day) ?? 0;
-          return (
-            <span
-              key={day}
-              className={cn(
-                "min-w-[2px] flex-1 rounded-[1px]",
-                ms ? "bg-foreground/60" : "h-[2px] bg-foreground/[0.1]",
-              )}
-              style={ms ? { height: `${Math.max(22, (ms / most) * 100)}%` } : undefined}
+          <span className="mt-1 flex items-center gap-2">
+            <span className="min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
+              {history.days.length} reading days since {format(history.startedAt, "d MMMM")}
+            </span>
+            <ChevronRight
+              className="size-4 shrink-0 text-muted-foreground"
+              strokeWidth={1.75}
+              aria-hidden="true"
             />
-          );
-        })}
+          </span>
+        </span>
+        <span className="mt-3 flex h-[18px] items-end gap-[2px]" aria-hidden="true">
+          {days.map((day) => {
+            const ms = byDay.get(day) ?? 0;
+            return (
+              <span
+                key={day}
+                className={cn(
+                  "min-w-[2px] flex-1 rounded-[1px]",
+                  ms ? "bg-foreground/60" : "h-[2px] bg-foreground/[0.1]",
+                )}
+                style={ms ? { height: `${Math.max(22, (ms / most) * 100)}%` } : undefined}
+              />
+            );
+          })}
+        </span>
       </span>
     </button>
   );
@@ -274,14 +280,17 @@ function ToolCard({
       onClick={onClick}
       aria-label={name}
       aria-describedby={detailId}
-      className={cn(CARD, "flex min-w-0 flex-col px-4 pt-3.5 pb-3.5")}
+      data-press="button"
+      className={CARD}
     >
-      <span className="flex h-8 items-center" aria-hidden="true">
-        {specimen}
-      </span>
-      <span className="mt-2 text-[14px] leading-5 font-medium text-foreground">{name}</span>
-      <span id={detailId} className="truncate text-[12.5px] leading-[18px] text-muted-foreground">
-        {detail}
+      <span data-press-face="" className={cn(CARD_FACE, "flex flex-col pb-3.5")}>
+        <span className="flex h-8 items-center" aria-hidden="true">
+          {specimen}
+        </span>
+        <span className="mt-2 text-[14px] leading-5 font-medium text-foreground">{name}</span>
+        <span id={detailId} className="truncate text-[12.5px] leading-[18px] text-muted-foreground">
+          {detail}
+        </span>
       </span>
     </button>
   );
@@ -332,14 +341,13 @@ function plural(count: number, word: string) {
  */
 export function ReaderControlMenu({
   book,
-  status,
+  bookActions,
   chapterTitle,
   pages,
   chapterStartPages,
   fontFamily,
   fontSize,
   onOpenContents,
-  onOpenBookActions,
   onOpenSettings,
   onOpenNotes,
   onOpenSearch,
@@ -358,7 +366,6 @@ export function ReaderControlMenu({
     (bookHighlights ?? []).filter((highlight) => highlight.color !== "invisible").length;
   const notes = sample?.notes ?? bookNotes?.length ?? 0;
   const font = getReadingFont(fontFamily);
-  const statusLabel = READING_STATUS_LABELS[status ?? "want-to-read"];
   const marks =
     highlights + notes === 0
       ? "Nothing marked yet"
@@ -387,19 +394,7 @@ export function ReaderControlMenu({
               of the place you are, as a top tab does. The word lines up
               with the title; the target reaches past it. */}
           <div className="-ml-2 flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onOpenBookActions}
-              aria-label={`Reading status: ${statusLabel}`}
-              className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[14px] font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/60 active:bg-foreground/[0.07]"
-            >
-              <span className="highlighter-underline">{statusLabel}</span>
-              <ChevronDown
-                className="-mr-0.5 size-3.5 text-muted-foreground"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </button>
+            {bookActions}
             {onCopyDebugDump && (
               <button
                 type="button"
