@@ -1,3 +1,6 @@
+/// <reference types="node" />
+/// <reference lib="es2024.promise" />
+
 import { writeFile, readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -22,7 +25,7 @@ async function signIn(page: Page, email: string, create = false, waitForFiles = 
   await page.waitForURL(origin + "/");
   if (waitForFiles)
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 30000 },
     );
@@ -68,7 +71,7 @@ test("Papers separates local and account items and restores offline annotations 
     await page.getByRole("link", { name: "Back to library" }).click();
     await context.setOffline(false);
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 20000 },
     );
@@ -85,7 +88,7 @@ test("Papers separates local and account items and restores offline annotations 
       timeout: 15000,
     });
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /On this device/,
     );
   } finally {
@@ -229,7 +232,7 @@ test("a stale archive cannot overwrite edits or deletions during the first resto
       .toBeGreaterThan(1000);
     await back(page);
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 20000 },
     );
@@ -246,7 +249,7 @@ test("a stale archive cannot overwrite edits or deletions during the first resto
     await expect(stale.locator(".history-entry")).toHaveCount(1, { timeout: 20000 });
     await expect(stale.locator(".history-entry")).toContainText("Latest draft");
     await expect(stale.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 20000 },
     );
@@ -391,7 +394,7 @@ test("two offline writers merge at opposite ends of the same note without losing
     await expect(page.locator(".rail-entry")).toContainText("A 🌱 garden");
     await back(page);
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 20000 },
     );
@@ -411,7 +414,7 @@ test("two offline writers merge at opposite ends of the same note without losing
     await expect(box(second)).toHaveText("A 🌱 garden South.");
     await context.setOffline(false);
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 20000 },
     );
@@ -458,7 +461,7 @@ test("a slow note attachment does not hide a third writer’s edits in an open e
     await button(page, "Save note").click();
     await page.getByRole("link", { name: "Back to library" }).click();
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 20000 },
     );
@@ -568,7 +571,7 @@ test("an image added to an offline notebook syncs to another writer and survives
     await image(page);
     await page.getByRole("link", { name: "Back to library" }).click();
     await expect(page.getByRole("button", { name: "Library settings" })).toHaveAttribute(
-      "title",
+      "data-hint",
       /Synced/,
       { timeout: 25000 },
     );
