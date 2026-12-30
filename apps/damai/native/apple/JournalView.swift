@@ -70,7 +70,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private let header = JournalHeader()
     private let pull = JournalPull()
     private let notice = JournalNotice()
-    private let back = JournalChrome.button("chevron.backward", "Notes", "journal.notes", size: 17, weight: .semibold)
+    private let dateButton = JournalChrome.button("calendar", "Jump to date", "journal.date", size: 16, weight: .regular)
     private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
     private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 15, weight: .semibold)
     private var initial = true
@@ -149,7 +149,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         tap.delegate = self
         table.addGestureRecognizer(tap)
         for part in [table, empty, jump, composer, notice.button, header] { view.addSubview(part) }
-        for part in [back, heading, write] { header.addSubview(part) }
+        for part in [dateButton, heading, write] { header.addSubview(part) }
         if #available(iOS 26, *) {
             for (container, edge) in [(header as UIView, UIRectEdge.top), (composer, .bottom)] {
                 let elements = UIScrollEdgeElementContainerInteraction()
@@ -163,7 +163,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         pull.install(in: view, header: header, table: table, enabled: { [weak self] in
             guard let self else { return false }
             return ready && session == nil && !sending && presentedViewController == nil
-                && navigationController?.topViewController === self
+                && isCurrent
                 && view.keyboardLayoutGuide.layoutFrame.minY >= view.bounds.height - view.safeAreaInsets.bottom - 8
         }) { [weak self] in self?.search() }
         jump.alpha = 0
@@ -179,7 +179,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         syncIssue = link.problem != nil
         configureTitle()
-        back.addAction(UIAction { [weak self] _ in self?.leave() }, for: .touchUpInside)
+        dateButton.addAction(UIAction { [weak self] _ in self?.jumpToDate() }, for: .touchUpInside)
         empty.newDocument = { [weak self] in self?.openDocument() }
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
         jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
@@ -263,14 +263,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if composer.isRecording { finishVoice(false) }
     }
     @objc private func active() {
-        if ready, navigationController?.topViewController === self {
+        if ready, isCurrent {
             checkDraft()
             refresh()
         }
     }
     @objc private func remote(_ event: Notification) {
         guard (event.userInfo?["sender"] as? UIViewController) !== self else { return }
-        guard ready, navigationController?.topViewController === self, !sending else {
+        guard ready, isCurrent, !sending else {
             deferredRefresh = true
             return
         }
@@ -365,19 +365,23 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
-    // Every save changes the token. A keystroke during a lookup either
-    // schedules another save or already has a new token. Keep the composer
-    // with its owner in both cases, even with overlapping Edit requests.
+    private var isCurrent: Bool {
+        guard viewIfLoaded?.window != nil, let nav = navigationController, nav.topViewController === self else { return false }
+        return tabBarController.map { $0.selectedViewController === nav } ?? true
+    }
+
+    // A keystroke during a lookup schedules another save or already has
+    // a new token. A retained stack can remain on top while offscreen.
     private func stillHere(_ owner: JournalWriter, _ ticket: String) -> Bool {
         writer === owner && writer.draft.token == ticket && pendingComposer == nil
-            && !composer.composing && !sending && navigationController?.topViewController === self
+            && !composer.composing && !sending && isCurrent
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer.view !== table, let editor = navigationController?.topViewController as? JournalDocument {
             return editor.canSwipeBack()
         }
-        if gestureRecognizer.view !== table && navigationController?.topViewController === self {
+        if gestureRecognizer.view !== table && isCurrent {
             if pendingComposer != nil { persist() }
             guard !composer.composing, !writer.saving, writer.failed == nil,
                   !composer.isRecording, !stoppingVoice else { return false }
@@ -417,21 +421,20 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         super.present(screen, animated: animated, completion: completion)
     }
 
-    private func leave() {
-        guard !sending else { return }
-        if waitForVoice({ $0.leave() }) { return }
+    /// A clean draft permits a synchronous UIKit selection. A pending audio or
+    /// draft write resumes the original selection only if its owner is still active.
+    func canLeave(_ resume: @escaping () -> Void) -> Bool {
+        guard isCurrent, !sending, presentedViewController == nil else { return false }
+        if waitForVoice({ if $0.canLeave(resume) { resume() } }) { return false }
         composer.finishComposition()
         if pendingComposer != nil || writer.failed != nil { persist() }
-        if !writer.saving {
-            navigationController?.popViewController(animated: true)
-            return
-        }
+        if !writer.saving { return true }
         let owner = writer, ticket = owner.draft.token
         Task { [self] in
             await owner.flush()
             guard stillHere(owner, ticket) else { return }
             guard let error = owner.failed else {
-                navigationController?.popViewController(animated: true)
+                resume()
                 return
             }
             // Mobile retains Journal across tab changes. If storage stays
@@ -441,11 +444,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                                           message: error.localizedDescription + " Closing the app could lose this draft.",
                                           preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Keep writing", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Return to Notes", style: .default) { [weak self] _ in
-                self?.navigationController?.popViewController(animated: true)
-            })
+            alert.addAction(UIAlertAction(title: "Return to Notes", style: .default) { _ in resume() })
             present(alert, animated: true)
         }
+        return false
     }
     private func stopAudio() { JournalSound.stopPlayback() }
 
@@ -462,13 +464,21 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var distanceToLatest: CGFloat { indexOpen ? table.contentOffset.y + insets.top : bottom - table.contentOffset.y }
     private var atLatest: Bool { !later && distanceToLatest <= 6 }
     private func oppositeIndex(_ position: Int) -> Int { indexOpen ? rows.count - 1 - position : position }
+    private var restingBottom: CGFloat {
+        let safe = view.safeAreaInsets.bottom
+        let home = view.window?.safeAreaInsets.bottom ?? 0
+        // UIKit has already removed the bar height in the safe area.
+        let hasBottomBar = tabBarController != nil && safe > home + 8
+        return view.bounds.height - (hasBottomBar ? safe + 6 : max(10, safe - 5))
+    }
+
     private var safeTop: CGFloat { max(6, view.safeAreaInsets.top + 2) }
 
     // The index has no composer. Keep the hidden input's last valid geometry
     // while using the bottom safe area for scroll limits and notices.
     private var footer: CGRect {
         guard indexOpen else { return composer.frame }
-        return CGRect(x: 0, y: min(table.bounds.height, view.bounds.height - max(10, view.safeAreaInsets.bottom - 5)),
+        return CGRect(x: 0, y: min(table.bounds.height, restingBottom),
                       width: view.bounds.width, height: 0)
     }
 
@@ -505,7 +515,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let left = max(12, safe.left + 9), right = max(12, safe.right + 9)
         let y = safeTop
         header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y + 44)
-        back.frame = CGRect(x: left, y: y, width: 44, height: 44)
+        dateButton.frame = CGRect(x: left, y: y, width: 44, height: 44)
         write.frame = CGRect(x: bounds.width - right - 44, y: y, width: 44, height: 44)
         let titleWidth = max(110, min(bounds.width - left - right - 114, heading.intrinsicContentSize.width + 38))
         heading.frame = CGRect(x: round((bounds.width - titleWidth)/2), y: y, width: titleWidth, height: 44)
@@ -516,7 +526,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let margin = max(typing ? 8 : 12, floor((bounds.width - 680) / 2), safe.left + 8, safe.right + 8)
         if !indexOpen {
             let height = composer.measure(width: bounds.width, inset: margin, compact: anchor < 365)
-            let foot = typing ? anchor - 7 : bounds.height - max(10, safe.bottom - 5)
+            let foot = typing ? anchor - 7 : restingBottom
             composer.frame = CGRect(x: 0, y: floor(foot - height), width: bounds.width, height: height)
         }
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
@@ -943,7 +953,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func chosenDraft(_ initial: JournalDraft) async throws -> JournalDraft? {
         guard let saved = try await store.draft(initial.key) else { return nil }
         guard saved.parents != initial.parents else { return saved }
-        guard presentedViewController == nil && navigationController?.topViewController === self else {
+        guard presentedViewController == nil && isCurrent else {
             throw CancellationError()
         }
         let resume: Bool? = await withCheckedContinuation { choice in
@@ -1061,7 +1071,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         link.submitted(in: self)
         if edit && entry.conflict {
             notice.show("Both versions saved · Review", image: "clock.arrow.circlepath") { [weak self] in
-                guard let self, presentedViewController == nil, navigationController?.topViewController === self else { return }
+                guard let self, presentedViewController == nil, isCurrent else { return }
                 history(entry)
             }
         }
@@ -1086,7 +1096,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     func openDocument(_ record: JournalRecord? = nil, parents: [String]? = nil, readOnly: Bool = false) {
         if waitForVoice({ $0.openDocument(record, parents: parents, readOnly: readOnly) }) { return }
-        guard ready, !sending, session == nil, navigationController?.topViewController === self else { return }
+        guard ready, !sending, session == nil, isCurrent else { return }
         persist()
         Task { [self] in
             do {
@@ -1114,8 +1124,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let editor = JournalDocument(author, record: base, name: value.name ?? "", markdown: text, readOnly: readOnly)
                 editor.sent = { [weak self] entry in self?.sent(entry, edit: record != nil) }
                 // Capture can also start while the document bytes load.
-                guard navigationController?.topViewController === self, presentedViewController == nil,
+                guard isCurrent, presentedViewController == nil,
                       session == nil, !stoppingVoice else { return }
+                editor.hidesBottomBarWhenPushed = true
                 navigationController?.pushViewController(editor, animated: JournalChrome.moving)
             } catch is CancellationError { return }
             catch { journalError(error) }
@@ -1153,8 +1164,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil
         heading.menu = UIMenu(children: [
             UIMenu(options: .displayInline, children: [
-                UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
-                UIAction(title: "Jump to date", image: UIImage(systemName: "calendar")) { [weak self] _ in self?.jumpToDate() }
+                UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() }
             ]),
             UIMenu(options: .displayInline, children: items),
             sync
@@ -1275,7 +1285,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 stoppingVoice = false
                 heading.isEnabled = ready
                 composer.busy(false)
-                guard navigationController?.topViewController === self, presentedViewController == nil else { return }
+                guard isCurrent, presentedViewController == nil else { return }
                 if let reason { journalError(JournalCaptureError(reason)) }
                 else { next?(self) }
             }
@@ -1365,7 +1375,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func record() {
         guard ready, !sending, session == nil, !stoppingVoice, parked == nil, writer.draft.body.kind == .text,
-              navigationController?.topViewController === self, presentedViewController == nil else { return }
+              isCurrent, presentedViewController == nil else { return }
         let session = JournalSession(UUID(), host: self)
         guard JournalSound.beginCapture(session) else {
             journalError(JournalCaptureError("Another recording is in progress."))

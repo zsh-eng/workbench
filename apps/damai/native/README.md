@@ -80,6 +80,11 @@ and images from a hub remain blocked.
 
 ## Journal
 
+On iPhone the system tab bar switches between Notes and Journal. Each
+destination keeps its own navigation stack. Tap Notes again to see open
+notes. Back and Forward stay in the note header, and the writing tools
+only appear while editing. The Journal calendar opens Jump to date.
+
 iPhone and iPad use a UIKit timeline, system pickers, voice recording,
 a map picker and TextKit writing for Journal documents. This is separate
 from the Notes browser. The Journal database lives in Application Support.

@@ -40,7 +40,7 @@ final class PaletteBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(true, nil)
             return
         }
-        guard let host = browser.host, host.presentedViewController == nil,
+        guard let host = browser.activeHost, host.presentedViewController == nil,
               browser.web.window?.windowScene?.activationState == .foregroundActive else {
             reply(false, nil)
             return

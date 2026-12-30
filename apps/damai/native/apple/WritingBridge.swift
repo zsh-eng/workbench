@@ -58,7 +58,7 @@ final class WritingBridge: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
         let direct = message.name == "damaiWriteAtPoint"
-        guard let browser, browser.accepts(message), let host = browser.host, host.viewIfLoaded?.window != nil,
+        guard let browser, browser.accepts(message), let host = browser.activeHost, host.viewIfLoaded?.window != nil,
               host.presentedViewController == nil,
               let body = message.body as? [String: Any],
               let editor = FocusWriting(browser: browser, body: body, direct: direct) else {

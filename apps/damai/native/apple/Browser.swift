@@ -39,6 +39,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     #if os(iOS)
     var onReset: (() -> Void)?
     weak var host: UIViewController?
+    // A retained Notes stack can still process messages after changing tabs.
+    // Keep storage callbacks alive, but cancel requests for invisible presenters.
+    var activeHost: UIViewController? {
+        guard let host, host.viewIfLoaded?.window != nil else { return nil }
+        if let tabs = host.tabBarController, tabs.selectedViewController !== host.navigationController { return nil }
+        return host
+    }
     var pickerResult: (([URL]) -> Void)?
     #endif
 
@@ -214,7 +221,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
                         completion: @escaping (String?) -> Void) {
         guard BundledSite.isMainPage(web.url) else { completion(nil); return }
         #if os(iOS)
-        guard let host, host.presentedViewController == nil else { completion(nil); return }
+        guard let host = activeHost, host.presentedViewController == nil else { completion(nil); return }
         let alert = UIAlertController(title: "Damai", message: message, preferredStyle: .alert)
         if let initial { alert.addTextField { $0.text = initial } }
         if cancel { alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completion(nil) }) }
@@ -297,13 +304,14 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return
             }
             #if os(iOS)
-            guard let host = browser.host, host.presentedViewController == nil,
+            guard let host = browser.activeHost, host.presentedViewController == nil,
                   browser.web.window?.windowScene?.activationState == .foregroundActive else {
                 reply(false, nil)
                 return
             }
             browser.web.endEditing(true)
             let present = {
+                guard browser.activeHost === host, host.presentedViewController == nil else { reply(false, nil); return }
                 let sheet = Browser.preview(url)
                 host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
                 reply(true, nil)

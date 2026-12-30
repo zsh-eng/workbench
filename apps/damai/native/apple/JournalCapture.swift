@@ -213,7 +213,7 @@ final class JournalCapture: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         if ["photos", "camera", "record", "location"].contains(op) {
-            guard active == nil, let host = browser.host, host.presentedViewController == nil,
+            guard active == nil, let host = browser.activeHost, host.presentedViewController == nil,
                   browser.web.window?.windowScene?.activationState == .foregroundActive else {
                 reply(nil, "Return to Damai and finish the current attachment first.")
                 return
