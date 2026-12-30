@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore, useState, type FormEvent } from "react
 import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
 import { Sheet } from "./controls";
+import { BackupPanel } from "./BackupPanel";
 import { describe } from "./stream";
 import type { Journal } from "./store";
 import { syncJournal, type Pairing } from "./sync";
@@ -174,6 +175,7 @@ const s = stylex.create({
     gap: 5,
     padding: 15,
   },
+  line: { minHeight: "1.55em" },
   label: { fontWeight: 580, letterSpacing: "-.014em", fontSize: 15 },
   small: { fontSize: d.small, fontWeight: 485, paddingLeft: 2, color: t.muted },
   form: { display: "flex", flexDirection: "column", gap: 11 },
@@ -206,7 +208,7 @@ const s = stylex.create({
   warning: { color: t.danger, fontSize: d.ui, lineHeight: "1.45" },
 });
 const phase = {
-  private: "Sync off in this window",
+  private: "On this device",
   updating: "Syncing",
   offline: "Offline",
   ready: "Up to date",
@@ -232,6 +234,7 @@ export function Pair({
     earlier: boolean;
   }>();
   const [message, warn] = useState("");
+  const [joining, join] = useState(false);
   useEffect(() => {
     let alive = true;
     const read = async () => {
@@ -276,6 +279,7 @@ export function Pair({
         token: typeof token === "string" ? token : "",
         restored: counts?.restored,
       });
+      join(false);
       warn("");
     } catch (err) {
       warn(describe(err));
@@ -283,26 +287,41 @@ export function Pair({
   };
   const address = state.address;
   return (
-    <Sheet title="Journal sync" mobile={mobile} close={close}>
+    <Sheet title="Sync & backup" mobile={mobile} close={close}>
       <div {...stylex.props(s.area)}>
         <div {...stylex.props(s.status)} aria-live="polite">
           <span {...stylex.props(s.label)}>{phase[state.phase]}</span>
           {address && <div {...stylex.props(s.hint)}>{address}</div>}
-          {counts && (
-            <div {...stylex.props(s.hint)}>
-              {counts.entries.toLocaleString()} {counts.entries === 1 ? "entry" : "entries"}
-              {(address || counts.paired) && counts.waiting > 0
-                ? " · " + counts.waiting + " to upload"
-                : ""}
-              {counts.earlier ? " · Earlier entries to download" : ""}
-              {counts.objects > 0 ? " · " + counts.objects + " to download" : ""}
-            </div>
-          )}
+          <div {...stylex.props(s.hint, s.line)}>
+            {counts && (
+              <>
+                {counts.entries.toLocaleString()} {counts.entries === 1 ? "entry" : "entries"}
+                {(address || counts.paired) && counts.waiting > 0
+                  ? " · " + counts.waiting + " to upload"
+                  : ""}
+                {counts.earlier ? " · Earlier entries to download" : ""}
+                {counts.objects > 0 ? " · " + counts.objects + " to download" : ""}
+              </>
+            )}
+          </div>
         </div>
         {(message || state.message) && (
           <div role="alert" {...stylex.props(s.warning)}>
             {message || state.message}
           </div>
+        )}
+        {!joining && (
+          <BackupPanel
+            db={wire.db}
+            ready={
+              !!counts &&
+              !counts.earlier &&
+              !counts.objects &&
+              (!!counts.entries || (!counts.paired && !address))
+            }
+            restore={!counts?.entries && !counts?.paired && !address}
+            connect={!address && (!native || native.journalOrigin) ? () => join(true) : undefined}
+          />
         )}
         {address ? (
           <>
@@ -323,53 +342,53 @@ export function Pair({
               </button>
             </div>
           </>
-        ) : (
-          <>
-            <div {...stylex.props(s.hint)}>
-              This journal is shared by windows of this app. Any connected window syncs all entries.
-              Vault exports exclude Journal. Clearing this app’s storage removes the local copy.
+        ) : joining ? (
+          <form {...stylex.props(s.form)} onSubmit={submit} autoComplete="off">
+            <label {...stylex.props(s.small)}>
+              Journal hub
+              <input
+                {...stylex.props(s.input)}
+                name="address"
+                type="url"
+                spellCheck={false}
+                placeholder="https://"
+                defaultValue={native?.journalOrigin ?? ""}
+                readOnly={!!native}
+                required
+              />
+            </label>
+            <label {...stylex.props(s.small)}>
+              Pairing key
+              <input
+                {...stylex.props(s.input)}
+                name="key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                required
+              />
+            </label>
+            <p {...stylex.props(s.hint)}>
+              This connects every window using this Journal. All saved versions and original files
+              are shared with the hub. Only connect to a hub you control.
+            </p>
+            <div {...stylex.props(s.row)}>
+              <button
+                type="button"
+                {...stylex.props(s.key)}
+                onClick={() => {
+                  join(false);
+                  warn("");
+                }}
+              >
+                Cancel
+              </button>
+              <button type="submit" {...stylex.props(s.key, s.primary)} disabled={!counts}>
+                Connect and sync
+              </button>
             </div>
-            {native && !native.journalOrigin ? (
-              <div {...stylex.props(s.hint)}>Journal sync is disabled in this installation.</div>
-            ) : (
-              <form {...stylex.props(s.form)} onSubmit={submit} autoComplete="off">
-                <label {...stylex.props(s.small)}>
-                  Journal hub
-                  <input
-                    {...stylex.props(s.input)}
-                    name="address"
-                    type="url"
-                    spellCheck={false}
-                    placeholder="https://"
-                    defaultValue={native?.journalOrigin ?? ""}
-                    readOnly={!!native}
-                    required
-                  />
-                </label>
-                <label {...stylex.props(s.small)}>
-                  Pairing key
-                  <input
-                    {...stylex.props(s.input)}
-                    name="key"
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    required
-                  />
-                </label>
-                <p {...stylex.props(s.hint)}>
-                  Connecting sends all entries, edits and original media to this hub and adds its
-                  entries here. Only connect to a hub you control.
-                </p>
-                <div {...stylex.props(s.row)}>
-                  <button type="submit" {...stylex.props(s.key, s.primary)}>
-                    Connect and sync
-                  </button>
-                </div>
-              </form>
-            )}
-          </>
-        )}
+          </form>
+        ) : null}
       </div>
     </Sheet>
   );

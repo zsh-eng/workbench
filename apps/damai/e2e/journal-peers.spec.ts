@@ -56,17 +56,18 @@ async function withHub(origin: string, run: (address: string, token: string) => 
 }
 const openSync = async (p: Page) => {
   await p.bringToFront();
-  await button(p, "Journal sync").click();
-  return p.getByRole("dialog", { name: "Journal sync" });
+  await button(p, "Sync & backup").click();
+  return p.getByRole("dialog", { name: "Sync & backup" });
 };
 const disconnect = async (p: Page) => {
   const panel = await openSync(p);
   await button(p, "Disconnect").click();
-  await expect(panel).toContainText("Sync off in this window");
+  await expect(panel).toContainText("On this device");
   await button(p, "Close").click();
 };
 const connect = async (p: Page, address: string, token: string) => {
   const panel = await openSync(p);
+  await button(p, "Connect to a hub").click();
   await panel.getByLabel("Journal hub").fill(address);
   await panel.getByLabel("Pairing key").fill(token);
   await button(p, "Connect and sync").click();
@@ -217,7 +218,7 @@ test("a restored page cannot reconnect a pairing disconnected in the same tab", 
     });
     await send(app, "In this window only");
     const panel = await openSync(app);
-    await expect(panel).toContainText("Sync off in this window");
+    await expect(panel).toContainText("On this device");
     expect(await app.evaluate(() => sessionStorage.getItem("damai.journal.session.1"))).toBeNull();
     await button(app, "Close").click();
     expect(seen).toEqual([]);

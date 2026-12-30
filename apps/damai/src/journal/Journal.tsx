@@ -594,7 +594,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             {categories.slice(1)}
           </div>
           <div {...stylex.props(s.sync)}>
-            <Option glyph={RefreshCw} label="Journal sync" onClick={sync} />
+            <Option glyph={RefreshCw} label="Sync & backup" onClick={sync} />
           </div>
           {c ? (
             <Destinations c={c} journal />
@@ -634,7 +634,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                           onClick={() => void retry()}
                         />
                       )}
-                      <Option glyph={RefreshCw} label="Journal sync" onClick={sync} />
+                      <Option glyph={RefreshCw} label="Sync & backup" onClick={sync} />
                     </Options>
                   </div>
                 )}

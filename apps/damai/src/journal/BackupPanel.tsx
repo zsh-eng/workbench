@@ -1,0 +1,259 @@
+import * as stylex from "@stylexjs/stylex";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Check,
+  ChevronRight,
+  Cloud,
+  type LucideIcon,
+} from "lucide-react";
+import { d, t } from "../design/tokens.stylex";
+import { saveAs } from "../vault/transfer";
+import type { BackupInfo, BackupOptions } from "./archive";
+import type { Journal } from "./store";
+import { describe } from "./stream";
+
+const s = stylex.create({
+  group: { borderRadius: d.xl, overflow: "hidden", backgroundColor: t.panel },
+  action: {
+    display: "flex",
+    gap: 11,
+    alignItems: "center",
+    width: "100%",
+    padding: "0 14px",
+    minHeight: 44,
+    backgroundColor: { default: "transparent", ":hover": t.hover, ":active": t.chosen },
+    fontWeight: 510,
+    fontSize: 14,
+    textAlign: "start",
+    color: t.ink,
+    outlineOffset: -3,
+    ":disabled": { opacity: 0.6 },
+  },
+  glyph: { color: t.muted, flexShrink: 0 },
+  label: { flex: 1 },
+  separator: { backgroundColor: t.border, height: 1, marginInlineStart: 42 },
+  note: {
+    fontSize: d.ui,
+    lineHeight: "1.5",
+    color: t.muted,
+    margin: "-4px 1px 0",
+    textWrap: "pretty",
+  },
+  warn: { color: t.danger },
+  ok: { display: "flex", alignItems: "center", gap: 6, color: t.accent },
+  scan: { fontVariantNumeric: "tabular-nums", fontSize: d.ui, color: t.muted },
+  row: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 },
+  secondary: {
+    paddingInline: 14,
+    fontWeight: 520,
+    fontSize: 14,
+    borderRadius: 99,
+    height: 38,
+    color: t.ink,
+    backgroundColor: { default: "transparent", ":hover": t.hover },
+  },
+  commit: { backgroundColor: { default: t.ink, ":hover": t.prose }, color: t.canvas },
+});
+
+type Job = "Backing up" | "Checking backup" | "Restoring";
+type Restore = { file: File; info: BackupInfo };
+const label = (n: number, singular: string, plural: string) =>
+  n.toLocaleString() + " " + (n === 1 ? singular : plural);
+
+function Action({
+  icon: Symbol,
+  label,
+  activate,
+  disabled = false,
+  more = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  activate: () => void;
+  disabled?: boolean;
+  more?: boolean;
+}) {
+  return (
+    <button type="button" onClick={activate} disabled={disabled} {...stylex.props(s.action)}>
+      <Symbol aria-hidden size={17} strokeWidth={1.7} {...stylex.props(s.glyph)} />
+      <span {...stylex.props(s.label)}>{label}</span>
+      {more && <ChevronRight aria-hidden size={15} strokeWidth={1.7} {...stylex.props(s.glyph)} />}
+    </button>
+  );
+}
+
+export function BackupPanel({
+  db,
+  restore,
+  connect,
+  ready,
+}: {
+  db: Journal;
+  restore: boolean;
+  connect?: () => void;
+  ready: boolean;
+}) {
+  const picker = useRef<HTMLInputElement>(null),
+    controller = useRef<AbortController | undefined>(undefined);
+  const [preview, setPreview] = useState<Restore>();
+  const [job, busy] = useState<Job>();
+  const [detail, step] = useState("");
+  const [status, done] = useState("");
+  const [error, fail] = useState("");
+  useEffect(() => () => controller.current?.abort(), []);
+  const run = async (job: Job, fn: (options: BackupOptions) => Promise<void>) => {
+    if (controller.current) return;
+    const work = (controller.current = new AbortController());
+    busy(job);
+    step("");
+    fail("");
+    done("");
+    let last = 0;
+    const progress = (n: number, total: number) => {
+      if (!total || work.signal.aborted || (n !== total && performance.now() - last < 120)) return;
+      last = performance.now();
+      step(n.toLocaleString() + " / " + total.toLocaleString());
+    };
+    try {
+      await fn({ signal: work.signal, progress });
+    } catch (e) {
+      if (!work.signal.aborted && !(e instanceof DOMException && e.name === "AbortError"))
+        fail(describe(e));
+    } finally {
+      controller.current = undefined;
+      busy(undefined);
+    }
+  };
+  function backup() {
+    void run("Backing up", async (options) => {
+      const { file, info } = await db.backup(options);
+      const date = new Date(info.savedAt);
+      const suffix = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10);
+      const saved = await saveAs(file, "Journal " + suffix + ".tar", options.signal);
+      if (saved)
+        done(
+          (window.damaiNative ? "Backup saved" : "Download requested") +
+            " · " +
+            label(info.entries, "entry", "entries"),
+        );
+    });
+  }
+  function inspect(open: (signal?: AbortSignal) => File | undefined | Promise<File | undefined>) {
+    void run("Checking backup", async ({ signal }) => {
+      const file = await open(signal);
+      if (!file) return;
+      const info = await db.inspectBackup(file, signal);
+      signal?.throwIfAborted();
+      setPreview({ file, info });
+    });
+  }
+  function choose() {
+    const pick = window.damaiNative?.pickJournalBackup;
+    if (pick) inspect(pick);
+    else picker.current?.click();
+  }
+  function confirm({ info, file }: Restore) {
+    void run("Restoring", async (options) => {
+      await db.restoreBackup(file, info, options);
+      setPreview(undefined);
+      done("Restored " + label(info.entries, "entry", "entries"));
+    });
+  }
+  return (
+    <>
+      {job ? (
+        <div {...stylex.props(s.row)}>
+          <span {...stylex.props(s.label, s.scan)} role="status">
+            {job}… {detail}
+          </span>
+          <button
+            type="button"
+            {...stylex.props(s.secondary)}
+            onClick={() => controller.current?.abort()}
+          >
+            Cancel
+          </button>
+        </div>
+      ) : preview ? (
+        <>
+          <p {...stylex.props(s.note)}>
+            Restore {label(preview.info.entries, "entry", "entries")} from{" "}
+            {new Date(preview.info.savedAt).toLocaleString(undefined, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+            ? This adds {label(preview.info.revisions, "version", "versions")} and{" "}
+            {label(preview.info.files, "file", "files")} to this device. Sync stays off.
+          </p>
+          <div {...stylex.props(s.row)}>
+            <button
+              type="button"
+              {...stylex.props(s.secondary)}
+              onClick={() => {
+                setPreview(undefined);
+                fail("");
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              {...stylex.props(s.secondary, s.commit)}
+              onClick={() => confirm(preview)}
+            >
+              Restore Journal
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div {...stylex.props(s.group)}>
+            <Action
+              icon={restore ? ArrowUpFromLine : ArrowDownToLine}
+              label={restore ? "Restore from file…" : "Back up to file"}
+              activate={restore ? choose : backup}
+              disabled={!ready}
+            />
+            {connect && (
+              <>
+                <div {...stylex.props(s.separator)} />
+                <Action icon={Cloud} more label="Connect to a hub" activate={connect} />
+              </>
+            )}
+          </div>
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            accept=".tar,application/x-tar"
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (file) inspect(() => file);
+            }}
+          />
+          <p {...stylex.props(s.note)}>
+            {restore
+              ? "Choose a Damai Journal backup. Only an empty, unpaired Journal can be restored."
+              : "Backups include saved entries, earlier versions and original files. Keep the unencrypted file private. Drafts stay on this device."}
+          </p>
+        </>
+      )}
+      {status && (
+        <div role="status" {...stylex.props(s.note, s.ok)}>
+          <Check size={15} aria-hidden />
+          {status}
+        </div>
+      )}
+      {error && (
+        <div role="alert" {...stylex.props(s.note, s.warn)}>
+          {error}
+        </div>
+      )}
+    </>
+  );
+}
