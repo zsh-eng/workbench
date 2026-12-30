@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 // Exercise the real renderer, serializer, rasterizer and ClipboardItem. Only
 // the last write goes to an in-page clipboard, never the user's clipboard.
-export async function diagrams({ page, world, origin, check, openNotes }) {
+export async function diagrams({ page, world, origin, check, openNotes, row }) {
   const session = world.glossarySession;
   const now = Date.now();
   const source = "flowchart LR\n A[Harbour] --> B[Island] --> C[Home]";
@@ -89,7 +89,7 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
       return Math.round(el.scrollHeight - el.clientHeight - el.scrollTop);
     });
   check("a late diagram finishes the original jump to latest", (await gap()) <= 1);
-  const threadURL = page.url();
+  const threadURL = origin + "/review/" + encodeURIComponent(thread.id);
   const sizeBefore = page.viewportSize();
   await page.setViewportSize({ width: sizeBefore.width, height: sizeBefore.height - 110 });
   check("shortening the window keeps the last line visible", (await gap()) <= 1);
@@ -262,6 +262,11 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
 
   // A direct link starts the paged transcript, inbox, file lookup and
   // diagram renderer together. Fractional row heights round on mobile.
+  await row("Daylight saving times").click();
+  await page
+    .getByText(/One choice for you/)
+    .first()
+    .waitFor();
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto(threadURL);
   await page
