@@ -235,7 +235,15 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
             let sheet = SFSafariViewController(url: url)
             sheet.dismissButtonStyle = .close
             sheet.modalPresentationStyle = .pageSheet
-            sheet.sheetPresentationController?.prefersGrabberVisible = true
+            if let presentation = sheet.sheetPresentationController {
+                presentation.detents = [.medium(), .large()]
+                presentation.selectedDetentIdentifier = .medium
+                presentation.prefersGrabberVisible = true
+                presentation.preferredCornerRadius = 34
+                // Let a link scroll in place. The grabber expands the preview.
+                presentation.prefersScrollingExpandsWhenScrolledToEdge = false
+                presentation.prefersEdgeAttachedInCompactHeight = true
+            }
             host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
             reply(true, nil)
             #else
