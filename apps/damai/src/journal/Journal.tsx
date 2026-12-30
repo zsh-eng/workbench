@@ -331,14 +331,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     },
     [c, error, write],
   );
-  useLayoutEffect(() => {
-    if (!c) return;
-    const { w } = c;
-    w.prepareJournalForSwitch = prepareForUnload;
-    return () => {
-      w.prepareJournalForSwitch = undefined;
-    };
-  }, [c, prepareForUnload]);
+  useLayoutEffect(() => c?.w.registerJournalGuard(prepareForUnload), [c, prepareForUnload]);
   const retry = async () => {
     show(false);
     // The fallback stays interactive while saving. A later keystroke or

@@ -206,7 +206,7 @@ export class Workspace {
   readonly sync: Sync;
   readonly agents: AgentDisplays;
   // Journal stays mounted behind Notes. A vault switch unloads both.
-  prepareJournalForSwitch?: () => Promise<boolean>;
+  private prepareJournalForSwitch?: () => Promise<boolean>;
   // Window-local and off the React update path. A pending reveal must
   // survive a closed sidebar until its virtual tree is mounted.
   readonly treePosition = {
@@ -420,6 +420,12 @@ export class Workspace {
   };
   layer(layer?: Layer) {
     this.update({ layer, leader: false });
+  }
+  registerJournalGuard(prepare: () => Promise<boolean>) {
+    this.prepareJournalForSwitch = prepare;
+    return () => {
+      if (this.prepareJournalForSwitch === prepare) this.prepareJournalForSwitch = undefined;
+    };
   }
   async switch(profile: Profile) {
     // An import can commit several batches before it finishes. Never
