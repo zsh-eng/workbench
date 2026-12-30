@@ -49,6 +49,45 @@ const missing: Resolution = { targetId: null, reason: "missing" };
 const outside: Resolution = { targetId: null, reason: "outside-vault" };
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+// Attachment previews can use the same path precedence while the full-text
+// worker is still indexing a vault. Only the worker owns note aliases.
+export function resolveFile(
+  source: { id: string; path: string } | undefined,
+  path: string,
+  syntax: NoteLink["syntax"],
+  find: (full: string, byName: boolean) => Resolution | undefined,
+  alias?: (name: string) => Resolution | undefined,
+): Resolution {
+  if (!source) return missing;
+  if (!path) return { targetId: source.id, reason: null };
+  const name = path.replace(/\\/g, "/");
+  if (external.test(name) || name.startsWith("/") || name.includes("\0")) return outside;
+  const dir = source.path.slice(0, Math.max(0, source.path.lastIndexOf("/")));
+  const relative = join(dir, name);
+  if (relative === null) return outside;
+  const root = join("", name);
+  const choices =
+    root === null || /^\.\.?\//.test(name)
+      ? [relative]
+      : syntax === "markdown"
+        ? [relative, root]
+        : [root, relative];
+  const suffixes = stem(name) === name ? ["", ".md", ".markdown"] : [""];
+  for (const base of choices)
+    for (const suffix of suffixes) {
+      const full = base + suffix;
+      const result = find(full, false);
+      if (result) return result;
+    }
+  if (name.includes("/")) return missing;
+  for (const suffix of suffixes) {
+    const full = name + suffix;
+    const result = find(full, true);
+    if (result) return result;
+  }
+  return (syntax === "wiki" && alias?.(name)) || missing;
+}
+
 export class LinkGraph {
   private paths: Lookup = new Map();
   private names: Lookup = new Map();
@@ -73,34 +112,16 @@ export class LinkGraph {
   }
 
   private target(source: Node | undefined, path: string, syntax: NoteLink["syntax"]): Resolution {
-    if (!source) return missing;
-    if (!path) return { targetId: source.id, reason: null };
-    const name = path.replace(/\\/g, "/");
-    if (external.test(name) || name.startsWith("/") || name.includes("\0")) return outside;
-    const dir = source.path.slice(0, Math.max(0, source.path.lastIndexOf("/")));
-    const relative = join(dir, name);
-    if (relative === null) return outside;
-    const root = join("", name);
-    const choices =
-      root === null || /^\.\.?\//.test(name)
-        ? [relative]
-        : syntax === "markdown"
-          ? [relative, root]
-          : [root, relative];
-    const suffixes = stem(name) === name ? ["", ".md", ".markdown"] : [""];
-    for (const base of choices)
-      for (const suffix of suffixes) {
-        const full = base + suffix;
-        const result = lookup(this.paths, full, (node) => node.path === full);
-        if (result) return result;
-      }
-    if (name.includes("/")) return missing;
-    for (const suffix of suffixes) {
-      const full = name + suffix;
-      const result = lookup(this.names, full, (node) => basename(node.path) === full);
-      if (result) return result;
-    }
-    return (syntax === "wiki" && lookup(this.aliases, name)) || missing;
+    return resolveFile(
+      source,
+      path,
+      syntax,
+      (full, byName) =>
+        byName
+          ? lookup(this.names, full, (node) => basename(node.path) === full)
+          : lookup(this.paths, full, (node) => node.path === full),
+      (name) => lookup(this.aliases, name),
+    );
   }
 
   outgoing(source?: Node): LinkHit[] {

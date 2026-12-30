@@ -213,3 +213,33 @@ test("touch headings and body text share the same edge before and during editing
   await button(app, "Toggle Markdown source").tap();
   await expect(note.locator(".cm-line").first()).toHaveText("# The shape of silence");
 });
+
+test("a slow illustration decode never moves the heading below it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      ...desc,
+      set(value: string) {
+        if (value.startsWith("blob:") && this.alt === "Soundings.svg") this.dataset.waiting = value;
+        else desc.set!.call(this, value);
+      },
+    });
+    document.addEventListener("release-image", () => {
+      for (const image of document.querySelectorAll<HTMLImageElement>("img[data-waiting]"))
+        desc.set!.call(image, image.dataset.waiting);
+    });
+  });
+  await page.goto("/");
+  const img = page.locator("img[data-waiting]");
+  await expect(img).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  const heading = editor(page).getByRole("heading", { name: "Listening at low tide" });
+  const before = await heading.boundingBox();
+  expect(before).toBeTruthy();
+  await page.evaluate(() => document.dispatchEvent(new Event("release-image")));
+  await expect
+    .poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  await img.evaluate((img) => (img as HTMLImageElement).decode());
+  expect(Math.abs((await heading.boundingBox())!.y - before!.y)).toBeLessThan(1);
+});

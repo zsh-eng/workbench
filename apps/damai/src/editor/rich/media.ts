@@ -45,6 +45,17 @@ export function mountEmbed(
     return;
   }
 
+  const frame = api.imageFrame?.(ref.target, ref.syntax);
+  const space = frame ? element("span", "dm-image-frame") : undefined;
+  if (space && frame) {
+    const w = ref.width || frame.width,
+      h = ref.height ?? (w * frame.height) / frame.width;
+    space.style.aspectRatio = w + " / " + h;
+    space.style.width = w + "px";
+
+    if (ref.width) space.dataset.fixed = "";
+    host.replaceChildren(space);
+  }
   let currentURL: string | undefined;
   let generation = 0,
     previous: { digest: string; type: string } | string | undefined;
@@ -131,7 +142,10 @@ export function mountEmbed(
             if (!signal.aborted && currentURL === objectURL) missing();
           };
           media.src = objectURL;
-          body = media;
+          if (space && media instanceof HTMLImageElement) {
+            space.replaceChildren(media);
+            body = space;
+          } else body = media;
         }
         previous = { digest: result.digest, type };
       }

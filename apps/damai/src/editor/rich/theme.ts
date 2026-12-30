@@ -237,13 +237,23 @@ export const previewTheme = EditorView.baseTheme({
   ".dm-math-preview .katex-display": { margin: ".42em 0", paddingBlock: ".18em" },
   ".dm-block.dm-math-preview .dm-preview-body": { overflowX: "auto", overflowY: "hidden" },
   ".dm-embed-preview .dm-preview-body": { cursor: "pointer" },
-  ".dm-block.dm-embed-preview .dm-preview-body:has(> img:not([width]))": {
-    "--wide": "min(var(--spread),1120px)",
-    width: "var(--wide)",
-    marginInline: "calc((100% - var(--wide))/2)",
-  },
+  ".dm-block.dm-embed-preview .dm-preview-body:has(> img:not([width]), > .dm-image-frame:not([data-fixed]))":
+    {
+      "--wide": "min(var(--spread),1120px)",
+      width: "var(--wide)",
+      marginInline: "calc((100% - var(--wide))/2)",
+    },
   ".dm-inline.dm-embed-preview": { verticalAlign: "middle" },
-  ".dm-preview-body img,.dm-preview-body video,.dm-preview-body audio": {
+  ".dm-image-frame": { position: "relative" },
+  ".dm-image-frame:empty": { background: "var(--hover)" },
+  ".dm-preview-body .dm-image-frame > img": {
+    position: "absolute",
+    inset: "0",
+    width: "100%",
+    height: "100%",
+    maxHeight: "100%",
+  },
+  ".dm-preview-body img,.dm-preview-body video,.dm-preview-body audio,.dm-image-frame": {
     display: "block",
     margin: "0 auto",
     maxWidth: "100%",
@@ -252,7 +262,9 @@ export const previewTheme = EditorView.baseTheme({
     borderRadius: "7px",
   },
   ".dm-preview-body img:not([height])": { height: "auto" },
-  ".dm-inline .dm-preview-body img:not([width])": { maxHeight: "5em" },
+  ".dm-inline .dm-preview-body img:not([width]),.dm-inline .dm-image-frame:not([data-fixed])": {
+    maxHeight: "5em",
+  },
   ".dm-attachment": {
     display: "inline-flex",
     gap: ".48em",

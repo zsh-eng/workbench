@@ -1,9 +1,11 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { ImageFrames, readFrame, type Frame } from "./imageFrames";
 import { mergeEntries } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry, Hub } from "./types";
 
-type Row = { entry: Entry; revision: number };
+// Local presentation hints stay out of the file, sync payload and its revision.
+type Row = { entry: Entry; revision: number; frame?: Frame };
 type Pending = { id: string; token: string };
 export type Binding = { hub: Hub; origin: string; cursor: number; generation: string };
 export type Draft = {
@@ -63,6 +65,7 @@ export class Vault {
   private revisions = new Map<string, number>();
   private listeners = new Set<Listener>();
   private channel?: BroadcastChannel;
+  readonly images = new ImageFrames();
   private paths = new PathIndex();
   private pathsVersion = 0;
   private constructor(
@@ -118,12 +121,13 @@ export class Vault {
   }
   private remember(rows: Row[], local = false) {
     const changed: Entry[] = [];
-    for (const { entry, revision } of rows) {
+    for (const { entry, revision, frame } of rows) {
       if ((this.revisions.get(entry.id) ?? 0) >= revision) continue;
       const prior = this.entries.get(entry.id);
       if (prior && !prior.deleted && (entry.path !== prior.path || entry.deleted))
         this.paths.remove(prior);
       if (!entry.deleted) this.paths.add(entry);
+      if (entry.asset) this.images.track(entry, frame);
       this.revisions.set(entry.id, revision);
       this.entries.set(entry.id, entry);
       changed.push(entry);
@@ -259,8 +263,19 @@ export class Vault {
    * may yield to the event loop, so do both before opening the write tx.
    * A tab crash cannot commit a row without its blob or its retry token. */
   async commit(items: readonly Entry[], opts: Commit = {}) {
+    const paths = new Map(
+      items.flatMap((e) => (e.asset ? [[e.asset.digest, e.path] as const] : [])),
+    );
+    const frames = new Map<string, Frame>();
     const files = await Promise.all(
-      Array.from(opts.files ?? [], async ([key, file]) => [key, await this.prepare(file)] as const),
+      Array.from(opts.files ?? [], async ([key, file]) => {
+        const [stored, frame] = await Promise.all([
+          this.prepare(file),
+          readFrame(paths.get(key) ?? "", file),
+        ]);
+        if (frame) frames.set(key, frame);
+        return [key, stored] as const;
+      }),
     );
     const ids = items.map((e) => e.id);
     const required = new Map<string, number>();
@@ -275,7 +290,8 @@ export class Vault {
       const rows = await Promise.all(
         items.map(async (entry, i) => {
           const old = before[i];
-          if (!old) return { entry, revision: 1 };
+          if (!old)
+            return { entry, revision: 1, frame: entry.asset && frames.get(entry.asset.digest) };
           const derived = opts.derivedFrom;
           const same =
             derived &&
@@ -288,7 +304,7 @@ export class Vault {
               : same
                 ? entry
                 : await mergeEntries(old.entry, entry);
-          return next === old.entry ? old : { entry: next, revision: old.revision + 1 };
+          return next === old.entry ? old : { ...old, entry: next, revision: old.revision + 1 };
         }),
       );
       const writes = rows.filter((row, i) => row !== before[i]);

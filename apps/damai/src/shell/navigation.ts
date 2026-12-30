@@ -266,21 +266,40 @@ export class Navigation {
     return short !== path && stem(short) === short && !this.w.vault.byPath(short) ? short : path;
   }
   live(source: Entry) {
+    const vault = this.w.vault;
+    const picture = (target: string, syntax: "wiki" | "markdown") =>
+      vault.images.resolve(vault.entries.get(source.id) ?? source, target, syntax, (name, except) =>
+        vault.byPath(name, except),
+      );
     return {
+      imageFrame: (target: string, syntax: "wiki" | "markdown") => {
+        const id = picture(target, syntax);
+        return id ? vault.images.size(id) : undefined;
+      },
       follow: (target: string, syntax: "wiki" | "markdown", beside: boolean) => {
         void this.follow(source, target, syntax, beside).catch(this.w.error);
       },
       embed: async (target: string, syntax: "wiki" | "markdown") => {
         if (external.test(target)) return;
-        const found = await this.w.index.resolve(source.id, target, syntax);
-        const file = found.targetId && this.w.vault.entries.get(found.targetId);
+        const id =
+          picture(target, syntax) ??
+          (await this.w.index.resolve(source.id, target, syntax)).targetId;
+        const file = id && vault.entries.get(id);
         if (!file || file.deleted || file.id === source.id) return;
         return file.asset
           ? {
               name: file.path,
               digest: file.asset.digest,
               type: file.asset.type,
-              load: () => fileBlob(this.w.vault, file),
+              load: async () => {
+                const cache = this.w.vault.images,
+                  key = file.asset!.digest;
+                const cached = cache.recent(key);
+                if (cached) return cached;
+                const blob = await fileBlob(this.w.vault, file);
+                if (blob.type.startsWith("image/")) cache.remember(key, blob);
+                return blob;
+              },
             }
           : { name: displayName(file.path), text: file.text };
       },

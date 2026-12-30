@@ -1,3 +1,4 @@
+import { readFrame } from "./imageFrames";
 import { newAsset, newNote, sha } from "./records";
 import type { Vault } from "./store";
 
@@ -210,5 +211,22 @@ export async function seedSample(vault: Vault) {
     now - 200_000,
   );
   await vault.commit([...notes, asset], { files: new Map([[digest, blob]]) });
+  vault.images.remember(digest, blob);
   return notes;
+}
+
+// Older previews predate the optional image geometry on IndexedDB rows.
+// Warm just the illustration on the first page of the sample workspace.
+export async function prepareSample(vault: Vault) {
+  const image = vault.byPath("Media/Soundings.svg");
+  if (!image?.asset || image.asset.size > 512 * 1024 || vault.images.recent(image.asset.digest))
+    return;
+  try {
+    const blob = await vault.object(image.asset.digest);
+    if (!blob || blob.size !== image.asset.size) return;
+    vault.images.remember(image.asset.digest, blob);
+    if (!vault.images.size(image.id)) vault.images.track(image, await readFrame(image.path, blob));
+  } catch {
+    // Asset errors are presented by the embed, never during startup.
+  }
 }

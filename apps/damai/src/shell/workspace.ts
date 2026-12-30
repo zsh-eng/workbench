@@ -2,7 +2,7 @@ import { tree } from "./tree";
 import { Sync } from "../vault/sync";
 import { Vault } from "../vault/store";
 import { defaults, restoreSettings, validateSettings, type Settings } from "../vault/settings";
-import { seedSample } from "../vault/sample";
+import { seedSample, prepareSample } from "../vault/sample";
 import type { Entry } from "../vault/types";
 import type { Outcome } from "../vault/transfer";
 import { SearchClient } from "../search/client";
@@ -224,6 +224,7 @@ export class Workspace {
       if (navigator.locks) await navigator.locks.request("damai.sample", init);
       else await init();
     }
+    if (useSample(profile.id)) await prepareSample(vault);
     const workspace = new Workspace(vault, profile, first);
     // Show already-local content while the hub and index catch up.
     void workspace.ready();
