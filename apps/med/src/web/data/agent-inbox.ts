@@ -209,6 +209,58 @@ export const SESSION_PLACES: Record<SessionPlace, { open: string }> = {
 const needleOf = (message: SentMessage) =>
   (message.text || message.comments?.[0]?.text || "").slice(0, 120);
 
+/** A queued message has no transcript copy. Short follow-ups like "Continue"
+ * must stay editable even when the preceding prompt contains the same text. */
+function transcriptCopy(
+  items: SessionItem[],
+  message: SentMessage,
+  sentAt: number,
+  imageOnly: boolean,
+) {
+  if (message.queued && message.delivery === "pending") return -1;
+  const needle = needleOf(message);
+  if (!needle && !(imageOnly && message.delivery === "delivered")) return -1;
+  const delivered = Date.parse(message.deliveredAt ?? message.createdAt);
+  let rounded = -1;
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index]!;
+    if (item.kind !== "user" || item.sent || item.at < sentAt - 1000) continue;
+    if (rounded >= 0 && item.at > delivered + 5000) return rounded;
+    const text = textOf(item);
+    if (needle) {
+      if (!text.includes(needle)) continue;
+      if (
+        item.at < sentAt &&
+        message.text &&
+        text.trim() !== message.text.trim() &&
+        !text.startsWith(message.text.trim() + "\n\n")
+      )
+        continue;
+    } else if (message.imageFile) {
+      // A saved image has a generated file name. Match the entire name,
+      // and leave prompts combined with other requests alone.
+      if (
+        !text.startsWith("## Images\n") ||
+        text.includes("\n\n---\n\n") ||
+        !text
+          .split("\n")
+          .some((line) => line.startsWith("- ") && line.endsWith("/" + message.imageFile))
+      )
+        continue;
+    } else if (
+      item.at > delivered + 5000 ||
+      text.trim() ||
+      item.content.filter((block) => block.type === "image").length !== message.imageCount
+    )
+      continue;
+    // Some transcripts truncate times to seconds. Prefer the first match
+    // after submission over a nearby prompt in the preceding second.
+    if (item.at >= sentAt) return index;
+    if (rounded < 0) rounded = index;
+  }
+  return rounded;
+}
+
 /**
  * The thread with the messages sent from Med.
  *
@@ -248,33 +300,7 @@ export function withSentMessages(
             },
           ]
         : [];
-    const needle = needleOf(message);
-    // File prompts have a generated name. Only match that exact file,
-    // never another nearby prompt with the same number of pictures.
-    // Native image blocks have no paths and must contain no unrelated text.
-    const copy =
-      needle || (imageOnly && message.delivery === "delivered")
-        ? merged.findIndex(
-            (item) =>
-              item.kind === "user" &&
-              !item.sent &&
-              item.at >= sentAt - 1000 &&
-              (needle
-                ? textOf(item).includes(needle)
-                : message.imageFile
-                  ? textOf(item).startsWith("## Images\n") &&
-                    textOf(item)
-                      .split("\n")
-                      .some(
-                        (line) => line.startsWith("- ") && line.endsWith("/" + message.imageFile),
-                      ) &&
-                    !textOf(item).includes("\n\n---\n\n")
-                  : item.at <= Date.parse(message.deliveredAt ?? message.createdAt) + 5000 &&
-                    !textOf(item).trim() &&
-                    item.content.filter((block) => block.type === "image").length ===
-                      message.imageCount),
-          )
-        : -1;
+    const copy = transcriptCopy(merged, message, sentAt, imageOnly);
     if (copy >= 0) {
       const own = merged[copy] as Extract<SessionItem, { kind: "user" }>;
       merged[copy] = {

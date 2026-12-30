@@ -138,6 +138,57 @@ describe("overlay routes and truncated history", () => {
   });
 });
 
+test("a queued follow-up never replaces similar text in the active turn", () => {
+  const current: SessionItem = {
+    kind: "user",
+    id: "prompt",
+    at: 10_000,
+    content: [{ type: "text", text: "Continue" }],
+  };
+  const pending = {
+    id: "again",
+    sessionId: "s",
+    agent: "codex" as const,
+    text: "Continue",
+    noteIds: [],
+    attachmentCount: 0,
+    createdAt: new Date(10_450).toISOString(),
+    delivery: "pending" as const,
+    queued: true,
+    afterTurn: true,
+  };
+  expect(withSentMessages([current], [pending])).toMatchObject([
+    { id: "prompt", content: current.content },
+    { id: "med-again", sent: pending, queued: true },
+  ]);
+  const taken = {
+    ...pending,
+    queued: false,
+    delivery: "delivered" as const,
+    deliveredAt: new Date(10_580).toISOString(),
+  };
+  const again = { ...current, id: "next", at: 10_550 };
+  const merged = withSentMessages([current, again], [taken]);
+  expect(merged[0]).toBe(current);
+  expect(merged[1]).toMatchObject({ id: "next", sent: taken });
+  const earlier = {
+    ...current,
+    content: [{ type: "text" as const, text: "Continue with the report" }],
+  };
+  // A short message must not erase part of the earlier prompt while we
+  // wait for a new user turn. Rounded timestamps can still match exactly.
+  expect(withSentMessages([earlier], [taken])).toMatchObject([earlier, { sent: taken }]);
+  const distant = { ...again, at: 100_000 };
+  expect(withSentMessages([current, distant], [taken])).toMatchObject([
+    { id: "prompt", sent: taken },
+    distant,
+  ]);
+  expect(withSentMessages([earlier], [pending])).toMatchObject([
+    earlier,
+    { id: "med-again", sent: pending },
+  ]);
+});
+
 describe("screenshot-only messages", () => {
   const at = 34_000;
   const sent = {
