@@ -69,10 +69,12 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
         strip.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(drag(_:))))
         addSubview(strip)
 
-        var style = UIButton.Configuration.tinted()
-        style.image = JournalChrome.symbol("plus", size: 19, weight: .semibold)
+        var style = UIButton.Configuration.plain()
+        style.image = JournalChrome.symbol("plus", size: 15, weight: .medium)
+        style.background.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
+        style.background.backgroundColor = .tertiarySystemFill
         style.cornerStyle = .capsule
-        style.baseForegroundColor = JournalChrome.action
+        style.baseForegroundColor = .label
         add.configuration = style
         add.isHidden = true
         add.accessibilityIdentifier = "journal.album.add"
@@ -277,9 +279,9 @@ final class JournalAlbum: UIView, UICollectionViewDataSource, UICollectionViewDe
             picture.addSubview(placeholder)
             contentView.addSubview(picture)
             remove.frame = CGRect(x: 36, y: 0, width: 36, height: 36)
-            let badge = UIImageView(image: JournalChrome.symbol("xmark", size: 11, weight: .bold))
-            badge.frame = CGRect(x: 9, y: 4, width: 23, height: 23)
-            badge.layer.cornerRadius = 11.5
+            let badge = UIImageView(image: JournalChrome.symbol("xmark", size: 10, weight: .bold))
+            badge.frame = CGRect(x: 10, y: 5, width: 21, height: 21)
+            badge.layer.cornerRadius = 10.5
             badge.backgroundColor = .black.withAlphaComponent(0.64)
             badge.contentMode = .center
             badge.tintColor = .white
