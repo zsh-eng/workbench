@@ -310,8 +310,14 @@ export class Journal {
   draft(id: string) {
     return this.db.get("drafts", id);
   }
-  saveDraft(draft: Draft) {
-    return this.db.put("drafts", draft, draft.id);
+  async saveDraft(draft: Draft, expected?: { token?: string }) {
+    const tx = this.db.transaction("drafts", "readwrite");
+    if (expected && (await tx.store.get(draft.id))?.token !== expected.token) {
+      await tx.done;
+      throw Error("This draft changed in another window. Send your version to keep both.");
+    }
+    await tx.store.put(draft, draft.id);
+    await tx.done;
   }
   discard(draft: Draft) {
     return write(this.db, async (tx) => {

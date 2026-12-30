@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it } from "vite-plus/test";
+import { DraftWriter } from "../src/journal/drafts";
 import { Journal, pack } from "../src/journal/store";
 import { latest, around, extend, capacity, results, dayLabel } from "../src/journal/stream";
 
@@ -57,4 +58,18 @@ it("finds current document bodies independently of their excerpts and ignores su
   abort.abort();
   expect((await results(db, "WINTER", abort.signal).next()).done).toBe(true);
   expect(dayLabel("2026-12-31", "2027-01-01")).toBe("Yesterday");
+});
+
+it("does not erase a newer draft when an offline window sends its copy", async () => {
+  const db = await open();
+  const a = new DraftWriter(db, "test"),
+    b = new DraftWriter(db, "test");
+  const writes = Array.from({ length: 40 }, (_, i) => a.write("entry " + i));
+  await Promise.all(writes);
+  await expect(b.write("other")).rejects.toThrow(/another window/);
+  await db.send({ kind: "text", text: "other" }, { draft: await b.sending() });
+  expect((await db.draft("test"))?.text).toBe("entry 39");
+  await a.write("next");
+  await a.discard();
+  expect(await db.draft("test")).toBeUndefined();
 });
