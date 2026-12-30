@@ -1,12 +1,22 @@
 #if os(iOS)
 import UIKit
 
+// Let the system shape its edge fade around the glass, including when the
+// keyboard is being pulled down. Taps between the items belong to the chat.
+private final class JournalHeader: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
+}
+
 @MainActor
 final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataSource, UIGestureRecognizerDelegate {
     let store: JournalLocal
     let table = UITableView(frame: .zero, style: .plain)
     let composer = JournalComposer(frame: .zero)
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
+    private let header = JournalHeader()
     private let back = JournalChrome.button("chevron.backward", "Notes", "journal.notes", size: 19, weight: .semibold)
     private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 19)
     private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 16, weight: .semibold)
@@ -71,7 +81,18 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         tap.cancelsTouchesInView = false
         tap.delegate = self
         table.addGestureRecognizer(tap)
-        for part in [table, jump, composer, back, heading, write] { view.addSubview(part) }
+        for part in [table, jump, composer, header] { view.addSubview(part) }
+        for part in [back, heading, write] { header.addSubview(part) }
+        if #available(iOS 26, *) {
+            for (container, edge) in [(header as UIView, UIRectEdge.top), (composer, .bottom)] {
+                let elements = UIScrollEdgeElementContainerInteraction()
+                elements.scrollView = table
+                elements.edge = edge
+                container.addInteraction(elements)
+            }
+            table.topEdgeEffect.style = .soft
+            table.bottomEdgeEffect.style = .soft
+        }
         jump.alpha = 0
         heading.showsMenuAsPrimaryAction = true
         heading.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { old in
@@ -208,6 +229,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let safe = view.safeAreaInsets
         let left = max(12, safe.left + 9), right = max(12, safe.right + 9)
         let y = safeTop
+        header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y + 44)
         back.frame = CGRect(x: left, y: y, width: 44, height: 44)
         write.frame = CGRect(x: bounds.width - right - 44, y: y, width: 44, height: 44)
         let titleWidth = max(110, min(bounds.width - left - right - 114, heading.intrinsicContentSize.width + 38))
@@ -221,7 +243,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let foot = typing ? anchor - 7 : bounds.height - max(10, safe.bottom - 5)
         composer.frame = CGRect(x: 0, y: floor(foot - inputHeight), width: bounds.width, height: inputHeight)
         jump.frame = CGRect(x: bounds.width-right-40, y: composer.frame.minY-49, width: 40, height: 40)
-        let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: bounds.height)
+        let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
         if table.frame != tableFrame { table.frame = tableFrame }
         if width != tableFrame.width {
             width = tableFrame.width

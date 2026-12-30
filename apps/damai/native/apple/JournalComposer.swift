@@ -88,6 +88,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         send.configuration?.baseForegroundColor = .white
         send.configuration?.baseBackgroundColor = JournalChrome.send
         send.configuration?.background.backgroundColor = JournalChrome.send
+        send.configuration?.background.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
         send.addAction(UIAction { [weak self] _ in self?.submit() }, for: .touchUpInside)
         attachment.showsMenuAsPrimaryAction = true
         attachment.menu = menu()
@@ -314,7 +315,7 @@ final class JournalComposer: UIView, UITextViewDelegate {
         let pad = max(0, min(11, floor((textHeight - fontHeight) / 2)))
         field.frame = CGRect(x: 14, y: previewHeight + pad, width: fieldWidth, height: max(1, textHeight - pad * 2))
         placeholder.frame = CGRect(x: 14, y: previewHeight, width: max(1, sw - 34), height: textHeight)
-        send.bounds = CGRect(x: 0, y: 0, width: 36, height: 36)
+        send.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
         send.center = CGPoint(x: sw - 22, y: h - 22)
         previewIcon.frame = CGRect(x: 14, y: 9, width: 28, height: 28)
         preview.frame = CGRect(x: 50, y: 6, width: max(5, sw - 100), height: 33)
