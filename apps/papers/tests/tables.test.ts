@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { isQuantity, tableColumns } from "../src/reader/tables";
+import { isQuantity, tableColumns } from "@workbench/markdown-editor/tables";
 
 const row = (values: string[], localName = "td") => ({
   cells: values.map((textContent) => ({ localName, textContent })),

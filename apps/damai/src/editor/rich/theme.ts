@@ -138,7 +138,6 @@ export const previewTheme = EditorView.baseTheme({
     color: "var(--ink)",
     textIndent: "0",
   },
-  ".dm-block": { display: "block", paddingBlock: ".35em" },
   ".dm-inline": { display: "inline-block", verticalAlign: "baseline", maxWidth: "100%" },
   ".dm-preview-body": { cursor: "text", userSelect: "text", overflowWrap: "anywhere" },
   ".dm-invalid .dm-preview-body": { ...mono, whiteSpace: "pre-wrap", color: "var(--muted)" },
@@ -184,27 +183,35 @@ export const previewTheme = EditorView.baseTheme({
     color: "var(--muted)",
     marginBottom: ".68em",
   },
-  ".dm-table-preview .dm-preview-body": { ...block, background: "var(--canvas)" },
-  ".dm-table": {
-    fontSize: ".93em",
-    borderCollapse: "collapse",
+  // Negotiate the spare space with the pane, not the viewport. Keep
+  // gutters and nested widgets clear of anything wider than the text.
+  ".dm-block": { display: "block", paddingBlock: ".35em", "--spread": "max(100%, 100cqi - 64px)" },
+  ".cm-gutters ~ .cm-content .dm-block": { "--spread": "max(100%, 100cqi - 200px)" },
+  ".dm-table-preview .md-table-scroll": {
+    "--natural": "calc(var(--table-width, 0) * .9em)",
+    "--table-bg": "var(--canvas)",
+    "--table-heading": "var(--muted)",
+    "--table-pad-y": ".54em",
+    background: "var(--canvas)",
     width: "100%",
-    textAlign: "start",
-    lineHeight: "1.48",
   },
-  ".dm-table th,.dm-table td": {
-    borderInlineEnd: "1px solid var(--border)",
-    padding: ".48em .8em",
-    whiteSpace: "normal",
-    overflowWrap: "normal",
+  '.dm-table-preview .md-table-scroll[data-size="small"]': { width: "min(100%, var(--natural))" },
+  '.dm-table-preview .md-table-scroll[data-size="wide"]': {
+    "--wide": "max(100%, min(var(--natural),var(--spread),1320px))",
+    width: "var(--wide)",
+    marginInline: "calc((100% - var(--wide))/2)",
+  },
+  ".dm-table": {
+    font: "400 .9em/1.45 var(--sans)",
+    textAlign: "start",
     wordBreak: "normal",
-    verticalAlign: "top",
-    textAlign: "start",
   },
-  ".dm-table th:last-child,.dm-table td:last-child": { borderInlineEnd: "0" },
-  ".dm-table th": { background: "var(--panel)", fontWeight: "600", fontFamily: "var(--sans)" },
-  ".dm-table td": { borderBlockStart: "1px solid var(--border)" },
-  ".dm-table tbody tr:hover": { background: "var(--panel)" },
+  ".dm-table :is(th,td)": {
+    borderBlockEnd: "1px solid var(--border)",
+  },
+  ".dm-table th": { fontWeight: "500" },
+  ".dm-table th:not(.quantity)": { textAlign: "start" },
+  ".dm-table tbody tr:hover > td": { background: "var(--panel)" },
   ".dm-diagram-preview .dm-preview-body": {
     "--pele-bg": "var(--canvas)",
     "--pele-fg": "var(--ink)",
@@ -230,6 +237,11 @@ export const previewTheme = EditorView.baseTheme({
   ".dm-math-preview .katex-display": { margin: ".42em 0", paddingBlock: ".18em" },
   ".dm-block.dm-math-preview .dm-preview-body": { overflowX: "auto", overflowY: "hidden" },
   ".dm-embed-preview .dm-preview-body": { cursor: "pointer" },
+  ".dm-block.dm-embed-preview .dm-preview-body:has(> img:not([width]))": {
+    "--wide": "min(var(--spread),1120px)",
+    width: "var(--wide)",
+    marginInline: "calc((100% - var(--wide))/2)",
+  },
   ".dm-inline.dm-embed-preview": { verticalAlign: "middle" },
   ".dm-preview-body img,.dm-preview-body video,.dm-preview-body audio": {
     display: "block",

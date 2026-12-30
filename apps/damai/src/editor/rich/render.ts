@@ -1,4 +1,6 @@
 import type { Token, Tokens } from "marked";
+import { fitTable } from "@workbench/markdown-editor/tables";
+import "@workbench/markdown-editor/tables.css";
 import { canFollow, wikiTokens, type Reference } from "./links";
 import type { LiveApi } from "../live";
 
@@ -164,6 +166,7 @@ export async function table(host: HTMLElement, source: string, api: LiveApi) {
   offset += (lines[1]?.length ?? 0) + 1;
   for (const [i, cells] of data.rows.entries()) body.append(row(cells, i + 2));
   host.replaceChildren(el);
+  fitTable(el, host);
 }
 
 export async function noteExcerpt(text: string, api: LiveApi) {

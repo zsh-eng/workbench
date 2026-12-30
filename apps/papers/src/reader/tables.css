@@ -4,8 +4,8 @@
   --natural: calc(var(--table-width, 0) * var(--read-small));
   --table-size: 100%;
   width: var(--table-size);
-  container-type: inline-size;
-  overscroll-behavior-inline: contain;
+  --table-bg: var(--bg);
+  --table-heading: var(--secondary);
 }
 .prose .table-scroll[data-size="small"] {
   --table-size: min(100%, var(--natural));
@@ -20,81 +20,6 @@
   --limit: 1440px;
 }
 
-.prose .table-scroll > table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  white-space: normal;
-}
-.prose .table-scroll :is(th, td) {
-  /* Allow for tabular digits and bold headers, then divide any shortfall
-     between both sides of every column before resorting to scrolling. */
-  --pad: clamp(
-    0.5em,
-    0.8em + (100cqi - (var(--table-width, 0) + 1) * 1em) / (2 * var(--columns, 1)),
-    0.8em
-  );
-  padding: 0.55em var(--pad);
-  vertical-align: top;
-  font-variant-numeric: tabular-nums;
-  text-wrap: pretty;
-  overflow-wrap: break-word;
-}
-.prose .table-scroll th {
-  color: var(--secondary);
-  font-weight: 600;
-  vertical-align: bottom;
-  text-wrap: balance;
-}
-.prose .table-scroll :is(th, td) > p:last-child {
-  margin-block-end: 0;
-}
-.prose .table-scroll td.quantity {
-  white-space: nowrap;
-}
-.prose .table-scroll :is(.quantity:not([align]), [align="right"]) {
-  text-align: right;
-}
-.prose .table-scroll [align="left"] {
-  text-align: left;
-}
-.prose .table-scroll [align="center"] {
-  text-align: center;
-}
-.prose
-  .table-scroll
-  :is(.quantity:not([align]), [align="right"])
-  + :is([align="left"], :not([align], .quantity)) {
-  padding-inline-start: calc(var(--pad) + 0.65em);
-}
-
-@container (width >= 17em) {
-  .prose .table-scroll > table[data-pin] > :is(thead, tbody, tfoot) > tr > :first-child {
-    position: sticky;
-    inset-inline-start: 0;
-    z-index: 1;
-    background: var(--bg);
-    max-width: 45cqi;
-  }
-  :is(.note-prose, .live-block).prose .table-scroll > table[data-pin] > thead > tr > :first-child {
-    background: var(--subtle);
-  }
-}
-
-/* A scroll-linked mask is active only while there are columns to the
-   right. No resize or scroll listeners, transitions or timed motion. */
-@supports (animation-timeline: scroll(self inline)) {
-  .prose .table-scroll {
-    animation: table-edge linear;
-    animation-timeline: scroll(self inline);
-  }
-  @keyframes table-edge {
-    0%,
-    99% {
-      mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-    }
-    100% {
-      mask-image: none;
-    }
-  }
+:is(.note-prose, .live-block).prose .table-scroll {
+  --table-head-bg: var(--subtle);
 }

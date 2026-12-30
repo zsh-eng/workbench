@@ -1,0 +1,83 @@
+.md-table-scroll {
+  container-type: inline-size;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+.md-table-scroll > table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  white-space: normal;
+}
+.md-table-scroll :is(th, td) {
+  /* Allow for tabular digits and bold headers, then divide any shortfall
+     between both sides of every column before resorting to scrolling. */
+  --pad: clamp(
+    0.5em,
+    0.8em + (100cqi - (var(--table-width, 0) + 1) * 1em) / (2 * var(--columns, 1)),
+    0.8em
+  );
+  padding: var(--table-pad-y, 0.55em) var(--pad);
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.md-table-scroll th {
+  color: var(--table-heading, currentColor);
+  font-weight: 600;
+  vertical-align: bottom;
+  text-wrap: balance;
+}
+.md-table-scroll :is(th, td) > p:last-child {
+  margin-block-end: 0;
+}
+.md-table-scroll td.quantity {
+  white-space: nowrap;
+}
+.md-table-scroll :is(.quantity:not([align]), [align="right"]) {
+  text-align: right;
+}
+.md-table-scroll [align="left"] {
+  text-align: left;
+}
+.md-table-scroll [align="center"] {
+  text-align: center;
+}
+.md-table-scroll
+  :is(.quantity:not([align]), [align="right"])
+  + :is([align="left"], :not([align], .quantity)) {
+  padding-inline-start: calc(var(--pad) + 0.65em);
+}
+
+@container (width >= 17em) {
+  .md-table-scroll > table[data-pin] > :is(thead, tbody, tfoot) > tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--table-bg);
+    max-width: 45cqi;
+  }
+  .md-table-scroll > table[data-pin] > thead > tr > :first-child {
+    background: var(--table-head-bg, var(--table-bg));
+  }
+}
+
+/* A scroll-linked mask is active only while there are columns to the
+   right. No resize or scroll listeners, transitions or timed motion. */
+@supports (animation-timeline: scroll(self inline)) {
+  .md-table-scroll {
+    animation: md-table-edge linear;
+    animation-timeline: scroll(self inline);
+  }
+  @keyframes md-table-edge {
+    0%,
+    99% {
+      mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    }
+    100% {
+      mask-image: none;
+    }
+  }
+}

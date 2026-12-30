@@ -50,8 +50,8 @@ and local development files. Shared packages must not import app code.
   HLC, sync engine, and IndexedDB/Hono adapters. See
   [local-sync README](../packages/local-sync/README.md).
 - **markdown-editor** shares CodeMirror cursor motion, Vim yank feedback,
-  list and heading marker alignment, and task checkboxes between Damai and
-  Papers. Each app owns document storage, parsing and preview behavior.
+  list and heading marker alignment, task checkboxes, and Markdown table
+  sizing between Damai and Papers. Each app owns document storage, parsing and preview behavior.
 - **pdf-runtime** bundles the PDF.js parser, renderer, compatibility code
   and offline resources for Damai and Papers. The readers own page layout.
 - **text-highlighter** (`packages/text-highlighter`) owns DOM selection,
