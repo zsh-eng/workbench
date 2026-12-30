@@ -161,6 +161,8 @@ Run from the repository root with the pinned Node version. A failing test
 prints its seed. Specify that seed to run the same schedule again.
 
 ```sh
+DAMAI_MODEL_SEED=45 bun run heavy bun run test:damai tests/reconcile-model.test.ts
+DAMAI_RECONCILE_SEED=9101 bun run heavy bun run test:damai tests/reconcile-dst.test.ts
 DAMAI_AGENT_SEED=7304 bun run heavy bun run test:damai tests/agent-convergence.test.ts
 DAMAI_OVERLAP_SEED=1431 bun run heavy bun run test:damai tests/overlap-dst.test.ts
 DAMAI_PRESENCE_SEED=5209 bun run heavy bun run test:damai tests/presence-dst.test.ts
@@ -172,12 +174,18 @@ For a wider sweep, run the suites in sequence.
 
 ```sh
 DAMAI_AGENT_CASES=128 DAMAI_OVERLAP_CASES=128 DAMAI_PRESENCE_CASES=128 \
-DAMAI_JOURNAL_CASES=1400 DAMAI_TRANSPORT_CASES=300 \
+DAMAI_JOURNAL_CASES=1400 DAMAI_TRANSPORT_CASES=300 DAMAI_RECONCILE_CASES=64 \
 bun run heavy bun run test:damai --maxWorkers=1 tests/transport-dst.test.ts \
-  tests/agent-convergence.test.ts tests/overlap-dst.test.ts \
+  tests/agent-convergence.test.ts tests/overlap-dst.test.ts tests/reconcile-dst.test.ts \
   tests/presence-dst.test.ts tests/journal-dst.test.ts tests/journal-failure.test.ts
 ```
 
+- [Whole-note edits](tests/reconcile-dst.test.ts) add or remove a large
+  passage around retained Unicode text. Both delivery orders must keep
+  the original character IDs, an offline edit and a saved cursor. The
+  [independent model](tests/reconcile-model.test.ts) checks the number of
+  retained characters against a dense table. Use `DAMAI_MODEL_CASES=20000`
+  for a longer run.
 - [Disjoint changes](tests/agent-convergence.test.ts) check cursor identity
   and text against a separate model. One case also runs the CLI, socket,
   SQLite and HTTP merge.

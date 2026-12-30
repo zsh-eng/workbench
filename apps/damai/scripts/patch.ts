@@ -1,3 +1,4 @@
+import { reconcileText } from "@workbench/markdown-editor/reconcile";
 import { type Edit, incomingEdits, newNote, openNote } from "../src/vault/records";
 import { Problem } from "./hub-db";
 
@@ -36,7 +37,7 @@ export async function patchEdits(
     try {
       // Refinement coalesces nearby changes across short retained runs.
       // In XabcY → ZabcW that would orphan a concurrent insertion in abc.
-      scratch.text.update(text, { timeoutMs: 250, useRefinedDiff: false });
+      reconcileText(scratch.text, match.text, text);
     } catch {
       throw new Problem(
         400,

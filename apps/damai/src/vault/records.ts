@@ -1,3 +1,4 @@
+import { reconcileText } from "@workbench/markdown-editor/reconcile";
 import type { Cursor, LoroDoc } from "loro-crdt/web";
 import { z } from "zod/mini";
 import type { Entry, Stamp } from "./types";
@@ -271,7 +272,7 @@ export async function changeText(
     // Re-diffing editor text could delete the wrong one of two equal lines.
     // Refinement can replace a short unchanged word between two edits,
     // discarding the IDs used by offline insertions and live cursors.
-    if (!edits) writing.text.update(text, { useRefinedDiff: false });
+    if (!edits) reconcileText(writing.text, a.text, text);
     else
       for (let [from, to, start, end] of edits) {
         // A DOM diff can replace only the low half of a pair. Include its
