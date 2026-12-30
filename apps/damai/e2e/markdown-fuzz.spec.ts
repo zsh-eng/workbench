@@ -60,6 +60,12 @@ test("dot repeats visual edits by grapheme and undoes each edit separately", asy
     for (const key of keys) await app.keyboard.press(key);
     expect(await editor(app).locator(".cm-line").nth(row).textContent(), keys.join("")).toBe(text);
   }
+  // A recorded rX replaces one glyph. Dot still repeats the two-glyph rZ.
+  const first = editor(app).locator(".cm-line").first();
+  await app.keyboard.type("gg0qarXqlvlrZll@a");
+  await expect(first).toHaveText("XZZXdefghi");
+  await app.keyboard.type("l.");
+  await expect(first).toHaveText("XZZXZZfghi");
 });
 
 test("Replace mode passes Undo and Paste through and keeps AltGr and Vim keys", async ({ app }) => {

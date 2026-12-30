@@ -31,15 +31,15 @@ const visualWidths = new WeakMap<InputStateInterface, number>();
 
 // r is a separate Vim action. Keep line endings, a single newline for
 // r<Enter>, and blockwise tab expansion, counting visible characters.
-Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat }, vim) => {
+Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat, keepCursor }, vim) => {
   if (!key || cm.getOption("readOnly")) return;
-  const edit = vim.lastEditInputState;
   if (vim.visualMode) {
     if (key === "\n") {
       cm.execCommand("newlineAndIndent");
       Vim.exitVisualMode(cm, false);
       return;
     }
+    const { lastEditInputState: edit, lastEditActionCommand: action } = vim;
     const { anchor, head } = cm.listSelections()[0];
     const start = cm.indexFromPos(anchor) < cm.indexFromPos(head) ? anchor : head;
     const replaceLine = (line: string) => {
@@ -47,12 +47,20 @@ Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat }, vim) => {
       const { count } = advance(line, 0, line.length);
       if (
         edit &&
+        action &&
         !vim.visualBlock &&
         !vim.visualLine &&
         anchor.line === head.line &&
         !Vim.getVimGlobalState_().macroModeState.isPlaying
-      )
-        visualWidths.set(edit, count);
+      ) {
+        // Only dot reuses this input and action. A macro can run a plain
+        // r while Vim still remembers this visual edit as the last change.
+        edit.prefixRepeat = String(count).split("");
+        vim.lastEditActionCommand = {
+          ...action,
+          actionArgs: { ...action.actionArgs, keepCursor: true },
+        };
+      }
       return key.repeat(count);
     };
     cm.replaceSelections(cm.getSelections().map((text) => text.replace(/[^\n]+/g, replaceLine)));
@@ -61,12 +69,11 @@ Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat }, vim) => {
     return;
   }
   const from = cm.getCursor();
-  const width = edit && vim.lastEditActionCommand?.action === "replace" && visualWidths.get(edit);
-  const { ch, count } = advance(cm.getLine(from.line), from.ch, width || repeat);
+  const { ch, count } = advance(cm.getLine(from.line), from.ch, repeat);
   if (!count) return;
   cm.replaceRange(key === "\n" ? "" : key.repeat(count), from, { line: from.line, ch });
   if (key === "\n") cm.execCommand("newlineAndIndent");
-  else cm.setCursor(from.line, width ? from.ch : from.ch + (count - 1) * key.length);
+  else cm.setCursor(from.line, keepCursor ? from.ch : from.ch + (count - 1) * key.length);
 });
 
 // A Vim change deletes immediately, but the user can pause before typing.
