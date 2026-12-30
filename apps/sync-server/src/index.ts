@@ -120,7 +120,15 @@ app.get("/api/me", requireUser, (c) =>
   }),
 );
 app.get("/api/usage", requireUser, accountUsage);
-app.get("/api/namespaces", requireUser, c => c.json({ namespaces: NAMESPACES }));
+// First-party CLI releases validate discovery against the streams they
+// understand. Advertise only namespaces that credential can actually read.
+app.get("/api/namespaces", requireUser, c =>
+  c.json({
+    namespaces: c.get("cli")
+      ? NAMESPACES.filter(name => cliReadPath(`/api/apps/${name}/sync/v3/state`))
+      : NAMESPACES,
+  }),
+);
 // CLI watchers receive the full hint for all of their namespaces.
 app.get("/api/events", requireUser, (c) => {
   if (!c.get("cli")) return c.json({ error: "CLI credential required" }, 403);

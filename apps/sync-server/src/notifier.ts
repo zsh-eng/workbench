@@ -1,3 +1,4 @@
+import { cliReadPath } from "./cli-auth";
 import { DurableObject } from "cloudflare:workers";
 import type { Bindings, Namespace } from "./env";
 
@@ -51,8 +52,10 @@ export class SyncNotifier extends DurableObject<Bindings> {
             socket.close(4001, "Reconnect to authenticate");
             continue;
           }
-          if (subscription.namespace === null) socket.send(payload);
-          else if (
+          if (subscription.namespace === null) {
+            if (cliReadPath(`/api/apps/${event.namespace}/sync/v3/state`))
+              socket.send(payload);
+          } else if (
             subscription.namespace === event.namespace &&
             subscription.device !== event.deviceId
           )

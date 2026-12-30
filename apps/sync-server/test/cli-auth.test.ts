@@ -61,7 +61,12 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
   const me = (await (await call("/api/me", { headers })).json()) as any;
   const browserMe = (await (await call("/api/me", { headers: { Cookie: cookie } })).json()) as any;
   expect(me.userId).toBe(browserMe.userId);
-  expect((await call("/api/namespaces", { headers })).status).toBe(200);
+  const registry = await call("/api/namespaces", { headers });
+  expect(registry.status).toBe(200);
+  const { namespaces } = (await registry.json()) as { namespaces: string[] };
+  expect(namespaces).toContain("reader");
+  expect(namespaces).not.toContain("papers");
+  expect((await call("/api/apps/papers/sync/v3/state", { headers })).status).toBe(403);
   const state = (await (await call("/api/apps/reader/sync/v3/state", { headers })).json()) as any;
   const scoped = {
     ...headers,

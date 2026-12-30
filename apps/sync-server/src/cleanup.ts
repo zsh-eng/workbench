@@ -6,7 +6,7 @@ const BATCH = 200;
 const PAGES = 4;
 const PAGE_SIZE = 500;
 const MANAGED =
-  /^users\/[^/]+\/apps\/(?:reader|spaced|arctic-content)\/xxh64:[0-9a-f]{16}(?:\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})?$/;
+  /^users\/[^/]+\/apps\/(?:reader|papers|spaced|arctic-content)\/xxh64:[0-9a-f]{16}(?:\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})?$/;
 
 type Policy = {
   mode: "off" | "audit" | "delete";
