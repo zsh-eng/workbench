@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   FileText,
+  Download,
   Image,
   MapPin,
   Mic,
@@ -17,6 +18,7 @@ import { haptic } from "../design/haptics";
 import { Icon, Option, Options } from "./controls";
 import { locate, pickPhotos, preparePhoto, type PickedPhoto } from "./capture";
 import { type DraftWriter, entryKey, resumeDraft, inspectUnsent } from "./drafts";
+import { saveAs } from "../vault/transfer";
 import { missingItem, recoverAttachment, type RepairAction } from "./recovery";
 import { describe, excerpt } from "./stream";
 import type { JournalBody, JournalEvent, Photo } from "./model";
@@ -352,6 +354,16 @@ export function Composer({
     return () => window.removeEventListener("damai:journal-back", escape);
   }, [active, cancel, edit, field, menu, mobile, recording]);
 
+  const saveOriginal = async () => {
+    if (!draft?.current || !problem?.previewOnly || busy.current) return;
+    try {
+      const file = await db.draftPhoto((await draft.flush())!, problem.index);
+      const name = (file.name.split(/[\\/]/).pop() || "Photo").replace(/[\p{Cc}:*?"<>|]/gu, "-");
+      await saveAs(file, name === "." || name === ".." ? "Photo" : name);
+    } catch (e) {
+      if (alive.current) warn(describe(e));
+    }
+  };
   const repair = async (action: RepairAction) => {
     if (!draft || !missing || busy.current) return;
     busy.current = true;
@@ -501,27 +513,38 @@ export function Composer({
               <div {...stylex.props(s.recoveryLabel)}>
                 {draft.needsRecheck
                   ? "Check again"
-                  : retried
-                    ? "Still unavailable"
-                    : "File unavailable"}
+                  : problem.previewOnly
+                    ? "Preview unavailable"
+                    : retried
+                      ? "Still unavailable"
+                      : "File unavailable"}
               </div>
             </div>
             <button
               type="button"
               disabled={draft.needsRecheck}
-              aria-label="Choose original…"
-              title="Choose original…"
+              aria-label={problem.previewOnly ? "Rebuild photo preview" : "Choose original…"}
+              title={problem.previewOnly ? "Rebuild photo preview" : "Choose original…"}
               {...stylex.props(s.restore)}
               onClick={() => void repair("restore")}
             >
-              Restore…
+              {problem.previewOnly ? "Rebuild" : "Restore…"}
             </button>
-            <Icon
-              glyph={RefreshCw}
-              size={16}
-              label="Retry attachment"
-              onClick={() => void repair("retry")}
-            />
+            {problem.previewOnly && !draft.needsRecheck ? (
+              <Icon
+                glyph={Download}
+                size={16}
+                label="Save original photo"
+                onClick={() => void saveOriginal()}
+              />
+            ) : (
+              <Icon
+                glyph={RefreshCw}
+                size={16}
+                label="Retry attachment"
+                onClick={() => void repair("retry")}
+              />
+            )}
             <Icon
               glyph={X}
               disabled={draft.needsRecheck}

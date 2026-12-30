@@ -812,7 +812,7 @@ test("saving a document after undoing changes retires the auto-saved draft", asy
   await expect(button(app, "Save")).toBeDisabled();
 });
 
-for (const damage of ["missing", "corrupt"] as const) {
+for (const damage of ["missing", "corrupt", "preview-only"] as const) {
   test(`a ${damage} private photo keeps the caption and the rest of its unsent album`, async ({
     app,
   }) => {
@@ -859,8 +859,8 @@ for (const damage of ["missing", "corrupt"] as const) {
             const entry = draft.result?.attachment?.photos?.[1];
             if (!problem || !entry || draft.result.text !== "On the last ferry") return;
             const key = "draft:message:new:";
-            if (problem === "missing") {
-              files.delete(key + entry.file.digest);
+            if (problem !== "corrupt") {
+              if (problem === "missing") files.delete(key + entry.file.digest);
               files.delete(key + entry.preview.digest);
             } else {
               files.put(new ArrayBuffer(entry.file.size), key + entry.file.digest);
@@ -879,13 +879,30 @@ for (const damage of ["missing", "corrupt"] as const) {
     await app.reload();
     await journal(app);
     if (damage === "corrupt") await button(app, "Send message").click();
-    await expect(app.getByText("File unavailable", { exact: true })).toBeVisible();
+    await expect(
+      app.getByText(damage === "preview-only" ? "Preview unavailable" : "File unavailable", {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expect(app.getByText("Second.png", { exact: true })).toBeVisible();
     await expect(button(app, "Send message")).toHaveCount(0);
     await input(app).fill("Last ferry to the island");
     await expect.poll(() => snapshot()).toEqual(["Last ferry to the island", 0, 0, 0]);
-    await button(app, "Retry attachment").click();
-    await expect(app.getByText(/Still unavailable/)).toBeVisible();
+    if (damage === "preview-only") {
+      const [download] = await Promise.all([
+        app.waitForEvent("download", { timeout: 4800 }),
+        button(app, "Save original photo").click(),
+      ]);
+      expect(download.suggestedFilename()).toBe("Second.png");
+      const source = await download.createReadStream();
+      const buffer: Buffer[] = [];
+      for await (const chunk of source) buffer.push(Buffer.from(chunk));
+      expect(Buffer.concat(buffer)).toEqual(files[1].buffer);
+      await button(app, "Rebuild photo preview").click();
+    } else {
+      await button(app, "Retry attachment").click();
+      await expect(app.getByText(/Still unavailable/)).toBeVisible();
+    }
     if (damage === "missing") {
       await app.reload();
       await journal(app);
@@ -901,8 +918,8 @@ for (const damage of ["missing", "corrupt"] as const) {
       await expect(app.getByText(/same original file/)).toBeVisible();
       await expect(button(app, "Send message")).toHaveCount(0);
       await pick(1);
-    } else await button(app, "Remove unavailable photo").click();
-    await expect(button(app, "Remove photo")).toHaveCount(damage === "missing" ? 3 : 2);
+    } else if (damage === "corrupt") await button(app, "Remove unavailable photo").click();
+    await expect(button(app, "Remove photo")).toHaveCount(damage === "corrupt" ? 2 : 3);
     expect(await snapshot()).toEqual(["Last ferry to the island", 0, 0, 0]);
     await app.reload();
     await journal(app);
@@ -912,7 +929,7 @@ for (const damage of ["missing", "corrupt"] as const) {
     await expect(rows(app).first()).toContainText("Last ferry to the island");
     await expect(button(app, "View First.png")).toBeEnabled();
     await expect(button(app, "View Third.png")).toBeEnabled();
-    await expect(button(app, "View Second.png")).toHaveCount(damage === "missing" ? 1 : 0);
+    await expect(button(app, "View Second.png")).toHaveCount(damage === "corrupt" ? 0 : 1);
   });
 }
 

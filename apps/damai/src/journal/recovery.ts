@@ -3,10 +3,16 @@ import { inspectUnsent, resumeDraft, type DraftWriter, type UnavailableMedia } f
 import { pack, type Packed } from "./store";
 
 export function missingItem({ body, damage }: UnavailableMedia) {
-  if (body.kind === "voice") return { index: 0, label: "Voice message", reference: body.file };
+  if (body.kind === "voice")
+    return { index: 0, label: "Voice message", reference: body.file, previewOnly: false };
   const index = Math.floor(damage[0].index / 2);
   const photo = body.photos[index];
-  return { index, label: photo.name || "Photo " + (index + 1), reference: photo.file };
+  return {
+    index,
+    label: photo.name || "Photo " + (index + 1),
+    reference: photo.file,
+    previewOnly: damage[0].index % 2 === 1,
+  };
 }
 
 export type RepairAction = "retry" | "restore" | "remove";
@@ -14,14 +20,16 @@ export async function recoverAttachment(writer: DraftWriter, action: RepairActio
   const unavailable = writer.unavailable;
   if (!unavailable) return;
   const { body, damage } = unavailable;
-  const { index, reference } = missingItem(unavailable);
-  if (action === "restore") {
-    const file = await pickOriginal(body.kind === "voice");
+  const { index, reference, previewOnly } = missingItem(unavailable);
+  if (action === "restore" || (action === "retry" && previewOnly && !writer.needsRecheck)) {
+    const file = previewOnly
+      ? await writer.db.draftPhoto((await writer.flush())!, index)
+      : await pickOriginal(body.kind === "voice");
     if (!file) return;
     const original = await pack(file, reference.type);
     if (original.ref.size !== reference.size || original.ref.digest !== reference.digest)
       throw Error("Choose the same original file. Your draft hasn’t changed.");
-    const files: Packed[] = [{ ref: reference, blob: file }];
+    const files: Packed[] = previewOnly ? [] : [{ ref: reference, blob: file }];
     let next = body;
     // A thumbnail can be recreated only from a verified identical original.
     // Its encoder can differ on another device. Leave the EXIF, note and

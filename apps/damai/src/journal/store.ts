@@ -523,6 +523,24 @@ export class Journal {
     );
     return { draft, staged: { body: draft.attachment, files } };
   }
+  // The private copy might be the only original (a pasted image or
+  // camera capture). Do not fetch it from the committed object namespace.
+  async draftPhoto(draft: Draft, index: number) {
+    const tx = this.db.transaction(["drafts", "files"]);
+    const saved = await tx.objectStore("drafts").get(draft.id);
+    if (saved?.token !== draft.token || saved.attachment?.kind !== "photos")
+      throw Error("This photo draft changed in another window.");
+    const photo = saved.attachment.photos[index];
+    const data = photo && (await tx.objectStore("files").get(localKey(draft.id, photo.file)));
+    if (!data) throw Error("The original photo is unavailable.");
+    const file = new File([data], photo.name, {
+      type: photo.file.type,
+      lastModified: photo.modifiedAt,
+    });
+    if (file.size !== photo.file.size || (await hash(file)) !== photo.file.digest)
+      throw new InvalidAttachment("The original photo could not be verified.");
+    return file;
+  }
   // Recovery only. Inspect one file at a time after resume or Send fails.
   // Do not turn an incomplete album into a smaller, sendable draft.
   async inspectDraft(id: string) {
