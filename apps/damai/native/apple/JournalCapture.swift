@@ -17,6 +17,16 @@ struct JournalCaptureError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+enum JournalPlaceLabel {
+    static func first(_ choices: String?...) -> String? {
+        for case let value? in choices {
+            let label = value.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            if !label.isEmpty && label.utf16.count <= 512 { return label }
+        }
+        return nil
+    }
+}
+
 /// Immutable, private copy of one selected item. Picker URLs only live until
 /// their completion returns. The original and preview never share an encoder.
 struct JournalAttachment {
@@ -274,6 +284,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
     func choose(_ selection: [PHAsset]) { assets = selection }
     var photoCapacity = 12
     var initialPin: CLLocationCoordinate2D?
+    private(set) var placeName: String?
     private var loading: Progress?
     private var attachment: JournalAttachment?
     // A native caller can transfer ownership of the prepared bytes without
@@ -365,7 +376,8 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
         case "location":
             let map = JournalMap()
             map.initial = initialPin
-            map.complete = { [weak self] result in
+            map.complete = { [weak self, weak map] result in
+                self?.placeName = map?.chosenName
                 self?.dismiss()
                 self?.answer(result)
             }
@@ -670,6 +682,22 @@ private actor JournalVoice {
     }
 }
 
+/// One lookup for the confirmed pin. Never reverse-geocode camera frames,
+/// timeline cells or a moving map. A selected map feature already has a name.
+@MainActor
+enum JournalPlace {
+    static func suggest(_ pin: CLLocationCoordinate2D) async -> String? {
+        let location = CLLocation(latitude: pin.latitude, longitude: pin.longitude)
+        if #available(iOS 26, *) {
+            guard let request = MKReverseGeocodingRequest(location: location),
+                  let match = try? await request.mapItems.first else { return nil }
+            return JournalPlaceLabel.first(match.name, match.address?.shortAddress, match.address?.fullAddress)
+        }
+        guard let match = try? await CLGeocoder().reverseGeocodeLocation(location).first else { return nil }
+        return JournalPlaceLabel.first(match.areasOfInterest?.first, match.name, match.locality)
+    }
+}
+
 /// Manual placement requires no location access. Only the explicit button
 /// creates a manager and requests a single fix, never a background feed.
 @MainActor
@@ -677,6 +705,8 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
     var initial: CLLocationCoordinate2D?
     var complete: ((Any) -> Void)?
     private let map = MKMapView()
+    private var feature: (center: CLLocation, name: String)?
+    private(set) var chosenName: String?
     private let caption = UILabel()
     private let current = UIButton(type: .system)
     private var location: CLLocationManager?
@@ -695,6 +725,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
                                                            action: #selector(confirm))
         map.delegate = self
         map.showsUserLocation = false
+        map.selectableMapFeatures = [.pointsOfInterest]
         if let initial {
             map.setRegion(MKCoordinateRegion(center: initial, latitudinalMeters: 650, longitudinalMeters: 650), animated: false)
         }
@@ -750,6 +781,18 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
 
     @objc private func background(_ event: Notification) { stop() }
 
+    func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {
+        guard let spot = annotation as? MKMapFeatureAnnotation,
+              let name = JournalPlaceLabel.first(spot.title) else { return }
+        stop()
+        fix = nil
+        let pin = spot.coordinate
+        feature = (CLLocation(latitude: pin.latitude, longitude: pin.longitude), name)
+        mapView.deselectAnnotation(spot, animated: false)
+        mapView.setCenter(pin, animated: false)
+        caption.text = name
+    }
+
     @objc private func place(_ tap: UITapGestureRecognizer) {
         stop()
         fix = nil
@@ -764,11 +807,23 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
         if location != nil { stop() }
     }
 
+    func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        guard let feature else { return }
+        let center = mapView.centerCoordinate
+        let point = CLLocation(latitude: center.latitude, longitude: center.longitude)
+        if feature.center.distance(from: point) >= 2 {
+            self.feature = nil
+            caption.text = "Use Pin adds an Apple Maps preview."
+        }
+    }
+
     @objc private func confirm() {
         let center = map.centerCoordinate
         guard CLLocationCoordinate2DIsValid(center) else { return }
         var result = ["latitude": center.latitude, "longitude": center.longitude]
-        if let fix, fix.distance(from: CLLocation(latitude: center.latitude, longitude: center.longitude)) < 1 {
+        let point = CLLocation(latitude: center.latitude, longitude: center.longitude)
+        if let feature, feature.center.distance(from: point) < 2 { chosenName = feature.name }
+        if let fix, fix.distance(from: point) < 1 {
             result["accuracy"] = fix.horizontalAccuracy
         }
         JournalGallery.prepareMap(at: center, traits: map.traitCollection)

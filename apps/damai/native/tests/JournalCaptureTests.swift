@@ -31,6 +31,9 @@ struct JournalCaptureTests {
     }
 
     static func main() throws {
+        precondition(JournalPlaceLabel.first(nil, "  ", "\nBay   Park\n ", "Road") == "Bay Park")
+        precondition(JournalPlaceLabel.first(" \t ", nil) == nil)
+        precondition(JournalPlaceLabel.first(String(repeating: "🎒", count: 257), "Fallback") == "Fallback")
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: root, withIntermediateDirectories: false)
@@ -78,6 +81,9 @@ struct JournalCaptureTests {
         precondition(picked.takenAt == shot && picked.metadata["takenAt"] as? Double == shot.timeIntervalSince1970 * 1000)
         let original = try decode(picked)
         precondition(original == jpeg)
+        let taken = time.addingTimeInterval(-60)
+        let library = try JournalAttachment.photo(jpeg, name: "Bay.jpg", modified: time, taken: taken)
+        precondition(library.data == jpeg && library.modified == time && library.takenAt == taken)
         rejects { try picked.chunk(at: 0, preview: true) }
         rejects { try JournalAttachment.read(source, limit: jpeg.count - 1) }
         let link = root.appendingPathComponent("link")

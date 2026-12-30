@@ -91,6 +91,11 @@ Recents requests access for local thumbnails. Limited access works. Selecting
 a photo can download its full-size version from iCloud. Up to 12 photos
 are copied in tap order. Use the microphone to record a voice message.
 
+A selected Apple Maps place supplies its name. Otherwise iOS can look up
+a suggested name or address after you confirm the pin. This sends the
+confirmed coordinates to Apple's geocoder when connected. You can type
+a name or send the pin without waiting for a result.
+
 The native iPhone and iPad timeline and TextKit document editor are separate
 from the Notes browser. The Journal database lives in Application Support.
 Its opt-in native sync client can reach a user-selected HTTPS endpoint.

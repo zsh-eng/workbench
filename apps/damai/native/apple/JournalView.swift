@@ -99,6 +99,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var original = JournalBody(kind: .text, text: "")
     private var sending = false
     private var session: JournalSession?
+    private var locationLookup: Task<Void, Never>?
+    private var suggestedPlace: String?
     private var meter: Task<Void,Never>?
     private var stoppingVoice = false
     private var afterVoice: ((JournalView) -> Void)?
@@ -189,6 +191,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.activeWriter = { [weak self] in self?.writer }
         composer.labelChanged = { [weak self] name in
             guard let self, !sending, writer.draft.body.kind == .place, !journalSameText(name, writer.draft.body.label) else { return }
+            locationLookup?.cancel()
+            suggestedPlace = nil
             writer.draft.body.label = name
             scheduleDraft()
         }
@@ -926,6 +930,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func clearStage() {
         guard !sending, session == nil else { return }
+        locationLookup?.cancel()
+        suggestedPlace = nil
         composer.finishComposition()
         guard let prior = parked else {
             writer.draft.body = JournalBody(kind: .text, text: composer.field.text)
@@ -1329,6 +1335,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func attach(_ action: JournalAction, assets: [PHAsset]? = nil) {
         guard ready, !sending, session == nil, isCurrent else { return }
         if action == .document { openDocument(); return }
+        guard writer.draft.base == nil else { return }
         composer.endEditing(true)
         let session = JournalSession(UUID(), host: self)
         if action == .location, let lat = writer.draft.body.latitude, let lng = writer.draft.body.longitude {
@@ -1351,14 +1358,34 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         session.start(op) { [weak self, weak session] value, error in
             guard let self, let session, session === self.session else { return }
             if let pin = value as? [String: Double], let lat = pin["latitude"], let lng = pin["longitude"] {
-                writer.draft.body = JournalBody(kind: .place, text: composer.field.text, latitude: lat, longitude: lng, accuracy: pin["accuracy"], label: writer.draft.body.label)
-                persist()
-                composer.configure(writer.draft)
+                setPin(latitude: lat, longitude: lng, accuracy: pin["accuracy"], name: session.placeName)
                 fail(nil)
             } else if let count = value as? Int, count > 0 {
                 composer.busy(true, allowTyping: true)
                 stagePhoto(session, total: count)
             } else { fail(error) }
+        }
+    }
+
+    private func setPin(latitude: Double, longitude: Double, accuracy: Double?, name: String?) {
+        locationLookup?.cancel()
+        let old = writer.draft.body.label
+        let custom = journalSameText(old, suggestedPlace) ? nil : old
+        suggestedPlace = name
+        writer.draft.body = JournalBody(kind: .place, text: composer.field.text,
+                                        latitude: latitude, longitude: longitude, accuracy: accuracy, label: custom ?? name)
+        persist()
+        composer.configure(writer.draft)
+        guard writer.draft.body.label == nil else { return }
+        let pin = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        locationLookup = Task { [weak self, weak owner = writer] in
+            guard let label = await JournalPlace.suggest(pin), !Task.isCancelled, let self,
+                  owner === writer, !sending, writer.draft.body.kind == .place,
+                  writer.draft.body.latitude == latitude, writer.draft.body.longitude == longitude,
+                  writer.draft.body.label == nil, composer.suggestPlace(label) else { return }
+            suggestedPlace = label
+            writer.draft.body.label = label
+            scheduleDraft()
         }
     }
 

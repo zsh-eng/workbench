@@ -156,6 +156,13 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
 
     var composing: Bool { field.markedTextRange != nil || place.markedTextRange != nil }
 
+    func suggestPlace(_ name: String) -> Bool {
+        guard !place.isHidden, !place.isFirstResponder, place.markedTextRange == nil,
+              place.text?.isEmpty != false else { return false }
+        place.text = name
+        return true
+    }
+
     func finishComposition() {
         if field.markedTextRange != nil { field.unmarkText() }
         if place.markedTextRange != nil {
@@ -250,6 +257,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if let host { album.display(album.isHidden ? nil : owner, host: host) }
         if value.body.kind != .place && place.isFirstResponder { place.resignFirstResponder() }
         place.isHidden = value.body.kind != .place
+        // Stored coordinates are immutable. Only a new pin can be moved.
+        pin.isEnabled = value.base == nil
         if !journalSameText(place.text, value.body.label) { place.text = value.body.label }
         editing = value.base != nil
         media = value.body.kind != .text
