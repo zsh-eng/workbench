@@ -1,5 +1,5 @@
 import { devices, expect, type Page } from "@playwright/test";
-import { editor, key, test } from "./steps";
+import { addNote, editor, key, test } from "./steps";
 
 // Wait for the writer and journal transaction, independently of the DOM.
 function checkpoint(page: Page) {
@@ -91,3 +91,36 @@ for (const android of [false, true]) {
     });
   });
 }
+
+test("one local undo between two remote edits leaves both surrounding changes intact", async ({
+  app,
+  context,
+}) => {
+  await addNote(app, "Composition", "abc🌊def");
+  await expect.poll(() => checkpoint(app)).toBe("abc🌊def");
+  await app.reload();
+  await expect(editor(app)).toHaveText("abc🌊def");
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(editor(other)).toHaveText("abc🌊def");
+  await app.bringToFront();
+  await editor(app).focus();
+  await key(app, "Home");
+  for (let i = 0; i < 3; i++) await key(app, "ArrowRight");
+  await app.keyboard.insertText("L");
+  await key(app, "Mod+s");
+  await expect(editor(other)).toHaveText("abcL🌊def");
+  await other.bringToFront();
+  await editor(other).focus();
+  await key(other, "Home");
+  await other.keyboard.insertText("🌙 ");
+  await key(other, "End");
+  await other.keyboard.insertText(" 猫");
+  await key(other, "Mod+s");
+  await expect(editor(app)).toHaveText("🌙 abcL🌊def 猫");
+  await app.bringToFront();
+  await editor(app).focus();
+  await key(app, "Mod+z");
+  await expect(editor(app)).toHaveText("🌙 abc🌊def 猫");
+  await expect(editor(other)).toHaveText("🌙 abc🌊def 猫");
+});

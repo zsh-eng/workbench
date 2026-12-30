@@ -4,12 +4,14 @@ import {
   ChangeSet,
   EditorState,
   Text,
+  Transaction,
   type ChangeSpec,
   type TransactionSpec,
 } from "@codemirror/state";
+import { history, undo, redo, undoDepth } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { Documents, textChange, type Buffer } from "../src/editor/documents";
+import { Documents, mirrored, textChange, type Buffer } from "../src/editor/documents";
 import { direct, WriterClient, type Writer } from "../src/editor/writer";
 import {
   changeText,
@@ -171,6 +173,78 @@ it("rejoins surrogate pairs that a DOM diff split when applying multiple replace
   ]);
   await docs.flush();
   expect((await validateEntry(vault.entries.get(note.id))).text).toBe("🐠 and 𐐀");
+});
+
+for (const source of ["hub", "tab", "suspended tab", "racing save"]) {
+  it("maps the caret and undo between disjoint edits from a " + source, async () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    const vault = await open();
+    const note = newNote("water.md", "abc🌊def", "start");
+    await vault.commit([note]);
+    const docs = session(vault);
+    const buffer = docs.get(note);
+    let state = EditorState.create({ doc: buffer.doc, extensions: [history()] });
+    const view = {
+      contentDOM: new EventTarget(),
+      get state() {
+        return state;
+      },
+      dispatch(input: Transaction | TransactionSpec) {
+        const tr = input instanceof Transaction ? input : state.update(input);
+        state = tr.state;
+        if (tr.docChanged && !tr.annotation(mirrored)) buffer.edit(view, tr.changes, state.doc);
+      },
+    } as unknown as EditorView;
+    const { detach } = buffer.attach(view);
+    try {
+      view.dispatch({ changes: { from: 3, insert: "L" }, selection: { anchor: 4 } });
+      if (source !== "racing save") await docs.flush();
+      const current = vault.entries.get(note.id)!;
+      if (source.endsWith("tab")) {
+        const other = session(await open(vault.key));
+        const second = other.get(current);
+        input(second, { from: 0, insert: "🌙 " });
+        if (source === "suspended tab") await other.flush();
+        input(second, { from: second.doc.length, insert: " 猫" });
+        await other.flush();
+        await vault.refresh([note.id]);
+      } else {
+        const edit = await changeText(current, "🌙 " + current.text + " 猫", "elsewhere");
+        await vault.commit([edit], { origin: "pull" });
+        await docs.flush();
+      }
+      expect(state.doc.toString()).toBe("🌙 abcL🌊def 猫");
+      expect(state.selection.main.head).toBe(7);
+      expect(undoDepth(state)).toBe(1);
+      expect(undo(view)).toBe(true);
+      expect(buffer.doc.toString()).toBe("🌙 abc🌊def 猫");
+      await docs.flush();
+      expect(vault.entries.get(note.id)?.text).toBe("🌙 abc🌊def 猫");
+      expect(redo(view)).toBe(true);
+      expect(buffer.doc.toString()).toBe("🌙 abcL🌊def 猫");
+    } finally {
+      detach();
+    }
+  });
+}
+
+it("rejects inconsistent local mapping hints before applying a remote change", async () => {
+  const vault = await open();
+  const note = newNote("water.md", "sea", "start");
+  await vault.commit([note]);
+  const docs = session(vault);
+  const active = pane(docs.get(note));
+  const hint = vi.spyOn(vault, "editsFrom");
+  hint.mockReturnValueOnce([[0, 2, 0, 1]]).mockReturnValueOnce([[500, 500, 0, 1]]);
+  for (const text of ["ocean", "ocean!"]) {
+    const next = await changeText(vault.entries.get(note.id)!, text, "remote");
+    await vault.commit([next], { origin: "pull" });
+    expect(active.text).toBe(text);
+  }
+  active.prepend("Blue ");
+  await docs.flush();
+  expect(vault.entries.get(note.id)?.text).toBe("Blue ocean!");
+  active.detach();
 });
 
 for (const seed of [13, 7709]) {

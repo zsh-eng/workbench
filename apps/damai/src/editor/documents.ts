@@ -1,7 +1,13 @@
 import { Annotation, type ChangeDesc, ChangeSet, Text, Transaction } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
-import { displayName, type Edit, EngineUnavailable, newNote } from "../vault/records";
+import {
+  displayName,
+  type Edit,
+  EngineUnavailable,
+  incomingEdits,
+  newNote,
+} from "../vault/records";
 import { advanceDraft, StaleFile, type Draft, type Vault } from "../vault/store";
 import type { Entry } from "../vault/types";
 import { WriterClient, type Writer } from "./writer";
@@ -31,12 +37,34 @@ function ranges(changes: ChangeDesc) {
   return result;
 }
 
+// Mapping a single replacement through CodeMirror's history can discard
+// a local undo between two unrelated remote changes. Use precise ranges
+// only if they reproduce the authoritative text from this exact editor.
+function project(before: Text, after: string, edits?: Edit[]) {
+  if (edits?.length) {
+    try {
+      const changes = ChangeSet.of(
+        edits.map(([from, to, start, end]) => ({ from, to, insert: after.slice(start, end) })),
+        before.length,
+      );
+      const doc = changes.apply(before);
+      if (doc.toString() === after) return { changes, doc };
+    } catch {
+      // An invalid local hint must not prevent a committed note from opening.
+    }
+  }
+  const changes = textChange(before.toString(), after);
+  return { changes, doc: changes.apply(before) };
+}
+
 export class Buffer {
   private views = new Set<EditorView>();
+  private unobserve?: () => void;
   private base: Entry;
   private content: Text;
   private draft?: Draft;
   private edits?: ChangeDesc;
+  private merged?: { latest: Entry; edits: Edit[] };
   private following?: { token: string; edits: ChangeDesc };
   private checkpoint?: Promise<void>;
   private timer?: ReturnType<typeof setTimeout>;
@@ -69,6 +97,9 @@ export class Buffer {
   }
   attach(view: EditorView) {
     this.views.add(view);
+    this.unobserve ??= this.vault.observeText(this.base.id, () =>
+      this.busy ? undefined : this.base,
+    );
     let settling: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
       clearTimeout(settling);
@@ -105,6 +136,10 @@ export class Buffer {
       unbind();
       clearTimeout(settling);
       this.views.delete(view);
+      if (!this.open) {
+        this.unobserve?.();
+        this.unobserve = undefined;
+      }
       this.composing.delete(view);
       this.accept();
       this.save();
@@ -126,6 +161,7 @@ export class Buffer {
   }
   edit(view: EditorView | undefined, changes: ChangeSet, next: Text) {
     this.content = next;
+    this.merged = undefined;
     const delta = changes.desc;
     this.edits = this.edits?.composeDesc(delta) ?? delta;
     const after = this.following;
@@ -167,9 +203,12 @@ export class Buffer {
     if (this.busy || this.composing.size) return;
     const latest = this.vault.entries.get(this.base.id);
     if (!latest || latest === this.base) return;
+    const edits =
+      this.merged?.latest === latest ? this.merged.edits : this.vault.editsFrom(this.base);
+    this.merged = undefined;
     if (latest.text !== this.base.text) {
-      const changes = textChange(this.base.text, latest.text);
-      this.content = changes.apply(this.content);
+      const { changes, doc } = project(this.content, latest.text, edits);
+      this.content = doc;
       this.send(changes);
     }
     this.base = latest;
@@ -198,7 +237,14 @@ export class Buffer {
     this.checkpoint = (async () => {
       const entry = await this.write(draft);
       await pending?.catch(() => undefined);
-      await this.vault.commit([entry], { derivedFrom: this.base, draft });
+      const [latest] = await this.vault.commit([entry], { derivedFrom: this.base, draft });
+      // A competing save can also change text on both sides of our edit.
+      // The row has already committed. A failed mapping may only affect
+      // presentation, never retry the durable write.
+      if (this.open && this.draft === draft && latest.text !== entry.text) {
+        const edits = await incomingEdits(entry, latest).catch(() => undefined);
+        if (edits?.length && this.draft === draft) this.merged = { latest, edits };
+      }
       this.base = entry;
       // Keep typing on our chain until all edits are durable. No
       // concurrent input may be cleared by an older acknowledgement.

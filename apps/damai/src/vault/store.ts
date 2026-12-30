@@ -1,11 +1,11 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ImageFrames, readFrame, type Frame } from "./imageFrames";
-import { mergeEntries, type Edit } from "./records";
+import { incomingEdits, mergeEntries, type Edit } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry, Hub } from "./types";
 
 // Local presentation hints stay out of the file, sync payload and its revision.
-type Row = { entry: Entry; revision: number; frame?: Frame; checkpoint?: string };
+type Row = { entry: Entry; revision: number; frame?: Frame; checkpoint?: string; edits?: Edit[] };
 type Pending = { id: string; token: string };
 export type Binding = { hub: Hub; origin: string; cursor: number; generation: string };
 export type Draft = {
@@ -127,11 +127,25 @@ export class Vault {
   conflicts(path: string, moving?: Entry) {
     return this.paths.conflicts(path, moving);
   }
+  // Offsets apply to one exact revision transition. A skipped broadcast,
+  // a migrated row or a busy editor must never replay them over another base.
+  private transitions = new WeakMap<Entry, { revision: number; edits: Edit[] }>();
+  private viewed = new Map<string, () => Entry | undefined>();
+  observeText(id: string, displayed: () => Entry | undefined) {
+    this.viewed.set(id, displayed);
+    return () => this.viewed.delete(id);
+  }
+  editsFrom(before: Entry) {
+    const step = this.transitions.get(before);
+    if (step && step.revision === this.revisions.get(before.id)) return step.edits;
+  }
   private remember(rows: Row[], local = false) {
     const changed: Entry[] = [];
-    for (const { entry, revision, frame } of rows) {
-      if ((this.revisions.get(entry.id) ?? 0) >= revision) continue;
+    for (const { entry, revision, frame, edits } of rows) {
+      const seen = this.revisions.get(entry.id) ?? 0;
+      if (seen >= revision) continue;
       const prior = this.entries.get(entry.id);
+      if (prior && edits && seen + 1 === revision) this.transitions.set(prior, { revision, edits });
       if (prior && !prior.deleted && (entry.path !== prior.path || entry.deleted))
         this.paths.remove(prior);
       if (!entry.deleted) this.paths.add(entry);
@@ -147,12 +161,32 @@ export class Vault {
     return Promise.all(ids.map((id) => tx.store.get(id)));
   }
   async refresh(ids?: string[]) {
-    if (ids) return this.remember((await this.read(ids)).filter((r): r is Row => !!r));
-    const tx = this.db.transaction(["entries", "meta"]);
-    const [rows, version] = await Promise.all([
-      tx.objectStore("entries").getAll(),
-      tx.objectStore("meta").get(pathsVersion) as Promise<number | undefined>,
-    ]);
+    let rows: Row[], version: number | undefined;
+    if (ids) rows = (await this.read(ids)).filter((r): r is Row => !!r);
+    else {
+      const tx = this.db.transaction(["entries", "meta"]);
+      [rows, version] = await Promise.all([
+        tx.objectStore("entries").getAll(),
+        tx.objectStore("meta").get(pathsVersion) as Promise<number | undefined>,
+      ]);
+    }
+    // A background tab can miss several broadcasts. Reconstruct only
+    // transitions needed by open panes, before notifying their listeners.
+    if (this.viewed.size)
+      for (const { entry, revision, edits } of rows) {
+        const seen = this.revisions.get(entry.id) ?? 0;
+        if (revision <= seen || !entry.snapshot) continue;
+        const before = this.viewed.get(entry.id)?.();
+        if (
+          !before ||
+          before.text === entry.text ||
+          (edits && revision === seen + 1 && before === this.entries.get(entry.id))
+        )
+          continue;
+        const mapped = await incomingEdits(before, entry).catch(() => undefined);
+        if (mapped?.length && (this.revisions.get(entry.id) ?? 0) < revision)
+          this.transitions.set(before, { revision, edits: mapped });
+      }
     this.pathsVersion = Math.max(this.pathsVersion, version ?? 0);
     this.remember(rows);
   }
@@ -319,18 +353,24 @@ export class Vault {
             derived.id === entry.id &&
             derived === this.entries.get(entry.id) &&
             old.revision === this.revisions.get(entry.id);
+          const edits: Edit[] | undefined = same
+            ? opts.draft?.edits
+            : entry.snapshot && this.viewed.has(entry.id)
+              ? []
+              : undefined;
           const next =
             same && derived === entry
               ? old.entry
               : same
                 ? entry
-                : await mergeEntries(old.entry, entry);
+                : await mergeEntries(old.entry, entry, edits);
           return next === old.entry
             ? old
             : {
                 ...old,
                 entry: next,
                 revision: old.revision + 1,
+                edits: edits?.length ? edits : undefined,
                 // An unseen concurrent edit is never a valid new draft base.
                 checkpoint: next === entry ? opts.draft?.token : undefined,
               };

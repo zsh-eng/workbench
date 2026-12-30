@@ -297,9 +297,66 @@ function newer(a: Stamp, b: Stamp) {
   return a.n > b.n || (a.n === b.n && a.actor > b.actor);
 }
 
+// The text delta from a Loro import can leave several unchanged spans.
+// Keep only their boundaries. Transmitting or retaining the inserted text
+// again would duplicate parts of the note.
+function importSnapshot(
+  writing: Awaited<ReturnType<typeof openNote>>,
+  snapshot: string,
+  edits?: Edit[],
+) {
+  const id = writing.text.id;
+  const stop =
+    edits &&
+    writing.doc.subscribe(({ events }) => {
+      for (const event of events) {
+        if (event.target !== id || event.diff.type !== "text") continue;
+        let before = 0,
+          after = 0;
+        for (const op of event.diff.diff) {
+          if (op.retain) {
+            before += op.retain;
+            after += op.retain;
+          } else {
+            const from = before,
+              start = after;
+            before += op.delete ?? 0;
+            after += op.insert?.length ?? 0;
+            const last = edits.at(-1);
+            if (last && last[1] === from) {
+              last[1] = before;
+              last[3] = after;
+            } else edits.push([from, before, start, after]);
+          }
+        }
+      }
+    });
+  try {
+    const status = writing.doc.import(unpack(snapshot));
+    if (status.pending?.size) throw Error("Incomplete remote history.");
+    return status.success.size;
+  } finally {
+    stop?.();
+  }
+}
+
+// A draft racing a pull is on a different branch from the indexed row.
+// Compute the delta from what that one editor actually displayed.
+export async function incomingEdits(draft: Entry, latest: Entry) {
+  if (!latest.snapshot) return;
+  const writing = await openNote(draft);
+  try {
+    const edits: Edit[] = [];
+    importSnapshot(writing, latest.snapshot, edits);
+    if (writing.text.toString() === latest.text) return edits;
+  } finally {
+    writing.close();
+  }
+}
+
 // Content, location and deletion are independent. A late edit can improve
 // the recovery copy in Trash, but cannot resurrect a deleted note.
-export async function mergeEntries(a: Entry, b: Entry): Promise<Entry> {
+export async function mergeEntries(a: Entry, b: Entry, edits?: Edit[]): Promise<Entry> {
   if (
     a.id !== b.id ||
     a.kind !== b.kind ||
@@ -319,9 +376,7 @@ export async function mergeEntries(a: Entry, b: Entry): Promise<Entry> {
     } else {
       const writing = await openNote(a);
       try {
-        const status = writing.doc.import(unpack(b.snapshot));
-        if (status.pending?.size) throw Error("Incomplete remote history.");
-        if (status.success.size) {
+        if (importSnapshot(writing, b.snapshot, edits)) {
           text = writing.text.toString();
           snapshot = pack(writing.doc.export({ mode: "snapshot" }));
         }
