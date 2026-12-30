@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ownedSettingSchema, type OwnedState } from "../../src/shared/owned-session";
+import { formatEntry, parseEntry } from "../../src/host/holder-log";
 import { cleanup, fixture } from "./owned-fixture";
 
 afterEach(cleanup);
@@ -9,7 +10,9 @@ afterEach(cleanup);
 const effort = (state: OwnedState) =>
   ownedSettingSchema.parse(state.settings.find((setting) => setting.id === "effort"));
 
-async function codex(feature: { configured?: boolean; fail?: boolean; silent?: boolean } = {}) {
+async function codex(
+  feature: { configured?: boolean; fail?: boolean; silent?: boolean; completeFirst?: boolean } = {},
+) {
   const { home, stateDir, start, restart, api } = await fixture();
   await writeFile(join(home, "codex-feature.json"), JSON.stringify(feature));
   const session = await start("codex", { model: "gpt-6-luna", effort: "high" });
@@ -282,4 +285,114 @@ test("On resume, Med rechecks the feature and falls back to the advertised defau
   const saved = await change("default");
   expect(effort(saved.data)).toMatchObject({ value: "default", applies: "live" });
   expect((await log("turn/settings/update"))[0].effort).toBe("medium");
+});
+
+test("A compacted Luna checkpoint gives way to Terra and its live Ultra effort on reconnect", async () => {
+  vi.stubEnv("MED_HOLDER_COMPACT_BYTES", "1");
+  const { session, send, change, restart, finish, log } = await codex({ completeFirst: true });
+  await send();
+  await session.until((state) => state.status === "idle" && state.turns === 1);
+  await session.act({ action: "setting", id: "model", value: "gpt-5.6-terra" });
+  await send();
+  const { permission } = await session.until((state) => !!state.permission);
+  expect(effort((await change("ultra")).data)).toMatchObject({ value: "ultra", applies: "live" });
+  await restart();
+  const resumed = await session.until((state) => !!state.permission);
+  expect(resumed.permission).toEqual(permission);
+  expect(resumed.settings.find((setting) => setting.id === "model")?.value).toBe("gpt-5.6-terra");
+  expect(effort(resumed)).toMatchObject({ value: "ultra", applies: "live" });
+  await finish(permission!.id);
+  await send();
+  expect((await log("turn/start")).map(({ model, effort }) => [model, effort])).toEqual([
+    ["gpt-6-luna", "high"],
+    ["gpt-5.6-terra", "high"],
+    ["gpt-5.6-terra", "ultra"],
+  ]);
+  expect(await log("turn/settings/update")).toHaveLength(1);
+});
+
+test("Model and read-only selections made during an approval survive restart and the next checkpoint", async () => {
+  vi.stubEnv("MED_HOLDER_COMPACT_BYTES", "1");
+  const { session, send, restart, finish, log } = await codex({ completeFirst: true });
+  await send();
+  await session.until((state) => state.status === "idle" && state.turns === 1);
+  await send();
+  const { permission } = await session.until((state) => !!state.permission);
+  await session.act({ action: "setting", id: "model", value: "gpt-5.6-terra" });
+  await session.act({ action: "setting", id: "mode", value: "read-only" });
+  await restart();
+  const resumed = await session.until((state) => !!state.permission);
+  expect(resumed.permission).toEqual(permission);
+  expect(resumed.settings.map(({ value }) => value)).toEqual([
+    "gpt-5.6-terra",
+    "high",
+    "read-only",
+  ]);
+  await finish(permission!.id);
+  await restart();
+  await send();
+  expect((await log("turn/start")).at(-1)).toMatchObject({
+    model: "gpt-5.6-terra",
+    approvalPolicy: "on-request",
+    sandboxPolicy: { type: "readOnly" },
+  });
+  expect(await log("turn/settings/update")).toEqual([]);
+});
+
+test("An older checkpoint cannot silently keep full access after choosing read-only", async () => {
+  vi.stubEnv("MED_HOLDER_COMPACT_BYTES", "1");
+  const { session, send, restart, finish, holders, log } = await codex();
+  const mode = (value: string) => session.act({ action: "setting", id: "mode", value });
+  await mode("full-access");
+  await send();
+  const { permission } = await session.until((state) => !!state.permission);
+  await mode("read-only");
+  await finish(permission!.id);
+  await restart({
+    closed: async () => {
+      // Reproduce an upgraded holder with its old, compacted checkpoint.
+      const file = join(
+        holders,
+        (await readdir(holders)).find((name) => name.endsWith(".log"))!,
+      );
+      const lines = (await readFile(file, "utf8")).trimEnd().split("\n");
+      const entry = parseEntry(lines.at(-1)!)!;
+      const { checkpoint } = JSON.parse(entry.text);
+      expect(checkpoint.chosen.mode).toBe("read-only");
+      delete checkpoint.modeChanged;
+      delete checkpoint.ownPolicy;
+      await writeFile(
+        file,
+        lines.slice(0, -1).join("\n") +
+          "\n" +
+          formatEntry({ ...entry, text: JSON.stringify({ checkpoint }) }),
+      );
+    },
+  });
+  await send();
+  expect((await log("turn/start")).map((params) => params.sandboxPolicy?.type)).toEqual([
+    "dangerFullAccess",
+    "readOnly",
+  ]);
+  expect((await mode("default")).status).toBe(409);
+  expect((await session.state()).settings.find((setting) => setting.id === "mode")?.value).toBe(
+    "read-only",
+  );
+});
+
+test("A new checkpoint can restore Codex's own policy without changing an outstanding approval", async () => {
+  vi.stubEnv("MED_HOLDER_COMPACT_BYTES", "1");
+  const { session, send, restart, finish, log } = await codex();
+  await session.act({ action: "setting", id: "mode", value: "read-only" });
+  await send();
+  const { permission } = await session.until((state) => !!state.permission);
+  const reset = await session.act({ action: "setting", id: "mode", value: "default" });
+  expect(reset.data.permission).toEqual(permission);
+  await finish(permission!.id);
+  await restart();
+  await send();
+  expect((await log("turn/start")).at(-1)).toMatchObject({
+    approvalPolicy: "untrusted",
+    sandboxPolicy: { type: "workspaceWrite", networkAccess: false },
+  });
 });

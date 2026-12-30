@@ -490,6 +490,23 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     store.set({ settings: settings() });
   });
 
+  // The holder may still have the last turn's checkpoint. Preserve changes
+  // for the next turn in order, including those made while an approval waits.
+  const chooseForNextTurn = (id: "model" | "mode", value: string) => {
+    if (id === "model") chosen.model = value;
+    else if (CODEX_MODES.some((entry) => entry.value === value)) {
+      chosen.mode = value;
+      modeChanged = true;
+    }
+    store.set({ settings: settings() });
+  };
+  const commitModel = () => {
+    if (incompatible(selectedModel())) {
+      chosen.effort = "default";
+      chosen.resetEffort = true;
+    }
+  };
+
   const chooseEffort = (value: string, change?: typeof effortChange) => {
     chosen.effort = value;
     chosen.resetEffort = value === "default";
@@ -760,6 +777,8 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
               models,
               defaults,
               effortDisabled,
+              modeChanged,
+              ownPolicy,
               thread: session.id,
               lastId: rpc.last(),
             });
@@ -822,6 +841,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       if (params !== startingTurn || store.get().status !== "working") return;
       startingTurn = undefined;
       if (error) {
+        if (params?.sandboxPolicy && params.approvalPolicy) modeChanged = true;
         fail(error);
         store.set({ status: "idle", ...clearTurn() });
       } else if (!turnId && result?.turn?.id) {
@@ -839,8 +859,11 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       }
       loaded = true;
       defaults = { model: result?.model, effort: result?.reasoningEffort };
-      if (typeof result?.approvalPolicy === "string" && record(result.sandbox))
-        ownPolicy = { approvalPolicy: result.approvalPolicy, sandboxPolicy: result.sandbox };
+      modeChanged = chosen.mode !== "default";
+      ownPolicy =
+        typeof result?.approvalPolicy === "string" && record(result.sandbox)
+          ? { approvalPolicy: result.approvalPolicy, sandboxPolicy: result.sandbox }
+          : undefined;
       if (
         typeof result?.model === "string" &&
         chosen.model === "default" &&
@@ -878,23 +901,29 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
   const onSent = (line: string) => {
     const message = parseRpc(line);
     if (!message) return;
-    if (
-      (message.method === "turn/start" ||
-        message.method === "turn/steer" ||
-        message.method === "thread/compact/start") &&
-      typeof message.id === "number"
-    )
-      store.set({
-        status: "working",
-        turns: store.get().turns + (message.method === "turn/steer" ? 0 : 1),
-      });
     if (message.method !== undefined && typeof message.id === "number") {
       const params = record(message.params) ?? {};
       if (message.method === "turn/start") {
+        // A sent turn supersedes an older checkpoint, including logs from
+        // before Med recorded changes made between turns. Never infer a
+        // permission choice from a wire policy.
+        chosen.model = typeof params.model === "string" ? params.model : "default";
+        commitModel();
         startingTurn = params;
         turnModel = params.model ?? defaults.model;
         turnEffort = params.effort ?? defaults.effort;
+        if (params.sandboxPolicy && params.approvalPolicy) modeChanged = false;
       }
+      if (
+        message.method === "turn/start" ||
+        message.method === "turn/steer" ||
+        message.method === "thread/compact/start"
+      )
+        store.set({
+          status: "working",
+          turns: store.get().turns + (message.method === "turn/steer" ? 0 : 1),
+          ...(message.method === "turn/start" ? { settings: settings() } : {}),
+        });
       if (message.method === UPDATE_EFFORT) {
         void expectEffort(params, replayDefault ? "default" : params.effort);
         replayDefault = false;
@@ -932,6 +961,13 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
     models = checkpoint.models ?? models;
     defaults = checkpoint.defaults ?? defaults;
     effortDisabled = checkpoint.effortDisabled ?? false;
+    // Old checkpoints lost pending mode changes. Reassert restrictions on
+    // upgrade, never infer a request for Full access from missing metadata.
+    if (checkpoint.modeChanged === undefined && wanted.mode === "read-only")
+      chosen.mode = wanted.mode;
+    modeChanged =
+      checkpoint.modeChanged ?? ["read-only", "auto", "untrusted"].includes(chosen.mode);
+    ownPolicy = checkpoint.ownPolicy ?? ownPolicy;
     if (typeof checkpoint.thread === "string" && !session.id)
       (session as { id: string }).id = checkpoint.thread;
     loaded = true;
@@ -965,7 +1001,9 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
               data.effort,
               data.notice ? { applies: "next", notice: data.notice } : undefined,
             );
-          } else restore(data.checkpoint);
+          } else if (typeof data.model === "string") chooseForNextTurn("model", data.model);
+          else if (typeof data.mode === "string") chooseForNextTurn("mode", data.mode);
+          else restore(data.checkpoint);
         } else if (entry.kind === "o" && replay) onReplayed(entry.text);
         else if (entry.kind === "o") rpc.receive(entry.text);
         else if (entry.kind === "i" && replay) onSent(entry.text);
@@ -1092,7 +1130,6 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       if (session.id)
         await call("thread/resume", { threadId: session.id, excludeTurns: true, ...common });
       else await call("thread/start", { ...common, serviceName: "Med" });
-      modeChanged = chosen.mode !== "default";
     })();
   };
 
@@ -1183,10 +1220,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       error: undefined,
       halt: undefined,
     });
-    if (incompatible(selectedModel())) {
-      chosen.effort = "default";
-      chosen.resetEffort = true;
-    }
+    commitModel();
     const settings = turnSettings();
     turnModel = settings.model ?? defaults.model;
     turnEffort = settings.effort ?? defaults.effort;
@@ -1353,13 +1387,16 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       if ((id === "effort" || id === "model") && (waitingForTurn || pendingEffort))
         throw new HostError("agent-busy", "Wait for Codex to confirm the effort change.", 409);
       if (id === "effort") return changeEffort(value);
-      if (id === "model") {
-        chosen.model = value;
-      } else if (id === "mode") {
-        chosen.mode = value;
-        modeChanged = true;
+      if (id === "mode" && value === "default" && loaded && !ownPolicy)
+        throw new HostError(
+          "invalid-setting",
+          "Codex did not report its original permissions. Choose an explicit mode.",
+          409,
+        );
+      if (id === "model" || id === "mode") {
+        held?.record({ [id]: value });
+        chooseForNextTurn(id, value);
       }
-      store.set({ settings: settings() });
     },
     async restart() {
       if (store.get().status === "exited")

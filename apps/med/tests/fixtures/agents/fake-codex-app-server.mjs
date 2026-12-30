@@ -229,6 +229,11 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", (raw) 
     );
   if (message.method === "thread/start") {
     cwd = message.params.cwd;
+    // Some reconnect tests need a completed turn before the approval.
+    if (existsSync(feature) && JSON.parse(readFileSync(feature, "utf8")).completeFirst) {
+      const starts = segments.get("turn/start");
+      [starts[0], starts[1]] = [starts[1], starts[0]];
+    }
     mkdirSync(folder, { recursive: true });
     record(main, "session_meta", { id: main, cwd, source: "vscode" });
   }
