@@ -8,7 +8,7 @@ import { platform } from "@/web/data/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { Activity, useCallback, useMemo, useState } from "react";
-import type { ReplyDrafts } from "@/v2/behaviors/reply-box";
+import { createReplyDrafts } from "@/v2/app/reply-drafts";
 import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
 import { EmptyWorkspace } from "@/v2/app/EmptyWorkspace";
@@ -24,7 +24,7 @@ import { useCompactWorkspace } from "./use-compact-workspace";
 import { useCustomPalettes } from "@/v2/app/use-custom-palettes";
 import { useNewThread } from "@/v2/app/use-new-thread";
 import { useNotifications } from "@/v2/app/use-notifications";
-import { usePageAddress } from "@/v2/app/use-page-address";
+import { usePageAddress, useThreadEntry } from "@/v2/app/use-page-address";
 import { useReviewLinkFallback } from "@/v2/app/use-review-link";
 import { useSeenMarks } from "@/v2/app/use-seen-marks";
 import { useSidebarList } from "@/v2/app/use-sidebar-list";
@@ -52,7 +52,7 @@ import { useThreads } from "@/web/data/threads";
 export default function MedV2App() {
   const [comments] = useState(createDocumentDrafts);
   const [positions] = useState<ReadingPositions>(() => new Map());
-  const [drafts] = useState<ReplyDrafts>(() => new Map());
+  const [drafts] = useState(createReplyDrafts);
   const { theme, toggleTheme } = useThemeMode();
   const compact = useCompactWorkspace();
   // Keep the desktop layout when the window returns from a narrow split.
@@ -180,6 +180,7 @@ export default function MedV2App() {
     () => liveThreads.find((t) => t.id === activeThreadId),
     [liveThreads, activeThreadId],
   );
+  useThreadEntry(activeThread?.id, shownPage);
   const files = useFileWindow(mainMode, activeThreadId);
   const hasOpenThread = liveSidebarItems.some((item) => !item.archived);
 
@@ -474,6 +475,7 @@ export default function MedV2App() {
           notifications={notifications}
           page={shownPage}
           drafts={newThread.drafts}
+          replies={drafts}
           onOpenDraft={newThread.resume}
           onTogglePage={togglePage}
           onHide={() => setLeftSidebarOpen(false)}

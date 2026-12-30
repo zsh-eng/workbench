@@ -12,9 +12,15 @@ import {
  * selection until its row is there (`select` with `awaited`).
  */
 export function useSidebarList(items: readonly SidebarItem[]) {
-  const [state, dispatch] = useReducer(sidebarListReducer, items, (first) =>
-    createSidebarListState(first, null),
-  );
+  const [state, dispatch] = useReducer(sidebarListReducer, items, (first) => {
+    // A reload of this browser entry returns to its open conversation. The
+    // first host list validates the ID, as it would after a thread closed.
+    const previous: unknown = history.state?.medThread;
+    const keep =
+      typeof previous === "string" &&
+      (!first.length || first.some((item) => item.id === previous && !item.archived));
+    return createSidebarListState(first, keep ? previous : null);
+  });
   const [synced, setSynced] = useState(items);
   if (synced !== items) {
     setSynced(items);

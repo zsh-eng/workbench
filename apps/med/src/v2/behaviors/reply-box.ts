@@ -8,14 +8,15 @@ import {
 
 type Payload = ReturnType<typeof serializeTokenInput>;
 export type SendReply = (message: Payload, id: string) => void | Promise<void | { failed: string }>;
-interface Draft {
+export interface ReplyDraft {
   input: TokenInputState;
   retry?: { id: string; payload: Payload };
   error?: string;
 }
 interface Snapshot {
-  active: Draft;
-  saved: readonly Draft[];
+  active: ReplyDraft;
+  saved: readonly ReplyDraft[];
+  temporary?: boolean;
   sending: number;
 }
 
@@ -31,7 +32,7 @@ function sameMessage(a: Payload, b: Payload) {
   );
 }
 
-const empty = (draft: Draft) => !draft.input.draftText && !draft.input.segments.length;
+const empty = (draft: ReplyDraft) => !draft.input.draftText && !draft.input.segments.length;
 export interface ReplyBox {
   read(): Snapshot;
   subscribe(notify: () => void): () => void;
@@ -41,11 +42,31 @@ export interface ReplyBox {
 }
 export type ReplyDrafts = Map<string, ReplyBox>;
 
+/** The application keeps the original delivery ID on reload only when the
+ * text and references still match the unconfirmed send. */
+export function retryId(draft: ReplyDraft) {
+  return draft.retry && sameMessage(serializeTokenInput(draft.input), draft.retry.payload)
+    ? draft.retry.id
+    : undefined;
+}
+export interface ReplyStorage {
+  read(): ReplyDraft[];
+  write(copies: readonly ReplyDraft[]): boolean;
+}
+
 /** The window keeps a box only while there is something in it or a send
  * is awaiting confirmation. The inbox accepts each message ID once. */
-export function createReplyBox(thread: string, drafts?: ReplyDrafts) {
+export function createReplyBox(thread: string, drafts?: ReplyDrafts, storage?: ReplyStorage) {
   const listeners = new Set<() => void>();
-  let state: Snapshot = { active: { input: createTokenInputState() }, saved: [], sending: 0 };
+  // Until an acknowledgment, a reload must offer a manual retry. It must
+  // never start a fresh send or replace the newer text in the field.
+  const inFlight = new Map<string, ReplyDraft>();
+  const [first, ...rest] = storage?.read() ?? [];
+  let state: Snapshot = {
+    active: first ?? { input: createTokenInputState() },
+    saved: rest,
+    sending: 0,
+  };
   let pending: Promise<void> | undefined;
 
   function keep() {
@@ -53,8 +74,12 @@ export function createReplyBox(thread: string, drafts?: ReplyDrafts) {
     if (pending || !empty(state.active) || state.saved.length) drafts.set(thread, box);
     else drafts.delete(thread);
   }
-  function change(active: Draft, saved = state.saved, sending = state.sending) {
-    state = { active, saved, sending };
+  function change(active: ReplyDraft, saved = state.saved, sending = state.sending, edited = true) {
+    const temporary =
+      storage && edited
+        ? !storage.write([active, ...saved, ...inFlight.values()].filter((draft) => !empty(draft)))
+        : state.temporary;
+    state = { active, saved, sending, temporary };
     keep();
     for (const notify of listeners) notify();
   }
@@ -70,7 +95,12 @@ export function createReplyBox(thread: string, drafts?: ReplyDrafts) {
       const next = tokenInputReducer(input, action);
       if (input === next) return;
       const unedited = input.draftText === next.draftText && input.segments === next.segments;
-      change({ input: next, retry, error: unedited ? error : undefined });
+      change(
+        { input: next, retry, error: unedited ? error : undefined },
+        state.saved,
+        state.sending,
+        !unedited,
+      );
     },
     // An earlier send failed while the reader was already typing the next.
     // Show either draft without merging the messages or sending anything.
@@ -86,7 +116,13 @@ export function createReplyBox(thread: string, drafts?: ReplyDrafts) {
       if (!payload.text && !payload.tokens.length) return;
       const retry = original.retry;
       const id = retry && sameMessage(payload, retry.payload) ? retry.id : crypto.randomUUID();
+      inFlight.set(id, {
+        input: original.input,
+        error: "Delivery could not be confirmed. Check the thread before retrying.",
+        retry: { id, payload },
+      });
       const restore = (error: string, uncertain: boolean) => {
+        inFlight.delete(id);
         const failed = {
           input: original.input,
           error,
@@ -112,6 +148,7 @@ export function createReplyBox(thread: string, drafts?: ReplyDrafts) {
       change({ input: createTokenInputState() }, state.saved, state.sending + 1);
       await queued;
       if (pending === queued) pending = undefined;
+      inFlight.delete(id);
       change(state.active, state.saved, state.sending - 1);
     },
   };

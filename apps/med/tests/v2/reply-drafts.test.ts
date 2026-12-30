@@ -1,0 +1,114 @@
+import { expect, it, vi } from "vite-plus/test";
+import { createReplyDrafts } from "@/v2/app/reply-drafts";
+import { serializeTokenInput } from "@/v2/behaviors/token-input";
+
+function tab(): Storage {
+  const entries = new Map<string, string>();
+  return {
+    clear: () => entries.clear(),
+    get length() {
+      return entries.size;
+    },
+    key: (i: number) => [...entries.keys()][i] ?? null,
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => entries.set(key, value),
+    removeItem: (key: string) => entries.delete(key),
+  };
+}
+
+it("preserves references and paragraphs without the caret menu or deleted text", () => {
+  const storage = tab();
+  const shelf = createReplyDrafts(storage);
+  const changed = vi.fn<() => void>();
+  shelf.subscribe(changed);
+  const box = shelf.open("a");
+  box.dispatch({ type: "set-draft", text: "discard this" });
+  box.dispatch({ type: "set-draft", text: "First line\n  See @" });
+  box.dispatch({
+    type: "insert-token",
+    option: { id: "id", label: "Note", kind: "note", value: "Note.md" },
+    fromTrigger: true,
+  });
+  box.dispatch({ type: "set-draft", text: "\n\nAnd @next" });
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(storage.getItem(storage.key(0)!)).not.toContain("discard this");
+  const after = createReplyDrafts(storage);
+  expect(after.threads()).toEqual(new Set(["a"]));
+  expect(after.open("b").read().active.input.draftText).toBe("");
+  const again = after.open("a");
+  const input = again.read().active.input;
+  expect(serializeTokenInput(input)).toEqual(serializeTokenInput(box.read().active.input));
+  expect(input.trigger).toBeNull();
+  expect(input.past).toHaveLength(0);
+  again.dispatch({ type: "clear", resetHistory: true });
+  expect(storage.length).toBe(0);
+  expect(after.threads().size).toBe(0);
+});
+
+it("keeps an unacknowledged message behind a newer draft and never submits it on reload", async () => {
+  const storage = tab();
+  const box = createReplyDrafts(storage).open("a");
+  let original = "";
+  box.dispatch({ type: "set-draft", text: "First" });
+  void box.send((_, id) => {
+    original = id;
+    return new Promise(() => {});
+  });
+  await Promise.resolve();
+  box.dispatch({ type: "set-draft", text: "Later" });
+  const again = createReplyDrafts(storage).open("a");
+  expect(again.read().sending).toBe(0);
+  expect(again.read().active.input.draftText).toBe("Later");
+  again.swap();
+  expect(again.read().active.retry?.id).toBe(original);
+  const attempts: string[] = [];
+  await again.send((_, id) => {
+    attempts.push(id);
+  });
+  expect(attempts).toEqual([original]);
+  expect(createReplyDrafts(storage).open("a").read().active.input.draftText).toBe("Later");
+});
+
+it("keeps independent copies and delivery IDs when confirmations arrive out of time", async () => {
+  const storage = tab();
+  const box = createReplyDrafts(storage).open("a");
+  const send = (text: string) => {
+    box.dispatch({ type: "set-draft", text });
+    return box.send(() => {
+      throw new Error("No connection");
+    });
+  };
+  const first = send("First");
+  const second = send("Second");
+  await Promise.all([first, second]);
+  const again = createReplyDrafts(storage).open("a");
+  const { active, saved } = again.read();
+  expect(active.input.draftText).toBe("First");
+  expect(saved.map((entry) => entry.input.draftText)).toEqual(["Second"]);
+  expect(active.retry?.id).not.toBe(saved[0]?.retry?.id);
+  again.dispatch({ type: "set-draft", text: "Revised" });
+  expect(createReplyDrafts(storage).open("a").read().active.retry).toBeUndefined();
+});
+
+it("a malformed copy or a full tab cannot stop typing or sending", async () => {
+  const storage = tab();
+  const box = createReplyDrafts(storage).open("a");
+  box.dispatch({ type: "set-draft", text: "Saved" });
+  storage.setItem(storage.key(0)!, "{");
+  const next = createReplyDrafts(storage);
+  const current = next.open("a");
+  expect(current.read().active.input.draftText).toBe("");
+  storage.setItem = () => {
+    throw new Error("Full");
+  };
+  current.dispatch({ type: "set-draft", text: "Keep this" });
+  expect(next.open("a")).toBe(current);
+  expect(current.read().temporary).toBe(true);
+  const deliver = vi.fn<(draft: { text: string }) => void>();
+  await current.send(deliver);
+  expect(deliver.mock.calls[0]![0].text).toBe("Keep this");
+  expect(storage.length).toBe(0);
+  const denied = createReplyDrafts(null);
+  denied.open("a").dispatch({ type: "set-draft", text: "Session only" });
+  expect(denied.open("a").read().active.input.draftText).toBe("Session only");
+});

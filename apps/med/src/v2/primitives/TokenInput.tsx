@@ -43,6 +43,7 @@ interface TokenInputProps {
   streaming?: boolean;
   onSubmit?: () => void;
   failure?: string;
+  temporary?: boolean;
   sending?: number;
   saved?: { title: string; open(): void };
   onStop?: () => void;
@@ -56,7 +57,7 @@ export function ReplyComposer({
   box: ReplyBox;
   onSend?: SendReply;
 }) {
-  const { active, saved, sending } = useSyncExternalStore(box.subscribe, box.read);
+  const { active, saved, sending, temporary } = useSyncExternalStore(box.subscribe, box.read);
   const earlier = saved[0];
   return (
     <TokenInput
@@ -65,6 +66,7 @@ export function ReplyComposer({
       dispatch={box.dispatch}
       onSubmit={onSend ? () => void box.send(onSend) : undefined}
       sending={sending}
+      temporary={temporary}
       failure={active.error && (active.retry ? "Unconfirmed · " : "Not sent · ") + active.error}
       saved={
         earlier && {
@@ -84,6 +86,7 @@ export function TokenInput({
   streaming = false,
   onSubmit,
   failure,
+  temporary,
   sending = 0,
   saved,
   onStop,
@@ -407,6 +410,14 @@ export function TokenInput({
           <V2Icon name="plus" size={15} />
         </IconButton>
         <div role="status" {...stylex.props(styles.status)}>
+          {temporary && !failure && (
+            <span
+              {...tooltip("Storage is unavailable. Copy the draft before reloading.")}
+              {...stylex.props(styles.failure, text.truncate)}
+            >
+              Only until reload
+            </span>
+          )}
           {failure && (
             <span {...tooltip(failure)} {...stylex.props(styles.failure, text.truncate)}>
               {failure}

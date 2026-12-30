@@ -18,7 +18,7 @@ import { useGuidedReview } from "@/v2/app/use-guided-review";
 import { useReviewFile } from "@/v2/app/use-review-file";
 import { useThreadSession } from "@/v2/app/use-thread-session";
 import { useWorkingChanges } from "@/v2/app/use-working-changes";
-import type { ReplyDrafts } from "@/v2/behaviors/reply-box";
+import type { ReplyDrafts } from "@/v2/app/reply-drafts";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
 import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
@@ -89,6 +89,7 @@ export function ThreadWorkspace({
     commands,
     streamState,
   } = useThreadSession(thread);
+  const [composer] = useState(() => drafts.open(thread.id));
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
   const activeAgent = agents.find((agent) => agent.id === agentId);
@@ -201,7 +202,7 @@ export function ThreadWorkspace({
               positions={positions}
               earlier={earlier}
               generation={streamConn?.generation}
-              drafts={drafts}
+              replyBox={composer}
               height="100%"
               store={streamState}
               placeholder={`Message ${agentLabel}, or @ to mention…`}

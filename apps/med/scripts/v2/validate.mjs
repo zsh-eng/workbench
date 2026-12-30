@@ -19,6 +19,7 @@ import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
 import { replies } from "./validate-replies.mjs";
+import { replyDrafts } from "./validate-reply-drafts.mjs";
 import { questions } from "./validate-agent.mjs";
 import { recovery } from "./validate-recovery.mjs";
 import { files } from "./validate-files.mjs";
@@ -46,6 +47,7 @@ const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
 const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
 const groups = {
   replies,
+  replyDrafts,
   questions,
   recovery,
   files,

@@ -33,6 +33,7 @@ export interface SidebarMutationCallbacks {
 
 interface SidebarListProps extends SidebarMutationCallbacks {
   state: SidebarListState;
+  drafted?: ReadonlySet<string>;
   dispatch: (action: SidebarListAction) => void;
   onSelect?: (item: SidebarItem) => void;
   /** When the list replaces the thread, browse with arrows and open with Enter. */
@@ -54,6 +55,7 @@ interface OpenMenuState {
  */
 export function SidebarList({
   state,
+  drafted,
   dispatch,
   onSelect,
   activateOnArrows = true,
@@ -230,11 +232,13 @@ export function SidebarList({
 
   const renderRow = (item: SidebarItem) => {
     const isEditing = renamingId === item.id;
+    const detail = duplicates.has(item.title) ? item.branch || item.repoName : undefined;
+    const unsent = drafted?.has(item.id) && state.selectedId !== item.id;
     return (
       <SidebarRow
         key={item.id}
         item={item}
-        detail={duplicates.has(item.title) ? item.branch || item.repoName : undefined}
+        detail={unsent ? (detail ? `${detail} · Draft` : "Draft") : detail}
         slot={drag?.id === item.id}
         selected={state.selectedId === item.id}
         editing={isEditing}

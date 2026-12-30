@@ -5,6 +5,7 @@ import { newThreadButton } from "@/v2/theme/markers.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { threadTitle } from "@/shared/threads";
+import type { ReplyDrafts } from "@/v2/app/reply-drafts";
 import type { ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
 import { motion, text } from "@/v2/theme/shared";
@@ -38,6 +39,7 @@ interface LeftSidebarProps {
   onHide: () => void;
   onNewThread: () => void;
   drafts: ThreadDrafts;
+  replies: ReplyDrafts;
   onOpenDraft: (page: DraftPage) => void;
   /** `awaitDelivery` keeps the selection for a thread that the stream has not sent yet. */
   onSelectThread: (id: string, awaitDelivery?: boolean) => void;
@@ -69,10 +71,12 @@ export function LeftSidebar({
   onHide,
   onNewThread,
   drafts,
+  replies,
   onOpenDraft,
   onSelectThread,
   onUnreadChange,
 }: LeftSidebarProps) {
+  const drafted = useSyncExternalStore(replies.subscribe, replies.threads);
   return (
     <WindowColumn
       kind="threads"
@@ -147,6 +151,7 @@ export function LeftSidebar({
           <div {...stylex.props(styles.connecting, motion.delayed)}>Connecting to Med…</div>
         ) : (
           <SidebarList
+            drafted={drafted}
             activateOnArrows={!compact}
             state={page ? { ...sidebar, selectedId: null } : sidebar}
             dispatch={dispatchSidebar}

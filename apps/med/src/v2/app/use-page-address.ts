@@ -9,6 +9,20 @@ import {
 } from "@/v2/behaviors/main-mode";
 import { useWindowEvent } from "@/v2/effects/use-event";
 
+/** Keep the thread on this history entry without changing the visible URL
+ * or adding a Back step for every arrow key. An explicit review link wins. */
+export function useThreadEntry(thread: string | undefined, page: PageName | null) {
+  useEffect(() => {
+    if (!thread || page || reviewIdOfPath(location.pathname) || history.state?.medThread === thread)
+      return;
+    try {
+      history.replaceState({ ...history.state, medThread: thread }, "");
+    } catch {
+      // Browsers may throttle history writes while stepping through rows.
+    }
+  }, [thread, page]);
+}
+
 /**
  * Keeps the browser address bar aligned with the active page (`/usage`,
  * `/settings`, `/dashboards`, `/pulls`, `/sources`) or `/` while a thread or

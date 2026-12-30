@@ -16,7 +16,7 @@ import {
   type StreamStoreState,
 } from "@/v2/behaviors/stream-store";
 import { type TriggerOption } from "@/v2/behaviors/token-input";
-import { createReplyBox, type SendReply, type ReplyDrafts } from "@/v2/behaviors/reply-box";
+import { createReplyBox, type SendReply, type ReplyBox } from "@/v2/behaviors/reply-box";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { ActionLabel, Button, FloatingPill } from "@/v2/primitives/controls";
 import { ReplyComposer } from "@/v2/primitives/TokenInput";
@@ -51,7 +51,7 @@ const FADE = 28;
  */
 export function SessionThreadView({
   store,
-  drafts,
+  replyBox,
   positions,
   earlier,
   generation,
@@ -73,7 +73,7 @@ export function SessionThreadView({
   positions?: ReadingPositions;
   generation?: number;
   earlier?: { state: "idle" | "loading" | "failed"; load: () => void };
-  drafts?: ReplyDrafts;
+  replyBox?: ReplyBox;
   triggerOptions: readonly TriggerOption[];
   reviewDock?: ReviewDockFacts;
   composerBanner?: ReactNode;
@@ -104,9 +104,7 @@ export function SessionThreadView({
     createScrollAnchorState,
   );
   // Editing a draft repaints the composer alone, even in long conversations.
-  const [composer] = useState(
-    () => drafts?.get(store.threadId) ?? createReplyBox(store.threadId, drafts),
-  );
+  const [composer] = useState(() => replyBox ?? createReplyBox(store.threadId));
 
   const liveTurnId = useMemo(() => liveAssistant(store), [store]);
   const latestReplyTurnId = useMemo(() => lastReply(store, liveTurnId), [store, liveTurnId]);
