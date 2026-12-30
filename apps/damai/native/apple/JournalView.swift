@@ -21,6 +21,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     let composer = JournalComposer(frame: .zero)
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
     private let wallpaper = JournalWallpaper()
+    private let empty = JournalEmpty(frame: .zero)
+    private var hasDocumentDraft = false
+    private var draftCheck: Task<Void, Never>?
     private let header = JournalHeader()
     private let pull = JournalPull()
     private let notice = JournalNotice()
@@ -93,7 +96,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         tap.cancelsTouchesInView = false
         tap.delegate = self
         table.addGestureRecognizer(tap)
-        for part in [table, jump, composer, notice.button, header] { view.addSubview(part) }
+        for part in [table, empty, jump, composer, notice.button, header] { view.addSubview(part) }
         for part in [back, heading, write] { header.addSubview(part) }
         if #available(iOS 26, *) {
             for (container, edge) in [(header as UIView, UIRectEdge.top), (composer, .bottom)] {
@@ -121,6 +124,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         syncIssue = link.problem != nil
         configureTitle()
         back.addAction(UIAction { [weak self] _ in self?.leave() }, for: .touchUpInside)
+        empty.newDocument = { [weak self] in self?.openDocument() }
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
         jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
 
@@ -184,6 +188,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
         if #available(iOS 26, *) { navigationController?.interactiveContentPopGestureRecognizer?.delegate = self }
         table.scrollsToTop = true
+        if ready { checkDraft() }
         if deferredRefresh { deferredRefresh = false; refresh() }
     }
 
@@ -202,7 +207,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if composer.isRecording { finishVoice(false) }
     }
     @objc private func active() {
-        if ready, navigationController?.topViewController === self { refresh() }
+        if ready, navigationController?.topViewController === self {
+            checkDraft()
+            refresh()
+        }
     }
     @objc private func remote(_ event: Notification) {
         guard (event.userInfo?["sender"] as? UIViewController) !== self else { return }
@@ -241,6 +249,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 earlier = recent.count > 40
                 apply(Array(recent.suffix(40)), pin: true)
                 ready = true
+                checkDraft()
                 composer.busy(false)
                 composer.isUserInteractionEnabled = true
                 heading.isEnabled = true
@@ -256,6 +265,25 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 notice.button.accessibilityHint = error.localizedDescription
             }
         }
+    }
+
+    private func checkDraft() {
+        draftCheck?.cancel()
+        draftCheck = Task { [weak self, store] in
+            guard let saved = try? await store.hasDocumentDraft(), !Task.isCancelled,
+                  let self, saved != hasDocumentDraft else { return }
+            hasDocumentDraft = saved
+            write.accessibilityLabel = saved ? "Resume document draft" : "New document"
+            write.configuration?.image = JournalChrome.symbol(saved ? "doc.text" : "square.and.pencil", size: 16)
+            if rows.isEmpty && indexOpen { updateEmpty() }
+        }
+    }
+
+    private func updateEmpty() {
+        if rows.isEmpty { empty.show(currentKind, hasDraft: hasDocumentDraft) }
+        else if empty.isHidden { return }
+        else { empty.isHidden = true }
+        view.setNeedsLayout()
     }
 
     private func watchWriter() {
@@ -365,6 +393,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
         jump.frame = CGRect(x: bounds.width-right-40, y: footer.minY-49, width: 40, height: 40)
         notice.layout(in: bounds, above: footer)
+        empty.layout(between: header.frame.maxY, and: footer.minY, width: bounds.width)
         if width != tableFrame.width {
             width = tableFrame.width
             measure(rows, invalidate: true)
@@ -455,6 +484,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let append = !index && animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
         measure(entries)
         rows = entries
+        updateEmpty()
         layingOut = true
         initial = false
         UIView.performWithoutAnimation {
@@ -602,6 +632,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 later = next.count > 41
                 let entries = Array(previous.suffix(40)) + next.prefix(41)
                 if indexOpen == (currentKind == .document) && rows == Array(entries) && target == nil {
+                    if rows.isEmpty { updateEmpty() }
                     if pinned && !table.isDragging { setOffset(newestOffset) }
                     for case let cell as JournalCell in table.visibleCells { cell.retryPhotos() }
                     updateJump()

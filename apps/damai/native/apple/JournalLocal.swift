@@ -262,6 +262,10 @@ actor JournalLocal {
         return text
     }
 
+    func hasDocumentDraft() throws -> Bool {
+        try database().one("SELECT token FROM drafts WHERE key='document:new'") != nil
+    }
+
     func draft(_ key: String) throws -> JournalDraft? {
         guard let data = try database().data("SELECT content FROM drafts WHERE key=?", [.s(key)]) else { return nil }
         return try decoder.decode(JournalDraft.self, from: data)

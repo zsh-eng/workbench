@@ -182,4 +182,58 @@ final class JournalWallpaper: UIImageView {
         image = result
     }
 }
+
+// A hint belongs to the empty window only. Do not fabricate a day or
+// placeholder message in a new personal journal.
+final class JournalEmpty: UIStackView {
+    private let title = UILabel()
+    private let compose = UIButton(type: .system)
+    var newDocument: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        axis = .vertical
+        alignment = .center
+        spacing = 1
+        isHidden = true
+        title.adjustsFontForContentSizeCategory = true
+        title.font = .preferredFont(forTextStyle: .subheadline)
+        title.textAlignment = .center
+        title.numberOfLines = 0
+        compose.accessibilityIdentifier = "journal.emptyDocument"
+        compose.titleLabel?.adjustsFontForContentSizeCategory = true
+        compose.titleLabel?.font = .preferredFont(forTextStyle: .body)
+        compose.addAction(UIAction { [weak self] _ in self?.newDocument?() }, for: .touchUpInside)
+        addArrangedSubview(title)
+        addArrangedSubview(compose)
+        let target = compose.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        target.priority = .defaultHigh
+        target.isActive = true
+    }
+    required init(coder: NSCoder) { fatalError() }
+
+    func show(_ kind: JournalKind?, hasDraft: Bool) {
+        title.text = switch kind {
+        case nil: "What’s on your mind?"
+        case .text: "No messages yet"
+        case .photos: "No photos yet"
+        case .voice: "No voice messages yet"
+        case .place: "No locations yet"
+        case .document: hasDraft ? "Unfinished document" : "No documents yet"
+        }
+        title.textColor = kind == .document ? .secondaryLabel : JournalChrome.ink.withAlphaComponent(0.68)
+        compose.isHidden = kind != .document
+        compose.setTitle(hasDraft ? "Resume draft" : "Write a document", for: .normal)
+        isUserInteractionEnabled = kind == .document
+        isHidden = false
+    }
+
+    func layout(between top: CGFloat, and bottom: CGFloat, width: CGFloat) {
+        guard !isHidden else { return }
+        let fit = systemLayoutSizeFitting(CGSize(width: max(0, width - 60), height: 0),
+                                          withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        alpha = bottom - top >= fit.height + 8 ? 1 : 0
+        frame = CGRect(x: 30, y: floor((top + bottom - fit.height)/2), width: fit.width, height: fit.height)
+    }
+}
 #endif
