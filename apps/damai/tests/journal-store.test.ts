@@ -593,3 +593,58 @@ it("retries a transient failed read of the same attachment without changing its 
     (await pack(new Blob(["ocean"]), "audio/mp4")).ref,
   );
 });
+
+it("targets the first visible entry on each recorded day without reading files", async () => {
+  const store = await db(),
+    start = Date.UTC(2024, 1, 26),
+    hour = 3_600_000;
+  const day = (n: number) => start + n * 24 * hour;
+  const near = await store.send(note("Waterfront"), {
+    when: { at: start - 14 * hour, offset: 840 },
+  });
+  await store.send(note("Late edit"), { parents: [near], when: { at: day(30), offset: -300 } });
+  await store.send(note("Too early"), { when: { at: start - 14 * hour - 1, offset: 840 } });
+  const leap = await store.send(note("Leap day"), { when: { at: day(4) + hour, offset: -300 } });
+  const last = await store.send(note("West"), {
+    when: { at: day(42) + 14 * hour - 1, offset: -840 },
+  });
+  await store.send(note("Too late"), { when: { at: day(42) + 14 * hour, offset: -840 } });
+  const file = await packMarkdown("The start");
+  const doc = { kind: "document" as const, title: "North", text: "", file: file.ref };
+  await store.send(doc, { files: [file], when: { at: day(6), offset: 0 }, id: id(3) });
+  await store.send(doc, { files: [file], when: { at: day(6), offset: 0 }, id: id(7) });
+  const read = vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValue(notReadable());
+  expect(await store.calendarDays(start)).toEqual(
+    new Map([
+      [start, { message: near.message, count: 1 }],
+      [day(3), { message: leap.message, count: 1 }],
+      [day(6), { message: id(3), count: 2 }],
+      [day(41), { message: last.message, count: 1 }],
+    ]),
+  );
+  expect(await store.calendarDays(start, "document")).toEqual(
+    new Map([[day(6), { message: id(7), count: 2 }]]),
+  );
+  expect(await store.calendarDays(start, "photos")).toEqual(new Map());
+  expect(read).not.toHaveBeenCalled();
+  const abort = new AbortController();
+  abort.abort();
+  await expect(store.calendarDays(start, undefined, abort.signal)).rejects.toMatchObject({
+    name: "AbortError",
+  });
+});
+it("reads a dense calendar day across equal timestamps and the epoch boundary", async () => {
+  const store = await db(),
+    at = 0;
+  const start = Date.UTC(1969, 11, 29),
+    west = Date.UTC(1969, 11, 31);
+  const records = Array.from({ length: 310 }, (_, i) =>
+    createEvent(note("Note " + i), actor, [], { at, offset: -120 }, id(310 - i)),
+  );
+  await store.send(note("East"), { when: { at, offset: 120 }, id: id(312) });
+  const cursor = await store.bind("local");
+  await store.receive(cursor, records, cursor);
+  const list = await store.calendarDays(start, "text");
+  expect(list.get(west)).toEqual({ count: 310, message: id(1) });
+  expect(list.get(0)).toEqual({ count: 1, message: id(312) });
+});
