@@ -13,16 +13,26 @@ export type RichBlock =
 export class Badge extends WidgetType {
   constructor(
     readonly symbol: SymbolName,
-    readonly title: string,
+    readonly kind: string,
+    readonly explicit: boolean,
   ) {
     super();
   }
   eq(other: Badge) {
-    return this.title === other.title && this.symbol === other.symbol;
+    return (
+      this.kind === other.kind && this.explicit === other.explicit && this.symbol === other.symbol
+    );
   }
   toDOM() {
     const el = element("span", "dm-callout-label");
-    el.append(icon(this.symbol), this.title);
+    const glyph = element("span", "dm-callout-icon");
+    glyph.append(icon(this.symbol));
+    const label = this.kind[0].toUpperCase() + this.kind.slice(1).replaceAll("-", " ");
+    el.append(glyph);
+    if (this.explicit) {
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", label);
+    } else el.append(label);
     return el;
   }
   ignoreEvent() {
