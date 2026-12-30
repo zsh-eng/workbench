@@ -85,8 +85,13 @@ destination keeps its own navigation stack. Tap Notes again to see open
 notes. Back and Forward stay in the note header, and the writing tools
 only appear while editing. The Journal calendar opens Jump to date.
 
-iPhone and iPad use a UIKit timeline, system pickers, voice recording,
-a map picker and TextKit writing for Journal documents. This is separate
+Tap the paperclip for the photo grid, camera, location or a document.
+Browse opens the system picker without giving Damai library access. Show
+Recents requests access for local thumbnails. Limited access works. Selecting
+a photo can download its full-size version from iCloud. Up to 12 photos
+are copied in tap order. Use the microphone to record a voice message.
+
+The native iPhone and iPad timeline and TextKit document editor are separate
 from the Notes browser. The Journal database lives in Application Support.
 Its opt-in native sync client can reach a user-selected HTTPS endpoint.
 Allow `https://journal.damai.invalid` as its client origin at the Journal

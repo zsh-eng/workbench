@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import AVFoundation
 import CoreLocation
 import MapKit
+import Photos
 import PhotosUI
 import UIKit
 import WebKit
@@ -74,7 +75,7 @@ struct JournalAttachment {
         return try photo(data, name: name ?? url.lastPathComponent, modified: date)
     }
 
-    static func photo(_ data: Data, name: String, modified: Date?) throws -> Self {
+    static func photo(_ data: Data, name: String, modified: Date?, taken: Date? = nil) throws -> Self {
         guard data.count <= photoLimit else { throw JournalCaptureError("Choose a photo no larger than 32 MiB.") }
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, options),
@@ -94,7 +95,7 @@ struct JournalAttachment {
         // EXIF rotations 5–8 swap axes. Report the original oriented size
         // even if WebKit can only display the downsampled JPEG preview.
         let turned = (5...8).contains(fields[kCGImagePropertyOrientation] as? Int ?? 1)
-        let date = captureDate(fields)
+        let date = taken ?? captureDate(fields)
         let web = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]
         let preview = web.contains(mime) ? nil : try thumbnail(source)
         return Self(data: data, preview: preview, name: base, type: mime,
@@ -234,6 +235,31 @@ final class JournalCapture: NSObject, WKScriptMessageHandlerWithReply {
 
 /// A distinct delegate per request keeps callbacks from a dismissed picker,
 /// delayed permission prompt or retired document out of the next session.
+/// Photos can deliver a large iCloud resource in pieces. Keep the same bound
+/// as the file picker, including while the original is still arriving.
+private final class JournalPhotoBytes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer: Data? = Data()
+
+    func receive(_ chunk: Data) {
+        lock.withLock {
+            guard let count = buffer?.count else { return }
+            if chunk.count > JournalAttachment.photoLimit - count { buffer = nil }
+            else { buffer?.append(chunk) }
+        }
+    }
+
+    func finish(name: String, modified: Date?, taken: Date?, error: Error?) throws -> JournalAttachment {
+        guard let data = lock.withLock({ let bytes = buffer; buffer = nil; return bytes }) else {
+            throw JournalCaptureError("Choose a photo no larger than 32 MiB.")
+        }
+        guard error == nil else {
+            throw JournalCaptureError("Download this photo to your device and try again.")
+        }
+        return try JournalAttachment.photo(data, name: name, modified: modified, taken: taken)
+    }
+}
+
 @MainActor
 final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate,
                                     UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
@@ -243,6 +269,9 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
     private var sheet: UIViewController?
     private var pending: Reply?
     private var providers: [NSItemProvider] = []
+    private var assets: [PHAsset] = []
+    private var fetch: PHAssetResourceDataRequestID?
+    func choose(_ selection: [PHAsset]) { assets = selection }
     var photoCapacity = 12
     var initialPin: CLLocationCoordinate2D?
     private var loading: Progress?
@@ -273,6 +302,9 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
         cancelled = true
         loading?.cancel()
         loading = nil
+        if let fetch { PHAssetResourceManager.default().cancelDataRequest(fetch) }
+        fetch = nil
+        assets.removeAll()
         providers.removeAll()
         attachment = nil
         if let voice { Self.releasingAudio = Task { await voice.cancel() } }
@@ -431,7 +463,47 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
         answer(providers.count)
     }
 
+    private func readPhoto(_ asset: PHAsset) {
+        attachment = nil
+        let versions = PHAssetResource.assetResources(for: asset)
+        // An edited asset has a rendered full-size version. Never save a paired
+        // video, a low-resolution grid tile or the unedited version in its place.
+        guard let photo = versions.first(where: { $0.type == .fullSizePhoto })
+            ?? (asset.hasAdjustments ? nil : versions.first(where: { $0.type == .photo })) else {
+            answer(nil, asset.hasAdjustments ? "Choose the edited photo using Browse." : "This photo is unavailable.")
+            return
+        }
+        let buffer = JournalPhotoBytes()
+        let name = photo.originalFilename, modified = asset.modificationDate, taken = asset.creationDate
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        fetch = PHAssetResourceManager.default().requestData(for: photo, options: options,
+            dataReceivedHandler: { buffer.receive($0) }) { [weak self] error in
+            // ImageIO and thumbnail generation stay off the scrolling thread.
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let result = Result { try buffer.finish(name: name, modified: modified, taken: taken, error: error) }
+                await self?.finishPhoto(result)
+            }
+        }
+    }
+
+    private func finishPhoto(_ result: Result<JournalAttachment, Error>) {
+        guard !cancelled else { return }
+        fetch = nil
+        switch result {
+        case .success(let photo):
+            attachment = photo
+            answer(photo.metadata)
+        case .failure(let error):
+            answer(nil, error.localizedDescription)
+        }
+    }
+
     private func nextPhoto() {
+        if !assets.isEmpty {
+            readPhoto(assets.removeFirst())
+            return
+        }
         if providers.isEmpty {
             guard let attachment, attachment.type.hasPrefix("image/") else {
                 answer(nil, "No photo was selected.")
@@ -456,13 +528,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
                 guard let self, !self.cancelled else { return }
                 self.loading = nil
                 self.providers.removeFirst()
-                switch result {
-                case .success(let photo):
-                    self.attachment = photo
-                    self.answer(photo.metadata)
-                case .failure(let error):
-                    self.answer(nil, error.localizedDescription)
-                }
+                self.finishPhoto(result)
             }
         }
     }

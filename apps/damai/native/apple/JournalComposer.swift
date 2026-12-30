@@ -2,7 +2,7 @@
 import UIKit
 
 enum JournalAction {
-    case photos, camera, voice, location, document
+    case photos, camera, location, document
 }
 
 final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
@@ -48,6 +48,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     var changed: ((String) -> Void)?
     var resized: (() -> Void)?
     var onSend: (() -> Void)?
+    var openTray: (() -> Void)?
     var picked: ((JournalAction) -> Void)?
     var remove: (() -> Void)?
     var voiceStart: (() -> Void)?
@@ -130,8 +131,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         send.configuration?.background.backgroundColor = JournalChrome.send
         send.configuration?.background.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
         send.addAction(UIAction { [weak self] _ in self?.submit() }, for: .touchUpInside)
-        attachment.showsMenuAsPrimaryAction = true
-        attachment.menu = menu()
+        attachment.addAction(UIAction { [weak self] _ in self?.openTray?() }, for: .touchUpInside)
         voice.addAction(UIAction { [weak self] _ in self?.tapMic() }, for: .touchUpInside)
         hold = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
         hold.minimumPressDuration = 0.19
@@ -143,19 +143,6 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         update(animated: false)
     }
     required init?(coder: NSCoder) { fatalError() }
-
-    private func menu() -> UIMenu {
-        func item(_ action: JournalAction, _ title: String, _ glyph: String) -> UIAction {
-            UIAction(title: title, image: UIImage(systemName: glyph)) { [weak self] _ in self?.picked?(action) }
-        }
-        return UIMenu(children: [
-            item(.camera, "Camera", "camera"),
-            item(.photos, "Photos", "photo.on.rectangle"),
-            item(.voice, "Voice", "waveform"),
-            item(.location, "Location", "location"),
-            UIMenu(options: .displayInline, children: [item(.document, "Document", "doc.text")])
-        ])
-    }
 
     @objc private func activate(_ tap: UITapGestureRecognizer) {
         let point = tap.location(in: surface.contentView)
@@ -336,6 +323,10 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if !pending || acceptsTyping { changed?(field.text) }
     }
 
+    // A draft can become a caption. Keep the mic under the same thumb
+    // whether the user starts by speaking or by typing.
+    private var showsMic: Bool { isRecording || (!media && !editing && loading.isHidden) }
+
     private func update(animated: Bool, typing: Bool = false) {
         let was = outgoing
         outgoing = !isRecording && (!loading.isHidden || media || !field.text.trimmingCharacters(in: .journalSpaces).isEmpty)
@@ -355,21 +346,21 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if !album.isHidden { previewHeight = 78 }
         else if !place.isHidden || !playback.isHidden { previewHeight = 48 }
         else { previewHeight = preview.isHidden ? 0 : 42 }
-        let buttonChange = was != outgoing
+        let buttonChange = was != outgoing || voice.isHidden == showsMic || send.isHidden == (outgoing && loading.isHidden)
         if buttonChange || !animated {
             send.isHidden = false
             voice.isHidden = false
             send.isUserInteractionEnabled = outgoing
-            voice.isUserInteractionEnabled = !outgoing
+            voice.isUserInteractionEnabled = showsMic
             let change = {
                 self.send.alpha = self.outgoing && self.loading.isHidden ? 1 : 0
-                self.voice.alpha = self.outgoing ? 0 : 1
+                self.voice.alpha = self.showsMic ? 1 : 0
                 self.send.transform = self.outgoing ? .identity : CGAffineTransform(scaleX: 0.35, y: 0.35)
-                self.voice.transform = self.outgoing ? CGAffineTransform(scaleX: 0.6, y: 0.6) : .identity
+                self.voice.transform = self.showsMic ? .identity : CGAffineTransform(scaleX: 0.6, y: 0.6)
             }
             let finish: (Bool) -> Void = { [weak self] _ in
                 guard let self else { return }
-                self.voice.isHidden = self.outgoing
+                self.voice.isHidden = !self.showsMic
                 self.send.isHidden = !self.outgoing || !self.loading.isHidden
             }
             if animated { JournalChrome.animate(change, duration: 0.23, done: finish) }
@@ -398,7 +389,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     func measure(width: CGFloat, inset: CGFloat, compact: Bool) -> CGFloat {
         self.inset = inset
         let start = (editing || media) ? inset : inset + 50
-        let end = (outgoing || editing) ? inset : inset + 50
+        let end = showsMic ? inset + 50 : inset
         fieldWidth = max(40, width - start - end - (outgoing || editing ? 60 : 28))
         let fit = fit()
         limit = compact ? 70 : 120
@@ -411,7 +402,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         super.layoutSubviews()
         let w = bounds.width, h = bounds.height
         let start = (editing || media) ? inset : inset + 50
-        let end = (outgoing || editing) ? inset : inset + 50
+        let end = showsMic ? inset + 50 : inset
         attachment.frame = CGRect(x: inset, y: h - 44, width: 44, height: 44)
         cancelVoice.frame = attachment.frame
         voice.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)

@@ -3,6 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>CADisableMinimumFrameDurationOnPhone</key><true/>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Show recent photos in Journal so you can choose what to attach. Only photos you select are saved to an entry.</string>
+  <key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key><true/>
   <key>NSCameraUsageDescription</key>
   <string>Take a photo to attach to a journal entry.</string>
   <key>NSMicrophoneUsageDescription</key>

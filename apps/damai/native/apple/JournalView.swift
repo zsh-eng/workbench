@@ -44,6 +44,7 @@ enum JournalViewport {
 #if os(iOS)
 import UIKit
 import CoreLocation
+import Photos
 
 // Let the system shape its edge fade around the glass, including when the
 // keyboard is being pulled down. Taps between the items belong to the chat.
@@ -191,7 +192,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             writer.draft.body.label = name
             scheduleDraft()
         }
-        composer.album.onAdd = { [weak self] in self?.attach(.photos) }
+        composer.openTray = { [weak self] in self?.showTray() }
+        composer.album.onAdd = composer.openTray
         composer.album.onChange = { [weak self] photos in self?.reviseSelection(photos) }
         composer.changed = { [weak self] text in self?.typed(text) }
         composer.picked = { [weak self] action in self?.attach(action) }
@@ -1305,20 +1307,45 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.configure(writer.draft, preservingInput: true)
     }
 
-    private func attach(_ action: JournalAction) {
-        guard ready, !sending, session == nil else { return }
+    private func showTray() {
+        guard isCurrent, ready, !sending, session == nil, presentedViewController == nil,
+              writer.draft.base == nil, !composer.isRecording else { return }
+        composer.finishComposition()
+        let tray = JournalPhotoTray(limit: 12 - (writer.draft.body.photos?.count ?? 0))
+        tray.allowsOtherKinds = writer.draft.body.kind == .text
+        // Keep the draft attached to its writer even if the sheet is interrupted.
+        let pick: (JournalAction, [PHAsset]?) -> Void = { [weak self, weak owner = writer] action, assets in
+            guard let self, owner === writer, isCurrent else { return }
+            attach(action, assets: assets)
+        }
+        tray.selected = { pick(.photos, $0) }
+        tray.useSystem = { pick(.photos, nil) }
+        tray.camera = { pick(.camera, nil) }
+        tray.location = { pick(.location, nil) }
+        tray.document = { pick(.document, nil) }
+        present(tray, animated: JournalChrome.moving)
+    }
+
+    private func attach(_ action: JournalAction, assets: [PHAsset]? = nil) {
+        guard ready, !sending, session == nil, isCurrent else { return }
         if action == .document { openDocument(); return }
-        if action == .voice { record(); return }
         composer.endEditing(true)
         let session = JournalSession(UUID(), host: self)
         if action == .location, let lat = writer.draft.body.latitude, let lng = writer.draft.body.longitude {
             session.initialPin = CLLocationCoordinate2D(latitude: lat, longitude: lng)
         }
-        if action == .photos {
+        if action == .photos || action == .camera {
             session.photoCapacity = 12 - (writer.draft.body.photos?.count ?? 0)
             guard session.photoCapacity > 0 else { return }
         }
         self.session = session
+        if let assets {
+            guard !assets.isEmpty, assets.count <= session.photoCapacity else { fail(nil); return }
+            session.choose(assets)
+            composer.busy(true, allowTyping: true)
+            stagePhoto(session, total: assets.count)
+            return
+        }
         composer.busy(true)
         let op = action == .location ? "location" : action == .camera ? "camera" : "photos"
         session.start(op) { [weak self, weak session] value, error in
@@ -1335,7 +1362,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
-    // The system picker returns ordered providers. Let each one release
+    // Both pickers preserve selection order. Let each photo release
     // its original before asking for the next, and keep the caption live.
     private func stagePhoto(_ session: JournalSession, total: Int, index: Int = 0, skipped: Int = 0, reason: String? = nil) {
         guard self.session === session else { return }
@@ -1381,6 +1408,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             journalError(JournalCaptureError("Another recording is in progress."))
             return
         }
+        composer.finishComposition()
+        composer.endEditing(true)
         heading.isEnabled = false
         composer.recording(true)
         self.session = session
