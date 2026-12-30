@@ -136,7 +136,7 @@ function initial(vault: Vault, first?: string): State {
   const config = prior.sidebar;
   const pins = useSample(vault.key) ? live.slice(0, 2).map((e) => e.id) : [];
   const sidebar: Sidebar = {
-    width: number(config?.width, 190, 465, 328),
+    width: number(config?.width, 190, 465, 268),
     open: config?.open !== false,
     expanded: strings(config?.expanded, useSample(vault.key) ? ["Coast", "Ideas"] : []),
     pins: strings(config?.pins, pins).filter(exists),

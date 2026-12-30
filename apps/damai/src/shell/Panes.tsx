@@ -10,17 +10,14 @@ import * as stylex from "@stylexjs/stylex";
 import {
   ArrowLeft,
   ArrowRight,
-  Ellipsis,
   FilePlus2,
   Minimize2,
-  PanelLeft,
-  PanelRight,
   Plus,
-  Search,
   X,
   FolderOpen,
   ArrowUpRight,
 } from "lucide-react";
+import { SidebarLeft, SidebarRight, More, Magnifier } from "@workbench/workspace-icons";
 import { d, t } from "../design/tokens.stylex";
 import { Icon, Keys, ui, DocIcon, Label } from "../design/ui";
 import { Note } from "../editor/Note";
@@ -86,6 +83,7 @@ const s = stylex.create({
   shoulder: { display: "flex", alignItems: "center", gap: 2, flexShrink: 0, width: 60 },
   end: { justifyContent: "flex-end" },
   slim: { width: 29 },
+  trio: { width: 89 },
   tabs: {
     display: "flex",
     alignItems: "stretch",
@@ -263,7 +261,7 @@ function Empty({ c }: { c: Controller }) {
       {(
         [
           ["note.new", "New note", FilePlus2],
-          ["view.quickOpen", "Quick open", Search],
+          ["view.quickOpen", "Quick open", Magnifier],
           ["vault.import", "Import folder", FolderOpen],
           ["view.commands", "Commands", ArrowUpRight],
         ] as const
@@ -357,7 +355,7 @@ function Tabs({ c, pane, compact }: { c: Controller; pane: Pane; compact: boolea
               <span
                 {...stylex.props(s.close)}
                 data-close-tab
-                title="Close tab"
+                data-hint="Close tab"
                 onClick={(e) => {
                   e.stopPropagation();
                   c.closeTab(id, pane.id);
@@ -399,26 +397,28 @@ const Title = memo(function Title({
   const { layout, sidebar } = state;
   const entry = c.w.vault.entries.get(pane.current);
   const side = leading && !sidebar.open;
-  const arrows = band === 2 && !side;
+  const arrows = band === 2;
+  const wide = arrows && side;
   const narrow = band === 0;
   const focused = layout.focused === pane.id;
   return (
     <div
+      data-hints=""
       {...stylex.props(s.title)}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget && layout.root.type === "split") c.zoom();
       }}
     >
-      <div {...stylex.props(s.shoulder, narrow && s.slim)}>
+      <div {...stylex.props(s.shoulder, narrow && s.slim, wide && s.trio)}>
         {side && (
           <Icon
             label="Show sidebar"
-            icon={PanelLeft}
+            icon={SidebarLeft}
             onClick={() => c.run("view.sidebar")}
             shortcut={c.key("view.sidebar")}
           />
         )}
-        {arrows && (pane.back.length > 0 || pane.forward.length > 0) && (
+        {arrows && (
           <>
             <Icon
               label="Back"
@@ -444,7 +444,7 @@ const Title = memo(function Title({
           {entry && (
             <button
               {...stylex.props(s.crumb, focused && s.activeTitle)}
-              title={entry.path}
+              data-hint={entry.path}
               aria-haspopup="dialog"
               aria-label={"Open tabs, " + displayName(entry.path)}
               draggable
@@ -468,13 +468,13 @@ const Title = memo(function Title({
           )}
         </div>
       )}
-      <div {...stylex.props(s.shoulder, s.end, narrow && s.slim)}>
+      <div {...stylex.props(s.shoulder, s.end, narrow && s.slim, wide && s.trio)}>
         {layout.zoomed && !narrow && (
           <Icon label="Restore panes" icon={Minimize2} onClick={() => c.zoom()} />
         )}
         <Icon
           label="Pane actions"
-          icon={Ellipsis}
+          icon={More}
           size={17}
           aria-haspopup="menu"
           onClick={(e) =>
@@ -484,7 +484,7 @@ const Title = memo(function Title({
         {last && !layout.zoomed && !narrow && (
           <Icon
             label="Note details"
-            icon={PanelRight}
+            icon={SidebarRight}
             onClick={() => c.run("view.inspector")}
             shortcut={c.key("view.inspector")}
             xstyle={sidebar.right && state.width >= 960 && ui.selected}

@@ -9,7 +9,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, ChevronRight, FolderInput, PanelLeft, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderInput, X } from "lucide-react";
+import { SidebarLeft, Magnifier } from "@workbench/workspace-icons";
 import { t, d } from "../design/tokens.stylex";
 import { Icon, ui, Label } from "../design/ui";
 import { TouchKey } from "../design/TouchKey";
@@ -452,7 +453,6 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
         <button
           aria-label="Vault menu"
           aria-haspopup="menu"
-          title={c.w.profile.name}
           {...stylex.props(
             ui.row,
             s.profile,
@@ -471,7 +471,7 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
         {mobile ? (
           <>
             <TouchKey
-              icon={Search}
+              icon={Magnifier}
               glyph="search"
               label="Quick open"
               onClick={() => c.run("view.quickOpen")}
@@ -488,13 +488,13 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
             <Icon
               label="Quick open"
               size={15}
-              icon={Search}
+              icon={Magnifier}
               onClick={() => c.run("view.quickOpen")}
               shortcut={c.key("view.quickOpen")}
             />
             <Icon
               label="Hide sidebar"
-              icon={PanelLeft}
+              icon={SidebarLeft}
               onClick={() => c.run("view.sidebar")}
               shortcut={c.key("view.sidebar")}
             />
