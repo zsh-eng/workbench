@@ -27,6 +27,33 @@ async function markdown(page: Page) {
   return readFile(await (await promise).path(), "utf8");
 }
 
+// An installed service worker would satisfy this request from its precache.
+test.describe("cold note engine", () => {
+  test.use({ serviceWorkers: "block" });
+  test("a failed WASM request can be retried without reloading the library", async ({ page }) => {
+    let requests = 0;
+    await page.route("**/assets/loro_wasm_bg-*.wasm", (route) =>
+      ++requests === 1 ? route.abort("failed") : route.continue(),
+    );
+    await page.goto("/");
+    const started = await page.evaluate(() => performance.timeOrigin);
+    await button(page, "New note").click();
+    await expect(page.locator(".writing-desk").getByRole("alert")).toBeVisible();
+    expect(requests).toBe(1);
+    await button(page, "Close note").click();
+    await expect(page.locator(".paper-link")).toHaveCount(0);
+    await button(page, "New note").click();
+    await expect(edit(page)).toBeFocused();
+    await page.keyboard.insertText("# Reconnected\n\nThe first successful edit.");
+    await button(page, "Save note").click();
+    await expect(page.locator(".note-page h1")).toHaveText("Reconnected");
+    await button(page, "Write in this note").click();
+    await expect(edit(page)).toContainText("The first successful edit.");
+    expect(requests).toBe(2);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(started);
+  });
+});
+
 test("live Markdown, tasks, table columns, inline and display math, and Pele remain local", async ({
   page,
   context,

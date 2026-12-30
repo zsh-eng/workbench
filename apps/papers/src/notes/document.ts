@@ -1,24 +1,20 @@
-import type { ImportStatus, LoroDoc, LoroEventBatch } from "loro-crdt/web";
-import type init from "loro-crdt/web/loro_wasm.js";
+import { LoroDoc, type ImportStatus, type LoroEventBatch } from "loro-crdt/web";
+import init from "loro-crdt/web/loro_wasm.js";
+import binary from "loro-crdt/web/loro_wasm_bg.wasm?url";
 import type { Library } from "../library";
 import { noteFiles, type NoteHead, type Catalog, type FileRef } from "../model";
 import { notePrefix, previewLimit } from "./text";
 import { verifyBlob, type Materials } from "../files";
 
-// Resolve the binary through Vite so that the service worker precaches the
-// same version as the bindings, including in a fully offline installation.
+// This module is already lazy. Keep the bindings and URL with it, since a
+// failed second dynamic import can stay rejected for the lifetime of the tab.
+// Only the versioned WASM fetch runs on first use and can be retried.
 async function loadEngine() {
   // Both entrypoints wrap the same API with separate nominal WASM types.
   if (import.meta.env?.SSR ?? typeof window === "undefined")
     return (await import("loro-crdt/nodejs")).LoroDoc as unknown as typeof LoroDoc;
-  const [runtime, binary] = await Promise.all([
-    import("loro-crdt/web"),
-    import("loro-crdt/web/loro_wasm_bg.wasm?url"),
-  ]);
-  await (runtime as unknown as { default: typeof init }).default({
-    module_or_path: binary.default,
-  });
-  return runtime.LoroDoc;
+  await init({ module_or_path: binary });
+  return LoroDoc;
 }
 let loading: ReturnType<typeof loadEngine> | undefined;
 
@@ -52,7 +48,10 @@ export class Writing {
     this.text = doc.getText("markdown");
   }
   static prepare() {
-    return (loading ??= loadEngine());
+    return (loading ??= loadEngine().catch((error: unknown) => {
+      loading = undefined;
+      throw error;
+    }));
   }
   static async open(initial: string, encoded?: Uint8Array) {
     const Document = await Writing.prepare();
