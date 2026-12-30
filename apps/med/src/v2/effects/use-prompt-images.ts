@@ -77,6 +77,22 @@ export function promptImages(scope: PictureScope, ids: readonly string[] | undef
   });
 }
 
+/** An acknowledged queue entry only keeps a bounded in-memory copy.
+ * If the user recalls it into a new draft, give it fresh attachment IDs. */
+export function restorePictures(images: readonly PromptImage[]) {
+  return images.map((image) => {
+    const id = crypto.randomUUID();
+    caches.reply.set(id, { state: "ready", image, saved: false });
+    try {
+      sessionStorage.setItem(prefix + id, JSON.stringify(image));
+      caches.reply.set(id, { state: "ready", image, saved: true });
+    } catch {
+      /* The preview explains that it lasts until reload. */
+    }
+    return id;
+  });
+}
+
 function read(scope: PictureScope, file: File, referenced?: (id: string) => boolean) {
   const cache = caches[scope];
   const id = crypto.randomUUID();

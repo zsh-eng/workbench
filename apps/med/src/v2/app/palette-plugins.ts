@@ -3,6 +3,7 @@ import type { DraftPage } from "@/v2/behaviors/main-mode";
 import { draftTitle, type ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
+import { viewSettings } from "@/web/data/view-settings";
 import { newThreadKeys, isInstalledApp } from "@/web/data/title-bar";
 import { ariaKeys, spokenKeys, chordKeys, keyLabel } from "@/v2/theme/keys";
 import type { RightPanel, SidebarView, VaultNote } from "@/v2/app/types";
@@ -270,6 +271,11 @@ export function createPalettePlugins({
       help("Message box", "Focus the conversation", "Escape");
       help("Message box", "Send message", "Enter");
       help("Message box", "New line", "Shift+Enter");
+      help("Message box", "Cycle permission modes", "Shift+Tab");
+      help("Message box", "Recall the latest queued message", "Up");
+      const queue = viewSettings.followUp.get() === "queue";
+      help("While working", "Send at the next step", queue ? "Mod+Shift+Enter" : "Mod+Enter");
+      help("While working", "Queue for next turn", queue ? "Mod+Enter" : "Mod+Shift+Enter");
       help("Message box", "Choose a mention", "@");
     }
     if (!compact && (leftSidebarOpen || (threadShown && rightSidebarOpen && !rightExpanded))) {
@@ -398,6 +404,18 @@ export function createPalettePlugins({
           : []),
         ...view.map((item) => indexShortcut({ ...item, group: "View" })),
         ...customRootItems,
+        {
+          id: "follow-up",
+          group: "Settings",
+          icon: "clock",
+          title:
+            viewSettings.followUp.get() === "queue"
+              ? "Send follow-ups at the next step by default"
+              : "Queue follow-ups for the next turn by default",
+          keywords: "steer agent while working queue send timing swap shortcuts",
+          run: () =>
+            viewSettings.followUp.set(viewSettings.followUp.get() === "queue" ? "now" : "queue"),
+        },
         {
           id: "theme",
           group: "Settings",

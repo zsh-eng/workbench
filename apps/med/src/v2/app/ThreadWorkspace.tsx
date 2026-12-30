@@ -5,6 +5,7 @@ import {
   useSettingWrite,
   type SettingWrites,
 } from "@/v2/app/use-composer-settings";
+import { useFollowUps } from "@/v2/app/use-follow-ups";
 import { WindowColumn } from "@/v2/app/WindowColumn";
 import { lastReply } from "@/v2/behaviors/turn-work";
 import { useThreadFiles } from "@/v2/app/use-thread-files";
@@ -101,6 +102,15 @@ export function ThreadWorkspace({
   } = useThreadSession(thread, write.refresh);
   const settings = useComposerSettings(owned, write);
   const [composer] = useState(() => drafts.open(thread.id));
+  const follow = useFollowUps(
+    thread.id,
+    thread.agent,
+    owned.state,
+    inbox,
+    composer,
+    drafts.queued,
+    onNotice,
+  );
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
   const activeAgent = agents.find((agent) => agent.id === agentId);
@@ -233,29 +243,31 @@ export function ThreadWorkspace({
                 problem: settings.problem && <SettingProblem settings={settings} />,
                 cycle: settings.cycle,
                 pending: settings.pending,
+                follow,
               }}
               hideComposer={!isSession}
-              onSend={async (payload, id) => {
+              onSend={async (payload, id, original) => {
                 if (!isSession) return;
                 const attachments = payload.tokens.map((tok) => ({
                   label: tok.label,
                   text: tok.value,
                 }));
+                const images = promptImages("reply", payload.images);
                 // A silent connection must not strand later messages.
                 const message = await inbox.send(
                   {
                     id,
                     text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
                     noteIds: [],
-                    ...(payload.images?.length
-                      ? { images: promptImages("reply", payload.images) }
-                      : {}),
+                    ...(images.length ? { images } : {}),
+                    ...(payload.afterTurn ? { afterTurn: true } : {}),
                     ...(attachments.length > 0 ? { attachments } : {}),
                   },
                   AbortSignal.timeout(30_000),
                 );
                 if (message.delivery === "failed")
                   return { failed: message.error || "The agent could not take this message." };
+                drafts.queued.save(thread.id, message, original, images);
                 forgetImages("reply", payload.images);
               }}
               onStop={

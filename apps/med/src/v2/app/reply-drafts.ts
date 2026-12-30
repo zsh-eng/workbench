@@ -1,3 +1,4 @@
+import { createQueuedReplies } from "@/v2/app/use-follow-ups";
 import { z } from "zod";
 import {
   createReplyBox,
@@ -29,6 +30,7 @@ const record = z.object({
   ),
   nextTokenSeq: z.number().int().positive(),
   retryId: z.string().uuid().optional(),
+  afterTurn: z.boolean().optional(),
   error: z.string().optional(),
 });
 
@@ -42,12 +44,13 @@ function copy(draft: ReplyDraft) {
     images: draft.images,
     error: draft.error,
     retryId: retryId(draft),
+    afterTurn: draft.retry?.payload.afterTurn,
   };
 }
 function recover(raw: unknown): ReplyDraft[] {
   const parsed = record.safeParse(raw);
   if (!parsed.success) return [];
-  const { draftText, segments, nextTokenSeq, retryId, error, images } = parsed.data;
+  const { draftText, segments, nextTokenSeq, retryId, error, images, afterTurn } = parsed.data;
   if (!draftText && !segments.length && !images?.length) return [];
   const input = { ...createTokenInputState(), draftText, segments, nextTokenSeq };
   return [
@@ -55,7 +58,15 @@ function recover(raw: unknown): ReplyDraft[] {
       input,
       images,
       error: error ?? (retryId ? "Check the thread before retrying." : undefined),
-      retry: retryId ? { id: retryId, payload: replyPayload({ input, images }) } : undefined,
+      retry: retryId
+        ? {
+            id: retryId,
+            payload: {
+              ...replyPayload({ input, images }),
+              ...(afterTurn ? { afterTurn: true } : {}),
+            },
+          }
+        : undefined,
     },
   ];
 }
@@ -88,6 +99,7 @@ export function createReplyDrafts(storage: Storage | null = tab()) {
     for (const fn of listeners) fn();
   }
   return {
+    queued: createQueuedReplies(),
     threads: (): ReadonlySet<string> => threads,
     subscribe(fn: () => void) {
       listeners.add(fn);

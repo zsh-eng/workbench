@@ -147,3 +147,37 @@ it("keeps the identity of an unconfirmed message when only its error cannot fit"
   expect(retry).toBeDefined();
   expect(createReplyDrafts(storage).open("x").read().active.retry).toEqual(retry);
 });
+
+it("keeps the intended delivery time across a retry, but starts fresh after an edit", async () => {
+  const storage = tab();
+  const box = createReplyDrafts(storage).open("x");
+  const deliveries: { id: string; queue?: boolean }[] = [];
+  const attempt = (body: { afterTurn?: boolean }, id: string) => {
+    deliveries.push({ id, queue: body.afterTurn });
+    throw new Error("Lost response");
+  };
+  box.dispatch({ type: "set-draft", text: "After this" });
+  await box.send(attempt, true);
+  const again = createReplyDrafts(storage).open("x");
+  await again.send(attempt, false);
+  expect(deliveries[1]).toEqual(deliveries[0]);
+  expect(deliveries[1]?.queue).toBe(true);
+  again.dispatch({ type: "set-draft", text: "Please change course" });
+  await again.send(attempt, false);
+  expect(deliveries[2]?.queue).toBeFalsy();
+  expect(deliveries[2]?.id).not.toBe(deliveries[0]?.id);
+});
+
+it("recovers a recalled message behind a draft started in the meantime", () => {
+  const storage = tab();
+  const shelf = createReplyDrafts(storage);
+  const box = shelf.open("x");
+  const recalled = shelf.open("y");
+  recalled.dispatch({ type: "set-draft", text: "Wait" });
+  box.dispatch({ type: "set-draft", text: "Keep reading" });
+  expect(box.recall(recalled.read().active)).toBe(false);
+  const again = createReplyDrafts(storage).open("x");
+  expect(again.read().active.input.draftText).toBe("Keep reading");
+  again.swap();
+  expect(again.read().active.input.draftText).toBe("Wait");
+});

@@ -11,6 +11,7 @@ import {
   SettingsRow,
   Switch,
 } from "@/v2/primitives/settings/SettingsParts";
+import { spokenKeys } from "@/v2/theme/keys";
 import { V2Icon } from "@/v2/theme/icons";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
 import type { MedThemeMode } from "@/v2/theme/tokens";
@@ -188,7 +189,10 @@ function Files() {
         note="The chosen file beside the results."
         setting={viewSettings.filePreview}
       />
-      <SettingsRow label="A message while the agent works" note="⌘↩ does this; ⇧⌘↩ does the other.">
+      <SettingsRow
+        label="A message while the agent works"
+        note={`Enter or ${spokenKeys("Mod+Enter")} uses this choice. ${spokenKeys("Mod+Shift+Enter")} uses the other when the agent supports it.`}
+      >
         <Select
           label="A message while the agent works"
           value={followUp}

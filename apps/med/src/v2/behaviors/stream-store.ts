@@ -63,6 +63,7 @@ export interface SessionTurn {
     readonly text: string;
     readonly failed?: boolean;
     readonly waits?: boolean;
+    readonly queuedId?: string;
   };
   readonly blocks: readonly TurnBlock[];
 }

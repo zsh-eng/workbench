@@ -374,6 +374,11 @@ export function SessionThreadView({
                 onWikiLink={onWikiLink}
                 onQuoteTurn={hideComposer ? undefined : handleQuoteTurn}
                 onForkTurn={onForkTurn}
+                queued={
+                  turn.delivery?.queuedId
+                    ? agentTools?.follow?.rows.find((m) => m.id === turn.delivery?.queuedId)
+                    : undefined
+                }
               />
             ))}
             {virtualWindow.bottomSpacer > 0 && (

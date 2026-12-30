@@ -190,8 +190,8 @@ function deliveryOf(item: Extract<SessionItem, { kind: "user" }>): SessionTurn["
       if (!message.queued) return { text: `Waiting for ${agent} to take it` };
       // Queue, or an agent that takes messages only between turns.
       return message.afterTurn || (message.agent !== "claude" && message.agent !== "codex")
-        ? { text: `Queued until ${agent}'s turn ends`, waits: true }
-        : { text: `Queued for ${agent}'s next step`, waits: true };
+        ? { text: `Queued until ${agent}'s turn ends`, waits: true, queuedId: message.id }
+        : { text: `Queued for ${agent}'s next step`, waits: true, queuedId: message.id };
     case "queued":
       return { text: `Queued for ${agent}`, waits: true };
     case "failed":

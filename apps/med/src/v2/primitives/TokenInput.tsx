@@ -1,3 +1,4 @@
+import { SendOptions, type FollowUps } from "@/v2/primitives/FollowUps";
 import { AddImages, Pictures } from "@/v2/primitives/PromptImages";
 import { usePromptImages, type DraftPictures } from "@/v2/effects/use-prompt-images";
 import { primaryKey } from "@/v2/theme/keys";
@@ -42,6 +43,7 @@ export interface AgentTools {
   problem?: ReactNode;
   pending?: string;
   cycle?: () => void;
+  follow?: FollowUps;
 }
 interface TokenInputProps {
   agentTools?: AgentTools;
@@ -51,7 +53,7 @@ interface TokenInputProps {
   /** What the empty box says, with the agent's name: "Message Claude, or @ to mention…". */
   placeholder?: string;
   streaming?: boolean;
-  onSubmit?: () => void;
+  onSubmit?: (afterTurn: boolean) => void;
   pictures?: DraftPictures;
   failure?: string;
   temporary?: boolean;
@@ -77,7 +79,7 @@ export function ReplyComposer({
       pictures={onSend ? pictures : undefined}
       state={active.input}
       dispatch={box.dispatch}
-      onSubmit={onSend ? () => void box.send(onSend) : undefined}
+      onSubmit={onSend ? (afterTurn) => void box.send(onSend, afterTurn) : undefined}
       sending={sending}
       temporary={temporary}
       failure={active.error && (active.retry ? "Unconfirmed · " : "Not sent · ") + active.error}
@@ -119,14 +121,25 @@ export function TokenInput({
     !pictures?.blocked &&
     Boolean(serialized.text || serialized.tokens.length || pictures?.images.length);
 
-  const commitSend = () => {
+  const follow = agentTools?.follow;
+  const afterTurn = follow?.queue ?? false;
+  const queue = follow?.working && afterTurn;
+  const canSteer = follow?.working && follow.steer;
+  const label = failure
+    ? "Retry message"
+    : queue
+      ? "Queue message"
+      : canSteer
+        ? "Send now"
+        : "Send message";
+  const commitSend = (queued = afterTurn) => {
     if (!canSend) return;
     if (onSubmit) {
       // An immediate rejection should not collapse and reopen the box
       // between frames. The next draft takes its own height as soon as
       // the reader starts typing.
       setSentHeight(inputRef.current?.parentElement?.offsetHeight ?? 0);
-      onSubmit();
+      onSubmit(queued);
     } else dispatch({ type: "clear", resetHistory: true });
   };
 
@@ -196,6 +209,30 @@ export function TokenInput({
     ) {
       event.preventDefault();
       if (!event.repeat) agentTools.cycle();
+      return;
+    }
+    // A modified Enter sends the written prompt even with suggestions
+    // open. Plain Enter still chooses an item and Shift Enter breaks a line.
+    if (event.key === "Enter" && !event.altKey && primaryKey(event)) {
+      event.preventDefault();
+      if (!event.repeat) commitSend(follow?.steer && event.shiftKey ? !afterTurn : afterTurn);
+      return;
+    }
+    const last = follow?.rows.at(-1);
+    if (
+      event.key === "ArrowUp" &&
+      !event.shiftKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !state.draftText &&
+      !state.segments.length &&
+      !pictures?.images.length &&
+      last?.edit &&
+      !last.busy
+    ) {
+      event.preventDefault();
+      if (!event.repeat) last.edit(event.currentTarget);
       return;
     }
     if (state.allSelected) {
@@ -504,6 +541,15 @@ export function TokenInput({
             <V2Icon name="stop" size={13} />
           </Button>
         )}
+        {follow && (follow.working || !!follow.rows.length) && (
+          <SendOptions
+            follow={follow}
+            canSend={canSend}
+            retry={!!failure}
+            submit={commitSend}
+            focus={() => inputRef.current?.focus({ preventScroll: true })}
+          />
+        )}
         <Button
           variant="primary"
           data-slot="send-btn"
@@ -513,12 +559,12 @@ export function TokenInput({
             commitSend();
             if (event.detail === 0) inputRef.current?.focus({ preventScroll: true });
           }}
-          aria-label={failure ? "Retry message" : "Send message"}
-          title={failure ? "Retry message" : "Send message"}
-          keys="Enter"
+          aria-label={label}
+          title={queue && !failure ? "Queue for next turn" : label}
+          keys={follow?.working ? "Mod+Enter" : "Enter"}
           xstyle={styles.send}
         >
-          <V2Icon name={failure ? "refresh" : "arrow-up"} size={15} />
+          <V2Icon name={failure ? "refresh" : queue ? "clock" : "arrow-up"} size={15} />
         </Button>
       </div>
     </div>

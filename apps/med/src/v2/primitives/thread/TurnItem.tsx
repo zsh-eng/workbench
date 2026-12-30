@@ -1,3 +1,4 @@
+import { QueueActions, type QueuedReply } from "@/v2/primitives/FollowUps";
 import { Pictures } from "@/v2/primitives/PromptImages";
 import * as stylex from "@stylexjs/stylex";
 import { memo, useCallback } from "react";
@@ -38,6 +39,7 @@ export interface TurnItemProps {
   onWikiLink?: (target: string) => void;
   onQuoteTurn?: (turn: SessionTurn) => void;
   onForkTurn?: (turnId: string) => void;
+  queued?: QueuedReply;
 }
 
 /**
@@ -59,6 +61,7 @@ export function PureTurnItem({
   onWikiLink,
   onQuoteTurn,
   onForkTurn,
+  queued,
 }: TurnItemProps) {
   const [copied, setCopied] = useExpiringState<true>(1200);
 
@@ -132,6 +135,7 @@ export function PureTurnItem({
                 {turn.delivery.text}
               </span>
             )}
+            {queued && (queued.edit || queued.sendNow) && <QueueActions message={queued} />}
           </div>
         </div>
       </article>

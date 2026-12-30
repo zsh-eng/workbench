@@ -120,6 +120,7 @@ export function useAgentInbox(
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ id }),
+          signal: AbortSignal.timeout(30_000),
         },
       );
       if (request === revision.current) setState({ id: threadId, value: result.state });
@@ -139,6 +140,7 @@ export function useAgentInbox(
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ id }),
+          signal: AbortSignal.timeout(30_000),
         },
       );
       if (request === revision.current) setState({ id: threadId, value: result.state });

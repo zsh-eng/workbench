@@ -6,14 +6,21 @@ import {
   type TokenInputState,
 } from "@/v2/behaviors/token-input";
 
-type Payload = ReturnType<typeof serializeTokenInput> & { images?: readonly string[] };
+type Payload = ReturnType<typeof serializeTokenInput> & {
+  images?: readonly string[];
+  afterTurn?: boolean;
+};
 export function replyPayload(draft: ReplyDraft): Payload {
   return {
     ...serializeTokenInput(draft.input),
     ...(draft.images?.length ? { images: draft.images } : {}),
   };
 }
-export type SendReply = (message: Payload, id: string) => void | Promise<void | { failed: string }>;
+export type SendReply = (
+  message: Payload,
+  id: string,
+  original: ReplyDraft,
+) => void | Promise<void | { failed: string }>;
 export interface ReplyDraft {
   input: TokenInputState;
   images?: readonly string[];
@@ -48,7 +55,11 @@ export interface ReplyBox {
   dispatch(action: TokenInputAction): void;
   attach(ids: readonly string[]): void;
   swap(): void;
-  send(deliver: SendReply): Promise<void>;
+  /** A delayed recall never overwrites a newer draft. */
+  recall(draft: ReplyDraft): boolean;
+  /** Keep this box shared through navigation while recall is in flight. */
+  pin(): () => void;
+  send(deliver: SendReply, afterTurn?: boolean): Promise<void>;
 }
 export type ReplyDrafts = Map<string, ReplyBox>;
 
@@ -78,10 +89,11 @@ export function createReplyBox(thread: string, drafts?: ReplyDrafts, storage?: R
     sending: 0,
   };
   let pending: Promise<void> | undefined;
+  let pins = 0;
 
   function keep() {
     if (!drafts) return;
-    if (pending || !empty(state.active) || state.saved.length) drafts.set(thread, box);
+    if (pins || pending || !empty(state.active) || state.saved.length) drafts.set(thread, box);
     else drafts.delete(thread);
   }
   function change(active: ReplyDraft, saved = state.saved, sending = state.sending, edited = true) {
@@ -123,12 +135,33 @@ export function createReplyBox(thread: string, drafts?: ReplyDrafts, storage?: R
       if (!empty(state.active)) others.push(state.active);
       change(next, others);
     },
-    async send(deliver: SendReply) {
+    pin() {
+      pins++;
+      keep();
+      return () => {
+        pins--;
+        keep();
+      };
+    },
+    recall(draft) {
+      if (empty(draft)) return false;
+      if (empty(state.active)) {
+        change(draft);
+        return true;
+      }
+      change(state.active, [draft, ...state.saved]);
+      return false;
+    },
+    async send(deliver: SendReply, afterTurn = false) {
       const original = state.active;
-      const payload = replyPayload(original);
-      if (!payload.text && !payload.tokens.length && !payload.images?.length) return;
-      const retry = original.retry;
-      const id = retry && sameMessage(payload, retry.payload) ? retry.id : crypto.randomUUID();
+      const message = replyPayload(original);
+      if (!message.text && !message.tokens.length && !message.images?.length) return;
+      // A retry of an unconfirmed request always has the same timing.
+      // The user may have changed the default while waiting for the receipt.
+      const retry =
+        original.retry && sameMessage(message, original.retry.payload) ? original.retry : undefined;
+      const payload = retry?.payload ?? { ...message, ...(afterTurn ? { afterTurn: true } : {}) };
+      const id = retry?.id ?? crypto.randomUUID();
       inFlight.set(id, {
         ...original,
         error: "Delivery could not be confirmed. Check the thread before retrying.",
@@ -148,7 +181,7 @@ export function createReplyBox(thread: string, drafts?: ReplyDrafts, storage?: R
       // even across a thread switch or a slow acknowledgment.
       const post = async () => {
         try {
-          const result = await deliver(payload, id);
+          const result = await deliver(payload, id, original);
           // A recorded failure is final for this ID. A lost response is
           // ambiguous, so retry that exact ID to avoid a duplicate delivery.
           if (result) restore(result.failed, false);

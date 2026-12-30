@@ -7,6 +7,37 @@ import { cleanup, fixture, PNG } from "./owned-fixture";
 
 afterEach(cleanup);
 
+test("queue intent outlasts a stale idle snapshot, and a lost recall receipt can be retried once", async () => {
+  const { api, start } = await fixture();
+  const session = await start("claude");
+  await session.until((state) => state.status === "idle" && state.settings.length > 0);
+  const base = `/api/sessions/${session.thread}/agent`;
+  const send = (text: string, id = crypto.randomUUID()) =>
+    api<{ message: AgentMessage }>(base + "/messages", { text, noteIds: [], id, afterTurn: true });
+  const messages = async () => (await api<AgentInboxState>(base)).data.messages;
+
+  const first = await send("Wait for the build.");
+  expect(first.data.message.delivery).toBe("delivered");
+  expect(first.data.message.afterTurn).toBeUndefined();
+  // Submit again without consulting the runner or waiting for an event.
+  const id = crypto.randomUUID();
+  const text = "Then update the documentation.";
+  const second = await send(text, id);
+  expect(second.data.message).toMatchObject({ id, delivery: "pending", afterTurn: true });
+
+  // The take request never arrived, or the server took the message but
+  // the receipt was lost. In either case the same retry leaves one copy.
+  await send(text, id);
+  expect((await messages()).filter((entry) => entry.id === id)).toHaveLength(1);
+  expect((await api(base + "/take", { id })).status).toBe(200);
+  expect((await messages()).some((entry) => entry.id === id)).toBe(false);
+  await send(text, id);
+  expect((await messages()).filter((entry) => entry.id === id)).toMatchObject([
+    { text, afterTurn: true, delivery: "pending" },
+  ]);
+  await api(base + "/take", { id });
+});
+
 test("a queued picture has a stable transcript reference without its directory", async () => {
   const { api, start } = await fixture();
   const session = await start("claude");

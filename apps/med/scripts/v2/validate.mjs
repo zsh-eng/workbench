@@ -18,6 +18,7 @@ import { stability } from "./validate-stability.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
+import { followUps } from "./validate-follow-ups.mjs";
 import { replies } from "./validate-replies.mjs";
 import { pictures } from "./validate-pictures.mjs";
 import { replyDrafts } from "./validate-reply-drafts.mjs";
@@ -61,6 +62,7 @@ const groups = {
   newThread,
   newModel,
   agentSettings,
+  followUps,
   stability,
   continuity,
   async combinations({ page, panel, check, row, world, origin }) {
