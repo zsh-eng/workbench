@@ -3,6 +3,8 @@ import { MermaidDiagram as Figure } from "@/web/components/DiagramBlock";
 import { useScopeTheme } from "@/v2/theme/ThemeScope";
 import { tokens, font } from "@/v2/theme/tokens.stylex";
 
+export { HOLD_PLACE } from "@/web/components/session/thread-follow";
+
 /** The editor and both readers use one lazily drawn figure. A preview in
  * /design can have a different palette from its surrounding window. */
 export function MermaidDiagram({ source, streaming }: { source: string; streaming: boolean }) {

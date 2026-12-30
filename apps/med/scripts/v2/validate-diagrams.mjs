@@ -13,7 +13,13 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
     [
       {
         type: "text",
-        text: ["The afternoon crossing", fence + "mermaid", source, fence].join("\n"),
+        text: [
+          "The afternoon crossing",
+          "\nBoard at the pier. Check the tide before departure.\n".repeat(20),
+          fence + "mermaid",
+          source,
+          fence,
+        ].join("\n"),
       },
     ],
     "end_turn",
@@ -86,9 +92,20 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
     "the standalone SVG includes labels",
     await page.evaluate(() => navigator.clipboard.text.includes("Harbour")),
   );
-  await button(figure, "Turn the diagram").click();
-  await open.focus();
   const top = async () => (await figure.boundingBox()).y;
+  await gap();
+  const prior = await top();
+  const firstHeight = (await figure.boundingBox()).height;
+  await button(figure, "Turn the diagram").click();
+  await gap();
+  const turned = await top();
+  const nextHeight = (await figure.boundingBox()).height;
+  check(
+    "turning the diagram keeps it under the pointer",
+    nextHeight > firstHeight && Math.abs(prior - turned) <= 1,
+    JSON.stringify({ prior, turned, firstHeight, nextHeight }),
+  );
+  await open.focus();
   const before = await top();
   await page.keyboard.press("Enter");
   await large.waitFor({ timeout: 3000 });

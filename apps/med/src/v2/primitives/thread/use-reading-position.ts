@@ -1,3 +1,4 @@
+import { HOLD_PLACE } from "@/v2/theme/diagram";
 import { messageStep } from "@/v2/behaviors/turn-work";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
@@ -62,6 +63,18 @@ export function useReadingPosition(
   const first = turns[0]?.id;
   const previous = useRef(first);
   const destination = target && target !== "latest" ? indexOfPosition(turns, target) : -1;
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // A late first render can finish the jump to latest. Turning an
+    // already-visible diagram is deliberate. Leave it under the pointer.
+    const hold = () => {
+      landed.current = null;
+    };
+    el.addEventListener(HOLD_PLACE, hold);
+    return () => el.removeEventListener(HOLD_PLACE, hold);
+  }, [box]);
 
   function clearStep() {
     stepping.current = null;
