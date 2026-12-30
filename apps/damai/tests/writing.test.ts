@@ -58,7 +58,7 @@ function journal(base: Entry, text: string): Draft {
 // Only the DOM composition events and dispatch boundary are simulated.
 // A real CodeMirror state checks every edit and reflected UTF-16 offset.
 function pane(buffer: Buffer) {
-  const dom = new EventTarget();
+  const dom = new EventTarget() as EventTarget & { editContext?: EventTarget };
   let state = EditorState.create({ doc: buffer.doc });
   const view = {
     contentDOM: dom,
@@ -66,10 +66,9 @@ function pane(buffer: Buffer) {
       state = state.update(spec).state;
     },
   } as unknown as EditorView;
-  const detach = buffer.attach(view);
   return {
     dom,
-    detach,
+    ...buffer.attach(view),
     get text() {
       return state.doc.toString();
     },
@@ -263,6 +262,48 @@ it("defers a remote render through the final IME input and accepts it when a com
   });
   a.detach();
   expect(b.text).toBe("雨base!!");
+  b.detach();
+});
+
+it("tracks the active EditContext across reading mode, repeated compositions and detach", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const vault = await open();
+  let note = newNote("ime.md", "base", "start");
+  await vault.commit([note]);
+  const docs = session(vault);
+  const buffer = docs.get(note);
+  const a = pane(buffer),
+    b = pane(buffer);
+  const remote = async () => {
+    note = await changeText(note, note.text + "!", "remote");
+    await vault.commit([note], { origin: "pull" });
+  };
+  const context = (a.dom.editContext = new EventTarget());
+  a.rebind();
+  context.dispatchEvent(new Event("compositionstart"));
+  await remote();
+  expect(a.text).toBe("base");
+  expect(buffer.matches(note)).toBe(false);
+  context.dispatchEvent(new Event("compositionend"));
+  context.dispatchEvent(new Event("compositionstart"));
+  await vi.advanceTimersByTimeAsync(25);
+  expect(a.text).toBe("base");
+  a.dom.editContext = undefined;
+  a.rebind();
+  await vi.advanceTimersByTimeAsync(25);
+  expect(a.text).toBe("base!");
+  context.dispatchEvent(new Event("compositionstart"));
+  await remote();
+  expect(a.text).toBe("base!!");
+  a.dom.editContext = context;
+  a.rebind();
+  context.dispatchEvent(new Event("compositionstart"));
+  await remote();
+  expect(b.text).toBe("base!!");
+  a.detach();
+  context.dispatchEvent(new Event("compositionstart"));
+  await remote();
+  expect(b.text).toBe("base!!!!");
   b.detach();
 });
 

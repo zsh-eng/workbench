@@ -359,7 +359,7 @@ export function writer(
     view.scrollDOM.scrollTop = initial.scroll;
     view.scrollDOM.scrollLeft = initial.left;
   }
-  const detach = buffer.attach(view),
+  const { detach, rebind } = buffer.attach(view),
     unregister = c.register(pane, file, view);
   running.set(view, { c, pane, file });
   let stop = watchVim(view, onMode);
@@ -391,7 +391,10 @@ export function writer(
         effects.push(rich.reconfigure(formatted(next)));
       }
       current = next;
-      if (effects.length) view.dispatch({ effects });
+      if (effects.length) {
+        view.dispatch({ effects });
+        rebind();
+      }
       if (changeMode) stop = watchVim(view, onMode);
       view.requestMeasure();
     },

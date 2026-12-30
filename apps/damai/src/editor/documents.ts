@@ -83,17 +83,33 @@ export class Buffer {
         this.accept();
       }, 20);
     };
-    view.contentDOM.addEventListener("compositionstart", start);
-    view.contentDOM.addEventListener("compositionend", end);
-    return () => {
+    // Android Chrome routes IME events through EditContext. CodeMirror
+    // attaches it to the content element only while the pane is editable.
+    const content = view.contentDOM as HTMLElement & { editContext?: EventTarget };
+    let input: EventTarget | undefined;
+    const unbind = () => {
+      input?.removeEventListener("compositionstart", start);
+      input?.removeEventListener("compositionend", end);
+    };
+    const rebind = () => {
+      const next = content.editContext ?? content;
+      if (input === next) return;
+      unbind();
+      if (this.composing.has(view)) end();
+      input = next;
+      input.addEventListener("compositionstart", start);
+      input.addEventListener("compositionend", end);
+    };
+    rebind();
+    const detach = () => {
+      unbind();
       clearTimeout(settling);
       this.views.delete(view);
       this.composing.delete(view);
-      view.contentDOM.removeEventListener("compositionstart", start);
-      view.contentDOM.removeEventListener("compositionend", end);
       this.accept();
       this.save();
     };
+    return { rebind, detach };
   }
   private send(changes: ChangeSet, except?: EditorView) {
     for (const view of this.views) {
