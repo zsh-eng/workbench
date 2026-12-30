@@ -588,3 +588,212 @@ test("files start in Normal mode and a clean reopen uses fresh contents", async 
   await expect.element(page.getByRole("tab", { name: "main.ts", exact: true })).toBeVisible();
   await expect.element(editor).toHaveTextContent(source);
 });
+
+test("the writable file's Find bar and Vim operators use the same accepted query", async () => {
+  const line = "alpha old new one new two New three";
+  await mountFile(
+    true,
+    undefined,
+    () => line,
+    () => {},
+  );
+  const editor = page.getByRole("textbox", { name: "Edit main.ts", exact: true });
+  const bar = page.getByRole("textbox", { name: "Find in file", exact: true });
+  const source = () => editor.element().textContent;
+  // Save an operator search, then accept a newer bar query. The next
+  // operator must not silently use the earlier search.
+  await userEvent.keyboard("gg0d/old{Enter}");
+  await expect.poll(source).toBe("old new one new two New three");
+  await userEvent.keyboard("ugg0/");
+  await expect.element(bar).toBeVisible();
+  await bar.fill("New");
+  const matchCase = page.getByRole("button", { name: "Match case", exact: true });
+  await expect.element(matchCase).toHaveAttribute("aria-pressed", "true");
+  await bar.fill("new");
+  await expect.element(matchCase).toHaveAttribute("aria-pressed", "false");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(bar).not.toBeInTheDocument();
+  await userEvent.keyboard("gg0dn");
+  await expect.poll(source).toBe("new one new two New three");
+  await userEvent.keyboard("ugg0?old{Escape}");
+  await expect.element(bar).not.toBeInTheDocument();
+  await userEvent.keyboard("dn");
+  await expect.poll(source).toBe("new one new two New three");
+  await userEvent.keyboard("u");
+  await expect.poll(source).toBe(line);
+  await userEvent.keyboard("gg0c/new{Enter}");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  await userEvent.keyboard("X{Escape}");
+  await expect.poll(source).toBe("Xnew one new two New three");
+  await userEvent.keyboard("u");
+  await expect.poll(source).toBe(line);
+});
+
+test("Find keeps going past the displayed match count", async () => {
+  let text = "hit ".repeat(1200) + "finish";
+  await mountFile(
+    true,
+    undefined,
+    () => text,
+    (next) => {
+      text = next;
+    },
+  );
+  await userEvent.keyboard("gg0/finish{Enter}?hit{Enter}D:w{Enter}");
+  await expect.poll(() => text.length).toBe("hit ".repeat(1199).length);
+  expect(text).toBe("hit ".repeat(1199));
+});
+
+test("Find and counted Vim deletes agree on Unicode words and normalized literals", async () => {
+  const line = "start αfoo end foo then foo cafe\u0301 next café";
+  await mountFile(
+    true,
+    undefined,
+    () => line,
+    () => {},
+  );
+  const bar = page.getByRole("textbox", { name: "Find in file", exact: true });
+  const whole = page.getByRole("button", { name: "Whole word", exact: true });
+  const source = () => page.getByRole("textbox", { name: "Edit main.ts" }).element().textContent;
+  await userEvent.keyboard("gg0/");
+  await bar.fill("foo");
+  await whole.click();
+  await userEvent.keyboard("{Enter}gg0dn");
+  await expect.poll(source).toBe("foo then foo cafe\u0301 next café");
+  await userEvent.keyboard("ugg02dn");
+  await expect.poll(source).toBe("foo cafe\u0301 next café");
+  await userEvent.keyboard("ugg0/");
+  await whole.click();
+  await bar.fill("café");
+  await userEvent.keyboard("{Enter}gg0dn");
+  await expect.poll(source).toBe("cafe\u0301 next café");
+  await userEvent.keyboard("ugg0dN");
+  await expect.poll(source).toBe("café");
+});
+
+test("Vim gn and gN include the match under the cursor without changing ordinary N", async () => {
+  const line = "start foo A foo B foo C";
+  await mountFile(
+    true,
+    undefined,
+    () => line,
+    () => {},
+  );
+  const source = () => page.getByRole("textbox", { name: "Edit main.ts" }).element().textContent;
+  const first = "start  A foo B foo C";
+  const middle = "start foo A  B foo C";
+  const last = "start foo A foo B  C";
+  // Neovim includes the containing match in either direction, even when
+  // there is no previous or following result to probe before selecting it.
+  for (const [motion, expected] of [
+    ["nldgn", middle],
+    ["nldgN", middle],
+    ["nlgngnd", "start foo A  C"],
+    ["nlgNgNd", "start  B foo C"],
+    ["ldgn", first],
+    ["nnldgN", last],
+    ["nndgN", last],
+    ["nl2dgn", last],
+    ["nl2dgN", first],
+    ["gg0dgN", last],
+    ["$dgn", first],
+    ["nldN", "start foo A oo B foo C"],
+  ] as const) {
+    await userEvent.keyboard("gg0/foo{Enter}" + motion);
+    await expect.poll(source, { message: motion }).toBe(expected);
+    await userEvent.keyboard("u");
+    await expect.poll(source).toBe(line);
+  }
+});
+
+test("Unicode property patterns work in Find, Vim repeat and operator prompts", async () => {
+  const line = "prefix αβ tail δ";
+  await mountFile(
+    true,
+    undefined,
+    () => line,
+    () => {},
+  );
+  const bar = page.getByRole("textbox", { name: "Find in file", exact: true });
+  const source = () => page.getByRole("textbox", { name: "Edit main.ts" }).element().textContent;
+  const pattern = "\\p{Script=Greek}+";
+  await userEvent.keyboard("gg0/");
+  await page.getByRole("button", { name: "Regular expression", exact: true }).click();
+  await bar.fill(pattern);
+  await userEvent.keyboard("{Enter}gg0dn");
+  await expect.poll(source).toBe("αβ tail δ");
+  await userEvent.keyboard("ugg0d/");
+  await page.getByRole("textbox", { name: "Search forward" }).fill(pattern);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(source).toBe("αβ tail δ");
+});
+
+test("Cmd-F cancels an operator prompt and remembers a selection without retyping", async () => {
+  const line = "start new middle new old";
+  await mountFile(
+    true,
+    undefined,
+    () => line,
+    () => {},
+  );
+  const bar = page.getByRole("textbox", { name: "Find in file", exact: true });
+  const editor = page.getByRole("textbox", { name: "Edit main.ts", exact: true });
+  const source = () => editor.element().textContent;
+  await userEvent.keyboard("gg0/old{Enter}gg0d/new");
+  const prompt = page.getByRole("textbox", { name: "Search forward" });
+  await expect.element(prompt).toHaveFocus();
+  shortcut("f");
+  await expect.element(bar).toHaveFocus();
+  await expect.element(prompt).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}w");
+  await expect.poll(source).toBe(line);
+  await userEvent.keyboard("gg0wviw");
+  shortcut("f");
+  await expect.element(bar).toHaveValue("new");
+  await userEvent.keyboard("{Enter}{Escape}gg0dn");
+  await expect.poll(source).toBe("new middle new old");
+  await userEvent.keyboard("ugg0");
+  shortcut("f");
+  await bar.fill("middle");
+  await editor.click();
+  await userEvent.keyboard("gg0dn");
+  await expect.poll(source).toBe("middle new old");
+});
+
+test("independent insert sessions have separate undo groups before a delayed change", async () => {
+  const line = "alpha beta";
+  await mountFile(
+    true,
+    undefined,
+    () => line,
+    () => {},
+  );
+  const source = () => page.getByRole("textbox", { name: "Edit main.ts" }).element().textContent;
+  await userEvent.keyboard("gg0iX{Escape}A!{Escape}u");
+  await expect.poll(source).toBe("Xalpha beta");
+  await userEvent.keyboard("gg0c/beta{Enter}");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  await userEvent.keyboard("Y{Escape}");
+  await expect.poll(source).toBe("Ybeta");
+  await userEvent.keyboard("u");
+  await expect.poll(source).toBe("Xalpha beta");
+  await userEvent.keyboard("u");
+  await expect.poll(source).toBe(line);
+});
+
+test("visual replacement preserves CRLF separators on save and undo", async () => {
+  const original = "ab\r\ncd\r\nef\r\n";
+  let source = original;
+  await mountFile(
+    true,
+    undefined,
+    () => source,
+    (text) => {
+      source = text;
+    },
+  );
+  await userEvent.keyboard("gg0VjrX:w{Enter}");
+  await expect.poll(() => source).toBe("XX\r\nXX\r\nef\r\n");
+  await userEvent.keyboard("u:w{Enter}");
+  await expect.poll(() => source).toBe(original);
+});

@@ -4,6 +4,7 @@ import { cursor } from "./cursor";
 
 export { getCM, Vim, type CodeMirror } from "@replit/codemirror-vim";
 export { cursor, vimEditing, watchVim, yanked } from "./cursor";
+export { cancelVimSearch, rememberVimSearch } from "./vim-search";
 
 // Use one caret layer configuration in every desktop editor. On touch
 // screens the system handles selection, magnification and cursor dragging.

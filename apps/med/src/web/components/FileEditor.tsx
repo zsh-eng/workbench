@@ -13,7 +13,6 @@ import { EditorState, StateEffect, StateField, Transaction } from "@codemirror/s
 import {
   EditorView,
   Decoration,
-  drawSelection,
   keymap,
   lineNumbers,
   gutter,
@@ -31,7 +30,7 @@ import {
 } from "@codemirror/commands";
 import { searchKeymap } from "@codemirror/search";
 import { findInFile, findPanelTheme, openFind } from "./editor-find";
-import { vim, Vim, getCM } from "@replit/codemirror-vim";
+import { editorSelection, getCM, Vim, vimEditing, watchVim } from "@workbench/markdown-editor";
 import { getFiletypeFromFileName } from "@pierre/diffs";
 import { resolveSyntaxTheme, HIGHLIGHTER } from "../pierre-theme";
 import { MultiFileDiff } from "@pierre/diffs/react";
@@ -700,13 +699,16 @@ export default function FileEditor({
           effects: transaction.effects,
           scrollIntoView: transaction.scrollIntoView,
           annotations: [
-            Transaction.userEvent.of("input.type.compose"),
+            // A compose continuation always joins the preceding event,
+            // even when isolateHistory reset its timestamp.
+            Transaction.userEvent.of(separate ? "input.type.compose.start" : "input.type.compose"),
             Transaction.time.of(transaction.annotation(Transaction.time) ?? Date.now()),
             ...(separate ? [isolateHistory.of("before")] : []),
           ],
         };
       }),
-      vim(),
+      // Med groups one entire insert session with its opening change above.
+      vimEditing({ groupChanges: false }),
       findInFile(),
       history(),
       colors,
@@ -739,7 +741,7 @@ export default function FileEditor({
             }),
           ]
         : []),
-      drawSelection(),
+      editorSelection,
       highlightActiveLine(),
       EditorState.lineSeparator.of(draft.savedText.includes("\r\n") ? "\r\n" : "\n"),
       EditorView.contentAttributes.of({
@@ -787,6 +789,12 @@ export default function FileEditor({
           "&": {
             backgroundColor: active.palette.canvas,
             color: active.palette.text,
+            "--editor-caret": active.palette.text,
+            "--editor-on-caret": active.palette.canvas,
+            "--editor-selection": code.selection,
+            "--editor-match": code.match,
+            "--editor-current-match": code.matchCurrent,
+            "--editor-yank": `color-mix(in srgb, ${active.palette.accent} 22%, transparent)`,
             fontSize: "12px",
           },
           ".cm-scroller": {
@@ -809,10 +817,8 @@ export default function FileEditor({
             boxShadow: `inset 2px 0 ${active.palette.accent}`,
           },
           ".cm-activeLineGutter": { backgroundColor: "transparent", color: active.palette.text },
-          ".cm-cursor, .cm-dropCursor": { borderLeftColor: active.palette.text },
-          // The base theme's focused rule is this specific, as in One Dark.
-          "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
-            { backgroundColor: code.selection },
+          ".cm-dropCursor": { borderLeftColor: active.palette.text },
+          ".cm-content ::selection": { backgroundColor: code.selection },
           ".cm-searchMatch": { backgroundColor: code.match },
           ".cm-searchMatch.cm-searchMatch-selected": {
             backgroundColor: code.matchCurrent,
@@ -867,13 +873,6 @@ export default function FileEditor({
         });
       },
     });
-    // A key that waits for more, such as g, z, or a count, keeps the block
-    // cursor; as in Vim, only an operator (d, c, y…) that waits for its motion
-    // draws the half block, which the cursor takes from a pending status.
-    cm.on("vim-keypress", () => {
-      const vim = cm.state.vim as { status?: string; inputState?: { operator?: unknown } };
-      if (vim && !vim.inputState?.operator) vim.status = "";
-    });
     // Vim signals before executing the operator. Observe its completed yank in
     // the same input task; register 0 changes even when yanking identical text.
     cm.on("vim-command-done", () => {
@@ -894,15 +893,12 @@ export default function FileEditor({
         );
       });
     });
-    // Reattaching a document starts a new Vim Normal-mode session.
-    // oxlint-disable-next-line react/set-state-in-effect
-    setMode("NORMAL");
-    cm.on("vim-mode-change", (event: { mode: string }) => {
-      if (event.mode === "insert") {
+    const unwatch = watchVim(editor, (next) => {
+      if (next === "insert") {
         firstInsert = true;
         joinChange = !!cm.curOp?.lastChange;
       }
-      setMode(event.mode.toUpperCase());
+      setMode(next.toUpperCase());
     });
     const { line: wanted, endLine, revealed } = latest.current.context;
     if (wanted && revealed !== undefined && revealed !== draft.revealed) {
@@ -921,13 +917,7 @@ export default function FileEditor({
     const manualScroll = () => {
       cursorMotionAt = 0;
     };
-    let scrollMotionTimer: ReturnType<typeof setTimeout>;
     const followScroll = () => {
-      // CodeMirror rebases cursor-layer coordinates while scrolling. Interpolating
-      // those corrections makes the cursor lag behind its character.
-      editor.dom.dataset.scrolling = "true";
-      clearTimeout(scrollMotionTimer);
-      scrollMotionTimer = setTimeout(() => delete editor.dom.dataset.scrolling, 100);
       // CodeMirror scrolls after moving the cursor. Keep that cursor as the anchor;
       // wheel, touch and scrollbar input instead follow the viewport.
       if (performance.now() - cursorMotionAt < 200) return;
@@ -983,7 +973,7 @@ export default function FileEditor({
       restoreFocus.current = editor.hasFocus;
       stopped = true;
       clearTimeout(timer);
-      clearTimeout(scrollMotionTimer);
+      unwatch?.();
       worker.terminate();
       actions.delete(cm);
       drafts.update(draft, {

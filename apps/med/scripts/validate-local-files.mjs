@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { removeGitEnvironment } from "./git-environment.mjs";
 import { installFakeGh } from "./fake-gh.mjs";
+import { openClassic } from "./validate-workspace.mjs";
 
 removeGitEnvironment();
 // Med must never reach GitHub here: gh is a stand-in (scripts/fake-gh.mjs).
@@ -201,7 +202,8 @@ try {
   const viewHeight = await page
     .locator(".med-editor-header")
     .evaluate((node) => node.getBoundingClientRect().height);
-  assert.equal(viewHeight, 32);
+  // The file header shares the tree heading’s 44px row.
+  assert.equal(viewHeight, 44);
   await page.getByRole("button", { name: "Theme", exact: true }).click();
   const themeInput = page.getByRole("combobox", { name: "Search themes" });
   await themeInput.fill("");
@@ -213,7 +215,14 @@ try {
   await page.keyboard.type("gg0i");
   const insertCaret = page.locator(".cm-cursorLayer:not(.cm-vimCursorLayer) .cm-cursor").first();
   await insertCaret.waitFor({ state: "attached" });
-  assert.equal(await insertCaret.evaluate((node) => getComputedStyle(node).borderLeftWidth), "2px");
+  const thickness = await insertCaret.evaluate(async (node) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      width: node.getBoundingClientRect().width * devicePixelRatio,
+      expected: Math.max(2, Math.round(1.5 * devicePixelRatio)),
+    };
+  });
+  assert.ok(Math.abs(thickness.width - thickness.expected) < 0.05, JSON.stringify(thickness));
   assert.equal(await insertCaret.evaluate((node) => getComputedStyle(node).borderRadius), "999px");
   const [caretFrames] = await Promise.all([
     insertCaret.evaluate(
@@ -252,7 +261,8 @@ try {
       new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }),
     );
   }, committed);
-  await page.getByText("Dropped file · preview only", { exact: true }).waitFor();
+  await page.getByText("Read-only", { exact: true }).filter({ visible: true }).waitFor();
+  await page.getByRole("tab", { name: /ReadingQueue\.java/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Save", exact: true }).count(), 0);
   await page.waitForFunction(() =>
@@ -292,7 +302,9 @@ try {
     409,
   );
   await page.evaluate(() => localStorage.setItem("med:theme:v1", "graphite-light"));
-  await page.goto(`${origin}/review/${review.id}`);
+  const reviewPath = "/review/" + review.id;
+  await page.goto(origin + reviewPath);
+  await openClassic(page, reviewPath);
   await page.locator('[data-tooltip="Open full file · ReadingQueue.java"]').click();
   // The file's header has no Open before or after; ⌘K does, once the file is
   // in the editor.
@@ -339,12 +351,13 @@ try {
       new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }),
     );
   });
-  await page.getByText("Dropped file · preview only", { exact: true }).waitFor();
+  await page.getByText("Read-only", { exact: true }).filter({ visible: true }).waitFor();
+  await page.getByRole("tab", { name: /scratch\.txt/ }).waitFor();
   await page.getByRole("button", { name: "Repositories", exact: true }).click();
   await marker("working").first().waitFor();
   await page.goBack();
   await page.getByRole("region", { name: "Standalone files" }).waitFor();
-  await page.getByText("Dropped file · preview only", { exact: true }).waitFor();
+  await page.getByText("Read-only", { exact: true }).filter({ visible: true }).waitFor();
   await page.goForward();
   await marker("working").first().waitFor();
   assert.deepEqual(errors, []);
@@ -356,7 +369,7 @@ try {
     checks: [
       "Files commands and on-demand absolute path dialog",
       "theme search retains focus in viewer and editor",
-      "2 px rounded insert caret with intermediate animation frames",
+      "pixel-aligned rounded insert caret with intermediate animation frames",
       "Files and repositories browser Back/Forward",
       "authenticated exact-file access",
       "no write before open",

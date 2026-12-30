@@ -77,27 +77,6 @@
 .med-editor-body .cm-editor {
   height: 100%;
 }
-/* Match the read-only Vim caret. The layer scrolls with the document, so
-   scrolling does not need to animate cursor coordinates. CodeMirror draws the
-   insert caret in its selection layer; its native text caret stays hidden. */
-.med-editor .cm-vimCursorLayer .cm-fat-cursor,
-.med-editor .cm-cursorLayer:not(.cm-vimCursorLayer) .cm-cursor {
-  transition:
-    left 65ms ease-out,
-    top 65ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .med-editor .cm-vimCursorLayer .cm-fat-cursor,
-  .med-editor .cm-cursorLayer:not(.cm-vimCursorLayer) .cm-cursor {
-    transition: none;
-  }
-}
-
-.med-editor .cm-cursorLayer:not(.cm-vimCursorLayer) .cm-cursor {
-  border-left-width: 2px;
-  border-radius: calc(999px * var(--med-round, 1));
-}
-
 .med-editor .med-editor-attribution .cm-gutterElement {
   padding: 0;
 }
@@ -188,11 +167,6 @@
 .med-editor .med-editor-header [data-med-tool-button][aria-pressed="true"] {
   color: var(--edit-accent);
   background: color-mix(in srgb, var(--edit-accent) 12%, transparent);
-}
-
-.med-editor .cm-editor[data-scrolling] .cm-fat-cursor,
-.med-editor .cm-editor[data-scrolling] .cm-cursor {
-  transition: none;
 }
 
 /* A comment on the file, or the box to write one, under its last line. */

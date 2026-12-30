@@ -5,7 +5,6 @@ import { SearchQuery, setSearchQuery } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
 import {
   Decoration,
-  drawSelection,
   EditorView,
   highlightActiveLine,
   keymap,
@@ -15,7 +14,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import { vim } from "@replit/codemirror-vim";
+import { vimEditing, watchVim, editorSelection } from "@workbench/markdown-editor";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { codeColors, highlightRules } from "../../../code-colors";
 import { searchRanges } from "../../../data/search-highlights";
@@ -162,9 +161,9 @@ function FileWithFind() {
       state: EditorState.create({
         doc: FILTERS_TS,
         extensions: [
-          vim(),
+          vimEditing(),
+          editorSelection,
           lineNumbers(),
-          drawSelection(),
           highlightActiveLine(),
           findInFile(),
           keymap.of(defaultKeymap),
@@ -208,6 +207,7 @@ function FileWithFind() {
         ],
       }),
     });
+    const unwatch = watchVim(view, () => {});
     // The screen: Vim's / with "label" typed, on its second match.
     view.dispatch({ selection: { anchor: view.state.doc.line(20).from } });
     openFind(view, "/");
@@ -215,7 +215,10 @@ function FileWithFind() {
     jump(view, false);
     const input = parent.current!.querySelector<HTMLInputElement>(".med-find-panel input");
     requestAnimationFrame(() => input?.focus());
-    return () => view.destroy();
+    return () => {
+      unwatch?.();
+      view.destroy();
+    };
   }, [active]);
   return <div ref={parent} {...stylex.props(styles.editor)} />;
 }

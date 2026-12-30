@@ -1,4 +1,4 @@
-import { RegExpCursor, setSearchQuery } from "@codemirror/search";
+import { RegExpCursor, SearchQuery, setSearchQuery } from "@codemirror/search";
 import { RangeSetBuilder, StateEffect, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from "@codemirror/view";
 import { Vim, CodeMirror, getCM, type Pos } from "@replit/codemirror-vim";
@@ -164,7 +164,7 @@ type Prompt = {
 // and repeat. In particular a bare { is searchable while \q is incomplete.
 // \c and \C override smartcase. An escaped backslash stays literal.
 function compile(pattern: string, insensitive: boolean) {
-  const source = pattern.replace(/\\.|{\d+(?:,\d*)?}|[{}]/g, (part) => {
+  const source = pattern.replace(/\\(?:[pPu]\{[^}]*\}|.)|{\d+(?:,\d*)?}|[{}]/g, (part) => {
     if (part === "\\c" || part === "\\C") {
       insensitive = part === "\\c";
       return "";
@@ -175,11 +175,113 @@ function compile(pattern: string, insensitive: boolean) {
   return new RegExp(source, insensitive ? "imu" : "mu");
 }
 
+// Replit keeps the current query as a RegExp. Preserve the host's actual
+// SearchQuery alongside it. Literal normalization and language-specific
+// word boundaries cannot be represented by adding \b to a JS expression.
+const hostQueries = new WeakMap<RegExp, SearchQuery>();
+
+type Hit = { from: number; to: number; match?: string[] };
+
+// Provide CM5's bidirectional cursor over the same ordered hits as the bar.
+// Vim still performs the wrap, count, jump, selection and operator itself.
+function searchCursor(
+  cm: CodeMirror,
+  query: SearchQuery,
+  pos: Pos,
+): ReturnType<CodeMirror["getSearchCursor"]> {
+  // Replit wraps backward with new Pos(lastLine) and no column.
+  const start = pos.ch == null ? cm.cm6.state.doc.length + 1 : cm.indexFromPos(pos);
+  let hit: Hit | undefined;
+  let empty = false;
+  let forward: Iterator<Hit> | undefined;
+  let previousBack: boolean | undefined;
+  function match() {
+    return hit ? (hit.match ?? [cm.cm6.state.sliceDoc(hit.from, hit.to)]) : null;
+  }
+  function find(back = false) {
+    const state = cm.cm6.state;
+    // gn/gN probe in the opposite direction, then reverse the same cursor.
+    // Ordinary N can land on the start of a containing match. On reversal
+    // gn must still include that match, even if it was the first in the file.
+    const reversed = previousBack !== undefined && back !== previousBack;
+    previousBack = back;
+    if (reversed && !back && hit && hit.from < start && start < hit.to) return match();
+    // gN probing past the final hit must be able to select it at its start.
+    const limit = hit
+      ? back
+        ? hit.from
+        : hit.to + Number(empty)
+      : start + Number(reversed && back);
+    hit = undefined;
+    const cursor = back ? query.getCursor(state) : (forward ?? query.getCursor(state));
+    forward = back ? undefined : cursor;
+    for (let next = cursor.next(); !next.done; next = cursor.next()) {
+      if (back) {
+        if (next.value.from >= limit) break;
+        hit = next.value;
+      } else if (next.value.from >= limit) {
+        hit = next.value;
+        break;
+      }
+    }
+    if (!hit) forward = undefined;
+    // A substitute can remove a match completely. Advance an extra unit
+    // only if the original hit was zero-width.
+    empty = !!hit && hit.from === hit.to;
+    return match();
+  }
+  return {
+    find,
+    findNext: () => find(),
+    findPrevious: () => find(true),
+    from: () => hit && cm.posFromIndex(hit.from),
+    to: () => hit && cm.posFromIndex(hit.to),
+    get match() {
+      return match();
+    },
+    replace(text) {
+      if (!hit) return;
+      cm.replaceRange(text, cm.posFromIndex(hit.from), cm.posFromIndex(hit.to));
+      hit.to = hit.from + cm.cm6.state.toText(text).length;
+      forward = undefined;
+    },
+  };
+}
+
+export function cancelVimSearch(view: EditorView) {
+  prompts.get(view)?.cancel();
+}
+
 // The regular adapter closes via a blur timer and refocuses the old pane.
 // Keep the standard Vim panel and command/history handlers, owning just
 // this prompt's lifecycle so a pending d/ cannot follow focus across panes.
 export function watchSearch(cm: CodeMirror) {
   const view = cm.cm6;
+  const { getSearchCursor, addOverlay } = cm;
+  cm.getSearchCursor = function (pattern, pos) {
+    const query = hostQueries.get(pattern);
+    if (query) return searchCursor(cm, query, pos);
+    // The adapter's legacy brace escaping breaks valid \p{L} and \u{...}.
+    if (/\\[pPu]\{/.test(pattern.source))
+      return searchCursor(
+        cm,
+        new SearchQuery({
+          search: pattern.source,
+          regexp: true,
+          caseSensitive: !pattern.ignoreCase,
+        }),
+        pos,
+      );
+    return getSearchCursor.call(this, pattern, pos);
+  };
+  cm.addOverlay = function (overlay) {
+    const query = hostQueries.get(overlay.query);
+    if (!query) return addOverlay.call(this, overlay);
+    // Match Replit's overlay lifecycle without changing the bar's options.
+    this.cm6Query = Object.assign(new SearchQuery(query), { forVim: true });
+    view.dispatch({ effects: setSearchQuery.of(this.cm6Query) });
+    return this.cm6Query;
+  };
   let origin: ReturnType<typeof view.scrollSnapshot> | undefined;
   let status: HTMLElement | undefined;
   let stopped = false;
@@ -284,6 +386,26 @@ export function watchSearch(cm: CodeMirror) {
   return () => {
     stopped = true;
     prompts.get(view)?.cancel();
+    cm.getSearchCursor = getSearchCursor;
+    cm.addOverlay = addOverlay;
     delete state.searchPreview;
   };
+}
+
+// Host find bars can have their own presentation and query options. Commit
+// the accepted pattern once so n, N, dn and cN run the same Vim motion.
+export function rememberVimSearch(view: EditorView, query: SearchQuery, backwards = false) {
+  const cm = getCM(view);
+  if (!cm?.state.vim || !query.valid) return;
+  // The global flag distinguishes a host query from a subsequent native
+  // search with identical source. Replit compares both source and flags.
+  const source = query.regexp ? query.search : query.search.replace(/[.*+?^$}{()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(source, query.caseSensitive ? "gmu" : "gimu");
+  hostQueries.set(pattern, query);
+  const global = Vim.getVimGlobalState_();
+  global.query = pattern;
+  global.isReversed = backwards;
+  global.registerController.getRegister("/").setText(pattern.source);
+  global.searchHistoryController.pushInput(pattern.source);
+  global.searchHistoryController.reset();
 }

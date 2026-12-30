@@ -1409,7 +1409,7 @@ const scenes: Record<string, () => Promise<void>> = {
     await until(() => content() && visible("[data-file-comment]"));
     const [{ EditorView }, { Vim, getCM }] = await Promise.all([
       import("@codemirror/view"),
-      import("@replit/codemirror-vim"),
+      import("@workbench/markdown-editor"),
     ]);
     const editor = EditorView.findFromDOM(content()!)!;
     editor.focus();
@@ -1439,7 +1439,7 @@ const scenes: Record<string, () => Promise<void>> = {
     await until(content);
     const [{ EditorView }, { Vim, getCM }] = await Promise.all([
       import("@codemirror/view"),
-      import("@replit/codemirror-vim"),
+      import("@workbench/markdown-editor"),
     ]);
     const editor = EditorView.findFromDOM(content()!)!;
     editor.focus();
