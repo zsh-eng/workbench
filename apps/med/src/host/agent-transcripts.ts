@@ -954,15 +954,14 @@ export async function transcriptTurns(
     let offset = previous?.scanned ?? 0;
     while (offset < info.size) {
       const length = Math.min(PAGE_BYTES, info.size - offset);
-      const chunk = Buffer.alloc(length);
-      const { bytesRead } = await handle.read(chunk, 0, length, offset);
-      if (!bytesRead) break;
-      const buffer = chunk.subarray(0, bytesRead);
+      // A short file read is not evidence of a line larger than a page.
+      const buffer = Buffer.alloc(length);
+      await readExactly(handle, buffer, offset);
       const end = buffer.lastIndexOf(10);
       // One line longer than a page: skip it whole.
       if (end < 0) {
-        if (offset + bytesRead >= info.size) break;
-        const next = await nextLine(handle, offset + bytesRead, info.size);
+        if (offset + length >= info.size) break;
+        const next = await nextLine(handle, offset + length, info.size);
         if (next === undefined) break;
         offset = next;
         continue;
