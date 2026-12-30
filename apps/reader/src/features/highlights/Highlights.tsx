@@ -643,7 +643,22 @@ function HighlightPage({
     });
     void navigate(readerPath(book.id, book.title));
   };
-  const [sharing, setSharing] = useState<{ id: string; open: boolean; passage: PassageImage }>();
+  // Freeze the text and attribution together. Each opening starts on page
+  // one, even if the previous sheet is still animating out for this mark.
+  const [sharing, setSharing] = useState<{
+    request: number;
+    open: boolean;
+    passage: PassageImage;
+  }>();
+  const shareAction = ({ passage, book }: Entry) => {
+    if (!passage?.trim()) return;
+    return () =>
+      setSharing((previous) => ({
+        request: (previous?.request ?? 0) + 1,
+        open: true,
+        passage: { text: passage, title: book.title, author: book.author },
+      }));
+  };
   const row = (entry: Entry, meta: string) => (
     <EntryRow
       passage={entry.passage}
@@ -661,20 +676,7 @@ function HighlightPage({
       review={
         entry.reviewBookId && <ReviewHighlight bookId={entry.reviewBookId} markId={entry.id} />
       }
-      onShare={
-        entry.passage?.trim()
-          ? () =>
-              setSharing({
-                id: entry.id,
-                open: true,
-                passage: {
-                  text: entry.passage!,
-                  title: entry.book.title,
-                  author: entry.book.author,
-                },
-              })
-          : undefined
-      }
+      onShare={shareAction(entry)}
       earlier={entry.earlier}
       onOpen={entry.imported && !entry.target ? undefined : () => open(entry)}
     />
@@ -707,7 +709,7 @@ function HighlightPage({
           isOpen={sharing.open}
           onOpenChange={(open) => setSharing({ ...sharing, open })}
         >
-          <SharePassage key={sharing.id} passage={sharing.passage} />
+          <SharePassage key={sharing.request} passage={sharing.passage} />
         </DetentSheet>
       )}
       <PlaceHeader

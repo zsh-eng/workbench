@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, Share } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Download, Share } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { layOutPassage, type PassageImage } from "./passage-image";
@@ -69,7 +69,7 @@ function Paper({ layout, index }: { layout: Layout; index: number }) {
     share: boolean;
     alt: string;
   } | null>();
-  const [failed, setFailed] = useState(false);
+  const [feedback, setFeedback] = useState("");
   useEffect(() => {
     let live = true;
     let url: string | undefined;
@@ -93,12 +93,26 @@ function Paper({ layout, index }: { layout: Layout; index: number }) {
       if (url) URL.revokeObjectURL(url);
     };
   }, [layout, index]);
+  // A desktop browser may allow pasting a PNG into a post without
+  // offering a system share sheet. Keep the download in both cases.
+  const canCopy =
+    typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
+  async function copy() {
+    if (!file) return;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": file.data })]);
+      setFeedback("Image copied.");
+    } catch {
+      setFeedback("Couldn’t copy. Download the image instead.");
+    }
+  }
   async function share() {
     if (!file) return;
     try {
       await navigator.share({ files: [file.data] });
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) setFailed(true);
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        setFeedback("Couldn’t share. Download the image instead.");
     }
   }
   return (
@@ -114,26 +128,31 @@ function Paper({ layout, index }: { layout: Layout; index: number }) {
       <div className={layout.count === 1 ? "mt-4 shrink-0" : "shrink-0"}>
         {file ? (
           <>
-            {failed && (
+            {feedback && (
               <p role="status" className="mb-2 text-sm">
-                Couldn’t share. Download the image instead.
+                {feedback}
               </p>
             )}
             <div className="flex justify-center gap-2">
               <Button
                 render={<a href={file.url} download={file.data.name} />}
-                variant={file.share ? "outline" : "default"}
+                variant={file.share || canCopy ? "outline" : "default"}
                 className="h-11 flex-1 rounded-full px-2"
               >
                 <Download />
                 Download PNG
               </Button>
-              {file.share && (
+              {file.share ? (
                 <Button className="h-11 flex-1 rounded-full px-2" onClick={share}>
                   <Share />
                   Share
                 </Button>
-              )}
+              ) : canCopy ? (
+                <Button className="h-11 flex-1 rounded-full px-2" onClick={copy}>
+                  <Copy />
+                  Copy image
+                </Button>
+              ) : null}
             </div>
           </>
         ) : (

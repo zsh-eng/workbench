@@ -34,7 +34,9 @@ Epochs keep events from old layout work from overwriting newer results on the ma
 
 ## Reading fonts
 
-`src/lib/reading-fonts.ts` lists the fonts in Appearance → Type. Each has one CSS font-family list that the worker measures and the page renders, so the two lay text out alike. Name every family and end with a generic family. System uses `system-ui, sans-serif` throughout. On a Mac, Chromium previously drew System and Source Sans in the same bundled Source Sans 3 face. With native System at 18 px, “A new day begins with reading the morning papers and having a coffee.” measured 572.156 px in Chromium and 572.152 px in its pagination worker. Across regular, semibold, bold and italic samples from 14 to 32 px, the largest differences rounded to 0.02 px in Chromium and 0.01 px in WebKit. Keep optical sizing on auto.
+`src/lib/reading-fonts.ts` lists the fonts in Appearance → Type. The main thread resolves each choice to one CSS font-family list. `buildPaginationConfig` sends that list to the worker as the body and heading families. The worker measures the same list the page renders and never repeats the device font check. Name every family and end with a generic family.
+
+System uses `system-ui, sans-serif` throughout. Chromium on macOS previously drew System and Source Sans in the same bundled Source Sans 3 face. Keep optical sizing on auto. A CSS family name alone is no proof of the face in use. The browser tests measure a sample against different fallback families and check the rendered page margins.
 
 The browser may hide installed fonts. A local canvas check compares Seravek against a monospace fallback when the list opens or a saved book needs it. If unavailable, the book and the selected tile use Source Sans. The saved Seravek ID survives so it can be used again when available.
 

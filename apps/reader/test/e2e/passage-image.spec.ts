@@ -104,7 +104,13 @@ test("long highlights paginate without losing text and file sharing keeps a down
   await share.click();
   await expect(page.locator("body")).toHaveAttribute("data-shared", `passage-${parts.length}.png`);
   await expect(dialog.getByText(/Couldn’t share/)).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Download PNG" })).toBeInViewport({ ratio: 1 });
+  const download = dialog.getByRole("link", { name: "Download PNG" });
+  await expect(download).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Share passage" }).click();
+  await expect(download).toHaveAttribute("download", "passage-1.png");
+  await expect(dialog.getByText(/Couldn’t share/)).toHaveCount(0);
 });
 
 test.describe("touch sharing", () => {
@@ -170,4 +176,37 @@ test("a stalled italic font still produces a downloadable local-serif PNG", asyn
   );
   await expect(page.locator("body")).toHaveAttribute("data-used-fonts", /Georgia/);
   await expect(page.locator("body")).not.toHaveAttribute("data-used-fonts", /Garamond/);
+});
+
+test("without file sharing, Copy image offers the displayed PNG and handles denial", async ({
+  page,
+}) => {
+  await passages(page);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async write([item]: ClipboardItem[]) {
+          if (document.body.dataset.copied) throw new DOMException("Denied", "NotAllowedError");
+          const blob = await item.getType("image/png");
+          const shown = await fetch(
+            document.querySelector<HTMLImageElement>('[role="dialog"] img')!.src,
+          );
+          const a = new Uint8Array(await blob.arrayBuffer());
+          const b = new Uint8Array(await shown.arrayBuffer());
+          if (a.length > 0 && a.length === b.length && a.every((v, i) => b[i] === v))
+            document.body.dataset.copied = blob.type;
+        },
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Share passage" }).first().click();
+  const dialog = await waitForSheet(page, "Share passage");
+  const copy = dialog.getByRole("button", { name: "Copy image" });
+  await copy.click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", "image/png");
+  await expect(dialog.getByText("Image copied.")).toBeVisible();
+  await copy.click();
+  await expect(dialog.getByText(/Couldn’t copy/)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Download PNG" })).toBeInViewport({ ratio: 1 });
 });

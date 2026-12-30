@@ -125,7 +125,28 @@ test("every sans font keeps justified pages inside their margins", async ({ page
     await page.goto(`/reader/${localBook.id}?font=${font}`);
     await waitForReaderReady(page);
     await turnToText(page);
-    expect(await pageFont(page)).toMatch(family);
+    const stack = await pageFont(page);
+    expect(stack).toMatch(family);
+    // Computed CSS still names an unavailable font. Check that the page
+    // actually draws its first family, independent of the fallback choice.
+    const widths = await page.evaluate(async (stack) => {
+      const face = stack.split(",")[0];
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:fixed;visibility:hidden;font-size:32px;white-space:nowrap";
+      probe.textContent = "Making sense of 123 wide & narrow letters";
+      document.body.append(probe);
+      try {
+        await document.fonts.ready;
+        return [stack, face + ", monospace", face + ", serif"].map((family) => {
+          probe.style.fontFamily = family;
+          return probe.getBoundingClientRect().width;
+        });
+      } finally {
+        probe.remove();
+      }
+    }, stack);
+    expect(widths[0]).toBeGreaterThan(0);
+    expect(new Set(widths).size, stack).toBe(1);
     expect(await expectTextToFit(page)).toBeGreaterThan(5);
   }
 });
