@@ -14,6 +14,7 @@ import { designDiffChecks, guideDiffChecks, startOnLine } from "./validate-diff-
 import { documentChecks } from "./validate-document.mjs";
 import { changesPanelChecks } from "./validate-changes-panel.mjs";
 import { documentFindChecks } from "./validate-document-find.mjs";
+import { stability } from "./validate-stability.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
@@ -51,6 +52,7 @@ const groups = {
   window: windowChecks,
   columns,
   newThread,
+  stability,
   continuity,
   async combinations({ page, panel, check, row, world, origin }) {
     await row("Daylight saving times").click();

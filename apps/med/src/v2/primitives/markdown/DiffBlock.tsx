@@ -19,7 +19,7 @@ import {
 import { threadsOfDiff } from "@/v2/behaviors/review-file";
 import { useLatest } from "@/v2/effects/use-latest";
 import { useNearView } from "@/v2/effects/use-near-view";
-import { DiffLines } from "@/v2/primitives/code/DiffLines";
+import { diffHeight, DiffLines } from "@/v2/primitives/code/DiffLines";
 import {
   CommentDraft,
   CommentThreadView,
@@ -31,8 +31,6 @@ import { ease, font, tokens } from "@/v2/theme/tokens.stylex";
 
 /** A diff with more lines than this starts closed: the reader opens it. */
 const LONG = 600;
-/** The height of one line of a diff, to keep its place before it is drawn. */
-const LINE = 21;
 /** The page's scroller: a diff is drawn when it comes near its view. */
 const SCROLLER = '[data-slot="document-scroller"]';
 
@@ -217,7 +215,7 @@ function DiffFile({
       </button>
       {open && (
         // The lines keep their place before they are drawn, so the page does not jump.
-        <div ref={place} {...stylex.props(!drawn && styles.reserve(file.unifiedLineCount * LINE))}>
+        <div ref={place} {...stylex.props(!drawn && styles.reserve(diffHeight(file)))}>
           {drawn && (
             <DiffLines<UnderLine>
               file={file}
@@ -276,6 +274,17 @@ export function DiffBlock({
   threads: readonly CommentThread[];
   wiring: DiffThreads;
 }) {
+  // Avoid presenting a stack of closed files that immediately expands
+  // under the pointer. Keep existing comments and any prior patch visible.
+  if (loading && !diffs.size && !threads.length && !draftOnly) {
+    return (
+      <div data-slot="diff-block" {...stylex.props(styles.pending)}>
+        <span role="status" {...stylex.props(motion.delayed)}>
+          Reading changes…
+        </span>
+      </div>
+    );
+  }
   const { lines } = threadsOfDiff(threads, paths);
   return (
     <div data-slot="diff-block" {...stylex.props(styles.block)}>
@@ -301,6 +310,13 @@ const NONE: readonly CommentThread[] = [];
 const narrow = "@container (max-width: 915px)";
 
 const styles = stylex.create({
+  pending: {
+    minHeight: 42,
+    display: "flex",
+    alignItems: "center",
+    fontSize: 13,
+    color: tokens.muted,
+  },
   block: { display: "flex", flexDirection: "column", gap: 8, minWidth: 0 },
   file: {
     minWidth: 0,

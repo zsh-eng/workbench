@@ -1,5 +1,5 @@
 import type { FileDiffMetadata } from "@pierre/diffs";
-import { diffsOfPatch } from "@/shared/diff-lines";
+import { diffsOfPatch, type DiffSide } from "@/shared/diff-lines";
 
 // Reads of one file's diff as Pierre parses it. The host quotes code with
 // them when it writes a review file, so the code is in `@/shared`.
@@ -32,4 +32,31 @@ export function diffsOfPatchAfter(patch: string, before?: PatchDiffs): PatchDiff
     }
   }
   return { diffs, parts };
+}
+
+/** Unified display order, shared by Find and the first, uncoloured paint.
+ * Read an unchanged line from the new side, and removals before additions.
+ */
+export function eachDiffLine(
+  file: FileDiffMetadata,
+  read: (side: DiffSide, index: number, line: number, context?: boolean) => void,
+  gap?: (lines: number) => void,
+) {
+  for (const hunk of file.hunks) {
+    if (hunk.collapsedBefore) gap?.(hunk.collapsedBefore);
+    // The number of the line at an index of the file's lines, in this hunk.
+    const added = (index: number) => hunk.additionStart + (index - hunk.additionLineIndex);
+    const removed = (index: number) => hunk.deletionStart + (index - hunk.deletionLineIndex);
+    for (const part of hunk.hunkContent) {
+      if (part.type === "context") {
+        for (let at = 0; at < part.lines; at++)
+          read("new", part.additionLineIndex + at, added(part.additionLineIndex + at), true);
+        continue;
+      }
+      for (let at = 0; at < part.deletions; at++)
+        read("old", part.deletionLineIndex + at, removed(part.deletionLineIndex + at));
+      for (let at = 0; at < part.additions; at++)
+        read("new", part.additionLineIndex + at, added(part.additionLineIndex + at));
+    }
+  }
 }

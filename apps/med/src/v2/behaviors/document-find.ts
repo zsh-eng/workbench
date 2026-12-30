@@ -1,5 +1,5 @@
 import type { FileDiffMetadata } from "@pierre/diffs";
-import type { DiffSide } from "@/v2/behaviors/diff-lines";
+import { eachDiffLine, type DiffSide } from "@/v2/behaviors/diff-lines";
 import type { DocumentPage } from "@/v2/behaviors/document-page";
 import type { CommentThread } from "@/v2/behaviors/markdown-comments";
 import { threadsOfDiff } from "@/v2/behaviors/review-file";
@@ -75,22 +75,7 @@ export function diffMatches(file: FileDiffMetadata, pattern: RegExp): LineMatch[
     const count = text === undefined ? 0 : countIn(text.replace(/\r?\n$/, ""), pattern);
     if (count > 0) found.push({ side, line, count });
   };
-  for (const hunk of file.hunks) {
-    // The number of the line at an index of the file's lines, in this hunk.
-    const added = (index: number) => hunk.additionStart + (index - hunk.additionLineIndex);
-    const removed = (index: number) => hunk.deletionStart + (index - hunk.deletionLineIndex);
-    for (const part of hunk.hunkContent) {
-      if (part.type === "context") {
-        for (let at = 0; at < part.lines; at++)
-          read("new", part.additionLineIndex + at, added(part.additionLineIndex + at));
-        continue;
-      }
-      for (let at = 0; at < part.deletions; at++)
-        read("old", part.deletionLineIndex + at, removed(part.deletionLineIndex + at));
-      for (let at = 0; at < part.additions; at++)
-        read("new", part.additionLineIndex + at, added(part.additionLineIndex + at));
-    }
-  }
+  eachDiffLine(file, read);
   return found;
 }
 
