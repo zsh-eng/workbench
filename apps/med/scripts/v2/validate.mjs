@@ -78,6 +78,40 @@ const groups = {
       }
     }
 
+    // Emulate the space reserved by macOS and Windows when the installed
+    // app hides its title bar, then restore the regular browser chrome.
+    for (const [left, right, height] of [
+      [84, 0, 38],
+      [0, 140, 40],
+      [0, 0, 36],
+    ]) {
+      await page.evaluate(
+        ([left, right, height]) => {
+          const root = document.documentElement;
+          if (left || right) root.dataset.titlebar = "overlay";
+          else delete root.dataset.titlebar;
+          for (const [name, size] of Object.entries({
+            "titlebar-left": left,
+            "titlebar-right": right,
+            "titlebar-height": left || right ? height : 0,
+            "top-row": height,
+          }))
+            root.style.setProperty("--med-" + name, size + "px");
+        },
+        [left, right, height],
+      );
+      for (let i = 0; i < 2; i++) {
+        const rect = await toggle.boundingBox();
+        const end = await panel("Notes").boundingBox();
+        check(
+          "window controls clear the toolbar",
+          rect.x >= left &&
+            Math.abs(rect.y + rect.height / 2 - height / 2) < 1 &&
+            end.x + end.width <= 1440 - right,
+        );
+        await toggle.click();
+      }
+    }
     for (const width of [390, 320, 768]) {
       await page.setViewportSize({ width, height: 640 });
       await input.waitFor();
@@ -86,8 +120,19 @@ const groups = {
         await input.evaluate((el) => el.closest("main").clientWidth === innerWidth),
       );
       await toggle.click();
-      await row("Daylight saving times").click();
-      await input.waitFor();
+      const selectedRow = page.locator('[data-sidebar-row][aria-selected="true"]');
+      await selectedRow.press("ArrowUp");
+      check(
+        width + "px arrows browse the list",
+        await selectedRow.evaluate(
+          (el) =>
+            document.activeElement !== el &&
+            document.activeElement.hasAttribute("data-sidebar-row"),
+        ),
+      );
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await input.waitFor({ timeout: 5000 });
       check(width + "px list returns to draft", (await input.inputValue()) === "Keep this draft");
       await panel("Thread inspector").click();
       check(

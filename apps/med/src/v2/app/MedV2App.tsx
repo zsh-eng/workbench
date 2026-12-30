@@ -65,7 +65,7 @@ export default function MedV2App() {
   const [reviewAs, setReviewAs] = useState<ReviewAs>("file");
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
-  if (rightExpandedWanted && !desktopPanel[0]) setRightExpanded(false);
+  if (rightExpandedWanted && !compact && !rightSidebarOpen) setRightExpanded(false);
   // The address can name a page (`/usage`) or a review (`/review/<id>`).
   const [mainMode, setMainMode] = useState<MainMode>(() => modeOfPath(location.pathname));
   const [pendingReviewId, setPendingReviewId] = useState<string | null>(() =>
@@ -259,7 +259,6 @@ export default function MedV2App() {
     if (
       event.key === "Escape" &&
       (rightExpanded || (compact && leftSidebarOpen)) &&
-      !event.defaultPrevented &&
       !palette &&
       !(
         event.target instanceof Element &&
@@ -350,6 +349,7 @@ export default function MedV2App() {
       {/* Full-height Left Sidebar matching original Med 1:1 */}
       {leftSidebarOpen && (
         <LeftSidebar
+          compact={compact}
           view={sidebarView}
           onViewChange={setSidebarView}
           connecting={threadList === null}
@@ -442,7 +442,7 @@ export default function MedV2App() {
             rightPanel={rightPanel}
             rightExpanded={rightExpanded}
             onSelectRightPanel={(panel, expand) => {
-              if (expand) setRightExpanded(true);
+              if (expand && !compact) setRightExpanded(true);
               setRightPanel(panel);
               setRightSidebarOpen(true);
             }}

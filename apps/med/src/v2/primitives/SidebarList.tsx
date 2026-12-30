@@ -34,6 +34,8 @@ interface SidebarListProps extends SidebarMutationCallbacks {
   state: SidebarListState;
   dispatch: (action: SidebarListAction) => void;
   onSelect?: (item: SidebarItem) => void;
+  /** When the list replaces the thread, browse with arrows and open with Enter. */
+  activateOnArrows?: boolean;
 }
 
 interface OpenMenuState {
@@ -53,6 +55,7 @@ export function SidebarList({
   state,
   dispatch,
   onSelect,
+  activateOnArrows = true,
   onPinChange,
   onUnreadChange,
   onRename,
@@ -122,12 +125,16 @@ export function SidebarList({
       if (event.key === "Escape") closeFilter();
       return;
     }
+    const current =
+      (!activateOnArrows &&
+        target?.closest<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow) ||
+      state.selectedId;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const delta = event.key === "ArrowDown" ? 1 : -1;
       const order = sections.visibleOrder;
       if (order.length > 0) {
-        const cur = state.selectedId ? order.indexOf(state.selectedId) : -1;
+        const cur = current ? order.indexOf(current) : -1;
         const nextIndex =
           cur < 0
             ? delta > 0
@@ -136,14 +143,15 @@ export function SidebarList({
             : Math.max(0, Math.min(order.length - 1, cur + delta));
         const nextId = order[nextIndex];
         if (nextId) {
-          dispatch({ type: "select", id: nextId });
           rowRefs.current[nextId]?.focus();
+          if (!activateOnArrows) return;
+          dispatch({ type: "select", id: nextId });
           const nextItem = state.items.find((i) => i.id === nextId);
           if (nextItem) onSelect?.(nextItem);
         }
       }
-    } else if (event.key === "p" && state.selectedId && !event.metaKey && !event.ctrlKey) {
-      const targetItem = state.items.find((i) => i.id === state.selectedId);
+    } else if (event.key === "p" && current && !event.metaKey && !event.ctrlKey) {
+      const targetItem = state.items.find((i) => i.id === current);
       if (targetItem) {
         dispatch({ type: "toggle-pin", id: targetItem.id });
         onPinChange?.(targetItem, !targetItem.pinned);

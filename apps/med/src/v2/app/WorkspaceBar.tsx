@@ -4,7 +4,7 @@ import type { Thread } from "@/shared/threads";
 import { safeHttpUrl } from "@/v2/app/daemon-adapter";
 import type { MainMode, RightPanel } from "@/v2/app/types";
 import { focusOnMount } from "@/v2/effects/focus";
-import { useDocumentEvent } from "@/v2/effects/use-event";
+import { useDocumentEvent, useWindowEvent } from "@/v2/effects/use-event";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
@@ -110,6 +110,8 @@ export function WorkspaceBar({
     { capture: true },
   );
 
+  // A menu is anchored to a specific button position.
+  useWindowEvent("resize", () => setMenuState(null));
   const copyText = (value: string, label: string) => {
     setMenuState(null);
     void navigator.clipboard
@@ -128,7 +130,7 @@ export function WorkspaceBar({
   const pullUrl = safeHttpUrl(activeThread?.pullRequestUrl);
   const menuLeft =
     openMenu && typeof window !== "undefined"
-      ? Math.min(openMenu.x, window.innerWidth - 228)
+      ? Math.min(openMenu.x, window.innerWidth - 328)
       : (openMenu?.x ?? 0);
   const toggleCrumbMenu = (kind: "repo" | "branch", target: HTMLElement) => {
     if (!activeThread) return;
@@ -151,17 +153,29 @@ export function WorkspaceBar({
         // The page says its own name under the bar.
         <div {...stylex.props(styles.crumbs)}>
           {activeThread && (
-            <Button variant="ghost" pill xstyle={styles.backButton} onClick={onBackToThread}>
+            <Button
+              variant="ghost"
+              pill
+              aria-label="Back to thread"
+              xstyle={styles.backButton}
+              onClick={onBackToThread}
+            >
               <V2Icon name="arrow-left" size={14} />
-              Back to thread
+              <span {...stylex.props(styles.backLabel)}>Back to thread</span>
             </Button>
           )}
         </div>
       ) : mainMode.kind === "note" ? (
         <div {...stylex.props(styles.crumbs)}>
-          <Button variant="ghost" pill xstyle={styles.backButton} onClick={onBackToThread}>
+          <Button
+            variant="ghost"
+            pill
+            aria-label="Back to thread"
+            xstyle={styles.backButton}
+            onClick={onBackToThread}
+          >
             <V2Icon name="arrow-left" size={14} />
-            Back to thread
+            <span {...stylex.props(styles.backLabel)}>Back to thread</span>
           </Button>
           <span {...stylex.props(styles.part, styles.name)}>
             <span {...stylex.props(text.truncate)}>
@@ -320,6 +334,9 @@ export function WorkspaceBar({
                   onClick={() => {
                     const id = activeThread.repository!.id;
                     setMenuState(null);
+                    crumbsRef.current
+                      ?.querySelector<HTMLElement>('[data-slot="bar-repo"]')
+                      ?.focus();
                     onNewThreadInRepo(id);
                   }}
                 >
@@ -430,6 +447,7 @@ const styles = stylex.create({
     overflow: "hidden",
   },
   // The bar's type and the parts' height; the button's own hover colours.
+  backLabel: { display: { default: "inline", "@media (max-width: 560px)": "none" } },
   backButton: {
     flexShrink: 0,
     paddingBlock: 0,
@@ -458,7 +476,7 @@ const styles = stylex.create({
     position: "fixed",
     zIndex: 70,
     minWidth: 210,
-    maxWidth: 320,
+    maxWidth: "min(320px, calc(100vw - 16px))",
     padding: 4,
     borderRadius: radius.md,
     backgroundColor: tokens.menu,
@@ -505,7 +523,12 @@ const styles = stylex.create({
   },
   // The notice stays muted when it is hovered; it takes the button's hover fill.
   notice: {
-    maxWidth: "min(260px, 30vw)",
+    position: { default: "relative", "@media (max-width: 899px)": "fixed" },
+    top: { default: "auto", "@media (max-width: 899px)": "calc(var(--med-top-row) + 8px)" },
+    right: { default: "auto", "@media (max-width: 899px)": 8 },
+    zIndex: 10,
+    backgroundColor: { default: "transparent", "@media (max-width: 899px)": tokens.menu },
+    maxWidth: { default: "min(260px, 24vw)", "@media (max-width: 899px)": "90vw" },
     paddingBlock: 0,
     paddingInline: 8,
     marginRight: 6,

@@ -14,6 +14,7 @@ import { browserFetch } from "@/web/data/live";
 import { closeThread, deleteThread, pinThread, renameThread } from "@/web/data/tabs";
 
 interface LeftSidebarProps {
+  compact: boolean;
   view: SidebarView;
   onViewChange: Dispatch<SetStateAction<SidebarView>>;
   /** The threads stream has not answered yet. */
@@ -45,6 +46,7 @@ const FOOTER_PAGES: readonly { page: PageName; icon: V2IconName; label: string }
 
 /** The full-height left sidebar: history arrows, top actions, the list, and the bottom links. */
 export function LeftSidebar({
+  compact,
   view,
   onViewChange,
   connecting,
@@ -60,7 +62,10 @@ export function LeftSidebar({
   onUnreadChange,
 }: LeftSidebarProps) {
   return (
-    <aside data-slot="v2-left-sidebar" {...stylex.props(styles.sidebar)}>
+    <aside
+      data-slot="v2-left-sidebar"
+      {...stylex.props(styles.sidebar, compact && styles.fullWidth)}
+    >
       {/* The top row, as high as the workspace bar: the toggle, then Back and Forward. */}
       <div {...stylex.props(styles.topRow)} data-med-title-row="">
         <SidebarToggle open onToggle={onHide} />
@@ -115,6 +120,7 @@ export function LeftSidebar({
           <div {...stylex.props(styles.connecting)}>Connecting to Med…</div>
         ) : (
           <SidebarList
+            activateOnArrows={!compact}
             state={page ? { ...sidebar, selectedId: null } : sidebar}
             dispatch={dispatchSidebar}
             onSelect={(item) => onSelectThread(item.id)}
@@ -162,7 +168,7 @@ const styles = stylex.create({
   // Classic Med's sidebar: one padded column, 2px between its parts. The
   // hairline at its right edge is a shadow, so the content is the full width.
   sidebar: {
-    width: { default: 272, "@media (max-width: 899px)": "100%" },
+    width: 272,
     boxSizing: "border-box",
     overflowY: "auto",
     flexShrink: 0,
@@ -176,6 +182,7 @@ const styles = stylex.create({
     backgroundColor: tokens.panel,
     boxShadow: `inset -1px 0 0 0 ${tokens.line}`,
   },
+  fullWidth: { width: "100%" },
   topRow: {
     height: "max(36px, var(--med-top-row))",
     flexShrink: 0,
