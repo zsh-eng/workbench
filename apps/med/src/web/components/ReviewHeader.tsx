@@ -503,13 +503,18 @@ const styles = stylex.create({
   reflectionWhole: { opacity: 0.5, transform: "none" },
   name: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   grow: { flex: "1", minWidth: 0 },
-  display: { width: 28, height: 28, marginInlineEnd: 6, color: tokens.muted },
+  display: {
+    width: 28,
+    height: 28,
+    marginInlineEnd: { default: 6, "@container (max-width: 340px)": 0 },
+    color: tokens.muted,
+  },
   // Icons, so the pages keep their width; the title gives way first.
   pages: {
     display: "flex",
     flexShrink: 0,
-    marginInline: 4,
-    gap: 2,
+    marginInline: { default: 4, "@container (max-width: 340px)": 0 },
+    gap: { default: 2, "@container (max-width: 340px)": 0 },
     padding: 2,
     borderRadius: `calc(9px * ${tokens.round})`,
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,

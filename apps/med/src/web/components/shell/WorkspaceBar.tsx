@@ -294,7 +294,9 @@ const styles = stylex.create({
     gap: 6,
     flexShrink: 0,
     marginInlineStart: "auto",
-    paddingInlineStart: 8,
+    // Container width already excludes the installed app's window
+    // controls. Give up the inner margins before any button's hit area.
+    paddingInlineStart: { default: 8, "@container (max-width: 340px)": 0 },
   },
   endSlot: { display: { default: "flex", ":empty": "none" }, alignItems: "center", gap: 6 },
   name: { color: tokens.text, fontWeight: 500 },
@@ -307,7 +309,7 @@ const styles = stylex.create({
     flexShrink: 1,
     minWidth: 0,
     margin: 0,
-    paddingInline: 8,
+    paddingInline: { default: 8, "@container (max-width: 340px)": 2 },
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
