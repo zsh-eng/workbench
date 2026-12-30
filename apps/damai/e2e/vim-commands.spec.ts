@@ -318,3 +318,27 @@ test("Vim search preserves the previous edit after a missed operator and repaint
   await app.keyboard.type(".");
   await expect(editor(app)).toHaveText(line + "!!");
 });
+
+test("Vim search operators keep Neovim's line breaks, registers and indentation across lines", async ({
+  app,
+}) => {
+  const source = ["Across the cove", "target one", "edge", "  target two", "end"];
+  await addNote(app, "Waterline", source.join("\n"));
+  await run(app, "Turn Vim on");
+  const rows = editor(app).locator(".cm-line");
+  const operation = async (command: string, expected: string[]) => {
+    await app.keyboard.type(command);
+    await key(app, "Enter");
+    expect(await rows.allTextContents()).toEqual(expected);
+    await key(app, "u");
+    expect(await rows.allTextContents()).toEqual(source);
+  };
+  await operation("gg0d/target", source.slice(1));
+  await operation("gg0ld/target", ["A", ...source.slice(1)]);
+  await operation("3G0ld/target", [...source.slice(0, 2), "etarget two", "end"]);
+  await operation("3G0d?target", [source[0], ...source.slice(2)]);
+  await app.keyboard.type("gg0y/target");
+  await key(app, "Enter");
+  await key(app, "p");
+  expect(await rows.allTextContents()).toEqual([source[0], ...source]);
+});
