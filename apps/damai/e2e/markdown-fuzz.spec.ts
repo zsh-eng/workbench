@@ -77,3 +77,34 @@ test("Replace mode passes Undo and Paste through and keeps AltGr and Vim keys", 
   await key(app, "Control+[");
   await expect(focus(app).locator("[data-mode]")).toHaveText("normal");
 });
+
+test("a paused Vim change undoes in one step and leaves the previous edit alone", async ({
+  app,
+}) => {
+  await addNote(app, "Change", "🌊abc");
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("gg0xcl");
+  await expect(editor(app)).toHaveText("bc");
+  // Cross CodeMirror's 500 ms history gap before entering the replacement.
+  await app.waitForTimeout(700);
+  await app.keyboard.type("Zoo");
+  await key(app, "Escape");
+  await expect(editor(app)).toHaveText("Zoobc");
+  await app.keyboard.type("u");
+  expect(await editor(app).textContent()).toBe("abc");
+  await app.keyboard.type("u");
+  await expect(editor(app)).toHaveText("🌊abc");
+  await key(app, "Control+r");
+  await key(app, "Control+r");
+  await expect(editor(app)).toHaveText("Zoobc");
+
+  // Native Undo during a change cancels the pending replacement.
+  await app.keyboard.type("gg0cl");
+  await key(app, "Mod+z");
+  await expect(editor(app)).toHaveText("Zoobc");
+  await app.keyboard.type("Q");
+  await expect(editor(app)).toHaveText("Qoobc");
+  await key(app, "Escape");
+  await app.keyboard.type("u");
+  await expect(editor(app)).toHaveText("Zoobc");
+});

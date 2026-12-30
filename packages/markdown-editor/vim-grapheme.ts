@@ -1,4 +1,11 @@
-import { EditorSelection, findClusterBreak, Transaction } from "@codemirror/state";
+import {
+  EditorSelection,
+  EditorState,
+  findClusterBreak,
+  StateEffect,
+  StateField,
+  Transaction,
+} from "@codemirror/state";
 import { Vim, type CodeMirror, type InputStateInterface, type Pos } from "@replit/codemirror-vim";
 
 function advance(text: string, ch: number, repeat: number, forward = true) {
@@ -62,6 +69,37 @@ Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat }, vim) => {
   else cm.setCursor(from.line, width ? from.ch : from.ch + (count - 1) * key.length);
 });
 
+// A Vim change deletes immediately, but the user can pause before typing.
+// Only the first local insertion at that same caret continues the deletion.
+// Any intervening edit (including an import), selection or mode switch ends it.
+const changeCaret = StateEffect.define<number>();
+export const vimChangeHistory = StateField.define<number | undefined>({
+  create: () => undefined,
+  update(at, tr) {
+    for (const effect of tr.effects) if (effect.is(changeCaret)) return effect.value;
+    return tr.docChanged || tr.selection || tr.reconfigured ? undefined : at;
+  },
+  provide: (field) =>
+    EditorState.transactionFilter.of((tr) => {
+      const at = tr.startState.field(field);
+      if (at === undefined || !tr.docChanged) return tr;
+      const input = tr.annotation(Transaction.userEvent);
+      if (
+        (input !== "input.type" && input !== "input.type.compose.start") ||
+        tr.annotation(Transaction.addToHistory) === false ||
+        tr.annotation(Transaction.remote)
+      )
+        return tr;
+      let insertion = true;
+      tr.changes.iterChangedRanges((from, to) => {
+        if (from !== at || to !== at) insertion = false;
+      });
+      // Like Replit's own multi-part edits, continue the history event
+      // without changing the editor's ordinary 500 ms typing interval.
+      return insertion ? [{ userEvent: "input.type.compose" }, tr] : tr;
+    }),
+});
+
 export function watchGraphemes(cm: CodeMirror) {
   const { setCursor, setSelections, replaceRange, overWriteSelection } = cm;
   const same = (a: Pos, b: Pos) => a.line === b.line && a.ch === b.ch;
@@ -79,8 +117,12 @@ export function watchGraphemes(cm: CodeMirror) {
   // internal caret placement must not split a single change into two undos.
   function placeForChange(pos: Pos) {
     if (!cm.curOp?.isVimOp || !cm.curOp.lastChange || !cm.state.vim?.insertMode) return false;
+    const at = cm.indexFromPos(pos);
+    const change =
+      cm.state.vim.lastEditInputState?.operator === "change" && cm.curOp.$changeStart === at;
     cm.cm6.dispatch({
-      selection: EditorSelection.create([EditorSelection.cursor(cm.indexFromPos(pos), 1)]),
+      selection: EditorSelection.create([EditorSelection.cursor(at, 1)]),
+      effects: change ? changeCaret.of(at) : undefined,
       annotations: Transaction.addToHistory.of(false),
     });
     return true;

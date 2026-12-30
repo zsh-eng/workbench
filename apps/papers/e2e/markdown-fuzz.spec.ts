@@ -97,3 +97,49 @@ test("Replace mode passes Undo and Paste through and keeps AltGr and Vim keys", 
   await page.keyboard.press("Control+[");
   await expect(page.locator(".mode")).toHaveText("normal");
 });
+
+test("a paused Vim change undoes in one step and leaves the previous edit alone", async ({
+  page,
+  browserName,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New note" }).click();
+  const editor = page.getByRole("textbox", { name: "Note", exact: true });
+  await expect(editor).toBeFocused();
+  await page.keyboard.insertText("🌊abc");
+  await page.getByRole("button", { name: "Vim mode" }).click();
+  await page.keyboard.type("gg0xcl");
+  await expect(editor).toHaveText("bc");
+  // Cross CodeMirror's 500 ms history gap before entering the replacement.
+  await page.waitForTimeout(700);
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.imeSetComposition", {
+      text: "あ",
+      selectionStart: 1,
+      selectionEnd: 1,
+    });
+    await session.send("Input.insertText", { text: "雨" });
+    await session.detach();
+  } else await page.keyboard.insertText("雨");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveText("雨bc");
+  await page.keyboard.type("u");
+  expect(await editor.textContent()).toBe("abc");
+  await page.keyboard.type("u");
+  await expect(editor).toHaveText("🌊abc");
+  await page.keyboard.press("Control+r");
+  await page.keyboard.press("Control+r");
+  await expect(editor).toHaveText("雨bc");
+
+  // Moving away and back starts a separate edit, even at the same column.
+  await page.keyboard.type("gg0cl");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("Q");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("u");
+  await expect(editor).toHaveText("bc");
+  await page.keyboard.type("u");
+  await expect(editor).toHaveText("雨bc");
+});

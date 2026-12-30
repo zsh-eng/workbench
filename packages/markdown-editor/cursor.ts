@@ -7,7 +7,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { getCM } from "@replit/codemirror-vim";
-import { watchGraphemes } from "./vim-grapheme";
+import { vimChangeHistory, watchGraphemes } from "./vim-grapheme";
 
 // CodeMirror and Vim draw separate cursor layers. Match the specificity of
 // CodeMirror's *focused* selection rule as well as its inactive one. Without
@@ -244,7 +244,8 @@ export const yanked = StateField.define<DecorationSet>({
     for (const effect of tr.effects) if (effect.is(yank)) return effect.value;
     return value;
   },
-  provide: (field) => EditorView.decorations.from(field),
+  // Both apps install and remove this field with their Vim keymap.
+  provide: (field) => [EditorView.decorations.from(field), vimChangeHistory],
 });
 
 export function watchVim(view: EditorView, mode: (value: string) => void) {
