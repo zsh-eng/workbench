@@ -15,10 +15,11 @@ import {
   indentMore,
   isolateHistory,
 } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { markdown } from "@codemirror/lang-markdown";
 import { search, searchKeymap, searchPanelOpen, closeSearchPanel } from "@codemirror/search";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { completionStatus, acceptCompletion } from "@codemirror/autocomplete";
+import { markdownLanguage } from "@workbench/markdown-editor/language";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { cursor, yanked, watchVim } from "@workbench/markdown-editor";
 import { Vim, vim } from "@replit/codemirror-vim";

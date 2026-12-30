@@ -534,8 +534,11 @@
     "packages/markdown-editor": {
       "name": "@workbench/markdown-editor",
       "dependencies": {
+        "@codemirror/lang-markdown": "6.5.3",
+        "@codemirror/language": "6.12.4",
         "@codemirror/state": "6.7.6",
         "@codemirror/view": "6.43.13",
+        "@lezer/markdown": "1.8.3",
         "@replit/codemirror-vim": "6.4.0",
       },
     },

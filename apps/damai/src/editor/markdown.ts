@@ -1,4 +1,5 @@
-import { markdownKeymap, markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown";
+import { markdownKeymap, pasteURLAsLink } from "@codemirror/lang-markdown";
+import { markdownLanguage } from "@workbench/markdown-editor/language";
 import { foldService, syntaxTree } from "@codemirror/language";
 import { Prec, type Extension } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
