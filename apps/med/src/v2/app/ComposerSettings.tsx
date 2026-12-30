@@ -104,7 +104,7 @@ function SettingsPanel({ settings, compact }: { settings: ComposerSettings; comp
                   </span>
                 )}
               </span>
-              <V2Icon name="chevron" size={12} />
+              <V2Icon name="chevron" size={12} xstyle={styles.caret} />
             </Button>
           ) : (
             <IconButton aria-label={title} shape="pill">
@@ -207,10 +207,11 @@ const styles = stylex.create({
     height: { default: 34, [touch]: 40 },
     minWidth: 0,
     maxWidth: "100%",
-    paddingInline: 5,
+    paddingInline: { default: 5, "@container (max-width: 270px)": 2 },
     justifyContent: "flex-start",
     gap: 3,
   },
+  caret: { display: { default: "inline-flex", "@container (max-width: 270px)": "none" } },
   summaryText: {
     minWidth: 0,
     display: "flex",

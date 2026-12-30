@@ -215,6 +215,14 @@ export async function followUps({ page, row, check, origin, dialog }) {
   await alternate.waitFor();
   const rect = await menu.boundingBox();
   check(
+    "the send menu owns its area while reading",
+    !(await page.locator('[data-slot="jump-to-latest"]').isVisible()) &&
+      (await menu.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 6));
+      })),
+  );
+  check(
     "the timing menu and earlier queued message fit on a 320px screen",
     rect.x >= 0 &&
       rect.y >= 0 &&

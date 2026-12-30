@@ -46,7 +46,9 @@ export function AddImages({ pictures }: { pictures: DraftPictures }) {
 export function Pictures({
   pictures,
   sent,
+  besideText,
 }: {
+  besideText?: boolean;
   pictures?: DraftPictures;
   sent?: readonly ThumbImage[];
 }) {
@@ -71,7 +73,7 @@ export function Pictures({
           ref={row}
           role="group"
           aria-label={pictures ? "Images to send" : "Images"}
-          {...stylex.props(styles.row)}
+          {...stylex.props(styles.row, besideText && styles.besideText)}
         >
           {entries.map(({ id, image, reading }, index) => (
             <div
@@ -153,6 +155,7 @@ const styles = stylex.create({
     overscrollBehaviorX: "contain",
     padding: 3,
   },
+  besideText: { maxWidth: { default: "100%", "@media (max-height: 420px)": "min(42%, 168px)" } },
   frame: {
     width: { default: 70, "@media (max-height:480px)": 52 },
     height: { default: 60, "@media (max-height:480px)": 44 },

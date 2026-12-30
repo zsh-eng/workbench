@@ -106,6 +106,7 @@ export function SessionThreadView({
     createScrollAnchorState,
   );
   // Editing a draft repaints the composer alone, even in long conversations.
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [composer] = useState(() => replyBox ?? createReplyBox(store.threadId));
 
   const liveTurnId = useMemo(() => liveAssistant(store), [store]);
@@ -415,7 +416,7 @@ export function SessionThreadView({
           </div>
         )}
         {/* Floating Latest pill matching session-styles.ts */}
-        {!anchor.atBottom && (
+        {!anchor.atBottom && !optionsOpen && (
           <div {...stylex.props(styles.latest)}>
             <FloatingPill
               data-slot="jump-to-latest"
@@ -438,7 +439,9 @@ export function SessionThreadView({
           <div {...stylex.props(styles.bar, styles.composer)}>
             <ReplyComposer
               box={composer}
-              agentTools={agentTools}
+              agentTools={
+                agentTools && { ...agentTools, optionsOpen, onOptionsOpenChange: setOptionsOpen }
+              }
               options={triggerOptions}
               placeholder={placeholder}
               streaming={store.status === "streaming"}
@@ -465,6 +468,7 @@ const styles = stylex.create({
   // The thread and the pill that floats over it.
   body: {
     position: "relative",
+    containerType: "size",
     flex: "1",
     minHeight: 0,
     display: "flex",
@@ -520,6 +524,7 @@ const styles = stylex.create({
     zIndex: 5,
   }),
   latest: {
+    display: { default: "block", "@container (max-height: 63px)": "none" },
     position: "absolute",
     insetInline: 0,
     bottom: FADE + 6,
@@ -534,13 +539,16 @@ const styles = stylex.create({
   // lets clicks through to the thread there; its parts take their own.
   dock: {
     position: "relative",
-    zIndex: 3,
+    // The send and mention menus own clicks over the floating Latest
+    // and Quote controls, even when an attachment raises the whole dock.
+    zIndex: 6,
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
     marginTop: -FADE,
     boxSizing: "border-box",
-    maxHeight: "100%",
+    // The fade overlaps the transcript. Do not charge it to the cards.
+    maxHeight: `calc(100% + ${FADE}px)`,
     // The scroll bar's width.
     marginRight: 12,
     paddingTop: FADE,

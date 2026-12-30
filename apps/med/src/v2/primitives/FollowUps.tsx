@@ -89,12 +89,14 @@ export function QueueActions({
 
 export function SendOptions({
   follow,
+  onOpenChange,
   canSend,
   retry,
   submit,
   focus,
 }: {
   follow: FollowUps;
+  onOpenChange?: (show: boolean) => void;
   canSend: boolean;
   retry: boolean;
   submit: (afterTurn: boolean) => void;
@@ -104,10 +106,14 @@ export function SendOptions({
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const mount = useCallback((node: HTMLDivElement | null) => {
-    menu.current = node;
-    if (node) focusMenu(node);
-  }, []);
+  const mount = useCallback(
+    (node: HTMLDivElement | null) => {
+      menu.current = node;
+      onOpenChange?.(!!node);
+      if (node) focusMenu(node);
+    },
+    [onOpenChange],
+  );
   const options = working && steer && !retry;
   const count = rows.length;
   const active = options || count > 0;

@@ -239,6 +239,7 @@ export function ThreadWorkspace({
               reviewDock={reviewDock}
               composerBanner={composerBanner}
               agentTools={{
+                awaitingAnswer: !!permission,
                 controls: <AgentBar settings={settings} />,
                 problem: settings.problem && <SettingProblem settings={settings} />,
                 cycle: settings.cycle,

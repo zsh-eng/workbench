@@ -44,6 +44,9 @@ export interface AgentTools {
   pending?: string;
   cycle?: () => void;
   follow?: FollowUps;
+  awaitingAnswer?: boolean;
+  optionsOpen?: boolean;
+  onOptionsOpenChange?: (show: boolean) => void;
 }
 interface TokenInputProps {
   agentTools?: AgentTools;
@@ -114,7 +117,7 @@ export function TokenInput({
     () => filterTriggerOptions(state.trigger, options),
     [state.trigger, options],
   );
-  const menuOpen = Boolean(state.trigger) && filtered.length > 0;
+  const menuOpen = !agentTools?.optionsOpen && Boolean(state.trigger) && filtered.length > 0;
   const serialized = useMemo(() => serializeTokenInput(state), [state]);
   const canSend =
     !agentTools?.pending &&
@@ -122,6 +125,11 @@ export function TokenInput({
     Boolean(serialized.text || serialized.tokens.length || pictures?.images.length);
 
   const follow = agentTools?.follow;
+  const paired =
+    agentTools?.awaitingAnswer &&
+    !!pictures?.images.length &&
+    !pictures.problem &&
+    !agentTools.problem;
   const afterTurn = follow?.queue ?? false;
   const queue = follow?.working && afterTurn;
   const canSteer = follow?.working && follow.steer;
@@ -382,9 +390,15 @@ export function TokenInput({
         </div>
       )}
 
-      <div {...stylex.props(styles.contents)}>
+      <div
+        {...stylex.props(
+          styles.contents,
+          agentTools?.awaitingAnswer && styles.underQuestion,
+          paired && styles.paired,
+        )}
+      >
         {agentTools?.problem}
-        {pictures && <Pictures pictures={pictures} />}
+        {pictures && <Pictures pictures={pictures} besideText={paired} />}
         {/* Hybrid token chips + text buffer */}
         <div
           role="presentation"
@@ -397,6 +411,7 @@ export function TokenInput({
           }}
           {...stylex.props(
             styles.buffer,
+            paired && styles.besideImages,
             sending > 0 && !canSend && sentHeight > 44 && styles.held(sentHeight),
           )}
         >
@@ -544,6 +559,7 @@ export function TokenInput({
         {follow && (follow.working || !!follow.rows.length) && (
           <SendOptions
             follow={follow}
+            onOpenChange={agentTools?.onOptionsOpenChange}
             canSend={canSend}
             retry={!!failure}
             submit={commitSend}
@@ -655,6 +671,17 @@ const styles = stylex.create({
     overflowY: "auto",
     overscrollBehaviorY: "contain",
   },
+  // When the keyboard or a landscape screen leaves little room, reserve
+  // a readable question and a full choice above the reply controls.
+  underQuestion: {
+    maxHeight: "clamp(44px, calc(100dvh - 260px), 40dvh)",
+  },
+  paired: { flexDirection: { default: "column", "@media (max-height: 420px)": "row" } },
+  besideImages: {
+    minWidth: 0,
+    flexGrow: { default: 0, "@media (max-height: 420px)": 1 },
+    flexShrink: { default: 0, "@media (max-height: 420px)": 1 },
+  },
   buffer: {
     display: "flex",
     flexWrap: "wrap",
@@ -743,7 +770,11 @@ const styles = stylex.create({
     alignItems: "center",
     minHeight: { default: 34, "@media (pointer: coarse)": 40 },
     flexWrap: "wrap",
-    columnGap: { default: 4, "@container (max-width: 484px)": 2 },
+    columnGap: {
+      default: 4,
+      "@container (max-width: 484px)": 2,
+      "@container (max-width: 270px)": 0,
+    },
     marginLeft: -8,
     marginRight: -6,
   },

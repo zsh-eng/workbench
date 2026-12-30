@@ -179,6 +179,27 @@ export async function questions({ page, row, check }) {
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
+    const reads = await card
+      .getByRole("button", { name: /Station table/ })
+      .first()
+      .evaluate((option) => {
+        const r = option.getBoundingClientRect();
+        const heading = option.parentElement.querySelector("div");
+        const h = heading.getBoundingClientRect();
+        return (
+          option.contains(document.elementFromPoint(r.left + 18, (r.top + r.bottom) / 2)) &&
+          heading.contains(document.elementFromPoint(h.left + 20, (h.top + h.bottom) / 2))
+        );
+      });
+    const visibleText = await input.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + 15, r.top + 12));
+    });
+    check(
+      `${width} × ${height} shows the question, a selectable answer and the reply text`,
+      reads && visibleText,
+      JSON.stringify({ reads, visibleText }),
+    );
     const rects = await page.evaluate(() =>
       [
         document.querySelector('[data-slot="send-btn"]'),
