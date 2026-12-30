@@ -1,5 +1,13 @@
 # Find files and code
 
+## Open a reference in a reply
+
+Activate a path such as `src/tides.ts:13-15` to read the cited lines.
+Escape returns to the same link and leaves your draft alone. Med checks
+paths against the thread’s checkout. A missing file, an ambiguous short
+name or a path outside that checkout stays text. Use the full path from
+the repository root when two files have the same name.
+
 ## Look something up without leaving a draft
 
 Press `⌘⇧K` or `⌘O` and type a file name. Add a line number to go straight

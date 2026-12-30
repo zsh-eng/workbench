@@ -1,11 +1,13 @@
 // Use the same paged Claude transcript and keep-alive stream as a real review.
-export async function continuity({ page, world, row, origin, check }) {
+export async function continuity({ page, world, row, origin, check, count }) {
   const session = world.glossarySession;
-  const start = Date.now() - 510000;
+  // Keep the numbered conversation strictly after the fixture's
+  // existing prompts. Otherwise a slow host start can interleave one.
+  const start = Date.now() - 12000;
   for (let i = 1; i <= 500; i++) {
-    session.user(start + i * 1000, "Check station " + i + " for the morning crossing.");
+    session.user(start + i * 20, "Check station " + i + " for the morning crossing.");
     session.assistant(
-      start + i * 1000 + 200,
+      start + i * 20 + 10,
       [
         {
           type: "text",
@@ -52,6 +54,7 @@ export async function continuity({ page, world, row, origin, check }) {
       JSON.stringify({ before, after }),
     );
   };
+  const openedAt = Date.now();
   await long.click();
   const end = page.getByText("Tide marker 500.", { exact: true });
   await end.waitFor();
@@ -60,6 +63,10 @@ export async function continuity({ page, world, row, origin, check }) {
     "opens at latest",
     (await view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1)) &&
       !(await pill.isVisible()),
+  );
+  check(
+    "opening ordinary replies does not list a checkout",
+    count((r) => r.path === "/api/browse/list", openedAt) === 0,
   );
   const composer = page.getByLabel("Prompt input with tokens");
   const key = (chord) => page.keyboard.press(chord);
@@ -309,7 +316,7 @@ export async function continuity({ page, world, row, origin, check }) {
   check(
     "previous prompt crosses a loaded page boundary",
     number(spot) === oldest - 1 && intersects && (await focused(view)),
-    oldest + " to " + number(spot),
+    oldest + " to " + spot.slice(0, 60),
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await pill.click();

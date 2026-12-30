@@ -581,6 +581,7 @@ export default function MedV2App() {
               comments={comments}
               drafts={drafts}
               thread={activeThread}
+              onReadFile={files.open}
               hidden={mainMode.kind !== "thread"}
               rightSidebarOpen={rightSidebarOpen}
               rightPanel={rightPanel}

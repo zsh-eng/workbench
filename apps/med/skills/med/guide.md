@@ -67,9 +67,10 @@ Optional for tiny diffs; one segment with one sentence is a valid guide.
 
 ## Make the hand-off easy to follow
 
-Give a path relative to the checkout and a line number. A reader can paste
-`src/index.ts:42` in **Find file** (`⌘⇧K` or `⌘O`), inspect the source, and
-press Escape to return. `⌘⇧F` searches working files, including local edits.
+Write file references as inline code relative to the checkout. For example,
+`src/index.ts:42-46` opens the file with that range selected. Escape brings
+the reader back to the citation. Include the folders to distinguish files
+with the same name. **Find file** (`⌘⇧K` or `⌘O`) also accepts `src/index.ts:42`. `⌘⇧F` searches working files, including local edits.
 A review can show an older snapshot. Identify the revision when it matters.
 
 Use a complete `mermaid` fence for a diagram and give its main takeaway

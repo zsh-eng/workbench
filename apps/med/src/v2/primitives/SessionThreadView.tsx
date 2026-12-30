@@ -1,3 +1,4 @@
+import { liveAssistant, lastReply } from "@/v2/behaviors/turn-work";
 import { primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
@@ -119,27 +120,8 @@ export function SessionThreadView({
     else drafts.delete(store.threadId);
   });
 
-  // The turn that the agent works on: the last one, past any message that
-  // still waits for the agent. It does not fold.
-  const liveTurnId = useMemo(() => {
-    if (store.status !== "streaming") return undefined;
-    for (let index = store.turns.length - 1; index >= 0; index--) {
-      const turn = store.turns[index]!;
-      if (turn.role === "assistant") return turn.id;
-      // A prompt that the agent took, or will take first, starts the next turn.
-      if (!turn.delivery?.waits && !turn.delivery?.failed) return undefined;
-    }
-    return undefined;
-  }, [store.status, store.turns]);
-
-  // The latest reply keeps its actions in view; an earlier one shows them under the pointer.
-  const latestReplyTurnId = useMemo(
-    () =>
-      store.turns.findLast(
-        (turn) => turn.role === "assistant" && turn.id !== liveTurnId && replyOf(turn),
-      )?.id,
-    [store.turns, liveTurnId],
-  );
+  const liveTurnId = useMemo(() => liveAssistant(store), [store]);
+  const latestReplyTurnId = useMemo(() => lastReply(store, liveTurnId), [store, liveTurnId]);
 
   const searchable = useMemo(
     () =>

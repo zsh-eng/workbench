@@ -333,9 +333,14 @@ function ReadOnlyFileView({
   }, [beginSymbolPreview, compact, file?.kind, loading, onSymbolPreviewReady]);
   // Preview panes must never take focus from the picker input.
   useLayoutEffect(() => {
-    if (!compact && !loading && file?.kind === "text")
-      vim.pane.current?.focus({ preventScroll: true });
-  }, [compact, loading, file?.identity, file?.kind, vim.pane]);
+    if (compact || loading || file?.kind !== "text") return;
+    const focus = document.activeElement;
+    // A late response does not own focus if the reader has since opened
+    // a palette or moved to another part of the window.
+    if (embedded && focus && focus !== document.body && !focus.matches('[data-slot="file-reader"]'))
+      return;
+    vim.pane.current?.focus({ preventScroll: true });
+  }, [compact, embedded, loading, file?.identity, file?.kind, vim.pane]);
   const effectiveHighlightQuery = symbolHighlight ?? (vim.highlightQuery || highlightQuery);
   const hasVimHighlight = Boolean(vim.highlightQuery);
   const effectiveHighlightOptions = useMemo(
@@ -583,7 +588,12 @@ function ReadOnlyFileView({
     const instance = viewer.current?.getInstance();
     if (!instance) return;
     if (line && line > 0) {
-      instance.setSelectedLines({ id: file.identity, range: { start: line, end: line } });
+      // This is also the last layout step when the viewer first mounts.
+      // Preserve the citation that the range effect just marked.
+      instance.setSelectedLines({
+        id: file.identity,
+        range: { start: line, end: compact ? line : (endLine ?? line) },
+      });
       instance.scrollTo({
         type: "line",
         id: file.identity,
@@ -600,7 +610,7 @@ function ReadOnlyFileView({
     // initialScrollTop is a mount/source restore value, not a controlled scroll
     // position. Feeding onScrollPosition back must not move the user's viewport.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file?.identity, loading, line, column]);
+  }, [file?.identity, loading, line, column, endLine, compact]);
   return (
     <section
       {...stylex.props(styles.root)}

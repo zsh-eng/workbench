@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useState, type RefObject } from "react";
+import { ThreadFiles } from "@/v2/primitives/markdown/ThreadFile";
+import { useContext, useCallback, useLayoutEffect, useState, type RefObject } from "react";
 import { useDocumentEvent } from "@/v2/effects/use-event";
 
 interface Passage {
@@ -14,6 +15,8 @@ interface Passage {
 
 /** Keep the selected words, independent of the reply's growing Markdown. */
 export function usePassage(view: RefObject<HTMLElement | null>, seq: number, enabled: boolean) {
+  // A resolved file reference can replace selected inline code.
+  const references = useContext(ThreadFiles);
   const [passage, setPassage] = useState<Passage | null>(null);
   const clear = useCallback(() => setPassage(null), []);
   useDocumentEvent("selectionchange", () => {
@@ -99,7 +102,7 @@ export function usePassage(view: RefObject<HTMLElement | null>, seq: number, ena
       at = next;
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- seq signals a change to the selected DOM text.
-  }, [seq, passage, view]);
+  }, [seq, references, passage, view]);
 
   return { passage, clear };
 }

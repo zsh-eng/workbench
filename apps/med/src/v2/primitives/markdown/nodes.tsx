@@ -1,3 +1,4 @@
+import { ThreadFile } from "@/v2/primitives/markdown/ThreadFile";
 import * as stylex from "@stylexjs/stylex";
 import { createElement, Fragment, type ReactNode } from "react";
 import {
@@ -29,6 +30,8 @@ export interface NodeContext {
   wikiLinks: boolean;
   /** A relative link opens a file. Otherwise it is text. */
   fileLinks: boolean;
+  /** A path in the label of another link must not become a second button. */
+  insideLink?: boolean;
   /** The note that the images of a vault are read for. */
   vaultDocument?: string;
   /** How many lists are around the node. */
@@ -106,7 +109,7 @@ function image(node: MarkdownElement, key: number, context: NodeContext): ReactN
 
 function link(node: MarkdownElement, key: number, context: NodeContext): ReactNode {
   const href = String(node.properties.href ?? "");
-  const inside = renderNodes(node.children, context);
+  const inside = renderNodes(node.children, { ...context, insideLink: true });
   const id = node.properties.id ? context.idPrefix + String(node.properties.id) : undefined;
   // Raw HTML never renders, and only these schemes leave the window.
   if (/^(https?:|mailto:)/i.test(href))
@@ -157,13 +160,20 @@ function link(node: MarkdownElement, key: number, context: NodeContext): ReactNo
       </button>
     );
   // A link that Med cannot open here is its words.
-  return (
+  const fallback = (
     <span
       key={key}
       {...tooltip(href && !isWikiAddress(href) ? `Relative link: ${href}` : undefined)}
     >
       {inside}
     </span>
+  );
+  return href && !isWikiAddress(href) ? (
+    <ThreadFile key={key} value={href} fallback={fallback}>
+      {inside}
+    </ThreadFile>
+  ) : (
+    fallback
   );
 }
 
@@ -383,7 +393,17 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
     case "code":
       if (classes.includes("language-math"))
         return <Formula key={key} tex={textOf(node)} display={classes.includes("math-display")} />;
-      return plain("code", [text.mono, styles.inlineCode]);
+      {
+        const code = plain("code", [text.mono, styles.inlineCode]);
+        const value = textOf(node);
+        return context.insideLink || !/[./]/.test(value) ? (
+          code
+        ) : (
+          <ThreadFile key={key} value={value} fallback={code} inline>
+            {value}
+          </ThreadFile>
+        );
+      }
     case "mark": {
       // The words of a comment (`behaviors/markdown.ts`). A click opens its thread.
       const comment =

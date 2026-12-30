@@ -35,6 +35,9 @@ export function useVirtualTurns(
         typeof ResizeObserver === "undefined"
           ? null
           : new ResizeObserver(() => {
+              // A covered transcript still owns its last visible window.
+              // Measuring display:none as zero would evict the focused link.
+              if (!el.clientHeight) return;
               setViewportMetrics((prev) =>
                 Math.abs(prev.clientHeight - el.clientHeight) > 1
                   ? { ...prev, clientHeight: el.clientHeight }

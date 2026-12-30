@@ -2,7 +2,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 // The CLI serves a temporary checkout and vault. Open real files and read the
 // text rendered by Pierre, not a mocked list or a shortcut dispatch log.
-export async function files({ page, world, check, panel, dialog, count }) {
+export async function files({ page, world, origin, check, panel, dialog, count }) {
   page.setDefaultTimeout(5000);
   const key = (key) => page.keyboard.press(key);
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -291,6 +291,175 @@ export async function files({ page, world, check, panel, dialog, count }) {
   check(
     "Back from the phone list uncovers the original draft",
     (await task.isVisible()) && (await verifyDraft()),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await button("Back to thread").click();
+  const session = world.glossarySession;
+  const view = page.locator('[data-slot="thread-scroll-viewport"]:visible');
+  const links = view.locator('[data-slot="thread-file"]');
+  const listRequest = (r) => r.path === "/api/browse/list";
+  const opened = await page.request.post(origin + "/api/threads/claude-" + session.id + "/open", {
+    data: {},
+  });
+  const { thread } = await opened.json();
+  const since = Date.now();
+  await page.locator(`[data-sidebar-row="${thread.id}"]`).click();
+  const message = page.getByLabel("Prompt input with tokens");
+  await message.fill("Keep this question.");
+  const reads = (r) => r.path === "/api/browse/read";
+  const mark = String.fromCharCode(96);
+  const line = mark + "src/tides.ts:13-15" + mark;
+  const named = "[Station offset](src/stations.ts#L12)";
+  const outside = mark + "../src/tides.ts" + mark;
+  const missing = mark + "src/not-here.ts" + mark;
+  const url = "[" + mark + "src/tides.ts" + mark + "](https://example.org/docs)";
+  // Keep the last citation below the virtual window's overscan. The
+  // original link should still own focus after the reader uncovers it.
+  for (let i = 1; i <= 35; i++) {
+    const at = Date.now() - 11000 + i * 250;
+    session.user(at, "Check the harbour entry for station " + i + ".");
+    session.assistant(
+      at + 100,
+      [{ type: "text", text: "The local time for station " + i + " is unchanged." }],
+      "end_turn",
+    );
+  }
+  const listGate = Promise.withResolvers();
+  await page.route(
+    listing,
+    async (route) => {
+      await listGate.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  session.user(Date.now() - 500, "Which lines are important?");
+  session.assistant(
+    Date.now() - 100,
+    [
+      {
+        type: "text",
+        text:
+          "Compare " +
+          line +
+          " and " +
+          named +
+          ". Skip " +
+          outside +
+          " and " +
+          missing +
+          ". See " +
+          url +
+          ".",
+      },
+    ],
+    "end_turn",
+  );
+  await session.save();
+  try {
+    // The long session can arrive while the reader is on the old last
+    // reply. Only an explicit jump may follow it.
+    const plain = view.locator("code").filter({ hasText: "src/tides.ts:13-15" });
+    const bottom = page.locator('[data-slot="jump-to-latest"]');
+    await plain.or(bottom).first().waitFor({ timeout: 10000 });
+    if (await bottom.isVisible()) await bottom.click();
+    await plain.waitFor();
+    await plain.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    });
+    await page.waitForFunction(() => getSelection()?.toString() === "src/tides.ts:13-15");
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  } finally {
+    listGate.resolve();
+  }
+  const source = links.filter({ hasText: "src/tides.ts:13-15" });
+  await source.waitFor({ timeout: 10000 });
+  check(
+    "late file links preserve a passage selected for quoting",
+    (await page.evaluate(() => getSelection()?.toString())) === "src/tides.ts:13-15",
+  );
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  check(
+    "the citation is beyond the overscan",
+    (await source.boundingBox()).y - (await view.boundingBox()).y > 360,
+  );
+  check(
+    "only confirmed checkout paths are actions",
+    (await links.count()) === 2 &&
+      (await view.locator('a[href="https://example.org/docs"] button').count()) === 0,
+  );
+  check(
+    "one list for the references, no automatic file reads",
+    count(listRequest, since) === 1 && count(reads, since) === 0,
+  );
+  await source.focus();
+  const top = (await source.boundingBox()).y;
+  await key("Enter");
+  await pane.locator('[data-line="13"][data-selected-line]').waitFor();
+  check(
+    "a keyboard-opened reference marks its range",
+    (await pane.locator('[data-line="15"][data-selected-line]').count()) === 1 &&
+      (await pane.locator('[data-line="16"][data-selected-line]').count()) === 0,
+  );
+  await key("Escape");
+  await source.waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches('[data-slot="thread-file"]'));
+  check(
+    "the link keeps its place and the composer keeps its text",
+    Math.abs(top - (await source.boundingBox()).y) <= 1 &&
+      (await message.inputValue()) === "Keep this question.",
+  );
+  const readGate = Promise.withResolvers();
+  const readPath = "**/api/browse/read";
+  await page.route(
+    readPath,
+    async (route) => {
+      await readGate.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await Promise.all([
+      page.waitForRequest(readPath),
+      links.filter({ hasText: "Station offset" }).click(),
+    ]);
+    await key("Meta+k");
+    await query.fill("Hide");
+  } finally {
+    readGate.resolve();
+  }
+  await pane.locator('[data-line="12"][data-selected-line]').waitFor();
+  await page.keyboard.type(" threads");
+  check(
+    "a delayed file cannot steal focus from a palette",
+    (await active(query)) && (await query.inputValue()) === "Hide threads",
+  );
+  await key("Escape");
+  check(
+    "a named Markdown link reads the same worktree",
+    (await reader.getAttribute("aria-label")) === "src/stations.ts",
+  );
+  await button("Close file").click();
+  await source.waitFor();
+  // The fixture's agent creates a new file after the checkout was listed.
+  await writeFile(join(world.sessions.glossary.cwd, "src/flags.ts"), "export const safe = true;\n");
+  session.user(Date.now(), "What changed?");
+  session.assistant(
+    Date.now() + 10,
+    [{ type: "text", text: "See " + mark + "src/flags.ts" + mark + " for the flag." }],
+    "end_turn",
+  );
+  await session.save();
+  const flag = links.filter({ hasText: "src/flags.ts" });
+  await flag.waitFor({ timeout: 10000 });
+  check(
+    "a new reply can cite a newly created file",
+    (await flag.count()) === 1 && count(listRequest, since) === 2,
   );
   check(
     "no file writes or thread submissions",

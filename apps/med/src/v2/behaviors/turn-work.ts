@@ -1,4 +1,4 @@
-import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
+import type { SessionTurn, StreamStoreState, TurnBlock } from "@/v2/behaviors/stream-store";
 
 /** A turn's blocks in two parts: the work that folds, and what stays in view. */
 export interface FoldedTurn {
@@ -97,4 +97,22 @@ export function messageStep(
     )
       return turn.id;
   }
+}
+
+/** Pending prompts can follow the reply still being written. */
+export function liveAssistant(store: StreamStoreState) {
+  if (store.status !== "streaming") return undefined;
+  for (let index = store.turns.length - 1; index >= 0; index--) {
+    const turn = store.turns[index]!;
+    if (turn.role === "assistant") return turn.id;
+    if (!turn.delivery?.waits && !turn.delivery?.failed) return undefined;
+  }
+}
+
+/** A completed reply can name files it just created. Stream chunks,
+ * inbox echoes and loading earlier history do not change this key. */
+export function lastReply(store: StreamStoreState, running = liveAssistant(store)) {
+  return store.turns.findLast(
+    (turn) => turn.role === "assistant" && turn.id !== running && replyIndex(turn) >= 0,
+  )?.id;
 }

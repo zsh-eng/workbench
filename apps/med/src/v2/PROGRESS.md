@@ -73,7 +73,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [ ] Pull request detail page in the window (`PullRequestView.tsx` exists as a primitive in `/design` only). The `Pull requests` rail section in `InspectorPanel` is wired (2026-12-15).
 - [x] Dashboards in the window, with classic's charts (see "Pages from classic Med").
 - [x] `Archive all` on the `Recent` header (`behaviors/sidebar-list.ts`, `primitives/SidebarList.tsx`, `app/LeftSidebar.tsx`, 2026-12-15): archives idle recent threads while keeping pinned, working, and needs-input sessions.
-- [ ] File-link chips in prose. Classic's live `Working…` row is in `SessionThreadView` (`primitives/thread/WorkRow.tsx`, 2026-12-15).
+- [x] File links in thread Markdown resolve in the current checkout, with line ranges. Classic's live `Working…` row is in `SessionThreadView` (`primitives/thread/WorkRow.tsx`, 2026-12-15).
 - [x] Repo and branch in the bar are interactive buttons (`app/WorkspaceBar.tsx`, 2026-12-15): copy path/branch, new thread in repo, open Changes, and jump to PRs.
 - [ ] The review and changes diff is narrow in the 440px side panel; classic gives it the main column.
 - [ ] A Find match inside a tool row's detail opens the fold but not the row.

@@ -210,8 +210,9 @@ function FileReader({
         {...result}
         path={path}
         line={line}
+        endLine={file.endLine}
         sourceLabel={label}
-        onOpenFile={(next, where) => onOpen({ ...file, path: next, line: where })}
+        onOpenFile={(next, where) => onOpen({ source, label, path: next, line: where })}
         vimEnabled={vimEnabled}
         onNavigationReady={onNavigationReady}
         onSymbolPreviewReady={onSymbolPreviewReady}

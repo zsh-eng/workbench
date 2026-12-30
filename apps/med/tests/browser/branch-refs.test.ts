@@ -4,6 +4,17 @@ import { branchRefOf, createFileIndex, decorateFileRefs } from "../../src/web/da
 const index = createFileIndex("/code/tide", [{ path: "src/tides.ts", kind: "file" }]);
 const branches = new Set(["main", "agent/tide-rates"]);
 
+test("an incomplete list can only confirm exact references", () => {
+  const partial = createFileIndex("/code/tide", [{ path: "src/tides.ts", kind: "file" }], false);
+  expect(index.resolve({ path: "tides.ts" }, undefined, { exactOnly: true })).toBeNull();
+  expect(partial.resolve({ path: "tides.ts" })).toBeNull();
+  expect(partial.resolve({ path: "src/tides.ts", line: 13 })).toEqual({
+    path: "src/tides.ts",
+    line: 13,
+  });
+  expect(partial.resolve({ path: "tides.ts" }, "/code/tide/src")).toEqual({ path: "src/tides.ts" });
+});
+
 test("inline code that names a branch of the repository links to it; a file wins, and other code stays", () => {
   const [block] = decorateFileRefs(
     [

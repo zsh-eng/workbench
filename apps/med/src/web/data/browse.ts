@@ -393,6 +393,7 @@ export function useBrowseFiles(
     entries: current || stale ? state.entries : emptyEntries,
     loading: enabled && !!source && !current && !stale,
     error: current ? state.error : null,
+    refreshing: stale,
     truncated: (current || stale) && state.truncated,
     ignored,
     setIgnored,

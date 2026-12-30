@@ -98,7 +98,7 @@ export interface FileIndex {
   readonly complete: boolean;
   /** The file of the checkout that a reference names, from the folder that
    * the agent worked in. */
-  resolve(target: FileTarget, cwd?: string): FileRef | null;
+  resolve(target: FileTarget, cwd?: string, options?: { exactOnly?: boolean }): FileRef | null;
 }
 
 /**
@@ -132,7 +132,7 @@ export function createFileIndex(
   return {
     root: base,
     complete,
-    resolve(target, cwd) {
+    resolve(target, cwd, options) {
       const raw = target.path.trim();
       if (!raw) return null;
       const range = {
@@ -149,7 +149,8 @@ export function createFileIndex(
       const fromCwd = folder ? clean(`${folder}/${raw}`) : null;
       const fromRoot = clean(raw);
       const exact = found(fromCwd) ?? found(fromRoot);
-      if (exact || !fromRoot) return exact;
+      // Only a complete listing can prove a short name is unambiguous.
+      if (exact || !fromRoot || !complete || options?.exactOnly) return exact;
       // Agents write paths from other folders too: a unique file wins.
       const matches = (byName.get(basename(fromRoot)) ?? []).filter((path) =>
         path.endsWith(`/${fromRoot}`),

@@ -1,5 +1,5 @@
 import type { BrowseSource } from "@/shared/browse";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RegisteredRepository } from "@/shared/protocol";
 import type { MainMode } from "@/v2/app/types";
 import type { TabSource } from "@/web/data/file-workspace";
@@ -26,6 +26,7 @@ export interface SymbolScope {
 export interface ReadingFile {
   path: string;
   line?: number;
+  endLine?: number;
   source: TabSource;
   label: string;
 }
@@ -69,13 +70,25 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
       revision: (request?.revision ?? 0) + 1,
     });
   }
+  const open = useCallback((file: ReadingFile, origin?: HTMLElement) => {
+    if (origin) trigger.current = origin;
+    // Re-read even an identical path. Its contents may have changed.
+    setReading((previous) => ({ ...file, revision: (previous?.revision ?? 0) + 1 }));
+  }, []);
   function close() {
     setReading(undefined);
     const before = trigger.current;
     // The covered editor becomes visible again in this commit.
     requestAnimationFrame(() => {
-      if (before?.isConnected && document.activeElement === document.body)
-        before.focus({ preventScroll: true });
+      if (!before || document.activeElement !== document.body) return;
+      if (before.isConnected && before.checkVisibility()) before.focus({ preventScroll: true });
+      else if (before.dataset.slot === "thread-file") {
+        // A stream update can replace the cited passage while it is covered.
+        const conversation = document.querySelector<HTMLElement>(
+          '[data-slot="thread-scroll-viewport"]',
+        );
+        if (conversation?.checkVisibility()) conversation.focus({ preventScroll: true });
+      }
     });
   }
   return {
@@ -84,9 +97,7 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     file: reading,
     symbols,
     close,
-    // A new acceptance must read again, even for the exact same path.
-    // Local edits may have landed since this reader was first opened.
-    open: (file: ReadingFile) => setReading({ ...file, revision: (reading?.revision ?? 0) + 1 }),
+    open,
     cancel: () => {
       if (symbols?.open) setSymbols({ ...symbols, open: false });
       if (request?.open) setPicker({ ...request, open: false });

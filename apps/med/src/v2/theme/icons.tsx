@@ -13,6 +13,8 @@ import * as stylex from "@stylexjs/stylex";
 import type { StyleXStyles } from "@stylexjs/stylex";
 import { Icon, type IconName } from "@/web/components/Icon";
 
+export { FileIcon } from "@/web/components/FileIcon";
+
 export type V2IconName =
   | "sidebar-left"
   | "sidebar-right"

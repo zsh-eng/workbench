@@ -1,3 +1,7 @@
+import { lastReply } from "@/v2/behaviors/turn-work";
+import { useThreadFiles } from "@/v2/app/use-thread-files";
+import type { ReadingFile } from "@/v2/app/use-file-window";
+import { ThreadFiles } from "@/v2/primitives/markdown/ThreadFile";
 import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
@@ -24,6 +28,7 @@ import { useMinuteClock } from "@/web/data/relative-time";
 
 interface ThreadWorkspaceProps {
   thread: Thread;
+  onReadFile: (file: ReadingFile, origin: HTMLElement) => void;
   positions: ReadingPositions;
   comments: ReturnType<typeof createDocumentDrafts>;
   drafts: Map<string, TokenInputState>;
@@ -51,6 +56,7 @@ interface ThreadWorkspaceProps {
 /** The active thread: its session in the main column, and the right panel beside it. */
 export function ThreadWorkspace({
   thread,
+  onReadFile,
   positions,
   comments,
   drafts,
@@ -84,6 +90,12 @@ export function ThreadWorkspace({
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
   const activeAgent = agents.find((agent) => agent.id === agentId);
+  const references = useThreadFiles(
+    thread,
+    !hidden && !activeAgent && !rightExpanded,
+    lastReply(streamState),
+    onReadFile,
+  );
   const triggerOptions = useMemo(
     () => [...commands, ...noteTriggerOptions],
     [commands, noteTriggerOptions],
@@ -178,75 +190,77 @@ export function ThreadWorkspace({
           seq={streamState.seq}
         />
         <div {...stylex.props(styles.main, activeAgent && styles.hidden)}>
-          <SessionThreadView
-            positions={positions}
-            earlier={earlier}
-            generation={streamConn?.generation}
-            drafts={drafts}
-            height="100%"
-            store={streamState}
-            placeholder={`Message ${agentLabel}, or @ to mention…`}
-            now={now}
-            loading={
-              isSession &&
-              items.length === 0 &&
-              (streamConn === null || streamConn.status === "connecting")
-            }
-            triggerOptions={triggerOptions}
-            reviewDock={reviewDock}
-            composerBanner={composerBanner}
-            hideComposer={!isSession}
-            onSend={(payload) => {
-              if (!isSession || (!payload.text.trim() && payload.tokens.length === 0)) return;
-              const attachments = payload.tokens.map((tok) => ({
-                label: tok.label,
-                text: tok.value,
-              }));
-              void inbox
-                .send({
-                  id: crypto.randomUUID(),
-                  text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
-                  noteIds: [],
-                  ...(attachments.length > 0 ? { attachments } : {}),
-                })
-                .catch((err: unknown) => {
-                  onNotice(err instanceof Error ? err.message : "Could not send message.");
-                });
-            }}
-            onStop={
-              owned.state
-                ? () => {
-                    void owned.act({ action: "interrupt" }).catch(() => {});
-                  }
-                : undefined
-            }
-            onForkTurn={
-              isSession && thread.agent === "claude"
-                ? (turnId) => {
-                    void forkSession(thread.id, { at: turnId }, browserFetch)
-                      .then((forked) => {
-                        if (forked.id) onSelectThread(forked.id);
-                      })
-                      .catch((err: unknown) => {
-                        onNotice(err instanceof Error ? err.message : "Could not fork turn.");
-                      });
-                  }
-                : undefined
-            }
-            onOpenReview={openReview}
-            onWikiLink={(target) => {
-              const match = vaultNotes.find(
-                (n) =>
-                  n.title.toLowerCase() === target.toLowerCase() ||
-                  n.path.toLowerCase().includes(target.toLowerCase()),
-              );
-              if (match) {
-                void onOpenVaultNote(match.vaultId, match.vaultName, match.path);
-              } else {
-                onOpenObsidianPalette();
+          <ThreadFiles value={references}>
+            <SessionThreadView
+              positions={positions}
+              earlier={earlier}
+              generation={streamConn?.generation}
+              drafts={drafts}
+              height="100%"
+              store={streamState}
+              placeholder={`Message ${agentLabel}, or @ to mention…`}
+              now={now}
+              loading={
+                isSession &&
+                items.length === 0 &&
+                (streamConn === null || streamConn.status === "connecting")
               }
-            }}
-          />
+              triggerOptions={triggerOptions}
+              reviewDock={reviewDock}
+              composerBanner={composerBanner}
+              hideComposer={!isSession}
+              onSend={(payload) => {
+                if (!isSession || (!payload.text.trim() && payload.tokens.length === 0)) return;
+                const attachments = payload.tokens.map((tok) => ({
+                  label: tok.label,
+                  text: tok.value,
+                }));
+                void inbox
+                  .send({
+                    id: crypto.randomUUID(),
+                    text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
+                    noteIds: [],
+                    ...(attachments.length > 0 ? { attachments } : {}),
+                  })
+                  .catch((err: unknown) => {
+                    onNotice(err instanceof Error ? err.message : "Could not send message.");
+                  });
+              }}
+              onStop={
+                owned.state
+                  ? () => {
+                      void owned.act({ action: "interrupt" }).catch(() => {});
+                    }
+                  : undefined
+              }
+              onForkTurn={
+                isSession && thread.agent === "claude"
+                  ? (turnId) => {
+                      void forkSession(thread.id, { at: turnId }, browserFetch)
+                        .then((forked) => {
+                          if (forked.id) onSelectThread(forked.id);
+                        })
+                        .catch((err: unknown) => {
+                          onNotice(err instanceof Error ? err.message : "Could not fork turn.");
+                        });
+                    }
+                  : undefined
+              }
+              onOpenReview={openReview}
+              onWikiLink={(target) => {
+                const match = vaultNotes.find(
+                  (n) =>
+                    n.title.toLowerCase() === target.toLowerCase() ||
+                    n.path.toLowerCase().includes(target.toLowerCase()),
+                );
+                if (match) {
+                  void onOpenVaultNote(match.vaultId, match.vaultName, match.path);
+                } else {
+                  onOpenObsidianPalette();
+                }
+              }}
+            />
+          </ThreadFiles>
         </div>
       </main>
 
