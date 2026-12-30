@@ -444,7 +444,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
         jump.frame = CGRect(x: bounds.width-right-40, y: footer.minY-jumpClearance, width: 40, height: 40)
         notice.layout(in: bounds, above: footer)
-        empty.layout(between: header.frame.maxY, and: footer.minY, width: bounds.width)
+        empty.layout(between: header.frame.maxY, and: footer.minY - notice.clearance, width: bounds.width)
         if width != tableFrame.width {
             width = tableFrame.width
             measure(rows, invalidate: true)
@@ -466,7 +466,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func updateInsets() {
         // In the index, Jump floats *above* the oldest entry, whose time
         // opens History. Let that entire button scroll clear of Jump.
-        let foot = table.bounds.height - footer.minY + (indexOpen ? jumpClearance + 5 : 12)
+        let controls = indexOpen ? max(jumpClearance, notice.clearance) + 5 : notice.clearance + 12
+        let foot = table.bounds.height - footer.minY + controls
         let top = indexOpen ? safeTop + 49 : max(safeTop + 54, table.bounds.height - foot - contentHeight)
         let updated = UIEdgeInsets(top: top, left: 0, bottom: foot, right: 0)
         if insets != updated {
