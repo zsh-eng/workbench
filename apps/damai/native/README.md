@@ -91,6 +91,13 @@ Recents requests access for local thumbnails. Limited access works. Selecting
 a photo can download its full-size version from iCloud. Up to 12 photos
 are copied in tap order. Use the microphone to record a voice message.
 
+With the optional [TinyASR build](tinyasr/README.md), tap the transcript
+button on a saved voice message to recognize English on-device. Tap again
+to cancel a running job or fold a finished transcript. Long-press the
+message to copy the transcript. It is a searchable revision of the same
+message, with the original audio and caption intact. Sync, if enabled,
+includes the transcript. Other builds can display saved transcripts.
+
 A selected Apple Maps place supplies its name. Otherwise iOS can look up
 a suggested name or address after you confirm the pin. This sends the
 confirmed coordinates to Apple's geocoder when connected. You can type

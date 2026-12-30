@@ -82,6 +82,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var measurement = 0
     private var documents: JournalDocuments?
     private var expanded = Set<String>()
+    private var transcripts = Set<String>()
+    private(set) var transcribing: String?
+    private var recognition: Task<Void, Never>?
     private var rows = [JournalEntry]()
     private var earlier = false, later = false
     private var failedOlderEdge: String?
@@ -267,6 +270,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     @objc private func background() {
+        recognition?.cancel()
         persist()
         stopAudio()
         if composer.isRecording { finishVoice(false) }
@@ -602,16 +606,19 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let prior = index == 0 ? nil : entries[index-1]
         let following = index + 1 == entries.count ? nil : entries[index+1]
         let full = expanded.contains(item.event.id)
-        if let old = cache[item.id], old.row == item, (!full || old.badge == nil),
+        let speech = transcripts.contains(item.event.id) && item.body.transcript?.isEmpty == false
+        if let old = cache[item.id], old.row == item, old.transcriptVisible == speech, (!full || old.badge == nil),
            old.previous == JournalLayout.group(prior, item),
            old.next == JournalLayout.group(item, following),
            (old.day == nil) == (prior?.event.day == item.event.day) { return old }
-        return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection, full: full)
+        return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection,
+                             full: full, transcript: speech)
     }
 
     private func install(_ prepared: [JournalLayout]) {
         layouts = prepared
         if !expanded.isEmpty { expanded.formIntersection(prepared.map { $0.row.event.id }) }
+        if !transcripts.isEmpty { transcripts.formIntersection(prepared.map { $0.row.event.id }) }
         contentHeight = prepared.reduce(CGFloat.zero) { $0 + $1.height }
     }
 
@@ -638,9 +645,82 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return result
     }
 
+    static var canTranscribe: Bool {
+        #if DAMAI_EMBED_TINYASR
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    func toggleTranscript(_ event: JournalRecord) {
+        guard isCurrent, !indexOpen, event.body.kind == .voice,
+              let index = rows.firstIndex(where: { $0.event.id == event.id }) else { return }
+        if event.body.transcript != nil {
+            if !transcripts.insert(event.id).inserted { transcripts.remove(event.id) }
+            resizeEntry(index, speech: true)
+            return
+        }
+        #if DAMAI_EMBED_TINYASR
+        if let task = recognition {
+            if transcribing == event.message { task.cancel() }
+            else { notice.show("Finishing another recording", image: "waveform") {} }
+            return
+        }
+        guard let file = event.body.file, let resources = Bundle.main.resourceURL else { return }
+        guard !rows[index].conflict, writer.draft.base != event.message else {
+            notice.show("Finish editing this recording first", image: "pencil") {}
+            return
+        }
+        transcribing = event.message
+        updateVoiceControl(event.message)
+        recognition = Task { [weak self, store, link] in
+            defer {
+                self?.recognition = nil
+                self?.transcribing = nil
+                self?.updateVoiceControl(event.message)
+            }
+            do {
+                let bytes = try await store.bytes(file)
+                let text = try await JournalTranscriber.shared.transcribe(bytes, models: resources.appending(path: "TinyASR"))
+                try Task.checkCancellation()
+                guard let self else { return }
+                guard writer.draft.base != event.message else { throw JournalProblem.changed }
+                let saved = try await store.addTranscript(text, for: event)
+                link.submitted(in: self)
+                // Never navigate back to a recording after the reader moved.
+                guard isCurrent, !sending else { deferredRefresh = true; return }
+                guard !indexOpen, let i = rows.firstIndex(where: { $0.id == saved.id }) else { return }
+                if rows[i].event.id != event.id || fetching {
+                    refresh()
+                    return
+                }
+                transcripts.insert(saved.event.id)
+                rows[i] = saved
+                resizeEntry(i, speech: true)
+            } catch is CancellationError {
+                // Cancellation leaves the original voice message untouched.
+            } catch {
+                guard let self, isCurrent else { return }
+                journalError(error)
+            }
+        }
+        #endif
+    }
+
+    private func updateVoiceControl(_ message: String) {
+        guard !indexOpen, let index = rows.firstIndex(where: { $0.id == message }),
+              let cell = table.cellForRow(at: IndexPath(row: index, section: 0)) as? JournalCell else { return }
+        cell.display(layouts[index], store: store, host: self)
+    }
+
     private func expand(_ event: JournalRecord) {
         guard let index = layouts.firstIndex(where: { $0.row.event.id == event.id && $0.badge != nil }) else { return }
         expanded.insert(event.id)
+        resizeEntry(index)
+    }
+
+    private func resizeEntry(_ index: Int, speech: Bool = false) {
         let path = IndexPath(row: index, section: 0)
         let top = table.rectForRow(at: path).minY - table.contentOffset.y
         layingOut = true
@@ -653,9 +733,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             table.endUpdates()
             updateInsets()
             table.layoutIfNeeded()
-            setOffset(table.rectForRow(at: path).minY - top)
+            let frame = table.rectForRow(at: path)
+            let maxTop = max(header.frame.maxY + 4, footer.minY - 10 - frame.height)
+            setOffset(frame.minY - (speech ? min(top, maxTop) : top))
         }
         layingOut = false
+        if speech, let cell = table.cellForRow(at: path) as? JournalCell {
+            cell.revealText(from: layouts[index].transcriptVisible ? 7 : -5)
+        }
         updateJump()
     }
 
@@ -1208,6 +1293,19 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 self?.expand(row.event)
             })
         }
+        if row.body.kind == .voice {
+            if let transcript = row.body.transcript {
+                items.append(UIAction(title: "Copy transcript", image: UIImage(systemName: "text.quote")) { _ in
+                    UIPasteboard.general.string = transcript
+                })
+            } else if Self.canTranscribe {
+                let running = transcribing == row.id
+                items.append(UIAction(title: running ? "Cancel transcription" : "Transcribe in English",
+                                      image: UIImage(systemName: running ? "stop" : "text.quote")) { [weak self] _ in
+                    self?.toggleTranscript(row.event)
+                })
+            }
+        }
         if row.body.kind == .document {
             items.append(UIAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] _ in self?.openDocument(row.event) })
         } else {
@@ -1231,6 +1329,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func revealResult(_ record: JournalRecord) {
+        if record.body.transcript != nil { transcripts.insert(record.id) }
         refresh(target: record, indicate: true)
     }
 
@@ -1540,6 +1639,8 @@ private struct JournalEnvelope {
 #endif
 
 #if os(iOS) && targetEnvironment(simulator)
+import AVFoundation
+
 // Only the simulator harness passes -JournalDemo. A throwaway database
 // keeps the example timeline out of personal storage and sync.
 extension JournalLocal {
@@ -1562,10 +1663,13 @@ extension JournalLocal {
             _ = try self.send(JournalDraft(body: body), replacing: nil, files: files, at: base.addingTimeInterval(98))
         }
         try send("There’s a minute when all the windows turn gold at once.", 566)
-        let audio = Self.chime()
-        let clip = JournalFile(data: audio, type: "audio/wav")
+        let clipURL = URL.documentsDirectory.appending(path: "DamaiSpeech.m4a")
+        let speech = try? JournalAttachment.read(clipURL, limit: 1_048_576)
+        let audio = speech ?? Self.chime()
+        let duration = try AVAudioPlayer(data: audio).duration
+        let clip = JournalFile(data: audio, type: speech == nil ? "audio/wav" : "audio/mp4")
         let peaks: [UInt8] = [9,28,80,42,15,63,98,220,110,58,60,34,95,189,165,71,52,11,97,54,41,6,13,19,42,78,42,15,132,177,110,165,202,89,44,82,34,12,67,94,38,97,18,40,26,3]
-        let sound = JournalBody(kind: .voice, text: "", file: clip, duration: 4000, peaks: peaks)
+        let sound = JournalBody(kind: .voice, text: "", file: clip, duration: Int(duration * 1_000), peaks: peaks)
         _ = try self.send(JournalDraft(body: sound), replacing: nil, files: [clip.digest:audio], at: base.addingTimeInterval(673))
         _ = try self.send(JournalDraft(name: "Blue hour at the marina",
                                       markdown: "Notes for the next photo walk.\n\n## Bring along\n\n- The little tripod\n- A wide lens\n\nStay for the **last ferry**."),

@@ -8,6 +8,7 @@ struct JournalLayout {
     let time: String
     let text: NSAttributedString
     let linkRanges: [NSRange]
+    let transcriptVisible: Bool
     let font: UIFont
     let clockFont: UIFont
     let bubbleFrame: CGRect
@@ -27,7 +28,7 @@ struct JournalLayout {
     }
 
     init(_ item: JournalEntry, before: JournalEntry?, after: JournalEntry?, width: CGFloat,
-         traits: UITraitCollection, full: Bool = false) {
+         traits: UITraitCollection, full: Bool = false, transcript: Bool = false) {
         row = item
         columnWidth = width
         previous = Self.group(before, item)
@@ -37,7 +38,10 @@ struct JournalLayout {
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
         self.font = font
         clockFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11.5), maximumPointSize: 18, compatibleWith: traits)
-        let source = item.body.text
+        let speech = transcript ? item.body.transcript ?? "" : ""
+        transcriptVisible = !speech.isEmpty
+        let caption = item.body.text
+        let source = transcriptVisible ? speech + (caption.isEmpty ? "" : "\n\n" + caption) : caption
         let truncated = !full && source.utf16.count > 1800
         var wholeTokens: Int?
         let content: String
@@ -70,6 +74,10 @@ struct JournalLayout {
         let isMedia = kind == .photos || kind == .place
         let inset: CGFloat = 11
         let raw = NSMutableAttributedString(string: content, attributes: [.font: font, .foregroundColor: JournalChrome.ink])
+        if transcriptVisible && !caption.isEmpty {
+            raw.addAttribute(.foregroundColor, value: JournalChrome.ink.withAlphaComponent(0.83),
+                             range: NSRange(location: 0, length: min(raw.length, speech.utf16.count)))
+        }
         var links = [NSRange]()
         if content.contains(".") || content.contains(":") {
             for found in Self.links?.matches(in: content, range: NSRange(location: 0, length: raw.length)) ?? [] {
@@ -320,6 +328,8 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         super.prepareForReuse()
         mark?.removeFromSuperlayer()
         layout = nil
+        label.layer.removeAnimation(forKey: "speech")
+        label.layer.removeAnimation(forKey: "speechOpacity")
         onOpen = nil
         onExpand = nil
         label.accessibilityCustomActions = nil
@@ -344,6 +354,21 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         (media as? JournalGallery)?.clear()
         media?.removeFromSuperview()
         media = nil
+    }
+
+    func revealText(from offset: CGFloat) {
+        guard JournalChrome.moving, !label.isHidden else { return }
+        let rise = CABasicAnimation(keyPath: "transform.translation.y")
+        rise.fromValue = min(9, max(-9, offset))
+        rise.toValue = 0
+        rise.duration = 0.24
+        rise.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        label.layer.add(rise, forKey: "speech")
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = 0.16
+        label.layer.add(fade, forKey: "speechOpacity")
     }
 
     func retryPhotos() { (media as? JournalGallery)?.retryPhotos() }
@@ -405,6 +430,9 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
             if let media { bubble.insertSubview(media, belowSubview: stamp) }
         }
         media?.frame = layout.mediaFrame
+        if let player = media as? JournalSound {
+            player.setTranscription(event, host: host, expanded: layout.transcriptVisible)
+        }
         bubble.accessibilityIdentifier = "journal.bubble"
         bubble.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Entry actions") { [weak self] _ in
             self?.onOpen?(event)
