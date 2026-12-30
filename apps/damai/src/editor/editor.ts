@@ -206,7 +206,9 @@ const markdownKeys: KeyBinding[] = [
   {
     key: "Tab",
     run: (v) => {
-      if (completionStatus(v.state)) return false;
+      // A pending wiki lookup also fires for plain typing. Only a visible
+      // completion menu should take Tab away from a list.
+      if (completionStatus(v.state) === "active") return false;
       const { selection, doc } = v.state;
       return (
         (!selection.main.empty ||

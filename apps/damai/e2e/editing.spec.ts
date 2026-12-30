@@ -49,6 +49,19 @@ test("live Markdown keeps its source and an interactive task only changes its ch
   expect(await download(app)).toBe(text.replace("[ ]", "[x]"));
 });
 
+test("Tab just after typing indents a task while wiki suggestions are pending", async ({ app }) => {
+  await addNote(app, "Checklist", "- [x] East");
+  await key(app, "Enter");
+  await app.keyboard.type("West");
+  await key(app, "Tab");
+  await expect(editor(app)).toBeFocused();
+  await key(app, "Mod+e");
+  const last = editor(app).locator(".cm-line").last();
+  expect(await last.textContent()).toBe("  - [ ] West");
+  await key(app, "Shift+Tab");
+  expect(await last.textContent()).toBe("- [ ] West");
+});
+
 test("completing a link keeps its full path behind a short reading label", async ({ app }) => {
   await addNote(app, "Low tide", "");
   await app.keyboard.type("[[field");
