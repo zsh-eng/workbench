@@ -132,6 +132,97 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
   await expect(doc(app)).toContainText("Three knocks");
 });
 
+test("Documents opens newest first and keeps an unsent thought separate from a writing draft", async ({
+  app,
+}) => {
+  await journal(app);
+  await create(app, "Monday", "First trip.");
+  await input(app).fill("Catch the ferry");
+  await button(app, "Documents").click();
+  await expect(input(app)).not.toBeVisible();
+  await button(app, "New document").click();
+  await title(app).fill("Tuesday");
+  await doc(app).click();
+  await app.keyboard.insertText("A quieter crossing.");
+  await button(app, "Back to Journal").click();
+  await button(app, "Continue writing").click();
+  await expect(title(app)).toHaveValue("Tuesday");
+  await expect(doc(app)).toContainText("A quieter crossing.");
+  await button(app, "Send").click();
+  await expect(rows(app)).toHaveCount(2);
+  await expect(rows(app).first()).toContainText("Tuesday");
+  await expect(rows(app).last()).toContainText("Monday");
+  await expect(button(app, "Continue writing")).not.toBeVisible();
+  await button(app, "All entries").click();
+  await expect(rows(app).last()).toContainText("Tuesday");
+  await expect(input(app)).toHaveValue("Catch the ferry");
+});
+
+test("the document index pages both ways without moving the visible entry", async ({ app }) => {
+  await journal(app);
+  await create(app, "Notebook", "Same body, different days");
+  // Reuse one verified source with different message dates to cross the
+  // bounded window in both directions without 140 editor launches.
+  await app.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("damai.personal.journal.1");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction(["heads", "events"], "readwrite");
+      const heads = tx.objectStore("heads");
+      const read = heads.getAll();
+      read.onsuccess = () => {
+        const source = read.result[0].event;
+        for (let i = 1; i <= 140; i++) {
+          const id = crypto.randomUUID();
+          const at = source.createdAt - i * 86400000;
+          const event = {
+            ...source,
+            id,
+            message: id,
+            createdAt: at,
+            editedAt: at,
+            body: { ...source.body, title: "Notebook " + i },
+          };
+          tx.objectStore("events").add(event);
+          heads.add({ event, count: 1, tips: [id] }, id);
+        }
+      };
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+  await button(app, "Documents").click();
+  const list = app.locator("[data-stream]");
+  await expect(rows(app)).toHaveCount(40);
+  await expect(button(app, "Open Notebook")).toBeInViewport();
+  for (const n of [39, 79, 119]) {
+    const anchor = button(app, "Open Notebook " + n);
+    const before = await anchor.evaluate((el) => {
+      el.scrollIntoView({ block: "end", behavior: "instant" });
+      return el.getBoundingClientRect().top;
+    });
+    await expect(button(app, "Open Notebook " + (n + 1))).toBeAttached();
+    expect(Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThan(1);
+    expect(await rows(app).count()).toBeLessThanOrEqual(120);
+  }
+  await expect(button(app, "Open Notebook 140")).toBeAttached();
+  await list.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(button(app, "Open Notebook")).toBeAttached();
+  await button(app, "Latest entries").click();
+  await expect(button(app, "Open Notebook")).toBeInViewport();
+  await button(app, "Open Notebook").click();
+  await expect(doc(app)).toContainText("Same body");
+});
+
 test("another window's newer draft and an independent revision both survive a send", async ({
   app,
   context,

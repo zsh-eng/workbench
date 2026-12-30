@@ -1,6 +1,6 @@
 import { PureComponent, createRef, memo, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowDown, Ellipsis, MessageCircle, PenLine } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, FileText, MessageCircle, PenLine } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { Attachment, type ViewPhoto } from "./Media";
 import { localDay, now } from "./model";
@@ -47,6 +47,73 @@ const s = stylex.create({
     paddingBottom: 14,
     justifyContent: "flex-end",
     "@media (max-width:640px)": { paddingInline: 12, paddingBottom: 10 },
+  },
+  index: {
+    justifyContent: "flex-start",
+    paddingTop: 0,
+    paddingBottom: 24,
+  },
+  group: {
+    color: t.faint,
+    fontSize: d.small,
+    fontWeight: 530,
+    margin: "22px 9px 6px",
+    letterSpacing: "-.006em",
+  },
+  item: {
+    display: "flex",
+    alignItems: "center",
+    borderRadius: 10,
+    paddingInline: 5,
+    color: t.muted,
+    "@media (hover:hover)": { ":hover": { backgroundColor: t.hover } },
+    ":focus-within": { backgroundColor: t.hover },
+  },
+  more: {
+    flexShrink: 0,
+    minWidth: 50,
+    height: 44,
+    paddingInline: 4,
+    display: "grid",
+    justifyItems: "end",
+    alignItems: "center",
+    color: t.faint,
+    "--dots": "0",
+    "@media (hover:hover)": { ":hover": { "--dots": "1", color: t.ink } },
+    ":focus-visible": { "--dots": "1", color: t.ink },
+  },
+  dots: { gridArea: "1 / 1", opacity: "var(--dots)" },
+  result: { backgroundColor: t.accentSoft },
+  read: {
+    display: "flex",
+    flex: 1,
+    minWidth: 0,
+    minHeight: 62,
+    gap: 12,
+    alignItems: "center",
+    textAlign: "left",
+    padding: "9px 10px 9px 4px",
+    color: t.muted,
+    fontSize: d.ui,
+    lineHeight: 1.45,
+    "@media (pointer:coarse)": { minHeight: 68, fontSize: 14 },
+  },
+  lines: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 2 },
+  line: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
+  name: {
+    fontSize: 15,
+    letterSpacing: "-.017em",
+    fontWeight: 555,
+    color: t.ink,
+    "@media (pointer:coarse)": { fontSize: 16 },
+  },
+  when: {
+    gridArea: "1 / 1",
+    opacity: "calc(1 - var(--dots))",
+    fontSize: d.small,
+    color: t.faint,
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
   },
   blank: {
     display: "flex",
@@ -348,6 +415,57 @@ const today = () => {
   const { at, offset } = now();
   return localDay({ createdAt: at, offset });
 };
+function DocumentRow({
+  head,
+  date,
+  marked,
+  edit,
+  actions,
+}: Pick<Item, "head" | "date" | "marked" | "edit" | "actions">) {
+  const { event, tips } = head;
+  const { body } = event;
+  if (body.kind !== "document") return null;
+  return (
+    <>
+      {date && <div {...stylex.props(s.group)}>{date}</div>}
+      <article
+        data-message={event.message}
+        {...stylex.props(s.item, marked && s.result)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          actions(head);
+        }}
+      >
+        <button
+          {...stylex.props(s.read)}
+          aria-label={"Open " + body.title}
+          onClick={() => edit(head)}
+        >
+          <span {...stylex.props(s.lines)}>
+            <span {...stylex.props(s.line, s.name)}>{body.title}</span>
+            {body.text && <span {...stylex.props(s.line)}>{body.text}</span>}
+          </span>
+        </button>
+        <button
+          {...stylex.props(s.more)}
+          title="Entry actions"
+          aria-label="Entry actions"
+          onClick={() => actions(head)}
+        >
+          <time
+            dateTime={new Date(event.createdAt).toISOString()}
+            title={revisionTime(event)}
+            {...stylex.props(s.when, tips.length > 1 && s.marked)}
+          >
+            {tips.length > 1 ? "Versions" : timeOf(event)}
+          </time>
+          <Ellipsis size={16} aria-hidden {...stylex.props(s.dots)} />
+        </button>
+      </article>
+    </>
+  );
+}
+
 function sameRun(a?: Head, b?: Head) {
   if (!a || !b) return false;
   return b.event.createdAt - a.event.createdAt < 300000 && localDay(a.event) === localDay(b.event);
@@ -437,12 +555,15 @@ export class Timeline extends PureComponent<Props, State> {
   }
   end() {
     const el = this.port.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) el.scrollTop = this.props.kind === "document" ? 0 : el.scrollHeight;
   }
   updatePin() {
     const el = this.port.current;
     if (!el?.clientHeight) return;
-    const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+    const remaining =
+      this.props.kind === "document"
+        ? el.scrollTop
+        : el.scrollHeight - el.clientHeight - el.scrollTop;
     this.sticky = remaining < 22 && !this.state.later;
     const pinned = remaining < 190 && !this.state.later;
     if (this.state.pinned !== pinned) this.setState({ pinned });
@@ -452,9 +573,11 @@ export class Timeline extends PureComponent<Props, State> {
     if (!el?.clientHeight || !this.props.active) return;
     this.updatePin();
     if (this.busy) return;
-    if (el.scrollTop < 420 && this.state.earlier) void this.adjacent(false);
-    else if (el.scrollHeight - el.scrollTop - el.clientHeight < 420 && this.state.later)
-      void this.adjacent(true);
+    const top = el.scrollTop,
+      bottom = el.scrollHeight - top - el.clientHeight;
+    const index = this.props.kind === "document";
+    if ((index ? bottom : top) < 420 && this.state.earlier) void this.adjacent(false);
+    else if ((index ? top : bottom) < 420 && this.state.later) void this.adjacent(true);
   };
   async load(
     action: () => Promise<Slice>,
@@ -521,6 +644,16 @@ export class Timeline extends PureComponent<Props, State> {
     const { kind, db, photo, actions, edit } = this.props;
     const { rows, pinned, ready, earlier, later, flash, fresh } = this.state;
     const date = today();
+    // Keep one ascending history window for search, reconciliation and
+    // paging. Only Documents reads it as a newest-first index.
+    const index = kind === "document";
+    const items = index ? rows.slice().reverse() : rows;
+    const edge = (newer: boolean) =>
+      (newer ? later : earlier) && (
+        <button {...stylex.props(s.edge)} onClick={() => void this.adjacent(newer)}>
+          {newer ? "Later entries" : "Earlier entries"}
+        </button>
+      );
     return (
       <section aria-label="Journal entries" {...stylex.props(s.section)}>
         <div
@@ -530,10 +663,12 @@ export class Timeline extends PureComponent<Props, State> {
           tabIndex={0}
           onScroll={this.scrolled}
         >
-          <div {...stylex.props(s.stack)}>
+          <div {...stylex.props(s.stack, index && s.index)}>
             {ready && !rows.length && (
               <div {...stylex.props(s.blank)}>
-                {kind ? (
+                {index ? (
+                  <FileText size={22} strokeWidth={1.6} />
+                ) : kind ? (
                   <MessageCircle size={24} strokeWidth={1.6} />
                 ) : (
                   <PenLine size={24} strokeWidth={1.6} />
@@ -548,16 +683,24 @@ export class Timeline extends PureComponent<Props, State> {
                 )}
               </div>
             )}
-            {earlier && (
-              <button {...stylex.props(s.edge)} onClick={() => void this.adjacent(false)}>
-                Earlier entries
-              </button>
-            )}
-            {rows.map((head, i) => {
-              const a = rows[i - 1],
-                b = rows[i + 1],
+            {edge(index)}
+            {items.map((head, i) => {
+              const a = items[i - 1],
+                b = items[i + 1],
                 day = localDay(head.event),
                 id = head.event.message;
+              const group = !a || day !== localDay(a.event) ? dayLabel(day, date) : undefined;
+              if (index)
+                return (
+                  <DocumentRow
+                    key={id}
+                    head={head}
+                    actions={actions}
+                    edit={edit}
+                    date={group}
+                    marked={id === flash}
+                  />
+                );
               return (
                 <Message
                   key={id}
@@ -570,15 +713,11 @@ export class Timeline extends PureComponent<Props, State> {
                   arrival={id === fresh}
                   before={sameRun(a, head)}
                   after={sameRun(head, b)}
-                  date={!a || day !== localDay(a.event) ? dayLabel(day, date) : undefined}
+                  date={group}
                 />
               );
             })}
-            {later && (
-              <button {...stylex.props(s.edge)} onClick={() => void this.adjacent(true)}>
-                Later entries
-              </button>
-            )}
+            {edge(!index)}
           </div>
         </div>
         {!pinned && (
@@ -587,7 +726,7 @@ export class Timeline extends PureComponent<Props, State> {
             {...stylex.props(s.floating)}
             onClick={() => void this.newest()}
           >
-            <ArrowDown size={19} />
+            {index ? <ArrowUp size={17} /> : <ArrowDown size={17} />}
           </button>
         )}
       </section>

@@ -19,6 +19,7 @@ import type { Controller } from "../shell/controller";
 import type { Photo, State } from "../shell/workspace";
 import { Lightbox } from "../shell/Lightbox";
 import { Journal, type Head } from "./store";
+import { documentKey } from "./drafts";
 import { Icon, Options, Option } from "./controls";
 import type { JournalEvent } from "./model";
 import { type Kind, describe } from "./stream";
@@ -108,6 +109,23 @@ const s = stylex.create({
     position: "relative",
   },
   phone: { paddingInline: 6, height: 50, touchAction: "pan-x" },
+  shortcut: {
+    position: "absolute",
+    right: 8,
+    top: 3,
+  },
+  continue: {
+    display: "flex",
+    alignItems: "center",
+    gap: 7,
+    fontSize: d.ui,
+    fontWeight: 510,
+    lineHeight: "20px",
+    padding: "4px 8px",
+    borderRadius: 7,
+    color: t.accent,
+    backgroundColor: { default: "transparent", ":hover": t.hover },
+  },
   phoneTitle: {
     display: "flex",
     gap: 5,
@@ -205,6 +223,25 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   };
   const [doc, write] = useState<Target>();
   const [edit, change] = useState<Edit>();
+  const index = kind === "document";
+  const [unfinished, setUnfinished] = useState(false);
+  useEffect(() => {
+    if (!active || !index || doc) return;
+    let live = true;
+    const check = () =>
+      void db
+        .draft(documentKey())
+        .then((draft) => {
+          if (live) setUnfinished(!!draft);
+        })
+        .catch(() => {});
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", check);
+    };
+  }, [active, db, index, doc]);
   const [history, versions] = useState<{ id: string; expanded?: boolean }>();
 
   const list = useRef<Timeline>(null);
@@ -349,7 +386,11 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
           <div {...stylex.props(s.head)}>
             <div {...stylex.props(s.title)}>Journal</div>
             <Icon glyph={Magnifier} label="Search Journal" onClick={startSearch} />
-            <Icon glyph={SquarePen} label="New document" onClick={compose} />
+            <Icon
+              glyph={SquarePen}
+              label={index && unfinished ? "Resume draft" : "New document"}
+              onClick={compose}
+            />
           </div>
           <div {...stylex.props(s.filters)}>
             {categories[0]}
@@ -400,6 +441,21 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             ) : (
               <div {...stylex.props(s.title)}>{current}</div>
             )}
+            {index && mobile && (
+              <div {...stylex.props(s.shortcut)}>
+                <Icon
+                  glyph={SquarePen}
+                  label={unfinished ? "Resume draft" : "New document"}
+                  onClick={compose}
+                />
+              </div>
+            )}
+            {index && unfinished && !mobile && (
+              <button {...stylex.props(s.continue)} onClick={compose}>
+                <SquarePen size={15} strokeWidth={1.7} aria-hidden />
+                Continue writing
+              </button>
+            )}
           </header>
           <div {...stylex.props(s.column, search && s.parked)} inert={search}>
             <ViewingJournal.Provider value={active && !doc && !search}>
@@ -415,11 +471,11 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                 goAll={goAll}
               />
             </ViewingJournal.Provider>
-            <div {...stylex.props(!!edit && s.inactive)}>
+            <div {...stylex.props((!!edit || index) && s.inactive)}>
               <Composer
                 db={db}
                 mobile={mobile}
-                active={editorActive && !edit}
+                active={editorActive && !edit && !index}
                 cancel={cancel}
                 sent={sent}
                 newDocument={compose}
@@ -427,18 +483,20 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
               />
             </div>
             {edit && (
-              <Composer
-                key={edit.row.id + (edit.parents?.map((v) => v.id).join(",") ?? "")}
-                db={db}
-                edit={edit.row}
-                parents={edit.parents}
-                mobile={mobile}
-                active={editorActive}
-                cancel={cancel}
-                sent={sent}
-                newDocument={compose}
-                fault={error}
-              />
+              <div {...stylex.props(index && s.inactive)}>
+                <Composer
+                  key={edit.row.id + (edit.parents?.map((v) => v.id).join(",") ?? "")}
+                  db={db}
+                  edit={edit.row}
+                  parents={edit.parents}
+                  mobile={mobile}
+                  active={editorActive && !index}
+                  cancel={cancel}
+                  sent={sent}
+                  newDocument={compose}
+                  fault={error}
+                />
+              </div>
             )}
             {c && mobile && !keyboard && <div {...stylex.props(s.bar)} aria-hidden />}
           </div>

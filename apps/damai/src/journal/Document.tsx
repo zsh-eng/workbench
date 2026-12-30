@@ -54,7 +54,6 @@ const s = stylex.create({
     maxWidth: "var(--measure)",
     marginInline: "auto",
     fontSize: "var(--font-size)",
-    paddingInline: 2,
   },
   title: {
     width: "100%",
