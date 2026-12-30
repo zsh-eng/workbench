@@ -622,6 +622,25 @@ describe("HTTP boundary", () => {
     await writeFile(path, JSON.stringify({ "diffs.layout": "split", "code.textSize": 14 }));
     await until('"code.textSize":14');
     expect(received).toContain('"diffs.layout":"split"');
+    // An editor can save before the UI changes an unrelated key. Keep
+    // fields this Med does not display, and let a GET see the save first.
+    await writeFile(
+      path,
+      JSON.stringify({ "diffs.layout": "split", "code.textSize": 16, custom: { version: 1 } }),
+    );
+    await (await fetch(`${base}/api/settings`, { headers })).json();
+    await until('"code.textSize":16');
+    await writeFile(
+      path,
+      JSON.stringify({ "diffs.layout": "split", "code.textSize": 14, custom: { version: 2 } }),
+    );
+    expect((await put({ key: "diffs.wrap", value: false })).status).toBe(200);
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+      "diffs.layout": "split",
+      "code.textSize": 14,
+      "diffs.wrap": false,
+      custom: { version: 2 },
+    });
     abort.abort();
     // A file mid-edit keeps what Med read last, and says why.
     await writeFile(path, "{ broken");
@@ -631,6 +650,7 @@ describe("HTTP boundary", () => {
     expect((await (await fetch(`${base}/api/settings`, { headers })).json()).settings).toEqual({
       "diffs.layout": "split",
       "code.textSize": 14,
+      "diffs.wrap": false,
     });
     await rm(folder, { recursive: true, force: true });
   });
