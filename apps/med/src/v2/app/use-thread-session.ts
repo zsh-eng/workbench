@@ -95,13 +95,16 @@ export function useThreadSession(thread: Thread) {
   const start =
     loaded && loaded.generation === streamConn?.generation ? loaded.start : streamConn?.start;
   const truncated = start === undefined ? streamConn?.truncated : start > 0;
+  // A first empty inbox changes no turns. Rebuilding the transcript here
+  // can interrupt the first scroll while a late diagram is being measured.
+  const sentMessages = inbox.state?.messages.length ? inbox.state.messages : undefined;
   const stream = useMemo(
     () =>
       sessionSnapshotToStreamStore(thread.id, sessionSnapshot, {
         streamingReplies,
         agentLabel,
         ownedStatus: owned.state?.status,
-        sentMessages: inbox.state?.messages,
+        sentMessages,
         truncated,
       }),
     [
@@ -110,7 +113,7 @@ export function useThreadSession(thread: Thread) {
       streamingReplies,
       owned.state?.status,
       agentLabel,
-      inbox.state?.messages,
+      sentMessages,
       truncated,
     ],
   );

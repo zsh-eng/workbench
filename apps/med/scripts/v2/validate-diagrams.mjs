@@ -7,6 +7,19 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
   const now = Date.now();
   const source = "flowchart LR\n A[Harbour] --> B[Island] --> C[Home]";
   const fence = "```";
+  for (let n = 0; n < 220; n++) {
+    session.user(now - 5000 + 2 * n, "Check the morning crossing at station " + n);
+    session.assistant(
+      now - 5000 + 2 * n + 1,
+      [
+        {
+          type: "text",
+          text: "High water is at **07:20** local time. The chart lists a height of 4.0 m above chart datum.\n\nUse local time throughout the tide tables.",
+        },
+      ],
+      "end_turn",
+    );
+  }
   session.user(now - 3000, "Show the route");
   session.assistant(
     now - 1000,
@@ -16,6 +29,7 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
         text: [
           "The afternoon crossing",
           "\nBoard at the pier. Check the tide before departure.\n".repeat(20),
+          "See `src/tides.ts:13-17` for the forecast.\n",
           fence + "mermaid",
           source,
           fence,
@@ -75,6 +89,7 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
       return Math.round(el.scrollHeight - el.clientHeight - el.scrollTop);
     });
   check("a late diagram finishes the original jump to latest", (await gap()) <= 1);
+  const threadURL = page.url();
   const sizeBefore = page.viewportSize();
   await page.setViewportSize({ width: sizeBefore.width, height: sizeBefore.height - 110 });
   check("shortening the window keeps the last line visible", (await gap()) <= 1);
@@ -244,4 +259,22 @@ export async function diagrams({ page, world, origin, check, openNotes }) {
     "an invalid diagram retains its copyable source",
     await page.evaluate(() => navigator.clipboard.text === "nonsense diagram"),
   );
+
+  // A direct link starts the paged transcript, inbox, file lookup and
+  // diagram renderer together. Fractional row heights round on mobile.
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto(threadURL);
+  await page
+    .locator('[data-slot="thread-file"]')
+    .filter({ hasText: "src/tides.ts" })
+    .first()
+    .waitFor({ timeout: 5000 });
+  await diagram.waitFor({ timeout: 5000 });
+  const missing = await gap();
+  check(
+    "a direct link lands at the latest diagram in a paged thread",
+    missing <= 1,
+    String(missing),
+  );
+  await page.setViewportSize(sizeBefore);
 }

@@ -240,7 +240,10 @@ export function useReadingPosition(
       // position. It is not a late measurement of the previous view.
       last.openFolds === openFolds &&
       el.clientHeight &&
-      el.scrollTop === last.top &&
+      // A measured spacer can round a pixel forward. Never chase the
+      // reader if they scrolled back, even within the "near bottom" zone.
+      el.scrollTop >= last.top &&
+      el.scrollTop - last.top <= 1 &&
       !atEnd(el)
     ) {
       el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
