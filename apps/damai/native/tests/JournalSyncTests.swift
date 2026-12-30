@@ -83,6 +83,7 @@ private struct JournalSyncTests {
             try await suite.media()
             try await suite.localRecovery()
             try await suite.concurrent()
+            try await suite.replies()
             let replay = env["DAMAI_JOURNAL_SYNC_SEED"]
             guard let first = UInt64(replay ?? "301"),
                   let count = Int(env["DAMAI_JOURNAL_SYNC_CASES"] ?? (replay == nil ? "3" : "1")),
@@ -428,6 +429,82 @@ private struct JournalSyncTests {
         try check(try await writer.history(id(403)).count == 1)
     }
 
+
+    func replies() async throws {
+        let writer = replica("first"), reader = replica("cold")
+        let original = try entry(900), seen = try entry(901, [original])
+        let reply = JournalReply(message: original.id, revision: seen.id)
+        var draft = JournalDraft(following: "Another thought", reply: reply)
+        try check(!draft.resumeFollowing())
+        draft.reply = nil
+        try check(draft.resumeFollowing())
+
+        let plain = try entry(902)
+        let bytes = try JSONEncoder().encode(plain)
+        let fields = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+        try check(plain.v == 1 && fields?["reply"] == nil)
+        try await writer.add([plain])
+        try fault("legacy")
+        try await writer.sync(proxy)
+        try check(try await writer.syncCounts().pending == 0)
+
+        let sound = Data([7, 8, 9]), audio = JournalFile(data: sound, type: "audio/mp4")
+        let body = JournalBody(kind: .voice, text: "", file: audio, duration: 200, peaks: [])
+
+        // A cold device replies before an interrupted backfill finishes.
+        // A legacy hub can serve the rest of the history and all its files.
+        let partial = replica("legacy-backfill")
+        try fault("stop-before")
+        try await rejects(JournalSyncError.refused(503)) { try await partial.sync(proxy) }
+        try check(try await partial.event(plain.id) == plain)
+        try check(try await partial.syncCounts().backfilling)
+        let target = JournalReply(message: plain.id, revision: plain.id)
+        let held = try await partial.send(JournalDraft(body: body, reply: target), replacing: nil,
+                                          files: [audio.digest: sound])
+        try fault("legacy")
+        try await rejects(JournalSyncError.incompatible) { try await partial.sync(proxy) }
+        let reads = try calls()
+        try check(reads.contains("before") && reads.contains("GET"))
+        try check(!reads.contains("HEAD") && !reads.contains("PUT") && !reads.contains("POST"))
+        try check(try await partial.event(id(1)) != nil)
+        try check(try await partial.syncCounts() == JournalSyncCounts(pending: 1, hub: hub.id))
+        try check(try await partial.event(held.id)?.reply == target)
+
+        // A reply can arrive before its target. An edit can never retarget it.
+        let sent = try await writer.send(JournalDraft(body: body, reply: reply), replacing: nil,
+                                         files: [audio.digest: sound]).event
+        try check(sent.v == 2 && sent.reply == reply && sent.clock == 1 && sent.parents.isEmpty)
+        let edit = try entry(903, [sent])
+        try check(edit.v == 2 && edit.reply == reply)
+        try await writer.add([edit])
+        try await rejects(JournalProblem.invalid) {
+            _ = try JournalRecord.make(body: text("Self"), author: id(99), parents: [], id: original.id, reply: reply)
+        }
+        try await rejects(JournalProblem.invalid) {
+            let changed = JournalReply(message: original.id, revision: original.id)
+            _ = try JournalRecord.make(body: text("Edit"), author: id(99), parents: [sent], reply: changed)
+        }
+        var dropped = edit
+        dropped.reply = nil
+        try await rejects(JournalProblem.invalid) { try dropped.validate() }
+
+        try fault("legacy")
+        try await rejects(JournalSyncError.incompatible) { try await writer.sync(proxy) }
+        try check(try calls() == ["hello", "after"])
+        try check(try await writer.syncCounts().pending == 2)
+        try await writer.sync(pair)
+        try await rejects(JournalSyncError.incompatible) { try await reader.sync(proxy) }
+        try check(try await reader.event(sent.id) == nil)
+        try await reader.sync(pair)
+        try check(try await reader.event(sent.id) == sent)
+        try check(try await reader.head(sent.id)?.event == edit)
+        try check(try await reader.event(seen.id) == nil)
+        try await writer.add([original, seen])
+        try await writer.sync(pair)
+        try await reader.sync(pair)
+        try check(try await reader.event(reply.revision) == seen)
+        try check(try await reader.head(sent.id)?.event.reply == reply)
+    }
 
     func simulate(_ seed: UInt64, _ index: Int) async throws {
         var state = seed

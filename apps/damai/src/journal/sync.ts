@@ -1,10 +1,11 @@
 import { z } from "zod/mini";
-import { references, type JournalEvent } from "./model";
+import { parseEvent, references, type JournalEvent } from "./model";
 import { InvalidAttachment, historyError, sameCursor, type Cursor, type Journal } from "./store";
 
 export type Pairing = { address: string; token: string; restored?: string };
 const limit = 48;
 const invalid = () => Error("Invalid response from the journal hub.");
+const incompatible = () => Error("Update the journal hub before syncing.");
 
 function endpoint(address: string) {
   if (URL.canParse(address)) {
@@ -158,8 +159,9 @@ export async function syncJournal(
   }
   const hello = await json(await request(""));
   const identity = z.uuid().safeParse(hello.id);
-  if (hello.version === 1) throw Error("Update the journal hub before syncing.");
-  if (hello.version !== 2 || !identity.success) throw invalid();
+  if (hello.version === 1) throw incompatible();
+  if ((hello.version !== 2 && hello.version !== 3) || !identity.success) throw invalid();
+  const supportsReplies = hello.version === 3;
   signal?.throwIfAborted();
   const hub = identity.data;
   let cursor: Cursor = await journal.bind(hub, pairing.restored);
@@ -183,6 +185,11 @@ export async function syncJournal(
       (direction === "after" && tip > (page.high || edge!) !== page.more)
     )
       throw invalid();
+    if (!supportsReplies && page.events.some((e) => e?.v !== 1)) {
+      // Malformed events and a changed history take precedence over an upgrade.
+      for (const event of page.events) parseEvent(event);
+      throw incompatible();
+    }
     if (!page.events.length && direction === "after" && history === cursor.history) return false;
     const next: Cursor =
       direction === "after"
@@ -212,6 +219,7 @@ export async function syncJournal(
   const deferred = new Set<string>();
   const held = new Set<string>();
   let mediaError: InvalidAttachment | undefined;
+  let repliesBlocked = false;
   function defer(digest: string, error: unknown) {
     signal?.throwIfAborted();
     if (!(error instanceof InvalidAttachment)) throw error;
@@ -225,8 +233,15 @@ export async function syncJournal(
     return reply;
   }
   async function push() {
+    if (repliesBlocked) return false;
     const pending = await journal.pending(64, held);
     if (!pending.length) return false;
+    // Hold the entire batch before any attachment requests. A v2 hub can
+    // still serve older entries and files while replies wait for an upgrade.
+    if (!supportsReplies && pending.some((e) => e.v !== 1)) {
+      repliesBlocked = true;
+      return false;
+    }
     const batch: JournalEvent[] = [];
     const encoder = new TextEncoder();
     let bytes = '{"events":[]}'.length;
@@ -328,6 +343,7 @@ export async function syncJournal(
     else if (fetched) check = false;
     else if (!check) check = true; // One final forward check after draining media.
     else if (mediaError) throw mediaError;
+    else if (repliesBlocked) throw incompatible();
     else return;
   }
 }

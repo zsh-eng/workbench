@@ -57,8 +57,15 @@ const body = z.discriminatedUnion("kind", [
     file: file(8 * MiB),
   }),
 ]);
+// A reply points to the revision the writer saw. Unlike edit parents,
+// its target may be absent, even after a complete sync.
+export const journalReplySchema = z.strictObject({ message: z.uuid(), revision: z.uuid() });
+export type JournalReply = z.infer<typeof journalReplySchema>;
+export function sameReply(a?: JournalReply, b?: JournalReply) {
+  return a?.message === b?.message && a?.revision === b?.revision;
+}
 const record = z.strictObject({
-  v: z.literal(1),
+  v: z.literal([1, 2]),
   id: z.uuid(),
   message: z.uuid(),
   actor: z.uuid(),
@@ -75,6 +82,7 @@ const record = z.strictObject({
     }),
   ),
   body,
+  reply: z.optional(journalReplySchema),
 });
 export type JournalEvent = z.infer<typeof record>;
 export type JournalBody = JournalEvent["body"];
@@ -105,6 +113,12 @@ export function parseEvent(value: unknown): JournalEvent {
     b = e.body;
   const root = e.clock === 1;
   if (
+    e.v !== (e.reply ? 2 : 1) ||
+    (e.reply &&
+      (e.reply.message === e.message ||
+        e.reply.revision === e.message ||
+        e.reply.message === e.id ||
+        e.reply.revision === e.id)) ||
     root !== (e.parents.length === 0) ||
     root !== (e.id === e.message) ||
     new Set(e.parents).size !== e.parents.length ||
@@ -133,7 +147,8 @@ export function validateParents(e: JournalEvent, parents: readonly JournalEvent[
       parent.message !== e.message ||
       parent.createdAt !== e.createdAt ||
       parent.offset !== e.offset ||
-      parent.source?.key !== e.source?.key
+      parent.source?.key !== e.source?.key ||
+      !sameReply(parent.reply, e.reply)
     )
       throw Error("Journal revision has incompatible parents.");
     clock = Math.max(clock, parent.clock);
@@ -147,10 +162,12 @@ export function createEvent(
   parents: readonly JournalEvent[] = [],
   when = now(),
   id: string = crypto.randomUUID(),
+  reply?: JournalReply,
 ) {
   const first = parents[0];
+  const target = reply ?? first?.reply;
   const e = parseEvent({
-    v: 1,
+    v: target ? 2 : 1,
     id,
     actor,
     message: first?.message ?? id,
@@ -160,6 +177,7 @@ export function createEvent(
     editedAt: when.at,
     offset: first?.offset ?? when.offset,
     body,
+    ...(target ? { reply: target } : {}),
     ...(first?.source ? { source: first.source } : {}),
   });
   validateParents(e, parents);

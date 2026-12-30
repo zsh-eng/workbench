@@ -321,6 +321,8 @@ private actor JournalExchange {
     private let base: URLRequest
     private let session: URLSession
     private var hub: String?
+    private var supportsReplies = false
+    private var repliesBlocked = false
     private var uploaded = Set<String>()
     private var deferred = Set<String>()
     private var held = Set<String>()
@@ -379,8 +381,9 @@ private actor JournalExchange {
     func connect() async throws -> String {
         let hello = try await request("").decode(Hello.self)
         if hello.version == 1 { throw JournalSyncError.incompatible }
-        guard hello.version == 2, let id = UUID(uuidString: hello.id),
+        guard hello.version == 2 || hello.version == 3, let id = UUID(uuidString: hello.id),
               id.uuidString.lowercased() == hello.id.lowercased() else { throw JournalSyncError.invalid }
+        supportsReplies = hello.version == 3
         hub = try await journal.position(for: hello.id, bind: true).hub
         return hello.id
     }
@@ -392,6 +395,11 @@ private actor JournalExchange {
         let path = "/changes?limit=\(JournalWindow.limit)" + (edge.map { "&\(direction)=\($0)" } ?? "")
         let page = try await request(path, limit: JournalWindow.limit * 256 * 1024 + 1024).decode(JournalWindow.self)
         let next = try page.advancing(cursor, older: older)
+        if !supportsReplies && page.events.contains(where: { $0.v != 1 }) {
+            // Report malformed events or changed history before suggesting an upgrade.
+            for record in page.events { try record.validate() }
+            throw JournalSyncError.incompatible
+        }
         if next == cursor { return false }
         guard try await journal.advance(cursor, next, received: page.events) else { return true }
         await progress()
@@ -417,8 +425,15 @@ private actor JournalExchange {
     }
 
     private func push() async throws -> Bool {
+        guard !repliesBlocked else { return false }
         let records = try await journal.outbox(skipping: held)
         guard !records.isEmpty else { return false }
+        // Hold the entire batch before any attachment requests. A v2 hub can
+        // still serve older entries and files while replies wait for an upgrade.
+        if !supportsReplies && records.contains(where: { $0.v != 1 }) {
+            repliesBlocked = true
+            return false
+        }
         var batch = [JournalRecord]()
         var payload = Data(#"{"events":["#.utf8)
         let encoder = JSONEncoder()
@@ -499,6 +514,7 @@ private actor JournalExchange {
             else if fetched { check = false }
             else if !check { check = true } // One final forward check after draining originals.
             else if !deferred.isEmpty { throw JournalProblem.corrupt }
+            else if repliesBlocked { throw JournalSyncError.incompatible }
             else { return }
         }
     }

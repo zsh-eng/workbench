@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished } from "vite-plus/test";
-import { createEvent, type JournalEvent } from "../src/journal/model";
+import { createEvent, parseEvent, type JournalEvent } from "../src/journal/model";
 
 const cli = fileURLToPath(new URL("../scripts/journal-hub.ts", import.meta.url));
 const origin = "https://journal.example";
@@ -77,7 +77,7 @@ function fixture() {
     const hello = await fetch(url, { headers: auth });
     expect(hello.status).toBe(200);
     const { id, version } = await hello.json();
-    expect(version).toBe(2);
+    expect(version).toBe(3);
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
     const headers = { ...auth, "X-Damai-Hub": id, "X-Damai-History": "0" };
     const call = (path: string, init: RequestInit = {}) => fetch(url + path, { headers, ...init });
@@ -219,6 +219,50 @@ it("gates discovery, CORS, journal identity and object access separately from th
   ])
     expect((await call("/changes" + query)).status).toBe(400);
   expect((await call("/changes?after=1")).status).toBe(409);
+});
+
+it("keeps canonical v1 bytes and only uses v2 for an immutable reply", async () => {
+  const original = revision(1);
+  expect(JSON.stringify(original)).toBe(
+    JSON.stringify({
+      v: 1,
+      id: uuid(1),
+      message: uuid(1),
+      actor: uuid(1001),
+      clock: 1,
+      parents: [],
+      createdAt: 1700000000001,
+      editedAt: 1700000000001,
+      offset: 480,
+      body: { kind: "text", text: "Day 🌊 1" },
+    }),
+  );
+  const quote = revision(2, [original]);
+  const reply = { message: original.message, revision: quote.id };
+  const sent = createEvent({ kind: "text", text: "Yes" }, uuid(99), [], undefined, uuid(3), reply);
+  const edited = revision(4, [sent]);
+  expect(sent).toMatchObject({ v: 2, message: uuid(3), clock: 1, parents: [], reply });
+  expect(edited).toMatchObject({ v: 2, message: uuid(3), clock: 2, parents: [sent.id], reply });
+  for (const bad of [
+    { v: 1 },
+    { v: 3 },
+    { reply: undefined },
+    { reply: null },
+    { reply: { ...reply, text: "Unexpected" } },
+    { reply: { ...reply, revision: "bad" } },
+    { reply: { ...reply, message: sent.id } },
+    { reply: { ...reply, revision: sent.id } },
+  ])
+    expect(() => parseEvent({ ...sent, ...bad })).toThrow(/Invalid journal revision/);
+
+  // Replies may precede their targets. Only actual edit parents must exist.
+  const { post, page } = await fixture().start();
+  await post([sent]);
+  await post([{ ...edited, v: 1, reply: undefined }], 409);
+  await post([{ ...edited, reply: { ...reply, revision: original.id } }], 409);
+  await post([edited, original, quote]);
+  await post([original, sent, edited]);
+  expect((await page("?after=0")).events).toEqual([sent, edited, original, quote]);
 });
 
 it("commits a parent-first batch atomically and replays exact IDs only", async () => {

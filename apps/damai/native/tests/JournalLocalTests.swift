@@ -91,6 +91,7 @@ struct JournalLocalTests {
             try await rejects(.storage) { _ = try await JournalLocal(home: root).page() }
             try check(try Data(contentsOf: sentinel) == marker)
             try await delayedFile(JournalLocal(home: root.appendingPathComponent("late")))
+            try await replies(root.appendingPathComponent("replies"))
             try await transcription(JournalLocal(home: root.appendingPathComponent("speech")))
             try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
             try await damagedAlbum(JournalLocal(home: root.appendingPathComponent("album")))
@@ -111,6 +112,58 @@ struct JournalLocalTests {
             print("Journal failed: \(error)")
             exit(1)
         }
+    }
+
+    static func replies(_ home: URL) async throws {
+        var db = JournalLocal(home: home)
+        try check(try await db.value("PRAGMA user_version") == "1")
+        let first = root(50, text("First light"))
+        let second = edit(51, [first], text("Sunrise"))
+        let link = JournalReply(message: first.id, revision: first.id)
+        // An unsent reply has no body yet, and may survive a restart.
+        var draft = JournalDraft(reply: link)
+        try await rejects(.changed) { try await db.save(draft, replacing: "missing") }
+        try check(try await db.value("PRAGMA user_version") == "1")
+        try await db.save(draft, replacing: nil)
+        try check(try await db.value("PRAGMA user_version") == "2")
+        db = JournalLocal(home: home)
+        try check(try await db.draft(draft.key) == draft)
+        try await rejects(.invalid) { _ = try await db.send(draft, replacing: draft.token) }
+        try check(try await db.draft(draft.key) == draft)
+        draft.body = text("Remember to come back")
+        let sent = try await db.send(draft, replacing: draft.token, at: now)
+        try check(sent.event.v == 2 && sent.event.reply == link && sent.event.parents.isEmpty)
+        let incoming = JournalLocal(home: home.appendingPathComponent("inbound"))
+        let corrupt = edit(62, [sent.event], text("V1 edit that lost the reply"))
+        try await rejects(.invalid) { try await incoming.deliver([sent.event, corrupt]) }
+        try check(try await incoming.value("PRAGMA user_version") == "1")
+        try check(try await incoming.head(sent.id) == nil)
+        try await incoming.deliver([sent.event])
+        try check(try await incoming.value("PRAGMA user_version") == "2")
+        try check(try await db.quoted(link) == nil)
+        try await db.deliver([second, first, second])
+        try check(try await db.quoted(link) == first)
+        try check(try await db.quoted(JournalReply(message: sent.id, revision: first.id)) == nil)
+        try check(try await db.head(first.id)?.event == second)
+        let edited = JournalDraft(body: text("Return tomorrow"), parents: [sent.event.id], base: sent.id)
+        let saved = try await db.send(edited, replacing: nil)
+        try check(saved.event.reply == link && saved.event.v == 2 && saved.count == 2)
+        try check(try await db.page(query: "Sunrise").map(\.id) == [first.id])
+        let fork = JournalRecord(v: 2, id: id(74), message: sent.id, actor: id(1001), clock: 4,
+                                 parents: [id(70)], createdAt: sent.event.createdAt, editedAt: sent.event.editedAt,
+                                 offset: sent.event.offset, source: nil, body: text("Redirected"),
+                                 reply: JournalReply(message: first.id, revision: second.id))
+        // A parent hidden by partial delivery must not permit retargeting.
+        try await rejects(.invalid) { try await db.deliver([fork]) }
+        try check(try await db.head(sent.id) == saved)
+        let legacy = try JSONEncoder().encode(first)
+        try check(!String(decoding: legacy, as: UTF8.self).contains("\"reply\""))
+        let invalid = JournalDraft(body: text("No"), reply: JournalReply(message: "bad", revision: second.id))
+        try await rejects(.invalid) { _ = try await db.send(invalid, replacing: nil) }
+        var pending = JournalDraft(following: "Unsent later thought", reply: link)
+        try check(!pending.resumeFollowing() && pending.following != nil)
+        pending.reply = nil
+        try check(pending.resumeFollowing() && pending.body.text == "Unsent later thought")
     }
 
     static func transcription(_ db: JournalLocal) async throws {
@@ -292,10 +345,17 @@ extension JournalLocalTests {
         branches += [edit(120, parents, text("Reef")), edit(121, parents, text("Beach")),
                      edit(122, [branches[2]], text("Wind"))]
 
+        // Quote arbitrary intermediate edits, including losing branches.
+        // Exercise duplicates, cold restarts and source-after-reply delivery.
+        let targets = (0..<4).map { _ in branches[rng.pick(branches.count)] }
+        let replies = try targets.enumerated().map { i, target in
+            try JournalRecord.make(body: text("Revisiting \(i)"), author: id(3000), parents: [], now: now, id: id(i + 600),
+                                   reply: JournalReply(message: base.id, revision: target.id))
+        }
         for replica in 0..<3 {
             let home = dir.appendingPathComponent("seed-\(seed)-\(replica)")
             var db = JournalLocal(home: home)
-            var waiting = initial + branches
+            var waiting = initial + branches + replies
             var seen = [String: JournalRecord]()
             if replica < 2 {
                 try await db.deliver([base])
@@ -316,6 +376,10 @@ extension JournalLocalTests {
                 if !restarted && waiting.count < 35 {
                     db = JournalLocal(home: home)
                     restarted = true
+                }
+                for reply in replies where seen[reply.id] != nil {
+                    guard let ref = reply.reply else { throw Failure(reason: "Lost reply") }
+                    try check(try await db.quoted(ref) == seen[ref.revision], "quoted version during delivery")
                 }
                 let versions = seen.values.filter { $0.message == base.id }
                 if !versions.isEmpty {

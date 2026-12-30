@@ -17,8 +17,8 @@ func journalSameText(_ a: String?, _ b: String?) -> Bool {
     }
 }
 
-// This is the same v1 event as the desktop Journal. A revision is an
-// immutable value, separate from its position in the conversation.
+// A revision is an immutable value, separate from its position
+// in the conversation.
 struct JournalFile: Codable, Equatable, Sendable {
     let digest: String
     let type: String
@@ -130,6 +130,12 @@ struct JournalBody: Codable, Equatable, Sendable {
     }
 }
 
+// Unlike edit parents, the quoted revision need not be present locally.
+struct JournalReply: Codable, Equatable, Sendable {
+    let message: String
+    let revision: String
+}
+
 struct JournalRecord: Codable, Equatable, Sendable {
     static let parentLimit = 64
 
@@ -148,6 +154,7 @@ struct JournalRecord: Codable, Equatable, Sendable {
     let offset: Int
     let source: Source?
     let body: JournalBody
+    var reply: JournalReply? = nil
 
     var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1000) }
     var editDate: Date { Date(timeIntervalSince1970: Double(editedAt) / 1000) }
@@ -176,7 +183,12 @@ struct JournalRecord: Codable, Equatable, Sendable {
                   source.key.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
             else { throw JournalProblem.invalid }
         }
-        guard v == 1, Self.validTime(createdAt), Self.validTime(editedAt), (-840...840).contains(offset),
+        if let reply {
+            guard Self.validID(reply.message), Self.validID(reply.revision),
+                  reply.message != message, reply.revision != message,
+                  reply.message != id, reply.revision != id else { throw JournalProblem.invalid }
+        }
+        guard v == (reply == nil ? 1 : 2), Self.validTime(createdAt), Self.validTime(editedAt), (-840...840).contains(offset),
               (1...9_007_199_254_740_991).contains(clock), (clock == 1) == parents.isEmpty,
               (clock == 1) == (id == message), parents.count <= Self.parentLimit, Set(parents).count == parents.count,
               !parents.contains(id), ([id, message, actor] + parents).allSatisfy(Self.validID),
@@ -184,13 +196,14 @@ struct JournalRecord: Codable, Equatable, Sendable {
     }
 
     static func make(body: JournalBody, author: String, parents: [Self], now: Date = .now,
-                     id: String = UUID().uuidString.lowercased()) throws -> Self {
+                     id: String = UUID().uuidString.lowercased(), reply: JournalReply? = nil) throws -> Self {
         let time = millis(now), root = parents.first
-        let event = Self(v: 1, id: id, message: root?.message ?? id, actor: author,
+        let target = reply ?? root?.reply
+        let event = Self(v: target == nil ? 1 : 2, id: id, message: root?.message ?? id, actor: author,
                          clock: (parents.map(\.clock).max() ?? 0) + 1, parents: parents.map(\.id).sorted(),
                          createdAt: root?.createdAt ?? time, editedAt: time,
                          offset: root?.offset ?? TimeZone.current.secondsFromGMT(for: now) / 60,
-                         source: root?.source, body: body)
+                         source: root?.source, body: body, reply: target)
         try event.validate()
         try event.verify(parents)
         return event
@@ -198,7 +211,8 @@ struct JournalRecord: Codable, Equatable, Sendable {
 
     func verify(_ known: [Self]) throws {
         guard known.allSatisfy({ $0.message == message && $0.createdAt == createdAt &&
-                $0.offset == offset && $0.source == source && $0.clock < clock && parents.contains($0.id) }),
+                $0.offset == offset && $0.source == source && $0.reply == reply &&
+                $0.clock < clock && parents.contains($0.id) }),
               known.count < parents.count || (known.map(\.clock).max() ?? 0) + 1 == clock
         else { throw JournalProblem.invalid }
     }
@@ -229,11 +243,12 @@ struct JournalDraft: Codable, Equatable, Sendable {
     }
     var base: String?
     var following: String?
+    var reply: JournalReply? = nil
 
     // After a failed send the next thought lives beside the failed one.
     // Only a completely cleared new message may give up its place to it.
     var canResumeFollowing: Bool {
-        following != nil && base == nil && parents.isEmpty && markdown == nil &&
+        following != nil && base == nil && parents.isEmpty && markdown == nil && reply == nil &&
             body.kind == .text && body.text.isEmpty
     }
 

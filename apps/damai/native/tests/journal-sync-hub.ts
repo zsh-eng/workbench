@@ -27,7 +27,8 @@ const proxy = Bun.serve({
       action = search.includes("before") ? "before" : search.includes("after") ? "after" : "newest";
     appendFileSync("calls", action + "\n");
     if (mode === "redirect") return Response.redirect(hub.url + pathname, 307);
-    if (mode === "identity") return Response.json({ id: crypto.randomUUID(), version: 2 });
+    if (mode === "identity") return Response.json({ id: crypto.randomUUID(), version: 3 });
+    if (mode === "legacy" && action === "hello") return Response.json({ id: hub.id, version: 2 });
     if (mode === "oversize") return new Response("!".repeat(1025));
     if (mode === "stop-" + action) return new Response(null, { status: 503 });
     if (mode === "auth" && action === "GET") return new Response("No access", { status: 403 });

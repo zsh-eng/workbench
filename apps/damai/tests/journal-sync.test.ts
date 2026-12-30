@@ -81,6 +81,99 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("keeps replies and their audio local until the hub supports them", async () => {
+  const { pair, id } = await hub();
+  const writer = await open("writer");
+  const reader = await open("reader");
+  let legacy = true;
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url);
+    requests.push(init.method + " " + pathname);
+    if (legacy && pathname === "/api/journal") return Response.json({ id, version: 2 });
+    const headers = new Headers(init.headers);
+    headers.set("Origin", origin);
+    return realFetch(url, { ...init, headers });
+  });
+  const original = await writer.send(note("Before"));
+  const seen = await writer.send(note("After"), { parents: [original] });
+  await syncJournal(writer, pair);
+  expect(await writer.pending()).toEqual([]);
+  const reply = { message: original.id, revision: seen.id };
+  const audio = await pack(new Blob(["voice"]), "audio/mp4");
+  const sent = await writer.send(
+    { kind: "voice", text: "", duration: 400, file: audio.ref, peaks: [] },
+    { files: [audio], reply },
+  );
+  const edited = await writer.send(note("Edited"), { parents: [sent] });
+  requests.length = 0;
+  await expect(syncJournal(writer, pair)).rejects.toThrow(/Update the journal hub/);
+  expect(requests).toEqual(["GET /api/journal", "GET /api/journal/changes"]);
+  expect(await writer.pending()).toEqual([sent, edited]);
+
+  legacy = false;
+  await syncJournal(writer, pair);
+  expect(await writer.pending()).toEqual([]);
+  legacy = true;
+  await expect(syncJournal(reader, pair)).rejects.toThrow(/Update the journal hub/);
+  expect(await reader.event(sent.id)).toBeUndefined();
+  legacy = false;
+  await syncJournal(reader, pair);
+  expect(await reader.versions(sent.id)).toEqual([edited, sent]);
+  expect((await reader.event(edited.id))?.reply).toEqual(reply);
+});
+
+it("finishes v1 history and downloads while holding a reply for a hub upgrade", async () => {
+  const source = await open("source");
+  const reader = await open("reader");
+  const file = await pack(new Blob(["Old notes"]), "text/markdown");
+  const older = await source.send(
+    { kind: "document", title: "Notes", text: "", file: file.ref },
+    { files: [file] },
+  );
+  const latest = await source.send(note("Newer"));
+  const id = uuid(1);
+  const history = "2:" + "a".repeat(32);
+  const partial = { hub: id, history, after: 2, before: 2 };
+  await reader.receive(await reader.bind(id), [latest], partial);
+  const audio = await pack(new Blob(["Local reply"]), "audio/mp4");
+  const reply = await reader.send(
+    { kind: "voice", text: "", duration: 200, file: audio.ref, peaks: [] },
+    { files: [audio], reply: { message: latest.message, revision: latest.id } },
+  );
+
+  const pair = { address: origin, token: "x".repeat(40) };
+  let fault = "history";
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect(init.method).toBe("GET");
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === "/api/journal") return Response.json({ id, version: 2 });
+    if (pathname.endsWith(file.ref.digest)) return new Response(file.blob);
+    expect(pathname).toBe("/api/journal/changes");
+    if (searchParams.has("after"))
+      return Response.json({ history, events: [], low: 0, high: 0, more: false });
+    expect(searchParams.get("before")).toBe("2");
+    const row = fault ? { ...older, v: 2 } : older; // Invalid v2 event without a reply.
+    return Response.json({
+      history: fault === "history" ? "0" : history,
+      events: [row],
+      low: 1,
+      high: 1,
+      more: false,
+    });
+  });
+  await expect(syncJournal(reader, pair)).rejects.toThrow(/history cannot be verified/);
+  fault = "invalid";
+  await expect(syncJournal(reader, pair)).rejects.toThrow(/Invalid journal revision/);
+  expect(await reader.cursor()).toEqual(partial);
+  fault = "";
+  await expect(syncJournal(reader, pair)).rejects.toThrow(/Update the journal hub/);
+  expect((await reader.cursor())?.before).toBeUndefined();
+  expect(await reader.markdown(older)).toBe("Old notes");
+  expect(await reader.missing()).toBe(0);
+  expect(await reader.pending()).toEqual([reply]);
+});
+
 it("resumes two offline journals against SQLite through a lost receipt, partial backfill and damaged preview", async () => {
   const { pair, id } = await hub();
   const writer = await open("writer");

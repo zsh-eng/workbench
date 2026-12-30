@@ -33,6 +33,56 @@ const id = (n: number) => "16ac865b-6f88-412f-b565-" + n.toString(16).padStart(1
 const actor = crypto.randomUUID();
 const now = { at: Date.UTC(2026, 11, 30, 18), offset: 480 };
 
+it("upgrades v1 in place and blocks stale clients from stripping replies", async () => {
+  const name = crypto.randomUUID();
+  // Match the shipped v1 stores and its existing versionchange handler.
+  const legacy = await openDB(name, 1, {
+    upgrade(old) {
+      const events = old.createObjectStore("events", { keyPath: "id" });
+      events.createIndex("message", "message");
+      events.createIndex("parent", "parents", { multiEntry: true });
+      const heads = old.createObjectStore("heads");
+      heads.createIndex("time", ["event.createdAt", "event.message"]);
+      heads.createIndex("kind", ["event.body.kind", "event.createdAt", "event.message"]);
+      for (const key of ["files", "sizes", "outbox", "drafts", "state"]) old.createObjectStore(key);
+      old.createObjectStore("missing").createIndex("priority", "priority");
+    },
+    blocking() {
+      legacy.close();
+    },
+  });
+  const file = await packMarkdown("My original document");
+  const original = createEvent(
+    { kind: "document", title: "Pier", text: "", file: file.ref },
+    actor,
+    [],
+    now,
+  );
+  const draft = { id: "message:new", token: crypto.randomUUID(), updatedAt: now.at, text: "Draft" };
+  const cursor = { hub: crypto.randomUUID(), after: 0, history: "0" };
+  const head = { event: original, count: 1, tips: [original.id] };
+  await legacy.put("events", original);
+  await legacy.put("heads", head, original.message);
+  await legacy.put("files", await file.blob.arrayBuffer(), file.ref.digest);
+  await legacy.put("sizes", file.ref.size, file.ref.digest);
+  await legacy.put("outbox", original.id, [original.clock, original.id]);
+  await legacy.put("drafts", draft, draft.id);
+  await legacy.put("state", cursor, "sync");
+
+  const current = await db(name);
+  expect(() => legacy.transaction("drafts", "readwrite")).toThrow();
+  expect((await current.page({ kind: "document" })).rows).toEqual([head]);
+  expect(await current.versions(original.message)).toEqual([original]);
+  expect(await current.markdown(original)).toBe("My original document");
+  expect(await current.pending()).toEqual([original]);
+  expect(await current.draft(draft.id)).toEqual(draft);
+  expect(await current.cursor()).toEqual(cursor);
+  const reply = { message: original.message, revision: original.id };
+  const sent = await current.send(note("Follow-up"), { reply });
+  await expect(openDB(name, 1)).rejects.toMatchObject({ name: "VersionError" });
+  expect((await current.event(sent.id))?.reply).toEqual(reply);
+});
+
 it("keeps recorded days parseable at both ends of the permitted clock range", () => {
   for (const [createdAt, offset] of [
     [0, -840],

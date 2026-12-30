@@ -159,7 +159,7 @@ actor JournalLocal {
                     "PRAGMA user_version=1"
                 ] { try db.run(sql) }
                 try db.run("INSERT INTO settings VALUES ('author',?)", [.s(UUID().uuidString.lowercased())])
-            case "1": break
+            case "1", "2": break
             default: throw JournalProblem.version
             }
             try db.run("CREATE INDEX IF NOT EXISTS needed_priority ON needed(priority,digest)")
@@ -175,6 +175,13 @@ actor JournalLocal {
         guard let data = try database().data("SELECT payload FROM revisions WHERE id=?", [.s(id)]) else { return nil }
         return try decoder.decode(JournalRecord.self, from: data)
     }
+    // Revisions can arrive before the entry they quote. Resolve only the
+    // precise pair. A later edit cannot retroactively change the quotation.
+    func quoted(_ reply: JournalReply) throws -> JournalRecord? {
+        guard let event = try event(reply.revision), event.message == reply.message else { return nil }
+        return event
+    }
+
     func history(_ message: String, limit: Int = 64, skip: Int = 0) throws -> [JournalRecord] {
         try database().read("""
             SELECT payload FROM revisions WHERE message=? ORDER BY clock DESC,edited DESC,id DESC LIMIT ? OFFSET ?
@@ -372,6 +379,18 @@ actor JournalLocal {
         try db.transaction { try unstage(db, key, token: token) }
     }
 
+    // V1 decoders ignore the new field, so they must stop before writing
+    // over a reply or a parked reply draft. Keep an ordinary V1 journal
+    // readable by previous builds until the first reply actually commits.
+    private func protectReplies(_ db: JournalSQL, _ target: JournalReply?) throws {
+        guard target != nil else { return }
+        switch try db.one("PRAGMA user_version") {
+        case "1": try db.run("PRAGMA user_version=2")
+        case "2": break
+        default: throw JournalProblem.version
+        }
+    }
+
     func save(_ value: JournalDraft, replacing token: String?, files: [String: Data] = [:]) throws {
         let db = try database()
         try db.transaction {
@@ -406,6 +425,7 @@ actor JournalLocal {
                 }
                 try db.run("INSERT OR IGNORE INTO staged VALUES(?,?)", [.s(value.key), .s(ref.digest)])
             }
+            try protectReplies(db, value.reply)
             try db.run("INSERT OR REPLACE INTO drafts VALUES(?,?,?)", [.s(value.key), .s(value.token), .data(try encoder.encode(value))])
             for digest in old where !value.body.files.contains(where: { $0.digest == digest }) {
                 try db.run("""
@@ -445,11 +465,13 @@ actor JournalLocal {
         try record.verify(known)
         let previous = try head(record.message)
         if let before = previous?.event {
-            guard before.createdAt == record.createdAt && before.offset == record.offset && before.source == record.source else {
+            guard before.createdAt == record.createdAt, before.offset == record.offset,
+                  before.source == record.source, before.reply == record.reply else {
                 throw JournalProblem.invalid
             }
         }
         let children = try db.read("SELECT child FROM links WHERE parent=?", [.s(record.id)]) { JournalSQL.string($0) }
+        try protectReplies(db, record.reply)
         try db.run("INSERT INTO revisions VALUES (?,?,?,?,?)",
                    [.s(record.id), .s(record.message), .i(record.clock), .i(record.editedAt), .data(payload)])
         for parent in record.parents { try db.run("INSERT INTO links VALUES(?,?)", [.s(parent), .s(record.id)]) }
@@ -594,7 +616,8 @@ actor JournalLocal {
                     guard let parent = try event(id), parent.message == draft.base else { throw JournalProblem.invalid }
                     parents.append(parent)
                 }
-                let record = try JournalRecord.make(body: body, author: author, parents: parents, now: now)
+                let record = try JournalRecord.make(body: body, author: author, parents: parents, now: now,
+                                                    reply: draft.reply)
                 try append(db, record, local: true)
                 if remaining.isEmpty {
                     if let text = draft.following, !text.isEmpty {

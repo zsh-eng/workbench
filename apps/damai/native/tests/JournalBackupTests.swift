@@ -60,7 +60,8 @@ private extension JournalLocal {
                 JournalBody(kind: .voice, text: "Recording", file: audio, duration: 1, peaks: [0,255], transcript: "Wave"),
                 JournalBody(kind: .place, text: "", latitude: -1.5, longitude: 2.375, accuracy: 0, label: "Coast")
             ] {
-                try append(db, JournalRecord.make(body: body, author: author, parents: [], now: date), local: true)
+                let quote = body.kind == .photos ? JournalReply(message: rootID, revision: rootID) : nil
+                try append(db, JournalRecord.make(body: body, author: author, parents: [], now: date, reply: quote), local: true)
             }
             try db.run("INSERT INTO settings VALUES('sync',?)", [.s("{\"hub\":\"\(hub)\",\"history\":\"0\",\"after\":0}")])
             try db.run("INSERT INTO settings VALUES('private', 'secret-sentinel')")
@@ -167,6 +168,10 @@ struct JournalBackupTests {
         try check(try await target.syncCounts() == JournalSyncCounts(pending: 8))
         let entries = try await target.page()
         try check(entries.count == 6 && entries.first?.count == 3 && entries.first?.conflict == true)
+        guard let reply = entries.first(where: { $0.body.kind == .photos })?.event.reply else {
+            throw JournalProblem.invalid
+        }
+        try check(try await target.quoted(reply)?.clock == 1)
         let hits = try await target.page(query: "needle")
         try check(hits.count == 1)
         try check(try await target.markdown(hits[0].event).utf8.elementsEqual(markdownBytes))

@@ -168,7 +168,8 @@ export function serveJournal(options: JournalOptions) {
             throw denied();
           if (!methods.includes(req.method) || (!changes && search))
             throw new Fault(404, "Unknown route.");
-          if (discovery) return reply({ id: db.id, version: 2 });
+          // A v2 client must stop at discovery before reading a reply.
+          if (discovery) return reply({ id: db.id, version: 3 });
           if (req.headers.get("x-damai-hub") !== db.id)
             throw new Fault(409, "Journal identity changed.");
           const history = req.headers.get("X-Damai-History");

@@ -4,12 +4,15 @@ import type { BackupInfo, BackupOptions } from "./archive";
 import {
   compareRevisions,
   createEvent,
+  journalReplySchema,
   now,
   parseEvent,
   references,
+  sameReply,
   validateParents,
   type JournalBody,
   type JournalEvent,
+  type JournalReply,
   type ObjectRef,
   type Instant,
 } from "./model";
@@ -36,6 +39,7 @@ export type DraftDamage = {
 };
 export type Draft = {
   attachment?: Staged["body"];
+  reply?: JournalReply;
   id: string;
   token: string;
   updatedAt: number;
@@ -154,6 +158,8 @@ async function append(tx: Write, e: JournalEvent, local: boolean, requireParents
     if (here.length === row.length) validateParents(child, here);
   }
   const last = await heads.get(e.message);
+  if (last && !sameReply(last.event.reply, e.reply))
+    throw Error("The original journal reply cannot change.");
   if (
     last &&
     (last.event.createdAt !== e.createdAt ||
@@ -188,7 +194,8 @@ async function append(tx: Write, e: JournalEvent, local: boolean, requireParents
   return true;
 }
 function checkLink(a: JournalEvent, b: JournalEvent) {
-  if (a.message !== b.message || a.clock >= b.clock) throw Error("Invalid journal revision order.");
+  if (a.message !== b.message || a.clock >= b.clock || !sameReply(a.reply, b.reply))
+    throw Error("Invalid journal revision order.");
 }
 async function write<T>(db: DB, fn: (tx: Write) => Promise<T>) {
   const tx = writing(db);
@@ -260,8 +267,11 @@ export class Journal {
     }
   }
   static async open(name = "damai.personal.journal.1") {
-    const db = await openDB<Schema>(name, 1, {
-      upgrade(db) {
+    // A version change closes v1 connections and stops stale clients from
+    // reopening the database and dropping replies on edits or draft saves.
+    const db = await openDB<Schema>(name, 2, {
+      upgrade(db, oldVersion) {
+        if (oldVersion !== 0) return;
         const events = db.createObjectStore("events", { keyPath: "id" });
         events.createIndex("message", "message");
         events.createIndex("parent", "parents", { multiEntry: true });
@@ -514,6 +524,17 @@ export class Journal {
   event(id: string) {
     return this.db.get("events", id);
   }
+  // Quotes are local, immutable references. A later edit may change where
+  // the message is shown, but never which version the author quoted.
+  async quotation(reply: JournalReply) {
+    const tx = this.db.transaction(["events", "heads"]);
+    const [event, head] = await Promise.all([
+      tx.objectStore("events").get(reply.revision),
+      tx.objectStore("heads").get(reply.message),
+    ]);
+    if (event?.message === reply.message && head?.event.message === reply.message)
+      return { event, head };
+  }
   async versions(message: string) {
     return (await this.db.getAllFromIndex("events", "message", message)).sort((a, b) =>
       compareRevisions(b, a),
@@ -617,6 +638,7 @@ export class Journal {
       parents?: readonly JournalEvent[];
       files?: Packed[];
       draft?: Draft;
+      reply?: JournalReply;
       when?: Instant;
       id?: string;
     } = {},
@@ -634,7 +656,7 @@ export class Journal {
       partial.push(merged);
       group = [merged, ...parents.slice(i, i + limit - 1)];
     }
-    const event = createEvent(body, this.actor, group, when, options.id);
+    const event = createEvent(body, this.actor, group, when, options.id, options.reply);
     const expected = references(event);
     const data = new Map<string, Blob | ArrayBuffer>();
     for (const { ref, blob } of options.files ?? []) {
@@ -735,6 +757,8 @@ export class Journal {
     expected?: { token?: string; restore?: false } | { token: string; restore: true },
     media?: Packed[],
   ) {
+    if (draft.reply !== undefined && !journalReplySchema.safeParse(draft.reply).success)
+      throw Error("Invalid journal reply.");
     const next = draftRefs(draft);
     const incoming = new Map<string, Blob | ArrayBuffer>();
     for (const { ref, blob } of media ?? []) {
