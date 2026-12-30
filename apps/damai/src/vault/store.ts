@@ -46,6 +46,7 @@ type Commit = {
   position?: { generation: string; before: number; after: number };
 };
 export type Listener = (items: readonly Entry[], local: boolean) => void;
+const historyRange = (id: string) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
 const slot = "hub-binding";
 const pathsVersion = "paths-version";
 // The hub retains immutable attachments. Only trust knowledge from this
@@ -244,7 +245,15 @@ export class Vault {
     return this.db.getAll("drafts");
   }
   history(id: string) {
-    return this.db.getAll("history", IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
+    return this.db.getAll("history", historyRange(id));
+  }
+  // The history panel can browse checkpoints without retaining up to 30
+  // full copies of a large note or reading unrelated entries.
+  async historyTimes(id: string) {
+    return (await this.db.getAllKeys("history", historyRange(id))).map(([, at]) => at);
+  }
+  historyAt(id: string, at: number) {
+    return this.db.get("history", [id, at]);
   }
   /** Per-row optimistic compare and swap. Merging Loro or hashing a blob
    * may yield to the event loop, so do both before opening the write tx.
@@ -360,9 +369,7 @@ export class Vault {
           row !== undefined && row.entry.kind === "note" && row.entry.text !== rows[i].entry.text,
       );
       const versions = await Promise.all(
-        changed.map(({ entry }) =>
-          history.getAllKeys(IDBKeyRange.bound([entry.id, 0], [entry.id, Number.MAX_SAFE_INTEGER])),
-        ),
+        changed.map(({ entry }) => history.getAllKeys(historyRange(entry.id))),
       );
       if (opts.restore) {
         // Another tab may have journaled a keystroke without advancing
