@@ -244,10 +244,10 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if let host { album.display(album.isHidden ? nil : owner, host: host) }
         if value.body.kind != .place && place.isFirstResponder { place.resignFirstResponder() }
         place.isHidden = value.body.kind != .place
-        if place.text != value.body.label { place.text = value.body.label }
+        if !journalSameText(place.text, value.body.label) { place.text = value.body.label }
         editing = value.base != nil
         media = value.body.kind != .text
-        if !preservingInput && field.text != value.body.text {
+        if !preservingInput && !journalSameText(field.text, value.body.text) {
             field.text = value.body.text
             field.undoManager?.removeAllActions()
             field.setContentOffset(.zero, animated: false)

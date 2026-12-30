@@ -237,7 +237,8 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
     private func collect() -> Bool {
         writer.draft.name = name.text ?? ""
         writer.draft.markdown = surface.textView.textStorage.string
-        return writer.draft.name != originalName || writer.draft.markdown != original || writer.draft.parents.count > 1
+        return writer.draft.parents.count > 1 || !journalSameText(writer.draft.name, originalName)
+            || !journalSameText(writer.draft.markdown, original)
     }
 
     @objc private func saveIfNeeded() {

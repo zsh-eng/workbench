@@ -289,6 +289,16 @@ extension JournalLocalTests {
 
     static func collisions(_ db: JournalLocal) async throws {
         let original = root(1, text("Café"))
+        let different = "Cafe\u{301}"
+        try check(original.body.matchesDraft(text("Café")))
+        try check(!original.body.matchesDraft(text(different)))
+        var place = JournalBody(kind: .place, text: "", latitude: 0, longitude: 0, label: "Café")
+        let previous = place
+        place.label = different
+        try check(!place.matchesDraft(previous))
+        try check(!journalSameText("Café", different))
+        try check(!journalSameText(nil, ""))
+        try check(journalSameText(nil, nil))
         let other = root(2, text("Another"))
         try await db.deliver([original, original])
         // Swift considers these strings canonically equivalent. The wire

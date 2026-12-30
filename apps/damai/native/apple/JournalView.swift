@@ -120,7 +120,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.host = self
         composer.activeWriter = { [weak self] in self?.writer }
         composer.labelChanged = { [weak self] name in
-            guard let self, !sending, writer.draft.body.kind == .place, name != writer.draft.body.label else { return }
+            guard let self, !sending, writer.draft.body.kind == .place, !journalSameText(name, writer.draft.body.label) else { return }
             writer.draft.body.label = name
             scheduleDraft()
         }
@@ -514,7 +514,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func typed(_ text: String) {
-        guard ready, text != writer.draft.body.text else { return }
+        guard ready, !journalSameText(text, writer.draft.body.text) else { return }
         writer.draft.body.text = text
         scheduleDraft()
     }
@@ -531,12 +531,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         pendingComposer = nil
         guard ready, !sending else { return }
         if composer.field.markedTextRange == nil { writer.draft.body.text = composer.field.text }
-        if writer.draft.body == original, parked == nil, let following = writer.draft.following {
+        if writer.draft.body.matchesDraft(original), parked == nil, let following = writer.draft.following {
             writer.draft.following = nil
             writer.draft.body.text = following
             composer.configure(writer.draft)
         }
-        writer.save(discard: writer.draft.body == original && writer.draft.parents.count <= 1)
+        writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1)
     }
 
     private func clearStage() {
@@ -608,7 +608,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         guard ready, !sending, session == nil else { return }
         writer.draft.body.text = composer.field.text
         guard writer.draft.body.canSend else { return }
-        if parked != nil && writer.draft.body == original && writer.draft.parents.count <= 1 {
+        if parked != nil && writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1 {
             clearStage()
             return
         }
@@ -639,7 +639,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let text = composer.field.text ?? ""
                 if editing {
                     writer.draft.body.text = text
-                    writer.save(discard: writer.draft.body == original && writer.draft.following == nil)
+                    writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.following == nil)
                     parked = writer
                 } else {
                     // Keep both the failed attachment/caption and the next

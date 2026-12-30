@@ -7,6 +7,16 @@ extension CharacterSet {
         .union(CharacterSet(charactersIn: "\u{2000}"..."\u{200a}"))
 }
 
+// Swift String equality folds canonically equivalent spellings. Journal
+// edits must preserve the exact UTF-8, including source code and filenames.
+func journalSameText(_ a: String?, _ b: String?) -> Bool {
+    switch (a, b) {
+    case let (.some(a), .some(b)): return a.utf8.elementsEqual(b.utf8)
+    case (nil, nil): return true
+    default: return false
+    }
+}
+
 // This is the same v1 event as the desktop Journal. A revision is an
 // immutable value, separate from its position in the conversation.
 struct JournalFile: Codable, Equatable, Sendable {
@@ -64,6 +74,11 @@ struct JournalBody: Codable, Equatable, Sendable {
         if let photos { return photos.flatMap { [$0.preview, $0.file] } }
         if let file { return [file] }
         return []
+    }
+
+    // Text and the optional place label are the only mutable short fields.
+    func matchesDraft(_ original: Self) -> Bool {
+        self == original && journalSameText(text, original.text) && journalSameText(label, original.label)
     }
 
     var canSend: Bool {
