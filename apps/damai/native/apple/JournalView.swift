@@ -35,11 +35,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var width: CGFloat = 0
     private var contentHeight: CGFloat = 0
     private var layouts = [JournalLayout]()
+    private var measurement = 0
     private var documents: JournalDocuments?
     private var expanded = Set<String>()
     private var rows = [JournalEntry]()
     private var earlier = false, later = false
-    private var fetching = false
+    private enum Fetch { case refresh, page(newer: Bool) }
+    private var fetch: Fetch?
+    private var fetching: Bool { fetch != nil }
     private var request = 0
     private var pendingComposer: Task<Void, Never>?
     private var writer: JournalWriter
@@ -496,6 +499,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
+        measurement += 1
         if indexOpen {
             let list = JournalDocuments(entries, traits: traitCollection)
             documents = list
@@ -503,18 +507,48 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             return
         }
         let cache = invalidate ? [:] : Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
-        if !expanded.isEmpty { expanded.formIntersection(entries.map { $0.event.id }) }
-        layouts = entries.enumerated().map { index, item in
-            let prior = index == 0 ? nil : entries[index-1]
-            let following = index + 1 == entries.count ? nil : entries[index+1]
-            let full = expanded.contains(item.event.id)
-            if let old = cache[item.id], old.row == item, (!full || old.badge == nil),
-               old.previous == JournalLayout.group(prior, item),
-               old.next == JournalLayout.group(item, following),
-               (old.day == nil) == (prior?.event.day == item.event.day) { return old }
-            return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection, full: full)
+        install(entries.indices.map { layout(entries, at: $0, reusing: cache) })
+    }
+
+    private func layout(_ entries: [JournalEntry], at index: Int, reusing cache: [String: JournalLayout]) -> JournalLayout {
+        let item = entries[index]
+        let prior = index == 0 ? nil : entries[index-1]
+        let following = index + 1 == entries.count ? nil : entries[index+1]
+        let full = expanded.contains(item.event.id)
+        if let old = cache[item.id], old.row == item, (!full || old.badge == nil),
+           old.previous == JournalLayout.group(prior, item),
+           old.next == JournalLayout.group(item, following),
+           (old.day == nil) == (prior?.event.day == item.event.day) { return old }
+        return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection, full: full)
+    }
+
+    private func install(_ prepared: [JournalLayout]) {
+        layouts = prepared
+        if !expanded.isEmpty { expanded.formIntersection(prepared.map { $0.row.event.id }) }
+        contentHeight = prepared.reduce(CGFloat.zero) { $0 + $1.height }
+    }
+
+    // TextKit measures against the same view as the bubble. Keep it on the
+    // main actor, but prepare a page in short turns while there's still a
+    // screen of content ahead. Never expose a partially measured table.
+    private func prepareLayouts(_ entries: [JournalEntry], ticket: Int) async -> [JournalLayout]? {
+        guard !indexOpen, width > 0 else { return nil }
+        let version = measurement
+        let cache = Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
+        var result = [JournalLayout]()
+        result.reserveCapacity(entries.count)
+        var start = CACurrentMediaTime()
+        for index in entries.indices {
+            result.append(layout(entries, at: index, reusing: cache))
+            if CACurrentMediaTime() - start >= 0.0015 {
+                try? await Task.sleep(for: .milliseconds(4))
+                // A width, type size, or expanded message change retires
+                // measured heights. A newer request owns the entire window.
+                guard ticket == request, version == measurement, width > 0 else { return nil }
+                start = CACurrentMediaTime()
+            }
         }
-        contentHeight = layouts.reduce(CGFloat.zero) { $0 + $1.height }
+        return result
     }
 
     private func expand(_ event: JournalRecord) {
@@ -538,7 +572,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         updateJump()
     }
 
-    private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false) {
+    private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false,
+                       prepared: [JournalLayout]? = nil) {
         if width == 0 { view.layoutIfNeeded() }
         let old = rows
         let anchor = pin ? nil : readingAnchor()
@@ -555,7 +590,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             view.setNeedsLayout()
         }
         let append = !index && animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
-        measure(entries)
+        if let prepared { install(prepared) }
+        else { measure(entries) }
         rows = entries
         updateEmpty()
         layingOut = true
@@ -585,6 +621,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             else if let anchor { restore(anchor) }
             table.layoutIfNeeded()
         }
+        lastOffset = table.contentOffset.y
         layingOut = false
         if append && JournalChrome.moving {
             let dy = table.contentOffset.y - before
@@ -653,11 +690,24 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let moreAbove = indexOpen ? later : earlier
         let moreBelow = indexOpen ? earlier : later
         if scrollView.isDragging && !moreAbove { pull.stretch(-scrollView.contentOffset.y - insets.top) }
-        guard !fetching, !rows.isEmpty else { return }
-        let up = scrollView.contentOffset.y < lastOffset
-        lastOffset = scrollView.contentOffset.y
-        if up && moreAbove && lastOffset + insets.top < 550 { extend(newer: indexOpen) }
-        if !up && moreBelow && bottom - lastOffset < 550 { extend(newer: !indexOpen) }
+        let y = scrollView.contentOffset.y
+        guard y != lastOffset, !rows.isEmpty else { return }
+        let up = y < lastOffset
+        lastOffset = y
+        let ahead = indexOpen ? 550 : min(1400, max(850, scrollView.bounds.height * 1.5))
+        guard (up ? y + insets.top : bottom - y) < ahead else { return }
+        let newer = up == indexOpen
+        // A flick can reach the other edge before a page finishes. React
+        // to the new direction even if the gesture ends on this frame.
+        if case .page(let pending) = fetch, pending != newer { cancelPage() }
+        if !fetching && (up ? moreAbove : moreBelow) { extend(newer: newer) }
+    }
+
+    private func cancelPage() {
+        if case .page = fetch {
+            request += 1
+            fetch = nil
+        }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -667,30 +717,39 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func extend(newer: Bool) {
         guard let edge = (newer ? rows.last : rows.first)?.event else { return }
-        fetching = true
+        fetch = .page(newer: newer)
         let ticket = request
         Task { [self] in
-            defer { if ticket == request { fetching = false } }
+            defer { if ticket == request { fetch = nil } }
             do {
                 let page = try await store.page(kind: currentKind, edge: edge, newer: newer)
                 guard ticket == request else { return }
+                let combined = newer ? rows + page.prefix(40) : page.suffix(40) + rows
+                let next = Array(newer ? combined.suffix(160) : combined.prefix(160))
+                let prepared = await prepareLayouts(next, ticket: ticket)
+                guard ticket == request else { return }
+                // A resize or a programmatic scroll may also have brought
+                // the opposite edge on screen. Never evict visible rows.
+                let drop = combined.count - next.count
+                if drop > 0, table.indexPathsForVisibleRows?.contains(where: { path in
+                    let index = oppositeIndex(path.row)
+                    return newer ? index < drop : index >= rows.count - drop
+                }) == true { return }
                 if newer {
                     later = page.count > 40
-                    let combined = rows + page.prefix(40)
                     if combined.count > 160 { earlier = true }
-                    apply(Array(combined.suffix(160)), pin: false)
                 } else {
                     earlier = page.count > 40
-                    let combined = page.suffix(40) + rows
                     if combined.count > 160 { later = true }
-                    apply(Array(combined.prefix(160)), pin: false)
                 }
-            } catch { journalError(error) }
+                apply(next, pin: false, prepared: prepared)
+            } catch { if ticket == request { journalError(error) } }
         }
     }
     private func latest() {
         landedMessage = nil
-        if !later {
+        cancelPage()
+        if !later && !fetching {
             table.setContentOffset(CGPoint(x: 0, y: newestOffset), animated: JournalChrome.moving)
         } else { refresh(force: true) }
     }
@@ -700,9 +759,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
         request += 1
         let ticket = request
-        fetching = true
+        fetch = .refresh
         Task { [self] in
-            defer { if ticket == request { fetching = false } }
+            defer { if ticket == request { fetch = nil } }
             do {
                 let previous = try await store.page(kind: currentKind, edge: center)
                 var next = [JournalEntry]()
@@ -911,7 +970,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         defer { if deferredRefresh { deferredRefresh = false; refresh() } }
         request += 1
-        fetching = false
+        fetch = nil
         if currentKind != nil && currentKind != entry.body.kind {
             currentKind = nil
             configureTitle()
