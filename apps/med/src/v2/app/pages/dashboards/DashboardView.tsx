@@ -8,6 +8,7 @@ import { useDashboardFile, useDashboardReports } from "@/v2/app/use-dashboards";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { Page } from "@/v2/primitives/Page";
 import { tooltip } from "@/v2/primitives/Tooltip";
+import { motion } from "@/v2/theme/shared";
 import { V2Icon } from "@/v2/theme/icons";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { chartSourceName } from "@/web/components/chart/ChartBlock";
@@ -98,43 +99,52 @@ export function DashboardView({ id, search, onValues, onList }: DashboardViewPro
       </Button>
       <div {...stylex.props(styles.heading)}>
         <h1 {...stylex.props(styles.title)}>{title}</h1>
-        {sources.length > 0 && (
-          <span
-            data-dashboard-sources=""
-            {...(sources.length > 1 ? tooltip(sources.join(", ")) : {})}
-            {...stylex.props(styles.quiet, styles.sources)}
-          >
-            {sources.length === 1 ? sources[0] : `${sources.length} sources`}
-            <span aria-hidden="true">·</span>
-          </span>
+        {file && (
+          <>
+            {sources.length > 0 && (
+              <span
+                data-dashboard-sources=""
+                {...(sources.length > 1 ? tooltip(sources.join(", ")) : {})}
+                {...stylex.props(styles.quiet, styles.sources)}
+              >
+                {sources.length === 1 ? sources[0] : `${sources.length} sources`}
+                <span aria-hidden="true">·</span>
+              </span>
+            )}
+            <span role="status" {...stylex.props(styles.quiet)}>
+              {live
+                ? "Live"
+                : `Read at ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+            </span>
+            <IconButton aria-label="Read every panel again" onClick={() => setAt(Date.now())}>
+              <V2Icon name="refresh" size={14} />
+            </IconButton>
+            {/* Classic's History menu, as the time picker is classic's. */}
+            {dashboard && shown && (dashboard.inputs.length > 0 || range) && (
+              <InputHistory
+                dashboard={dashboard}
+                entries={past}
+                current={shown}
+                onOpen={readPast}
+                onPick={(picked) => change(picked)}
+              />
+            )}
+            <IconButton
+              aria-label={source ? "Show the dashboard" : "Show the file"}
+              aria-pressed={source}
+              active={source}
+              onClick={() => setSource((open) => !open)}
+            >
+              <V2Icon name={source ? "dashboard" : "files"} size={14} />
+            </IconButton>
+          </>
         )}
-        <span role="status" {...stylex.props(styles.quiet)}>
-          {live
-            ? "Live"
-            : `Read at ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
-        </span>
-        <IconButton aria-label="Read every panel again" onClick={() => setAt(Date.now())}>
-          <V2Icon name="refresh" size={14} />
-        </IconButton>
-        {/* Classic's History menu, as the time picker is classic's. */}
-        {dashboard && shown && (dashboard.inputs.length > 0 || range) && (
-          <InputHistory
-            dashboard={dashboard}
-            entries={past}
-            current={shown}
-            onOpen={readPast}
-            onPick={(picked) => change(picked)}
-          />
-        )}
-        <IconButton
-          aria-label={source ? "Show the dashboard" : "Show the file"}
-          aria-pressed={source}
-          active={source}
-          onClick={() => setSource((open) => !open)}
-        >
-          <V2Icon name={source ? "dashboard" : "files"} size={14} />
-        </IconButton>
       </div>
+      {!file && !error && (
+        <p role="status" {...stylex.props(styles.lead, motion.delayed)}>
+          Reading dashboard…
+        </p>
+      )}
       {dashboard?.description && <p {...stylex.props(styles.lead)}>{dashboard.description}</p>}
       {error && (
         <p role="alert" {...stylex.props(styles.error)}>

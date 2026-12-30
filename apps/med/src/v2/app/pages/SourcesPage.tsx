@@ -36,6 +36,7 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
     discovery,
     discovering,
     busyPath,
+    pathError,
     busyId,
     discover,
     addSource,
@@ -43,6 +44,7 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
     removeSource,
   } = useSourcesPage();
   const [pathInput, setPathInput] = useState("");
+  const invalid = pathError?.path === pathInput ? pathError.message : undefined;
   const [now] = useState(() => Date.now());
 
   const repos = sources.filter((entry) => entry.kind === "repo");
@@ -72,12 +74,13 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
         <Button
           variant="outline"
           pill
+          aria-busy={discovering}
           disabled={discovering}
           onClick={() => void discover(false)}
           xstyle={styles.scanButton}
         >
           <V2Icon name="refresh" size={13} xstyle={discovering && motion.spin} />
-          <span>{discovering ? "Scanning…" : "Scan computer"}</span>
+          <span>Scan computer</span>
         </Button>
       </PageHeading>
 
@@ -92,7 +95,7 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
         note="Local Git repositories available for threads and reviews."
       >
         {repos.length === 0 ? (
-          <p {...stylex.props(styles.empty)}>
+          <p {...stylex.props(styles.empty, !loaded && motion.delayed)}>
             {loaded ? "No repositories registered yet." : "Loading repositories…"}
           </p>
         ) : (
@@ -113,7 +116,7 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
 
       <SettingsSection title="Obsidian vaults" note="Vaults open in Notes and ⌘K Open note.">
         {vaults.length === 0 ? (
-          <p {...stylex.props(styles.empty)}>
+          <p {...stylex.props(styles.empty, !loaded && motion.delayed)}>
             {loaded ? "No vaults registered yet." : "Loading vaults…"}
           </p>
         ) : (
@@ -163,6 +166,8 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
           <input
             type="text"
             aria-label="Folder path"
+            aria-invalid={!!invalid}
+            aria-describedby={invalid ? "folder-path-error" : undefined}
             placeholder="~/code/project or ~/Obsidian/Vault"
             value={pathInput}
             onChange={(event) => setPathInput(event.target.value)}
@@ -177,6 +182,11 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
             Add
           </Button>
         </form>
+        {invalid && (
+          <p role="alert" id="folder-path-error" {...stylex.props(styles.error)}>
+            {invalid}
+          </p>
+        )}
       </SettingsSection>
 
       {discovery && (
@@ -197,11 +207,12 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
                 <Button
                   variant="outline"
                   pill
-                  disabled={busyPath === entry.path}
+                  aria-busy={busyPath === entry.path}
+                  disabled={busyPath !== null}
                   onClick={() => void addSource(entry.path, "repo")}
                   xstyle={styles.smallBtn}
                 >
-                  {busyPath === entry.path ? "Adding…" : "Add"}
+                  Add
                 </Button>
               </SettingsRow>
             );
@@ -215,11 +226,12 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
                 <Button
                   variant="outline"
                   pill
-                  disabled={busyPath === entry.path}
+                  aria-busy={busyPath === entry.path}
+                  disabled={busyPath !== null}
                   onClick={() => void addSource(entry.path, "vault")}
                   xstyle={styles.smallBtn}
                 >
-                  {busyPath === entry.path ? "Adding…" : "Add"}
+                  Add
                 </Button>
               </SettingsRow>
             );
@@ -233,7 +245,16 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
 const styles = stylex.create({
   scanButton: { height: 30, paddingBlock: 0, paddingInline: 10, gap: 6, fontSize: 12.5 },
   error: { margin: 0, color: tokens.red, fontSize: 13, lineHeight: 1.5 },
-  empty: { margin: 0, paddingBlock: 12, color: tokens.muted, fontSize: 13 },
+  empty: {
+    display: "flex",
+    alignItems: "center",
+    boxSizing: "border-box",
+    minHeight: 64,
+    margin: 0,
+    paddingBlock: 12,
+    color: tokens.muted,
+    fontSize: 13,
+  },
   rowActions: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 },
   smallBtn: { height: 28, paddingBlock: 0, paddingInline: 10, fontSize: 12.5 },
   addForm: {

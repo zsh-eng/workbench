@@ -94,7 +94,9 @@ export function SessionThreadView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerDockRef = useRef<HTMLDivElement>(null);
   const [dismissedReviewId, setDismissedReviewId] = useState<string | null>(null);
-  const showReviewDock = Boolean(reviewDock) && dismissedReviewId !== reviewDock?.reviewId;
+  const firstRead = loading && store.turns.length === 0;
+  const showReviewDock =
+    !firstRead && Boolean(reviewDock) && dismissedReviewId !== reviewDock?.reviewId;
 
   const [anchor, dispatchAnchor] = useReducer(
     scrollAnchorReducer,
@@ -343,7 +345,7 @@ export function SessionThreadView({
                     : "Load earlier messages"}
               </Button>
             )}
-            {loading && store.turns.length === 0 && <LoadingRow />}
+            {firstRead && <LoadingRow />}
             {virtualWindow.topSpacer > 0 && (
               <div aria-hidden="true" {...stylex.props(styles.spacer(virtualWindow.topSpacer))} />
             )}
@@ -371,9 +373,9 @@ export function SessionThreadView({
                 {...stylex.props(styles.spacer(virtualWindow.bottomSpacer))}
               />
             )}
-            {store.status === "streaming" && (!loading || store.turns.length > 0) && <WorkingRow />}
+            {store.status === "streaming" && !firstRead && <WorkingRow />}
 
-            {reviewDock && (
+            {reviewDock && !firstRead && (
               <TurnRecap
                 reviewDock={reviewDock}
                 shown={showReviewDock}

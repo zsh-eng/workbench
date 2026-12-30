@@ -58,8 +58,10 @@ export function PullRequestsPage({ threadOf, onOpenThread }: PullRequestsPagePro
         title="Pull requests"
         lead={
           <>
-            Those that wait on your review, and your own.{" "}
+            Requests you opened or need to review.{" "}
             <span role="status" {...stylex.props(styles.readAt)}>
+              {repositories > 0 &&
+                `${repositories} ${repositories === 1 ? "repository" : "repositories"} · `}
               {inbox ? `Updated ${relativeTime(Date.parse(inbox.readAt), now)}.` : ""}
             </span>
           </>
@@ -75,9 +77,7 @@ export function PullRequestsPage({ threadOf, onOpenThread }: PullRequestsPagePro
             choices={[
               {
                 value: "registered",
-                label: repositories
-                  ? `Your ${repositories} ${repositories === 1 ? "repository" : "repositories"}`
-                  : "Your repositories",
+                label: "Your repositories",
               },
               { value: "all", label: "All of GitHub" },
             ]}
@@ -165,7 +165,7 @@ export function PullRequestsPage({ threadOf, onOpenThread }: PullRequestsPagePro
 }
 
 const styles = stylex.create({
-  readAt: { fontVariantNumeric: "tabular-nums" },
+  readAt: { display: "block", minHeight: "1lh", fontVariantNumeric: "tabular-nums" },
   tools: { display: "flex", alignItems: "center", gap: 8 },
   list: { outline: "none" },
   notice: { margin: 0, marginTop: 44, fontSize: 14 },

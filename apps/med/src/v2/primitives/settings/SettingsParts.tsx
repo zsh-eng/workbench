@@ -47,7 +47,7 @@ export function SettingsRow({
   block = false,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   note?: ReactNode;
   block?: boolean;
   children?: ReactNode;

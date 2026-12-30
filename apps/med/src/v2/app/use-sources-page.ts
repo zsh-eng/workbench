@@ -56,6 +56,7 @@ export function useSourcesPage() {
   const [loaded, setLoaded] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [pathError, setPathError] = useState<{ path: string; message: string } | null>(null);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [discovering, setDiscovering] = useState(false);
   const [busyPath, setBusyPath] = useState<string | null>(null);
@@ -151,13 +152,16 @@ export function useSourcesPage() {
       const expanded = expandHomePath(path, resolvedHome);
       if (!expanded) return false;
       setBusyPath(expanded);
+      if (!kind) setPathError(null);
       setActionError(null);
       try {
         await setup.add(expanded, kind);
         await refresh();
         return true;
       } catch (err: unknown) {
-        setActionError(err instanceof Error ? err.message : "Could not add source.");
+        const message = err instanceof Error ? err.message : "Could not add source.";
+        if (kind) setActionError(message);
+        else setPathError({ path, message });
         return false;
       } finally {
         setBusyPath(null);
@@ -202,6 +206,7 @@ export function useSourcesPage() {
     sources,
     home: resolvedHome,
     loaded,
+    pathError,
     error: actionError ?? statusError,
     discovery,
     discovering,

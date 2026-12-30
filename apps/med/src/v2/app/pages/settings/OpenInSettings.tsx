@@ -10,6 +10,7 @@ import {
   Switch,
   field,
 } from "@/v2/primitives/settings/SettingsParts";
+import { motion } from "@/v2/theme/shared";
 import { tokens } from "@/v2/theme/tokens.stylex";
 import { browserFetch } from "@/web/data/live";
 import { writeSetting, type SettingsFile } from "@/web/data/settings-file";
@@ -69,7 +70,11 @@ export function OpenInSettings({ file }: { file: SettingsFile }) {
         </p>
       )}
       <SettingsGroup title="Code hosts">
-        {!found && <SettingsRow label="Reading your remotes…" />}
+        {!found && (
+          <SettingsRow
+            label={<span {...stylex.props(motion.delayed)}>Reading your remotes…</span>}
+          />
+        )}
         {found && found.hosts.length === 0 && (
           <SettingsRow
             label="No code hosts yet"
@@ -114,7 +119,11 @@ export function OpenInSettings({ file }: { file: SettingsFile }) {
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title="Editors">
-        {!found && <SettingsRow label="Looking for editors…" />}
+        {!found && (
+          <SettingsRow
+            label={<span {...stylex.props(motion.delayed)}>Looking for editors…</span>}
+          />
+        )}
         {found && editors.length === 0 && (
           <SettingsRow
             label="No editors found"

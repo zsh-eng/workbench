@@ -37,6 +37,9 @@ export function DashboardGrid({ view, panels, values, live, at, files, onZoom }:
   const [size, setSize] = useState<GridSize>("wide");
   const observe = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
+    // ResizeObserver first fires after the charts have laid out. Size the grid
+    // at mount as well, so a phone never paints a twelve-column desktop board.
+    setSize(gridSizeOf(node.getBoundingClientRect().width));
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setSize(gridSizeOf(entry.contentRect.width));
     });

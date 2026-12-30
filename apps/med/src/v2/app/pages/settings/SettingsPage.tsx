@@ -38,18 +38,14 @@ export function SettingsPage({ theme, onThemeChange, onOpenSources }: SettingsPa
     <Page label="Settings">
       <PageHeading
         title="Settings"
-        lead={
-          file
-            ? "Each setting is also a key in Med's settings file, so an agent can change it; Med applies a saved change at once."
-            : "How Med looks, and how it shows code."
-        }
+        lead="Agents can change settings in Med’s settings file. Saved changes apply immediately."
       />
       <Appearance theme={theme} onThemeChange={onThemeChange} />
       <Code />
-      {/* Open in writes whole objects of the file: it waits for the file. */}
-      {file && <OpenInSettings file={file} />}
       <Files />
       <Sources onOpenSources={onOpenSources} />
+      {/* File-backed controls arrive together without moving the rows above. */}
+      {file && <OpenInSettings file={file} />}
       {file && <AgentSettings file={file} />}
       {file && <GrafanaSettings file={file} />}
       {file && <FileSection file={file} />}
