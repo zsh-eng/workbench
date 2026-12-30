@@ -45,6 +45,13 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
   }
   let prior = entry.text;
   return {
+    // A breakpoint can replace the surrounding chrome during a history
+    // visit. Move the existing view so the chosen revision never flashes live.
+    attach(host: HTMLElement) {
+      if (view.dom.parentElement === host) return;
+      host.append(view.dom);
+      view.requestMeasure();
+    },
     destroy: () => view.destroy(),
     present(text: string) {
       if (text === prior) return;

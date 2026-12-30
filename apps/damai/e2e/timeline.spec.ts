@@ -33,6 +33,13 @@ test("time travel displays actual Loro changes and leaves the live note and undo
   await list.press("ArrowDown");
   await expect(preview).toHaveText(first);
   await expect(editor(app)).toHaveText(latest);
+  const desktop = app.viewportSize()!;
+  await app.setViewportSize({ width: 390, height: 844 });
+  await expect(sheet.getByRole("slider")).toBeVisible();
+  await expect(preview).toHaveText(first);
+  await app.setViewportSize(desktop);
+  await expect(rows.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(preview).toHaveText(first);
   await list.press("End");
   await expect(preview).toContainText("The shape of silence");
   await list.press("Home");

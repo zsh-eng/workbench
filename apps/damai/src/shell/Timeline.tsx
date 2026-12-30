@@ -358,7 +358,10 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
       page.destroy();
       surface.current = null;
     };
-  }, [c, entry, mobile]);
+  }, [c, entry]);
+  useLayoutEffect(() => {
+    if (host.current) surface.current?.attach(host.current);
+  }, [mobile]);
   useEffect(() => {
     if (entry?.kind !== "note") {
       return;
