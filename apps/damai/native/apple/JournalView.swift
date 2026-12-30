@@ -52,6 +52,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var sending = false
     private var session: JournalSession?
     private var meter: Task<Void,Never>?
+    private var stoppingVoice = false
+    private var afterVoice: ((JournalView) -> Void)?
     private var start: ContinuousClock.Instant?
     private var samples = JournalEnvelope()
     private let demo: Bool
@@ -316,7 +318,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         if gestureRecognizer.view !== table && navigationController?.topViewController === self {
             if pendingComposer != nil { persist() }
-            guard !composer.composing, !writer.saving, writer.failed == nil else { return false }
+            guard !composer.composing, !writer.saving, writer.failed == nil,
+                  !composer.isRecording, !stoppingVoice else { return false }
         }
         if #available(iOS 26, *), gestureRecognizer === navigationController?.interactiveContentPopGestureRecognizer {
             return (navigationController?.viewControllers.count ?? 0) >= 2 && !sending
@@ -338,8 +341,24 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     @objc private func tapped() { composer.endEditing(true) }
+    // A page sheet, Web preview or gallery can cover Stop without calling
+    // viewWillDisappear. Wait for the audio actor, including late permission
+    // cancellation, before allowing the first requested navigation through.
+    private func waitForVoice(_ next: @escaping (JournalView) -> Void) -> Bool {
+        guard composer.isRecording || stoppingVoice else { return false }
+        if afterVoice == nil { afterVoice = next }
+        if composer.isRecording { finishVoice(false) }
+        return true
+    }
+
+    override func present(_ screen: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        if waitForVoice({ $0.present(screen, animated: animated, completion: completion) }) { return }
+        super.present(screen, animated: animated, completion: completion)
+    }
+
     private func leave() {
         guard !sending else { return }
+        if waitForVoice({ $0.leave() }) { return }
         composer.finishComposition()
         if pendingComposer != nil || writer.failed != nil { persist() }
         if !writer.saving {
@@ -609,7 +628,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             if row.body.kind == .document { self?.openDocument(row) }
             else { self?.history(layout.row) }
         }
-        cell.onLongPress = { [weak self] row in self?.actions(row) }
+        cell.onLongPress = { [weak self] row in
+            guard let self, session == nil, !stoppingVoice else { return nil }
+            return actions(row)
+        }
         cell.onURL = { [weak self] url in self?.present(Browser.preview(url), animated: true) }
         return cell
     }
@@ -907,6 +929,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     func openDocument(_ record: JournalRecord? = nil, parents: [String]? = nil, readOnly: Bool = false) {
+        if waitForVoice({ $0.openDocument(record, parents: parents, readOnly: readOnly) }) { return }
         guard ready, !sending, session == nil, navigationController?.topViewController === self else { return }
         persist()
         Task { [self] in
@@ -934,7 +957,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 if let saved, saved.parents != initial.parents { author.earlierDraft = base?.editDate }
                 let editor = JournalDocument(author, record: base, name: value.name ?? "", markdown: text, readOnly: readOnly)
                 editor.sent = { [weak self] entry in self?.sent(entry, edit: record != nil) }
-                guard navigationController?.topViewController === self else { return }
+                // Capture can also start while the document bytes load.
+                guard navigationController?.topViewController === self, presentedViewController == nil,
+                      session == nil, !stoppingVoice else { return }
                 navigationController?.pushViewController(editor, animated: JournalChrome.moving)
             } catch is CancellationError { return }
             catch { journalError(error) }
@@ -1075,6 +1100,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func fail(_ reason: String?) {
+        let voice = stoppingVoice || composer.isRecording
         if let session {
             self.session = nil
             session.cancel()
@@ -1082,9 +1108,27 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         start = nil
         meter?.cancel()
-        if composer.isRecording { composer.recording(false) }
-        composer.busy(false)
-        if let reason { journalError(JournalCaptureError(reason)) }
+        if voice {
+            stoppingVoice = true
+            if composer.isRecording { composer.recording(false) }
+            composer.busy(true)
+            let release = JournalSession.releasingAudio
+            Task { [weak self] in
+                await release?.value
+                guard let self else { return }
+                let next = afterVoice
+                afterVoice = nil
+                stoppingVoice = false
+                heading.isEnabled = ready
+                composer.busy(false)
+                guard navigationController?.topViewController === self, presentedViewController == nil else { return }
+                if let reason { journalError(JournalCaptureError(reason)) }
+                else { next?(self) }
+            }
+        } else {
+            composer.busy(false)
+            if let reason { journalError(JournalCaptureError(reason)) }
+        }
     }
 
     private func reviseSelection(_ photos: [JournalPhoto]) {
@@ -1166,12 +1210,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func record() {
-        guard ready, !sending, session == nil, parked == nil, writer.draft.body.kind == .text else { return }
+        guard ready, !sending, session == nil, !stoppingVoice, parked == nil, writer.draft.body.kind == .text,
+              navigationController?.topViewController === self, presentedViewController == nil else { return }
         let session = JournalSession(UUID(), host: self)
         guard JournalSound.beginCapture(session) else {
             journalError(JournalCaptureError("Another recording is in progress."))
             return
         }
+        heading.isEnabled = false
         composer.recording(true)
         self.session = session
         samples = JournalEnvelope()
@@ -1205,6 +1251,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func finishVoice(_ discard: Bool) {
         guard let session, composer.isRecording else { return }
         meter?.cancel()
+        stoppingVoice = true
         guard !discard, let start else { fail(nil); return }
         let ms = Int(elapsed(start) * 1_000)
         self.start = nil

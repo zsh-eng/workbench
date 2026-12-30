@@ -402,10 +402,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
 
 extension JournalCell: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let row = layout?.row else { return nil }
-        return UIContextMenuConfiguration(identifier: row.event.id as NSString, previewProvider: nil) { [weak self] _ in
-            self?.onLongPress?(row)
-        }
+        // The preview itself can cover the recorder. Check before UIKit
+        // starts the interaction, not only when a menu action runs.
+        guard let row = layout?.row, let menu = onLongPress?(row) else { return nil }
+        return UIContextMenuConfiguration(identifier: row.event.id as NSString, previewProvider: nil) { _ in menu }
     }
     private func preview(_ configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
         guard let layout, layout.row.event.id == configuration.identifier as? String, bubble.window != nil else { return nil }
