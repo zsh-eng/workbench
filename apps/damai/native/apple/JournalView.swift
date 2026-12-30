@@ -572,8 +572,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             } else {
                 table.reloadData()
             }
+            // Every row height is known. Position the table before it
+            // creates cells, so the old offset never binds a second viewport.
             updateInsets()
-            table.layoutIfNeeded()
             if let reveal, let index = rows.firstIndex(where: { $0.id == reveal }) {
                 let path = IndexPath(row: oppositeIndex(index), section: 0)
                 let y = contentTop(path)
