@@ -1,0 +1,41 @@
+import { z } from "zod/mini";
+const settings = z.object({
+  keymap: z.optional(
+    z.record(
+      z.string().check(z.regex(/^[a-z][a-zA-Z0-9.-]{0,80}$/)),
+      z.string().check(z.maxLength(90)),
+    ),
+  ),
+  theme: z.optional(z.enum(["system", "light", "dark"])),
+  vim: z.optional(z.boolean()),
+  fontSize: z.optional(z.int().check(z.gte(12), z.lte(26))),
+  measure: z.optional(z.int().check(z.gte(42), z.lte(116))),
+  lineHeight: z.optional(z.number().check(z.gte(1.25), z.lte(2.2))),
+  font: z.optional(z.enum(["sans", "mono", "serif"])),
+  spellcheck: z.optional(z.boolean()),
+  lineNumbers: z.optional(z.boolean()),
+  reading: z.optional(z.boolean()),
+  wrap: z.optional(z.boolean()),
+  live: z.optional(z.boolean()),
+});
+export type Settings = z.infer<typeof settings>;
+export const defaults: Required<Settings> = {
+  theme: "system",
+  vim: false,
+  fontSize: 18,
+  measure: 75,
+  lineHeight: 1.54,
+  font: "serif",
+  spellcheck: false,
+  lineNumbers: false,
+  wrap: true,
+  reading: false,
+  live: true,
+  keymap: {},
+};
+export function validateSettings(input: unknown): Settings {
+  const value = settings.parse(input);
+  if (Object.keys(input as object).some((k) => !Object.hasOwn(defaults, k)))
+    throw Error("Unknown workspace preference.");
+  return value;
+}

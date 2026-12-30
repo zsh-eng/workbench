@@ -1,0 +1,306 @@
+import type { LoroDoc } from "loro-crdt/web";
+import { z } from "zod/mini";
+import type { Entry, Stamp } from "./types";
+
+const stamp = z.object({
+  n: z.int().check(z.nonnegative()),
+  actor: z.string().check(z.minLength(1), z.maxLength(128)),
+});
+const record = z.object({
+  id: z.uuid(),
+  path: z.string(),
+  kind: z.enum(["note", "asset"]),
+  text: z.string(),
+  createdAt: z.int(),
+  updatedAt: z.int(),
+  nameAt: stamp,
+  trashAt: stamp,
+  editedAt: stamp,
+  deleted: z.boolean(),
+  snapshot: z.optional(z.string()),
+  encoding: z.optional(
+    z.object({
+      bom: z.boolean(),
+      eol: z.enum(["lf", "crlf", "cr"]),
+      endings: z.optional(z.string().check(z.regex(/^[012]*$/))),
+    }),
+  ),
+  asset: z.optional(
+    z.object({
+      digest: z.string().check(z.regex(/^[a-f0-9]{64}$/)),
+      size: z.int().check(z.nonnegative()),
+      type: z.string().check(z.maxLength(150)),
+    }),
+  ),
+});
+
+// Keep the original path spelling, including Unicode composition. A separate
+// comparison key catches collisions on common case-insensitive filesystems.
+export const dependencyFolder = (name: string) => name === "node_modules" || name === "__pycache__";
+// Already-saved paths remain readable and exportable under the earlier rules.
+// Newly named files cannot live under a folder skipped by the importers.
+export function reservedPath(path: string) {
+  return path.split("/").slice(0, -1).some(dependencyFolder);
+}
+export function validPath(path: string, existing = false) {
+  if (
+    !path ||
+    /^[a-zA-Z]:/.test(path) ||
+    /[\p{Cc}\\]/u.test(path) ||
+    path
+      .split("/")
+      .some(
+        (segment, i, all) =>
+          !segment.trim() ||
+          (!existing && i < all.length - 1 && dependencyFolder(segment)) ||
+          /^\./.test(segment) ||
+          segment.trimEnd().endsWith(".") ||
+          (i === all.length - 1 && segment.endsWith(" ")),
+      )
+  ) {
+    throw Error("Use a relative path with visible file and folder names.");
+  }
+  return path;
+}
+export const pathKey = (path: string) => path.normalize("NFC").toLowerCase();
+export const isNotePath = (path: string) => /\.(?:md|markdown|txt)$/i.test(path);
+export function displayName(path: string) {
+  return (path.split("/").pop() ?? path).replace(/\.(md|markdown|txt)$/i, "");
+}
+export function directory(path: string) {
+  return path.slice(0, Math.max(0, path.lastIndexOf("/")));
+}
+export function notePath(path: string) {
+  const file = path.trim();
+  if (!file) throw Error("Enter a note name.");
+  return validPath(isNotePath(file) ? file : file + ".md");
+}
+export async function sha(bytes: ArrayBuffer) {
+  const data = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(data, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function newNote(path: string, text: string, actor: string, now = Date.now()): Entry {
+  const initial = { n: 1, actor };
+  return {
+    id: crypto.randomUUID(),
+    path: notePath(path),
+    kind: "note",
+    text: text.replace(/\r\n?/g, "\n"),
+    createdAt: now,
+    updatedAt: now,
+    nameAt: initial,
+    trashAt: initial,
+    editedAt: initial,
+    deleted: false,
+  };
+}
+export function newAsset(
+  path: string,
+  asset: NonNullable<Entry["asset"]>,
+  actor: string,
+  now = Date.now(),
+): Entry {
+  if (isNotePath(path)) throw Error("Choose a non-Markdown asset name.");
+  const initial = { n: 1, actor };
+  return {
+    id: crypto.randomUUID(),
+    path: validPath(path),
+    kind: "asset",
+    text: "",
+    asset,
+    createdAt: now,
+    updatedAt: now,
+    nameAt: initial,
+    trashAt: initial,
+    editedAt: initial,
+    deleted: false,
+  };
+}
+function next(a: Entry, actor: string) {
+  return { n: Math.max(a.editedAt.n, a.nameAt.n, a.trashAt.n) + 1, actor };
+}
+export function renameEntry(a: Entry, path: string, actor: string, now = Date.now()): Entry {
+  validPath(path);
+  if ((a.kind === "note") !== isNotePath(path)) throw Error("Keep the file type when renaming.");
+  return a.path === path
+    ? a
+    : { ...a, path, nameAt: next(a, actor), updatedAt: Math.max(a.updatedAt, now) };
+}
+export function trashEntry(a: Entry, deleted: boolean, actor: string, now = Date.now()): Entry {
+  return a.deleted === deleted
+    ? a
+    : { ...a, deleted, trashAt: next(a, actor), updatedAt: Math.max(a.updatedAt, now) };
+}
+
+export class EngineUnavailable extends Error {
+  constructor(cause: unknown) {
+    super("The editing engine couldn’t load. Damai will retry.", { cause });
+  }
+}
+
+async function engine() {
+  if (import.meta.env?.SSR ?? typeof window === "undefined")
+    return (await import("loro-crdt/nodejs")).LoroDoc as unknown as typeof LoroDoc;
+
+  // Resolve only in Vite. The CLI and server run this same file directly
+  // in Bun, where the browser-only WASM URL is not a module.
+  const browser = import.meta.glob<typeof import("./web-engine")>("./web-engine.ts", {
+    eager: true,
+  });
+  try {
+    return await browser["./web-engine.ts"].load();
+  } catch (error) {
+    throw new EngineUnavailable(error);
+  }
+}
+let loading: ReturnType<typeof engine> | undefined;
+function unpack(data: string) {
+  return Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+}
+function pack(data: Uint8Array) {
+  const chunks: string[] = [];
+  for (let i = 0; i < data.length; i += 8192)
+    chunks.push(String.fromCharCode(...data.subarray(i, i + 8192)));
+  return btoa(chunks.join(""));
+}
+
+async function open(a: Entry) {
+  if (a.kind !== "note") throw Error("Expected a note.");
+  const Document = await (loading ??= engine().catch((error: unknown) => {
+    loading = undefined;
+    throw error;
+  }));
+  const doc = new Document();
+  const text = doc.getText("markdown");
+  try {
+    if (a.snapshot) {
+      const result = doc.import(unpack(a.snapshot));
+      if (result.pending?.size || text.toString() !== a.text)
+        throw Error("The note and its history disagree.");
+    } else if (a.text) {
+      // Two offline first edits must start with identical insertion IDs.
+      // Include the immutable record id, never assign this peer to edits.
+      const hash = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(a.id + "\0" + a.text),
+      );
+      const peer = doc.peerIdStr;
+      doc.setPeerId(new DataView(hash).getBigUint64(0) >> 1n);
+      text.insert(0, a.text);
+      doc.commit();
+      doc.setPeerId(peer);
+    }
+  } catch (error) {
+    text.free();
+    doc.free();
+    throw error;
+  }
+  return {
+    doc,
+    text,
+    close() {
+      text.free();
+      doc.free();
+    },
+  };
+}
+export async function validateEntry(data: unknown): Promise<Entry> {
+  const a = record.parse(data);
+  validPath(a.path, true);
+  if ((a.kind === "note") !== isNotePath(a.path)) throw Error("Unexpected file type.");
+  if (a.kind === "asset") {
+    if (!a.asset || a.text || a.snapshot !== undefined || a.encoding)
+      throw Error("Invalid attachment.");
+  } else {
+    if (
+      a.asset ||
+      a.text.includes("\r") ||
+      !a.text.isWellFormed() ||
+      (a.editedAt.n > 1 && !a.snapshot)
+    )
+      throw Error("Invalid note.");
+    if (a.snapshot !== undefined) {
+      if (!a.snapshot) throw Error("Incomplete history.");
+      (await open(a)).close();
+    }
+  }
+  return a;
+}
+export async function changeText(
+  a: Entry,
+  text: string,
+  actor: string,
+  now = Date.now(),
+): Promise<Entry> {
+  text = text.replace(/\r\n?/g, "\n");
+  if (a.kind !== "note") throw Error("Expected a note.");
+  if (text === a.text) return a;
+  if (!text.isWellFormed()) throw Error("Incomplete Unicode character.");
+  const writing = await open(a);
+  try {
+    // Loro computes edits against the exact base version on which the
+    // caller started typing. A concurrent remote edit is merged later.
+    writing.text.update(text);
+    writing.doc.commit();
+    if (writing.text.toString() !== text) throw Error("Could not apply the change.");
+    return {
+      ...a,
+      text,
+      snapshot: pack(writing.doc.export({ mode: "snapshot" })),
+      editedAt: next(a, actor),
+      updatedAt: Math.max(a.updatedAt, now),
+    };
+  } finally {
+    writing.close();
+  }
+}
+function newer(a: Stamp, b: Stamp) {
+  return a.n > b.n || (a.n === b.n && a.actor > b.actor);
+}
+
+// Content, location and deletion are independent. A late edit can improve
+// the recovery copy in Trash, but cannot resurrect a deleted note.
+export async function mergeEntries(a: Entry, b: Entry): Promise<Entry> {
+  if (
+    a.id !== b.id ||
+    a.kind !== b.kind ||
+    a.createdAt !== b.createdAt ||
+    a.asset?.digest !== b.asset?.digest
+  )
+    throw Error("Incompatible file histories.");
+  const rename = newer(b.nameAt, a.nameAt),
+    trash = newer(b.trashAt, a.trashAt),
+    edit = newer(b.editedAt, a.editedAt);
+  let text = a.text,
+    snapshot = a.snapshot;
+  if (b.snapshot && b.snapshot !== a.snapshot) {
+    if (!a.snapshot) {
+      text = b.text;
+      snapshot = b.snapshot;
+    } else {
+      const writing = await open(a);
+      try {
+        const status = writing.doc.import(unpack(b.snapshot));
+        if (status.pending?.size) throw Error("Incomplete remote history.");
+        if (status.success.size) {
+          text = writing.text.toString();
+          snapshot = pack(writing.doc.export({ mode: "snapshot" }));
+        }
+      } finally {
+        writing.close();
+      }
+    }
+  } else if (!a.snapshot && !b.snapshot && a.text !== b.text)
+    throw Error("The original text differs between copies.");
+  if (!rename && !trash && !edit && snapshot === a.snapshot && a.updatedAt >= b.updatedAt) return a;
+  return {
+    ...a,
+    text,
+    snapshot,
+    updatedAt: Math.max(a.updatedAt, b.updatedAt),
+    ...(rename ? { path: b.path, nameAt: b.nameAt } : {}),
+    ...(trash ? { deleted: b.deleted, trashAt: b.trashAt } : {}),
+    ...(edit ? { editedAt: b.editedAt } : {}),
+  };
+}

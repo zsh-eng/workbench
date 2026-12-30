@@ -1,0 +1,374 @@
+import { tree } from "./tree";
+import { Sync } from "../vault/sync";
+import { Vault } from "../vault/store";
+import { defaults, validateSettings, type Settings } from "../vault/settings";
+import { seedSample } from "../vault/sample";
+import type { Entry } from "../vault/types";
+import type { Outcome } from "../vault/transfer";
+import { SearchClient } from "../search/client";
+import { Documents } from "../editor/documents";
+import { active, clean, fresh, loadLayout, type Layout } from "./layout";
+
+export type Profile = { id: string; name: string };
+export type Page = "writing" | "shortcuts" | "sync" | "vault";
+export type Mode =
+  | "open"
+  | "search"
+  | "commands"
+  | "headings"
+  | "tabs"
+  | "pins"
+  | "trash"
+  | "backlinks";
+export type Layer =
+  | { type: "palette"; mode: Mode; query?: string; treeFile?: string }
+  | { type: "preferences"; page: Page }
+  | {
+      type: "prompt";
+      kind: "new" | "rename" | "vault" | "label";
+      value: string;
+      id?: string;
+      parent?: string;
+    }
+  | {
+      type: "actions";
+      kind: "vault" | "file" | "more" | "folder" | "layout";
+      id?: string;
+      path?: string;
+      at: { x: number; y: number };
+    }
+  | { type: "versions"; id: string }
+  | { type: "report"; result: Outcome };
+export type Sidebar = {
+  width: number;
+  open: boolean;
+  expanded: string[];
+  pins: string[];
+  right: boolean;
+  wide: number;
+  tabBar: boolean;
+};
+export type SettingsValue = Required<Settings>;
+export type State = {
+  layout: Layout;
+  sidebar: Sidebar;
+  settings: SettingsValue;
+  layer?: Layer;
+  detail: "outline" | "links" | "properties";
+  drawer?: "left" | "right";
+  zen: boolean;
+  mobile: boolean;
+  width: number;
+  recents: string[];
+  revision: number;
+  topology: number;
+  transfer?: { kind: "import" | "export"; done: number; total?: number };
+  catchup: boolean;
+  hint?: { body: string; alert?: boolean; action?: string; onClick?: () => void };
+  leader: boolean;
+};
+const profileKey = "damai.v1.profiles";
+export function profiles(): Profile[] {
+  const sample = { id: "sample", name: "Fieldwork" };
+  try {
+    const list = JSON.parse(localStorage.getItem(profileKey) ?? "null") as Profile[];
+    if (
+      Array.isArray(list) &&
+      list.length &&
+      list.every((p) => typeof p.name === "string" && typeof p.id === "string")
+    )
+      return list;
+  } catch {
+    /* retain stored database even if a workspace label was damaged */
+  }
+  return [sample];
+}
+export function rememberProfile(next: Profile) {
+  const people = profiles();
+  const existing = people.findIndex((p) => p.id === next.id);
+  if (existing < 0) people.push(next);
+  else people[existing] = next;
+  localStorage.setItem(profileKey, JSON.stringify(people));
+}
+export function chooseProfile() {
+  const requested =
+    new URL(location.href).searchParams.get("vault") || localStorage.getItem("damai.v1.current");
+  const list = profiles();
+  const current = list.find((p) => p.id === requested) ?? list[0];
+  localStorage.setItem("damai.v1.current", current.id);
+  return current;
+}
+const number = (n: unknown, lower: number, upper: number, or: number) =>
+  typeof n === "number" && Number.isFinite(n) ? Math.min(upper, Math.max(lower, n)) : or;
+const strings = (x: unknown, other: string[] = []) =>
+  Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : other;
+export const phone = () =>
+  window.innerWidth <= 740 ||
+  (window.innerWidth <= 1024 &&
+    window.innerHeight <= 540 &&
+    window.matchMedia("(pointer:coarse)").matches);
+const useSample = (id: string) => id === "sample";
+export type Persistent = Pick<State, "layout" | "sidebar" | "detail" | "settings" | "recents">;
+function initial(vault: Vault, first?: string): State {
+  let prior: Partial<Persistent> = {};
+  try {
+    prior = JSON.parse(localStorage.getItem("damai.ui." + vault.key) ?? "null") ?? {};
+  } catch {
+    /* defaults */
+  }
+  const exists = (id: string) => {
+    const e = vault.entries.get(id);
+    return !!e && !e.deleted;
+  };
+  const live = vault.live().sort((a, b) => b.updatedAt - a.updatedAt);
+  const layout =
+    loadLayout(prior.layout, exists) ??
+    fresh(first ?? live.find((r) => r.kind === "note")?.id ?? live[0]?.id);
+  const config = prior.sidebar;
+  const pins = useSample(vault.key) ? live.slice(0, 2).map((e) => e.id) : [];
+  const sidebar: Sidebar = {
+    width: number(config?.width, 190, 465, 328),
+    open: config?.open !== false,
+    expanded: strings(config?.expanded, useSample(vault.key) ? ["Coast", "Ideas"] : []),
+    pins: strings(config?.pins, pins).filter(exists),
+    right: config?.right === true,
+    wide: number(config?.wide, 200, 465, 262),
+    tabBar: config?.tabBar === true,
+  };
+  let settings = defaults;
+  try {
+    settings = { ...settings, ...validateSettings(prior.settings ?? {}) };
+  } catch {
+    /* defaults */
+  }
+  const detail =
+    prior.detail === "properties" || prior.detail === "links" ? prior.detail : "outline";
+  return {
+    layout,
+    settings,
+    sidebar,
+    detail,
+    recents: strings(prior.recents, pins).filter(exists),
+    width: window.innerWidth,
+    mobile: phone(),
+    zen: false,
+    leader: false,
+    revision: 0,
+    topology: 0,
+    catchup: false,
+  };
+}
+
+export class Workspace {
+  readonly index = new SearchClient();
+  readonly documents: Documents;
+  readonly sync: Sync;
+  // Window-local and off the React update path. A pending reveal must
+  // survive a closed sidebar until its virtual tree is mounted.
+  readonly treePosition = {
+    row: 0,
+    reveal: "",
+    remember(row: number) {
+      this.row = row;
+    },
+    takeReveal() {
+      const path = this.reveal;
+      this.reveal = "";
+      return path;
+    },
+  };
+  private subscribers = new Set<() => void>();
+  private version: State;
+  private persistTimer?: number;
+  private hintTimer?: number;
+  private frame?: number;
+  private changed = false;
+  private treeCache?: { generation: number; value: ReturnType<typeof tree> };
+  fileTree(generation: number) {
+    if (this.treeCache?.generation !== generation)
+      this.treeCache = { generation, value: tree(this.vault.entries.values()) };
+    return this.treeCache.value;
+  }
+  private fileCache?: { revision: number; value: Entry[] };
+  catalog(revision: number) {
+    if (this.fileCache?.revision !== revision)
+      this.fileCache = { revision, value: [...this.vault.entries.values()] };
+    return this.fileCache.value;
+  }
+  private topology = new Map<string, string>();
+  private release: () => void;
+  private constructor(
+    readonly vault: Vault,
+    public profile: Profile,
+    first?: string,
+  ) {
+    this.version = initial(vault, first);
+    this.documents = new Documents(vault, this.error);
+    this.sync = new Sync(vault);
+    for (const { id, path, deleted } of vault.entries.values())
+      if (!deleted) this.topology.set(id, path);
+    void this.index.replace(vault.live()).catch(this.error);
+    this.release = vault.subscribe((items) => this.onItems(items));
+    window.addEventListener("pagehide", this.persist);
+    window.addEventListener("resize", this.resize);
+    document.addEventListener("visibilitychange", this.visibility);
+  }
+  static async open(profile = chooseProfile()) {
+    const vault = await Vault.open(profile.id);
+    let first: string | undefined;
+    if (useSample(profile.id) && !vault.entries.size) {
+      const init = async () => {
+        await vault.refresh();
+        if (!vault.entries.size) first = (await seedSample(vault))[0].id;
+      };
+      if (navigator.locks) await navigator.locks.request("damai.sample", init);
+      else await init();
+    }
+    const workspace = new Workspace(vault, profile, first);
+    // Show already-local content while the hub and index catch up.
+    void workspace.ready();
+    return workspace;
+  }
+  private async ready() {
+    try {
+      const count = await this.documents.recover();
+      if (count)
+        this.notify(count === 1 ? "Recovered one draft." : "Recovered " + count + " drafts.");
+      await this.sync.init();
+    } catch (e) {
+      this.error(e);
+    }
+  }
+  async close() {
+    this.persist();
+    this.release();
+    window.removeEventListener("pagehide", this.persist);
+    window.removeEventListener("resize", this.resize);
+    document.removeEventListener("visibilitychange", this.visibility);
+    this.sync.destroy();
+    await this.documents.close();
+    this.index.dispose();
+    this.vault.close();
+  }
+  private visibility = () => {
+    if (document.hidden) this.persist();
+    else void this.vault.refresh().catch(this.error);
+  };
+  private resize = () => {
+    const mobile = phone();
+    if (this.version.width !== window.innerWidth || mobile !== this.version.mobile)
+      this.update({
+        mobile,
+        width: window.innerWidth,
+        drawer: this.version.mobile !== mobile ? undefined : this.version.drawer,
+      });
+  };
+  private onItems(items: readonly Entry[]) {
+    const deleted: string[] = [],
+      changed: Entry[] = [];
+    for (const item of items) {
+      const prev = this.topology.get(item.id);
+      if (item.deleted) {
+        if (prev !== undefined) this.changed = true;
+        this.topology.delete(item.id);
+        deleted.push(item.id);
+      } else {
+        if (prev !== item.path) this.changed = true;
+        this.topology.set(item.id, item.path);
+        changed.push(item);
+      }
+    }
+    void this.index.update(changed, deleted).catch(this.error);
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = undefined;
+      const { layout, revision, topology } = this.version;
+      const exists = (id: string) => this.topology.has(id);
+      const next = this.changed ? clean(layout, exists) : layout;
+      if (!active(next).current && !active(next).tabs.length && this.version.catchup) {
+        const first = this.vault.live().find((e) => e.kind === "note");
+        if (first) this.update({ layout: fresh(first.id), catchup: false });
+      } else if (next !== layout) this.update({ layout: next });
+      this.update({ revision: revision + 1, topology: topology + Number(this.changed) });
+      this.changed = false;
+    });
+  }
+  subscribe = (fn: () => void) => {
+    this.subscribers.add(fn);
+    return () => {
+      this.subscribers.delete(fn);
+    };
+  };
+  snapshot = () => this.version;
+  get state() {
+    return this.version;
+  }
+  get pane() {
+    return active(this.version.layout);
+  }
+  get current() {
+    return this.vault.entries.get(this.pane.current);
+  }
+  get active() {
+    return this.pane.current;
+  }
+  update(patch: Partial<State>) {
+    this.version = { ...this.version, ...patch };
+    for (const fn of this.subscribers) fn();
+    if (patch.layout || patch.settings || patch.sidebar || patch.detail || patch.recents) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = window.setTimeout(this.persist, 180);
+    }
+  }
+  persist = () => {
+    clearTimeout(this.persistTimer);
+    const { sidebar, settings, layout, recents, detail } = this.version;
+    try {
+      localStorage.setItem(
+        "damai.ui." + this.vault.key,
+        JSON.stringify({ sidebar, settings, layout, recents, detail }),
+      );
+    } catch {
+      this.notify("Couldn’t remember this window’s layout.", true);
+    }
+  };
+  sidebar(patch: Partial<Sidebar>) {
+    this.update({ sidebar: { ...this.version.sidebar, ...patch } });
+  }
+  settings(patch: Settings) {
+    this.update({ settings: { ...this.version.settings, ...validateSettings(patch) } });
+  }
+  error = (error: unknown) => {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    this.notify(
+      error instanceof Error ? error.message : "This action could not be completed.",
+      true,
+    );
+  };
+  notify(body: string, alert = false, action?: string, onClick?: () => void) {
+    clearTimeout(this.hintTimer);
+    this.update({ hint: { body, alert, action, onClick } });
+    if (!alert) this.hintTimer = window.setTimeout(this.dismiss, action ? 6200 : 2400);
+  }
+  dismiss = () => {
+    clearTimeout(this.hintTimer);
+    this.update({ hint: undefined });
+  };
+  layer(layer?: Layer) {
+    this.update({ layer, leader: false });
+  }
+  async switch(profile: Profile) {
+    // An import can commit several batches before it finishes. Never
+    // navigate away from one, including a pick started during the flush.
+    const checkTransfer = () => {
+      if (this.state.transfer) throw Error("Finish the file transfer before switching vaults.");
+    };
+    checkTransfer();
+    await this.documents.flush();
+    checkTransfer();
+    this.persist();
+    rememberProfile(profile);
+    localStorage.setItem("damai.v1.current", profile.id);
+    location.assign(location.pathname + "?vault=" + encodeURIComponent(profile.id));
+  }
+}

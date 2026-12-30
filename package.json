@@ -13,14 +13,15 @@
     "apps/sync-backup",
     "apps/x-moodboard",
     "apps/med-site",
-    "apps/papers"
+    "apps/papers",
+    "apps/damai"
   ],
   "type": "module",
   "scripts": {
     "dev": "bun run --cwd apps/reader dev",
     "build": "bun run --cwd apps/reader build",
-    "lint": "bun run build:packages && bun run cf-typegen && vp lint --max-warnings 0 apps/reader apps/papers apps/spaced2 packages apps/arctic/Web scripts vite.config.ts && bun run --cwd apps/med lint",
-    "lint:fix": "bun run build:packages && bun run cf-typegen && vp lint --fix --max-warnings 0 apps/reader apps/papers apps/spaced2 packages apps/arctic/Web scripts vite.config.ts && bun run --cwd apps/med lint:fix",
+    "lint": "bun run build:packages && bun run cf-typegen && vp lint --max-warnings 0 apps/reader apps/papers apps/damai apps/spaced2 packages apps/arctic/Web scripts vite.config.ts && bun run --cwd apps/med lint",
+    "lint:fix": "bun run build:packages && bun run cf-typegen && vp lint --fix --max-warnings 0 apps/reader apps/papers apps/damai apps/spaced2 packages apps/arctic/Web scripts vite.config.ts && bun run --cwd apps/med lint:fix",
     "preview": "bun run --cwd apps/reader preview",
     "deploy": "bun run --cwd apps/reader deploy",
     "cf-typegen": "bun run --cwd apps/reader cf-typegen",
@@ -36,8 +37,8 @@
     "benchmark:updates": "node packages/background-activity/bench/updates.mjs",
     "benchmark:highlights": "bun run --cwd apps/reader benchmark:highlights",
     "benchmark:reader-startup": "bun run --cwd apps/reader benchmark:reader-startup",
-    "format": "vp fmt apps/reader apps/papers apps/spaced2 packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run --cwd apps/med format",
-    "format:check": "vp fmt --check apps/reader apps/papers apps/spaced2 packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run --cwd apps/med format:check",
+    "format": "vp fmt apps/reader apps/papers apps/damai apps/spaced2 packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run --cwd apps/med format",
+    "format:check": "vp fmt --check apps/reader apps/papers apps/damai apps/spaced2 packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run --cwd apps/med format:check",
     "build:packages": "bun scripts/build-packages.ts",
     "heavy": "sh scripts/heavy.sh",
     "kit": "bun packages/agent-kit/kit.ts",
@@ -84,14 +85,16 @@
     "import:moodboard": "bun run --cwd apps/x-moodboard import",
     "build:moodboard": "bun run --cwd apps/x-moodboard build",
     "test:moodboard": "bun run --cwd apps/x-moodboard test",
-    "check": "bun run build:packages && bun run cf-typegen && vp check --deny-warnings apps/reader apps/papers apps/spaced2 packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run format:check:med && bun run lint:med",
+    "check": "bun run build:packages && bun run cf-typegen && vp check --deny-warnings apps/reader apps/papers apps/damai apps/spaced2 packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run format:check:med && bun run lint:med",
     "dev:papers": "bun run --cwd apps/papers dev",
     "build:papers": "bun run --cwd apps/papers build",
     "test:papers": "bun run --cwd apps/papers test",
     "preview:papers": "bun run --cwd apps/papers preview",
     "test:papers:e2e": "bun run --cwd apps/papers test:e2e",
     "papers": "bun apps/papers/scripts/cli.ts",
-    "dev:papers:shared": "SHARED_APPS=papers SHARED_API_PORT=8896 SHARED_INSPECTOR_PORT=9346 SHARED_APP_PORT=5291 bun scripts/dev-shared.ts"
+    "dev:papers:shared": "SHARED_APPS=papers SHARED_API_PORT=8896 SHARED_INSPECTOR_PORT=9346 SHARED_APP_PORT=5291 bun scripts/dev-shared.ts",
+    "test:damai": "bun run --cwd apps/damai test",
+    "damai": "bun apps/damai/scripts/cli.ts"
   },
   "devDependencies": {
     "@cloudflare/build-output-utils": "catalog:",
