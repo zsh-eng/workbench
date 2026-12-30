@@ -22,6 +22,11 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
       }),
       markdownSupport,
       EditorView.lineWrapping,
+      // Keep the changed line between the close button and the overlaid dial.
+      // The surrounding stage already excludes the device's safe area.
+      EditorView.scrollMargins.of(() =>
+        c.w.state.mobile ? { top: 50, bottom: window.innerHeight <= 520 ? 110 : 144 } : {},
+      ),
       EditorState.readOnly.of(true),
       EditorView.editable.of(false),
       EditorView.contentAttributes.of({ "aria-label": "Version preview", "aria-readonly": "true" }),
@@ -69,7 +74,10 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
       view.dispatch({
         changes: { from: left, to: a, insert: text.slice(left, b) },
         annotations: load.of(true),
-        effects: EditorView.scrollIntoView(left, { y: "nearest", yMargin: 54 }),
+        effects: EditorView.scrollIntoView(left, {
+          y: "nearest",
+          yMargin: c.w.state.mobile ? 18 : 54,
+        }),
       });
       prior = text;
     },

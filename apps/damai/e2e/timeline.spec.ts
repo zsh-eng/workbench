@@ -120,6 +120,34 @@ test.describe("phone", () => {
     expect((await read()).map((x) => x.op)).toEqual(["show", "close"]);
     expect(await editor(app).innerText()).toEqual(initial);
   });
+  test("the first change near the end of a note is visible above the history dial", async ({
+    app,
+  }) => {
+    const page = Array.from({ length: 140 }, (_, index) => "Observation " + index + ".");
+    for (const text of ["Lemon trees", "Pine trees"]) {
+      page[116] = text;
+      await editor(app).tap({ position: { x: 38, y: 110 } });
+      await key(app, "Mod+a");
+      await app.keyboard.insertText(page.join("\n"));
+      await key(app, "Mod+s");
+      await app.waitForTimeout(220);
+      await key(app, "Mod+Home");
+      await expect(editor(app)).toContainText("Observation 0.");
+    }
+    await button(app, "Pane actions").tap();
+    await app.getByRole("menuitem", { name: "Version history", exact: true }).tap();
+    const sheet = app.getByRole("dialog", { name: "Version history" });
+    await button(app, "Earlier version").tap();
+    const change = sheet.getByText("Lemon trees", { exact: true });
+    await expect(change).toBeVisible();
+    await expect
+      .poll(async () => {
+        const rect = await change.boundingBox();
+        const dial = await sheet.getByRole("slider").boundingBox();
+        return !!rect && !!dial && rect.y > 50 && rect.y + rect.height < dial.y - 46;
+      })
+      .toBe(true);
+  });
   test("the sample waveform scrubs through drafts without adding a revision", async ({ app }) => {
     const edit = editor(app);
     const before = await edit.innerText();

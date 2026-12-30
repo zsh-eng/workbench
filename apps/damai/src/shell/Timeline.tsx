@@ -10,7 +10,7 @@ import { historyPreview } from "../editor/historyPreview";
 import { openHistory, type HistorySession, type HistoryRow } from "../vault/history";
 import { displayName } from "../vault/records";
 import type { Controller } from "./controller";
-import { labels, seek, waveform } from "./revisions";
+import { labels, phoneLabels, seek, waveform } from "./revisions";
 
 const small = "@media (max-height: 520px)";
 const s = stylex.create({
@@ -387,7 +387,10 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
       handle?.close();
     };
   }, [c, entry]);
-  const timestamps = useMemo(() => (session ? labels(session.rows) : []), [session]);
+  const timestamps = useMemo(() => {
+    if (!session) return [];
+    return mobile ? phoneLabels(session.rows, session.limited) : labels(session.rows);
+  }, [mobile, session]);
   const row = session?.rows[index];
   const stamp = timestamps[index];
   const count = session?.rows.length ?? 0;
@@ -499,7 +502,9 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
               />
             </>
           ) : (
-            <div {...stylex.props(s.lone)}>No earlier versions on this device.</div>
+            <div {...stylex.props(s.lone)}>
+              {session.limited ? "Recent versions only" : "No earlier versions on this device."}
+            </div>
           )}
         </footer>
       )}

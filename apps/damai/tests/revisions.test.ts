@@ -1,5 +1,5 @@
 import { it, expect } from "vite-plus/test";
-import { labels, waveform, seek } from "../src/shell/revisions";
+import { labels, phoneLabels, waveform, seek } from "../src/shell/revisions";
 import type { HistoryRow } from "../src/vault/history";
 const row = (at?: number, magnitude = 0): HistoryRow => ({
   at,
@@ -43,4 +43,12 @@ it("keeps the peak in a crowded timeline and selects exact endpoints", () => {
       for (let i = 0; i <= n; i++) expect(seek((i * w) / Math.max(1, n), w, n)).toBe(i);
     }
   }
+});
+
+it("qualifies the earliest phone stop only if the history was capped", () => {
+  const revisions = [row(1000), row(2000)];
+  expect(phoneLabels(revisions, false)).toEqual(labels(revisions));
+  const shown = phoneLabels(revisions, true);
+  expect(shown[0].caption).toEqual(labels(revisions)[0].caption + " · Recent only");
+  expect(shown[1]).toEqual(labels(revisions)[1]);
 });

@@ -50,6 +50,13 @@ export function labels(rows: HistoryRow[], locale?: string, timeZone?: string) {
   });
 }
 
+// Both phone dials describe the boundary on the oldest available stop.
+export function phoneLabels(rows: HistoryRow[], limited: boolean) {
+  const stamps = labels(rows);
+  if (limited && stamps.length) stamps[0].caption += " · Recent only";
+  return stamps;
+}
+
 // Limit work on narrow screens. Each stroke represents the largest change
 // within its interval. A square root scale keeps small revisions discernible next to
 // a large first draft. Never synthesize points between recorded versions.
