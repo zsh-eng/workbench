@@ -363,6 +363,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         setOffset(contentTop(path) - anchor.y)
     }
 
+    private var jumpClearance: CGFloat { 49 }
+
     private func layoutPage() {
         guard !layingOut, view.bounds.width > 0, view.bounds.height > 0 else { return }
         layingOut = true
@@ -391,7 +393,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
         let mark = !pinned && width != tableFrame.width ? readingAnchor() : nil
         if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
-        jump.frame = CGRect(x: bounds.width-right-40, y: footer.minY-49, width: 40, height: 40)
+        jump.frame = CGRect(x: bounds.width-right-40, y: footer.minY-jumpClearance, width: 40, height: 40)
         notice.layout(in: bounds, above: footer)
         empty.layout(between: header.frame.maxY, and: footer.minY, width: bounds.width)
         if width != tableFrame.width {
@@ -413,7 +415,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func updateInsets() {
-        let foot = table.bounds.height - footer.minY + 12
+        // In the index, Jump floats *above* the oldest entry, whose time
+        // opens History. Let that entire button scroll clear of Jump.
+        let foot = table.bounds.height - footer.minY + (indexOpen ? jumpClearance + 5 : 12)
         let top = indexOpen ? safeTop + 49 : max(safeTop + 54, table.bounds.height - foot - contentHeight)
         let updated = UIEdgeInsets(top: top, left: 0, bottom: foot, right: 0)
         if insets != updated {
