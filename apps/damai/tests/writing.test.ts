@@ -1,11 +1,23 @@
 import "fake-indexeddb/auto";
 import { defaults, restoreSettings } from "../src/vault/settings";
-import { EditorState, Text, type TransactionSpec } from "@codemirror/state";
+import {
+  ChangeSet,
+  EditorState,
+  Text,
+  type ChangeSpec,
+  type TransactionSpec,
+} from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { Documents, textChange, type Buffer } from "../src/editor/documents";
 import { direct, WriterClient, type Writer } from "../src/editor/writer";
-import { changeText, newNote, renameEntry, validateEntry } from "../src/vault/records";
+import {
+  changeText,
+  mergeEntries,
+  newNote,
+  renameEntry,
+  validateEntry,
+} from "../src/vault/records";
 import { Vault, type Draft } from "../src/vault/store";
 import type { Entry } from "../src/vault/types";
 
@@ -68,6 +80,99 @@ function pane(buffer: Buffer) {
     },
   };
 }
+
+function input(buffer: Buffer, spec: ChangeSpec) {
+  const changes = ChangeSet.of(spec, buffer.doc.length);
+  buffer.edit(undefined, changes, changes.apply(buffer.doc));
+}
+
+it("retains the identity of repeated lines across independent edits and deletes", async () => {
+  const note = newNote("duplicate.md", "abc\nabc\n", "start", 1);
+  async function save(spec: ChangeSpec) {
+    const vault = await open();
+    await vault.commit([note]);
+    const docs = session(vault);
+    input(docs.get(note), spec);
+    await docs.flush();
+    return vault.entries.get(note.id)!;
+  }
+  const removeFirst = await save({ from: 0, to: 4 });
+  const punctuateLast = await save({ from: 7, insert: "!" });
+  const removeLast = await save({ from: 4, to: 8 });
+  for (const [edit, text] of [
+    [punctuateLast, "abc!\n"],
+    [removeLast, ""],
+  ] as const) {
+    const forward = await mergeEntries(removeFirst, edit);
+    const reverse = await mergeEntries(edit, removeFirst);
+    expect((await validateEntry(forward)).text).toBe(text);
+    expect((await validateEntry(reverse)).text).toBe(text);
+    expect((await mergeEntries(forward, reverse)).text).toBe(text);
+  }
+});
+
+for (const succeeds of [false, true]) {
+  it(
+    "retains exact offsets in a live and recovered draft when a prior checkpoint " +
+      (succeeds ? "succeeds" : "fails"),
+    async () => {
+      vi.stubGlobal("navigator", {});
+      const vault = await open();
+      const note = newNote("lines.md", "abc\nabc\n", "start", 1);
+      await vault.commit([note]);
+      const gate = Promise.withResolvers<void>();
+      let started = false;
+      const docs = session(vault, async (draft) => {
+        if (!started) {
+          started = true;
+          await gate.promise;
+          if (!succeeds) throw Error("Interrupted checkpoint");
+        }
+        // Simulate losing this window just before the second checkpoint.
+        else if (draft.text.endsWith("!")) throw Error("Stopped");
+        return direct(draft);
+      });
+      const buffer = docs.get(note);
+      input(buffer, { from: 0, insert: "🐟\n" });
+      const saving = docs.flush();
+      input(buffer, { from: 3, to: 7 });
+      input(buffer, { from: buffer.doc.length, insert: "!" });
+      gate.resolve();
+      await expect(saving).rejects.toThrow(succeeds ? "Stopped" : "Interrupted checkpoint");
+      const [draft] = await vault.drafts();
+      const current = vault.entries.get(note.id)!;
+      expect(draft.base.text).toBe(succeeds ? "🐟\nabc\nabc\n" : note.text);
+
+      const recovered = await open();
+      await recovered.commit([current]);
+      await recovered.saveDraft({ ...draft, at: 1 });
+      expect(await session(recovered).recover()).toBe(1);
+      expect(await recovered.drafts()).toEqual([]);
+      const other = await changeText(note, "abc\nabc?\n", "remote");
+      await recovered.commit([other], { origin: "pull" });
+      expect(recovered.live().map((n) => n.text)).toEqual(["🐟\nabc?\n!"]);
+
+      input(buffer, { from: buffer.doc.length, insert: "…" });
+      await vault.commit([other], { origin: "pull" });
+      await docs.flush();
+      expect(buffer.doc.toString()).toBe("🐟\nabc?\n!…");
+      expect(await vault.drafts()).toEqual([]);
+    },
+  );
+}
+
+it("rejoins surrogate pairs that a DOM diff split when applying multiple replacements", async () => {
+  const vault = await open();
+  const note = newNote("emoji.md", "🐟 and 𐀀", "start", 1);
+  await vault.commit([note]);
+  const docs = session(vault);
+  input(docs.get(note), [
+    { from: 1, to: 2, insert: "🐠"[1] },
+    { from: 7, to: 8, insert: "𐐀"[0] },
+  ]);
+  await docs.flush();
+  expect((await validateEntry(vault.entries.get(note.id))).text).toBe("🐠 and 𐐀");
+});
 
 for (const seed of [13, 7709]) {
   it(
@@ -181,6 +286,29 @@ it("replays the latest journal on its preceding checkpoint after a crash, withou
   expect(reopened.entries.get(base.id)?.text).toBe("base12");
   expect(await reopened.drafts()).toEqual([]);
   expect(await docs.recover()).toBe(0);
+});
+
+it("rebases a late journal written behind the checkpoint lock only for its own token", async () => {
+  vi.stubGlobal("navigator", {});
+  const vault = await open();
+  const note = newNote("lines.md", "abc\nabc\n", "start", 1);
+  await vault.commit([note]);
+  const first = journal(note, "x\n" + note.text);
+  const late: Draft = {
+    ...journal(note, "x\nabc\n"),
+    edits: [[0, 4, 0, 2]],
+    after: { token: first.token, edits: [[2, 6, 2, 2]] },
+  };
+  await vault.saveDraft(first);
+  await vault.commit([await direct(first)], { derivedFrom: note, draft: first });
+  await vault.saveDraft({ ...late, after: { token: "different", edits: [] } });
+  expect((await vault.drafts())[0].base.text).toBe(note.text);
+  await vault.saveDraft(late);
+  const reopened = await open(vault.key);
+  expect(await session(reopened).recover()).toBe(1);
+  await reopened.commit([await changeText(note, "abc\nabc!\n", "remote")], { origin: "pull" });
+  expect(reopened.live().map((item) => item.text)).toEqual(["x\nabc!\n"]);
+  expect(await reopened.drafts()).toEqual([]);
 });
 
 it("does not consume a journal superseded while recovery computes its Loro edit", async () => {

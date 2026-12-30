@@ -1,11 +1,11 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ImageFrames, readFrame, type Frame } from "./imageFrames";
-import { mergeEntries } from "./records";
+import { mergeEntries, type Edit } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry, Hub } from "./types";
 
 // Local presentation hints stay out of the file, sync payload and its revision.
-type Row = { entry: Entry; revision: number; frame?: Frame };
+type Row = { entry: Entry; revision: number; frame?: Frame; checkpoint?: string };
 type Pending = { id: string; token: string };
 export type Binding = { hub: Hub; origin: string; cursor: number; generation: string };
 export type Draft = {
@@ -15,7 +15,15 @@ export type Draft = {
   at: number;
   text: string;
   base: Entry;
+  edits?: Edit[];
+  // If the preceding checkpoint succeeds, the remainder starts there.
+  // If it fails, edits still cover the entire draft from the old base.
+  after?: { token: string; edits: Edit[] };
 };
+export function advanceDraft(draft: Draft, token: string, base: Entry): Draft {
+  const edits = draft.after?.token === token ? draft.after.edits : undefined;
+  return { ...draft, base, edits, after: undefined };
+}
 type RestorePoint = { id: string; at: number; text: string };
 interface Schema extends DBSchema {
   entries: { key: string; value: Row };
@@ -245,8 +253,21 @@ export class Vault {
   saveDraft(draft: Draft) {
     return this.db.put("drafts", draft, draft.actor + "/" + draft.id);
   }
-  drafts() {
-    return this.db.getAll("drafts");
+  async drafts() {
+    // A keystroke can enqueue its journal *after* a checkpoint has taken
+    // the IDB write lock, but before the editor hears it succeeded. Match
+    // its exact token on restart, never just the (possibly repeated) text.
+    const tx = this.db.transaction(["drafts", "entries"]);
+    const drafts = await tx.objectStore("drafts").getAll();
+    return Promise.all(
+      drafts.map(async (draft) => {
+        if (!draft.after) return draft;
+        const prior = await tx.objectStore("entries").get(draft.id);
+        return prior?.checkpoint === draft.after.token
+          ? advanceDraft(draft, draft.after.token, prior.entry)
+          : draft;
+      }),
+    );
   }
   history(id: string) {
     return this.db.getAll("history", historyRange(id));
@@ -304,7 +325,15 @@ export class Vault {
               : same
                 ? entry
                 : await mergeEntries(old.entry, entry);
-          return next === old.entry ? old : { ...old, entry: next, revision: old.revision + 1 };
+          return next === old.entry
+            ? old
+            : {
+                ...old,
+                entry: next,
+                revision: old.revision + 1,
+                // An unseen concurrent edit is never a valid new draft base.
+                checkpoint: next === entry ? opts.draft?.token : undefined,
+              };
         }),
       );
       const writes = rows.filter((row, i) => row !== before[i]);
@@ -411,7 +440,9 @@ export class Vault {
         ) {
           // Typing continued during this checkpoint. Advance the journal to
           // our own edit, never to a merged version with unseen remote text.
-          pending.push(tx.objectStore("drafts").put({ ...journal, base: items[0] }, key));
+          pending.push(
+            tx.objectStore("drafts").put(advanceDraft(journal, draft.token, items[0]), key),
+          );
         }
         for (const [i, { entry }] of changed.entries()) {
           const keys = versions[i];

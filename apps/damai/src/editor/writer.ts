@@ -3,7 +3,7 @@ import { changeText } from "../vault/records";
 import type { Entry } from "../vault/types";
 
 export type Writer = (draft: Draft) => Promise<Entry>;
-export const direct: Writer = (d) => changeText(d.base, d.text, d.actor, d.at);
+export const direct: Writer = (d) => changeText(d.base, d.text, d.actor, d.at, d.edits);
 
 // All panes share one worker. A keypress never waits for WASM startup,
 // Loro diffing, packing a snapshot or writing IndexedDB.

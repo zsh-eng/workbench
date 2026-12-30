@@ -244,11 +244,16 @@ export async function validateEntry(data: unknown): Promise<Entry> {
   }
   return a;
 }
+// UTF-16 ranges in the base and the final text. The draft already
+// contains both strings, so even a large paste needs only four offsets.
+export type Edit = [from: number, to: number, start: number, end: number];
+
 export async function changeText(
   a: Entry,
   text: string,
   actor: string,
   now = Date.now(),
+  edits?: Edit[],
 ): Promise<Entry> {
   text = text.replace(/\r\n?/g, "\n");
   if (a.kind !== "note") throw Error("Expected a note.");
@@ -256,9 +261,25 @@ export async function changeText(
   if (!text.isWellFormed()) throw Error("Incomplete Unicode character.");
   const writing = await openNote(a);
   try {
-    // Loro computes edits against the exact base version on which the
-    // caller started typing. A concurrent remote edit is merged later.
-    writing.text.update(text);
+    // Only whole-text callers and older journals lack edit positions.
+    // Re-diffing editor text could delete the wrong one of two equal lines.
+    if (!edits) writing.text.update(text);
+    else
+      for (let [from, to, start, end] of edits) {
+        // A DOM diff can replace only the low half of a pair. Include its
+        // unchanged partner on both sides before crossing the WASM boundary.
+        if (/[\udc00-\udfff]/.test(a.text[from] ?? "")) {
+          from--;
+          start--;
+        }
+        if (/[\udc00-\udfff]/.test(a.text[to] ?? "")) {
+          to++;
+          end++;
+        }
+        // Earlier operations have already shifted the rest of the text.
+        if (to > from) writing.text.delete(start, to - from);
+        if (end > start) writing.text.insert(start, text.slice(start, end));
+      }
     writing.doc.commit({ timestamp: Math.floor(now / 1000), message: editTime + now });
     if (writing.text.toString() !== text) throw Error("Could not apply the change.");
     return {

@@ -1,8 +1,8 @@
-import { Annotation, ChangeSet, Text, Transaction } from "@codemirror/state";
+import { Annotation, type ChangeDesc, ChangeSet, Text, Transaction } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
-import { displayName, EngineUnavailable, newNote } from "../vault/records";
-import { StaleFile, type Draft, type Vault } from "../vault/store";
+import { displayName, type Edit, EngineUnavailable, newNote } from "../vault/records";
+import { advanceDraft, StaleFile, type Draft, type Vault } from "../vault/store";
 import type { Entry } from "../vault/types";
 import { WriterClient, type Writer } from "./writer";
 
@@ -25,11 +25,19 @@ export function textChange(before: string, after: string) {
   }
   return ChangeSet.of({ from, to: a, insert: after.slice(from, b) }, before.length);
 }
+function ranges(changes: ChangeDesc) {
+  const result: Edit[] = [];
+  changes.iterChangedRanges((from, to, start, end) => result.push([from, to, start, end]));
+  return result;
+}
+
 export class Buffer {
   private views = new Set<EditorView>();
   private base: Entry;
   private content: Text;
   private draft?: Draft;
+  private edits?: ChangeDesc;
+  private following?: { token: string; edits: ChangeDesc };
   private checkpoint?: Promise<void>;
   private timer?: ReturnType<typeof setTimeout>;
   private deadline?: ReturnType<typeof setTimeout>;
@@ -102,6 +110,10 @@ export class Buffer {
   }
   edit(view: EditorView | undefined, changes: ChangeSet, next: Text) {
     this.content = next;
+    const delta = changes.desc;
+    this.edits = this.edits?.composeDesc(delta) ?? delta;
+    const after = this.following;
+    if (after) after.edits = after.edits.composeDesc(delta);
     const draft = (this.draft = {
       actor: this.vault.actor,
       id: this.base.id,
@@ -109,6 +121,8 @@ export class Buffer {
       token: crypto.randomUUID(),
       at: Date.now(),
       text: next.toString(),
+      edits: ranges(this.edits),
+      after: after && { token: after.token, edits: ranges(after.edits) },
     });
     this.pendingIO = this.vault.saveDraft(draft);
     this.prepare?.();
@@ -159,14 +173,26 @@ export class Buffer {
     const draft = this.draft;
     if (!draft) return;
     const pending = this.pendingIO;
+    // Track keystrokes during the write against both possible outcomes.
+    // These are descriptions only, without another copy of the inserted text.
+    const following = (this.following = {
+      token: draft.token,
+      edits: ChangeSet.empty(draft.text.length).desc,
+    });
     this.checkpoint = (async () => {
-      const entry = await this.write({ ...draft, base: this.base });
+      const entry = await this.write(draft);
       await pending?.catch(() => undefined);
       await this.vault.commit([entry], { derivedFrom: this.base, draft });
       this.base = entry;
       // Keep typing on our chain until all edits are durable. No
       // concurrent input may be cleared by an older acknowledgement.
-      if (this.draft === draft) this.draft = undefined;
+      if (this.draft === draft) {
+        this.draft = undefined;
+        this.edits = undefined;
+      } else if (this.draft) {
+        this.draft = advanceDraft(this.draft, draft.token, entry);
+        this.edits = following.edits;
+      }
     })();
     try {
       await this.checkpoint;
@@ -175,6 +201,7 @@ export class Buffer {
       throw error;
     } finally {
       this.checkpoint = undefined;
+      this.following = undefined;
       this.accept();
     }
     if (this.draft) return this.flush();
