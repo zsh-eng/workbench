@@ -57,7 +57,7 @@ diff --git a/vim.js b/vim.js
            close('');
 +          if (preview) { lastQuery = ''; onChange(); }
          }
-@@ -1850,6 +1873,17 @@
+@@ -1850,6 +1873,21 @@
              let query = macroModeState.replaySearchQueries.shift();
 -            handleQuery(query || '', true /** ignoreCase */, false /** smartCase */);
 -          } else {
@@ -72,6 +72,10 @@ diff --git a/vim.js b/vim.js
 +                  vimGlobalState.searchHistoryController.reset();
 +                  if (cm.state.vim) clearInputState(cm);
 +                } : undefined,
++                onDocumentChange: () => {
++                  clearInputState(cm);
++                  onChange();
++                },
 +                onInput: incremental ? (event, query) => {
 +                  if (event.isComposing || query === lastQuery) return;
 +                  vimGlobalState.searchHistoryController.reset();
@@ -79,7 +83,18 @@ diff --git a/vim.js b/vim.js
 +                  onChange();
 +                } : undefined,
                  prefix: promptPrefix,
-@@ -5236,6 +5270,3 @@
+@@ -2017,3 +2055,5 @@
+       var repeat;
+-      if (operator) {
++      // A failed d/ or c/ must never become the next dot command.
++      var pendingSearchEdit = operator && motion == 'findNext' && cm.state.searchPreview;
++      if (operator && !pendingSearchEdit) {
+         this.recordLastEdit(vim, inputState);
+@@ -2047,2 +2087,3 @@
+         }
++        if (pendingSearchEdit) this.recordLastEdit(vim, inputState);
+         if (motionArgs.toJumplist) {
+@@ -5236,6 +5277,3 @@
     */
 -  function parseQuery(query, ignoreCase, smartCase) {
 -    // First update the last search register
@@ -87,12 +102,12 @@ diff --git a/vim.js b/vim.js
 -    lastSearchRegister.setText(query);
 +  function parseQuery(query, ignoreCase, smartCase, draft, adapter) {
      // First try to extract regex + flags from the input. If no flags found,
-@@ -5256,2 +5287,4 @@
+@@ -5256,2 +5294,4 @@
      if (!regexPart) {
 +      // A nonempty incomplete query must not repeat a prior d/ motion.
 +      if (adapter && query) throw new SyntaxError("Missing pattern");
        return null;
-@@ -5261,7 +5294,7 @@
+@@ -5261,7 +5301,7 @@
      }
 -    if (smartCase) {
 -      ignoreCase = (/^[^A-Z]*$/).test(regexPart);
@@ -105,22 +120,22 @@ diff --git a/vim.js b/vim.js
 +      : new RegExp(regexPart, (ignoreCase || forceIgnoreCase) ? 'im' : 'm');
 +    if (!draft) vimGlobalState.registerController.getRegister('/').setText(query);
      return regexp;
-@@ -5334,2 +5367,4 @@
+@@ -5334,2 +5374,4 @@
      var template = makePrompt(options.prefix, options.desc);
 +    if (options.onDismiss && cm.state.searchPreview)
 +      return cm.state.searchPreview.open(template, options);
      if (cm.openDialog) {
-@@ -5362,3 +5397,3 @@
+@@ -5362,3 +5404,3 @@
    */
 -  function updateSearchQuery(cm, rawQuery, ignoreCase, smartCase) {
 +  function updateSearchQuery(cm, rawQuery, ignoreCase, smartCase, adapter) {
      if (!rawQuery) {
-@@ -5367,3 +5402,3 @@
+@@ -5367,3 +5409,3 @@
      var state = getSearchState(cm);
 -    var query = parseQuery(rawQuery, !!ignoreCase, !!smartCase);
 +    var query = parseQuery(rawQuery, !!ignoreCase, !!smartCase, false, adapter);
      if (!query) {
-@@ -5418,2 +5453,13 @@
+@@ -5418,2 +5460,13 @@
    function highlightSearchMatches(cm, query) {
 +    // The CM6 adapter replaces its one overlay in a single transaction.
 +    // No global debounce: it can revive a cancelled query in another pane.
@@ -134,12 +149,12 @@ diff --git a/vim.js b/vim.js
 +      return;
 +    }
      clearTimeout(highlightTimeout);
-@@ -5443,3 +5489,3 @@
+@@ -5443,3 +5496,3 @@
    /** @arg {CodeMirror} cm @arg {boolean} prev @arg {RegExp} query @arg {number | undefined} [repeat] */
 -  function findNext(cm, prev, query, repeat) {
 +  function findNext(cm, prev, query, repeat, range) {
      return cm.operation(function() {
-@@ -5472,3 +5518,3 @@
+@@ -5472,3 +5525,3 @@
        }
 -      return cursor.from();
 +      return range ? [cursor.from(), cursor.to()] : cursor.from();

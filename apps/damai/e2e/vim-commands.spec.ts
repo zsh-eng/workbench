@@ -258,3 +258,63 @@ test("Vim search lets Escape supersede a pending offscreen reveal before paint",
   );
   expect(Math.abs((await scroll.evaluate((el) => el.scrollTop)) - start)).toBeLessThan(2);
 });
+
+test("Vim search keeps typing inside the prompt across a synced edit and drops a pending delete", async ({
+  app,
+  context,
+}) => {
+  const line = "The address is here.";
+  await addNote(app, "Window", line);
+  const other = await context.newPage();
+  try {
+    await other.goto("/");
+    await expect(editor(other)).toBeVisible();
+    await open(other, "Window");
+    await expect(editor(other)).toHaveText(line);
+    await editor(other).click();
+    await key(other, "End");
+    await app.bringToFront();
+    await run(app, "Turn Vim on");
+    await editor(app).click();
+    await app.keyboard.type("gg0d/a");
+    const field = app.getByRole("textbox", { name: "Search forward" });
+    await expect(field).toBeFocused();
+    await other.keyboard.insertText(" More.");
+    await key(other, "Mod+s");
+    await expect(editor(app)).toHaveText(line + " More.");
+    await expect(field).toBeFocused();
+    await app.keyboard.type("dd");
+    await expect(field).toHaveValue("add");
+    await expect(editor(app).locator(".cm-vimCurrent")).toHaveText("add");
+    await key(app, "Enter");
+    await expect(editor(app)).toHaveText(line + " More.");
+    await expect(focus(app).locator(".cm-fat-cursor.cm-cursor-primary")).toHaveText("a");
+  } finally {
+    await other.close();
+  }
+});
+
+test("Vim search preserves the previous edit after a missed operator and repaints after Cmd-F", async ({
+  app,
+}) => {
+  const line = "prefix target more target";
+  await addNote(app, "Repeat", line);
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("A!");
+  await key(app, "Escape");
+  await app.keyboard.type("gg0d/absent");
+  await key(app, "Enter");
+  await expect(editor(app)).toHaveText(line + "!");
+  await app.keyboard.type("/target");
+  await key(app, "Enter");
+  await expect(editor(app).locator(".cm-searchMatch")).toHaveCount(2);
+  await key(app, "Mod+f");
+  const find = app.getByRole("textbox", { name: "Find in note" });
+  await expect(find).toBeFocused();
+  await key(app, "Escape");
+  await expect(editor(app)).toBeFocused();
+  await app.keyboard.type("n");
+  await expect(editor(app).locator(".cm-searchMatch")).toHaveCount(2);
+  await app.keyboard.type(".");
+  await expect(editor(app)).toHaveText(line + "!!");
+});

@@ -1,7 +1,7 @@
-import { RegExpCursor } from "@codemirror/search";
+import { RegExpCursor, setSearchQuery } from "@codemirror/search";
 import { RangeSetBuilder, StateEffect } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from "@codemirror/view";
-import { Vim, CodeMirror, type Pos } from "@replit/codemirror-vim";
+import { Vim, CodeMirror, getCM, type Pos } from "@replit/codemirror-vim";
 
 // Replit owns the pattern parser, search motion (counts, wrapping and
 // direction), registers and command history. Previewing never moves the
@@ -111,7 +111,7 @@ const theme = EditorView.theme({
   },
 });
 
-const prompts = new WeakMap<EditorView, () => void>();
+const prompts = new WeakMap<EditorView, { cancel: () => void; rebase: () => void }>();
 export const vimSearch = ViewPlugin.fromClass(
   class {
     decorations = Decoration.none;
@@ -119,10 +119,11 @@ export const vimSearch = ViewPlugin.fromClass(
     update(update: ViewUpdate) {
       let redraw = update.viewportChanged;
       // A second pane or a sync update may change the motion under the
-      // operator. Drop the pending command before another key can use it.
+      // operator. Cancel just the operator. Closing the focused prompt
+      // would reinterpret the next letters of a search as Normal keys.
       if (update.docChanged) {
-        const cancel = prompts.get(update.view);
-        if (cancel) queueMicrotask(cancel);
+        const prompt = prompts.get(update.view);
+        if (prompt) queueMicrotask(prompt.rebase);
       }
       if (update.docChanged && this.current) {
         this.current = undefined;
@@ -130,6 +131,11 @@ export const vimSearch = ViewPlugin.fromClass(
       }
       for (const transaction of update.transactions) {
         for (const effect of transaction.effects) {
+          // The adapter clears its decorations on a separate Cmd-F query.
+          // Invalidate its cached overlay too, so n/N can put it back.
+          if (effect.is(setSearchQuery) && !("forVim" in effect.value && effect.value.forVim)) {
+            getCM(update.view)?.state.vim?.searchState_?.setOverlay(null);
+          }
           if (effect.is(preview)) {
             this.current = effect.value;
             redraw = true;
@@ -148,6 +154,7 @@ type Prompt = {
   prefix: string;
   onClose: (value: string) => void;
   onDismiss: () => void;
+  onDocumentChange: () => void;
   onInput?: (event: Event, text: string) => void;
   onKeyUp: KeyHandler;
   onKeyDown: KeyHandler;
@@ -191,11 +198,11 @@ export function watchSearch(cm: CodeMirror) {
     view.dispatch({ effects: target ? [effect, target] : effect });
   };
   const open = (box: HTMLElement, opts: Prompt) => {
-    prompts.get(view)?.();
+    prompts.get(view)?.cancel();
     cm.state.currentNotificationClose?.();
     const input = box.querySelector("input")!;
     const mark = opts.prefix;
-    const doc = view.state.doc;
+    let doc = view.state.doc;
     const scope = new AbortController();
     const { signal } = scope;
     origin = view.scrollSnapshot();
@@ -239,7 +246,13 @@ export function watchSearch(cm: CodeMirror) {
       if (text === undefined) end("escape");
       else input.value = text;
     };
-    prompts.set(view, cancel);
+    const rebase = () => {
+      if (signal.aborted || stopped || !cm.state.vim || view.state.doc === doc) return;
+      doc = view.state.doc;
+      origin = view.scrollSnapshot();
+      opts.onDocumentChange();
+    };
+    prompts.set(view, { cancel, rebase });
     input.addEventListener("blur", cancel, { signal });
     input.addEventListener("input", (e) => opts.onInput?.(e, input.value), { signal });
     input.addEventListener("compositionend", (e) => opts.onInput?.(e, input.value), { signal });
@@ -254,7 +267,7 @@ export function watchSearch(cm: CodeMirror) {
       "keydown",
       (e) => {
         if (e.isComposing || e.keyCode === 229) return;
-        if (view.state.doc !== doc) return cancel();
+        rebase();
         opts.onKeyDown(e, input.value, close);
         if (!signal.aborted && e.key === "Enter") {
           CodeMirror.e_stop(e);
@@ -270,7 +283,7 @@ export function watchSearch(cm: CodeMirror) {
   state.searchPreview = api;
   return () => {
     stopped = true;
-    prompts.get(view)?.();
+    prompts.get(view)?.cancel();
     delete state.searchPreview;
   };
 }
