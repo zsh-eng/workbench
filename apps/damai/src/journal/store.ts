@@ -277,13 +277,15 @@ export class Journal {
       const rows = await index.getAll(range, limit + 1);
       return { rows: rows.slice(0, limit), more: rows.length > limit };
     }
-    let cursor = await index.openCursor(range, direction);
-    const rows: Head[] = [];
-    while (cursor && rows.length < limit) {
-      rows.push(cursor.value);
-      cursor = await cursor.continue();
-    }
-    return { rows: newer ? rows : rows.reverse(), more: !!cursor };
+    // Older WebKit has only forward getAll. Find the boundary using keys,
+    // then fetch the entire ascending page in the same transaction. Both
+    // indexes end with the message UUID, so no equal timestamps are lost.
+    const tail = await index.openKeyCursor(range, "prev");
+    if (!tail || !limit) return { rows: [] as Head[], more: !!tail };
+    const extra = await tail.advance(limit);
+    const window = extra ? IDBKeyRange.bound(extra.key, range.upper, true, range.upperOpen) : range;
+    const rows = await index.getAll(window, limit);
+    return { rows, more: !!extra };
   }
   head(message: string) {
     return this.db.get("heads", message);

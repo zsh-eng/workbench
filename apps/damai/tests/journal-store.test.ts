@@ -230,3 +230,36 @@ it("writes and reads Markdown offline without the browser's file loader", async 
     read.mockRestore();
   }
 });
+
+it("reads an exact reverse page on engines without getAllRecords, even at repeated dates", async () => {
+  const store = await db();
+  const prev = Object.getOwnPropertyDescriptor(IDBIndex.prototype, "getAllRecords");
+  Object.defineProperty(IDBIndex.prototype, "getAllRecords", {
+    configurable: true,
+    value: undefined,
+  });
+  try {
+    for (let i = 0; i < 33; i++) {
+      const text = "Day " + i;
+      await store.send(
+        i % 3 !== 0 ? note(text) : { kind: "place", latitude: 1, longitude: 1, text },
+        { when: now },
+      );
+    }
+    for (const kind of [undefined, "text", "place"] as const) {
+      const { rows } = await store.page({ kind, newer: true, limit: 40 });
+      for (const size of [0, 1, 8, 11, 22, 32, 33, 40]) {
+        const page = await store.page({ kind, limit: size });
+        expect(page.rows).toEqual(rows.slice(Math.max(0, rows.length - size)));
+        expect(page.more).toBe(size < rows.length);
+        const cutoff = 5;
+        const earlier = await store.page({ kind, edge: order(rows[cutoff]), limit: size });
+        expect(earlier.rows).toEqual(rows.slice(Math.max(0, cutoff - size), cutoff));
+        expect(earlier.more).toBe(size < cutoff);
+      }
+    }
+  } finally {
+    if (prev) Object.defineProperty(IDBIndex.prototype, "getAllRecords", prev);
+    else Reflect.deleteProperty(IDBIndex.prototype, "getAllRecords");
+  }
+});
