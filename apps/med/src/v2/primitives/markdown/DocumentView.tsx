@@ -289,8 +289,7 @@ export function DocumentView({
   const ownsFind = () => {
     const view = root.current;
     if (!view?.checkVisibility()) return false;
-    if (document.querySelector(':is(dialog[open], [role="dialog"])[aria-modal="true"]'))
-      return false;
+    if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return false;
     const focus = document.activeElement;
     if (view.contains(focus)) return true;
     // The reader's last press was on the page's words, which take no focus.

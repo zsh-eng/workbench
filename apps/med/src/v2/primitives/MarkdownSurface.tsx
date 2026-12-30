@@ -18,6 +18,7 @@ export function MarkdownSurface({
   markdown,
   size = "note",
   kind = "document",
+  streaming,
   vaultDocument,
   onWikiLink,
   onFileLink,
@@ -25,6 +26,7 @@ export function MarkdownSurface({
   markdown: string;
   size?: "note" | "thread";
   kind?: MarkdownKind;
+  streaming?: boolean;
   /** The note whose images the vault serves. */
   vaultDocument?: string;
   /** Opens a `[[wiki link]]`. With it, wiki links are links. */
@@ -35,8 +37,8 @@ export function MarkdownSurface({
   const idPrefix = useId();
   const wikiLinks = Boolean(onWikiLink);
   const parsed = useMemo(
-    () => parseMarkdown(markdown, { kind, wikiLinks }),
-    [markdown, kind, wikiLinks],
+    () => parseMarkdown(markdown, { kind, wikiLinks, streaming }),
+    [markdown, kind, wikiLinks, streaming],
   );
   // One handler for every link: a block does not hold its surface's callbacks.
   const open = (event: MouseEvent<HTMLDivElement>) => {

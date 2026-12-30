@@ -90,7 +90,7 @@ export function DiagramDialog({
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop {...stylex.props(ui.scrim, styles.backdrop, ui.instant)} />
-        <Dialog.Popup {...stylex.props(styles.popup, ui.instant)}>
+        <Dialog.Popup aria-modal="true" {...stylex.props(styles.popup, ui.instant)}>
           <div {...stylex.props(styles.header)}>
             <Dialog.Title {...stylex.props(styles.title)}>Diagram</Dialog.Title>
             <div {...stylex.props(styles.actions)}>

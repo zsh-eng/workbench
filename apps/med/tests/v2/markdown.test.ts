@@ -153,3 +153,16 @@ describe("v2 Markdown: the same class of things as classic Med", () => {
     expect(new Set(blocks.map((block) => block.key)).size).toBe(2);
   });
 });
+
+it("draws a Mermaid fence only after it closes or its reply settles", () => {
+  const open = "Route\n\n```mermaid\nflowchart LR\nA --> B\n";
+  const last = (markdown: string, streaming = true) =>
+    parseMarkdown(markdown, { kind: "reply", streaming }).blocks.at(-1)!;
+  expect(last(open).node.properties.dataDiagramStreaming).toBe(true);
+  expect(last(open + "```").node.properties.dataDiagramStreaming).toBeUndefined();
+  expect(last(open).signature).not.toEqual(last(open + "```").signature);
+  expect(last(open, false).node.properties.dataDiagramStreaming).toBeUndefined();
+  expect(last("~~~mermaid\ninvalid prefix").node.properties.dataDiagramStreaming).toBe(true);
+  expect(last("> ```mermaid\n> graph LR").signature).toContain("dataDiagramStreaming");
+  expect(last(open + "```\n\nMore text").signature).not.toContain("dataDiagramStreaming");
+});

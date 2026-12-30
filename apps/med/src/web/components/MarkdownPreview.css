@@ -480,7 +480,8 @@
  * it), recessed subgraph/note surfaces, crisper borders/edges, and bright
  * series colors so dark-ink labels inside pie/timeline/gitGraph badges remain
  * readable. */
-:root[data-appearance="dark"] .med-md-diagram {
+:root[data-appearance="dark"] .med-md-diagram:not([data-figure-theme="light"] *),
+[data-figure-theme="dark"] .med-md-diagram {
   --pele-surface: color-mix(in srgb, var(--med-text) 9%, var(--pele-bg));
   --pele-surface-alt: color-mix(in srgb, var(--med-canvas) 48%, var(--pele-bg));
   --pele-border: color-mix(in srgb, var(--med-text) 28%, var(--pele-bg));
@@ -532,6 +533,7 @@ pre[data-rendered="true"]:is(:hover, :focus-within) :is(.med-md-diagram-tools, .
   pre .med-md-diagram .pele-zoom {
     opacity: 1;
   }
+  .med-md-diagram .pele-zoom button,
   .med-md-diagram-tools > button {
     min-width: 40px;
     min-height: 40px;
@@ -573,6 +575,7 @@ pre[data-rendered="true"]:is(:hover, :focus-within) :is(.med-md-diagram-tools, .
   right: 4px;
   top: 50%;
   translate: 0 -50%;
+  width: max-content;
   max-width: calc(100vw - 144px);
   white-space: normal;
   overflow-wrap: anywhere;
@@ -722,23 +725,6 @@ pre[data-rendered="true"]:is(:hover, :focus-within) :is(.med-md-diagram-tools, .
   overflow: hidden;
   clip-path: inset(50%);
   box-shadow: none;
-}
-/* No hover on a phone. Leave room for the buttons above the labels. */
-@media (hover: none), (pointer: coarse) {
-  .med-md-prose pre[data-rendered="true"] {
-    padding: 56px 10px 16px;
-  }
-  .med-md-diagram-tools,
-  pre .med-md-diagram .pele-zoom {
-    opacity: 1;
-  }
-  .med-md-diagram-tools > button {
-    min-width: 40px;
-    min-height: 40px;
-  }
-  .med-md-prose pre[data-rendered="true"] .med-md-diagram {
-    --pele-zoom-top: 0px;
-  }
 }
 /* What a copy put on the clipboard, briefly, at the foot of the page. */
 .med-md-copied {

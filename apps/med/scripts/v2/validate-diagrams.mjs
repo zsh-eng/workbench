@@ -1,6 +1,8 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 // Exercise the real renderer, serializer, rasterizer and ClipboardItem. Only
 // the last write goes to an in-page clipboard, never the user's clipboard.
-export async function diagrams({ page, world, origin, check }) {
+export async function diagrams({ page, world, origin, check, openNotes }) {
   const session = world.glossarySession;
   const now = Date.now();
   const source = "flowchart LR\n A[Harbour] --> B[Island] --> C[Home]";
@@ -123,6 +125,12 @@ export async function diagrams({ page, world, origin, check }) {
   await dialog.getByText("Copying needs clipboard access").waitFor({ timeout: 2000 });
   check("a blocked clipboard reports why", true);
   await page.setViewportSize({ width: 320, height: 480 });
+  const bounds = await dialog.getByText("Copying needs clipboard access").boundingBox();
+  check(
+    "clipboard feedback fits on two lines or fewer",
+    bounds.height < 44 && bounds.x >= 0,
+    JSON.stringify(bounds),
+  );
   const close = button(dialog, "Close");
   const rect = await close.boundingBox();
   check(
@@ -132,4 +140,80 @@ export async function diagrams({ page, world, origin, check }) {
   );
   await close.click({ timeout: 2000 });
   check("touch-size view closes the diagram", !(await dialog.isVisible()));
+
+  // A phone has no hover. Send touch events through Chromium with a
+  // coarse pointer instead of relying on clicks in a resized window.
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const tap = async (locator) => {
+    await locator.scrollIntoViewIfNeeded();
+    const r = await locator.boundingBox();
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }],
+    });
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  const hit = await open.boundingBox();
+  check(
+    "touch controls are visible before a tap",
+    coarse &&
+      hit.width >= 40 &&
+      hit.height >= 40 &&
+      (await open.evaluate((el) => getComputedStyle(el.parentElement).opacity === "1")),
+    JSON.stringify(hit),
+  );
+  await tap(open);
+  await large.waitFor({ timeout: 2500 });
+  const plus = button(dialog, "Zoom in");
+  const zoom = await plus.boundingBox();
+  check("a thumb can reach zoom", zoom.width >= 38 && zoom.height >= 38, JSON.stringify(zoom));
+  const initial = await large.boundingBox();
+  await tap(plus);
+  await page.waitForFunction(
+    (width) =>
+      document.querySelector(".med-md-diagram-large > svg").getBoundingClientRect().width > width,
+    initial.width,
+    { timeout: 2000 },
+  );
+  await tap(close);
+  await dialog.waitFor({ state: "hidden", timeout: 3000 });
+  check("tap opens, zooms and dismisses the lightbox", true);
+  await client.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await client.detach();
+  await page.setViewportSize({ width: 1080, height: 720 });
+
+  // The same reader also sits inside a note with its own Find shortcuts.
+  await writeFile(
+    join(world.home, "notes", "Harbour list.md"),
+    [
+      "# Routes",
+      fence + "mermaid",
+      source,
+      fence,
+      "",
+      fence + "mermaid",
+      "nonsense diagram",
+      fence,
+    ].join("\n"),
+  );
+  await openNotes();
+  const notes = page.getByRole("combobox", { name: "Notes" });
+  await notes.fill("Harbour list");
+  await notes.press("Enter");
+  const note = page.locator('[data-slot="note-view"]');
+  await button(note, "Show the diagram full screen").click({ timeout: 4000 });
+  await large.waitFor();
+  await page.keyboard.press("Meta+f");
+  check(
+    "lightbox owns focus above the note",
+    !(await note.locator('[data-slot="document-find"]').count()) && (await dialog.isVisible()),
+  );
+  await page.keyboard.press("Escape");
+  await button(note, "Copy source").click({ timeout: 3000 });
+  check(
+    "an invalid diagram retains its copyable source",
+    await page.evaluate(() => navigator.clipboard.text === "nonsense diagram"),
+  );
 }

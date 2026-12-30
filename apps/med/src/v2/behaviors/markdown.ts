@@ -1,3 +1,4 @@
+import { isUnclosedFence } from "@/web/markdown/words/fences";
 import type { Element, ElementContent, RootContent } from "hast";
 // The one parser that Med has: Pierre Words, GitHub's Markdown, with classic
 // Med's steps for math, wiki links, folds and a description's images. It is
@@ -24,6 +25,8 @@ export type MarkdownKind = "document" | "reply" | "description";
 
 export interface MarkdownOptions {
   kind?: MarkdownKind;
+  /** The agent can still append to the last code block of this reply. */
+  streaming?: boolean;
   /** `[[wiki links]]` and `![[embeds]]` are links and images, as in a vault. */
   wikiLinks?: boolean;
   /**
@@ -230,10 +233,33 @@ const isPoints = (node: Element) =>
       : child.type === "text" && !child.value.trim(),
   );
 
+/** Mark an unfinished diagram before comparing block signatures. Closing
+ * the fence may change no source characters inside the block. */
+function markOpenDiagram(nodes: readonly RootContent[], lines: readonly string[]) {
+  for (const node of nodes) {
+    if (node.type !== "element") continue;
+    if (node.tagName === "pre") {
+      const code = node.children[0];
+      if (
+        code?.type === "element" &&
+        languageOf(code) === "mermaid" &&
+        isUnclosedFence(lines, node.position)
+      )
+        node.properties.dataDiagramStreaming = true;
+    } else if (node.children.length) markOpenDiagram(node.children, lines);
+  }
+}
+
 /** A document's blocks and headings. An empty heading is not a block. */
 export function parseMarkdown(
   markdown: string,
-  { kind = "document", wikiLinks = false, comments = false, fields = false }: MarkdownOptions = {},
+  {
+    kind = "document",
+    streaming = false,
+    wikiLinks = false,
+    comments = false,
+    fields = false,
+  }: MarkdownOptions = {},
 ): MarkdownDocument {
   const commented = comments ? readComments(markdown) : undefined;
   // The lines of the fields are blank lines for the parser, so every block keeps its line.
@@ -251,6 +277,8 @@ export function parseMarkdown(
     smartDollars: kind === "reply",
     htmlImages: kind === "description",
   });
+  if (streaming && source.includes("mermaid"))
+    markOpenDiagram(tree.children, source.split(/\r?\n/));
   // The marks go first: a heading's words do not hold a mark's characters.
   const marks = new Map<RootContent, string[]>();
   if (commented) {

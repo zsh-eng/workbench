@@ -47,10 +47,13 @@ const DiagramDialog = preloadable(async () => ({
 }));
 
 /** A standalone fence inside another Markdown layout, without page gutters. */
-export function MermaidDiagram({ source }: { source: string }) {
+export function MermaidDiagram({ source, streaming }: { source: string; streaming: boolean }) {
   return (
     <div className="med-md-prose med-md-figure" data-slot="mermaid-diagram" data-md-skip>
-      <DiagramBlock block={{ diagram: source }} streaming={false} />
+      <DiagramBlock
+        block={{ diagram: source, diagramStreaming: streaming }}
+        streaming={streaming}
+      />
     </div>
   );
 }

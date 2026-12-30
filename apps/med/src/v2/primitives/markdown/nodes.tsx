@@ -10,7 +10,7 @@ import {
   type MarkdownNode,
 } from "@/v2/behaviors/markdown";
 import { Formula } from "@/v2/primitives/markdown/Formula";
-import { MermaidDiagram } from "@/v2/primitives/markdown/MermaidDiagram";
+import { MermaidDiagram } from "@/v2/theme/diagram";
 import { useCodeTokens } from "@/v2/primitives/markdown/use-code-tokens";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { V2Icon } from "@/v2/theme/icons";
@@ -173,7 +173,14 @@ function codeBlock(node: MarkdownElement, key: number, flush: boolean): ReactNod
   );
   const language = code ? languageOf(code) : "text";
   const source = textOf(node).replace(/\n$/, "");
-  if (language === "mermaid") return <MermaidDiagram key={key} source={source} />;
+  if (language === "mermaid")
+    return (
+      <MermaidDiagram
+        key={key}
+        source={source}
+        streaming={!!node.properties.dataDiagramStreaming}
+      />
+    );
   if (language === "math") return <Formula key={key} tex={source} display />;
   return (
     <div
