@@ -48,6 +48,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var samples = JournalEnvelope()
     private let demo: Bool
     private var ready = false
+    private var preparing = false
+    private var syncIssue = false
     private var lastOffset: CGFloat = 0
     private var insets = UIEdgeInsets.zero
 
@@ -114,6 +116,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             next.font = .systemFont(ofSize: 17, weight: .semibold)
             return next
         }
+        syncIssue = link.problem != nil
         configureTitle()
         back.addAction(UIAction { [weak self] _ in self?.leave() }, for: .touchUpInside)
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
@@ -167,6 +170,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(remote(_:)),
                                                name: JournalLink.contentChanged, object: link)
+        NotificationCenter.default.addObserver(self, selector: #selector(connectionChanged),
+                                               name: JournalLink.stateChanged, object: link)
         prepare()
     }
 
@@ -206,8 +211,22 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         refresh()
     }
 
+    @objc private func connectionChanged() {
+        let issue = link.problem != nil
+        if syncIssue != issue {
+            syncIssue = issue
+            configureTitle()
+        }
+    }
+
     private func prepare() {
+        guard !preparing && !ready else { return }
+        preparing = true
+        heading.isEnabled = false
+        write.isEnabled = false
+        composer.isUserInteractionEnabled = false
         Task { [self] in
+            defer { preparing = false }
             do {
                 #if targetEnvironment(simulator)
                 if demo { try await store.examples() }
@@ -221,8 +240,19 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 apply(Array(recent.suffix(40)), pin: true)
                 ready = true
                 composer.busy(false)
+                composer.isUserInteractionEnabled = true
+                heading.isEnabled = true
+                write.isEnabled = true
+                notice.dismiss()
                 if deferredRefresh { deferredRefresh = false; refresh() }
-            } catch { journalError(error) }
+            } catch {
+                // The cached controller can outlive a transient open error,
+                // including one that happens before it is on screen.
+                notice.show("Can’t open Journal · Retry", image: "arrow.clockwise", persistent: true) { [weak self] in
+                    self?.prepare()
+                }
+                notice.button.accessibilityHint = error.localizedDescription
+            }
         }
     }
 
@@ -745,13 +775,16 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 refresh(force: true)
             }
         }
+        let sync = UIAction(title: "Journal sync", image: UIImage(systemName: syncIssue ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")) { [weak self] _ in
+            guard let self else { return }
+            showSheet(JournalPairScreen(link: link, preview: demo))
+        }
+        if syncIssue { sync.subtitle = "Needs attention" }
+        heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil
         heading.menu = UIMenu(children: [
             UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
             UIMenu(options: .displayInline, children: items),
-            UIAction(title: "Journal sync", image: UIImage(systemName: "arrow.triangle.2.circlepath")) { [weak self] _ in
-                guard let self else { return }
-                showSheet(JournalPairScreen(link: link, preview: demo))
-            }
+            sync
         ])
         view.setNeedsLayout()
     }
@@ -999,6 +1032,7 @@ private struct JournalEnvelope {
 // keeps the example timeline out of personal storage and sync.
 extension JournalLocal {
     func examples() throws {
+        guard try page(limit: 1).isEmpty else { return }
         let base = Date().addingTimeInterval(-1620)
         func send(_ text: String, _ offset: Double) throws {
             _ = try self.send(JournalDraft(body: JournalBody(kind: .text, text: text)),

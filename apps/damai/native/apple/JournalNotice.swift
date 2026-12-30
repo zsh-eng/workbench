@@ -31,6 +31,7 @@ final class JournalNotice {
         button.configuration?.image = JournalChrome.symbol(image, size: 14, weight: .medium)
         button.configuration?.title = title
         button.accessibilityLabel = title
+        button.accessibilityHint = nil
         let animate = button.isHidden && JournalChrome.moving
         button.isHidden = false
         button.superview?.setNeedsLayout()
