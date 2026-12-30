@@ -428,6 +428,14 @@
         "react",
       ],
     },
+    "packages/markdown-editor": {
+      "name": "@workbench/markdown-editor",
+      "dependencies": {
+        "@codemirror/state": "6.7.6",
+        "@codemirror/view": "6.43.13",
+        "@replit/codemirror-vim": "6.4.0",
+      },
+    },
     "packages/markdown-words": {
       "name": "@workbench/markdown-words",
       "devDependencies": {
@@ -1443,6 +1451,8 @@
     "@workbench/elements": ["@workbench/elements@workspace:packages/elements"],
 
     "@workbench/file-batch": ["@workbench/file-batch@workspace:packages/file-batch"],
+
+    "@workbench/markdown-editor": ["@workbench/markdown-editor@workspace:packages/markdown-editor"],
 
     "@workbench/markdown-words": ["@workbench/markdown-words@workspace:packages/markdown-words"],
 

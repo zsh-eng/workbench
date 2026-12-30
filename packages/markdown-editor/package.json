@@ -1,0 +1,14 @@
+{
+  "name": "@workbench/markdown-editor",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./cursor.ts"
+  },
+  "dependencies": {
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.13",
+    "@replit/codemirror-vim": "6.4.0"
+  }
+}
