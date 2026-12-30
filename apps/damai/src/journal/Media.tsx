@@ -1,4 +1,13 @@
-import { createContext, useContext, memo, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowUpRight, FileText, MapPin, Pause, Play, VolumeX } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
@@ -109,15 +118,16 @@ const s = stylex.create({
     flex: 1,
   },
   track: {
-    display: "flex",
-    alignItems: "center",
-    gap: 2,
+    display: "block",
+    flex: "1 1 0",
     width: "100%",
+    minWidth: 0,
     height: 30,
     overflow: "hidden",
+    color: t.accent,
+    pointerEvents: "none",
   },
-  bar: { flex: 1, borderRadius: 4, minWidth: 1, backgroundColor: t.accent, opacity: 0.4 },
-  played: { opacity: 1 },
+  rail: { opacity: 0.36 },
   range: {
     position: "absolute",
     inset: 0,
@@ -214,8 +224,9 @@ function Tile({
 }) {
   const { node, near } = useNear<HTMLButtonElement>();
   const result = useMedia(db, item.preview, near);
-  const [failed, bad] = useState(false);
+  const [failedURL, bad] = useState<string>();
   const url = useURL(result?.blob),
+    failed = !!url && failedURL === url,
     shown = url && !failed;
   const ratio = solo
     ? { aspectRatio: String(Math.max(0.69, Math.min(item.width / item.height, 2.2))) }
@@ -251,7 +262,7 @@ function Tile({
           draggable={false}
           decoding="async"
           {...stylex.props(s.cover)}
-          onError={() => bad(true)}
+          onError={() => bad(url)}
         />
       ) : (
         <span {...stylex.props(s.blank)}>
@@ -262,27 +273,70 @@ function Tile({
   );
 }
 
-export function Wave({ levels, fraction = 0 }: { levels: number[]; fraction?: number }) {
+const clipPath = (fraction: number) =>
+  "inset(0 " + (100 - Math.min(1, Math.max(0, fraction)) * 100) + "% 0 0)";
+export function Wave({
+  levels,
+  fraction = 0,
+  progress,
+}: {
+  levels: number[];
+  fraction?: number;
+  progress?: Ref<SVGPathElement>;
+}) {
+  // One path per layer, even in long runs of clips. Keep a fixed spacing
+  // as the microphone starts and new bars arrive at the right edge.
+  const shape = useMemo(() => {
+    const count = Math.max(30, levels.length);
+    let d = "";
+    for (let i = 0; i < count; i++) {
+      const value = levels[i - (count - levels.length)] ?? 0;
+      const h = Math.max(1, Math.min(26, value * 0.102));
+      d += "M" + (i * 5 + 2.5) + " " + (15 - h / 2) + "v" + h;
+    }
+    return { d, box: "0 0 " + count * 5 + " 30" };
+  }, [levels]);
   return (
-    <span aria-hidden {...stylex.props(s.track)}>
-      {levels.map((v, i) => (
-        <span
-          key={i}
-          {...stylex.props(s.bar, i < levels.length * fraction && s.played)}
-          style={{ height: Math.min(29, 3 + v * 0.101) }}
-        />
-      ))}
-    </span>
+    <svg
+      aria-hidden
+      {...stylex.props(s.track)}
+      viewBox={shape.box}
+      preserveAspectRatio="none"
+      stroke="currentColor"
+      fill="none"
+      strokeLinecap="round"
+      strokeWidth={2.55}
+    >
+      <path d={shape.d} {...stylex.props(s.rail)} />
+      <path ref={progress} d={shape.d} style={{ clipPath: clipPath(fraction) }} />
+    </svg>
   );
 }
 type Audio = Extract<JournalBody, { kind: "voice" }>;
 export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?: boolean }) {
   const sound = useRef<HTMLAudioElement>(null);
   const url = useURL(blob);
-  const [playing, set] = useState(false),
+  const progress = useRef<SVGPathElement>(null);
+  const [active, set] = useState<string>(),
     [current, seek] = useState(0),
     [duration, measure] = useState(body.duration),
-    [bad, reject] = useState(false);
+    [broken, reject] = useState<string>();
+  const bad = !!url && broken === url,
+    playing = !!url && active === url;
+  // Match the source lifetime. WebKit may report a late error when the
+  // previous object URL is revoked while leaving this workspace.
+  useEffect(() => {
+    const audio = sound.current,
+      mask = progress.current;
+    if (!audio || !mask || !playing) return;
+    let frame = 0;
+    const draw = () => {
+      mask.style.clipPath = clipPath((audio.currentTime * 1000) / Math.max(1, duration));
+      if (!audio.paused) frame = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [playing, duration, url]);
   useEffect(() => {
     const audio = sound.current!;
     const stop = (e: Event) => {
@@ -295,15 +349,17 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
       window.removeEventListener("damai:journal-stop", stop);
       audio.pause();
     };
-  }, []);
+  }, [url]);
   return (
     <div {...stylex.props(s.media)}>
       <audio
+        key={url ?? "deferred"}
         ref={sound}
         src={url}
         preload="none"
-        onPlay={() => set(true)}
-        onPause={() => set(false)}
+        onPlay={() => set(url)}
+        onLoadStart={() => seek(0)}
+        onPause={() => set(undefined)}
         onTimeUpdate={(e) => seek(e.currentTarget.currentTime * 1000)}
         onDurationChange={(e) => {
           const n = e.currentTarget.duration;
@@ -311,9 +367,9 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
         }}
         onEnded={() => {
           seek(0);
-          set(false);
+          set(undefined);
         }}
-        onError={() => reject(true)}
+        onError={() => reject(url)}
       />
       <button
         {...stylex.props(s.play)}
@@ -322,7 +378,10 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
         onClick={() => {
           const a = sound.current!;
           if (playing) a.pause();
-          else void a.play().catch(() => reject(true));
+          else
+            void a.play().catch((e) => {
+              if (e.name !== "AbortError") reject(url);
+            });
         }}
       >
         {bad || failed ? (
@@ -334,7 +393,7 @@ export function Clip({ body, blob, failed }: { body: Audio; blob?: Blob; failed?
         )}
       </button>
       <div {...stylex.props(s.slider)}>
-        <Wave levels={body.peaks} fraction={current / Math.max(1, duration)} />
+        <Wave progress={progress} levels={body.peaks} fraction={current / Math.max(1, duration)} />
         <input
           type="range"
           {...stylex.props(s.range)}
