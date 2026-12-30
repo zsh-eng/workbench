@@ -15,6 +15,32 @@ enum JournalPageEdge {
     }
 }
 
+// TextKit needs exact heights for the visible bubbles. Measure newest
+// first and keep one boundary row above the buffer, so even a message
+// taller than the screen retains its real grouping and day label.
+enum JournalViewport {
+    static func opening<Entry, Row>(_ entries: [Entry], height: CGFloat,
+                                    layout: (Entry, Entry?, Entry?) -> (Row, CGFloat)) -> [Row] {
+        let target = height > 0 ? max(2600, 3 * height) : .infinity
+        let oldest = max(0, entries.count - 40)
+        var rows = [Row]()
+        var measured: CGFloat = 0
+        for i in (oldest..<entries.count).reversed() {
+            let first = i == oldest || measured >= target
+            let next = i + 1 < entries.count ? entries[i + 1] : nil
+            let (row, size) = layout(entries[i], first ? nil : entries[i - 1], next)
+            rows.append(row)
+            if first { break }
+            measured += size
+        }
+        return rows.reversed()
+    }
+
+    // Give the next page time to measure in short main-thread turns.
+    // Keep enough lead for a fast flick even in landscape.
+    static func ahead(_ height: CGFloat) -> CGFloat { max(2300, 2.5 * height) }
+}
+
 #if os(iOS)
 import UIKit
 import CoreLocation
@@ -57,6 +83,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var expanded = Set<String>()
     private var rows = [JournalEntry]()
     private var earlier = false, later = false
+    private var failedOlderEdge: String?
     private enum Fetch { case refresh, page(newer: Bool) }
     private var fetch: Fetch?
     private var fetching: Bool { fetch != nil }
@@ -278,8 +305,15 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 }
                 watchWriter()
                 composer.configure(writer.draft, animated: false)
-                earlier = recent.count > 40
-                apply(Array(recent.suffix(40)), pin: true)
+                if width == 0 { view.layoutIfNeeded() }
+                let opening = JournalViewport.opening(recent, height: table.bounds.height) { item, before, after in
+                    let row = JournalLayout(item, before: before, after: after, width: width, traits: traitCollection)
+                    return (row, row.height)
+                }
+                // The first measured row is the paging cursor. A shorter
+                // opening still has history even if SQLite returned < 40.
+                earlier = recent.count > opening.count
+                apply(Array(recent.suffix(opening.count)), pin: true, prepared: opening)
                 ready = true
                 checkDraft()
                 composer.busy(false)
@@ -520,6 +554,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             insets = updated
             table.contentInset = updated
         }
+        // A tall message can account for the entire opening window. If an
+        // edit or a resize removes it, there may be no scroll left to page.
+        if ready, earlier, !indexOpen, !fetching, rows.count < 40, top > safeTop + 54,
+           rows.first?.event.id != failedOlderEdge {
+            extend(newer: false)
+        }
     }
 
     private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
@@ -718,7 +758,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         guard y != lastOffset, !rows.isEmpty else { return }
         let up = y < lastOffset
         lastOffset = y
-        let ahead = indexOpen ? 550 : min(1400, max(850, scrollView.bounds.height * 1.5))
+        let ahead = indexOpen ? 550 : JournalViewport.ahead(scrollView.bounds.height)
         guard let edge = JournalPageEdge.approaching(up: up, above: y + insets.top, below: bottom - y,
                                                       moreAbove: moreAbove, moreBelow: moreBelow,
                                                       ahead: ahead) else { return }
@@ -765,11 +805,18 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     later = page.count > 40
                     if combined.count > 160 { earlier = true }
                 } else {
+                    failedOlderEdge = nil
                     earlier = page.count > 40
                     if combined.count > 160 { later = true }
                 }
                 apply(next, pin: false, prepared: prepared)
-            } catch { if ticket == request { journalError(error) } }
+            } catch {
+                guard ticket == request else { return }
+                // A presented error can cause another keyboard layout. Only
+                // an explicit scroll or refresh should retry this cursor.
+                if !newer { failedOlderEdge = edge.id }
+                journalError(error)
+            }
         }
     }
     private func latest() {
@@ -796,6 +843,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     next += try await store.page(kind: currentKind, edge: center, newer: true)
                 }
                 guard request == ticket else { return }
+                failedOlderEdge = nil
                 earlier = previous.count > 40
                 later = next.count > 41
                 let entries = Array(previous.suffix(40)) + next.prefix(41)

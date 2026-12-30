@@ -27,6 +27,34 @@ enum JournalPagingTests {
         precondition(requests([24, 0, 4799, 4800, 4795], span: 4800) == [.top, .bottom])
         precondition(requests([550, 551, 1300], span: 1850, ahead: 550).isEmpty)
         precondition(requests([400, 0, 475], span: 475, ahead: 550) == [.top, .bottom])
+        // Vary the height, the scroll buffer and the number of rows
+        // offered by the store. The oldest measured row is the only one
+        // that loses a neighbor. No partially loaded page skips history.
+        for screen: CGFloat in [0, 320, 600, 874, 1024, 1366] {
+            for count in [0, 1, 2, 8, 39, 40, 41] {
+                for size: CGFloat in [42, 190, 780, 4000] {
+                    let all = Array(0..<count)
+                    var measured = [Int]()
+                    let rows = JournalViewport.opening(all, height: screen) { item, before, after in
+                        precondition(after == (item + 1 == count ? nil : item + 1))
+                        if let before { precondition(before == item - 1) }
+                        measured.append(item)
+                        return ((item, before), size)
+                    }
+                    let ids = rows.map { $0.0 }
+                    precondition(measured == Array(ids.reversed()))
+                    precondition(ids == Array(all.suffix(ids.count)) && ids.count <= 40)
+                    precondition(rows.first?.1 == nil && rows.dropFirst().allSatisfy { $0.1 != nil })
+                    if ids.count < min(count, 40) {
+                        precondition(screen > 0 && CGFloat(ids.count - 1) * size >= screen * 3)
+                        precondition(CGFloat(ids.count - 1) * size > JournalViewport.ahead(screen))
+                    }
+                    if count >= 8 && screen == 874 && size == 780 { precondition(ids.count == 5) }
+                    if count >= 40 && size == 42 { precondition(ids.count == 40) }
+                    if screen == 0 { precondition(ids.count == min(40, count)) }
+                }
+            }
+        }
         print("Journal paging passed")
     }
 }

@@ -71,9 +71,11 @@ greatest clock, breaking ties by edit time then revision ID. Concurrent
 branches remain in history. Editing a document saves a complete Markdown
 version. Live note editing uses Loro through the separate Notes workspace.
 
-Both clients start with 40 recent entries and load adjacent pages on demand.
-The timeline holds a bounded window. Older entries and originals stay in the
-local store. The backup reader accepts the [specific tar format](src/journal/archive.ts)
+Both clients fetch up to 40 recent entries and load adjacent pages on demand.
+On iPhone and iPad, Journal measures the newest messages first. It can stop
+after three screens and a boundary row, then fill in earlier messages when
+you scroll, resize the window or shorten a long message. Older entries and
+originals stay in the local store. The backup reader accepts the [specific tar format](src/journal/archive.ts)
 written by Damai, with a manifest of at most 64 MiB, at most 100,000 revisions
 and at most 100,000 distinct files. A checksum detects accidental damage.
 Only open backups from a source you trust.
