@@ -298,6 +298,57 @@ describe("Safe local preview DOM", () => {
     host.append(excerpt);
     expect(host.querySelector("img,script,[src],[href],[onerror]")).toBeNull();
   });
+  it("reserves known sizes before loading and adopts a late hint without reloading the image", async () => {
+    const host = browser(),
+      controller = new AbortController();
+    vi.stubGlobal("HTMLImageElement", window.HTMLImageElement);
+    vi.useFakeTimers();
+    try {
+      const file = new Blob(["fixture"], { type: "image/png" });
+      const load = vi.fn(async () => file),
+        preview = vi.fn();
+      let name = "A/Map.png";
+      let frame: { width: number; height: number } | undefined = { width: 90, height: 60 };
+      let refresh!: () => void;
+      const local: LiveApi = {
+        ...api,
+        preview,
+        embed: async () => ({ name, digest: "same", type: file.type, load }),
+        imageFrame: () => frame,
+        invalidate: (fn) => {
+          refresh = fn;
+          return () => {};
+        },
+      };
+      const ref = [...wikiTokens("![[Map.png|180]]")][0];
+      mountEmbed(host, local, ref, true, controller.signal, () => {});
+      const ratio = () => host.querySelector<HTMLElement>(".dm-image-frame")?.style.aspectRatio;
+      expect(ratio()).toBe("180 / 120");
+      name = "Moved/Map.png";
+      refresh();
+      await Promise.resolve();
+      expect(load).not.toHaveBeenCalled();
+      await vi.runAllTimersAsync();
+      const img = host.querySelector("img")!;
+      expect(img).toBeTruthy();
+      name = "B/Map.png";
+      frame = undefined;
+      refresh();
+      await vi.runAllTimersAsync();
+      expect(host.firstChild).toBe(img);
+      frame = { width: 90, height: 60 };
+      refresh();
+      await vi.runAllTimersAsync();
+      expect(ratio()).toBe("180 / 120");
+      expect(host.querySelector("img")).toBe(img);
+      expect(load).toHaveBeenCalledOnce();
+      img.dispatchEvent(Object.assign(new window.Event("keydown"), { key: "Enter" }));
+      expect(preview).toHaveBeenCalledWith(img, file, "B/Map.png");
+    } finally {
+      controller.abort();
+      vi.useRealTimers();
+    }
+  });
   it("never resolves external embeds, and disposes a pending local mount on detach", async () => {
     const host = browser(),
       controller = new AbortController(),

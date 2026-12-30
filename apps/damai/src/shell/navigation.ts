@@ -278,10 +278,9 @@ export class Navigation {
   }
   live(source: Entry) {
     const vault = this.w.vault;
+    const current = () => vault.entries.get(source.id) ?? source;
     const picture = (target: string, syntax: "wiki" | "markdown") =>
-      vault.images.resolve(vault.entries.get(source.id) ?? source, target, syntax, (name, except) =>
-        vault.byPath(name, except),
-      );
+      vault.images.resolve(current(), target, syntax, (name, except) => vault.byPath(name, except));
     return {
       preview: (el: HTMLImageElement, blob: Blob, name: string) => {
         if (el.isConnected && !this.w.state.layer)
@@ -328,10 +327,17 @@ export class Navigation {
         (await this.w.index.search(query, { mode: "open", limit: 16 }))
           .filter((h) => h.id !== source.id)
           .map((h) => ({ name: displayName(h.path), path: this.wikiPath(h.path) })),
-      invalidate: (listener: () => void) =>
-        this.w.vault.subscribe((items) => {
-          if (items.some((e) => e.id !== source.id)) listener();
-        }),
+      invalidate: (listener: () => void) => {
+        // Saving the source text leaves its base path alone. Moving it can
+        // retarget every relative embed, including a move back to the start.
+        let path = current().path;
+        return vault.subscribe((items) => {
+          const next = current().path;
+          if (path === next && items.every((e) => e.id === source.id)) return;
+          path = next;
+          listener();
+        });
+      },
     };
   }
 }

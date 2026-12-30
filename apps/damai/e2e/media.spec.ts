@@ -79,3 +79,56 @@ test("saving another pane preserves playback until the embedded file changes", a
   await run(app, "Move to Trash");
   await expect(source.locator(".dm-unavailable")).toBeVisible();
 });
+
+test("moving an open note re-resolves its relative image and reserves the new size", async ({
+  app,
+}) => {
+  async function move(path: string) {
+    await key(app, "F2");
+    await app.getByRole("textbox", { name: "Rename or move" }).fill(path);
+    await app.getByRole("checkbox", { name: "Update links to this file" }).click();
+    await app.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(focus(app)).toHaveAttribute("aria-label", path);
+  }
+  async function map(folder: string, width: number, height: number, padding = "") {
+    await app.locator("#pick-files").setInputFiles({
+      name: "map.svg",
+      mimeType: "image/svg+xml",
+      buffer: Buffer.from(
+        padding + `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
+      ),
+    });
+    await expect(focus(app)).toHaveAttribute("aria-label", "map.svg");
+    await move(folder + "/map.svg");
+  }
+  await map("North", 180, 90);
+  await map("South", 90, 135);
+  // Valid image, but the bounded header probe cannot see its dimensions.
+  await map("East", 240, 80, " ".repeat(4100));
+  await addNote(app, "North/Atlas", "![[./map.svg|180]]\n\nEnd");
+  const host = editor(app).locator(".dm-embed-preview .dm-preview-body");
+  const image = host.locator("img");
+  const frame = host.locator(".dm-image-frame");
+  const check = async (folder: string, width: number, height: number) => {
+    await expect(host).toHaveAttribute("title", folder + "/map.svg");
+    // WebKit can report the rendered width for an SVG. Verify the blob itself.
+    const source = await image.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      return (await fetch(img.src)).text();
+    });
+    expect(source).toContain(`width="${width}"`);
+    await expect(image).toHaveCSS("width", "180px");
+    await expect(image).toHaveCSS("height", height + "px");
+  };
+  await check("North", 180, 90);
+  await expect(frame).toBeVisible();
+  await move("South/Atlas.md");
+  await check("South", 90, 270);
+  await expect(frame).toBeVisible();
+  await move("East/Atlas.md");
+  await check("East", 240, 60);
+  await expect(frame).toHaveCount(0);
+  await move("North/Atlas.md");
+  await check("North", 180, 90);
+  await expect(frame).toBeVisible();
+});
