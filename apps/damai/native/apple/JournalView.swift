@@ -828,12 +828,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         pendingComposer = nil
         guard ready, !sending else { return }
         if composer.field.markedTextRange == nil { writer.draft.body.text = composer.field.text }
-        if writer.draft.body.matchesDraft(original), parked == nil, let following = writer.draft.following {
+        if !composer.composing, writer.draft.body.matchesDraft(original), parked == nil,
+           let following = writer.draft.following {
             writer.draft.following = nil
             writer.draft.body.text = following
             composer.configure(writer.draft)
         }
-        writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1)
+        writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1
+                    && writer.draft.following == nil)
     }
 
     private func clearStage() {
@@ -949,9 +951,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let result = try await submitted.send(continuingWith: editing ? nil : writer)
                 sending = false
                 composer.busy(false)
-                // Clearing a parked thought is an edit too. Its debounce
-                // may already have fired while the prior send was in flight.
-                if !composer.composing && (editing || !journalSameText(composer.field.text, followUp)) { persist() }
+                // The debounce may have fired while sending. During IME
+                // composition the writer holds the last confirmed text.
+                // Persist it now even if the candidate is later cancelled.
+                let confirmed = composer.field.markedTextRange == nil ? composer.field.text ?? "" : writer.draft.body.text
+                if editing || !journalSameText(confirmed, followUp) { persist() }
                 sent(result, edit: editing)
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
             } catch {
