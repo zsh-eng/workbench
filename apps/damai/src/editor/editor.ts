@@ -32,6 +32,7 @@ import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
 import { pulse } from "../shell/navigation";
+import { agentLayers } from "./agent-layer";
 import { mirrored } from "./documents";
 import { livePreview } from "./live";
 import { markdownInput, markdownSupport } from "./markdown";
@@ -308,6 +309,7 @@ export function writer(
           },
         }),
         currentFlash,
+        agentLayers,
         EditorView.domEventHandlers({
           paste(event, v) {
             if (v.state.readOnly || !event.clipboardData?.files.length) return false;
@@ -353,6 +355,7 @@ export function writer(
   }
   const { detach, rebind } = buffer.attach(view),
     unregister = c.register(pane, file, view);
+  const detachAgents = c.w.agents.attach(buffer, view);
   running.set(view, { c, pane, file });
   let stop = watchVim(view, onMode);
   return {
@@ -396,6 +399,7 @@ export function writer(
     destroy() {
       clearTimeout(timer);
       c.undoMemory.remember(pane, file, view.state);
+      detachAgents();
       unregister();
       stop?.();
       detach();

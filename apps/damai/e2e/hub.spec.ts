@@ -197,3 +197,168 @@ for (const outage of ["stopped hub", "offline browser", "evicted WASM"]) {
     },
   );
 }
+
+test("agent cursors track actual edits across splits without stealing focus or local undo", async ({
+  page,
+}, info) => {
+  const home = await mkdtemp(join(tmpdir(), "agent-"));
+  const args = ["scripts/cli.ts", "--home", home];
+  const hub = await start(args);
+  const issues: string[] = [];
+  page.on("pageerror", (e) => issues.push(e.message));
+  try {
+    const { port } = new URL(hub.url);
+    const name = "At the waterline.md";
+    const agent = (...input: string[]) => {
+      const out = spawnSync("bun", [...args, ...input], { encoding: "utf8" });
+      if (out.status !== 0) throw Error(out.stderr || "Agent command failed");
+      return JSON.parse(out.stdout) as {
+        revision: string;
+        session: string;
+        presence?: string;
+        text?: string;
+      };
+    };
+    const phrase = "a thread of silver";
+    const source =
+      "Field notes\n\nAt low tide a thread of silver ran across the middle pool.\n\nAt the edge of the reef, a thread of silver disappeared into the sand.\n\nThe current had turned by six.";
+    const base = agent("new", name, "--text", source);
+    await page.goto(hub.url);
+    await expect(editor(page)).toBeVisible();
+    await connect(page);
+    await key(page, "Escape");
+    await key(page, "Mod+p");
+    await field(page).fill("waterline");
+    await expect(page.getByRole("option").first()).toContainText("waterline");
+    await key(page, "Enter");
+    await expect(editor(page)).toBeFocused();
+    await key(page, "Mod+Backslash");
+    const editors = page.locator(".cm-content");
+    await expect(editors).toHaveCount(2);
+    const at = source.lastIndexOf(phrase);
+    const select = (start: number, end: number, session?: string) =>
+      agent(
+        "cursor",
+        name,
+        "--if-revision",
+        base.revision,
+        "--port",
+        port,
+        "--agent",
+        "Rowan",
+        "--anchor",
+        String(start),
+        "--head",
+        String(end),
+        ...(session ? ["--session", session] : []),
+      );
+    const agent1 = select(at, at + phrase.length);
+    expect(agent1.presence).toBe("published");
+    const pointers = page.locator(".dm-agent-caret");
+    const ranges = page.locator(".dm-agent-span");
+    await expect(pointers).toHaveText(["Rowan", "Rowan"]);
+    await expect(ranges).toHaveCount(2);
+    await expect(editor(page)).toBeFocused();
+    // Compare both edges of every rectangle, including a backward selection.
+    async function tracks(line: number, words: string, backward = false) {
+      await expect
+        .poll(() =>
+          page.evaluate(
+            ({ line, words, backward }) => {
+              const views = Array.from(document.querySelectorAll(".cm-editor"));
+              if (views.length !== 2) return 999;
+              return Math.max(
+                ...views.map((el) => {
+                  const node = el.querySelectorAll(".cm-line")[line]?.firstChild;
+                  const start = node?.textContent?.indexOf(words) ?? -1;
+                  const caret = el.querySelector(".dm-agent-caret")?.getBoundingClientRect();
+                  if (start < 0 || !node || !caret) return 999;
+                  const run = document.createRange();
+                  run.setStart(node, start);
+                  run.setEnd(node, start + words.length);
+                  const text = Array.from(run.getClientRects());
+                  const spans = Array.from(el.querySelectorAll(".dm-agent-span"), (s) =>
+                    s.getBoundingClientRect(),
+                  );
+                  if (!text.length || text.length !== spans.length) return 999;
+                  const head = backward ? text[0]! : text.at(-1)!;
+                  const errors = text.flatMap((rect, i) => {
+                    const box = spans[i]!;
+                    return [
+                      Math.abs(box.left - rect.left),
+                      Math.abs(box.right - rect.right),
+                      Math.abs((box.top + box.bottom - rect.top - rect.bottom) / 2),
+                    ];
+                  });
+                  return Math.max(
+                    ...errors,
+                    Math.abs(caret.left - (backward ? head.left : head.right)),
+                    Math.abs((caret.top + caret.bottom - head.top - head.bottom) / 2),
+                  );
+                }),
+              );
+            },
+            { line, words, backward },
+          ),
+        )
+        .toBeLessThan(3);
+    }
+    await tracks(4, phrase);
+    const screenshot = await page.screenshot({ path: info.outputPath("split-cursors.png") });
+    await info.attach("split-cursors", { body: screenshot, contentType: "image/png" });
+    const firstAt = source.indexOf(phrase);
+    expect(select(firstAt + phrase.length, firstAt, agent1.session).presence).toBe("published");
+    await tracks(2, phrase, true);
+    expect(select(at, at + phrase.length, agent1.session).presence).toBe("published");
+    await tracks(4, phrase);
+    const old = await pointers.first().boundingBox();
+    await key(page, "Control+Home");
+    await page.keyboard.insertText("On the coast\n\n");
+    await expect(editors).toContainText(["On the coast", "On the coast"]);
+    await expect
+      .poll(async () => (await pointers.first().boundingBox())?.y ?? 0)
+      .toBeGreaterThan(old!.y + 20);
+    await key(page, "Mod+s");
+    await expect.poll(() => agent("read", name).text).toBe("On the coast\n\n" + source);
+    const before = agent("read", name);
+    const patched = agent(
+      "patch",
+      name,
+      "--if-revision",
+      before.revision,
+      "--agent",
+      "Rowan",
+      "--session",
+      agent1.session,
+      "--port",
+      port,
+      "--find",
+      "by six",
+      "--replace",
+      "before dawn",
+    );
+    expect(patched.presence).toBe("published");
+    await expect(editors).toContainText(["before dawn", "before dawn"]);
+    await expect(pointers).toHaveCount(2);
+    await tracks(8, "before dawn");
+    await expect(editor(page)).toBeFocused();
+    await key(page, "Mod+z");
+    await expect(editors).not.toContainText(["On the coast", "On the coast"]);
+    await expect(editors).toContainText(["before dawn", "before dawn"]);
+    await key(page, "Mod+s");
+    const merged = source.replace("by six", "before dawn");
+    await expect.poll(() => agent("read", name).text).toBe(merged);
+    await tracks(6, "before dawn");
+    await run(page, "Sync and agents");
+    await button(page, "Disconnect").click();
+    await expect(button(page, "Check connection")).toBeVisible();
+    await key(page, "Escape");
+    await expect(pointers).toHaveCount(0);
+    await expect(ranges).toHaveCount(0);
+    await expect.poll(() => saved(page)).toEqual({ draft: null, text: merged, pending: 0 });
+    expect(issues).toEqual([]);
+  } finally {
+    await hub.stop();
+    await rm(home, { recursive: true, force: true });
+  }
+});

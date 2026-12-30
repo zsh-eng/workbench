@@ -6,6 +6,7 @@ import { seedSample, prepareSample } from "../vault/sample";
 import type { Entry } from "../vault/types";
 import type { Outcome } from "../vault/transfer";
 import { SearchClient } from "../search/client";
+import { AgentDisplays } from "../editor/agents";
 import { Documents } from "../editor/documents";
 import { active, clean, fresh, loadLayout, type Layout } from "./layout";
 
@@ -173,6 +174,7 @@ export class Workspace {
   readonly index = new SearchClient();
   readonly documents: Documents;
   readonly sync: Sync;
+  readonly agents: AgentDisplays;
   // Window-local and off the React update path. A pending reveal must
   // survive a closed sidebar until its virtual tree is mounted.
   readonly treePosition = {
@@ -215,6 +217,7 @@ export class Workspace {
     this.version = initial(vault, first);
     this.documents = new Documents(vault, this.error);
     this.sync = new Sync(vault);
+    this.agents = new AgentDisplays(this.sync.agents);
     for (const { id, path, deleted } of vault.entries.values())
       if (!deleted) this.topology.set(id, path);
     void this.index.replace(vault.live()).catch(this.error);
@@ -256,6 +259,7 @@ export class Workspace {
     window.removeEventListener("pagehide", this.persist);
     window.removeEventListener("resize", this.resize);
     document.removeEventListener("visibilitychange", this.visibility);
+    this.agents.close();
     this.sync.destroy();
     await this.documents.close();
     this.index.dispose();

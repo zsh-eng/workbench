@@ -61,6 +61,7 @@ export class Buffer {
   private views = new Set<EditorView>();
   private unobserve?: () => void;
   private base: Entry;
+  private observers = new Set<() => void>();
   private content: Text;
   private draft?: Draft;
   private edits?: ChangeDesc;
@@ -82,6 +83,23 @@ export class Buffer {
   ) {
     this.base = entry;
     this.content = Text.of(entry.text.split("\n"));
+  }
+  // Render-only consumers resolve against this exact immutable base.
+  // Pending offsets are projected on receipt, never by comparing plaintext.
+  get basis() {
+    return this.base;
+  }
+  get pending() {
+    return this.edits;
+  }
+  observeBase(fn: () => void) {
+    this.observers.add(fn);
+    return () => {
+      this.observers.delete(fn);
+    };
+  }
+  private changedBase() {
+    for (const fn of this.observers) fn();
   }
   get doc() {
     return this.content;
@@ -212,6 +230,7 @@ export class Buffer {
       this.send(changes);
     }
     this.base = latest;
+    this.changedBase();
   }
   save() {
     void this.flush().catch(this.problem);
@@ -258,6 +277,7 @@ export class Buffer {
         this.draft = advanceDraft(this.draft, draft.token, entry);
         this.edits = following.edits;
       }
+      this.changedBase();
     })();
     try {
       await this.checkpoint;

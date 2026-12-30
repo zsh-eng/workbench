@@ -95,6 +95,10 @@ menu button for files and the info button for details.
   device. The opt-in [hub](HUB.md) gives local agents and browsers a common
   SQLite store on that computer. Connecting can transfer the whole chosen
   vault including Trash. This build includes no hosted sync service.
+- [Live selections](HUB.md#live-selections) show where a local agent is
+  working. Splits share one [text buffer](src/editor/documents.ts) and a
+  single [cursor resolver](src/editor/agents.ts) per workspace. Each view
+  keeps its own selection, scroll position and undo history.
 - Damai loads [PDF.js](../../packages/pdf-runtime/index.ts) when opening a
   PDF. The parser, renderer and fonts ship with the app.
 

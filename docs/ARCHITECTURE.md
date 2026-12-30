@@ -23,7 +23,10 @@ and local development files. Shared packages must not import app code.
 - **Damai** owns Markdown vaults, split panes, file import and export, full-text
   search and native companions. Browser data lives in IndexedDB. Its optional
   local hub uses SQLite for files, revisions and agent access. Loro merges
-  note text. The hub is independent of hosted Workbench accounts and sync.
+  note text. All open views of a note in a workspace share its buffer.
+  The hub holds [agent positions](../apps/damai/HUB.md#live-selections)
+  in memory with a short expiry. These positions use Loro character IDs.
+  The hub is independent of hosted Workbench accounts and sync.
   See [Damai](../apps/damai/README.md) and [local hub](../apps/damai/HUB.md).
 - **Spaced** owns flashcards, FSRS, review UI, and local operation storage
   (`apps/spaced2`, static Cloudflare Worker at `spaced2.zsheng.app`). Read
