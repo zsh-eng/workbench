@@ -4,7 +4,7 @@ import { deviceId } from "../src/sync/session";
 import { swiftNow } from "../src/sync/swift";
 import { extractPage } from "../src/extract";
 import { saveCopy } from "../src/copy";
-import { readAnnotations, saveAnnotation } from "../src/annotations";
+import { readAnnotation, readAnnotations, saveAnnotation } from "../src/annotations";
 import { positions, validPosition } from "../src/position";
 import { articles } from "../src/state";
 import type { Request, Snapshot } from "./messages";
@@ -25,13 +25,21 @@ async function handle(url: string, request: Request): Promise<Snapshot | null> {
     await saveCopy(session, { id, url, title, subtitle: "" }, extraction.body, {
       ...extraction,
       source: "browser",
+      initialOnly: true,
     });
-    if (!existing)
-      await session.arctic.write(newLinkRecords(url, id, { title, savedAt: swiftNow() }));
+    if (!current() && !existing)
+      await session.arctic.write(
+        newLinkRecords(url, id, { title, savedAt: swiftNow() }).map((row) => ({
+          ...row,
+          initialOnly: true,
+        })),
+      );
     session.syncSoon(350);
   }
-  if (request.op === "save" && existing && !existing.saved) {
-    await editLibrary(session.arctic, existing, edits.save());
+  // A phone pull may have completed while Defuddle was working.
+  const latestLink = current();
+  if (request.op === "save" && latestLink && !latestLink.saved) {
+    await editLibrary(session.arctic, latestLink, edits.save());
     session.syncSoon(350);
   }
   const article = current();
@@ -54,6 +62,23 @@ async function handle(url: string, request: Request): Promise<Snapshot | null> {
     await session.reading.write([{ key: request.key, value: request.value }]);
     session.syncSoon(3000);
     return null;
+  }
+  if (request.op === "edit") {
+    const key = "annotation/" + request.id;
+    const latest = readAnnotation(session.annotations, key);
+    if (!latest || latest.articleURL !== url)
+      throw Error("This highlight was removed. Reopen Arctic to refresh.");
+    const { note, colour, deletedAt, isHighlighted } = request.fields;
+    if ((note !== undefined || deletedAt !== undefined) && request.previousNote !== latest.note)
+      throw Error("This note changed. Reopen Arctic to see the latest version.");
+    await session.annotations.edit(key, {
+      ...(note !== undefined && { note }),
+      ...(colour && { colour }),
+      ...(deletedAt && { deletedAt: swiftNow() }),
+      ...(isHighlighted !== undefined && { isHighlighted }),
+      updatedAt: swiftNow(),
+    });
+    session.syncSoon();
   }
   if (request.op === "mark") {
     const item = request.item;

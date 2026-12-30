@@ -6,6 +6,8 @@ same Google account. It shows Inbox, Favourites, Archive and History, with the
 phone's topics, reads the text of an article when the account has a copy of
 it, and saves new links.
 
+See [Arctic for Chrome](extension/README.md) for saving and highlighting the loaded publisher page.
+
 ## Run and check
 
 From the repository root:

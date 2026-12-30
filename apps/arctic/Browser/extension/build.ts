@@ -1,15 +1,24 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { api, web } from "./local-origins.ts";
+import * as local from "./local-origins.ts";
 
-const outdir = "dist-extension";
+// Development builds cannot accidentally use a live account. Keep the two
+// unpacked directories (and therefore their extension IDs and stores) apart.
+const release = process.argv.includes("--release");
+const web = release ? "https://arctic.zsheng.app" : local.web;
+const api = release ? "https://api.zsheng.app" : local.api;
+const outdir = release ? "dist-extension-release" : "dist-extension";
 mkdirSync(outdir, { recursive: true });
 copyFileSync("extension/icon.png", outdir + "/icon.png");
-writeFileSync(
-  outdir + "/manifest.json",
+const manifest = JSON.parse(
   readFileSync("extension/manifest.json", "utf8")
     .replaceAll("__ARCTIC_WEB__", web)
     .replaceAll("__ARCTIC_API__", api),
 );
+if (release) {
+  manifest.host_permissions = [web + "/*", api + "/*"];
+  manifest.content_scripts[0].matches = [web + "/*"];
+}
+writeFileSync(outdir + "/manifest.json", JSON.stringify(manifest, null, 2));
 for (const file of ["store", "reader"])
   writeFileSync(
     outdir + "/" + file + ".html",
@@ -27,6 +36,7 @@ const style = [
   "src/typography/themes.css",
   "src/typography/article-notes.css",
   "src/typography/shelf.css",
+  "src/typography/find.css",
   "extension/tools.css",
 ]
   .map(read)
@@ -46,7 +56,7 @@ const result = await Bun.build({
   outdir,
   define: {
     "process.env.NODE_ENV": '"production"',
-    "import.meta.env.PROD": "false",
+    "import.meta.env.PROD": JSON.stringify(release),
     "import.meta.env.VITE_ARCTIC_OVERLAY": '"true"',
     "import.meta.env.VITE_SHARED_API_URL": JSON.stringify(api),
     ARCTIC_WEB: JSON.stringify(web),

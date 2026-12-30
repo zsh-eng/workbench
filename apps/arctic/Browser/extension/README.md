@@ -4,6 +4,16 @@ This unpacked Chrome extension saves the article already loaded in your tab. You
 
 **Upgrading the earlier prototype** — Its device-only `arctic:extension-local` database stays separate, with no automatic import or upload. Removing the extension deletes its local profiles, including unsynced changes.
 
+## Disposable preview
+
+After building packages and the default extension, run
+`bun run heavy node apps/arctic/Browser/extension/try.mjs` from the root.
+It starts a temporary local API and a fresh Chromium profile, signs in with
+a test account and opens a Guardian article. Use the toolbar action or
+⌘⇧Y to save. Select a passage, highlight it, then search in the first tab.
+Closing Chromium discards the temporary profile and account. Pass
+`--smoke` to check the connection without opening a browser window.
+
 ## Try it locally
 
 From the Workbench root with the pinned Node version and Bun dependencies installed, run
@@ -14,7 +24,7 @@ bun run heavy bun run --cwd apps/arctic/Browser build:extension
 node apps/arctic/Browser/extension/local.mjs
 ```
 
-The last command starts the local web app on 49172, API on 49176 and inspector on 49175. It computes the unpacked ID from this folder on macOS and Linux and passes the exact Chrome origin as `ARCTIC_EXTENSION_ORIGIN`. Check the displayed ID against Chrome’s Extensions page. Keep this opt-in binding separate from `APP_ORIGINS`. This build has no production configuration.
+The last command starts the local web app on 49172, API on 49176 and inspector on 49175. It computes the unpacked ID from this folder on macOS and Linux and passes the exact Chrome origin as `ARCTIC_EXTENSION_ORIGIN`. Check the displayed ID against Chrome’s Extensions page. Keep this opt-in binding separate from `APP_ORIGINS`. This default build connects to localhost only.
 
 To isolate worktrees, set `SHARED_APP_PORT`, `SHARED_API_PORT` and `SHARED_INSPECTOR_PORT` before both the build and local commands. Use a separate browser profile for each stack because localhost cookies are shared across ports.
 
@@ -22,7 +32,7 @@ In Chrome 116 or newer, open `chrome://extensions`, enable Developer mode, choos
 
 1. Open [local Arctic](http://localhost:49172/shelf) and sign in with a synthetic local account. Click Arctic in the Chrome toolbar. Wait for **Connected to Arctic**. Starting on a publisher instead offers **Connect to Arctic** and opens the shelf. If asked to sign in, do so there and click the toolbar icon. Return to the article and click Arctic to save.
 2. Visit [Go Slices](https://go.dev/blog/slices-intro) or another public article. Click Arctic to save, or press ⌘⇧Y on Mac, Ctrl+Shift+Y elsewhere. Chrome may already have assigned the shortcut to another extension. The extension icon gains a check when the copy is stored. A failed save shows an exclamation point.
-3. Select text and choose an ink colour or press H. Click a highlight to change its colour, edit a note or remove it.
+3. Select text and choose an ink colour or press H. Click a highlight to change its colour or remove it. Write notes in Arctic view, where the publisher cannot listen to typing in the editor.
 4. Click the small horizon mark in the page’s upper right. **Highlights** lists your passages and jumps to the one you choose. **Arctic view** opens the clean copy in place. Choose **Original** or press Escape to return with the site’s scroll position intact.
 5. On a fresh page load, activate Arctic again to resume. Removing the unpacked extension removes its local data.
 
@@ -45,6 +55,17 @@ Publisher tabs share a reading position. The first valid checkpoint at a given m
 The key keeps document query fields intact and removes five common UTM fields and fragments. Moved URLs and hash-routed sites need a separate identity policy. A selection has to map into the extracted text and back to the same source offset. The matcher ignores whitespace and soft hyphens and scores neighbours for repeated text. When Arctic cannot match a selection uniquely, the toolbar offers Copy and leaves the native selection intact. Pressing H checks the live selection again. No unmatched passage is added. Reading positions outside the saved text retain progress without syncing the publisher paragraph. If an existing passage no longer matches the publisher, it stays in the saved copy.
 
 This prototype targets ordinary public articles in the main document with window scrolling. It does not fetch embedded media in the saved view. Closed shadow DOM articles, frames, dynamic replacement of prose, subscriber pages and short previews can fail extraction or matching. Changes from other tabs refresh on focus.
+
+## Release build
+
+Run `bun run heavy bun run --cwd apps/arctic/Browser build:extension --release`
+to generate `dist-extension-release`. It requests persistent access only to
+`arctic.zsheng.app` and `api.zsheng.app`. The local and release folders have
+different extension IDs and independent storage. Building does not register
+an extension or change the live API. Before release, configure only the
+published ID as `ARCTIC_EXTENSION_ORIGIN=chrome-extension://<id>` on the API,
+deploy the web account events and verify sign-in and revocation in Chrome.
+Do not register a temporary unpacked ID on the live server.
 
 ## Verify
 

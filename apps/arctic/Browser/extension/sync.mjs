@@ -191,21 +191,29 @@ try {
       getSelection().addRange(range);
     });
   await wait(570);
+  assert(!(await rect('[aria-label="Note"]')));
   await click('[aria-label="Highlight yellow"]');
   await target(".arctic-stroke");
   await wait(1000);
   if (!dir) {
     // A late publisher update can invalidate a selection after the bar opens.
-    await page.locator("article p").first().evaluate((p) => getSelection().selectAllChildren(p));
+    await page
+      .locator("article p")
+      .first()
+      .evaluate((p) => getSelection().selectAllChildren(p));
     await target('[aria-label="Highlight yellow"]');
+    await page.evaluate(() =>
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true })),
+    );
+    assert(await page.evaluate(() => !getSelection().isCollapsed));
     const late = "The ice report arrived after publication.";
     await page.evaluate((text) => {
       const node = document.createElement("p");
       node.textContent = text;
       document.querySelector("article p").after(node);
       getSelection().selectAllChildren(node);
-      node.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
     }, late);
+    await page.keyboard.press("h");
     await target(".passage-row [role=status]");
     assert(!(await rect('[aria-label="Highlight yellow"]')));
     assert(!(await rect('[aria-label="Note"]')));
@@ -215,11 +223,14 @@ try {
     assert.equal(await page.evaluate(() => getSelection().toString()), late);
     await page.evaluate(() => getSelection().removeAllRanges());
     assert.match(await page.locator("article [contenteditable] em").innerText(), /Private draft/);
-    await page.locator("article [contenteditable]").first().evaluate((node) => {
-      node.insertAdjacentHTML("afterend", '<div style="height:100vh"></div>');
-      node.scrollIntoView();
-      scrollBy(0, -60);
-    });
+    await page
+      .locator("article [contenteditable]")
+      .first()
+      .evaluate((node) => {
+        node.insertAdjacentHTML("afterend", '<div style="height:100vh"></div>');
+        node.scrollIntoView();
+        scrollBy(0, -60);
+      });
     await poll(async () => {
       const positions = (await rows("arctic-reading")).filter((r) =>
         r.key.startsWith("session/position/"),
@@ -244,6 +255,25 @@ try {
   const prose = frame.locator(".study-sheet .prose");
   await prose.waitFor();
   assert((await prose.innerText()).includes("Ice that had held all winter"));
+  if (!dir) {
+    const position = () =>
+      sw.evaluate(
+        async (url) =>
+          (await chrome.runtime.sendMessage({ target: "store", url, request: { op: "read" } }))
+            .value.position,
+        article,
+      );
+    const beforeFind = await position();
+    await frame.getByRole("button", { name: "Find in article" }).click();
+    const input = frame.getByRole("searchbox", { name: "Find in article" });
+    await input.fill("logbook");
+    await frame.locator(".article-find").getByText("1 / 1").waitFor();
+    await wait(450);
+    assert.deepEqual(await position(), beforeFind);
+    await input.press("Escape");
+    await input.waitFor({ state: "hidden" });
+    await prose.waitFor();
+  }
   await wait(1200);
   await page.keyboard.press("Escape");
   await wait(450);
@@ -290,11 +320,35 @@ try {
   if (dir) await page.screenshot({ path: dir + "/library.png" });
   if (dir) console.log("video", await page.video().path());
   if (!dir) {
+    await page.goto(web + "/shelf");
+    await page.locator(".shelf-find input").fill('"Ice that had held all winter"');
+    await page.getByRole("button", { name: "Search inside all articles" }).click();
+    await page.locator(".shelf-row mark").first().waitFor();
+    console.log("web full-text search found the extension-only sentence");
     await open();
     await target(".arctic-stroke");
     const before = await rows("arctic");
     assert.equal(before.filter((r) => r.key.startsWith("library/")).length, 1);
     console.log("reopened one saved link");
+    await sw.evaluate(async (url) => {
+      const message = (request, lease) =>
+        chrome.runtime.sendMessage({ target: "store", url, request, lease });
+      const { lease, value } = await message({ op: "read" });
+      const id = value.marks[0].id;
+      const edit = (previousNote, fields) =>
+        message({ op: "edit", id, previousNote, fields }, lease);
+      const updates = await Promise.all([
+        edit("", { note: "draft" }),
+        edit("draft", { note: "finished" }),
+        edit("", { colour: "sage" }),
+      ]);
+      if (updates.some((r) => r.error) || updates[2].value.marks[0].note !== "finished")
+        throw Error("A queued edit erased the note");
+      if (!(await edit("", { note: "stale" })).error)
+        throw Error("A stale editor overwrote the note");
+      if (!(await edit("", { deletedAt: Date.now() })).error)
+        throw Error("A stale delete removed the note");
+    }, article);
     // Deliver competing tab updates to the same serialized extension store.
     const checkpoints = await sw.evaluate(async (url) => {
       const send = (request, lease) =>
@@ -430,10 +484,16 @@ try {
         }),
       },
     ];
+    const visited = article + "-visited";
+    const historyKey = "library/" + createHash("sha256").update(visited).digest("hex");
+    const history = {
+      key: historyKey,
+      value: JSON.stringify({ url: visited, saved: false, read: true, lastVisitedAt: 700000000 }),
+    };
     const seed = await ctx.request.post(api + "/api/apps/arctic/sync/v3/push", {
       headers: { ...headers, "X-Device-ID": "iphone", "X-Sync-Scope": await scope("arctic") },
       data: {
-        changes: archived.map((row) => ({
+        changes: [...archived, history].map((row) => ({
           ...row,
           schemaVersion: 1,
           isDeleted: false,
@@ -442,14 +502,24 @@ try {
       },
     });
     assert.equal(seed.status(), 200);
-    await wake();
+    // The extension missed the phone save and encounters the URL offline.
+    await ctx.setOffline(true);
     await open("-archived");
-    await poll(async () => (await rows("arctic-content")).length === 2, "copy for a saved link");
+    await open("-visited");
+    await ctx.setOffline(false);
+    await wake();
+    await poll(
+      async () => (await rows("arctic-content")).length === 3,
+      "copies for archived and history links",
+    );
     await wake();
     const all = await rows("arctic");
     for (const row of archived)
       assert.equal(all.find((item) => item.key === row.key)?.value, row.value);
-    console.log("archived link acquired a copy without changing library fields");
+    const savedVisit = JSON.parse(all.find((row) => row.key === historyKey).value);
+    assert(savedVisit.saved && savedVisit.read && savedVisit.savedAt);
+    assert.equal(savedVisit.lastVisitedAt, 700000000);
+    console.log("archived link preserved, history link saved without losing the previous visit");
     const names = await sw.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
     assert(names.includes("arctic:" + user) && names.includes("arctic:" + b));
     await auth(false);

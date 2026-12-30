@@ -6,6 +6,7 @@ export type Request =
   | { op: "read" }
   | { op: "save"; html: string }
   | { op: "mark"; item: Annotation }
+  | { op: "edit"; id: string; previousNote: string; fields: Partial<Annotation> }
   | { op: "time"; key: string; value: string }
   | { op: "position"; position: Position }
   | { op: "frame"; token: string; passage?: string }

@@ -370,6 +370,7 @@ export function PassageLayer({
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (
+        (portal && !event.isTrusted) ||
         event.key.toLowerCase() !== "h" ||
         event.metaKey ||
         event.ctrlKey ||
@@ -647,29 +648,33 @@ export function PassageLayer({
                   }
                 />
                 <span className="passage-rule" />
-                <Tip label={passage?.note ? "Edit note" : "Add a note"}>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="Note"
-                    aria-expanded={bar.mode === "passage" && bar.note}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      if (passage && roomy) {
-                        setBar(null);
-                        setEditing(passage.id);
-                      } else if (passage)
-                        setBar({
-                          mode: "passage",
-                          id: passage.id,
-                          note: !(bar.mode === "passage" && bar.note),
-                        });
-                      else void highlight("yellow", true);
-                    }}
-                  >
-                    <StickyNote size={17} />
-                  </button>
-                </Tip>
+                {/* A publisher can observe composed key events across a closed
+                    shadow root. Notes are edited inside Arctic view only. */}
+                {!portal && (
+                  <Tip label={passage?.note ? "Edit note" : "Add a note"}>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Note"
+                      aria-expanded={bar.mode === "passage" && bar.note}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (passage && roomy) {
+                          setBar(null);
+                          setEditing(passage.id);
+                        } else if (passage)
+                          setBar({
+                            mode: "passage",
+                            id: passage.id,
+                            note: !(bar.mode === "passage" && bar.note),
+                          });
+                        else void highlight("yellow", true);
+                      }}
+                    >
+                      <StickyNote size={17} />
+                    </button>
+                  </Tip>
+                )}
                 <CopyIconButton text={readCopyText} />
                 {shareButton}
                 {passage && (
@@ -685,7 +690,8 @@ export function PassageLayer({
                   </Tip>
                 )}
               </div>
-              {!roomy &&
+              {!portal &&
+                !roomy &&
                 passage &&
                 bar.mode === "passage" &&
                 (bar.note || passage.note) && (
@@ -693,8 +699,10 @@ export function PassageLayer({
                     key={passage.id}
                     value={passage.note}
                     autoFocus={bar.mode === "passage" && bar.note}
-                    onSave={(note) =>
-                      void edit(passage, { note }).catch(reportError)
+                    onSave={(note, previous) =>
+                      void edit({ ...passage, note: previous }, { note }).catch(
+                        reportError,
+                      )
                     }
                   />
                 )}
@@ -1244,7 +1252,7 @@ function NoteEditor({
 }: {
   value: string;
   autoFocus?: boolean;
-  onSave: (note: string) => void;
+  onSave: (note: string, previous: string) => void;
   placeholder?: string;
 }) {
   const [draft, setDraft] = useState(value);
@@ -1256,15 +1264,18 @@ function NoteEditor({
   useEffect(() => {
     if (draft === saved.current) return;
     const timer = setTimeout(() => {
+      // Consecutive drafts can queue before the first save is acknowledged.
+      const previous = saved.current;
       saved.current = draft;
-      save.current(draft);
+      save.current(draft, previous);
     }, 600);
     return () => clearTimeout(timer);
   }, [draft]);
   // Leaving saves at once.
   useEffect(
     () => () => {
-      if (latest.current !== saved.current) save.current(latest.current);
+      if (latest.current !== saved.current)
+        save.current(latest.current, saved.current);
     },
     [],
   );

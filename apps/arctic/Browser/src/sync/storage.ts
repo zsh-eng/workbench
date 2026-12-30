@@ -24,6 +24,8 @@ type Pending = {
   key: string;
   hlc: SyncHlc;
   rev: number;
+  /** The explicit Save behind an otherwise low-priority library insert. */
+  saveIntent?: SyncHlc;
   patch?: Fields;
   base?: Fields;
   value?: string;
@@ -31,7 +33,12 @@ type Pending = {
 };
 
 type Snapshot = { key: string; row?: Stored; pending?: Pending };
-type Write = { key: string; value: string; isDeleted?: boolean };
+type Write = {
+  key: string;
+  value: string;
+  isDeleted?: boolean;
+  initialOnly?: boolean;
+};
 type View = { value: string; isDeleted: boolean };
 
 const same = (left: unknown, right: unknown) =>
@@ -283,10 +290,25 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     );
     for (const [i, change] of changes.entries()) {
       const item = state[i]!;
+      const existing = this.project(item.row, item.pending);
+      if (change.initialOnly && existing && !existing.isDeleted) continue;
+      // An offline capture may be racing an existing copy or phone save.
+      // Use the minimum logical clock for unseen defaults. Even if a real
+      // edit lands between pull and push, it wins at the server. Explicit
+      // resaves over a known deletion still advance the ordinary clock.
       item.pending = {
         ns: this.ns,
         key: change.key,
-        hlc: this.tick(item.row, item.pending),
+        hlc:
+          change.initialOnly && !existing
+            ? { wallTimeMs: 0, counter: 0 }
+            : this.tick(item.row, item.pending),
+        ...(change.initialOnly &&
+        !existing &&
+        this.ns === "arctic" &&
+        change.key.startsWith("library/")
+          ? { saveIntent: this.tick() }
+          : {}),
         rev: (item.pending?.rev ?? 0) + 1,
         value: change.value,
         isDeleted: change.isDeleted ?? false,
@@ -357,6 +379,25 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
 
   /** Records whose fields this browser changed: the base, the edit and the newer record merge. */
   private rebase(pending: Pending, record: SyncRecord): Pending | null {
+    // Another device may have visited but never saved the URL. Merge
+    // only the user's Save, keeping all of the remote History fields.
+    if (
+      pending.saveIntent &&
+      pending.value &&
+      !record.isDeleted &&
+      compareSyncHlc(record.hlc, pending.saveIntent) < 0
+    ) {
+      const base = JSON.parse(record.value);
+      if (!base.saved)
+        return {
+          ns: pending.ns,
+          key: pending.key,
+          rev: pending.rev + 1,
+          hlc: pending.saveIntent,
+          base,
+          patch: { saved: true, savedAt: JSON.parse(pending.value).savedAt },
+        };
+    }
     const later = compareSyncHlc(record.hlc, pending.hlc) >= 0;
     if (!pending.patch) return later ? null : pending;
     if (record.isDeleted) return null;

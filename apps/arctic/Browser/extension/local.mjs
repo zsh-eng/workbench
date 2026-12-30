@@ -16,7 +16,7 @@ export { api, web };
 const build = realpathSync(new URL("../dist-extension/", import.meta.url));
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
-export async function stack(publisher) {
+export async function stack(publisher, { temporary = !!publisher } = {}) {
   const config = JSON.parse(readFileSync(join(build, "manifest.json"), "utf8"));
   if (
     !config.content_scripts[0].include_globs.includes(web + "/*") ||
@@ -35,10 +35,12 @@ export async function stack(publisher) {
       probe.close();
     }
   }
-  const scratch = publisher ? realpathSync(mkdtempSync(join(tmpdir(), "arctic-page-"))) : undefined;
+  const scratch = temporary ? realpathSync(mkdtempSync(join(tmpdir(), "arctic-page-"))) : undefined;
   const folder = scratch ? join(scratch, "extension") : build;
   if (scratch) {
     cpSync(build, folder, { recursive: true });
+  }
+  if (publisher && scratch) {
     const path = join(folder, "manifest.json");
     const manifest = JSON.parse(readFileSync(path, "utf8"));
     manifest.host_permissions.push(publisher);

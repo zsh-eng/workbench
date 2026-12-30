@@ -258,6 +258,10 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
       window.removeEventListener("pagehide", save);
     };
   }, [frame, url, saved]);
+  async function edit(item: Annotation, fields: Partial<Annotation>) {
+    const next = await send(url, { op: "edit", id: item.id, previousNote: item.note, fields });
+    if (next) setData(next);
+  }
   async function write(item: Annotation) {
     // New selections already use the saved copy's coordinates. An edit
     // comes from the live page, so retain the original quote and context.
@@ -340,7 +344,7 @@ function Overlay({ root, initial, url }: { root: HTMLDivElement; initial: Snapsh
         annotations={marks}
         project={saved.project}
         save={write}
-        edit={(item, fields) => write({ ...item, ...fields, updatedAt: Date.now() })}
+        edit={edit}
       />
       <Toaster portal={portal} />
       {frame && (
@@ -392,9 +396,15 @@ async function start() {
   try {
     if (!url) throw Error("Open a public article to save with Arctic.");
     const known = await send(url, { op: "read" });
+    // The account check can outlive a same-document navigation. Never
+    // snapshot the new page under the previous article's identity.
+    if (!reader && address(location.href) !== url) {
+      host.remove();
+      await send(url, { op: "clear" });
+      return;
+    }
     const initial =
-      known ??
-      (!reader ? await send(url, { op: "save", html: articleSnapshot() }) : null);
+      known ?? (!reader ? await send(url, { op: "save", html: articleSnapshot() }) : null);
     if (!initial) throw Error("No local copy of this article.");
     if (!reader && address(location.href) !== url) {
       host.remove();

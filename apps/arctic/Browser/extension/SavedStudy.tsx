@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Study } from "../src/typography/Study";
 import { HighlightChoices } from "../src/typography/HighlightChoices";
-import { capturePlace, restorePlace } from "../src/place";
+import { capturePlace, restorePlace, type Position } from "../src/place";
 import { resolve, type Annotation } from "../src/annotations";
 import { reportError } from "../src/state";
 import { send, scrollTime, type Snapshot } from "./messages";
@@ -62,7 +62,12 @@ function Tracking({
   original,
   clock,
   flush,
-}: Props & { flush: RefObject<() => void> }) {
+  finding,
+}: Props & { flush: RefObject<() => void>; finding: boolean }) {
+  const searching = useRef(finding);
+  useLayoutEffect(() => {
+    searching.current = finding;
+  }, [finding]);
   useLayoutEffect(() => {
     const root = document.querySelector(".study-sheet .prose")!;
     let active = true,
@@ -71,7 +76,13 @@ function Tracking({
     let savedAt: number | undefined;
     const save = () => {
       clearTimeout(timer);
-      if (last === scrollY || !root.isConnected || !root.getClientRects().length) return;
+      if (
+        searching.current ||
+        last === scrollY ||
+        !root.isConnected ||
+        !root.getClientRects().length
+      )
+        return;
       last = scrollY;
       const position = capturePlace(root);
       if (savedAt !== undefined) position.savedAt = savedAt;
@@ -79,6 +90,7 @@ function Tracking({
       void send(url, { op: "position", position }).catch(reportError);
     };
     const move = () => {
+      if (searching.current) return;
       if (scrollY !== last) savedAt = scrollTime();
       clearTimeout(timer);
       timer = window.setTimeout(save, 320);
@@ -87,6 +99,7 @@ function Tracking({
       if (
         e.key === "Escape" &&
         !e.defaultPrevented &&
+        !searching.current &&
         !document.querySelector(".study-menu,.passage-bar,[role=dialog]")
       ) {
         save();
@@ -122,11 +135,12 @@ function Tracking({
       window.removeEventListener("keydown", key);
     };
   }, [url, initial, passage, original, flush]);
-  return clock;
+  return finding ? null : clock;
 }
 
 export function SavedStudy(props: Props) {
   const { initial, url, original } = props;
+  const lookup = useRef<Position | null>(null);
   const flush = useRef(() => {});
   const [annotations, setAnnotations] = useState(initial.marks);
   useEffect(() => {
@@ -139,6 +153,10 @@ export function SavedStudy(props: Props) {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [url]);
+  async function edit(item: Annotation, fields: Partial<Annotation>) {
+    const next = await send(url, { op: "edit", id: item.id, previousNote: item.note, fields });
+    if (next) setAnnotations(next.marks);
+  }
   async function save(item: Annotation) {
     const next = await send(url, { op: "mark", item });
     if (next) setAnnotations(next.marks);
@@ -155,12 +173,13 @@ export function SavedStudy(props: Props) {
         backLabel: "Original",
         resume: initial.position,
         actions: (items, reveal) => <Highlights items={items} reveal={reveal} />,
-        tracking: <Tracking {...props} flush={flush} />,
+        lookup,
+        tracking: (finding) => <Tracking {...props} flush={flush} finding={finding} />,
         after: null,
         marks: {
           annotations,
           save,
-          edit: (item, fields) => save({ ...item, ...fields, updatedAt: Date.now() }),
+          edit,
         },
       }}
     />
