@@ -77,7 +77,7 @@ flowchart TB
 | Diff rendering, line virtualization, context | `@pierre/diffs` 1.6.4; one CodeView, no second virtualizer                             |
 | File trees                                   | `@pierre/trees`                                                                        |
 | Syntax tokens                                | `@pierre/highlights` ([syntax highlighting](#syntax-highlighting))                     |
-| Editing                                      | CodeMirror 6 and `@workbench/markdown-editor`, loaded on demand                            |
+| Editing                                      | CodeMirror 6 and `@workbench/markdown-editor`, loaded on demand                        |
 | Selectors, menus, dialogs, tooltips          | `@base-ui/react`                                                                       |
 | Layout, themes, focus, density               | StyleX and a small CSS reset                                                           |
 | Markdown                                     | Pierre Words in a worker, and rehype-stringify; KaTeX and Pele on demand               |
