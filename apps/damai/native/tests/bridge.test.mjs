@@ -18,6 +18,7 @@ await test("only opted-in web surfaces expose their own immutable Journal origin
         });
         const bridge = window.damaiNative;
         assert(Object.isFrozen(bridge));
+        assert.equal(typeof bridge.pickJournalBackup, platform === "ios" ? "undefined" : "function");
         assert.equal(bridge.hubOrigin ?? "", hubOrigin);
         assert.equal(bridge.journalOrigin ?? "", platform === "ios" ? "" : journalOrigin);
       }
@@ -218,6 +219,69 @@ await test("Journal photos share the document queue and retain originals separat
 await test("Journal media requires a current user gesture", async (t) => {
   const native = android(t, () => assert.fail("Unexpected device request"), false);
   await assert.rejects(native.pickJournalPhotos(false), /Tap the photo button/);
+  await assert.rejects(native.pickJournalBackup(), /Tap Restore/);
+});
+
+await test("Journal opens one disk-backed archive without reading it over the bridge", async () => {
+  for (const platform of ["macos", "android"]) {
+    const window = new EventTarget();
+    window.top = window;
+    window.navigator = { userActivation: { isActive: true } };
+    let input;
+    const document = {
+      currentScript: { dataset: { platform } },
+      body: {
+        append(element) {
+          assert.equal(input, undefined);
+          input = element;
+        },
+      },
+      createElement(tag) {
+        assert.equal(tag, "input");
+        return {
+          click() {
+            assert.equal(this.type, "file");
+            assert.equal(this.accept, "application/x-tar");
+            assert.ok(!this.multiple);
+          },
+          remove() {
+            assert.equal(this.onchange, null);
+            input = undefined;
+          },
+        };
+      },
+    };
+    runInNewContext(source, { window, document });
+    const native = window.damaiNative;
+    const file = new File([], "Journal.TAR");
+    Object.defineProperty(file, "size", { value: 2 ** 31 + 1 });
+    file.slice = file.arrayBuffer = () => assert.fail("Picker read the archive");
+    const select = (...files) => {
+      const pending = native.pickJournalBackup();
+      input.files = files;
+      input.onchange(new Event("change"));
+      return pending;
+    };
+    assert.equal(await select(file), file);
+    await assert.rejects(select(file, file), /one nonempty/);
+    await assert.rejects(select(new File([], "empty.tar")), /one nonempty/);
+    await assert.rejects(select(new File(["x"], "not.tar.zip")), /one nonempty/);
+    await assert.rejects(select(new File(["x"], "../outside.tar")), /one nonempty/);
+    const cancelled = native.pickJournalBackup();
+    await assert.rejects(native.pickFiles(), /current file transfer/);
+    input.oncancel(new Event("cancel"));
+    assert.equal(await cancelled, undefined);
+    const controller = new AbortController();
+    const picking = native.pickJournalBackup(controller.signal);
+    controller.abort();
+    await assert.rejects(picking, { name: "AbortError" });
+    await assert.rejects(native.pickJournalBackup(controller.signal), { name: "AbortError" });
+    const leaving = native.pickJournalBackup();
+    window.dispatchEvent(new Event("pagehide"));
+    assert.equal(await leaving, undefined);
+    assert.equal(await select(file), file);
+    assert.equal(input, undefined);
+  }
 });
 
 await test("a subframe does not receive a native capability", () => {

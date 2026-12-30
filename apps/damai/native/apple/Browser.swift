@@ -4,6 +4,7 @@ import UIKit
 import SafariServices
 #else
 import AppKit
+import UniformTypeIdentifiers
 #endif
 
 struct Shortcut {
@@ -129,12 +130,43 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func accepts(_ message: WKScriptMessage) -> Bool {
-        let frame = message.frameInfo
+        message.webView === web && accepts(message.frameInfo)
+    }
+
+    private func accepts(_ frame: WKFrameInfo) -> Bool {
         let origin = frame.securityOrigin
-        return message.webView === web && frame.isMainFrame && origin.protocol == "http"
+        return frame.isMainFrame && origin.protocol == "http"
             && origin.host == BundledSite.host && origin.port == Int(BundledSite.port)
             && BundledSite.isMainPage(web.url)
     }
+
+    #if os(macOS)
+    // Reserve the single-file panel for Restore. Vault imports and
+    // photos keep using the bounded document bridge.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        guard webView === web, accepts(frame), !parameters.allowsDirectories, !parameters.allowsMultipleSelection,
+              let window = web.window, window.isKeyWindow, window.attachedSheet == nil,
+              let tar = UTType(filenameExtension: "tar") else { completionHandler(nil); return }
+        let panel = NSOpenPanel()
+        panel.title = "Open Journal Backup"
+        panel.allowedContentTypes = [tar]
+        panel.resolvesAliases = false
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, self?.accepts(frame) == true else { completionHandler(nil); return }
+            guard Documents.isJournalBackup(panel.urls) else {
+                completionHandler(nil)
+                let alert = NSAlert()
+                alert.messageText = "Choose one nonempty .tar backup outside Damai’s private storage."
+                alert.beginSheetModal(for: window, completionHandler: nil)
+                return
+            }
+            completionHandler(panel.urls)
+        }
+    }
+    #endif
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

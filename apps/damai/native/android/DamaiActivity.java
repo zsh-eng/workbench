@@ -19,6 +19,7 @@ import android.view.Menu;
 import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
 import android.view.WindowInsetsController;
+import android.webkit.ValueCallback;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
 import android.webkit.WebResourceRequest;
@@ -43,12 +44,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class DamaiActivity extends Activity {
-    private static final int FILES = 1, FOLDER = 2, EXPORT = 3, PHOTOS = 4, CAMERA = 5;
+    private static final int FILES = 1, FOLDER = 2, EXPORT = 3, PHOTOS = 4, CAMERA = 5, BACKUP = 6;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private Documents documents;
     private WebView web;
     private WebMessagePort bridge;
     private WebMessagePort pendingPicker;
+    private ValueCallback<Uri[]> backup;
     private int pickerCode;
     private JournalPermissions permissions;
     private Uri camera;
@@ -287,6 +289,31 @@ public final class DamaiActivity extends Activity {
         }
     }
 
+    // Only the dedicated, single-file Restore input uses a WebView File.
+    // Some providers report a .tar as generic binary. Validate the actual
+    // selected document instead of trusting (or requiring) a MIME mapping.
+    boolean pickJournalBackup(ValueCallback<Uri[]> callback) {
+        if (pickerCode != 0 || backup != null) return false;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        try {
+            startActivityForResult(pick, BACKUP);
+            backup = callback;
+            pendingPicker = bridge;
+            pickerCode = BACKUP;
+            return true;
+        } catch (ActivityNotFoundException | SecurityException error) {
+            Toast.makeText(this, "Unable to open the document picker.", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private void finishBackup(Uri uri) {
+        ValueCallback<Uri[]> callback = backup;
+        backup = null;
+        if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
+    }
+
     private void launchPicker(WebMessagePort port, Intent intent, int requestCode) {
         try {
             if (pickerCode != 0) throw new IllegalStateException("A document picker is already open.");
@@ -308,6 +335,22 @@ public final class DamaiActivity extends Activity {
         pendingPicker = null;
         pickerCode = 0;
         if (port == null || port != bridge) return;
+        if (code == BACKUP) {
+            if (result != RESULT_OK || data == null) { finishBackup(null); return; }
+            io.execute(() -> {
+                try {
+                    Uri archive = documents.journalBackup(this, data);
+                    runOnUiThread(() -> { if (bridge == port) finishBackup(archive); });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (bridge != port) return;
+                        finishBackup(null);
+                        Toast.makeText(this, "Choose one nonempty local .tar backup.", Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+            return;
+        }
         if (code == CAMERA) {
             // Android camera apps commonly return null data. Ignore any
             // alternate URI or thumbnail and read only our private output.
@@ -437,6 +480,7 @@ public final class DamaiActivity extends Activity {
 
     private void disconnect() {
         permissions.cancel();
+        finishBackup(null);
         discardCamera();
         if (bridge != null) bridge.close();
         bridge = null;

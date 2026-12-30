@@ -1,10 +1,16 @@
 package app.zsheng.damai;
 
+import android.content.ClipData;
 import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.provider.MediaStore;
@@ -96,6 +102,41 @@ final class Documents implements Closeable {
     private static long number(Cursor row, String column, long fallback) {
         int index = row.getColumnIndex(column);
         return index < 0 || row.isNull(index) ? fallback : row.getLong(index);
+    }
+
+    // Never pass arbitrary intent URIs (including private camera content)
+    // into Chromium. Require one explicit SAF grant and a regular local file.
+    Uri journalBackup(Context context, Intent data) throws IOException {
+        Uri uri = data.getData();
+        ClipData clip = data.getClipData();
+        if (clip != null) {
+            if (clip.getItemCount() != 1) throw new IOException("Choose one backup.");
+            Uri selected = clip.getItemAt(0).getUri();
+            if (uri != null && !uri.equals(selected)) throw new IOException("Ambiguous backup.");
+            uri = selected;
+        }
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ||
+            uri.getUserInfo() != null || DocumentsContract.isTreeUri(uri) ||
+            !DocumentsContract.isDocumentUri(context, uri) ||
+            context.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                != PackageManager.PERMISSION_GRANTED) throw new IOException("Invalid backup.");
+        String[] columns = { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE,
+                             Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS };
+        try (Cursor row = resolver.query(uri, columns, null, null, null)) {
+            if (row == null || !row.moveToFirst() || row.getCount() != 1 ||
+                Document.MIME_TYPE_DIR.equals(row.getString(2)) ||
+                (row.getInt(3) & Document.FLAG_VIRTUAL_DOCUMENT) != 0) throw new IOException("Invalid backup.");
+            String name = row.getString(0);
+            if (name == null || name.startsWith(".") || name.contains("/") || name.contains("\\") ||
+                name.indexOf('\0') >= 0 || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".tar")) {
+                throw new IOException("Choose a .tar backup.");
+            }
+            try (ParcelFileDescriptor file = resolver.openFileDescriptor(uri, "r")) {
+                long size = file == null ? -1 : file.getStatSize();
+                if (size <= 0 || (!row.isNull(1) && size != row.getLong(1))) throw new IOException("Invalid backup size.");
+            }
+        }
+        return uri;
     }
 
     void photos(List<Uri> urls, boolean camera) throws IOException {

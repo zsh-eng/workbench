@@ -1,10 +1,11 @@
 package app.zsheng.damai;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import java.util.function.BooleanSupplier;
@@ -12,20 +13,28 @@ import java.util.function.BooleanSupplier;
 /** Foreground only, for the packaged page. Never persist a WebView permission. */
 final class JournalPermissions extends WebChromeClient {
     static final int AUDIO = 21, LOCATION = 22;
-    private final Activity activity;
+    private final DamaiActivity activity;
     private final BooleanSupplier trusted;
     private PermissionRequest audio;
     private GeolocationPermissions.Callback location;
     private String origin;
     private int prompt;
 
-    JournalPermissions(Activity activity, BooleanSupplier trusted) {
+    JournalPermissions(DamaiActivity activity, BooleanSupplier trusted) {
         this.activity = activity;
         this.trusted = trusted;
     }
 
     @Override public void onReceivedTitle(WebView view, String title) {
         activity.setTitle(title);
+    }
+
+    @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+        String[] types = params.getAcceptTypes();
+        return prompt == 0 && trusted.getAsBoolean() && view.hasWindowFocus() &&
+            params.getMode() == FileChooserParams.MODE_OPEN && !params.isCaptureEnabled() &&
+            types != null && types.length == 1 && "application/x-tar".equals(types[0]) &&
+            activity.pickJournalBackup(callback);
     }
 
     private boolean eligible(String source) {

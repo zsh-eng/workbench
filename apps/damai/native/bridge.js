@@ -160,6 +160,48 @@
     return files;
   }
 
+  // Keep the WebView's disk-backed File. Large backups must be sliceable
+  // without first sending the entire archive over the document bridge.
+  async function pickJournalBackup(signal) {
+    signal?.throwIfAborted();
+    if (!window.navigator.userActivation?.isActive)
+      throw new Error("Tap Restore to choose a Journal backup.");
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/x-tar";
+    input.hidden = true;
+    begin();
+    try {
+      const event = await new Promise((resolve) => {
+        input.onchange = input.oncancel = resolve;
+        signal?.addEventListener("abort", resolve);
+        window.addEventListener("pagehide", resolve);
+        document.body.append(input);
+        input.click();
+      });
+      signal?.throwIfAborted();
+      if (event.type !== "change") return;
+      const files = input.files;
+      if (!files?.length) return;
+      const file = files[0];
+      if (
+        files.length !== 1 ||
+        file.name.includes("\0") ||
+        !/^[^./\\][^/\\]*\.tar$/i.test(file.name) ||
+        !Number.isSafeInteger(file.size) ||
+        file.size <= 0
+      )
+        throw new Error("Choose one nonempty .tar Journal backup.");
+      return file;
+    } finally {
+      signal?.removeEventListener("abort", input.onchange);
+      window.removeEventListener("pagehide", input.onchange);
+      input.onchange = input.oncancel = null;
+      input.remove();
+      busy = false;
+    }
+  }
+
   async function saveBlob(blob, filename, signal) {
     signal?.throwIfAborted();
     begin();
@@ -226,6 +268,7 @@
           return collect(false, !!camera);
         },
       }),
+      ...(platform !== "ios" && { pickJournalBackup }),
       pickFolder: () => collect(true),
       pickFiles: () => collect(false),
       pickFolderBatches: (signal) => pick(true, signal),

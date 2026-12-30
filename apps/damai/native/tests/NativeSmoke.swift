@@ -90,12 +90,36 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func testJournalSelection() throws {
+        let manager = FileManager.default
+        let root = Self.folder.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let archive = root.appendingPathComponent("Journal.TAR")
+        let alias = root.appendingPathComponent("link.tar")
+        let directory = root.appendingPathComponent("folder.tar")
+        try Data().write(to: archive, options: .withoutOverwriting)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: archive)
+        func accepted(_ urls: [URL]) -> Bool {
+            Documents.isJournalBackup(urls, privateFolders: [Self.folder])
+        }
+        check(!accepted([URL(fileURLWithPath: archive.path)]), "empty backup")
+        let handle = try FileHandle(forWritingTo: archive)
+        try handle.truncate(atOffset: 2_147_483_649) // Sparse. Never read the payload.
+        try handle.close()
+        check(accepted([archive]), "large Journal backup")
+        check(!accepted([archive, archive]) && !accepted([directory]) && !accepted([alias]), "unsafe backup")
+        check(!Documents.isJournalBackup([archive], privateFolders: [root]), "private backup")
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let file = Self.folder.appendingPathComponent("nested/test.md")
         do {
             let manager = FileManager.default
             try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try testCoordinatedReads()
+            try testJournalSelection()
             try Self.sample.write(to: file)
             let oversize = Self.folder.appendingPathComponent("oversize.md")
             try Data().write(to: oversize)

@@ -39,6 +39,20 @@ final class Documents: @unchecked Sendable {
 
     deinit { reset() }
 
+    #if os(macOS)
+    static func isJournalBackup(_ urls: [URL], privateFolders: [URL] = [
+        .libraryDirectory, .temporaryDirectory, Bundle.main.bundleURL,
+    ]) -> Bool {
+        guard urls.count == 1, let url = urls.first, url.isFileURL, !url.lastPathComponent.hasPrefix("."),
+              url.pathExtension.lowercased() == "tar",
+              let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey, .fileSizeKey]),
+              info.isRegularFile == true, info.isSymbolicLink != true, info.isAliasFile != true,
+              let size = info.fileSize, size > 0 else { return false }
+        let path = url.resolvingSymlinksInPath().path
+        return !privateFolders.contains { path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
+    }
+    #endif
+
     func select(_ urls: [URL]) throws {
         reset()
         guard urls.allSatisfy(\.isFileURL) else { throw TransferError.invalid }
