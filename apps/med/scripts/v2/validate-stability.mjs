@@ -8,6 +8,21 @@ export async function stability({ page, check, origin }) {
     await gate.promise;
     await route.continue();
   });
+  // A tiny second edit can be far from the start. The omitted 700 lines
+  // take one row. Both old and new last lines lack a final newline.
+  const patch = "**/api/reviews/*/targets/*/review";
+  await page.route(patch, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const marker = "\\ No newline at end of file\n";
+    const tail =
+      "@@ -740 +740 @@\n-\tprevious-reading-at-the-old-pier\n" +
+      marker +
+      "+\tupdated-reading-at-the-new-pier\n" +
+      marker;
+    json.patch = json.patch.replace(/\n(?=diff --git )/, "\n" + tail);
+    await route.fulfill({ response, json });
+  });
   const first = page.locator('[data-slot="review-file"] [data-slot="diff-file"]').first();
   try {
     await page
@@ -25,8 +40,47 @@ export async function stability({ page, check, origin }) {
         (await readable.innerText()).includes("tide brest 2026-10-15 --week") &&
         (await first.locator("[data-line]").count()) === 0,
     );
+    const last = readable.locator('[data-plain-line="740"]').last();
+    check(
+      "review: the distant edit, tabs and missing line endings are present",
+      (await last.innerText()).includes("updated-reading") &&
+        (await last.evaluate((el) => getComputedStyle(el).tabSize)) === "2" &&
+        (await readable.getByText("No newline at end of file").count()) === 2,
+    );
+    await readable.locator("[data-plain-line]").first().click();
+    await page.keyboard.press("Meta+f");
+    const find = page.getByLabel("Find in this page");
+    await find.fill("updated-reading");
+    await page.waitForFunction(
+      () => {
+        const current = CSS.highlights.get("med-v2-find-on");
+        const range = current && [...current][0];
+        return (
+          range?.startContainer.parentElement.closest('[data-plain-line="740"]') &&
+          range.getBoundingClientRect().top > 0 &&
+          range.getBoundingClientRect().bottom < innerHeight
+        );
+      },
+      undefined,
+      { timeout: 3500 },
+    );
+    check("review: Find brings a match into view without waiting for syntax", true);
+    await find.press("Escape");
+    await last.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
     gate.resolve();
-    await first.locator("[data-line]").first().waitFor({ timeout: 14000 });
+    await first.locator("[data-line]").first().waitFor({ state: "attached", timeout: 14000 });
+    check(
+      "review: a selection survives the arrival of syntax",
+      (await page.evaluate(() => getSelection().toString())).includes("updated-reading") &&
+        (await readable.isVisible()),
+    );
+    await page.evaluate(() => getSelection().removeAllRanges());
     await readable.waitFor({ state: "detached" });
     const drawn = await first.evaluate((el) => el.offsetHeight);
     check(
@@ -37,6 +91,7 @@ export async function stability({ page, check, origin }) {
   } finally {
     gate.resolve();
     await page.unroute(highlight);
+    await page.unroute(patch);
   }
   // Registration always stays in the browser. A late response describes
   // the submitted folder, never the next path that the reader is typing.

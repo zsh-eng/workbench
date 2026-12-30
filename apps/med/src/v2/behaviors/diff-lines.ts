@@ -34,6 +34,23 @@ export function diffsOfPatchAfter(patch: string, before?: PatchDiffs): PatchDiff
   return { diffs, parts };
 }
 
+/** Number of code rows the reader actually sees. The file-wide count
+ * includes unchanged stretches collapsed to a single separator. */
+export function visibleDiffLines(file: FileDiffMetadata): number {
+  let lines = 0;
+  for (const hunk of file.hunks) {
+    lines += hunk.unifiedLineCount;
+    const last = hunk.hunkContent.at(-1);
+    if (last?.type === "context") {
+      if (hunk.noEOFCRAdditions || hunk.noEOFCRDeletions) lines++;
+    } else if (last) {
+      if (last.deletions && hunk.noEOFCRDeletions) lines++;
+      if (last.additions && hunk.noEOFCRAdditions) lines++;
+    }
+  }
+  return lines;
+}
+
 /** Unified display order, shared by Find and the first, uncoloured paint.
  * Read an unchanged line from the new side, and removals before additions.
  */
@@ -41,6 +58,7 @@ export function eachDiffLine(
   file: FileDiffMetadata,
   read: (side: DiffSide, index: number, line: number, context?: boolean) => void,
   gap?: (lines: number) => void,
+  endMarker?: (side?: DiffSide) => void,
 ) {
   for (const hunk of file.hunks) {
     if (hunk.collapsedBefore) gap?.(hunk.collapsedBefore);
@@ -51,12 +69,17 @@ export function eachDiffLine(
       if (part.type === "context") {
         for (let at = 0; at < part.lines; at++)
           read("new", part.additionLineIndex + at, added(part.additionLineIndex + at), true);
+        if (part === hunk.hunkContent.at(-1) && (hunk.noEOFCRAdditions || hunk.noEOFCRDeletions))
+          endMarker?.();
         continue;
       }
       for (let at = 0; at < part.deletions; at++)
         read("old", part.deletionLineIndex + at, removed(part.deletionLineIndex + at));
+      const last = part === hunk.hunkContent.at(-1);
+      if (last && part.deletions && hunk.noEOFCRDeletions) endMarker?.("old");
       for (let at = 0; at < part.additions; at++)
         read("new", part.additionLineIndex + at, added(part.additionLineIndex + at));
+      if (last && part.additions && hunk.noEOFCRAdditions) endMarker?.("new");
     }
   }
 }

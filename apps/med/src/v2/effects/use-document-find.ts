@@ -130,9 +130,11 @@ function matchesIn(root: Element, pattern: RegExp, most: number, also = -1): Fou
   return found;
 }
 
-/** The row of a line in Pierre's shadow root, on its side. */
-function lineRow(root: ShadowRoot, side: DiffSide, line: number): Element | null {
-  for (const row of root.querySelectorAll<HTMLElement>(`[data-line="${line}"]`)) {
+/** The row of a line on the first paint or in Pierre’s shadow root. */
+function lineRow(root: ShadowRoot | Element, side: DiffSide, line: number): Element | null {
+  for (const row of root.querySelectorAll<HTMLElement>(
+    `[data-line="${line}"], [data-plain-line="${line}"]`,
+  )) {
     const removed = row.dataset.lineType === "change-deletion";
     if (removed === (side === "old")) return row;
   }
@@ -196,9 +198,11 @@ function matchesOf(view: HTMLElement, pattern: RegExp, target: FindTarget | unde
     if (found) all.push(...found.ranges);
     if (aimed) current = found?.at;
     for (const file of row.querySelectorAll<HTMLElement>("[data-diff-file]")) {
-      const root = file.querySelector("diffs-container")?.shadowRoot;
+      const root =
+        file.querySelector('[data-slot="plain-diff"]') ??
+        file.querySelector("diffs-container")?.shadowRoot;
       if (!root) continue;
-      for (const line of root.querySelectorAll("[data-line]")) {
+      for (const line of root.querySelectorAll("[data-line], [data-plain-line]")) {
         if (all.length >= MOST) break;
         all.push(...matchesIn(line, pattern, MOST - all.length).ranges);
       }

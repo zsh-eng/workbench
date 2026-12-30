@@ -1,13 +1,14 @@
 import {
-  getHighlighterIfLoaded,
   type DiffLineAnnotation,
   type FileDiffMetadata,
   type SelectedLineRange,
 } from "@pierre/diffs";
 import { FileDiff, type FileDiffOptions } from "@pierre/diffs/react";
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
+import { useMemo, type PointerEvent, type ReactNode } from "react";
 import { FIND_CURRENT, FIND_MATCH } from "@/v2/effects/use-document-find";
+import { visibleDiffLines } from "@/v2/behaviors/diff-lines";
+import { useDiffReady } from "@/v2/primitives/code/use-diff-ready";
 import { PlainDiff } from "@/v2/primitives/code/PlainDiff";
 import { CODE_HIGHLIGHTER, CODE_THEMES } from "@/v2/theme/code";
 import { motion } from "@/v2/theme/shared";
@@ -17,9 +18,8 @@ import { font, tokens } from "@/v2/theme/tokens.stylex";
 // An estimate until Pierre has drawn the rows. A large gap in the patch is
 // one separator, even when thousands of unchanged lines sit behind it.
 export function diffHeight(file: FileDiffMetadata) {
-  let height = 16;
+  let height = 16 + visibleDiffLines(file) * 21;
   for (const hunk of file.hunks) {
-    height += hunk.unifiedLineCount * 21;
     if (hunk.collapsedBefore) height += hunk === file.hunks[0] ? 40 : 48;
   }
   return height;
@@ -60,9 +60,7 @@ export function DiffLines<Annotation>({
 }) {
   // The worker may still be starting when React mounts the diff. Keep
   // the space through that gap. Later highlight passes keep the old lines.
-  const [painted, setPainted] = useState(
-    () => !file.hunks.length || Boolean(getHighlighterIfLoaded({ theme: CODE_THEMES })),
-  );
+  const { painted, drawn } = useDiffReady(file);
   const theme = useScopeTheme();
   const options = useMemo<FileDiffOptions<Annotation, undefined>>(
     () => ({
@@ -81,14 +79,14 @@ export function DiffLines<Annotation>({
         if (phase === "unmount") return;
         // The first callback can be for an empty host while the worker
         // loads. Only remove the reservation once it contains lines.
-        if (node.shadowRoot?.querySelector("[data-line]")) setPainted(true);
+        drawn(node);
         onDrawn?.();
       },
       unsafeCSS: `[data-utility-button]::before { inset: 0; }
         [data-separator-content] { font-size: 11.5px; letter-spacing: 0.01em; }
         ${FIND_CSS}`,
     }),
-    [theme, onLines, onDrawn],
+    [theme, onLines, onDrawn, drawn],
   );
   // Pierre makes the control beside a line's number, with no name, and puts
   // it on the line that has the pointer. Pierre hears the pointer first, so
@@ -106,7 +104,7 @@ export function DiffLines<Annotation>({
   // Pierre directly, with no second copy of the rows.
   const plain =
     !painted &&
-    file.unifiedLineCount <= 250 &&
+    visibleDiffLines(file) <= 250 &&
     file.additionCharacterCount + file.deletionCharacterCount < 60000;
   return (
     <div
@@ -147,7 +145,7 @@ const tint = (colour: string, share: number) =>
 
 const styles = stylex.create({
   layers: { display: "grid", gridTemplateColumns: "minmax(0,1fr)", alignItems: "start" },
-  layer: { gridColumn: "1", gridRow: "1", minWidth: 0 },
+  layer: { visibility: "hidden", gridColumn: "1", gridRow: "1", minWidth: 0 },
   reserve: (height: number) => ({ position: "relative", minHeight: height }),
   reading: {
     position: "absolute",

@@ -10,7 +10,7 @@ import {
   underText,
   type UnderLine,
 } from "@/v2/behaviors/diff-comments";
-import { changedLines, quoteOf, showsLine } from "@/v2/behaviors/diff-lines";
+import { changedLines, quoteOf, showsLine, visibleDiffLines } from "@/v2/behaviors/diff-lines";
 import {
   anchorText,
   type CommentAnchor,
@@ -84,7 +84,7 @@ function DiffFile({
   const saved = wiring.drafts?.line(path);
   const [chosen, setChosen] = useState<boolean | undefined>(() => saved && true);
   const holdsActive = threads.some((thread) => thread.id === wiring.active);
-  const open = file !== undefined && (holdsActive || (chosen ?? file.unifiedLineCount <= LONG));
+  const open = file !== undefined && (holdsActive || (chosen ?? visibleDiffLines(file) <= LONG));
   // A move to a match opens the file, once for a move: the reader can close
   // it after that, and it stays closed until the next move.
   const [went, setWent] = useState<number>();

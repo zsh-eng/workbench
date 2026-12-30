@@ -21,7 +21,13 @@ export const PlainDiff = memo(function PlainDiff({ file }: { file: FileDiffMetad
           <span aria-hidden="true" {...stylex.props(styles.number)}>
             {line}
           </span>
-          <span {...stylex.props(styles.code)}>{value?.replace(/\r?\n$/, "")}</span>
+          <span
+            data-plain-line={line}
+            data-line-type={side === "old" ? "change-deletion" : undefined}
+            {...stylex.props(styles.code)}
+          >
+            {value?.replace(/\r?\n$/, "")}
+          </span>
         </div>,
       );
     },
@@ -32,6 +38,19 @@ export const PlainDiff = memo(function PlainDiff({ file }: { file: FileDiffMetad
           {...stylex.props(styles.gap, rows.length > 0 && styles.between)}
         >
           {count} unmodified {count === 1 ? "line" : "lines"}
+        </div>,
+      );
+    },
+    (side) => {
+      rows.push(
+        <div
+          key={"end" + rows.length}
+          {...stylex.props(
+            styles.row,
+            side === "old" ? styles.removed : side === "new" && styles.added,
+          )}
+        >
+          <span {...stylex.props(styles.marker)}>No newline at end of file</span>
         </div>,
       );
     },
@@ -63,8 +82,9 @@ const styles = stylex.create({
     gridTemplateColumns: "var(--plain-gutter) minmax(0, 1fr)",
     minHeight: 21,
   },
+  marker: { gridColumn: "2", paddingInline: "1ch", color: tokens.faint, fontStyle: "italic" },
   number: { color: tokens.faint, textAlign: "end", paddingInlineEnd: "1ch", userSelect: "none" },
-  code: { paddingInline: "1ch", whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+  code: { tabSize: 2, paddingInline: "1ch", whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
   added: {
     backgroundColor: `color-mix(in srgb, ${tokens.green} 12%, ${tokens.canvas})`,
     boxShadow: `inset 3px 0 ${tokens.green}`,
