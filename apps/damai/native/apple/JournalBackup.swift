@@ -228,6 +228,22 @@ private struct BackupManifest {
                                  files: files.count, digest: digest)
     }
 
+    // Compute the search work once, after confirmation and before taking
+    // the write lock. Archive order by clock and ID alone cannot break ties.
+    func searchPlan() throws -> (winners: Set<Int>, shared: Set<String>) {
+        var heads = [String: Int]()
+        for (index, event) in events.enumerated() {
+            try Task.checkCancellation()
+            if let prior = heads[event.message], !event.wins(over: events[prior]) { continue }
+            heads[event.message] = index
+        }
+        var seen = Set<String>(), shared = Set<String>()
+        for index in heads.values where events[index].body.kind == .document {
+            if let digest = events[index].body.file?.digest, !seen.insert(digest).inserted { shared.insert(digest) }
+        }
+        return (Set(heads.values), shared)
+    }
+
     private var checksum: Data { Data((info.digest + "\n").utf8) }
 
     private func valid(_ file: JournalFile, _ bytes: Data) -> Bool {
@@ -361,15 +377,24 @@ extension JournalLocal {
                     return archive.info
                 }
                 guard archive.info == expected else { throw BackupError.changed }
+                let plan = try archive.searchPlan()
                 // The file or the destination may have changed while the
                 // confirmation was visible. Recheck both before committing.
                 try db.transaction {
                     try requireEmpty(db)
-                    try archive.readFiles(handle) { file, bytes in try put(db, file, bytes) }
-                    for event in archive.events {
+                    // One normalized body per distinct document. A title
+                    // change or a hundred copies add only their own metadata.
+                    try archive.readFiles(handle) { file, bytes in
+                        try put(db, file, bytes)
+                        if plan.shared.contains(file.digest) {
+                            try indexSharedDocument(db, digest: file.digest, bytes: bytes)
+                        }
+                    }
+                    for (index, event) in archive.events.enumerated() {
                         try Task.checkCancellation()
                         try autoreleasepool {
-                            guard try append(db, event, local: true) else { throw BackupError.damaged }
+                            guard try append(db, event, local: true, indexWinner: plan.winners.contains(index))
+                            else { throw BackupError.damaged }
                         }
                     }
                     try Task.checkCancellation()

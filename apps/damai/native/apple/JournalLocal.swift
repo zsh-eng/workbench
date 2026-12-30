@@ -226,8 +226,25 @@ actor JournalLocal {
             args += [.i(edge.createdAt), .s(edge.message)]
         }
         if let query, !query.isEmpty {
-            sql += " AND EXISTS(SELECT 1 FROM search s WHERE s.message=h.message AND instr(s.body,?)>0)"
-            args.append(.s(Self.fold(query)))
+            let needle = Self.fold(query)
+            let document = "'doc:' || json_extract(CAST(r.payload AS TEXT),'$.body.file.digest')"
+            if needle.utf8.contains(10) {
+                // Preserve searches across the original metadata/body boundary.
+                sql += """
+                     AND EXISTS(SELECT 1 FROM search s LEFT JOIN search d ON h.kind='document' AND d.message=\(document)
+                       WHERE s.message=h.message AND instr(s.body || coalesce(char(10) || d.body,''),?)>0)
+                    """
+                args.append(.s(needle))
+            } else {
+                // The uncorrelated subquery searches each shared body once,
+                // even if thousands of visible entries refer to that file.
+                sql += """
+                     AND (EXISTS(SELECT 1 FROM search s WHERE s.message=h.message AND instr(s.body,?)>0)
+                       OR (h.kind='document' AND (\(document)) IN
+                         (SELECT message FROM search WHERE message GLOB 'doc:*' AND instr(body,?)>0)))
+                    """
+                args += [.s(needle), .s(needle)]
+            }
         }
         sql += newer ? " ORDER BY h.created,h.message" : " ORDER BY h.created DESC,h.message DESC"
         sql += " LIMIT ?"
@@ -240,11 +257,18 @@ actor JournalLocal {
         text.precomposedStringWithCompatibilityMapping.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
+    // Message keys are UUIDs. A separate digest key lets a restored archive
+    // share Markdown among heads without rewriting existing search rows.
+    func indexSharedDocument(_ db: JournalSQL, digest: String, bytes: Data) throws {
+        try db.run("INSERT INTO search VALUES(?,?)", [.s("doc:" + digest), .s(Self.fold(String(decoding: bytes, as: UTF8.self)))])
+    }
+
     private func index(_ db: JournalSQL, _ event: JournalRecord, verified: Data? = nil) throws {
         let body = event.body
         var text = [body.title, body.text, body.label, body.transcript].compactMap { $0 }.joined(separator: "\n")
         if let photos = body.photos { for photo in photos { text += "\n" + photo.name } }
-        if body.kind == .document, let file = body.file {
+        if body.kind == .document, let file = body.file,
+           try db.one("SELECT 1 FROM search WHERE message=?", [.s("doc:" + file.digest)]) == nil {
             if let verified {
                 text += "\n" + String(decoding: verified, as: UTF8.self)
             } else if case .success(let bytes) = try readObject(db, file) {
@@ -394,7 +418,8 @@ actor JournalLocal {
     // Validate both sides of every link. A newer page can include children
     // before their parents have arrived, including during a partial restart.
     @discardableResult
-    func append(_ db: JournalSQL, _ record: JournalRecord, local: Bool, requireParents: Bool = false) throws -> Bool {
+    func append(_ db: JournalSQL, _ record: JournalRecord, local: Bool, requireParents: Bool = false,
+                indexWinner: Bool = true) throws -> Bool {
         try record.validate()
         if let existing = try event(record.id) {
             guard try encoder.encode(existing) == encoder.encode(record) else { throw JournalProblem.invalid }
@@ -440,7 +465,7 @@ actor JournalLocal {
         try db.run("INSERT OR REPLACE INTO heads VALUES (?,?,?,?,?,?)",
                    [.s(record.message), .i(record.createdAt), .s(winner.body.kind.rawValue), .s(winner.id), .i(count),
                     .data(try encoder.encode(tips.sorted()))])
-        if winner.id == record.id { try index(db, winner) }
+        if indexWinner && winner.id == record.id { try index(db, winner) }
         if local { try db.run("INSERT INTO pending VALUES(?,?)", [.i(record.clock), .s(record.id)]) }
         return true
     }

@@ -62,7 +62,7 @@ private extension JournalLocal {
             ] {
                 try append(db, JournalRecord.make(body: body, author: author, parents: [], now: date), local: true)
             }
-            try db.run("INSERT INTO settings VALUES('sync',?)", [.s("{\"hub\":\"\(hub)\",\"history\":\"0\"}")])
+            try db.run("INSERT INTO settings VALUES('sync',?)", [.s("{\"hub\":\"\(hub)\",\"history\":\"0\",\"after\":0}")])
             try db.run("INSERT INTO settings VALUES('private', 'secret-sentinel')")
         }
         let privateBytes = Data("draft-only-original".utf8)
@@ -154,6 +154,7 @@ struct JournalBackupTests {
         try check(try await target.historyBytes() == history)
         try await invalidFiles(folder, file, bytes, info)
         try await wrongHistory(folder, info)
+        try await sharedDocuments(folder)
         try await guards(folder, file, source, info)
         print("Native Journal backup passed tar, graph, integrity, atomicity, draft and pairing checks")
         let env = ProcessInfo.processInfo.environment
@@ -279,6 +280,65 @@ struct JournalBackupTests {
         try check(try await db.bytes(ref) == full)
     }
 
+    private static func sharedDocuments(_ folder: URL) async throws {
+        let db = JournalLocal(home: folder.appending(path: "shared"))
+        let url = folder.appending(path: "shared.tar")
+        let bytes = Data(("Café\n" + String(repeating: "body ", count: 4096) + "Needle").utf8)
+        let file = JournalFile(data: bytes, type: "text/markdown")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        var events = [JournalRecord]()
+        func edit(_ title: String, parents: [JournalRecord] = [], at offset: Double = 0) throws -> JournalRecord {
+            let body = JournalBody(kind: .document, text: "Excerpt", title: title, file: file)
+            let id = String(format: "11111111-1111-4111-8111-%012d", events.count + 1)
+            let record = try JournalRecord.make(body: body, author: author, parents: parents,
+                                                now: date.addingTimeInterval(offset), id: id)
+            events.append(record)
+            return record
+        }
+        var head = try edit("Original")
+        for index in 1...64 { head = try edit("Edit \(index)", parents: [head]) }
+        // The winner sorts between the other two tips at the same clock.
+        _ = try edit("Earlier branch", parents: [head], at: 1)
+        let winner = try edit("Final", parents: [head], at: 2)
+        _ = try edit("Other branch", parents: [head], at: 1)
+        for index in 1...12 { _ = try edit("Copy \(index)") }
+        events.sort { ($0.clock, $0.id) < ($1.clock, $1.id) }
+        let raw = String(decoding: try JSONEncoder().encode(events), as: UTF8.self)
+        let json = Data("{\"version\":1,\"savedAt\":1,\"events\":\(raw)}".utf8)
+        try archive(json, at: 1, files: [("files/\(file.digest).md", bytes)]).write(to: url)
+        let info = try await db.inspectBackup(at: url)
+        try check(info.entries == 13 && info.files == 1 && info.revisions == events.count)
+
+        // Count actual index writes, including intermediate rows that would
+        // be invisible after INSERT OR REPLACE. Only one full body should fit.
+        try await db.sql("CREATE TEMP TABLE writes(n INTEGER)")
+        try await db.sql("""
+            CREATE TEMP TRIGGER quota AFTER INSERT ON search BEGIN
+              INSERT INTO writes VALUES(length(CAST(NEW.body AS BLOB)));
+              SELECT CASE WHEN (SELECT sum(n) FROM writes) > \(bytes.count + 4096) THEN raise(ABORT,'full') END;
+            END
+            """)
+        try await db.sql("INSERT INTO writes VALUES(4096)")
+        try await rejects { try await db.restoreBackup(at: url, expected: info) }
+        try await pristine(db)
+        try await db.sql("DELETE FROM writes")
+        try await db.restoreBackup(at: url, expected: info)
+        try check(try await db.count("writes") == info.entries + 1)
+        try check(try await db.count("pending") == events.count)
+        try check(try await db.page(query: "needle").count == info.entries)
+        try check(try await db.page(query: "excerpt\ncafe").count == info.entries)
+        try check(try await db.page(query: "branch").isEmpty)
+        try check(try await db.page(query: "Edit 64").isEmpty)
+        let hits = try await db.page(query: "Final")
+        try check(hits.count == 1 && hits[0].event.id == winner.id && hits[0].conflict)
+        try await db.sql("DROP TRIGGER temp.quota")
+        let edited = JournalDraft(parents: [winner.id], name: "Revised", markdown: "Unrelated",
+                                  base: winner.message)
+        _ = try await db.send(edited, replacing: nil)
+        try check(try await db.page(query: "needle").count == info.entries - 1)
+        try check(try await db.page(query: "Unrelated").first?.id == winner.message)
+    }
+
     private static func guards(_ folder: URL, _ file: URL, _ source: JournalLocal, _ info: JournalBackupInfo) async throws {
         let fm = FileManager.default
         let db = JournalLocal(home: folder.appending(path: "blocked"))
@@ -314,6 +374,9 @@ struct JournalBackupTests {
         do { _ = try await cancelled.value; throw Failed(line: #line) } catch is CancellationError {}
         let incomplete = JournalLocal(home: folder.appending(path: "incomplete"))
         try await incomplete.seed()
+        try await incomplete.sql("UPDATE settings SET value=? WHERE key='sync'", [.s("{\"hub\":\"\(hub)\",\"history\":\"0\"}")])
+        try await rejects { _ = try await incomplete.backup(to: url) }
+        try check(!fm.fileExists(atPath: url.path))
         let backfill = "{\"hub\":\"\(hub)\",\"before\":2,\"after\":3,\"history\":\"3:\(String(repeating: "b", count: 32))\"}"
         try await incomplete.sql("UPDATE settings SET value=? WHERE key='sync'", [.s(backfill)])
         try await rejects { _ = try await incomplete.backup(to: url) }
