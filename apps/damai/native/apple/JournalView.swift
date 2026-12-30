@@ -22,6 +22,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
     private let header = JournalHeader()
     private let pull = JournalPull()
+    private let notice = JournalNotice()
     private let back = JournalChrome.button("chevron.backward", "Notes", "journal.notes", size: 17, weight: .semibold)
     private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
     private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 15, weight: .semibold)
@@ -88,7 +89,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         tap.cancelsTouchesInView = false
         tap.delegate = self
         table.addGestureRecognizer(tap)
-        for part in [table, jump, composer, header] { view.addSubview(part) }
+        for part in [table, jump, composer, notice.button, header] { view.addSubview(part) }
         for part in [back, heading, write] { header.addSubview(part) }
         if #available(iOS 26, *) {
             for (container, edge) in [(header as UIView, UIRectEdge.top), (composer, .bottom)] {
@@ -292,6 +293,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let foot = typing ? anchor - 7 : bounds.height - max(10, safe.bottom - 5)
         composer.frame = CGRect(x: 0, y: floor(foot - inputHeight), width: bounds.width, height: inputHeight)
         jump.frame = CGRect(x: bounds.width-right-40, y: composer.frame.minY-49, width: 40, height: 40)
+        notice.layout(in: bounds, above: composer.frame)
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
         if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
         if width != tableFrame.width {
@@ -546,7 +548,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func clearStage() {
         if let prior = parked {
             pendingComposer?.cancel()
-            writer.save(discard: true)
+            if writer.earlierDraft != nil { persist() }
+            else { writer.save(discard: true) }
             writer = prior
             parked = nil
             original = JournalBody(kind: .text, text: "")
@@ -558,18 +561,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.configure(writer.draft)
     }
 
-    // A saved edit is scoped to the message, but a selection in History
-    // is scoped to a particular version. Never silently substitute one for
-    // the other, especially when the action is Combine versions.
-    private func chosenDraft(_ initial: JournalDraft, explicit: Bool) async throws -> JournalDraft? {
+    // Editing the current entry and picking a version in History both
+    // target a specific set of parents. An offline draft can predate either.
+    private func chosenDraft(_ initial: JournalDraft) async throws -> JournalDraft? {
         guard let saved = try await store.draft(initial.key) else { return nil }
-        guard explicit && saved.parents != initial.parents else { return saved }
+        guard saved.parents != initial.parents else { return saved }
         guard presentedViewController == nil && navigationController?.topViewController === self else {
             throw CancellationError()
         }
         let resume: Bool? = await withCheckedContinuation { choice in
             let alert = UIAlertController(title: "Resume your draft?",
-                                          message: "There’s an unfinished edit of another version of this entry.",
+                                          message: "This draft started from another version. Resuming keeps both versions. Replacing discards the draft.",
                                           preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Resume draft", style: .default) { _ in choice.resume(returning: true) })
             alert.addAction(UIAlertAction(title: "Replace draft", style: .destructive) { _ in choice.resume(returning: false) })
@@ -578,6 +580,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         guard let resume else { throw CancellationError() }
         if resume { return saved }
+        // Never discard the only editable text to open a version that has
+        // not yet downloaded or whose source is unavailable.
+        if initial.markdown != nil, let id = initial.parents.first {
+            guard let target = try await store.event(id) else { throw JournalProblem.missing }
+            _ = try await store.markdown(target)
+        }
         try await store.discard(initial.key, token: saved.token)
         guard try await store.draft(initial.key) == nil else { throw JournalProblem.changed }
         return nil
@@ -592,13 +600,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 await writer.flush()
                 let initial = JournalDraft(body: event.body, parents: parents ?? [event.id], base: event.message)
                 if let error = writer.failed { throw error }
-                let draft = try await chosenDraft(initial, explicit: parents != nil)
+                let draft = try await chosenDraft(initial)
                 let first: JournalRecord?
                 if let base = draft?.parents.first { first = try await store.event(base) }
                 else { first = event }
                 guard !sending && session == nil && navigationController?.topViewController === self else { return }
                 if parked == nil { parked = writer }
                 writer = JournalWriter(store: store, initial: draft ?? initial, restored: draft != nil)
+                if let draft, draft.parents != initial.parents { writer.earlierDraft = first?.editDate }
                 original = first?.body ?? event.body
                 watchWriter()
                 composer.configure(writer.draft)
@@ -664,6 +673,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func sent(_ entry: JournalEntry, edit: Bool) {
         link.submitted(in: self)
+        if edit && entry.conflict {
+            notice.show("Both versions saved · Review", image: "clock.arrow.circlepath") { [weak self] in
+                guard let self, presentedViewController == nil, navigationController?.topViewController === self else { return }
+                history(entry)
+            }
+        }
         defer { if deferredRefresh { deferredRefresh = false; refresh() } }
         request += 1
         fetching = false
@@ -691,7 +706,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         Task { [self] in
             do {
                 let initial = JournalDraft(parents: parents ?? (record.map { [$0.id] } ?? []), name: "", markdown: "", base: record?.message)
-                let saved = readOnly ? nil : try await chosenDraft(initial, explicit: parents != nil)
+                let saved = readOnly ? nil : try await chosenDraft(initial)
                 let base: JournalRecord?
                 if let baseID = saved?.parents.first { base = try await store.event(baseID) } else { base = record }
                 let text: String
@@ -700,6 +715,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 value.name = base?.body.title ?? ""
                 value.markdown = text
                 let author = JournalWriter(store: store, initial: saved ?? value, restored: saved != nil)
+                if let saved, saved.parents != initial.parents { author.earlierDraft = base?.editDate }
                 let editor = JournalDocument(author, record: base, name: value.name ?? "", markdown: text, readOnly: readOnly)
                 editor.sent = { [weak self] entry in self?.sent(entry, edit: record != nil) }
                 guard navigationController?.topViewController === self else { return }

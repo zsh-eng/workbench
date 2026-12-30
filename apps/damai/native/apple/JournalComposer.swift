@@ -269,9 +269,13 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         case .place: detail = ("mappin.and.ellipse", value.body.label ?? "Location")
         default: detail = ("pencil", "Edit message")
         }
-        preview.text = editing ? "Edit message" : detail.1
+        let earlier = owner?.earlierDraft
+        if let earlier {
+            preview.text = "Draft · " + earlier.formatted(date: .abbreviated, time: .shortened)
+        } else { preview.text = editing ? "Edit message" : detail.1 }
         previewIcon.image = JournalChrome.symbol(detail.0, size: 17)
-        cancel.accessibilityLabel = editing ? "Cancel edit" : "Remove attachment"
+        cancel.accessibilityLabel = earlier != nil ? "Close and keep draft" : editing ? "Cancel edit" : "Remove attachment"
+        cancel.configuration?.image = JournalChrome.symbol(earlier == nil ? "xmark.circle.fill" : "chevron.down.circle.fill", size: 16, weight: .medium)
         send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 17, weight: .semibold)
         update(animated: animated)
     }

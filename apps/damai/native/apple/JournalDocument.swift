@@ -8,6 +8,7 @@ final class JournalWriter {
     let store: JournalLocal
     var draft: JournalDraft
     var files = [String: Data]()
+    var earlierDraft: Date?
     private var token: String?
     private var queued: Task<Void, Never>?
     private var version = 0
@@ -84,6 +85,9 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
     private var closing = false
     private var dirty = false
     private var live = true
+    private var earlierTitle: String? {
+        writer.earlierDraft.map { "Draft · " + $0.formatted(date: .abbreviated, time: .shortened) }
+    }
     var sent: ((JournalEntry) -> Void)?
 
     init(_ writer: JournalWriter, record: JournalRecord?, name: String, markdown: String,
@@ -146,7 +150,7 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
             if !saved { dirty = true }
             // Autosave must never interrupt typing. Explain the exact
             // problem, with a choice to keep writing, when leaving.
-            navigationItem.title = saved ? nil : "Draft not saved"
+            navigationItem.title = saved ? earlierTitle : "Draft not saved"
         }
         let close = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in
             self?.close()
@@ -171,6 +175,7 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
             title = record?.editDate.formatted(date: .abbreviated, time: .shortened)
             navigationItem.rightBarButtonItem = more
         } else {
+            navigationItem.title = earlierTitle
             let title = record == nil ? "Send" : "Save"
             submit.primaryAction = UIAction(title: title, image: UIImage(systemName: record == nil ? "arrow.up" : "checkmark")) { [weak self] _ in
                 self?.commit()
