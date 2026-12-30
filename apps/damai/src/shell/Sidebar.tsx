@@ -18,6 +18,7 @@ import { android } from "../design/platform";
 import type { State } from "./workspace";
 import type { Controller } from "./controller";
 import { flatten, matchName, type Row } from "./tree";
+import { Destinations } from "../journal/Nav";
 import { anchor, dragTab } from "./Panes";
 
 const s = stylex.create({
@@ -502,6 +503,7 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
         )}
       </header>
       <Files c={c} state={state} />
+      {!mobile && <Destinations c={c} />}
     </aside>
   );
 }

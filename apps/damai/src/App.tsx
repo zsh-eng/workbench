@@ -5,6 +5,8 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   memo,
+  lazy,
+  Suspense,
   useRef,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
@@ -25,6 +27,7 @@ import { Lightbox } from "./shell/Lightbox";
 import { Layers } from "./shell/Layer";
 import { defaultRail, type State } from "./shell/workspace";
 
+const JournalView = lazy(() => import("./journal/Journal"));
 const rise = stylex.keyframes({
   from: { opacity: 0, transform: "translateY(5px)" },
   to: { opacity: 1, transform: "translateY(0)" },
@@ -37,6 +40,7 @@ const s = stylex.create({
     display: "flex",
     flexDirection: "column",
   },
+  parked: { visibility: "hidden", pointerEvents: "none" },
   panels: { display: "flex", alignItems: "stretch", flex: "1 1 0", minWidth: 0, minHeight: 0 },
   rail: { flexShrink: 0, position: "relative", minHeight: 0 },
   status: {
@@ -106,6 +110,33 @@ function useDark() {
     return () => query.removeEventListener("change", changed);
   }, [query]);
   return dark;
+}
+// In a WKWebView, UIKeyboardLayoutGuide changes the host bounds. In an
+// Android edge-to-edge activity, adjustResize can do the same. A focus
+// change alone must never move a target between pointer-down and -up.
+function useHostKeyboard() {
+  const [up, set] = useState(false);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    let width = window.innerWidth,
+      baseline = window.innerHeight;
+    const resize = () => {
+      if (viewport && viewport.scale !== 1) return;
+      const height = window.innerHeight;
+      if (Math.abs(window.innerWidth - width) > 40) {
+        width = window.innerWidth;
+        baseline = height;
+      }
+      if (height > baseline) baseline = height;
+      const lower = baseline - height > 108;
+      if (!lower && !document.activeElement?.matches("textarea,input,[contenteditable=true]"))
+        baseline = height;
+      set(lower);
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  return up;
 }
 function useViewport() {
   const [keyboard, shown] = useState(false);
@@ -254,7 +285,12 @@ function Panels({ c, state }: { c: Controller; state: State }) {
     );
   }
   return (
-    <div ref={ref} {...stylex.props(s.panels)} inert={!!drawer} aria-hidden={!!drawer}>
+    <div
+      ref={ref}
+      {...stylex.props(s.panels, state.journal && s.parked)}
+      inert={!!drawer || !!state.journal}
+      aria-hidden={!!drawer || !!state.journal}
+    >
       {visible.width && (
         <div {...stylex.props(s.rail)} style={{ width: leftWidth }}>
           <FilePanel c={c} state={state} />
@@ -283,8 +319,12 @@ export function App({ c }: { c: Controller }) {
   const [files, setFiles] = useState(appleSidebar);
   const [palette, setPalette] = useState(applePalette);
   const [dropping, drop] = useState(false);
+  const [visited, setVisited] = useState(false);
+  if (state.journal && !visited) setVisited(true);
   const system = useDark(),
-    keyboard = useViewport();
+    viewport = useViewport(),
+    host = useHostKeyboard(),
+    keyboard = viewport || !!(mobile && state.journal && host);
   const dark = settings.theme === "system" ? system : settings.theme === "dark";
   const title = w.current?.path;
   const native = mobile && state.layer?.type === "palette" ? palette : undefined;
@@ -299,8 +339,12 @@ export function App({ c }: { c: Controller }) {
       );
   }, [dark, material]);
   useLayoutEffect(() => {
-    document.title = title ? displayName(title) + " — Damai" : "Damai";
-  }, [title]);
+    document.title = state.journal
+      ? "Journal — Damai"
+      : title
+        ? displayName(title) + " — Damai"
+        : "Damai";
+  }, [title, state.journal]);
   useLayoutEffect(() => c.mount(), [c]);
   useLayoutEffect(() => syncNativeBindings(settings.keymap), [settings.keymap]);
   const css = {
@@ -337,6 +381,10 @@ export function App({ c }: { c: Controller }) {
       style={css}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
+        if (state.journal) {
+          e.preventDefault();
+          return;
+        }
         e.preventDefault();
         drop(!(e.target as Element).closest(".cm-content"));
       }}
@@ -346,6 +394,10 @@ export function App({ c }: { c: Controller }) {
       onDragEnd={() => drop(false)}
       onDropCapture={() => drop(false)}
       onDrop={(e) => {
+        if (state.journal) {
+          e.preventDefault();
+          return;
+        }
         if (e.dataTransfer.files.length) {
           e.preventDefault();
           void c.receive(e.dataTransfer.files).catch(w.error);
@@ -353,6 +405,11 @@ export function App({ c }: { c: Controller }) {
       }}
     >
       <Panels c={c} state={state} />
+      {visited && (
+        <Suspense fallback={null}>
+          <JournalView c={c} state={state} keyboard={keyboard} />
+        </Suspense>
+      )}
       <Phone
         nativeSidebar={!!files}
         nativeSheet={!!native}
@@ -361,7 +418,7 @@ export function App({ c }: { c: Controller }) {
         keyboard={keyboard}
         dark={dark}
       />
-      {mobile && files && (
+      {mobile && files && !state.journal && (
         <NativeSidebar
           c={c}
           state={state}

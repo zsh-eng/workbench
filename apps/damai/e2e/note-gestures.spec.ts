@@ -212,6 +212,7 @@ test("UIKit owns eligible pulls and the drawer still tracks non-cancelable moves
 });
 
 test("a table keeps its own horizontal gesture in the iPhone shell", async ({ app }) => {
+  await button(app, "Show files").tap();
   await button(app, "Quick open").tap();
   await field(app).fill("Field recordings");
   await app.getByRole("option").filter({ hasText: "Field recordings" }).first().tap();

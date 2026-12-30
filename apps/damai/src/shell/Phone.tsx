@@ -10,7 +10,6 @@ import {
   Folder,
   Info,
   Paperclip,
-  Search,
   SquarePen,
   type LucideIcon,
 } from "lucide-react";
@@ -18,6 +17,7 @@ import { d, t } from "../design/tokens.stylex";
 import { android, appleNavigation, type PhoneChrome } from "../design/platform";
 import { Material, type MaterialName } from "../design/Material";
 import { displayName } from "../vault/records";
+import { Destinations } from "../journal/Nav";
 import { ui } from "../design/ui";
 import type { Controller } from "./controller";
 import { paneActions } from "./commands";
@@ -71,7 +71,14 @@ const s = stylex.create({
     transitionTimingFunction: d.ease,
     "@media(max-width:365px)": { fontSize: "15px" },
   },
-  below: { bottom: 0, height: "var(--chrome-bottom)", justifyContent: "space-between" },
+  singleGroup: { justifyContent: "center" },
+  joined: { display: "flex", alignItems: "center", gap: 4, pointerEvents: "auto" },
+  below: {
+    "@media(max-width:365px)": { paddingInline: 7, gap: 4 },
+    bottom: 0,
+    height: "var(--chrome-bottom)",
+    justifyContent: "space-between",
+  },
   // Web fallback for Safari. The native iOS app draws these with UIKit.
   glass: {
     display: "inline-flex",
@@ -155,8 +162,9 @@ const s = stylex.create({
   md: { width: 48, height: 48 },
   disabled: { opacity: 0.32, cursor: "default" },
   dock: { justifyContent: "center", gap: 12, paddingBottom: 12, paddingInline: 10 },
+  tabsCompact: { display: "inline-flex", "@media(max-width:367px)": { display: "none" } },
   bar: {
-    "@media(max-width:345px)": { gap: 0, paddingInline: 4 },
+    "@media(max-width:367px)": { gap: 0, paddingInline: 4 },
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -194,7 +202,6 @@ type Action = [string, string, LucideIcon, MaterialName];
 const files: Action = ["view.sidebar", "Show files", Folder, "menu"];
 const info: Action = ["view.inspector", "Note details", Info, "info"];
 const more: Action = ["view.more", "Pane actions", Ellipsis, "more_vert"];
-const quick: Action = ["view.quickOpen", "Quick open", Search, "search"];
 const create: Action = ["note.new", "New note", SquarePen, "add"];
 const back: Action = ["history.back", "Back", ChevronLeft, "arrow_back"];
 const forward: Action = ["history.forward", "Forward", ChevronRight, "arrow_forward"];
@@ -262,7 +269,7 @@ function PhoneKey({
 // Keep the layer outside the scroller. Crossing the first heading changes
 // the compact title once, not on each scroll frame or editor transaction.
 export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: Props) {
-  const { mobile, drawer, layer, zen } = state;
+  const { mobile, drawer, layer, zen, journal } = state;
   const current = c.w.current;
   const [raised, setRaised] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -282,7 +289,11 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     let frame = 0;
     const readFocus = () => {
       setEditing(
-        !!document.activeElement?.matches('[data-focused] .cm-content[contenteditable="true"]'),
+        !!document.activeElement?.matches(
+          journal
+            ? '[data-journal] :is(textarea,input,[contenteditable="true"])'
+            : '[data-focused] .cm-content[contenteditable="true"]',
+        ),
       );
       setFinding(!!document.querySelector("[data-focused] [role=search]"));
     };
@@ -301,14 +312,15 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
       document.removeEventListener("focusin", schedule);
       document.removeEventListener("focusout", schedule);
     };
-  }, [mobile, file, c, state.layout.focused]);
+  }, [mobile, file, c, state.layout.focused, journal]);
 
-  const visible =
-    mobile &&
-    (!layer || nativeSheet) &&
-    (!drawer || (nativeSidebar && drawer === "left")) &&
-    !zen &&
-    !finding;
+  const visible = journal
+    ? mobile && !state.journalOverlay && !keyboard
+    : mobile &&
+      (!layer || nativeSheet) &&
+      (!drawer || (nativeSidebar && drawer === "left")) &&
+      !zen &&
+      !finding;
   const name = current ? displayName(current.path) : c.w.profile.name;
   const hasHeading =
     current?.kind === "note" &&
@@ -324,6 +336,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     if (!bridge) return;
     const value: PhoneChrome = {
       visible,
+      journal: !!journal,
       title,
       dark,
       back: hasBack,
@@ -348,6 +361,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
   }, [
     bridge,
     visible,
+    journal,
     title,
     dark,
     hasBack,
@@ -360,7 +374,22 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     pinned,
   ]);
 
-  if (!mobile || zen || finding || (bridge && !visible)) return null;
+  if (!mobile || zen || (!journal && finding) || (bridge && !visible)) return null;
+  if (journal) {
+    if (bridge || !visible) return null;
+    return (
+      <div {...stylex.props(s.overlay)}>
+        <nav
+          aria-label="Mobile navigation"
+          {...stylex.props(s.row, s.below, android && s.dock, s.singleGroup)}
+        >
+          <div {...stylex.props(android ? s.joined : s.glass)}>
+            <Destinations c={c} phone journal />
+          </div>
+        </nav>
+      </div>
+    );
+  }
   const writing = editing && current?.kind === "note" && !state.settings.reading;
   const act = (id: string) => {
     if (id === "done") {
@@ -468,16 +497,21 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
                       {key(forward)}
                     </>
                   )}
-                  {key(quick)}
-                  {key(tabs)}
+                  <Destinations c={c} phone />
+                  {android && key(tabs, s.tabsCompact)}
                 </>
               )}
             </div>
-            {android
-              ? key(writing ? done : create, [s.fab, dark && s.fabDark, writing && s.done])
-              : writing
-                ? single(done, s.accent)
-                : single(create)}
+            {android ? (
+              key(writing ? done : create, [s.fab, dark && s.fabDark, writing && s.done])
+            ) : writing ? (
+              single(done, s.accent)
+            ) : (
+              <div {...stylex.props(s.glass, s.pair)}>
+                {key(tabs)}
+                {key(create)}
+              </div>
+            )}
           </nav>
         </>
       )}

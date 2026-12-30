@@ -23,6 +23,7 @@ import {
   List,
   Maximize,
   Moon,
+  MessageCircle,
   PanelLeft,
   PanelRight,
   Pencil,
@@ -102,6 +103,14 @@ export const commands = [
     CalendarDays,
     "Mod+Alt+d",
     "journal daily",
+  ),
+  command(
+    "Navigate",
+    "view.journal",
+    "Switch between Notes and Journal",
+    MessageCircle,
+    "Mod+Shift+j",
+    "diary inbox chat",
   ),
   command("Navigate", "history.back", "Go back", Undo2, "Mod+["),
   command("Navigate", "history.forward", "Go forward", Redo2, "Mod+]"),
@@ -370,7 +379,7 @@ export function paneActions(kind: "note" | "asset" | undefined, reading: boolean
           "note.link",
           "note.export",
         ],
-        ["view.commands", "pane.close"],
+        ["view.tabs", "view.commands", "pane.close"],
         ["note.trash"],
       ]
     : [

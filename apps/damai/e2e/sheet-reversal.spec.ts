@@ -17,6 +17,7 @@ function reopen(page: Page, command: string) {
   }, command);
 }
 test("reversing a dismissal restores focus and clears the old search query", async ({ app }) => {
+  await button(app, "Show files").tap();
   await button(app, "Quick open").tap();
   await field(app).fill("Coral");
   await button(app, "Dismiss").tap();

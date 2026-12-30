@@ -45,6 +45,7 @@ test("phone search, file tree, note outline and editing stay usable after rotati
   await drawer.getByText("On the next visit").tap();
   await expect(drawer).toHaveCount(0);
   await expect(editor(app).getByText("On the next visit")).toBeInViewport();
+  await hit("Show files");
   await hit("Quick open");
   await expect(field(app)).toBeFocused();
   await field(app).fill("Field recordings");
@@ -66,6 +67,7 @@ test("phone search, file tree, note outline and editing stay usable after rotati
   await key(app, "Escape");
   await app.setViewportSize({ width: 852, height: 393 });
   await expect(app.locator("[data-platform]")).toHaveAttribute("data-platform", platform);
+  await hit("Show files");
   await hit("Quick open");
   await expect(field(app)).toBeFocused();
   await fit(app);

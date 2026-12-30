@@ -68,6 +68,8 @@ export type State = {
   detail: "outline" | "links" | "properties";
   drawer?: "left" | "right";
   zen: boolean;
+  journal?: boolean;
+  journalOverlay?: boolean;
   mobile: boolean;
   width: number;
   recents: string[];

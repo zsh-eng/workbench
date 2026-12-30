@@ -6,6 +6,7 @@ export const android =
     (!window.damaiNative && /Android/i.test(navigator.userAgent)));
 
 export type PhoneChrome = {
+  journal?: boolean;
   visible: boolean;
   editing: boolean;
   keyboard: boolean;

@@ -1,0 +1,456 @@
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
+import * as stylex from "@stylexjs/stylex";
+import {
+  ChevronDown,
+  RefreshCw,
+  FileText,
+  Images,
+  MapPin,
+  MessageCircle,
+  MessagesSquare,
+  Mic,
+  Search as Magnifier,
+  SquarePen,
+} from "lucide-react";
+import { d, t } from "../design/tokens.stylex";
+import { openWebsite } from "../shell/navigation";
+import type { Controller } from "../shell/controller";
+import type { Photo, State } from "../shell/workspace";
+import { Lightbox } from "../shell/Lightbox";
+import { Journal, type Head } from "./store";
+import { Icon, Options, Option } from "./controls";
+import type { JournalEvent } from "./model";
+import { type Kind, describe } from "./stream";
+import { Destinations } from "./Nav";
+import { Composer } from "./Composer";
+import { Timeline } from "./Timeline";
+import { ViewingJournal } from "./Media";
+import { DocumentView, type Target } from "./Document";
+import { Search } from "./Search";
+import { Pull } from "./Pull";
+import { History } from "./History";
+import { JournalConnection, Pair } from "./Pair";
+
+const filters = [
+  { kind: undefined, name: "All entries", icon: MessagesSquare },
+  { kind: "document", name: "Documents", icon: FileText },
+  { kind: "photos", name: "Photos", icon: Images },
+  { kind: "voice", name: "Voice", icon: Mic },
+  { kind: "place", name: "Places", icon: MapPin },
+  { kind: "text", name: "Text", icon: MessageCircle },
+] as const;
+const s = stylex.create({
+  page: {
+    position: "absolute",
+    top: "env(safe-area-inset-top)",
+    left: "env(safe-area-inset-left)",
+    right: "env(safe-area-inset-right)",
+    bottom: 0,
+    display: "flex",
+    backgroundColor: t.canvas,
+  },
+  hidden: { visibility: "hidden", pointerEvents: "none" },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    flex: "1 1 0",
+    minWidth: 0,
+    minHeight: 0,
+    position: "relative",
+  },
+  sidebar: {
+    backgroundColor: t.panel,
+    borderRight: "1px solid var(--border)",
+    display: "flex",
+    flexDirection: "column",
+    flexShrink: 0,
+    minHeight: 0,
+  },
+  head: {
+    display: "flex",
+    alignItems: "center",
+    height: 49,
+    gap: 5,
+    flexShrink: 0,
+    padding: "4px 11px 0 20px",
+  },
+  title: { fontSize: 15, letterSpacing: "-.022em", fontWeight: 595, marginRight: "auto" },
+  sync: { paddingInline: 12, color: t.muted },
+  filters: {
+    padding: "9px 12px",
+    flex: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    gap: 2,
+    display: "flex",
+    flexDirection: "column",
+  },
+  label: { fontSize: d.small, color: t.faint, padding: "17px 10px 7px", fontWeight: 520 },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    height: 49,
+    flexShrink: 0,
+    paddingInline: 20,
+    gap: 8,
+    backgroundColor: t.canvas,
+    position: "relative",
+    zIndex: 4,
+  },
+  spot: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    marginInline: "auto",
+    position: "relative",
+  },
+  phone: { paddingInline: 6, height: 50, touchAction: "pan-x" },
+  phoneTitle: {
+    display: "flex",
+    gap: 5,
+    alignItems: "center",
+    fontSize: 17,
+    fontWeight: 595,
+    minHeight: 44,
+    letterSpacing: "-.021em",
+  },
+  chevron: { color: t.faint },
+  panel: {
+    position: "absolute",
+    top: "calc(100% + 2px)",
+    left: "50%",
+    transform: "translateX(-50%)",
+  },
+  bar: { height: "calc(var(--chrome-bottom,66px) + env(safe-area-inset-bottom))", flexShrink: 0 },
+  inactive: { display: "none" },
+  parked: { visibility: "hidden", pointerEvents: "none", position: "absolute", inset: 0 },
+  warning: {
+    color: t.danger,
+    fontSize: d.ui,
+    textAlign: "center",
+    padding: "7px 18px",
+    backgroundColor: t.panel,
+  },
+  fail: {
+    margin: "auto",
+    textAlign: "center",
+    padding: 20,
+    display: "flex",
+    alignItems: "center",
+    flexDirection: "column",
+    gap: 15,
+  },
+});
+type Props = { c: Controller; state: State; keyboard: boolean };
+export default function JournalView(props: Props) {
+  const [handle, set] = useState<Journal>();
+  const [issue, warn] = useState("");
+  useEffect(() => {
+    let live = true,
+      open: Journal | undefined;
+    void Journal.open().then(
+      (db) => {
+        if (live) {
+          open = db;
+          set(db);
+        } else db.close();
+      },
+      (e) => warn(describe(e)),
+    );
+    return () => {
+      live = false;
+      open?.close();
+    };
+  }, []);
+  if (!handle)
+    return props.state.journal ? (
+      <div {...stylex.props(s.page)}>
+        {issue && (
+          <div {...stylex.props(s.fail)}>
+            <span role="alert">{issue}</span>
+            <button onClick={() => props.c.run("journal.notes")}>Return to Notes</button>
+          </div>
+        )}
+      </div>
+    ) : null;
+  return <Workspace db={handle} {...props} />;
+}
+type Edit = { row: JournalEvent; parents?: JournalEvent[] };
+function Workspace({ c, state, keyboard, db }: Props & { db: Journal }) {
+  const { mobile, sidebar } = state;
+  const active = !!state.journal;
+  const [kind, filter] = useState<Kind>();
+  const [menu, show] = useState(false),
+    [search, find] = useState(false);
+  const [photo, view] = useState<Photo>();
+  const [wire] = useState(() => new JournalConnection(db));
+  useEffect(() => wire.start(), [wire]);
+  const [pair, pairing] = useState(false);
+  const sync = () => {
+    show(false);
+    pairing(true);
+  };
+  const [doc, write] = useState<Target>();
+  const [edit, change] = useState<Edit>();
+  const [history, versions] = useState<{ id: string; expanded?: boolean }>();
+
+  const list = useRef<Timeline>(null);
+  const current = filters.find((f) => f.kind === kind)!.name;
+  const overlay = !!(history || photo || doc || search || pair);
+  const error = useCallback((message: string) => c.w.notify(message, true), [c]);
+  const closePhoto = useCallback(() => view(undefined), []);
+  const open = useCallback((head: Head) => write({ row: head.event }), []);
+  const actions = useCallback((head: Head) => versions({ id: head.event.message }), []);
+  const cancel = useCallback(() => change(undefined), []);
+  const compose = useCallback(() => {
+    show(false);
+    find(false);
+    write({});
+  }, []);
+  const goAll = useCallback(() => {
+    show(false);
+    find(false);
+    filter(undefined);
+  }, []);
+  const choose = useCallback((k?: Kind) => {
+    show(false);
+    find(false);
+    filter(k);
+  }, []);
+  const jump = useCallback((head: Head) => {
+    find(false);
+    requestAnimationFrame(() => void list.current?.jump(head));
+  }, []);
+  const startSearch = useCallback(() => {
+    if (doc || photo || history) return;
+    show(false);
+    find(true);
+  }, [doc, photo, history]);
+  const sent = (e: JournalEvent) => {
+    write(undefined);
+    change(undefined);
+    versions(undefined);
+    if (!e.parents.length) {
+      if (kind && kind !== e.body.kind) filter(undefined);
+      requestAnimationFrame(() => void list.current?.newest(e.message));
+    }
+  };
+  useLayoutEffect(() => {
+    if (!active) return;
+    if (!!state.journalOverlay !== overlay) c.w.update({ journalOverlay: overlay });
+  }, [active, c, overlay, state.journalOverlay]);
+  useEffect(() => {
+    if (!active) return;
+    const latest = () => {
+      show(false);
+      find(false);
+      void list.current?.newest();
+    };
+    const back = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (pair) pairing(false);
+      else if (photo) view(undefined);
+      else if (history) versions(undefined);
+      else if (menu) show(false);
+      else if (search) find(false);
+      else if (doc || edit) return;
+      else if (kind) filter(undefined);
+      else return;
+      e.preventDefault();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || doc || photo || history || pair) return;
+      if (e.key === "Escape") {
+        if (menu || search) back(e);
+        else if (edit) {
+          e.preventDefault();
+          change(undefined);
+        }
+      } else if (e.metaKey || e.ctrlKey) {
+        const key = e.key.toLowerCase();
+        if (key === "f" || key === "k") {
+          e.preventDefault();
+          startSearch();
+        }
+        if (key === "n") {
+          e.preventDefault();
+          compose();
+        }
+      }
+    };
+    window.addEventListener("damai:journal-back", back);
+    window.addEventListener("damai:journal-latest", latest);
+    window.addEventListener("damai:journal-search", startSearch);
+    window.addEventListener("damai:journal-document", compose);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("damai:journal-back", back);
+      window.removeEventListener("damai:journal-latest", latest);
+      window.removeEventListener("damai:journal-search", startSearch);
+      window.removeEventListener("damai:journal-document", compose);
+      window.removeEventListener("keydown", key);
+    };
+  }, [active, compose, doc, edit, history, kind, menu, photo, search, startSearch, pair]);
+  useLayoutEffect(() => {
+    if (active && !overlay)
+      return () => {
+        window.dispatchEvent(new Event("damai:journal-stop"));
+      };
+  }, [active, overlay]);
+  const categories = filters.map(({ kind: k, name, icon }, i) => (
+    <Option
+      glyph={icon}
+      label={name}
+      key={i}
+      chosen={kind === k}
+      aria-pressed={kind === k}
+      onClick={() => choose(k)}
+    />
+  ));
+  const editorActive = active && !overlay;
+  return (
+    <div
+      data-journal=""
+      onClick={(event) => {
+        const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[data-external]");
+        if (!anchor || event.defaultPrevented) return;
+        event.preventDefault();
+        void openWebsite(anchor.href, error);
+      }}
+      {...stylex.props(s.page, !active && s.hidden)}
+      inert={!active}
+      aria-hidden={!active}
+    >
+      {!mobile && (
+        <aside
+          {...stylex.props(s.sidebar)}
+          style={{ width: Math.min(Math.max(208, sidebar.width), 332) }}
+          aria-label="Journal navigation"
+        >
+          <div {...stylex.props(s.head)}>
+            <div {...stylex.props(s.title)}>Journal</div>
+            <Icon glyph={Magnifier} label="Search Journal" onClick={startSearch} />
+            <Icon glyph={SquarePen} label="New document" onClick={compose} />
+          </div>
+          <div {...stylex.props(s.filters)}>
+            {categories[0]}
+            <div {...stylex.props(s.label)}>Browse</div>
+            {categories.slice(1)}
+          </div>
+          <div {...stylex.props(s.sync)}>
+            <Option glyph={RefreshCw} label="Journal sync" onClick={sync} />
+          </div>
+          <Destinations c={c} journal />
+        </aside>
+      )}
+      <main {...stylex.props(s.column)} aria-label="Journal">
+        <div {...stylex.props(s.column, !!doc && s.parked)} inert={!!doc}>
+          {mobile && editorActive && !menu && !keyboard && <Pull open={startSearch} />}
+          <header {...stylex.props(s.header, mobile && s.phone)}>
+            {mobile ? (
+              <div {...stylex.props(s.spot)}>
+                <button
+                  {...stylex.props(s.phoneTitle)}
+                  aria-expanded={menu}
+                  onClick={() => show(!menu)}
+                >
+                  {kind ? current : "Journal"}
+                  <ChevronDown size={14} strokeWidth={2} {...stylex.props(s.chevron)} />
+                </button>
+                {menu && (
+                  <div {...stylex.props(s.panel)}>
+                    <Options label="Browse Journal" dismiss={() => show(false)}>
+                      <Option glyph={Magnifier} label="Search Journal" onClick={startSearch} />
+                      {categories}
+                      <Option glyph={RefreshCw} label="Journal sync" onClick={sync} />
+                    </Options>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div {...stylex.props(s.title)}>{current}</div>
+            )}
+          </header>
+          <div {...stylex.props(s.column, search && s.parked)} inert={search}>
+            <ViewingJournal.Provider value={active && !doc && !search}>
+              <Timeline
+                ref={list}
+                active={editorActive}
+                db={db}
+                photo={view}
+                edit={open}
+                actions={actions}
+                error={error}
+                kind={kind}
+                goAll={goAll}
+              />
+            </ViewingJournal.Provider>
+            <div {...stylex.props(!!edit && s.inactive)}>
+              <Composer
+                db={db}
+                mobile={mobile}
+                active={editorActive && !edit}
+                cancel={cancel}
+                sent={sent}
+                newDocument={compose}
+                fault={error}
+              />
+            </div>
+            {edit && (
+              <Composer
+                key={edit.row.id + (edit.parents?.map((v) => v.id).join(",") ?? "")}
+                db={db}
+                edit={edit.row}
+                parents={edit.parents}
+                mobile={mobile}
+                active={editorActive}
+                cancel={cancel}
+                sent={sent}
+                newDocument={compose}
+                fault={error}
+              />
+            )}
+            {mobile && !keyboard && <div {...stylex.props(s.bar)} aria-hidden />}
+          </div>
+          {search && <Search db={db} kind={kind} close={() => find(false)} jump={jump} />}
+        </div>
+        {doc && (
+          <DocumentView
+            key={
+              doc.row?.id +
+              (doc.readOnly ? "view" : "edit") +
+              (doc.parents?.map((v) => v.id).join(",") ?? "")
+            }
+            db={db}
+            target={doc}
+            mobile={mobile}
+            settings={state.settings}
+            close={() => write(undefined)}
+            sent={sent}
+            history={(id) => versions({ id, expanded: true })}
+          />
+        )}
+      </main>
+      {active && history && (
+        <History
+          db={db}
+          mobile={mobile}
+          {...history}
+          close={() => versions(undefined)}
+          preview={(target) => {
+            versions(undefined);
+            write(target);
+          }}
+          edit={(row, parents) => {
+            versions(undefined);
+            if (row.body.kind === "document") write({ row, parents });
+            else change({ row, parents });
+          }}
+        />
+      )}
+      {active && pair && <Pair wire={wire} mobile={mobile} close={() => pairing(false)} />}
+      <Lightbox photo={active ? photo : undefined} dismiss={closePhoto} />
+    </div>
+  );
+}

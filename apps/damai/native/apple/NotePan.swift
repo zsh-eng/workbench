@@ -9,6 +9,10 @@ final class NotePan: NSObject, WKScriptMessageHandlerWithReply {
     private weak var browser: Browser?
     private let motion: NoteMotion
 
+    func allowNotes(_ enabled: Bool) {
+        motion.enabled = enabled
+    }
+
     init(_ browser: Browser, sidebar: SidebarBridge) {
         self.browser = browser
         motion = NoteMotion(in: browser.web) { [weak browser] command, file in
@@ -36,7 +40,7 @@ final class NotePan: NSObject, WKScriptMessageHandlerWithReply {
             reply(true, nil)
             return
         }
-        guard let host = browser.host, host.presentedViewController == nil,
+        guard motion.enabled, let host = browser.host, host.presentedViewController == nil,
               browser.web.window?.windowScene?.activationState == .foregroundActive,
               let id = body["id"] as? Int, let file = body["file"] as? String,
               !file.isEmpty, file.utf8.count <= 1024,
@@ -143,6 +147,10 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
     private enum Axis { case pull, library, horizontal(CGFloat), scroll }
     private let action: (String, String) -> Void
     private let pan = UIPanGestureRecognizer()
+    var enabled: Bool {
+        get { pan.isEnabled }
+        set { pan.isEnabled = newValue; if !newValue { reset() } }
+    }
     private let tick = UIImpactFeedbackGenerator(style: .light)
     private let symbol = SearchGlyph()
     private let heightLimit: CGFloat = 96

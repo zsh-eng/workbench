@@ -100,11 +100,15 @@ export class Controller extends Files {
       (target !== (this.w.current?.id ?? "") || this.w.state.layer || this.w.state.drawer)
     )
       return;
-    if (id && registry.has(id)) this.run(id, target || undefined);
+    if (id && (registry.has(id) || id === "journal.notes" || id === "journal.open"))
+      this.run(id, target || undefined);
   };
   private back = (e: Event) => {
     const { state } = this.w;
-    if (state.layer) this.dismiss();
+    if (state.journal) {
+      const handled = !window.dispatchEvent(new Event("damai:journal-back", { cancelable: true }));
+      if (!handled) this.run("journal.notes");
+    } else if (state.layer) this.dismiss();
     else if (state.drawer) this.w.update({ drawer: undefined });
     else if (state.zen) this.w.update({ zen: false });
     else if (state.layout.zoomed) this.zoom();
@@ -130,6 +134,13 @@ export class Controller extends Files {
   private keydown = (e: KeyboardEvent) => {
     if (e.isComposing || e.defaultPrevented) return;
     const { state: s } = this.w;
+    if (s.journal) {
+      if ((e.ctrlKey || e.metaKey) && matchChord(s.settings, chordOf(e)) === "view.journal") {
+        e.preventDefault();
+        this.run("view.journal");
+      }
+      return;
+    }
     if ((e.target as HTMLElement)?.closest?.("[data-capture]")) return;
     const key = e.key,
       control = e.ctrlKey || e.metaKey;
@@ -229,6 +240,30 @@ export class Controller extends Files {
     const { w } = this,
       s = w.state,
       settings = s.settings;
+    if (id === "view.journal" || id === "journal.notes" || id === "journal.open") {
+      const next = id === "view.journal" ? !s.journal : id === "journal.open";
+      if (!!s.journal === next) {
+        if (next) window.dispatchEvent(new Event("damai:journal-latest"));
+        return;
+      }
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.stopLeader();
+      w.update({
+        journal: next,
+        journalOverlay: false,
+        layer: undefined,
+        drawer: undefined,
+        zen: false,
+        hint: undefined,
+      });
+      return;
+    }
+    if (s.journal) {
+      if (["view.search", "view.quickOpen", "editor.find"].includes(id))
+        window.dispatchEvent(new Event("damai:journal-search"));
+      if (id === "note.new") window.dispatchEvent(new Event("damai:journal-document"));
+      return;
+    }
     const cmd = registry.get(id);
     if (!cmd) return;
     const treeFile = this.treeFile;

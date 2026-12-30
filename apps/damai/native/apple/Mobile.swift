@@ -49,6 +49,8 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     private var menuFile: String?
     private var menuRows: [[[String: String]]] = []
     private var showing: Bool?
+    private var journal = false
+    var workspaceChanged: ((Bool) -> Void)?
     private var editing = false
     private var insets = UIEdgeInsets.zero
 
@@ -83,6 +85,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
             button("view.inspector", "Note details", "info.circle"),
         ]
         navigation.items = [item]
+        notesTab.isSelected = true
         tools.items = readingItems
     }
 
@@ -109,7 +112,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
             "editor.native": "pencil.line", "editor.find": "doc.text.magnifyingglass", "note.history": "clock.arrow.circlepath",
             "editor.read": "book", "note.pin": "pin", "note.rename": "pencil",
             "note.attach": "paperclip", "note.link": "link", "note.export": "square.and.arrow.up",
-            "view.commands": "command", "pane.close": "xmark", "note.trash": "trash",
+            "view.tabs": "square.on.square", "view.commands": "command", "pane.close": "xmark", "note.trash": "trash",
             "note.new": "square.and.pencil", "vault.import": "folder.badge.plus", "view.settings": "gearshape",
         ]
         let submenus = groups.compactMap { rows -> UIMenu? in
@@ -127,31 +130,38 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         more.menu = UIMenu(children: submenus)
     }
 
-    private func presentBars(_ visible: Bool) {
-        guard showing != visible else { return }
+    private func presentBars(_ visible: Bool, inJournal: Bool) {
+        guard showing != visible || journal != inJournal else { return }
         let animate = showing != nil && !UIAccessibility.isReduceMotionEnabled
         showing = visible
-        let bars: [UIView] = [navigation, tools]
-        for bar in bars {
-            bar.isHidden = false
-            bar.isUserInteractionEnabled = visible
-            bar.accessibilityElementsHidden = !visible
+        if journal != inJournal {
+            journal = inJournal
+            workspaceChanged?(journal)
         }
-        UIView.animate(withDuration: animate ? (visible ? 0.18 : 0.10) : 0, delay: 0,
-                       options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
-            for bar in bars { bar.alpha = visible ? 1 : 0 }
-        } completion: { [weak self] _ in
-            guard self?.showing == false else { return }
-            for bar in bars { bar.isHidden = true }
+        // The bottom workspace switcher stays anchored while the note
+        // navigation bar gives way to the timeline's own header.
+        for (bar, shown) in [(navigation as UIView, visible && !journal), (tools as UIView, visible)] {
+            bar.isHidden = false
+            bar.isUserInteractionEnabled = shown
+            bar.accessibilityElementsHidden = !shown
+            UIView.animate(withDuration: animate ? (shown ? 0.18 : 0.10) : 0, delay: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
+                bar.alpha = shown ? 1 : 0
+            } completion: { _ in
+                if !bar.isUserInteractionEnabled { bar.isHidden = true }
+            }
         }
     }
 
-    private lazy var readingItems = [
-        back, forward, UIBarButtonItem.flexibleSpace(),
-        button("view.quickOpen", "Quick open", "magnifyingglass"),
+    private lazy var notesTab = button("journal.notes", "Notes", "note.text")
+    private lazy var journalTab = button("journal.open", "Journal", "bubble.left")
+    private lazy var readingItems: [UIBarButtonItem] = [
+        back, forward, .flexibleSpace(), notesTab, journalTab, .flexibleSpace(),
         button("view.tabs", "Open tabs", "square.on.square"),
-        UIBarButtonItem.flexibleSpace(),
         button("note.new", "New note", "square.and.pencil"),
+    ]
+    private lazy var journalItems: [UIBarButtonItem] = [
+        .flexibleSpace(), notesTab, journalTab, .flexibleSpace(),
     ]
 
     private lazy var writingItems: [UIBarButtonItem] = {
@@ -188,13 +198,21 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         }
         configureMenu(file: state["file"] as? String ?? "",
                       groups: state["actions"] as? [[[String: String]]] ?? [])
-        presentBars(visible)
+        let nextJournal = state["journal"] as? Bool == true
+        let switched = journal != nextJournal
+        presentBars(visible, inJournal: nextJournal)
         item.title = title
         back.isEnabled = canGoBack
         forward.isEnabled = state["forward"] as? Bool == true
-        if editing != (focused || keyboard) {
-            editing = focused || keyboard
-            tools.setItems(editing ? writingItems : readingItems, animated: visible && !UIAccessibility.isReduceMotionEnabled)
+        let writing = !journal && (focused || keyboard)
+        if switched || editing != writing {
+            editing = writing
+            notesTab.isSelected = !journal
+            journalTab.isSelected = journal
+            notesTab.accessibilityTraits = journal ? [.button] : [.button, .selected]
+            journalTab.accessibilityTraits = journal ? [.button, .selected] : [.button]
+            let next = journal ? journalItems : (editing ? writingItems : readingItems)
+            tools.setItems(next, animated: visible && !UIAccessibility.isReduceMotionEnabled)
         }
         updateInsets()
         reply(true, nil)
@@ -262,6 +280,10 @@ private final class WorkspaceController: UIViewController {
         let files = SidebarBridge(browser, in: view, page: page)
         sidebar = files
         pan = NotePan(browser, sidebar: files)
+        bars?.workspaceChanged = { [weak self] journal in
+            self?.pan?.allowNotes(!journal)
+            if journal { self?.sidebar?.reset() }
+        }
         history = HistoryBridge(browser)
         palette = PaletteBridge(browser)
         writing = WritingBridge(browser)
