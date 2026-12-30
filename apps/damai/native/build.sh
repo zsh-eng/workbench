@@ -20,10 +20,15 @@ case "$1" in
     test-macos) exec sh "$here/tests/apple.sh" "$out" "$web" ;;
     *) echo "Unknown native target: $1" >&2; exit 64 ;;
 esac
+target=$1
+set --
+if [ "$target" = ios ] && [ -n "${TINYASR_ROOT:-}" ]; then
+    set -- -xcconfig "$here/tinyasr/TinyASR.xcconfig" "TINYASR_ROOT=$TINYASR_ROOT"
+fi
 xcodebuild -quiet -project "$here/apple/Damai.xcodeproj" -scheme Damai -configuration Debug \
-    -sdk "$sdk" -destination "$destination" -derivedDataPath "$out/$1" \
+    -sdk "$sdk" -destination "$destination" -derivedDataPath "$out/$target" \
     CODE_SIGN_IDENTITY=- ARCHS="$(uname -m)" DAMAI_HUB_ORIGIN="${DAMAI_HUB_ORIGIN:-}" \
-    DAMAI_JOURNAL_ORIGIN="${DAMAI_JOURNAL_ORIGIN:-}" build
-bundle="$out/$1/Build/Products/$product/Damai.app"
+    DAMAI_JOURNAL_ORIGIN="${DAMAI_JOURNAL_ORIGIN:-}" "$@" build
+bundle="$out/$target/Build/Products/$product/Damai.app"
 codesign --verify --strict "$bundle"
 printf 'Bundle at %s\n' "$bundle"

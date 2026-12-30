@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
@@ -150,6 +151,37 @@ def android_resources(source, output, network):
     (output / "AndroidManifest.xml").write_text(manifest)
 
 
+def voice_models(resources):
+    """Stage only the checked offline models and their notices, outside Web."""
+    target = resources / "TinyASR"
+    marker = ".damai-models"
+    if target.is_symlink() or (target.exists() and not (target / marker).is_file()):
+        raise SystemExit("Unexpected speech resource directory")
+    if target.exists():
+        shutil.rmtree(target)
+    if os.environ.get("DAMAI_EMBED_TINYASR") != "YES":
+        return
+    root = Path(os.environ.get("TINYASR_ROOT", ""))
+    if not root.is_absolute() or not (root / "module.modulemap").is_file():
+        raise SystemExit("Set TINYASR_ROOT to the prepared TinyASR directory.")
+    sys.dont_write_bytecode = True
+    from tinyasr.fetch import MODELS, verify
+
+    with tempfile.TemporaryDirectory(dir=resources) as staging:
+        stage = Path(staging) / 'payload'
+        stage.mkdir()
+        for name, (size, digest) in MODELS.items():
+            source = root / "models" / name
+            verify(source, size, digest)
+            shutil.copyfile(source, stage / name)
+            verify(stage / name, size, digest)
+        notices = ROOT / "tinyasr" / "licenses"
+        for notice in notices.glob("*.txt"):
+            shutil.copyfile(notice, stage / notice.name)
+        (stage / marker).write_text("1\n")
+        stage.rename(target)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=["ios", "macos", "android"])
@@ -170,6 +202,8 @@ def main():
     else:
         web(args.platform, source, args.output / "Web", hub, journal)
         apple_icons(args.output, args.cache, args.platform, args.sdk)
+        if args.platform == "ios":
+            voice_models(args.output)
 
 
 if __name__ == "__main__":
