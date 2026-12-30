@@ -150,8 +150,7 @@ export const cursor = ViewPlugin.fromClass(
       el.style.marginLeft = x - left + "px";
       if (block) {
         const vim = getCM(view)?.state;
-        const partial = vim?.overwrite || vim?.vim?.inputState?.operator;
-        el.style.color = partial ? "transparent" : "var(--editor-on-caret, Canvas)";
+        el.style.color = vim?.overwrite ? "transparent" : "var(--editor-on-caret, Canvas)";
         el.style.fontStyle = m.italic ?? "";
         if (m.glyph && el.textContent !== m.glyph) el.textContent = m.glyph;
       }
@@ -258,10 +257,10 @@ export function watchVim(view: EditorView, mode: (value: string) => void) {
     view.plugin(cursor)?.refresh();
   };
   const key = () => {
-    // Same convention as Med. Only a pending operator is a half block.
-    // Counts, z and g are prefixes, so leave the glyph at its full height.
-    const state = cm.state.vim;
-    if (state && !state.inputState?.operator) state.status = "";
+    // The adapter derives half-height from its status text. A pending key
+    // changes neither the editing mode nor the glyph. The command itself
+    // lives in inputState, so clearing this presentation hint is safe.
+    if (cm.state.vim) cm.state.vim.status = "";
     view.plugin(cursor)?.refresh();
   };
   cm.on("vim-keypress", key);

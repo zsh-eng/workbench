@@ -820,7 +820,7 @@ test("live formatting preserves plain Markdown, a normal Vim block, and quiet ya
   const height = () => block.evaluate((el) => el.getBoundingClientRect().height);
   const normal = await height();
   expect(normal).toBeGreaterThan(12);
-  for (const key of ["z", "z", "j", "g", "g"]) {
+  for (const key of ["z", "z", "j", "g", "g", "d", "Escape", "y", "Escape", "c", "Escape"]) {
     await page.keyboard.press(key);
     await page.evaluate(() => new Promise(requestAnimationFrame));
     expect(await height()).toBeCloseTo(normal, 0);
