@@ -102,6 +102,13 @@ export function scheduleStrokes(
   });
 }
 
+// Keep ownership local to this pen. A quick reversal must start at the
+// leading edge the reader can actually see, including during a stagger.
+const running = new WeakMap<HTMLElement, Animation>();
+export function stopStroke(element: HTMLElement) {
+  running.get(element)?.cancel();
+  running.delete(element);
+}
 function run(
   strokes: readonly MovingStroke[],
   kind: "drawOn" | "liftOff",
@@ -119,7 +126,17 @@ function run(
     const { element } = strokes[i]!;
     if (typeof element.animate !== "function") continue;
     const { delay, duration } = schedule[i]!;
-    animations.push(element.animate(keyframes, { ...options, duration, delay }));
+    const prior = running.get(element);
+    let frames = keyframes;
+    if (prior) {
+      const style = getComputedStyle(element);
+      if (style.clipPath && style.clipPath !== "none")
+        frames = [{ clipPath: style.clipPath, opacity: style.opacity }, keyframes[1]!];
+      stopStroke(element);
+    }
+    const animation = element.animate(frames, { ...options, duration, delay });
+    running.set(element, animation);
+    animations.push(animation);
   }
   return animations;
 }
@@ -155,7 +172,7 @@ export async function liftOff(strokes: readonly MovingStroke[]): Promise<void> {
       { clipPath: SHOWN, opacity: 1 },
       { clipPath: HIDDEN, opacity: 0.75 },
     ],
-    { easing: bezier(PEN_MOTION.liftOff.easing), fill: "forwards" },
+    { easing: bezier(PEN_MOTION.liftOff.easing), fill: "both" },
   );
   await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
 }
