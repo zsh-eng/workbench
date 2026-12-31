@@ -126,7 +126,15 @@ const styles = stylex.create({
   page: { marginBlock: 0, marginInlineEnd: -20 },
   scroll: {
     "--natural": "calc((var(--table-width, 72) + 1) * 1em)",
-    width: "min(var(--natural), 100% - var(--table-actions))",
+    "--available": "min(var(--natural) + var(--table-actions), 100%)",
+    // Grouped headers span columns. Fit these tables to their real cells
+    // without assuming a full page of data or measuring layout in JS.
+    "--table-container": { default: "inline-size", ":not([data-size])": "normal" },
+    width: {
+      default: "calc(var(--available) - var(--table-actions))",
+      ":not([data-size])": "fit-content",
+    },
+    maxWidth: { default: "none", ":not([data-size])": "calc(100% - var(--table-actions))" },
     flexShrink: 0,
     outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
     outlineOffset: -2,
@@ -136,8 +144,10 @@ const styles = stylex.create({
   answer: {
     "--available":
       "min(var(--natural) + var(--table-actions), max(100%, min(1120px, 100cqi - 44px)))",
-    width: "calc(var(--available) - var(--table-actions))",
-    marginInlineStart: "min(0px, (100% - var(--available)) / 2)",
+    marginInlineStart: {
+      default: "min(0px, (100% - var(--available)) / 2)",
+      ":not([data-size])": 0,
+    },
   },
   copy: {
     flexShrink: 0,

@@ -1,5 +1,5 @@
 .md-table-scroll {
-  container-type: inline-size;
+  container-type: var(--table-container, inline-size);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;

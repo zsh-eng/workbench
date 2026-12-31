@@ -1,4 +1,5 @@
 import type { Element, ElementContent, Root, RootContent } from "hast";
+import { formatWords } from "@workbench/markdown-words/format";
 import { details } from "./details";
 import { parseWords, rawHtml, renderWords, wordsRoot } from "@workbench/markdown-words";
 import { prepareMath } from "./math";
@@ -63,9 +64,13 @@ export function wordsTree(
 ): Root {
   const singleDollarMath = !plainDollars;
   const prepared = prepareMath(vault ? escapeWiki(text) : text, { smartDollars });
-  const tree = wordsRoot(renderWords(prepared.text, { singleDollarMath }));
+  const rendered = renderWords(prepared.text, { singleDollarMath });
+  const tree = wordsRoot(rendered);
   promoteDisplayMath(tree.children, prepared.displayLines);
   if (vault) wikiLinks(tree);
+  // The WebAssembly renderer escapes raw HTML into templates. Plain
+  // Markdown (including code samples of HTML) needs no second walk.
+  if (!rendered.includes("<template")) return tree;
   details(tree, (markdown) => {
     // A summary is one paragraph's words, or its Markdown as text.
     const preparedSummary = prepareMath(markdown, { smartDollars });
@@ -76,6 +81,7 @@ export function wordsTree(
       ? first.children
       : ([{ type: "text", value: markdown }] satisfies ElementContent[]);
   });
+  formatWords(tree, htmlImages);
   rawHtml(tree, htmlImages);
   return tree;
 }

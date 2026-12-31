@@ -1,5 +1,6 @@
 import {
   classesOf,
+  endsMarkdownLine,
   parseMarkdown,
   textOf,
   type MarkdownNode,
@@ -72,7 +73,7 @@ export function earlierPlaces(before: string, words: string): number {
 }
 
 /** The elements whose words are one paragraph: a mark does not go from one to the next. */
-const PARAGRAPH = /^(?:p|li|td|th|h[1-6]|summary|dt|dd|pre)$/;
+const PARAGRAPH = /^(?:p|li|td|th|caption|h[1-6]|summary|dt|dd|pre)$/;
 // In a shape: the start of a tag, the end of its properties, and its end.
 const OPEN = "\u0001";
 const SHUT = "\u0002";
@@ -139,6 +140,10 @@ function viewOf(source: string, options: MarkdownOptions, without?: string): Vie
       view.shape += SHUT;
     }
     for (const child of node.children) walk(child, inside, code, words);
+    if (words && endsMarkdownLine(tagName)) {
+      view.text += "\n";
+      view.paragraph.push(inside);
+    }
     if (isNew) view.mark!.to = view.text.length;
     if (!comment) view.shape += END;
   };

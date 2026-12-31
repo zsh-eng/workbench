@@ -4,10 +4,14 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./format": "./format.ts"
   },
   "scripts": {
     "test": "bun test"
+  },
+  "dependencies": {
+    "htmlparser2": "10.1.0"
   },
   "devDependencies": {
     "@types/hast": "3.0.4",

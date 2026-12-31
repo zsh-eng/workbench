@@ -80,7 +80,7 @@ flowchart TB
 | Editing                                      | CodeMirror 6 and `@replit/codemirror-vim`, loaded on demand                            |
 | Selectors, menus, dialogs, tooltips          | `@base-ui/react`                                                                       |
 | Layout, themes, focus, density               | StyleX and a small CSS reset                                                           |
-| Markdown                                     | Pierre Words in a worker, and rehype-stringify; KaTeX and Pele on demand               |
+| Markdown                                     | Shared Pierre Words tree, rendered by V2 or Classic's worker. KaTeX and Pele on demand |
 | Separators and status elements               | Local React, HTML, and SVG                                                             |
 | Browser state                                | Local controllers and React external-store subscriptions                               |
 | Review semantics                             | Pinned Hunk source ([Hunk provenance](#hunk-provenance))                               |
@@ -782,17 +782,30 @@ no checkout file. Blame reads 1,000-line chunks, keeps 32, and shares one
 
 ## Markdown preview
 
-Med and Spaced share the [Pierre Words renderer](../../packages/markdown-words/README.md).
-Both the Classic preview worker and V2 use its [patched WebAssembly](../../packages/markdown-words/upstream/PIERRE-WORDS.md). Words
-places each top-level block, heading, code block, and table in the source, and
-leaves raw HTML, a block or a tag, as escaped text. Its HTML becomes a hast
-tree for the worker's steps, and rehype-stringify writes the HTML. The worker
-keeps top-level source ranges for scroll mapping and heading IDs for
-navigation. **Raw HTML is disabled and link schemes are limited.** `<details>`
-and `<summary>` tags become a fold of the Markdown between them
-(words/details.ts), and the shared parser removes other tags, so no HTML passes
-through. A pull request's description keeps the images of its `<img>` tags,
-which GitHub writes for a dropped screenshot. KaTeX loads only for math, with
+Med and Spaced share the [Pierre Words renderer](../../packages/markdown-words/README.md)
+and its [patched WebAssembly](../../packages/markdown-words/upstream/PIERRE-WORDS.md).
+Med builds one syntax tree in `src/web/markdown/words/tree.ts`. V2 renders
+that tree as React blocks for replies, documents and guides. Classic runs
+the same steps in a worker and serializes with rehype-stringify. The lines
+of a block stay attached for comment placement and scroll mapping. The
+comment writer and browser selection agree on cell and line boundaries.
+
+Words escapes raw HTML. Only a tree with HTML placeholders needs the fold,
+formatting and image passes. Med recognizes `details` and `summary`. The
+[shared HTML transform](../../packages/markdown-words/README.md#formatting-embedded-html)
+reconstructs inline marks and standalone tables and paragraphs. It uses
+`htmlparser2` callbacks to build allowed nodes directly, without a DOM or
+any network access. Other raw markup is discarded. Pull request descriptions
+keep their existing image and caption policy, including screenshot grids.
+Links and image sources still pass through Med's checks.
+
+V2 shares [table fitting](../../packages/markdown-editor/tables.ts) and
+[table styles](../../packages/markdown-editor/tables.css) with Papers and Damai.
+Column estimates sample up to 32 rows. The original cells stay in place for
+find, selection, links, keyboard scrolling and copy. Spans keep native table
+layout. One ResizeObserver adds a Tab stop only when a table overflows.
+
+KaTeX loads only for math, withKaTeX loads only for math, with
 trust disabled and expansion limits. Pele draws Mermaid diagrams near the
 viewport, and each diagram type loads on demand. Diagram links and images are
 off. Diagram colors are CSS variables that MarkdownPreview.css maps to theme

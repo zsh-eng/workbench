@@ -26,8 +26,12 @@ for its fonts.
 
 - GFM tables, task lists, strikethrough, autolinks, and footnotes; LaTeX with
   KaTeX; Mermaid diagrams; [charts](#charts); colored code; and images. A
-  single newline stays in
-  the paragraph, and a blank line starts a new one. Raw HTML is left out.
+  single newline stays in the paragraph, and a blank line starts a new one.
+- In a reply, review or file, use `<br>` for a line break inside a cell,
+  `<kbd>` for a key and `<sub>` or `<sup>` for an index or power. A complete
+  `<table>` or `<p>` can stand alone between blank lines. A table keeps its
+  caption and grouped headers. Scripts, styles and form controls stay out.
+  Use a code fence when the tags themselves are the example.
 - `<details>` and `<summary>` fold Markdown, as on GitHub: the summary shows,
   and a click opens the fold. `<details open>` starts open. Put a blank line
   after `</summary>` and before `</details>`, so that the Markdown between
@@ -53,9 +57,14 @@ for its fonts.
 - A code block's **Copy** button sits on its first line while the pointer or
   the focus is on it, as in a session's replies. It copies the code as its
   fence holds it.
-- A table's **Copy** button shows while the pointer or the focus is on it.
-  It copies the table's Markdown, and the table itself for editors and
-  spreadsheets that paste one, without a quote's or a list's `>` or indent.
+- In the current window, comparable numbers line up by column. A wide
+  table scrolls inside the page. Use Tab to reach it and the left and
+  right arrow keys to see more columns. A table that fits needs no stop.
+- Hover or focus a table to reveal **Copy table**. Touchscreens show it
+  alongside the table. Copy supplies rich cells to a spreadsheet or editor.
+  Plain text keeps a standalone pipe table's Markdown. An HTML table or a
+  table with comments copies as tab-separated cells, with a space for a
+  line break and empty fields under grouped headings.
 - Right-click an image for **Copy image** (as PNG), its address or path, and
   **Open image in new tab**. A remote image that does not allow reading copies
   as its address.

@@ -79,3 +79,15 @@ test("a document that is not a description shows none of its HTML", () => {
   expect(shown(read(text, false))).toEqual(["Text"]);
   expect(JSON.stringify(read(text, false))).not.toContain("template");
 });
+
+test("a pull request keeps before/after screenshots and captions inside an HTML table", () => {
+  const source =
+    '<table><tr><td>Before<img src="one.png"></td><td>After<img src="two.png"></td></tr></table>';
+  expect(shown(read(source))).toEqual(["Before", "image one.png", "After", "image two.png"]);
+  expect(shown(read(source, false))).toEqual(["Before", "After"]);
+});
+test("a fold with mixed prose and an HTML table keeps all of its words", () => {
+  const source =
+    "<details><summary>Menu</summary>Intro<table><tr><td>Tea</td></tr></table>After</details>";
+  expect(shown(read(source, false))).toEqual(["Menu", "Intro Tea After"]);
+});

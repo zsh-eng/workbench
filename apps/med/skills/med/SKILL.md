@@ -70,6 +70,10 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
 - Use a repository-relative path and line, such as `src/index.ts:42`.
   **Find file** (`⌘⇧K` or `⌘O`) accepts it. `⌘⇧F` searches file contents.
   Use `?` outside text fields for shortcuts in the current window.
+- Use pipe tables for comparisons. Give each column one unit, keep labels
+  brief and use `<br>` for a break inside a cell. For grouped headings,
+  place a complete HTML table between blank lines. Med keeps its caption
+  and spans and drops custom styles. Readers can copy the cells directly.
 - Keep each Mermaid diagram in a complete fenced block. Readers can open
   **Full screen** and copy a PNG, SVG, or the source from the diagram.
 - **New** saves drafts in the browser. A draft has no session or CLI thread

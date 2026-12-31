@@ -24,5 +24,36 @@ source positions for comments and rules for dollar signs in chat in
 `apps/med/src/web/markdown/words/tree.ts`. Its macOS archive includes the
 shared upstream notices and patch.
 
+### Formatting embedded HTML
+
+For a source-aware preview, import `formatWords` from
+`@workbench/markdown-words/format` and call it **before** `rawHtml`.
+The optional entry keeps the HTML parser out of clients such as Spaced
+that omit source lines. This is a synchronous tree transform in a worker
+or browser. It never inserts a supplied HTML string into a live document.
+
+```ts
+import { rawHtml, renderWords, wordsRoot } from "@workbench/markdown-words";
+import { formatWords } from "@workbench/markdown-words/format";
+
+const root = wordsRoot(renderWords(markdown));
+formatWords(root);
+rawHtml(root, false);
+```
+
+- Inline pairs in one paragraph or cell support `kbd`, `sup`, `sub`, `code`,
+  bold, italic, strikethrough and explicit line breaks. They keep their
+  Markdown children. Code spans and fences stay literal.
+- Each complete, standalone `p` or `table` block becomes a new tree of
+  permitted elements. Tables keep captions, groups, alignment, header
+  scope and bounded spans. Imported styles, links, scripts, event
+  handlers, images and forms do not become active HTML.
+- A pull request that already allows description images passes `true` to
+  **both** steps. That preserves the existing image and caption fallback,
+  including screenshot comparisons in tables. The app remains responsible
+  for checking image URLs.
+- This entry handles Markdown with embedded formatting. Use a document
+  importer with its own sanitization and asset policy for full web pages.
+
 `bun test` runs this package's tests. `scripts/build.ts` builds
 `words-wasm.ts` from a clone of Words; see `upstream/PIERRE-WORDS.md`.

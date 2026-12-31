@@ -365,7 +365,10 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
           {renderNodes(withoutSpace(node.children), context)}
         </MarkdownTable>
       );
+    case "caption":
+      return plain("caption", styles.caption);
     case "thead":
+    case "tfoot":
     case "tbody":
     case "tr":
       return plain(
@@ -378,6 +381,9 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
     case "td":
       return plain(tagName, [styles.cell, tagName === "th" && styles.cellHead], {
         align: properties.align,
+        colSpan: properties.colSpan,
+        rowSpan: properties.rowSpan,
+        scope: properties.scope,
       });
     case "details":
       return plain("details", styles.fold, { open: properties.open === true ? true : undefined });
@@ -601,6 +607,7 @@ const styles = stylex.create({
   },
 
   tablePart: {},
+  caption: { paddingBottom: 6, textAlign: "left", fontWeight: 560 },
   cell: {
     borderBottomWidth: 1,
     borderBottomStyle: "solid",

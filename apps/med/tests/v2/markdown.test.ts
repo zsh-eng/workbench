@@ -98,7 +98,22 @@ describe("v2 Markdown: the same class of things as classic Med", () => {
     expect(tagsOf("So $a+b$ holds.", { kind: "document" }).filter(isMath)).toHaveLength(1);
   });
 
-  it("draws the images of a description's HTML, and no other raw HTML", () => {
+  it("keeps a table's source range through formatting, including tables in folds", () => {
+    const html = "<table>\n<tr><th>Name</th></tr>\n<tr><td>Ice<br>cream</td></tr>\n</table>";
+    const pipe = "| Key |\n|---|\n| <kbd>K</kbd> |";
+    const { blocks } = parseMarkdown([pipe, html, "After."].join("\n\n"));
+    expect(blocks.map((b) => [b.node.tagName, b.start, b.end, b.tableSource])).toEqual([
+      ["table", 1, 3, pipe],
+      ["table", 5, 8, undefined],
+      ["p", 10, 10, undefined],
+    ]);
+    const folded = tagsOf("<details><summary>Menu</summary>\n" + html + "\n</details>");
+    expect(find(folded, "table")).toHaveLength(1);
+    expect(find(folded, "br")).toHaveLength(1);
+    expect(find(folded, "summary").map(textOf)).toEqual(["Menu"]);
+  });
+
+  it("draws description images without importing scripts", () => {
     const html = '<img src="https://example.com/b.png" width="40"> <script>alert(1)</script>';
     const description = tagsOf(html, { kind: "description" });
     expect(find(description, "img")[0]?.properties.src).toBe("https://example.com/b.png");

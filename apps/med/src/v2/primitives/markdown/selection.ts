@@ -1,7 +1,6 @@
 // The reader's selection in a page of Markdown, as words that the file has.
 
-/** The elements that end a line of the page's text. */
-const LINE = /^(?:P|LI|TR|TD|TH|DIV|PRE|H[1-6]|BLOCKQUOTE|UL|OL|TABLE|SUMMARY|DETAILS|SECTION)$/;
+import { endsMarkdownLine } from "@/v2/behaviors/markdown";
 
 /**
  * The words of a part of the page. What the page draws from something else
@@ -12,13 +11,10 @@ const LINE = /^(?:P|LI|TR|TD|TH|DIV|PRE|H[1-6]|BLOCKQUOTE|UL|OL|TABLE|SUMMARY|DE
 function wordsOf(node: Node): string {
   if (node instanceof Text) return node.data;
   if (!(node instanceof Element) && !(node instanceof DocumentFragment)) return "";
-  if (node instanceof Element) {
-    if (node.hasAttribute("data-md-skip")) return "";
-    if (node.tagName === "BR") return "\n";
-  }
+  if (node instanceof Element && node.hasAttribute("data-md-skip")) return "";
   let words = "";
   for (const child of node.childNodes) words += wordsOf(child);
-  return node instanceof Element && LINE.test(node.tagName) ? `${words}\n` : words;
+  return node instanceof Element && endsMarkdownLine(node.tagName) ? `${words}\n` : words;
 }
 
 /** The block of a node of the page: the element that has the block's lines in the file. */

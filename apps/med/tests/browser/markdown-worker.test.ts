@@ -108,3 +108,26 @@ test("a description shows the images of its HTML, and a reply shows none", async
   expect(sources(reply)).toEqual([]);
   expect(reply.blocks.map((block) => block.html).join("")).not.toMatch(/template|<img/);
 });
+
+test("the Classic worker keeps HTML formatting on its original lines without executing it", async () => {
+  const content = [
+    "<p>Press <kbd>Esc</kbd> to leave.</p>",
+    "",
+    '<table class="foreign"><caption>Times</caption>',
+    '<tr><th colspan="2" onclick="x()">Both</th></tr>',
+    "<tr><td>East<br>Coast</td><td><b>15</b><script>invalid()</script></td></tr>",
+    "</table>",
+    "",
+    "After.",
+  ].join("\n");
+  const { blocks } = await render(content);
+  expect(blocks.map((b) => [b.start, b.end])).toEqual([
+    [1, 1],
+    [3, 6],
+    [8, 8],
+  ]);
+  expect(blocks[0]!.html).toContain("<kbd>Esc</kbd>");
+  expect(blocks[1]!.html).toContain('colspan="2"');
+  expect(blocks[1]!.html).toContain("<strong>15</strong>");
+  expect(blocks[1]!.html).not.toMatch(/foreign|onclick|script|invalid/);
+});

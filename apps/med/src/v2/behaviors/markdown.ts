@@ -10,6 +10,13 @@ import { MARK, readComments, type CommentThread } from "@/v2/behaviors/markdown-
 
 export { frontMatter };
 
+/** Native selection and the comment writer need the same word boundaries. */
+export function endsMarkdownLine(tag: string) {
+  return /^(?:br|p|li|tr|td|th|caption|div|pre|h[1-6]|blockquote|ul|ol|table|summary|details|section)$/i.test(
+    tag,
+  );
+}
+
 export type MarkdownNode = ElementContent;
 export type MarkdownElement = Element;
 
@@ -316,11 +323,16 @@ export function parseMarkdown(
     previousEnd = end;
     const nth = counts.get(node.tagName) ?? 0;
     counts.set(node.tagName, nth + 1);
+    let tableSource: string | undefined;
+    if (node.tagName === "table" && !marked.length && node.position) {
+      const lines = (sourceLines ??= source.split(/\r?\n/));
+      // A pipe table carries its Markdown to the clipboard. A table made
+      // from HTML copies only the visible cells, never the original tags.
+      if (/^\s*\|?\s*:?-+/.test(lines[start] ?? "") && lines[start - 1]?.includes("|"))
+        tableSource = lines.slice(start - 1, end).join("\n");
+    }
     blocks.push({
-      tableSource:
-        node.tagName === "table" && !marked.length && node.position
-          ? (sourceLines ??= source.split(/\r?\n/)).slice(start - 1, end).join("\n")
-          : undefined,
+      tableSource,
       signature: signatureOf(node),
       key: `${node.tagName}:${nth}`,
       node,

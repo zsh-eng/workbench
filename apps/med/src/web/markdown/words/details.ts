@@ -1,4 +1,5 @@
 import type { Element, ElementContent, Root, RootContent } from "hast";
+import { htmlBlock } from "@workbench/markdown-words/format";
 import { htmlOf, isHtml } from "@workbench/markdown-words";
 
 // GitHub's folds in Words' tree, built from the HTML blocks that Words leaves
@@ -123,7 +124,13 @@ export function details(tree: Root, summary: (markdown: string) => ElementConten
           const fold = open.at(-1);
           if (fold && !fold.summary) fold.summary = summaryOf(piece.text);
         } else if (open.length && !/<img\b/i.test(piece.text)) {
-          // Words in a fold's HTML block are text; an image is for raw-html.ts.
+          // A standalone table or paragraph keeps its structure. If text shares its HTML
+          // block, keep all the words as for any other mixed fold.
+          const block = htmlBlock(piece.text, child.position);
+          if (block) {
+            into().push(block);
+            continue;
+          }
           const text = words(piece.text);
           if (text)
             into().push({

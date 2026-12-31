@@ -1,5 +1,9 @@
 import { flushSync } from "react-dom";
 import { afterEach, expect, test } from "vite-plus/test";
+import { DocumentView } from "@/v2/primitives/markdown/DocumentView";
+import { readPageSelection } from "@/v2/primitives/markdown/selection";
+import { commentOnSelection, earlierPlaces } from "@/v2/behaviors/selection-comment";
+import { tableMarkdown, tableHtml } from "@/web/markdown/copy";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
 import { cleanUp, frame, mount } from "./session-fixture";
 
@@ -54,4 +58,56 @@ test("a table in a list keeps its links and stays inside the list", () => {
   expect(table.querySelector("a")?.textContent).toBe("Guide");
   expect(mount!.scrollWidth).toBeLessThanOrEqual(mount!.clientWidth + 1);
   expect(table.parentElement!.scrollWidth).toBeGreaterThan(table.parentElement!.clientWidth);
+});
+
+test("a selection and its saved comment agree on the exact cell after a hard break", () => {
+  const root = frame({ width: "530px", height: "440px" });
+  const markdown = "<table><tr><td>A<br>B</td><td>AB</td><td>A B</td></tr></table>";
+  const draw = (source: string) => flushSync(() => root.render(<DocumentView markdown={source} />));
+  draw(markdown);
+  const makeMark = (index: number) => {
+    const cell = mount!.querySelectorAll("td")[index]!;
+    const selected = document.createRange();
+    selected.selectNodeContents(cell);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(selected);
+    const place = readPageSelection()!;
+    const edit = commentOnSelection(
+      markdown,
+      { ...place, earlier: earlierPlaces(place.before, place.words) },
+      { author: "Reviewer", at: "9:10", body: "Compare these." },
+    );
+    selection.removeAllRanges();
+    if (!edit.ok) throw Error(edit.reason);
+    return edit.markdown;
+  };
+  for (const index of [1, 2, 0]) {
+    draw(makeMark(index));
+    expect(mount!.querySelector("mark[data-comment]")!.closest("td")).toBe(
+      mount!.querySelectorAll("td")[index],
+    );
+    draw(markdown);
+  }
+});
+
+test("table paste preserves merged spreadsheet headings and includes only clean rich cells", () => {
+  const root = frame({ width: "320px" });
+  const markdown = [
+    '<table class="custom" style="display:none"><caption>Client &amp; server</caption>',
+    '<thead><tr><th rowspan="0">Host</th><th colspan="2">Time</th></tr>',
+    "<tr><th>P50</th><th>P95</th></tr></thead>",
+    "<tbody><tr><td>East<br>Asia</td><td>10</td><td><b>14</b></td></tr>",
+    '<tr><td colspan="2">West</td><td onclick="x()">22<script>x()</script></td></tr></tbody></table>',
+  ].join("\n");
+  flushSync(() => root.render(<MarkdownSurface markdown={markdown} kind="reply" wideTables />));
+  const table = mount!.querySelector("table")!;
+  expect(tableMarkdown(markdown, table)).toBe(
+    "Host\tTime\t\n\tP50\tP95\nEast Asia\t10\t14\nWest\t\t22",
+  );
+  const rich = tableHtml(table);
+  expect(rich).toContain('<th rowspan="0">Host</th>');
+  expect(rich).toContain("<td><strong>14</strong></td>");
+  expect(rich).not.toMatch(/data-|class=|onclick|style=|<script/);
+  expect(table.querySelector("br")).not.toBeNull();
 });

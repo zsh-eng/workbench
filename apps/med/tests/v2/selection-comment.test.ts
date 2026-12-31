@@ -149,6 +149,21 @@ describe("a comment on the words that the reader selected", () => {
     expect(lineOf(one(note, "a cat", 1))).toBe("Text[^note] a cat. 1 [a cat][^c1]");
   });
 
+  it("keeps matching words in separate columns distinct from words on two lines", () => {
+    const table = "<table><tr><td>A<br>B</td><td>AB</td><td>A B</td></tr></table>";
+    expect(lineOf(one(table, "AB"))).toBe(table.replace("<td>AB", "<td>[AB][^c1]"));
+    expect(lineOf(one(table, "A B", 1))).toBe(table.replace("<td>A B", "<td>[A B][^c1]"));
+    expect(lineOf(one(table, "A\nB"))).toBe(table.replace("A<br>B", "[A<br>B][^c1]"));
+    const cells = "<table><tr><td>A</td><td>B</td><td>AB</td></tr></table>";
+    expect(lineOf(one(cells, "AB"))).toContain("<td>[AB][^c1]</td>");
+    expect(one(cells, "A\nB")).toMatchObject({ ok: false });
+    const md = "| Start | Target |\n|---|---|\n| A<br>B | AB |";
+    expect(lineOf(one(md, "AB"), 2)).toBe("| A<br>B | [AB][^c1] |");
+    expect(lineOf(one("Press <kbd>Esc</kbd> to return.", "Esc"))).toBe(
+      "Press <kbd>[Esc][^c1]</kbd> to return.",
+    );
+  });
+
   it("refuses a mark that changes what the block is", () => {
     expect(one("Mail me@example.com or call.\n", "example")).toMatchObject({ ok: false });
     expect(one("See [[Project Plan]] now.\n", "Plan", 0, { wikiLinks: true })).toMatchObject({

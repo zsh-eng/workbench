@@ -31,12 +31,36 @@ export function tableMarkdown(text: string, table: HTMLElement) {
 
 /** Tab-separated cells, for a table without its source. */
 function tableText(table: HTMLElement) {
+  // A break has no textContent. Preserve the boundary when flattening
+  // multiline cells into one row for spreadsheets.
+  if (table.querySelector("br")) {
+    table = table.cloneNode(true) as HTMLElement;
+    table.querySelectorAll("br").forEach((line) => line.replaceWith(" "));
+  }
+  // Preserve the column occupied by a merged heading in a spreadsheet.
+  // Row spans stop at their row group. Bound padding from imported spans.
+  let group: HTMLElement | null = null;
+  let occupied: number[] = [];
   return [...table.querySelectorAll("tr")]
-    .map((row) =>
-      [...row.querySelectorAll("th, td")]
-        .map((cell) => (cell.textContent ?? "").replace(/\s+/g, " ").trim())
-        .join("\t"),
-    )
+    .map((row, at) => {
+      if (row.parentElement !== group) {
+        group = row.parentElement;
+        occupied = [];
+      }
+      const cells: string[] = [];
+      for (const cell of row.cells) {
+        while ((occupied[cells.length] ?? 0) > at) cells.push("");
+        const start = cells.length;
+        cells.push((cell.textContent ?? "").replace(/\s+/g, " ").trim());
+        const end = Math.min(start + cell.colSpan, 256);
+        while (cells.length < end) cells.push("");
+        if (cell.rowSpan !== 1) {
+          for (let col = start; col < end; col++)
+            occupied[col] = cell.rowSpan === 0 ? Infinity : at + cell.rowSpan;
+        }
+      }
+      return cells.join("\t");
+    })
     .join("\n");
 }
 
