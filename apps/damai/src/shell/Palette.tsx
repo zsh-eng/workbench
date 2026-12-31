@@ -31,7 +31,7 @@ import { android } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
 import { Keys, fileIcon, ui } from "../design/ui";
 import { directory, displayName } from "../vault/records";
-import { commandHits } from "./commands";
+import { binding, commandHits } from "./commands";
 import { panes, tabSuffixes } from "./layout";
 import type { Controller } from "./controller";
 import type { Mode, State } from "./workspace";
@@ -573,7 +573,7 @@ export function Palette({
         Icon: v.icon,
         extra: v.group,
         command: v.id,
-        keymap: state.settings.keymap[v.id] ?? v.chord,
+        keymap: binding(state.settings, v.id),
       }));
     if (
       mode === "pins" ||

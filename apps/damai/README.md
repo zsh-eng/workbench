@@ -62,10 +62,18 @@ PDF views remember the page, zoom and pan until the file changes.
 | ⌘ O      | Import files.                                                   |
 | ⌘ F      | Find in the active note.                                        |
 | ⌘ ⇧ R    | Switch between writing and read-only mode.                      |
+| ⌘ D      | Split right.                                                    |
+| ⌘ ⇧ D    | Split below.                                                    |
+| ⌘ ⌥ ←    | Focus the pane to the left. Use any arrow to change direction.  |
 | ⌘ ⇧ M    | Zoom the active pane or restore the split.                      |
 | ⌘ ,      | Choose appearance, Vim, shortcuts, vaults or sync.              |
 
-The default modifier on other platforms is Control. In Vim normal mode, press
+If the browser handles a split shortcut itself, try `⌘ \` or `⌘ ⇧ \` on Mac.
+Changing a split shortcut replaces both defaults for that direction.
+On other platforms use Control in place of Command and split with
+`Ctrl \` or `Ctrl Shift \`.
+
+In Vim normal mode, press
 Space then `|` to split right, or Space then `-` to split below. Use `zz` to
 center the current line and `yy` to copy a line. A brief flash marks the copy.
 Check **Settings → Shortcuts** for remapping and conflicting bindings.

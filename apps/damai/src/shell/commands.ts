@@ -61,6 +61,7 @@ export type CommandDef = {
   group: Group;
   icon: LucideIcon;
   chord?: string;
+  alternate?: string;
   alias?: string;
   needs?: "file" | "note";
 };
@@ -74,6 +75,22 @@ function command(
   needs?: CommandDef["needs"],
 ): CommandDef {
   return { id, name, icon, chord, alias, group, needs };
+}
+// iPad can advertise a Mac user agent in desktop browsing mode.
+const desktopMac =
+  typeof window !== "undefined" && window.damaiNative
+    ? window.damaiNative.platform === "macos"
+    : typeof navigator !== "undefined" &&
+      /^Mac/.test(navigator.platform) &&
+      !(navigator.maxTouchPoints > 1);
+function splitCommand(id: string, name: string, icon: LucideIcon, alias: string) {
+  const prefix = id === "pane.right" ? "Mod+" : "Mod+Shift+";
+  const cmd = command("Layout", id, name, icon, prefix + "\\", alias);
+  if (desktopMac) {
+    cmd.alternate = cmd.chord;
+    cmd.chord = prefix + "d";
+  }
+  return cmd;
 }
 export const commands = [
   command(
@@ -164,8 +181,8 @@ export const commands = [
     undefined,
     "explorer files",
   ),
-  command("Layout", "pane.right", "Split right", Columns2, "Mod+\\", "side by side vertical"),
-  command("Layout", "pane.down", "Split below", Rows2, "Mod+Shift+\\", "bottom horizontal"),
+  splitCommand("pane.right", "Split right", Columns2, "side by side vertical"),
+  splitCommand("pane.down", "Split below", Rows2, "bottom horizontal"),
   command("Layout", "pane.zoom", "Toggle pane zoom", Maximize, "Mod+Shift+m", "maximise"),
   command(
     "Layout",
@@ -311,18 +328,44 @@ export function validateChord(chord: string) {
     /^F\d{1,2}$/.test(chord)
   );
 }
+// A saved shortcut can predate a new default or come from a different OS.
+// Prefer it in the dispatcher, palette, Settings and native menus alike.
+function assigned({ keymap }: Settings, chord: string) {
+  if (keymap) {
+    for (const id of Object.keys(keymap)) {
+      if (keymap[id] === chord && registry.has(id)) return id;
+    }
+  }
+}
 export function binding(settings: Settings, id: string) {
-  return settings.keymap?.[id] ?? registry.get(id)?.chord;
+  const custom = settings.keymap?.[id];
+  if (custom !== undefined) return custom;
+  const cmd = registry.get(id);
+  if (cmd?.chord && !assigned(settings, cmd.chord)) return cmd.chord;
+  if (cmd?.alternate && !assigned(settings, cmd.alternate)) return cmd.alternate;
 }
 export function matchChord(settings: Settings, chord: string) {
-  return chord ? commands.find((c) => binding(settings, c.id) === chord)?.id : undefined;
+  if (!chord) return;
+  return (
+    assigned(settings, chord) ??
+    commands.find(
+      (c) => settings.keymap?.[c.id] === undefined && (c.chord === chord || c.alternate === chord),
+    )?.id
+  );
 }
-export function rebind(settings: Settings, id: string, chord: string) {
-  if (!registry.has(id) || !validateChord(chord))
+export function rebind(settings: Settings, id: string, chord?: string) {
+  if (!registry.has(id) || (chord !== undefined && !validateChord(chord)))
     throw Error("Use a modifier key or a function key.");
   const keymap = { ...settings.keymap };
+  // Reset only this action. Its former default might now belong to another.
+  if (chord === undefined) {
+    delete keymap[id];
+    return keymap;
+  }
   const prior = matchChord(settings, chord);
-  if (prior && prior !== id) keymap[prior] = "";
+  // Taking one of a split's two defaults leaves the other one available.
+  if (prior && prior !== id && (!registry.get(prior)?.alternate || keymap[prior] !== undefined))
+    keymap[prior] = "";
   if (chord === registry.get(id)?.chord) delete keymap[id];
   else keymap[id] = chord;
   return keymap;

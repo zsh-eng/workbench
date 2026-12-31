@@ -1,15 +1,13 @@
 import { expect } from "@playwright/test";
 import { addNote, editor, focus, key, panes, test } from "./steps";
 
-test("rapid splits and focus changes leave one frame aligned with the active pane", async ({
-  app,
-}) => {
+test("rapid splits and focus changes keep pane edges and title controls fixed", async ({ app }) => {
   await key(app, "Mod+Backslash");
   await key(app, "Mod+Shift+Backslash");
   await key(app, "Mod+Alt+ArrowLeft");
   await key(app, "Mod+Alt+ArrowRight");
   await expect(panes(app)).toHaveCount(3);
-  const frame = app.locator('[data-pane-frame="active"]');
+  await expect(focus(app)).toHaveCount(1);
   const handle = focus(app).getByRole("button", { name: "Pane actions" });
   await handle.click();
   const menu = app.getByRole("menu");
@@ -17,23 +15,47 @@ test("rapid splits and focus changes leave one frame aligned with the active pan
   const button = (await handle.boundingBox())!;
   const panel = (await menu.boundingBox())!;
   expect(panel.y).toBeGreaterThanOrEqual(button.y + button.height - 1);
-  await expect(frame).toHaveCount(1);
-  expect(await frame.boundingBox()).toEqual(await focus(app).boundingBox());
   await key(app, "Escape");
 
-  await app.emulateMedia({ reducedMotion: "reduce" });
+  const geometry = () =>
+    panes(app).evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const pane = node.getBoundingClientRect();
+        const title = node.querySelector('[aria-label="Pane actions"]')!.getBoundingClientRect();
+        return [pane.x, pane.y, pane.width, pane.height, title.x, title.y];
+      }),
+    );
+  const initial = await geometry();
   await key(app, "Mod+Alt+ArrowLeft");
   await expect(editor(app)).toBeFocused();
-  expect(await frame.boundingBox()).toEqual(await focus(app).boundingBox());
-  expect(await frame.evaluate((node) => node.getAnimations().length)).toBe(0);
+  await expect(panes(app).first()).toHaveAttribute("aria-current", "true");
+  expect(await geometry()).toEqual(initial);
+  const [left, upper, lower] = initial;
+  expect(upper[0] - left[0] - left[2]).toBe(1);
+  expect(lower[1] - upper[1] - upper[3]).toBe(1);
+  for (const name of ["Resize columns", "Resize rows"]) {
+    const seam = app.getByRole("separator", { name });
+    const dimensions = await seam.evaluate((node) => {
+      const vertical = node.getAttribute("aria-orientation") === "vertical";
+      const { width, height } = node.getBoundingClientRect();
+      const rule = getComputedStyle(node, "::after");
+      return [vertical ? width : height, vertical ? rule.width : rule.height];
+    });
+    expect(dimensions).toEqual([11, "1px"]);
+  }
+  await app.emulateMedia({ reducedMotion: "reduce" });
   await key(app, "Mod+Shift+m");
-  await expect(frame).toHaveCount(0);
-  await expect(app.locator('[data-pane-frame="idle"]')).toHaveCSS("opacity", "0");
+  await expect(panes(app)).toHaveCount(1);
   await key(app, "Mod+Shift+m");
+  await expect(panes(app)).toHaveCount(3);
+  expect(await geometry()).toEqual(initial);
+  const moving = await panes(app).evaluateAll((nodes) =>
+    nodes.some((node) => node.getAnimations({ subtree: true }).some((a) => a.id === "damai-pane")),
+  );
+  expect(moving).toBe(false);
   await key(app, "Mod+w");
   await key(app, "Mod+w");
   await expect(panes(app)).toHaveCount(1);
-  await expect(frame).toHaveCount(0);
 });
 
 test("dragging keeps a visible caret on screen without taking a reader back to it", async ({

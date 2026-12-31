@@ -49,18 +49,6 @@ const s = stylex.create({
     overflow: "hidden",
     backgroundColor: t.canvas,
   },
-  focusFrame: {
-    position: "absolute",
-    pointerEvents: "none",
-    transformOrigin: "top left",
-    zIndex: 5,
-    borderRadius: d.s,
-    borderStyle: "solid",
-    borderWidth: 1,
-    borderColor: "color-mix(in srgb, var(--accent) 34%, transparent)",
-    "@media (forced-colors: active)": { borderColor: "Highlight" },
-  },
-  idleFrame: { opacity: 0 },
   pane: {
     position: "absolute",
     display: "flex",
@@ -81,6 +69,14 @@ const s = stylex.create({
     gap: 2,
     userSelect: "none",
     WebkitUserSelect: "none",
+  },
+  splitTitle: {
+    height: 36,
+    "@media(pointer:coarse)": { height: d.top },
+  },
+  inactiveTitle: { backgroundColor: t.panel },
+  focusedTitle: {
+    "@media (forced-colors:active)": { outline: "2px solid Highlight", outlineOffset: -2 },
   },
   shoulder: { display: "flex", alignItems: "center", gap: 2, flexShrink: 0, width: 60 },
   end: { justifyContent: "flex-end" },
@@ -183,11 +179,12 @@ const s = stylex.create({
     alignItems: "center",
     touchAction: "none",
     outlineStyle: "none",
+    ":focus-visible": { outline: "2px solid var(--accent)", outlineOffset: -2 },
     userSelect: "none",
     "::after": {
       content: '""',
-      borderRadius: 3,
       backgroundColor: t.border,
+      "@media (forced-colors:active)": { backgroundColor: "CanvasText" },
       transitionProperty: "background-color,transform",
       transitionDuration: d.instant,
     },
@@ -209,9 +206,8 @@ const s = stylex.create({
   dock: {
     position: "absolute",
     pointerEvents: "none",
-    inset: 5,
+    inset: 0,
     borderWidth: 1,
-    borderRadius: d.l,
     borderStyle: "solid",
     borderColor: t.ring,
     backgroundColor: t.accentSoft,
@@ -438,7 +434,8 @@ const Title = memo(function Title({
   const { layout, sidebar } = state;
   const entry = c.w.vault.entries.get(fileIn(pane));
   const title = entry ? displayName(entry.path) + (tabSuffixes(pane).get(pane.current) ?? "") : "";
-  const side = leading && !sidebar.open;
+  const side = leading && !sidebar.open && !state.vaultSearch;
+  const split = layout.root.type === "split" && !layout.zoomed;
   const arrows = band === 2;
   const wide = arrows && side;
   const narrow = band === 0;
@@ -446,7 +443,11 @@ const Title = memo(function Title({
   return (
     <div
       data-hints=""
-      {...stylex.props(s.title)}
+      {...stylex.props(
+        s.title,
+        split && s.splitTitle,
+        split && (focused ? s.focusedTitle : s.inactiveTitle),
+      )}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget && layout.root.type === "split") c.zoom();
       }}
@@ -571,6 +572,7 @@ function Leaf(props: PaneProps) {
       aria-label={entry?.path ?? "Empty pane"}
       data-pane={pane.id}
       data-focused={focused || undefined}
+      aria-current={(focused && !state.mobile && state.layout.root.type === "split") || undefined}
       onPointerDownCapture={activate}
       onFocusCapture={activate}
       onDragOver={(e) => {
@@ -793,7 +795,6 @@ export function Panes({
   useLayoutEffect(() => {
     c.setBoxes(boxes);
   }, [boxes, c]);
-  const focused = boxes.find((box) => box.pane.id === state.layout.focused);
   const stage = usePaneMotion(c, {
     boxes,
     ...size,
@@ -822,14 +823,6 @@ export function Panes({
             last={box.rect.x + box.rect.w === size.w && box.rect.y === 0}
           />
         ))}
-      {!single && focused && (
-        <div
-          data-pane-frame={boxes.length > 1 ? "active" : "idle"}
-          aria-hidden
-          {...stylex.props(s.focusFrame, boxes.length === 1 && s.idleFrame)}
-          style={place(focused.rect)}
-        />
-      )}
       {handles.map((h) => (
         <Rule key={h.node.id} c={c} handle={h} preview={preview} />
       ))}
