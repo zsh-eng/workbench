@@ -356,6 +356,64 @@ private final class WorkspaceController: UIViewController {
     }
 }
 
+// A shared 24-point canvas keeps the outline and selected silhouettes
+// registered. The paper's spine and the three dots punch through to the
+// system selection material in light, dark and high-contrast appearances.
+@MainActor
+private enum WorkspaceMark {
+    case notes, journal
+
+    func image(selected: Bool, size: CGFloat = 24) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+        return renderer.image { context in
+            let ink = context.cgContext
+            ink.scaleBy(x: size / 24, y: size / 24)
+            ink.setStrokeColor(UIColor.black.cgColor)
+            ink.setFillColor(UIColor.black.cgColor)
+            ink.setLineWidth(1.65)
+            ink.setLineJoin(.round)
+            ink.setLineCap(.round)
+            switch self {
+            case .notes:
+                // A bound notebook with a short title line.
+                let cover = CGRect(x: 3.65, y: 2.5, width: 16.7, height: 19)
+                ink.addPath(UIBezierPath(roundedRect: cover, cornerRadius: 4.1).cgPath)
+                ink.drawPath(using: selected ? .fillStroke : .stroke)
+                if selected { ink.setBlendMode(.clear) }
+                ink.setLineWidth(1.5)
+                ink.move(to: CGPoint(x: 8.1, y: 3))
+                ink.addLine(to: CGPoint(x: 8.1, y: 21))
+                ink.move(to: CGPoint(x: 11.5, y: 8.1))
+                ink.addLine(to: CGPoint(x: 16.55, y: 8.1))
+                ink.strokePath()
+            case .journal:
+                // The tail runs into the rim as one unbroken curve.
+                ink.move(to: CGPoint(x: 12.1, y: 3))
+                ink.addCurve(to: CGPoint(x: 22, y: 11.45),
+                             control1: CGPoint(x: 17.95, y: 3), control2: CGPoint(x: 22, y: 6.55))
+                ink.addCurve(to: CGPoint(x: 12.1, y: 20),
+                             control1: CGPoint(x: 22, y: 16.45), control2: CGPoint(x: 17.95, y: 20))
+                ink.addCurve(to: CGPoint(x: 8.5, y: 19.47),
+                             control1: CGPoint(x: 10.75, y: 20), control2: CGPoint(x: 9.58, y: 19.82))
+                ink.addCurve(to: CGPoint(x: 3.35, y: 20.94),
+                             control1: CGPoint(x: 6.7, y: 20.7), control2: CGPoint(x: 4.95, y: 21.06))
+                ink.addCurve(to: CGPoint(x: 4.25, y: 16.94),
+                             control1: CGPoint(x: 4.19, y: 19.54), control2: CGPoint(x: 4.49, y: 18.34))
+                ink.addCurve(to: CGPoint(x: 2, y: 11.45),
+                             control1: CGPoint(x: 2.88, y: 15.47), control2: CGPoint(x: 2, y: 13.66))
+                ink.addCurve(to: CGPoint(x: 12.1, y: 3),
+                             control1: CGPoint(x: 2, y: 6.61), control2: CGPoint(x: 6.18, y: 3))
+                ink.closePath()
+                ink.drawPath(using: selected ? .fillStroke : .stroke)
+                if selected { ink.setBlendMode(.clear) }
+                for x: CGFloat in [7.8, 12, 16.2] {
+                    ink.fillEllipse(in: CGRect(x: x - 1.1, y: 10.5, width: 2.2, height: 2.2))
+                }
+            }
+        }.withRenderingMode(.alwaysTemplate)
+    }
+}
+
 /// Each destination owns one navigation stack for the lifetime of the scene.
 /// Never use a navigation push to switch workspaces or reload the Notes web view.
 @MainActor
@@ -374,8 +432,8 @@ private final class WorkspaceTabs: UITabBarController, UITabBarControllerDelegat
             stack.setNavigationBarHidden(true, animated: false)
             stack.navigationBar.tintColor = .label
         }
-        files.tabBarItem = destination("Notes", id: "journal.notes", symbol: "doc.text")
-        journal.tabBarItem = destination("Journal", id: "journal.open", symbol: "bubble.left")
+        files.tabBarItem = destination("Notes", id: "journal.notes", mark: .notes)
+        journal.tabBarItem = destination("Journal", id: "journal.open", mark: .journal)
         notes.openJournal = { [weak self] in
             guard let self, selectedViewController === files, prepareJournal() else { return }
             selectedViewController = journal
@@ -386,9 +444,10 @@ private final class WorkspaceTabs: UITabBarController, UITabBarControllerDelegat
         setViewControllers([files, journal], animated: false)
     }
 
-    private func destination(_ title: String, id: String, symbol: String) -> UITabBarItem {
-        let item = UITabBarItem(title: title, image: UIImage(systemName: symbol),
-                                selectedImage: UIImage(systemName: symbol + ".fill"))
+    private func destination(_ title: String, id: String, mark: WorkspaceMark) -> UITabBarItem {
+        let item = UITabBarItem(title: "", image: mark.image(selected: false),
+                                selectedImage: mark.image(selected: true))
+        item.largeContentSizeImage = mark.image(selected: false, size: 60)
         item.accessibilityIdentifier = id
         item.accessibilityLabel = title
         return item

@@ -149,7 +149,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        title = "Journal"
+        // UIViewController.title would also repopulate the icon-only tab.
+        navigationItem.title = "Journal"
         wallpaper.frame = view.bounds
         wallpaper.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(wallpaper)

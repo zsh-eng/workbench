@@ -171,7 +171,7 @@ struct JournalLayout {
         messageFrame = CGRect(x: inset, y: y, width: bodyWidth, height: measured.height)
         stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : 9), y: h - stampHeight - (overlay ? 8 : 4.5),
                             width: stampWidth, height: stampHeight)
-        let gap: CGFloat = day == nil ? (previous ? 2 : 7) : 39
+        let gap: CGFloat = day == nil ? (previous ? 6 : 12) : 44
         let right = max(11, (width - 700) / 2)
         bubbleFrame = CGRect(x: floor(width - right - w), y: gap, width: w, height: h)
         height = h + gap
