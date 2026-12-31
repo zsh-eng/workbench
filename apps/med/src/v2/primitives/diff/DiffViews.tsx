@@ -53,7 +53,7 @@ export function GuidedReviewView({
             <V2Icon name="review" size={14} xstyle={styles.titleIcon} />
             <span {...stylex.props(styles.guidedTitle)}>{review.title}</span>
           </div>
-          {review.summary.trim() && <p {...stylex.props(styles.guidedSummary)}>{review.summary}</p>}
+          {review.summary.trim() && <MarkdownSurface markdown={review.summary} />}
         </div>
 
         {/* Quiet step strip. One step is not a choice, so it shows from two. */}
@@ -64,6 +64,7 @@ export function GuidedReviewView({
               return (
                 <Button
                   key={section.id}
+                  aria-pressed={active}
                   variant="ghost"
                   xstyle={[styles.step, active ? styles.stepActive : styles.stepIdle]}
                   onClick={() => setActiveSectionId(section.id)}
@@ -283,10 +284,9 @@ const styles = stylex.create({
   titleRow: { display: "flex", alignItems: "center", gap: 8 },
   titleIcon: { color: tokens.muted },
 
-  guided: { display: "flex", flexDirection: "column", gap: 16 },
+  guided: { display: "flex", flexDirection: "column", gap: 16, overflowWrap: "anywhere" },
   guidedHeader: { display: "flex", flexDirection: "column", gap: 5 },
   guidedTitle: { fontSize: 15, fontWeight: 580, letterSpacing: "-0.015em" },
-  guidedSummary: { margin: 0, fontSize: 13, color: tokens.muted, lineHeight: 1.55 },
   steps: { display: "flex", flexWrap: "wrap", gap: 4 },
   step: { height: 28, paddingBlock: 0, paddingInline: 10, fontSize: 12 },
   // A plain colour: a step does not change its text colour on hover.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { z } from "zod";
+import { groupGuideFiles } from "@/shared/guide-paths";
 import { savedReviewSchema, type SavedReview } from "@/shared/saved-review";
 import type { Thread } from "@/shared/threads";
 import {
@@ -114,23 +115,25 @@ export function useGuidedReview(
         }
         if (signal.aborted) return;
         lastRead.current = { reviewId: shownReviewId, read };
-        const guideSections = saved.guide?.segments?.length
-          ? saved.guide.segments.map((seg, idx) => ({
-              id: `seg-${idx}`,
-              title: seg.title,
-              narrative: seg.summary ?? "",
-              files: diffFiles.filter(
-                (file) => !seg.files.length || seg.files.some((f) => f === file.path),
-              ),
-            }))
-          : [
-              {
-                id: "all-changes",
-                title: "Changed files",
-                narrative: saved.guide?.summary ?? "",
-                files: diffFiles,
-              },
-            ];
+        const { groups, rest } = groupGuideFiles(saved.guide?.segments ?? [], diffFiles, (file) => [
+          file.path,
+        ]);
+        const guideSections = groups.map(({ segment, files }, idx) => ({
+          id: "seg-" + idx,
+          title: segment.title,
+          narrative: (
+            (segment.critical ? "**Read with care.** " : "") + (segment.summary ?? "")
+          ).trim(),
+          files,
+        }));
+        if (rest.length || !groups.length) {
+          guideSections.push({
+            id: "all-changes",
+            title: groups.length ? "Other files" : "Changed files",
+            narrative: "",
+            files: rest,
+          });
+        }
         setLoaded((previous) => ({
           reviewId: shownReviewId,
           attempt,

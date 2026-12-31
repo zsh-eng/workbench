@@ -1,5 +1,6 @@
 import type { AgentMessage } from "@/shared/agent-inbox";
 import { reviewPath } from "@/shared/review-link";
+import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { IconButton } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
 import { motion } from "@/v2/theme/shared";
@@ -59,12 +60,15 @@ export function ReviewPanel(props: ReviewPanelProps) {
   const { file, as, onAs, expanded, isSession, agentLabel, inbox, onNotice } = props;
   const { path } = file;
   const { activeReviewId } = props.review;
+  const [copiedId, setCopiedId] = useExpiringState<string>(1200);
+  const copied = !!activeReviewId && copiedId === activeReviewId;
   const copyLink = async () => {
     if (!activeReviewId) return;
     try {
       await navigator.clipboard.writeText(location.origin + reviewPath(activeReviewId));
-      onNotice("Review link copied");
+      setCopiedId(activeReviewId);
     } catch {
+      setCopiedId(null);
       onNotice("Couldn’t copy the review link.");
     }
   };
@@ -111,12 +115,16 @@ export function ReviewPanel(props: ReviewPanelProps) {
             <IconButton
               shape="pill"
               aria-label="Copy review link"
+              title={copied ? "Review link copied" : undefined}
               onClick={copyLink}
               xstyle={styles.copy}
             >
-              <V2Icon name="link" size={15} />
+              <V2Icon name={copied ? "check" : "link"} size={15} />
             </IconButton>
           )}
+          <span role="status" {...stylex.props(styles.srOnly)}>
+            {copied ? "Review link copied" : ""}
+          </span>
         </div>
       </div>
       {saved.unconfirmed.length > 0 && (
@@ -336,6 +344,14 @@ const styles = stylex.create({
   },
   views: { display: "flex" },
   actions: { display: "flex", alignItems: "center", gap: 5, minWidth: 0 },
+  srOnly: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  },
   copy: {
     flexShrink: 0,
     outlineOffset: { default: 1, "@media (pointer: coarse)": -2 },

@@ -32,7 +32,7 @@ import { windowChecks } from "./validate-window.mjs";
 import { newThread } from "./validate-new-thread.mjs";
 import { newModel, agentSettings } from "./validate-settings.mjs";
 import { continuity } from "./validate-continuity.mjs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openStage } from "../explorations/stage.mjs";
@@ -303,7 +303,20 @@ const groups = {
       (await input.isVisible()) && (await selected()).includes(thread.title),
     );
   },
-  async links({ page, origin, check, selected, cli }) {
+  async links({ page, origin, check, selected, cli, world }) {
+    // Use an agent's real handoff, including a file no section names.
+    const path = join(world.root, "station-guide.json");
+    await writeFile(
+      path,
+      JSON.stringify({
+        summary: "**Station search** accepts `Ålesund`.",
+        segments: [
+          { title: "Implementation", files: ["src/", "src/*.ts"] },
+          { title: "Tests", files: ["tests/**/*.test.ts"] },
+        ],
+      }),
+    );
+    cli(["review", "update", "--key", "station-search", "--guide", path]);
     const api = page.request;
     const { threads } = await (await api.get(origin + "/api/threads")).json();
     const target = threads.find((t) => t.title === "Forgiving station search");
@@ -386,12 +399,39 @@ const groups = {
     const anchor = await center(page.locator('[data-slot="expand-panel"]'));
     const fileX = await center(copy);
     await guide.press("Enter");
-    await page.locator('[data-slot="guided-review"] [data-line]').first().waitFor();
+    const guided = page.locator('[data-slot="guided-review"]');
+    await guided.waitFor();
+    check(
+      "Guide renders the handoff summary as Markdown",
+      (await guided.locator("strong").allTextContents()).includes("Station search") &&
+        (await guided.locator("code").allTextContents()).includes("Ålesund"),
+    );
+    const keptFocus = await guide.evaluate((b) => b === document.activeElement);
+    const files = guided.locator('[data-slot="diff-file"]');
+    check(
+      "a directory and an overlapping glob show each implementation file once",
+      (await files.count()) === 2,
+    );
+    await guided.getByRole("button", { name: /Tests/ }).first().click();
+    check(
+      "a recursive glob finds the test",
+      (await files.count()) === 1 &&
+        (await files.first().innerText()).includes("tests/search.test.ts"),
+    );
+    const rest = guided.getByRole("button", { name: /Other files/ });
+    check("Guide keeps unlisted files accessible", await rest.isVisible());
+    if (await rest.isVisible()) {
+      await rest.click();
+      check(
+        "the remaining file is the readme",
+        (await files.count()) === 1 && (await files.first().innerText()).includes("README.md"),
+      );
+    }
+    await guided.getByRole("button", { name: /Implementation/ }).click();
+    await guided.locator("[data-line]").first().waitFor({ timeout: 4000 });
     check(
       "Guide keeps keyboard focus and the Copy link target beside Send stays fixed",
-      (await guide.evaluate((b) => b === document.activeElement)) &&
-        Math.abs(fileX - anchor) < 1 &&
-        Math.abs((await center(copy)) - fileX) < 1,
+      keptFocus && Math.abs(fileX - anchor) < 1 && Math.abs((await center(copy)) - fileX) < 1,
     );
     const beforeScroll = await copy.boundingBox();
     const scrolled = await page.locator('[data-slot="review-guide"]').evaluate((node) => {
@@ -406,10 +446,6 @@ const groups = {
     );
     await file.press("Space");
     await page.locator('[data-slot="review-file"] [data-line]').first().waitFor();
-    await page.setViewportSize(size);
-    await page.waitForFunction(
-      () => document.querySelector('[data-slot="review-views"]')?.clientWidth === innerWidth,
-    );
     await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
@@ -424,6 +460,21 @@ const groups = {
     check(
       "Copy review link uses the short URL without the launch secret",
       (await page.evaluate(() => window.testLink)) === short,
+    );
+    const status = page.locator('[data-slot="review-views"] [role="status"]');
+    check(
+      "copy confirmation leaves the link button under the pointer",
+      (await status.allTextContents()).includes("Review link copied") &&
+        (await copy.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          );
+        })),
+    );
+    await page.setViewportSize(size);
+    await page.waitForFunction(
+      () => document.querySelector('[data-slot="review-views"]')?.clientWidth === innerWidth,
     );
     await page.keyboard.press("Escape");
     await page.waitForURL(origin + "/");

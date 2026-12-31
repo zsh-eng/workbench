@@ -73,6 +73,23 @@ export function matchGuidePaths<T>(
   return folder(`${path}/`);
 }
 
+/** File and Guide follow the agent's order, including directory and glob
+ * patterns. A file matched twice in one section appears once there. Keep
+ * any unlisted files together at the end of the review. */
+export function groupGuideFiles<Segment extends { files: readonly string[] }, File>(
+  segments: readonly Segment[],
+  files: readonly File[],
+  names: (file: File) => readonly string[],
+) {
+  const shown = new Set<File>();
+  const groups = segments.map((segment) => {
+    const matches = new Set(segment.files.flatMap((path) => matchGuidePaths(path, files, names)));
+    for (const file of matches) shown.add(file);
+    return { segment, files: [...matches] };
+  });
+  return { groups, rest: files.filter((file) => !shown.has(file)) };
+}
+
 /** A changed file of one comparison, for the check. */
 export interface GuideCheckFile {
   path: string;

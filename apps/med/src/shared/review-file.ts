@@ -1,4 +1,4 @@
-import { matchGuidePaths } from "./guide-paths";
+import { groupGuideFiles, matchGuidePaths } from "./guide-paths";
 import {
   readComments,
   writeThread,
@@ -139,7 +139,6 @@ export function writeReviewFile(source: ReviewFileSource): string {
   const carried = [...(source.threads ?? [])];
   // The guide's comments take ids above every thread that the review has.
   let ids = Math.max(0, ...carried.map((thread) => Number(/^c(\d+)$/.exec(thread.id)?.[1] ?? 0)));
-  const shown = new Set<string>();
   const diff = (paths: readonly string[], comments: readonly GuideComment[] = []) => {
     if (paths.length > 0) out.push("```diff", ...paths.map(pathLine), "```", "");
     const marks: string[] = [];
@@ -194,22 +193,16 @@ export function writeReviewFile(source: ReviewFileSource): string {
     if (marks.length > 0) out.push(marks.join(" "), "");
   };
 
-  for (const segment of source.guide?.segments ?? []) {
-    const paths = [
-      ...new Set(
-        segment.files.flatMap((pattern) => matchGuidePaths(pattern, files, (file) => [file])),
-      ),
-    ];
+  const { groups, rest } = groupGuideFiles(source.guide?.segments ?? [], files, (file) => [file]);
+  for (const { segment, files: paths } of groups) {
     out.push(`## ${segment.title.replace(/\s+/g, " ").trim()}`, "");
     const summary = segment.summary?.trim() ?? "";
     if (segment.critical || summary)
       out.push(`${segment.critical ? "**Read with care.** " : ""}${summary}`.trim(), "");
     // A comment of a segment that names no changed file is on the segment's words.
     if (paths.length > 0 || segment.comments?.length) diff(paths, segment.comments);
-    for (const path of paths) shown.add(path);
   }
   // Every changed file is in the review: those that no segment names are at the end.
-  const rest = files.filter((path) => !shown.has(path));
   if (rest.length > 0) {
     if (source.guide?.segments.length) out.push("## Other files", "");
     diff(rest);
