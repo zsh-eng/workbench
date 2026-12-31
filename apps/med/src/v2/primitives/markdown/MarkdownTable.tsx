@@ -23,9 +23,29 @@ function followOverflow(grid: HTMLTableElement, scroll: HTMLElement) {
       else box.removeAttribute("tabindex");
     }
   }));
+  // WebKit sometimes drops the first native scroll immediately after Tab.
+  // Match the browser step and leave links and selection shortcuts alone.
+  const move = (event: KeyboardEvent) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (
+      event.target !== scroll ||
+      scroll.tabIndex !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.defaultPrevented ||
+      event.isComposing
+    )
+      return;
+    event.preventDefault();
+    scroll.scrollBy({ left: event.key === "ArrowRight" ? 40 : -40, behavior: "instant" });
+  };
+  scroll.addEventListener("keydown", move);
   observer.observe(scroll);
   observer.observe(grid);
   return () => {
+    scroll.removeEventListener("keydown", move);
     observer.unobserve(scroll);
     observer.unobserve(grid);
   };
@@ -137,7 +157,7 @@ const styles = stylex.create({
     maxWidth: { default: "none", ":not([data-size])": "calc(100% - var(--table-actions))" },
     flexShrink: 0,
     outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
-    outlineOffset: -2,
+    outlineOffset: 1,
   },
   // Only a top-level answer may borrow space on either side of the
   // reading column. A table in a quote or list stays inside it.

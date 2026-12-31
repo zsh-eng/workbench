@@ -70,7 +70,8 @@
 /* A scroll-linked mask is active only while there are columns to the
    right. No resize or scroll listeners, transitions or timed motion. */
 @supports (animation-timeline: scroll(self inline)) {
-  .md-table-scroll {
+  /* An edge mask would also fade the keyboard focus ring. */
+  .md-table-scroll:not(:focus-visible) {
     animation: md-table-edge linear;
     animation-timeline: scroll(self inline);
   }

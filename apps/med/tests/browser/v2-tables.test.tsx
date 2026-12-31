@@ -129,3 +129,31 @@ test("an implicit row group preserves spanning headers on screen and in pasted c
   table.dataset.sourceEnd = "2";
   expect(tableMarkdown(html, table)).toBe("A | B - West");
 });
+
+test("only bare horizontal keys in the focused scroll area move the table", async () => {
+  const root = frame({ width: "268px" });
+  const source = [
+    "| Service | Region | Samples | P50 | P95 | P99 | Change | Description |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| [Gateway](https://example.org) | Singapore | 481,039 | 12 ms | 35 ms | 57 ms | +21 / −3 | A steady baseline |",
+  ].join("\n");
+  flushSync(() => root.render(<MarkdownSurface markdown={source} />));
+  const box = mount!.querySelector("table")!.parentElement!;
+  await expect.poll(() => box.tabIndex).toBe(0);
+  const key = (el: HTMLElement, name: string, options: KeyboardEventInit = {}) => {
+    el.focus();
+    return el.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: name, ...options }),
+    );
+  };
+  expect(key(box, "ArrowRight")).toBe(false);
+  const position = box.scrollLeft;
+  expect(position).toBeGreaterThan(0);
+  expect(key(box, "ArrowLeft", { shiftKey: true })).toBe(true);
+  expect(key(box, "ArrowRight", { metaKey: true })).toBe(true);
+  expect(key(box, "ArrowDown")).toBe(true);
+  expect(key(box.querySelector("a")!, "ArrowLeft")).toBe(true);
+  expect(box.scrollLeft).toBe(position);
+  expect(key(box, "ArrowLeft")).toBe(false);
+  expect(box.scrollLeft).toBe(0);
+});
