@@ -140,6 +140,8 @@ final class MacApp: NSObject, NSApplicationDelegate {
         if !window.isVisible { window.makeKeyAndOrderFront(nil) }
         if let event = NSApp.currentEvent, event.type == .keyDown, event.modifierFlags.contains(.command),
            let chord = sender.representedObject as? String {
+            // The menu bridge replays only the chord, without key repeat.
+            if event.isARepeat && (id == "view.sidebar" || id == "view.inspector") { return }
             browser.shortcut(chord)
         } else {
             // Explicit menu selections still work when their key was removed.
@@ -190,7 +192,8 @@ final class MacApp: NSObject, NSApplicationDelegate {
         }
         let view = menu("View", commands: [
             ("Quick Open", "view.quickOpen"), ("Commands", "view.commands"), ("Search Vault", "view.search"),
-            ("Toggle Sidebar", "view.sidebar"), ("Split Right", "pane.right"), ("Split Down", "pane.down"),
+            ("Toggle Primary Sidebar", "view.sidebar"), ("Toggle Secondary Sidebar", "view.inspector"),
+            ("Split Right", "pane.right"), ("Split Down", "pane.down"),
         ])
         view.addItem(.separator())
         for (title, key, step) in [("Actual Size", "0", 0), ("Zoom In", "=", 1), ("Zoom Out", "-", -1)] {

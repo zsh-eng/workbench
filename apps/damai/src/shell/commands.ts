@@ -203,18 +203,25 @@ export const commands = [
     undefined,
     "equalize split",
   ),
-  command("Layout", "focus.left", "Focus left pane", ArrowLeft, "Mod+Alt+ArrowLeft"),
-  command("Layout", "focus.right", "Focus right pane", ArrowRight, "Mod+Alt+ArrowRight"),
-  command("Layout", "focus.up", "Focus pane above", ArrowUp, "Mod+Alt+ArrowUp"),
-  command("Layout", "focus.down", "Focus pane below", ArrowDown, "Mod+Alt+ArrowDown"),
-  command("Layout", "view.sidebar", "Toggle sidebar", PanelLeft, "Mod+b", "explorer files"),
+  command("Layout", "focus.left", "Focus left pane", ArrowLeft, "Alt+h"),
+  command("Layout", "focus.right", "Focus right pane", ArrowRight, "Alt+l"),
+  command("Layout", "focus.up", "Focus pane above", ArrowUp, "Alt+k"),
+  command("Layout", "focus.down", "Focus pane below", ArrowDown, "Alt+j"),
+  command(
+    "Layout",
+    "view.sidebar",
+    "Toggle primary sidebar",
+    PanelLeft,
+    "Mod+b",
+    "toggle sidebar explorer files",
+  ),
   command(
     "Layout",
     "view.inspector",
-    "Toggle note details",
+    "Toggle secondary sidebar",
     PanelRight,
-    "Mod+Shift+i",
-    "outline info backlinks",
+    "Mod+Shift+b",
+    "toggle note details inspector outline info backlinks",
   ),
   command(
     "Layout",
@@ -294,12 +301,18 @@ const punctuation: Record<string, string> = {
   Backquote: "§",
   Space: "Space",
 };
-export function chordOf(e: KeyboardEvent) {
-  if (
+// AltGr produces ordinary text. Firefox on Mac also reports AltGraph for
+// the Option key itself, which may emit a symbol instead of the key label.
+export function composingKey(e: KeyboardEvent) {
+  return (
     e.isComposing ||
-    ["Control", "Shift", "Alt", "Meta", "Dead", "Unidentified", "Process"].includes(e.key)
-  )
-    return "";
+    e.keyCode === 229 ||
+    ["Dead", "Unidentified", "Process", "AltGraph"].includes(e.key) ||
+    (!mac && e.altKey && e.getModifierState("AltGraph"))
+  );
+}
+export function chordOf(e: KeyboardEvent) {
+  if (composingKey(e) || ["Control", "Shift", "Alt", "Meta"].includes(e.key)) return "";
   const key =
     punctuation[e.code] ??
     (/^Key[A-Z]$/.test(e.code)

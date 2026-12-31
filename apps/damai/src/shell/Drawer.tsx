@@ -68,8 +68,10 @@ export function Drawer({
 }) {
   const drawer = nativeSidebar && state.drawer === "left" ? undefined : state.drawer;
   const [last, keep] = useState<State["drawer"]>(drawer);
-  // An exit can retain the panel only while the mobile surface is mounted.
-  const side = state.mobile ? (drawer ?? last) : undefined;
+  // At intermediate widths files stay docked, but note details still
+  // need a drawer. Never leave an inert workspace without a visible panel.
+  const edge = drawer ?? last;
+  const side = state.mobile || (state.width < 960 && edge === "right") ? edge : undefined;
   if (side !== last) keep(side);
   const panel = useRef<HTMLDivElement>(null),
     shade = useRef<HTMLButtonElement>(null);
@@ -130,6 +132,9 @@ export function Drawer({
     };
   }, [drawer]);
   useLayoutEffect(() => {
+    if (!drawer) return c.restoreDrawerFocus();
+  }, [c, drawer]);
+  useLayoutEffect(() => {
     if (!panel.current || !side || direct.current) return;
     if (drawer) {
       panel.current.focus({ preventScroll: true });
@@ -138,12 +143,14 @@ export function Drawer({
       if (!drawer) keep(undefined);
     });
   }, [side, drawer]);
-  if (!state.mobile) return null;
+  if (!state.mobile && !side) return null;
   return (
     <>
-      <div data-search-pull="" aria-hidden ref={cue} {...stylex.props(s.cue)}>
-        {android ? <Material name="search" size={24} /> : <Search size={20} strokeWidth={2.05} />}
-      </div>
+      {state.mobile && (
+        <div data-search-pull="" aria-hidden ref={cue} {...stylex.props(s.cue)}>
+          {android ? <Material name="search" size={24} /> : <Search size={20} strokeWidth={2.05} />}
+        </div>
+      )}
       {side && (
         <>
           <button

@@ -4,7 +4,15 @@ import { directory } from "../vault/records";
 import type { AgentCommand } from "../vault/types";
 import { Files } from "./files";
 import { adjacent, resize, type Layout, type Side } from "./layout";
-import { binding, chordOf, commands, matchChord, registry, type CommandDef } from "./commands";
+import {
+  binding,
+  chordOf,
+  commands,
+  composingKey,
+  matchChord,
+  registry,
+  type CommandDef,
+} from "./commands";
 
 // System Back and native commands bypass the browser's modal focus trap.
 // Leave a non-dismissible sheet in charge until the provider reports success
@@ -32,6 +40,29 @@ export class Controller extends Files {
   private cancelTimer?: number;
 
   private overlayFocus?: HTMLElement;
+  private drawerFocus?: HTMLElement;
+  restoreDrawerFocus() {
+    const target = this.drawerFocus;
+    this.drawerFocus = undefined;
+    if (!target) return;
+    const restore = () => {
+      const { drawer, layer, journal, mobile, layout } = this.w.state;
+      if (drawer || layer || journal || mobile || !target.isConnected) return;
+      const active = document.activeElement;
+      if (active !== document.body && !active?.closest("[inert]")) return;
+      const pane = target.closest<HTMLElement>("[data-pane]")?.dataset.pane;
+      if (pane && pane !== layout.focused && !target.closest("[data-workspace-toggle]")) return;
+      const view = this.view;
+      if (view?.contentDOM === target) view.focus();
+      else target.focus({ preventScroll: true });
+      return document.activeElement !== target;
+    };
+    // WebKit can leave the former surface inert until the next frame.
+    if (restore()) {
+      const frame = requestAnimationFrame(restore);
+      return () => cancelAnimationFrame(frame);
+    }
+  }
   get settings() {
     return this.w.state.settings;
   }
@@ -149,7 +180,7 @@ export class Controller extends Files {
     if (this.w.state.leader) this.w.update({ leader: false });
   };
   private keydown = (e: KeyboardEvent) => {
-    if (e.isComposing || e.defaultPrevented) return;
+    if (e.defaultPrevented || composingKey(e)) return;
     const { state: s } = this.w;
     if (s.journal) {
       if ((e.ctrlKey || e.metaKey) && matchChord(s.settings, chordOf(e)) === "view.journal") {
@@ -196,11 +227,14 @@ export class Controller extends Files {
     const normal = vim && !vim.insertMode && !vim.visualMode;
     if (normal && !s.layer) {
       if (this.leader && !["Shift", "Control", "Alt", "Meta"].includes(key)) {
-        const id = leaders[key];
-        take();
         this.stopLeader();
-        if (id) this.run(id);
-        return;
+        // A modified chord has its own binding, even after the Space leader.
+        if (!control && !e.altKey) {
+          const id = leaders[key];
+          take();
+          if (id) this.run(id);
+          return;
+        }
       }
       if (key === " " && !control && !e.altKey && !e.shiftKey) {
         if (vim.expectLiteralNext || vim.inputState?.operator) return;
@@ -249,7 +283,25 @@ export class Controller extends Files {
     )
       return;
     if (id === "editor.find" && this.w.current?.kind !== "note") return;
+    // Keep Option text available while writing in one pane and in ordinary
+    // input fields. In a split, even the outer edge consumes a focus key.
+    if (
+      id.startsWith("focus.") &&
+      e.altKey &&
+      !control &&
+      (this.boxes.length < 2 ||
+        s.drawer ||
+        (!editor &&
+          (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable=true]")))
+    )
+      return;
     take();
+    // Menu shortcuts replayed by the native host have no IME flag.
+    if (
+      (id === "view.sidebar" || id === "view.inspector") &&
+      (e.repeat || view?.compositionStarted)
+    )
+      return;
     if (!s.layer)
       this.overlayFocus =
         document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -259,6 +311,8 @@ export class Controller extends Files {
     void this.perform(id, file).catch(this.w.error);
   };
   async perform(id: string, file?: string) {
+    // A resize event can still be queued when a sidebar shortcut arrives.
+    if (id === "view.sidebar" || id === "view.inspector") this.w.resize();
     const { w } = this,
       s = w.state,
       settings = s.settings;
@@ -301,9 +355,8 @@ export class Controller extends Files {
     if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
       return;
     if (
-      s.mobile &&
       s.drawer &&
-      id !== "view.sidebar" &&
+      (!s.mobile || id !== "view.sidebar") &&
       id !== "view.inspector" &&
       id !== "view.collapse"
     )
@@ -395,9 +448,15 @@ export class Controller extends Files {
         }
         return;
       case "view.inspector":
-        if (s.mobile || s.width < 960)
+        if (s.mobile || s.width < 960) {
+          if (!s.mobile && !s.drawer) {
+            // Capture before React makes the editor and rails inert.
+            const target = s.layer ? this.overlayFocus : document.activeElement;
+            this.drawerFocus =
+              target instanceof HTMLElement && target !== document.body ? target : undefined;
+          }
           w.update({ drawer: s.drawer === "right" ? undefined : "right" });
-        else {
+        } else {
           w.update({ zen: false });
           w.sidebar({ right: !s.sidebar.right || s.zen });
         }

@@ -210,7 +210,6 @@ function surround(view: EditorView, prefix: string, suffix = prefix) {
 }
 const markdownKeys: KeyBinding[] = [
   { key: "Mod-i", run: (view) => surround(view, "*") },
-  { key: "Mod-Shift-b", run: (view) => surround(view, "**") },
   { key: "Mod-Shift-k", run: (view) => surround(view, "[[", "]]") },
   { key: "Mod-Shift-x", run: (view) => surround(view, "~~") },
   {

@@ -301,7 +301,23 @@ export class Navigation {
   focus(pane: string, place = false) {
     const layout = focus(this.w.state.layout, pane);
     if (this.w.state.layout !== layout) this.w.update({ layout });
-    if (place) this.bring(layout);
+    if (!place || layout.focused !== pane) return;
+    // Keyboard moves must hand off input before the next key, even when
+    // the destination has no editor (a PDF, an image or an empty pane).
+    const target = active(layout);
+    const mounted = this.views.get(pane);
+    if (mounted?.tab === target.current && mounted.file === fileIn(target)) {
+      mounted.view.focus();
+      if (mounted.view.dom.contains(document.activeElement)) {
+        this.pending.delete(pane);
+        return;
+      }
+    }
+    document
+      .querySelector<HTMLElement>('[data-pane-surface="' + CSS.escape(pane) + '"]')
+      ?.focus({ preventScroll: true });
+    // A newly mounted editor can take over from the surface once ready.
+    this.bring(layout);
   }
   selectTab(key: string, id = this.w.pane.id) {
     const { layout } = this.w.state;

@@ -471,6 +471,8 @@ const Title = memo(function Title({
         {side && (
           <Icon
             label="Show sidebar"
+            data-workspace-toggle=""
+            onMouseDown={(e) => e.preventDefault()}
             icon={SidebarLeft}
             onClick={() => c.run("view.sidebar")}
             shortcut={c.key("view.sidebar")}
@@ -550,6 +552,9 @@ const Title = memo(function Title({
         {last && !layout.zoomed && !narrow && (
           <Icon
             label="Note details"
+            data-workspace-toggle=""
+            onMouseDown={(e) => e.preventDefault()}
+            aria-expanded={state.width >= 960 ? sidebar.right : state.drawer === "right"}
             icon={SidebarRight}
             onClick={() => c.run("view.inspector")}
             shortcut={c.key("view.inspector")}
@@ -576,8 +581,11 @@ function Leaf(props: PaneProps) {
     !state.zen &&
     state.layout.root.type === "split" &&
     !state.layout.zoomed;
-  const activate = () => {
-    if (!focused) c.focus(pane.id);
+  const activate = ({ target }: React.SyntheticEvent) => {
+    // The two outer rail toggles belong to the workspace. Pointer capture
+    // and keyboard focus both run before click, including on the SVG paths.
+    if (focused || (target instanceof Element && target.closest("[data-workspace-toggle]"))) return;
+    c.focus(pane.id);
   };
   return (
     <section
@@ -625,6 +633,7 @@ function Leaf(props: PaneProps) {
       )}
       <div
         data-pane-surface={pane.id}
+        tabIndex={-1}
         {...stylex.props(
           s.content,
           state.mobile && !state.zen && entry?.kind !== "note" && s.insetMedia,

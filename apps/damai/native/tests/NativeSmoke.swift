@@ -260,6 +260,8 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             check(bindings.contains { $0.id == "view.commands" && $0.chord == "Mod+k" }, "missing Commands key")
             check(bindings.contains { $0.id == "vault.import" && $0.shift && $0.key == "o" }, "shifted key")
             check(bindings.contains { $0.id == "view.outline" && $0.option && $0.key == "o" }, "option key")
+            check(bindings.filter { $0.chord == "Mod+b" }.map(\.id) == ["view.sidebar"], "primary sidebar key")
+            check(bindings.filter { $0.chord == "Mod+Shift+b" }.map(\.id) == ["view.inspector"], "secondary sidebar key")
             browser.onBindings = nil
             testPage()
         }

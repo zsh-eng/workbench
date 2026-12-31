@@ -1,11 +1,11 @@
 import { expect } from "@playwright/test";
-import { addNote, editor, focus, key, panes, test } from "./steps";
+import { addNote, editor, focus, key, open, panes, test } from "./steps";
 
 test("rapid splits and focus changes keep pane edges and title controls fixed", async ({ app }) => {
   await key(app, "Mod+Backslash");
   await key(app, "Mod+Shift+Backslash");
-  await key(app, "Mod+Alt+ArrowLeft");
-  await key(app, "Mod+Alt+ArrowRight");
+  await key(app, "Alt+h");
+  await key(app, "Alt+l");
   await expect(panes(app)).toHaveCount(3);
   await expect(focus(app)).toHaveCount(1);
   const handle = focus(app).getByRole("button", { name: "Pane actions" });
@@ -26,7 +26,7 @@ test("rapid splits and focus changes keep pane edges and title controls fixed", 
       }),
     );
   const initial = await geometry();
-  await key(app, "Mod+Alt+ArrowLeft");
+  await key(app, "Alt+h");
   await expect(editor(app)).toBeFocused();
   await expect(panes(app).first()).toHaveAttribute("aria-current", "true");
   expect(await geometry()).toEqual(initial);
@@ -157,4 +157,41 @@ test("split focus stays square and inside every edge after a resize", async ({ a
   await key(app, "Mod+Shift+m");
   await expect(panes(app)).toHaveCount(1);
   await expect(focus(app)).not.toHaveAttribute("aria-current", "true");
+});
+
+test("rail toggles act on the selected pane even when their icons are in another pane", async ({
+  app,
+}) => {
+  await key(app, "Mod+Backslash");
+  await open(app, "A pocket atlas");
+  const left = panes(app).first();
+  const right = panes(app).last();
+  const writing = left.locator(".cm-content");
+  await writing.focus();
+  await expect(left).toHaveAttribute("aria-current", "true");
+  const details = app.getByRole("complementary", { name: "Note details" });
+  const toggle = right.getByRole("button", { name: "Note details" });
+  await toggle.locator("svg").click();
+  await expect(left).toHaveAttribute("aria-current", "true");
+  await expect(writing).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const first = details.getByRole("button", { name: "The shape of silence", exact: true });
+  const second = details.getByRole("button", { name: "A pocket atlas", exact: true });
+  await details.getByRole("button", { name: "Outline", exact: true }).click();
+  await expect(first).toBeVisible();
+  await expect(second).toHaveCount(0);
+  await toggle.focus();
+  await key(app, "Enter");
+  await expect(details).toBeHidden();
+  await expect(left).toHaveAttribute("aria-current", "true");
+  await key(app, "Mod+b");
+  await right.locator(".cm-content").focus();
+  await left.getByRole("button", { name: "Show sidebar" }).click();
+  await expect(right).toHaveAttribute("aria-current", "true");
+  await expect(right.locator(".cm-content")).toBeFocused();
+  await toggle.click();
+  await expect(second).toBeVisible();
+  await writing.focus();
+  await expect(first).toBeVisible();
+  await expect(second).toHaveCount(0);
 });

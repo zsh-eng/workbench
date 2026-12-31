@@ -320,14 +320,17 @@ export class Workspace {
     if (document.hidden) this.persist();
     else void this.vault.refresh().catch(this.error);
   };
-  private resize = () => {
+  resize = () => {
     const mobile = phone();
     if (this.version.width !== window.innerWidth || mobile !== this.version.mobile)
       this.update({
         mobile,
         width: window.innerWidth,
         vaultSearch: mobile ? undefined : this.version.vaultSearch,
-        drawer: this.version.mobile !== mobile ? undefined : this.version.drawer,
+        drawer:
+          this.version.mobile !== mobile || (!mobile && window.innerWidth >= 960)
+            ? undefined
+            : this.version.drawer,
       });
   };
   // The worker sees a commit before the next frame publishes its revision.

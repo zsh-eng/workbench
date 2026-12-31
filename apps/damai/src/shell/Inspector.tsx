@@ -183,7 +183,12 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
               />
             ))}
             <span {...stylex.props(ui.fill)} />
-            <Icon label="Close details" icon={X} onClick={() => c.run("view.inspector")} />
+            <Icon
+              label="Close details"
+              icon={X}
+              shortcut={c.key("view.inspector")}
+              onClick={() => c.run("view.inspector")}
+            />
           </>
         )}
       </header>
