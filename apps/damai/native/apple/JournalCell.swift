@@ -91,7 +91,7 @@ struct JournalLayout {
 
     static func group(_ a: JournalEntry?, _ b: JournalEntry?) -> Bool {
         guard let a, let b else { return false }
-        return a.event.day == b.event.day && abs(a.event.createdAt - b.event.createdAt) <= 360_000
+        return a.event.day == b.event.day && abs(a.event.createdAt - b.event.createdAt) < 600_000
     }
 
     init(_ item: JournalEntry, before: JournalEntry?, after: JournalEntry?, width: CGFloat,
@@ -221,7 +221,9 @@ struct JournalLayout {
         messageFrame = CGRect(x: inset, y: y, width: bodyWidth, height: measured.height)
         stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : inset), y: h - stampHeight - (overlay ? 8 : 4.5),
                             width: stampWidth, height: stampHeight)
-        let gap: CGFloat = day == nil ? (previous ? 6 : 12) : 44
+        // The fill reaches the frame here. Include the visible padding of
+        // both neighboring bubbles once, above the new message.
+        let gap: CGFloat = day == nil ? (previous ? 2 : 7) : 41
         let right = max(11, (width - 700) / 2)
         bubbleFrame = CGRect(x: floor(width - right - w), y: gap, width: w, height: h)
         height = h + gap
