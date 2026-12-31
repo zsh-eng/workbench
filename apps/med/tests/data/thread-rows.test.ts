@@ -183,6 +183,16 @@ test("a queued follow-up never replaces similar text in the active turn", () => 
   const separate = withSentMessages([current, later], [taken]);
   expect(separate[0]).toMatchObject({ id: "prompt", sent: taken });
   expect(separate[1]).toBe(later);
+  for (const text of [
+    "Continue\n\nDo not deploy.",
+    "Continue\n\n## Notes\n\nDo not deploy.",
+    "Continue\n\n---\n\nDo not deploy.",
+    "Do not Continue",
+  ]) {
+    const more = { ...later, content: [{ type: "text" as const, text }] };
+    expect(withSentMessages([current, more], [taken])[1]).toBe(more);
+    expect(withSentMessages([more], [taken])).toContain(more);
+  }
   const distant = { ...again, at: 100_000 };
   expect(withSentMessages([current, distant], [taken])).toMatchObject([
     { id: "prompt", sent: taken },
@@ -192,6 +202,45 @@ test("a queued follow-up never replaces similar text in the active turn", () => 
     earlier,
     { id: "med-again", sent: pending },
   ]);
+});
+
+test("only generated context or a known batch can extend the text of a receipt", () => {
+  const at = new Date(25_000).toISOString();
+  const sent = {
+    id: "m",
+    sessionId: "s",
+    agent: "codex" as const,
+    text: "Continue",
+    noteIds: [],
+    attachmentCount: 0,
+    createdAt: at,
+    deliveredAt: at,
+    delivery: "delivered" as const,
+  };
+  const copy = (text: string): SessionItem => ({
+    kind: "user",
+    id: "u",
+    at: 25_020,
+    content: [{ type: "text", text }],
+  });
+  const next = { ...sent, id: "n", text: "Use tags." };
+  const batched = copy("Continue\n\n---\n\nUse tags.");
+  expect(withSentMessages([batched], [sent, next])).toMatchObject([
+    { id: "u", sent },
+    { sent: next },
+  ]);
+  const table = { ...sent, attachmentCount: 1 };
+  const attached = copy("Continue\n\n## Table\n\nHigh water");
+  expect(withSentMessages([attached], [table])).toMatchObject([{ id: "u", sent: table }]);
+  const rounded = { ...attached, at: 24_900 };
+  const notes = copy("Continue\n\n## Notes\n\nDo not deploy.");
+  expect(withSentMessages([rounded, notes], [table])[1]).toBe(notes);
+  const comment = { ...sent, noteIds: ["n"] };
+  const note = copy("Continue\n\n# Comments on files\n\nReview this.");
+  expect(withSentMessages([note], [comment])).toMatchObject([{ id: "u", sent: comment }]);
+  const common = "The same prefix ".repeat(10);
+  const different = copy(common + "B");
+  expect(withSentMessages([different], [{ ...sent, text: common + "A" }])).toContain(different);
 });
 
 describe("screenshot-only messages", () => {

@@ -205,9 +205,39 @@ export const SESSION_PLACES: Record<SessionPlace, { open: string }> = {
   "other-app": { open: "in another app" },
 };
 
-/** What the agent reads of a message: its text, or else its first comment. */
-const needleOf = (message: SentMessage) =>
-  (message.text || message.comments?.[0]?.text || "").slice(0, 120);
+/** Only strip the extra context the host actually sends (server.ts).
+ * Two prompts may share a prefix, a paragraph, or even a Markdown rule. */
+function matchesBody(text: string, message: SentMessage, messages: SentMessage[]) {
+  const prompt = message.text.trim();
+  if (prompt && text === prompt) return true;
+  if (prompt && !text.startsWith(prompt + "\n\n")) return false;
+  const extra = prompt ? text.slice(prompt.length + 2) : text;
+  if (message.noteIds.length && extra.startsWith("# Comments on ")) {
+    const comment = message.comments?.[0]?.text;
+    return comment ? extra.includes(comment) : !!prompt;
+  }
+  if (!prompt) return false;
+  if (message.attachmentCount && extra.startsWith("## ")) return true;
+  if (message.imageFile && extra.startsWith("## Images\n"))
+    return hasImage(extra, message.imageFile);
+  // The inbox delivers a batch as one turn with a shared receipt time.
+  if (!message.deliveredAt || !extra.startsWith("---\n\n")) return false;
+  const rest = extra.slice(5);
+  return messages.some(
+    (other) =>
+      other !== message &&
+      other.deliveredAt === message.deliveredAt &&
+      (other.text
+        ? rest === other.text || rest.startsWith(other.text + "\n\n")
+        : other.imageFile
+          ? hasImage(rest, other.imageFile)
+          : other.noteIds.length > 0 && rest.startsWith("# Comments on ")),
+  );
+}
+
+function hasImage(text: string, file: string) {
+  return text.split("\n").some((line) => line.startsWith("- ") && line.endsWith("/" + file));
+}
 
 /** A queued message has no transcript copy. Short follow-ups like "Continue"
  * must stay editable even when the preceding prompt contains the same text. */
@@ -216,47 +246,38 @@ function transcriptCopy(
   message: SentMessage,
   sentAt: number,
   imageOnly: boolean,
+  messages: SentMessage[],
 ) {
   if (message.queued && message.delivery === "pending") return -1;
-  const needle = needleOf(message);
-  if (!needle && !(imageOnly && message.delivery === "delivered")) return -1;
+  if (imageOnly && message.delivery !== "delivered") return -1;
   const delivered = Date.parse(message.deliveredAt ?? message.createdAt);
   let rounded = -1;
   for (let index = 0; index < items.length; index++) {
     const item = items[index]!;
     if (item.kind !== "user" || item.sent || item.at < sentAt - 1000) continue;
     if (rounded >= 0 && item.at > delivered + 5000) return rounded;
-    const text = textOf(item);
-    if (needle) {
-      if (!text.includes(needle)) continue;
-      if (
-        (item.at < sentAt || rounded >= 0) &&
-        message.text &&
-        text.trim() !== message.text.trim() &&
-        !text.startsWith(message.text.trim() + "\n\n")
-      )
-        continue;
+    const text = textOf(item).trim();
+    if (!imageOnly) {
+      if (!matchesBody(text, message, messages)) continue;
     } else if (message.imageFile) {
       // A saved image has a generated file name. Match the entire name,
       // and leave prompts combined with other requests alone.
       if (
         !text.startsWith("## Images\n") ||
         text.includes("\n\n---\n\n") ||
-        !text
-          .split("\n")
-          .some((line) => line.startsWith("- ") && line.endsWith("/" + message.imageFile))
+        !hasImage(text, message.imageFile)
       )
         continue;
     } else if (
       item.at > delivered + 5000 ||
-      text.trim() ||
+      text ||
       item.content.filter((block) => block.type === "image").length !== message.imageCount
     )
       continue;
-    // Some transcripts truncate times to seconds. Prefer the first match
-    // after submission over a nearby prompt in the preceding second, but
-    // never replace an exact rounded copy with a partial match.
-    if (item.at >= sentAt) return index;
+    // Some transcripts truncate times to seconds. For a repeated plain
+    // prompt prefer the copy after submission. When the earlier row already
+    // has our context, a later Markdown heading cannot displace it.
+    if (item.at >= sentAt || text !== message.text.trim()) return index;
     if (rounded < 0) rounded = index;
   }
   return rounded;
@@ -284,6 +305,9 @@ export function withSentMessages(
   if (truncated) {
     for (const item of items) if (item.at > 0 && item.at < earliest) earliest = item.at;
   }
+  // A transcript timestamp can follow the host's receipt by a few ms.
+  // Keep the remaining messages in that batch after its first prompt.
+  const batchTimes = new Map<string, number>();
   for (const message of messages) {
     const sentAt = Date.parse(message.createdAt);
     const imageOnly = !!message.imageCount && !message.text && !message.noteIds.length;
@@ -301,9 +325,10 @@ export function withSentMessages(
             },
           ]
         : [];
-    const copy = transcriptCopy(merged, message, sentAt, imageOnly);
+    const copy = transcriptCopy(merged, message, sentAt, imageOnly, messages);
     if (copy >= 0) {
       const own = merged[copy] as Extract<SessionItem, { kind: "user" }>;
+      if (message.deliveredAt) batchTimes.set(message.deliveredAt, own.at);
       merged[copy] = {
         ...own,
         content:
@@ -315,7 +340,10 @@ export function withSentMessages(
       continue;
     }
     const taken = message.delivery === "delivered";
-    const itemAt = taken ? Date.parse(message.deliveredAt ?? message.createdAt) : sentAt;
+    const itemAt =
+      taken && message.deliveredAt
+        ? (batchTimes.get(message.deliveredAt) ?? Date.parse(message.deliveredAt))
+        : sentAt;
     // When only the tail of a long transcript is loaded, older delivered
     // messages belong to earlier unloaded pages; splicing them above the tail
     // creates a stack of user prompts without their assistant replies.
