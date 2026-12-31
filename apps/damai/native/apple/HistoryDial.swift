@@ -27,6 +27,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     private var marks: [CALayer] = []
     private var drawn: Range<Int> = 0..<0
     private var highlighted: Int?
+    private var renderedOffset: CGFloat?
     private let feedback = UISelectionFeedbackGenerator()
     private let endpoint = UIImpactFeedbackGenerator(style: .soft)
     private var clicks = DialFeedback()
@@ -165,12 +166,19 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         CATransaction.commit()
 
         if needsPosition || scroll.bounds.size != bounds.size {
-            followingFinger = false
+            // A keyboard/safe-area change can arrive mid-stroke. The left
+            // and right scroll limits are independent of width. Grow the
+            // content first (or shrink the frame first) to keep them valid
+            // throughout the resize, without interrupting the pan.
+            let opening = needsPosition
             needsPosition = true
+            let content = CGSize(width: bounds.width + scale.extent, height: bounds.height)
+            if bounds.width > scroll.bounds.width { scroll.contentSize = content }
             scroll.frame = bounds
-            scroll.contentSize = CGSize(width: bounds.width + scale.extent, height: bounds.height)
+            if scroll.contentSize != content { scroll.contentSize = content }
             needsPosition = false
-            center(animated: false)
+            if opening { center(animated: false) }
+            else { scrollViewDidScroll(scroll) }
         }
         renderScale(force: true)
     }
@@ -179,8 +187,8 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         point.y >= date.frame.minY - 6 && super.point(inside: point, with: event)
     }
 
-    /// A small ring of retained layers. Translation and the trailing decay
-    /// run in Core Animation. Most scroll callbacks change no mark at all.
+    /// A ring of retained layers travels with the scroll view. Only the
+    /// departing and arriving marks change height between stops.
     private func renderScale(force: Bool = false) {
         guard !needsPosition, !marks.isEmpty, !stops.isEmpty else { return }
         let x = scroll.contentOffset.x
@@ -189,9 +197,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         let center = scale.nearest(x)
         let half = Int(ceil(rail.width / scale.pitch / 2)) + 1
         let visible = max(0, center - half)..<min(stops.count, center + half + 1)
-        if !force && drawn == visible && highlighted == selected && scaleLayer.position.x == correction {
-            return
-        }
+        if !force && drawn == visible && highlighted == selected && renderedOffset == x { return }
         let pixels = max(1, traitCollection.displayScale)
         let strong = traitCollection.accessibilityContrast == .high
         let width = (1.7 * pixels).rounded() / pixels
@@ -218,30 +224,20 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         latest.isHidden = selected == last || !visible.contains(last)
         for index in visible {
             let active = selected == index
-            let wasActive = highlighted == index
-            let reused = !drawn.contains(index)
-            if !force && !reused && active == wasActive { continue }
             let mark = marks[index % marks.count]
-            let from = mark.bounds.height
-            let height = active ? tall : (10 + heights[index] * 8)
+            let height = scale.tickHeight(index, level: heights[index], offset: x, selected: selected, tall: tall)
+            if !force && drawn.contains(index) && active == (highlighted == index) {
+                if mark.bounds.height != height { mark.bounds.size.height = height }
+                continue
+            }
             let thickness = active ? max(2, width) : width
-            mark.removeAllAnimations()
             mark.isHidden = false
             mark.position = CGPoint(x: midpoint + scale.position(index), y: baseline)
             mark.bounds = CGRect(x: 0, y: 0, width: thickness, height: height)
             mark.cornerRadius = thickness / 2
             mark.backgroundColor = active ? color.cgColor : ink.cgColor
-            // The mark itself is selected. Recently passed marks fall back
-            // to their original height with a short mechanical release.
-            if wasActive && !active && !reused && !force && !UIAccessibility.isReduceMotionEnabled {
-                let release = CABasicAnimation(keyPath: "bounds.size.height")
-                release.fromValue = from
-                release.toValue = height
-                release.duration = 0.22
-                release.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.3, 1)
-                mark.add(release, forKey: "release")
-            }
         }
+        renderedOffset = x
         highlighted = selected
         drawn = visible
         CATransaction.commit()
@@ -289,13 +285,13 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     @objc private func tap(_ tap: UITapGestureRecognizer) {
         guard tap.state == .ended, !scroll.isDragging else { return }
         let hit = tap.location(in: self)
-        guard ends.frame.contains(hit) else { return }
-        followingFinger = false
+        guard ends.frame.contains(hit) else { settle(); return }
         let offset = scroll.contentOffset.x
         let x = offset - scale.correction(offset) + hit.x - bounds.midX
         let target = scale.nearest(x)
         // Do not jump when tapping blank space beyond either end.
-        guard abs(x - scale.position(target)) <= max(18, scale.pitch) else { return }
+        guard abs(x - scale.position(target)) <= max(18, scale.pitch) else { settle(); return }
+        followingFinger = false
         if target == selected { center(animated: true) }
         else { select(target, center: true) }
     }
@@ -317,6 +313,10 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard !needsPosition else { return }
+        // A fresh pan can interrupt a tap animation or the previous fling
+        // before that gesture's final callback. A live drag always wins.
+        if scrollView.isDragging { followingFinger = true }
         if followingFinger {
             select(scale.tracking(scrollView.contentOffset.x, from: selected), center: false)
         }
@@ -335,7 +335,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        if !scrollView.isDragging { settle() }
+        if !scrollView.isDragging && !scrollView.isTracking { settle() }
     }
 
     private func settle() {
@@ -370,6 +370,19 @@ struct DialScale {
         let distance = x - position(current)
         if abs(distance) < pitch * 0.56 { return current }
         return nearest(x)
+    }
+
+    // Height follows position, not elapsed time. At a reversal the taller
+    // notch changes hands immediately; there are no queued releases to
+    // leave a second tall tick behind. Even the largest unselected revision
+    // stays shorter than the selected stop in compact landscape.
+    func tickHeight(_ index: Int, level: CGFloat, offset: CGFloat, selected: Int, tall: CGFloat) -> CGFloat {
+        let x = max(0, min(offset, extent))
+        let near = max(0, 1 - abs(x - position(index)) / pitch)
+        let lift = near * near * (3 - 2 * near)
+        if index == selected { return tall - 3 * (1 - lift) }
+        let base = 10 + level * 8
+        return base + (18 - base) * lift
     }
 
     // UIScrollView keeps its native bounce. Compress the *visible* travel
