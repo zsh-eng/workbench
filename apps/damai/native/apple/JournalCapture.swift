@@ -742,6 +742,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
         })
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Use Pin", style: .done, target: self,
                                                            action: #selector(confirm))
+        navigationItem.rightBarButtonItem?.accessibilityHint = "Saved pins show an Apple Maps preview."
         map.delegate = self
         map.showsUserLocation = false
         map.selectableMapFeatures = [.pointsOfInterest]
@@ -755,7 +756,7 @@ private final class JournalMap: UIViewController, MKMapViewDelegate, @MainActor 
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 34, weight: .semibold)))
         pin.tintColor = .systemRed
         pin.isAccessibilityElement = false
-        caption.text = "Tap a place or move the map to position the pin."
+        caption.text = "Tap a place or move the map. Saved pins show an Apple Maps preview."
         caption.numberOfLines = 0
         caption.textAlignment = .center
         caption.textColor = .secondaryLabel

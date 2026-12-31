@@ -1336,7 +1336,22 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
+    // Only a new message sent from this device opts this pin into loading
+    // map tiles. An import, remote revision or changed coordinate must not.
+    private func pinKey(for event: JournalRecord) -> String? {
+        guard event.body.kind == .place, event.source == nil, !demo, !store.sampleOnly,
+              let lat = event.body.latitude, let lon = event.body.longitude else { return nil }
+        let pin = "\(event.message):\(lat.bitPattern):\(lon.bitPattern)"
+        return "damai.pin." + JournalFile.hash(Data(pin.utf8))
+    }
+
+    func previewsPin(_ event: JournalRecord) -> Bool {
+        guard let key = pinKey(for: event) else { return false }
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
     private func sent(_ entry: JournalEntry, edit: Bool) {
+        if !edit, let key = pinKey(for: entry.event) { UserDefaults.standard.set(true, forKey: key) }
         link.submitted(in: self)
         if edit && entry.conflict {
             notice.show("Both versions saved · Review", image: "clock.arrow.circlepath") { [weak self] in
