@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronRight, Search as Magnifier, X } from "lucide-react";
+import { composingKey } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import { type Journal, type Head } from "./store";
 import {
@@ -190,7 +191,7 @@ export function Search({
             if (panel.current) panel.current.scrollTop = 0;
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && current && matches.hits.length && !e.nativeEvent.isComposing)
+            if (e.key === "Enter" && current && matches.hits.length && !composingKey(e.nativeEvent))
               jump(matches.hits[0].head);
           }}
         />

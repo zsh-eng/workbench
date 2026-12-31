@@ -1,18 +1,11 @@
+import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
 import { opensNativeJournal, openNativeJournal } from "../journal/native";
 import { directory } from "../vault/records";
 import type { AgentCommand } from "../vault/types";
 import { Files } from "./files";
 import { adjacent, resize, type Layout, type Side } from "./layout";
-import {
-  binding,
-  chordOf,
-  commands,
-  composingKey,
-  matchChord,
-  registry,
-  type CommandDef,
-} from "./commands";
+import { binding, chordOf, commands, matchChord, registry, type CommandDef } from "./commands";
 
 // System Back and native commands bypass the browser's modal focus trap.
 // Leave a non-dismissible sheet in charge until the provider reports success

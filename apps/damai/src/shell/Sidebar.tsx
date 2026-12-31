@@ -14,7 +14,7 @@ import { SidebarLeft, Magnifier } from "@workbench/workspace-icons";
 import { t, d } from "../design/tokens.stylex";
 import { Icon, ui, Label } from "../design/ui";
 import { TouchKey } from "../design/TouchKey";
-import { android } from "../design/platform";
+import { android, composingKey } from "../design/platform";
 import type { State } from "./workspace";
 import type { Controller } from "./controller";
 import { flatten, matchName, type Row } from "./tree";
@@ -332,7 +332,7 @@ function Files({ c, state }: { c: Controller; state: State }) {
       }}
       onKeyDown={(e) => {
         const row = nodes[cursor];
-        if (e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing || !row) return;
+        if (e.metaKey || e.ctrlKey || e.altKey || composingKey(e.nativeEvent) || !row) return;
         const previous = e.timeStamp - typed.current.at < 650 ? typed.current.prefix : "";
         // A space within a name is text. At rest it activates the row.
         if ((e.key !== " " || previous) && Array.from(e.key).length === 1) {

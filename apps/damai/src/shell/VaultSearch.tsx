@@ -12,6 +12,7 @@ import {
 } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowLeft, ListFilter, X } from "lucide-react";
+import { composingKey } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import { Icon, ui } from "../design/ui";
 import type { SearchHit } from "../search/types";
@@ -297,7 +298,7 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
   }, [query]);
 
   function keydown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.nativeEvent.isComposing) return;
+    if (composingKey(e.nativeEvent)) return;
     const k = e.key;
     if (k === "Enter") {
       e.preventDefault();

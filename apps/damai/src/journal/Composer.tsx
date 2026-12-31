@@ -13,6 +13,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { composingKey } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import { haptic } from "../design/haptics";
 import { Icon, Option, Options } from "./controls";
@@ -781,7 +782,7 @@ export function Composer({
               void attach("photos", Array.from(e.clipboardData.files));
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (composingKey(e.nativeEvent)) return;
               if (e.key === "Escape") {
                 if (edit) cancel();
                 else if (reply) respond();

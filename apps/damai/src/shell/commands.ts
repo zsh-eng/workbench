@@ -1,4 +1,4 @@
-import { appleWriteAtPoint, appleWriting } from "../design/platform";
+import { appleWriteAtPoint, appleWriting, composingKey, mac } from "../design/platform";
 import {
   AlignLeft,
   BookOpen,
@@ -286,7 +286,6 @@ export const commands = [
   command("Vault", "view.sync", "Sync and agents", RefreshCw, undefined, "CLI hub"),
 ];
 export const registry = new Map(commands.map((c) => [c.id, c]));
-const mac = typeof navigator !== "undefined" && /Mac|iPad|iPhone/.test(navigator.platform);
 const punctuation: Record<string, string> = {
   Backslash: "\\",
   Slash: "/",
@@ -301,16 +300,6 @@ const punctuation: Record<string, string> = {
   Backquote: "§",
   Space: "Space",
 };
-// AltGr produces ordinary text. Firefox on Mac also reports AltGraph for
-// the Option key itself, which may emit a symbol instead of the key label.
-export function composingKey(e: KeyboardEvent) {
-  return (
-    e.isComposing ||
-    e.keyCode === 229 ||
-    ["Dead", "Unidentified", "Process", "AltGraph"].includes(e.key) ||
-    (!mac && e.altKey && e.getModifierState("AltGraph"))
-  );
-}
 export function chordOf(e: KeyboardEvent) {
   if (composingKey(e) || ["Control", "Shift", "Alt", "Meta"].includes(e.key)) return "";
   const key =

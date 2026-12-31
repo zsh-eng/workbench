@@ -14,6 +14,7 @@ import {
   Search as Magnifier,
   SquarePen,
 } from "lucide-react";
+import { composingKey } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import { openWebsite } from "../shell/navigation";
 import type { Controller } from "../shell/controller";
@@ -507,7 +508,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     const key = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
-        e.isComposing ||
+        composingKey(e) ||
         doc ||
         photo ||
         history ||

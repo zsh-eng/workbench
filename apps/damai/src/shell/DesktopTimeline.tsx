@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type Ref } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowLeft, Check } from "lucide-react";
+import { composingKey } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import { Icon, ui } from "../design/ui";
 import type { HistoryRow } from "../vault/history";
@@ -189,7 +190,7 @@ export function DesktopTimeline({
   }, [index, rows]);
 
   function navigate(e: KeyboardEvent) {
-    if (e.metaKey || e.altKey || e.ctrlKey || e.nativeEvent.isComposing || end < 0) return;
+    if (e.metaKey || e.altKey || e.ctrlKey || composingKey(e.nativeEvent) || end < 0) return;
     const targets: Record<string, number> = {
       ArrowDown: index - 1,
       ArrowLeft: index - 1,

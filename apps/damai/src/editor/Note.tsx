@@ -4,6 +4,7 @@ import { Search, ChevronDown, ChevronUp, X } from "lucide-react";
 import { EditorView } from "@codemirror/view";
 import { SearchQuery, openSearchPanel, closeSearchPanel, setSearchQuery } from "@codemirror/search";
 import { Icon, ui } from "../design/ui";
+import { composingKey } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
@@ -241,7 +242,7 @@ function Find({
         spellCheck={false}
         onInput={(e) => query(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
+          if (composingKey(e.nativeEvent)) return;
           if (e.key === "Escape") {
             e.preventDefault();
             dismiss();

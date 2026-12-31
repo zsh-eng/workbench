@@ -5,6 +5,22 @@ export const android =
   (window.damaiNative?.platform === "android" ||
     (!window.damaiNative && /Android/i.test(navigator.userAgent)));
 
+export const mac = typeof navigator !== "undefined" && /Mac|iPad|iPhone/.test(navigator.platform);
+
+// An IME can report the confirming key as Enter after clearing isComposing.
+// Key code 229 still belongs to the IME. Leave it alone at both the field
+// and the document level, including while a search reply is pending.
+// AltGr produces ordinary text. Firefox on Mac also reports AltGraph for
+// the Option key itself, which may emit a symbol instead of the key label.
+export function composingKey(e: KeyboardEvent) {
+  return (
+    e.isComposing ||
+    e.keyCode === 229 ||
+    ["Dead", "Unidentified", "Process", "AltGraph"].includes(e.key) ||
+    (!mac && e.altKey && e.getModifierState("AltGraph"))
+  );
+}
+
 export type PhoneChrome = {
   journal?: boolean;
   visible: boolean;

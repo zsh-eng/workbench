@@ -1,5 +1,21 @@
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import { addNote, button, editor, field, focus, key, panes, run, test } from "./steps";
+
+// The confirming event may arrive after compositionend with no composition flag.
+async function confirmCandidate(input: Locator) {
+  const untouched = await input.evaluate((el) => {
+    const event = new KeyboardEvent("keydown", {
+      bubbles: true,
+      cancelable: true,
+      key: "Enter",
+      code: "Enter",
+    });
+    Object.defineProperty(event, "keyCode", { value: 229 });
+    return el.dispatchEvent(event);
+  });
+  expect(untouched).toBe(true);
+  await expect(input).toBeFocused();
+}
 
 test("vault search stays beside the editor and opens the exact Unicode hit in a split", async ({
   app,
@@ -113,6 +129,7 @@ test("vault menu, keyboard selection, Quick open and live edits share one local 
   await key(app, "Mod+p");
   const quick = app.getByRole("dialog").getByRole("combobox");
   await quick.fill("Field recordings");
+  await confirmCandidate(quick);
   await key(app, "Escape");
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("body:cobalt");
@@ -257,4 +274,17 @@ test("pending vault rows stay visible but only the new query can open a hit", as
   await expect(search.getByRole("group")).toBeVisible();
   await expect(input).toBeFocused();
   await expect(panes(app)).toHaveCount(2);
+
+  // Confirming a candidate can precede the worker reply. It must never
+  // queue a jump or move the focus away from the search field.
+  await input.fill("body:hydrophone");
+  await expect(search.getByRole("status")).toHaveText("Searching…");
+  await confirmCandidate(input);
+  await gate.evaluate((release) => release());
+  await expect(list).toHaveAttribute("aria-busy", "false");
+  await expect(selected.locator("mark").first()).toHaveText(/hydrophone/i);
+  await confirmCandidate(input);
+  await key(app, "Enter");
+  await expect(editor(app)).toBeFocused();
+  await expect(editor(app).locator(".dm-pulse")).toHaveText(/hydrophone/i);
 });

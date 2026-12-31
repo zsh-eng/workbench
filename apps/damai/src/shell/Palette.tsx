@@ -27,7 +27,7 @@ import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
 import { Material } from "../design/Material";
 import { NativePalette, type NativePresentation } from "./NativePalette";
-import { android } from "../design/platform";
+import { android, composingKey } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
 import { Keys, fileIcon, ui } from "../design/ui";
 import { directory, displayName } from "../vault/records";
@@ -773,7 +773,7 @@ export function Palette({
       />
     );
   const keydown = (event: ReactKey<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (composingKey(event.nativeEvent)) return;
     const k = event.key,
       n = choices.length;
     if (k === "Enter") {
