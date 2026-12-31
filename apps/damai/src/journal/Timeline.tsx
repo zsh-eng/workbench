@@ -1,7 +1,16 @@
-import { PureComponent, createRef, memo, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { PureComponent, createRef, memo, useId, useState, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowDown, ArrowUp, Ellipsis, FileText, MessageCircle, PenLine } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  Ellipsis,
+  FileText,
+  MessageCircle,
+  PenLine,
+} from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { Attachment, type ViewPhoto } from "./Media";
 import { Icon } from "./controls";
@@ -210,6 +219,21 @@ const s = stylex.create({
   end: { borderBottomRightRadius: 8 },
   doc: { width: "min(86%,387px)", paddingInline: 15 },
   media: { width: "min(80%,304px)" },
+  disclosure: {
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 32,
+    paddingInline: 5,
+    marginInlineStart: -5,
+    borderRadius: 8,
+    color: t.accent,
+    fontSize: d.ui,
+    fontWeight: 530,
+    "@media (hover:hover)": { ":hover": { backgroundColor: t.hover } },
+    "@media (pointer:coarse)": { minHeight: 44 },
+  },
+  speech: { marginBottom: 6 },
   photos: { padding: 10, width: "min(83%,326px)" },
   text: { whiteSpace: "pre-wrap", userSelect: "text", WebkitUserSelect: "text" },
   link: {
@@ -318,6 +342,35 @@ function Text({ text, stamp }: { text: string; stamp: string }) {
     </span>
   );
 }
+type Fold = (control: HTMLButtonElement, change: () => void) => void;
+function Transcript({ text, fold }: { text: string; fold: Fold }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const Chevron = open ? ChevronUp : ChevronDown;
+  return (
+    <>
+      <button
+        type="button"
+        {...stylex.props(s.disclosure)}
+        aria-label={open ? "Hide transcript" : "Show transcript"}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          fold(event.currentTarget, () => setOpen(!open));
+        }}
+      >
+        Transcript
+        <Chevron aria-hidden size={15} />
+      </button>
+      {open && (
+        <div id={id} dir="auto" {...stylex.props(s.text, s.speech)}>
+          {text}
+        </div>
+      )}
+    </>
+  );
+}
 type Actions = {
   db: Journal;
   photo: ViewPhoto;
@@ -327,6 +380,7 @@ type Actions = {
   edit: (head: Head) => void;
 };
 type Item = Actions & {
+  fold: Fold;
   head: Head;
   date?: string;
   before: boolean;
@@ -335,6 +389,7 @@ type Item = Actions & {
   marked: boolean;
 };
 const Message = memo(function Message({
+  fold,
   db,
   photo,
   actions,
@@ -401,6 +456,9 @@ const Message = memo(function Message({
         >
           {e.reply && <Quotation db={db} reply={e.reply} follow={follow} />}
           <Attachment db={db} head={head} open={photo} edit={edit} />
+          {body.kind === "voice" && body.transcript?.trim() && (
+            <Transcript key={e.id} text={body.transcript} fold={fold} />
+          )}
           {body.kind !== "document" && body.text && (
             <Text text={body.text} stamp={(label ? label + " · " : "") + timeOf(e)} />
           )}
@@ -629,6 +687,21 @@ export class Timeline extends PureComponent<Props, State> {
     const el = this.port.current;
     if (el) el.scrollTop = this.props.kind === "document" ? 0 : el.scrollHeight;
   }
+  fold: Fold = (control, change) => {
+    const el = this.port.current!;
+    const row = control.closest("[data-message]")!;
+    const viewport = el.getBoundingClientRect();
+    const before = row.getBoundingClientRect().top;
+    const pinned = this.sticky && !this.state.later && !row.nextElementSibling;
+    flushSync(change);
+    // Follow a short last recording to the bottom. For a long transcript
+    // stop at the player, and keep an older recording in place when reading.
+    const top = row.getBoundingClientRect().top;
+    if (pinned) el.scrollTop += top - viewport.top - 8;
+    else el.scrollTop += top - before;
+    this.updatePin();
+    this.anchor = this.visible() ?? undefined;
+  };
   updatePin() {
     const el = this.port.current;
     if (!el?.clientHeight) return;
@@ -793,6 +866,7 @@ export class Timeline extends PureComponent<Props, State> {
               return (
                 <Message
                   key={id}
+                  fold={this.fold}
                   head={head}
                   db={db}
                   photo={photo}

@@ -39,7 +39,7 @@ function label(body: JournalBody) {
   if (body.text.trim()) return body.text;
   if (body.kind === "photos")
     return body.photos.length === 1 ? "Photo" : body.photos.length + " photos";
-  if (body.kind === "voice") return "Voice message";
+  if (body.kind === "voice") return body.transcript?.trim() || "Voice message";
   if (body.kind === "place") return body.label || "Location";
   return "Journal entry";
 }

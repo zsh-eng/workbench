@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { button, test } from "./steps";
-import { attach, input, journal, rows, tabs } from "./journal-steps";
+import { attach, editing, input, journal, rows, send, tabs, track } from "./journal-steps";
 
 // Real MediaRecorder, playback and IndexedDB. Use a locally generated
 // oscillator for input; the tests never request a physical microphone.
@@ -82,6 +82,107 @@ test("holding previews a recording, suspends the microphone and keeps an unsent 
     )
     .toBe(true);
 });
+test("saved speech folds without replacing playback and stays separate from captions and replies", async ({
+  app,
+}) => {
+  await journal(app);
+  await sound(app);
+  await held(app);
+  await app.mouse.up();
+  await expect(button(app, "Play recording")).toBeEnabled();
+  await button(app, "Send message").click();
+  await expect(rows(app)).toHaveCount(1);
+  await expect(button(app, "Show transcript")).toHaveCount(0);
+  await tabs(app, "Notes").click();
+
+  // Stand in for a recording transcribed on another device. Keep the real
+  // recorded bytes, so the browser can play and edit this saved entry.
+  const transcript = "Past the  breakwater.\n" + "The tide was turning.\n".repeat(80);
+  await app.evaluate(async (text) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("damai.personal.journal.1");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      const tx = db.transaction(["heads", "events"], "readwrite");
+      const heads = tx.objectStore("heads");
+      const request = heads.getAll();
+      request.onsuccess = () => {
+        const [head] = request.result;
+        head.event.body.transcript = text;
+        heads.put(head, head.event.message);
+        tx.objectStore("events").put(head.event);
+      };
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, transcript);
+  await app.reload();
+  await journal(app);
+  const recording = rows(app).first();
+  const play = button(app, "Play recording");
+  await expect(play).toBeEnabled();
+  const audio = recording.locator("audio");
+  await audio.evaluate((node) => node.setAttribute("data-original", "yes"));
+  const before = (await play.boundingBox())!;
+  const show = button(app, "Show transcript");
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  await expect(recording).not.toContainText("Past the");
+  await show.click();
+  await expect(recording).toContainText(transcript);
+  await expect(play).toBeInViewport();
+  const hide = button(app, "Hide transcript");
+  await expect(hide).toBeInViewport();
+  await hide.click();
+  await expect(recording).not.toContainText("Past the");
+  await expect(audio).toHaveAttribute("data-original", "yes");
+  expect(Math.abs((await play.boundingBox())!.y - before.y)).toBeLessThan(2);
+
+  const actions = recording.getByRole("button", { name: "Entry actions" });
+  await actions.click();
+  await button(app, "Reply").click();
+  const preview = app.locator("[data-composer]").getByRole("status");
+  await expect(preview).toContainText("Past the breakwater.");
+  await send(app, "A reply");
+  const quote = button(app, "Go to original entry");
+  await expect(quote).toContainText("Past the breakwater.");
+  await track(app, "Edit caption");
+  await expect(editing(app)).toHaveValue("");
+  await editing(app).fill("Recorded at dusk");
+  await button(app, "Save edit").click();
+  await expect(recording).toContainText("Recorded at dusk");
+  await expect(quote).toContainText("Past the breakwater.");
+  await actions.click();
+  await button(app, "Reply").click();
+  await expect(preview).toContainText("Recorded at dusk");
+  await button(app, "Cancel reply").click();
+
+  await actions.click();
+  await button(app, "History").click();
+  const history = app.getByRole("dialog", { name: "Entry history" });
+  await expect(history.getByText(transcript, { exact: true })).toHaveCount(2);
+  await app.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await history.getByRole("button", { name: "Copy transcript" }).first().click();
+  expect(await app.locator("body").getAttribute("data-copied")).toBe(transcript);
+  await actions.click();
+  await button(app, "Copy text").click();
+  expect(await app.locator("body").getAttribute("data-copied")).toBe("Recorded at dusk");
+});
+
 test("sliding left discards, sliding up locks and leaving Journal stops capture without sending", async ({
   app,
 }) => {

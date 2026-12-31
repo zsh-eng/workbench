@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Copy, Download, History as Clock, PenLine, Reply } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { saveAs } from "../vault/transfer";
-import { Option, Sheet } from "./controls";
+import { Icon, Option, Sheet } from "./controls";
 import { type JournalEvent } from "./model";
 import { type Journal } from "./store";
 import { revisionTime, describe } from "./stream";
@@ -37,6 +37,15 @@ const s = stylex.create({
     WebkitUserSelect: "text",
   },
   rule: { marginTop: 12, paddingTop: 9, borderTop: "1px solid var(--border)" },
+  transcript: {
+    marginTop: 6,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    color: t.muted,
+    fontSize: d.small,
+    fontWeight: 530,
+  },
   excerpt: { display: "block", width: "100%", textAlign: "left", lineHeight: "1.5" },
   title: { fontWeight: 575, display: "block", marginBottom: 3 },
   resolve: { marginTop: 10, fontSize: d.ui, color: t.accent, fontWeight: 550, paddingBlock: 6 },
@@ -84,11 +93,12 @@ export function History({
   }, [db, id]);
   const latest = data?.rows[0],
     conflict = !!data && data.tips.length > 1;
-  const copy = async (e: JournalEvent) => {
-    const text = e.body.kind === "document" ? await db.markdown(e) : e.body.text;
+  const copy = async (text: string) => {
     await navigator.clipboard.writeText(text);
     close();
   };
+  const copyEntry = async (e: JournalEvent) =>
+    copy(e.body.kind === "document" ? await db.markdown(e) : e.body.text);
   const save = async (item: JournalEvent) => {
     const body = item.body;
     if (body.kind === "place" || body.kind === "text") return;
@@ -134,6 +144,7 @@ export function History({
             )}
             {(all || conflict ? data.rows : [latest]).map((row, i) => {
               const body = row.body;
+              const transcript = body.kind === "voice" ? body.transcript : undefined;
               const label =
                 body.kind === "place"
                   ? body.label || "Location"
@@ -162,6 +173,28 @@ export function History({
                       body.text || label
                     )}
                   </div>
+                  {transcript?.trim() && (
+                    <>
+                      <div {...stylex.props(s.transcript)}>
+                        Transcript
+                        <Icon
+                          glyph={Copy}
+                          size={15}
+                          label="Copy transcript"
+                          onClick={() => void copy(transcript).catch(fail)}
+                        />
+                      </div>
+                      <div
+                        role="region"
+                        aria-label="Transcript"
+                        tabIndex={0}
+                        dir="auto"
+                        {...stylex.props(s.body)}
+                      >
+                        {transcript}
+                      </div>
+                    </>
+                  )}
                   {conflict && selected && (
                     <button {...stylex.props(s.resolve)} onClick={() => edit(row, data.tips)}>
                       Edit from here
@@ -198,7 +231,7 @@ export function History({
               <Option
                 glyph={Copy}
                 label="Copy text"
-                onClick={() => void copy(latest).catch(fail)}
+                onClick={() => void copyEntry(latest).catch(fail)}
               />
             )}
             {!all && latest.body.kind !== "text" && latest.body.kind !== "place" && (
