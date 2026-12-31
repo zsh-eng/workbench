@@ -320,13 +320,14 @@ export function ThreadWorkspace({
             !rightSidebarOpen && styles.hidden,
           ]}
         >
-          {/* A review's file has its own box, which stays when another panel shows. */}
-          {(fileShows || fileKept) && (
-            <div {...stylex.props(styles.panel, styles.panelFile, !fileShows && styles.hidden)}>
+          {/* Keep the review toolbar mounted when switching views. Only
+              the file stays mounted when another panel shows. */}
+          {(reviewShows || fileKept) && (
+            <div {...stylex.props(styles.panel, styles.panelReview, !reviewShows && styles.hidden)}>
               <ReviewPanel
                 review={review}
                 file={reviewFile}
-                as="file"
+                as={reviewAs}
                 comments={comments}
                 onAs={onReviewAs}
                 expanded={rightExpanded}
@@ -347,7 +348,7 @@ export function ThreadWorkspace({
                   : rightPanel === "notes"
                     ? styles.panelNotes
                     : styles.panelDiff,
-                fileShows && styles.hidden,
+                reviewShows && styles.hidden,
               )}
             >
               {rightPanel === "inspector" ? (
@@ -379,23 +380,9 @@ export function ThreadWorkspace({
                 />
               ) : rightPanel === "changes" ? (
                 <ChangesPanel thread={thread} changes={changes} />
-              ) : rightPanel === "review" ? (
-                reviewAs === "guide" && (
-                  <ReviewPanel
-                    review={review}
-                    file={reviewFile}
-                    as="guide"
-                    onAs={onReviewAs}
-                    expanded={rightExpanded}
-                    isSession={isSession}
-                    agentLabel={agentLabel}
-                    inbox={inbox}
-                    onNotice={onNotice}
-                  />
-                )
-              ) : (
+              ) : rightPanel === "notes" ? (
                 <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
-              )}
+              ) : null}
             </div>
           )}
         </WindowColumn>
@@ -422,6 +409,7 @@ const styles = stylex.create({
   // The right panel, on the canvas: a hairline at its left edge, drawn
   // inside it, so the inspector's content is its whole 300 pixels less the padding.
   sidebar: {
+    minWidth: 0,
     flexShrink: 0,
     boxShadow: `inset 1px 0 0 0 ${tokens.line}`,
     backgroundColor: tokens.canvas,
@@ -441,8 +429,8 @@ const styles = stylex.create({
     flexDirection: "column",
   },
   panelDiff: { padding: 14 },
-  // A review's file is a page that scrolls itself: the box only holds it.
-  panelFile: { display: "flex", flexDirection: "column", overflowY: "hidden" },
+  // File and Guide scroll independently of their shared toolbar.
+  panelReview: { display: "flex", flexDirection: "column", overflowY: "hidden" },
   panelNotes: {
     padding: 14,
     display: "flex",

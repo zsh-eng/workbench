@@ -186,8 +186,11 @@ the draft or discard it and select a new place to comment.
 
 Click **Review** to read the changes beside the conversation. With no messages,
 the review opens expanded. Press `⌘E` or `Ctrl+E` to toggle the expanded view.
-Press `Esc` to return to the split view. Select a subagent to read its session.
-**Back to parent** returns one level.
+Press `Esc` to return to the split view. Use **File** or **Guide** to switch
+views. **Copy review link** stays at the top right while you scroll. It
+copies the link without sending the review to an agent.
+
+Select a subagent to read its session. **Back to parent** returns one level.
 
 **Sources**, **Archived**, and **Dashboards** open in the main area. Click the
 same sidebar entry again to return to the thread. In **Archived**, filter by

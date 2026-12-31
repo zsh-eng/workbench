@@ -52,8 +52,7 @@ const fileMessage = (path: string) =>
  * agent to read it. Guide comments are the daemon's notes. They went
  * into the file when it was first written, and not after.
  *
- * `ThreadWorkspace` owns the box: the guide scrolls in it, and the file's
- * page is as high as it and scrolls itself.
+ * File and Guide share a toolbar. Each view scrolls below it.
  */
 export function ReviewPanel(props: ReviewPanelProps) {
   const saved = props.as === "file" ? props.file : props.review;
@@ -72,10 +71,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
   const [sending, setSending] = useState(false);
   return (
     <>
-      <div
-        data-slot="review-views"
-        {...stylex.props(styles.bar, as === "guide" && styles.barGuide)}
-      >
+      <div data-slot="review-views" {...stylex.props(styles.bar)}>
         <div role="group" aria-label="Show the review as" {...stylex.props(styles.views)}>
           {VIEWS.map((view) => (
             <button
@@ -90,11 +86,6 @@ export function ReviewPanel(props: ReviewPanelProps) {
           ))}
         </div>
         <div {...stylex.props(styles.actions)}>
-          {activeReviewId && (
-            <IconButton shape="pill" aria-label="Copy review link" onClick={copyLink}>
-              <V2Icon name="link" size={15} />
-            </IconButton>
-          )}
           {as === "file" && isSession && path !== undefined && (
             <button
               type="button"
@@ -115,6 +106,16 @@ export function ReviewPanel(props: ReviewPanelProps) {
             >
               Send to {agentLabel}
             </button>
+          )}
+          {activeReviewId && (
+            <IconButton
+              shape="pill"
+              aria-label="Copy review link"
+              onClick={copyLink}
+              xstyle={styles.copy}
+            >
+              <V2Icon name="link" size={15} />
+            </IconButton>
           )}
         </div>
       </div>
@@ -157,7 +158,9 @@ export function ReviewPanel(props: ReviewPanelProps) {
           alone={expanded}
         />
       ) : (
-        <GuideView {...props} />
+        <div data-slot="review-guide" {...stylex.props(styles.guide)}>
+          <GuideView {...props} />
+        </div>
       )}
     </>
   );
@@ -319,24 +322,30 @@ function GuideView({ review, isSession, agentLabel, inbox, onNotice }: ReviewPan
 }
 
 const styles = stylex.create({
-  // One line over the review: how it shows, and the way to the agent.
+  // Same 22px inset to the center of the last icon as the workspace bar.
   bar: {
     flexShrink: 0,
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 8,
     height: 36,
-    paddingInline: 14,
+    paddingInlineStart: 7,
+    paddingInlineEnd: { default: 8, "@media (pointer: coarse)": 4 },
     boxShadow: `inset 0 -1px 0 0 ${tokens.line}`,
   },
-  // The guide's box has its own padding: the line goes out to the box's edges.
-  barGuide: { marginTop: -14, marginInline: -14, marginBottom: 14 },
-  views: { display: "flex", gap: 14 },
-  actions: { display: "flex", alignItems: "center", gap: 8 },
+  views: { display: "flex" },
+  actions: { display: "flex", alignItems: "center", gap: 5, minWidth: 0 },
+  copy: {
+    flexShrink: 0,
+    outlineOffset: { default: 1, "@media (pointer: coarse)": -2 },
+    width: { default: 28, "@media (pointer: coarse)": 36 },
+    height: { default: 28, "@media (pointer: coarse)": 36 },
+  },
   view: {
-    height: 24,
-    padding: 0,
+    height: { default: 28, "@media (pointer: coarse)": 36 },
+    paddingBlock: 0,
+    paddingInline: 7,
     borderWidth: 0,
     backgroundColor: "transparent",
     color: { default: tokens.faint, ":hover": tokens.text },
@@ -346,10 +355,17 @@ const styles = stylex.create({
     cursor: "pointer",
     borderRadius: 4,
     outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
-    outlineOffset: 2,
+    outlineOffset: { default: 1, "@media (pointer: coarse)": -2 },
   },
   viewChosen: { color: tokens.text },
-  send: { color: { default: tokens.muted, ":hover": tokens.text } },
+  send: {
+    minWidth: 0,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    color: { default: tokens.muted, ":hover": tokens.text },
+  },
+  guide: { flex: "1", minHeight: 0, overflowY: "auto", padding: 14 },
   file: { flex: "1", minHeight: 0 },
   unconfirmed: {
     maxHeight: "38%",

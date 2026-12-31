@@ -374,6 +374,38 @@ const groups = {
       () => document.querySelector('[data-slot="review-views"]')?.clientWidth === 390,
     );
     check("the linked review survives phone width", await shows(page));
+    await page.setViewportSize({ width: 320, height: 568 });
+    const copy = page.getByRole("button", { name: "Copy review link" });
+    const guide = page.getByRole("button", { name: "Guide", exact: true });
+    const file = page.getByRole("button", { name: "File", exact: true });
+    const center = async (button) =>
+      button.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.left + box.width / 2;
+      });
+    const anchor = await center(page.locator('[data-slot="expand-panel"]'));
+    const fileX = await center(copy);
+    await guide.press("Enter");
+    await page.locator('[data-slot="guided-review"] [data-line]').first().waitFor();
+    check(
+      "Guide keeps keyboard focus and the Copy link target beside Send stays fixed",
+      (await guide.evaluate((b) => b === document.activeElement)) &&
+        Math.abs(fileX - anchor) < 1 &&
+        Math.abs((await center(copy)) - fileX) < 1,
+    );
+    const beforeScroll = await copy.boundingBox();
+    const scrolled = await page.locator('[data-slot="review-guide"]').evaluate((node) => {
+      node.scrollTop = 200;
+      return node.scrollTop > 0 && node.scrollWidth <= node.clientWidth + 1;
+    });
+    check(
+      "scrolling a narrow Guide keeps File and Copy link in reach",
+      scrolled &&
+        Math.abs((await copy.boundingBox()).y - beforeScroll.y) < 1 &&
+        (await file.boundingBox()).y >= 0,
+    );
+    await file.press("Space");
+    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor();
     await page.setViewportSize(size);
     await page.waitForFunction(
       () => document.querySelector('[data-slot="review-views"]')?.clientWidth === innerWidth,
@@ -388,7 +420,7 @@ const groups = {
         },
       });
     });
-    await page.getByRole("button", { name: "Copy review link" }).click();
+    await copy.click();
     check(
       "Copy review link uses the short URL without the launch secret",
       (await page.evaluate(() => window.testLink)) === short,
