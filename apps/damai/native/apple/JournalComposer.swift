@@ -103,7 +103,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     }
     private(set) var isRecording = false
     private var fieldWidth: CGFloat = 0
-    private var limit: CGFloat = 120
+    private var limit: CGFloat = 140
+    private var fieldSize: CGSize { CGSize(width: fieldWidth, height: textHeight) }
     private var lastFit: (width: CGFloat, font: UIFont?, height: CGFloat)?
     private var inset: CGFloat = 12
     var changed: ((String) -> Void)?
@@ -156,7 +157,9 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.textContainer.lineFragmentPadding = 0
-        field.textContainerInset = .zero
+        // Keep the caret inside the glass. Let TextKit include the same
+        // padding in its wrapped fit and in the final scrolling viewport.
+        field.textContainerInset = UIEdgeInsets(top: 11, left: 2, bottom: 9, right: 2)
         field.contentInsetAdjustmentBehavior = .never
         field.isScrollEnabled = false
         field.scrollsToTop = false
@@ -504,6 +507,14 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         return UIMenu(children: suggestedActions + [add])
     }
 
+    // UIKit can scroll to the insertion point against the old, shorter
+    // bounds before a wrap or paste grows the field.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView === field, !field.isScrollEnabled, field.contentOffset != .zero {
+            field.setContentOffset(.zero, animated: false)
+        }
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) { onFocus?() }
     func textViewDidChange(_ textView: UITextView) {
         lastFit = nil
@@ -600,7 +611,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     }
 
     private func clamped(_ height: CGFloat) -> CGFloat {
-        isRecording ? 44 : max(44, min(limit, height) + 20)
+        isRecording ? 44 : max(44, min(limit, height))
     }
 
     func measure(width: CGFloat, inset: CGFloat, compact: Bool, room: CGFloat = .infinity) -> CGFloat {
@@ -617,11 +628,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
                                      media: editing ? previewHeight : max(previewHeight, linkHeight), compact: compact)
         // An empty field gives the trailing 44pt back to the microphone.
         // Once occupied, the field expands 50pt and Send sits inside it.
-        fieldWidth = max(40, width - start - end - bands.textX - (showsMic ? 28 : 60))
+        fieldWidth = max(44, width - start - end - bands.textX - 12 - (showsMic ? 12 : 44))
+        limit = bands.textLimit + field.textContainerInset.top + field.textContainerInset.bottom
         let fit = fit()
-        limit = bands.textLimit
         textHeight = clamped(fit)
-        if field.isScrollEnabled != (fit > limit) { field.isScrollEnabled = fit > limit }
+        if field.bounds.size != fieldSize || field.isScrollEnabled != (fit > limit) { setNeedsLayout() }
         return bands.height(text: textHeight)
     }
 
@@ -656,14 +667,26 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
             linkCard.frame = CGRect(x: left + 12, y: top + 4, width: max(1, width - 56), height: linkHeight - 6)
             hideLink.frame = CGRect(x: left + width - 44, y: top + floor((linkHeight - 44)/2), width: 44, height: 44)
         }
-        let fontHeight = field.font?.lineHeight ?? 21
-        let pad = max(0, min(11, floor((textHeight - fontHeight) / 2)))
-        let fieldSize = CGSize(width: fieldWidth, height: max(1, textHeight - pad * 2))
-        if field.bounds.size != fieldSize {
-            // Reflow the text once at its actual size as the shell expands.
-            UIView.performWithoutAnimation { self.field.frame.size = fieldSize }
+        let scroll = (lastFit?.height ?? 0) > limit
+        if field.bounds.size != fieldSize || field.isScrollEnabled != scroll {
+            // Reflow once at the destination size, outside the glass spring.
+            // Leave normal typing, marked text and range selection to UIKit.
+            UIView.performWithoutAnimation {
+                field.frame.size = fieldSize
+                if field.isScrollEnabled != scroll { field.isScrollEnabled = scroll }
+                field.layoutIfNeeded()
+                if !scroll {
+                    field.setContentOffset(.zero, animated: false)
+                } else if field.isFirstResponder, !field.isTracking, !field.isDecelerating,
+                          field.markedTextRange == nil, let selection = field.selectedTextRange, selection.isEmpty {
+                    let caret = field.caretRect(for: selection.end)
+                    if !caret.isEmpty {
+                        field.scrollRectToVisible(caret.insetBy(dx: 0, dy: -4), animated: false)
+                    }
+                }
+            }
         }
-        field.frame.origin = CGPoint(x: leading + 14, y: textY + pad)
+        field.frame.origin = CGPoint(x: leading + 12, y: textY)
         placeholder.frame = CGRect(x: leading + 14, y: textY, width: max(1, sw - leading - 34), height: textHeight)
         send.bounds = button
         send.center = CGPoint(x: sw - 22, y: leading > 0 ? h / 2 : h - 22)
