@@ -14,9 +14,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test, vi } from "vite-plus/test";
-import * as watchRuntime from "../../src/host/runtime/watch";
-import { browseReadRequestSchema } from "../../src/shared/browse";
+import { afterEach, expect, test } from "vite-plus/test";
+import { readServerEvents } from "../../src/web/data/sse";
+import { type BrowseList, browseReadRequestSchema } from "../../src/shared/browse";
 import {
   listBrowse,
   MAX_FILE_BYTES,
@@ -331,35 +331,52 @@ test("bounds a large commit manifest and reports truncation", async () => {
 
 test("working-file browsing keeps live invalidation when a historical diff opens", async () => {
   const { repo, oid } = await fixture();
-  const watch = vi.spyOn(watchRuntime, "watchRepository").mockResolvedValue(async () => {});
+  const ready = new Set<string>();
+  const host = await startHost({ repo, watch: { onReady: (path) => ready.add(path) } });
+  hosts.push(host);
+  const origin = `http://127.0.0.1:${host.port}`;
+  const headers = { authorization: `Bearer ${host.token}`, "content-type": "application/json" };
+  const post = async (path: string, body: unknown) => {
+    const response = await fetch(origin + path, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(200);
+    return response;
+  };
+  expect((await fetch(`${origin}/api/session`, { headers })).status).toBe(200);
+  const list = async () => {
+    const response = await post("/api/browse/list", { source: { kind: "worktree", repo } });
+    const { entries } = (await response.json()) as BrowseList;
+    return entries.map((entry) => entry.path);
+  };
+  await list();
+  await expect.poll(() => ready.has(repo), { timeout: 5000 }).toBe(true);
+  expect(await list()).not.toContain("new.txt");
+  await post("/api/review", { repo, comparison: { kind: "commit", commit: oid } });
+
+  // A viewer must hear about the edit without refreshing the list to restart the watcher.
+  const stream = new AbortController();
+  const events = await fetch(`${origin}/api/events?repo=${encodeURIComponent(repo)}`, {
+    headers,
+  });
+  expect(events.status).toBe(200);
+  const changes: string[] = [];
+  const reading = readServerEvents(
+    events.body!,
+    ({ event, data }) => {
+      if (event === "changed") changes.push(JSON.parse(data).repo);
+    },
+    stream.signal,
+  );
   try {
-    const host = await startHost({ repo });
-    hosts.push(host);
-    const origin = `http://127.0.0.1:${host.port}`;
-    const headers = { authorization: `Bearer ${host.token}`, "content-type": "application/json" };
-    expect((await fetch(`${origin}/api/session`, { headers })).status).toBe(200);
-    expect(
-      (
-        await fetch(`${origin}/api/browse/list`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ source: { kind: "worktree", repo } }),
-        })
-      ).status,
-    ).toBe(200);
-    expect(
-      (
-        await fetch(`${origin}/api/review`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ repo, comparison: { kind: "commit", commit: oid } }),
-        })
-      ).status,
-    ).toBe(200);
-    expect(watch.mock.calls.map((call) => call[2])).toEqual([false, true]);
-    await host.close();
+    await writeFile(join(repo, "new.txt"), "new file");
+    await expect.poll(() => changes, { timeout: 5000 }).toContain(repo);
+    expect(await list()).toContain("new.txt");
   } finally {
-    watch.mockRestore();
+    stream.abort();
+    await reading;
   }
 });
 

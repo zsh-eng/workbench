@@ -395,7 +395,7 @@ test("a thread store with an entry that Med cannot read keeps the other tabs and
 });
 
 test("an archived thread is forgotten after 180 days, with its reviews", async () => {
-  const { api, save, tabs, history, restart, record, repo, home, stateDir } = await fixture();
+  const { api, save, tabs, history, stop, start, record, repo, home, stateDir } = await fixture();
   const session = "12121212-1212-4212-8212-121212121212";
   const folder = join(home, ".claude", "projects", claudeProjectFolder(repo));
   await mkdir(folder, { recursive: true });
@@ -411,7 +411,8 @@ test("an archived thread is forgotten after 180 days, with its reviews", async (
   for (const id of [adopted, year.id, week.id])
     expect((await api(`/api/threads/${id}/close`, {})).status).toBe(200);
 
-  // Med prunes when it starts, and once a day.
+  // Age the on-disk archive while the host is stopped.
+  await stop();
   const file = join(stateDir, "threads.json");
   const state = JSON.parse(await readFile(file, "utf8")) as {
     entries: Record<string, { closedAt?: number }>;
@@ -420,15 +421,24 @@ test("an archived thread is forgotten after 180 days, with its reviews", async (
   state.entries[year.id]!.closedAt = Date.now() - 181 * DAY;
   state.entries[week.id]!.closedAt = Date.now() - 7 * DAY;
   await writeFile(file, JSON.stringify(state));
-  await restart();
+  await start();
 
+  // Startup returns before the background prune writes the updated thread store.
+  await expect
+    .poll(
+      async () => {
+        const saved = JSON.parse(await readFile(file, "utf8")) as typeof state;
+        return Object.keys(saved.entries);
+      },
+      { timeout: 5000 },
+    )
+    .not.toContain(adopted);
   expect(existsSync(record(week.id))).toBe(true);
   expect(existsSync(record(year.id))).toBe(false);
   expect((await api(`/api/reviews/${year.id}`)).status).toBe(404);
   // The session stays in Claude Code; Med no longer keeps it.
   expect((await history()).map((thread) => thread.title)).toEqual(["Closed last week"]);
-  const after = JSON.parse(await readFile(file, "utf8")) as { entries: Record<string, unknown> };
-  expect(Object.keys(after.entries)).not.toContain(adopted);
+  expect(existsSync(join(folder, `${session}.jsonl`))).toBe(true);
 
   // No limit of saved reviews: more save.
   for (let index = 0; index < 3; index++) await save(`Another ${index}`);
