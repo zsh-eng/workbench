@@ -190,8 +190,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var meter: Task<Void,Never>?
     private var stoppingVoice = false
     private var afterVoice: ((JournalView) -> Void)?
-    private var start: ContinuousClock.Instant?
-    private var samples = JournalEnvelope()
+    private var recordingStarted = false
     var switchJournal: (() -> Void)?
     private let demo: Bool
     private var ready = false
@@ -2051,7 +2050,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             session.cancel()
             JournalSound.endCapture(session)
         }
-        start = nil
+        recordingStarted = false
         meter?.cancel()
         if voice {
             stoppingVoice = true
@@ -2211,84 +2210,61 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         heading.isEnabled = false
         composer.recording(true)
         self.session = session
-        samples = JournalEnvelope()
+        session.onLevels = { [weak self, weak session] levels in
+            guard let self, let session, session === self.session, !stoppingVoice else { return }
+            composer.meter(levels)
+        }
+        session.onWords = { [weak self, weak session] words in
+            guard let self, let session, session === self.session, !stoppingVoice else { return }
+            composer.liveWords(words)
+        }
         session.start("record") { [weak self, weak session] _, error in
             guard let self, let session, session === self.session else { return }
             if let error { fail(error); return }
-            start = .now
-            updateMeter(session)
-        }
-    }
-
-    private func updateMeter(_ session: JournalSession) {
-        session.receive("level", [:]) { [weak self, weak session] value, _ in
-            guard let self, let session, session === self.session, let start else { return }
-            guard let level = value as? Double else { finishVoice(false); return }
-            samples.add(level)
-            composer.meter(level, time: elapsed(start))
-            meter = Task { [weak self = self, weak session = session] in
-                try? await Task.sleep(for: .milliseconds(45))
-                guard !Task.isCancelled, let self, let session, session === self.session else { return }
-                updateMeter(session)
+            recordingStarted = true
+            // Watch interruptions and the duration cap. Animation and meter
+            // data are driven independently by display and audio clocks.
+            meter = Task { [weak self, weak session] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                    guard let self, let session, session === self.session, !stoppingVoice else { return }
+                    session.receive("level", [:]) { [weak self, weak session] level, _ in
+                        guard let self, let session, self.session === session, !self.stoppingVoice else { return }
+                        if !(level is Double) { self.finishVoice(false) }
+                    }
+                }
             }
         }
-    }
-
-    private func elapsed(_ origin: ContinuousClock.Instant) -> Double {
-        let delta = origin.duration(to: .now).components
-        return Double(delta.seconds) + Double(delta.attoseconds) * 1e-18
     }
 
     private func finishVoice(_ discard: Bool) {
         guard let session, composer.isRecording, !stoppingVoice else { return }
         meter?.cancel()
         stoppingVoice = true
-        guard !discard, let start else { fail(nil); return }
-        let ms = Int(elapsed(start) * 1_000)
-        self.start = nil
+        guard !discard, recordingStarted else { fail(nil); return }
+        recordingStarted = false
         // Keep the meter in place until the preview can replace it in one
         // transition, even if finalizing the audio takes a few frames.
         composer.busy(true)
         session.receive("stop", [:]) { [weak self, weak session] _, error in
             guard let self, let session, session === self.session else { return }
-            guard let audio = session.takeAttachment() else { fail(error); return }
+            guard let audio = session.takeAttachment(), let summary = session.audioSummary else { fail(error); return }
             Task { [self] in
                 let file = await Task.detached { JournalFile(data: audio.data, type: audio.type) }.value
                 guard self.session === session else { return }
-                self.writer.draft.body = JournalBody(kind: .voice, text: self.composer.field.text, file: file, duration: ms, peaks: self.samples.bars())
+                self.writer.draft.body = JournalBody(kind: .voice, text: self.composer.field.text, file: file, duration: summary.duration, peaks: summary.peaks)
                 self.writer.files = [file.digest: audio.data]
                 self.persist()
                 self.composer.recording(false, preview: self.writer.draft)
                 self.fail(nil)
+                if summary.interrupted {
+                    self.notice.show("Recording interrupted · Check preview", image: "waveform") {}
+                }
             }
         }
     }
 }
 
-private struct JournalEnvelope {
-    var samples: [UInt8] = []
-    var peak: UInt8 = 0
-    var count = 0
-    var group = 1
-    mutating func add(_ value: Double) {
-        peak = max(peak, UInt8(clamping: Int(value * 255)))
-        count += 1
-        guard count == group else { return }
-        samples.append(peak)
-        peak = 0
-        count = 0
-        guard samples.count >= 512 else { return }
-        for i in 0..<256 { samples[i] = max(samples[i*2], samples[i*2+1]) }
-        samples.removeLast(256)
-        group *= 2
-    }
-    func bars() -> [UInt8] {
-        let all = count > 0 ? samples + [peak] : samples
-        let limit = 128 // The shared Journal record format's envelope capacity.
-        if all.count <= limit { return all }
-        return (0..<limit).map { i in all[(i*all.count/limit)..<((i+1)*all.count/limit)].max() ?? 0 }
-    }
-}
 #endif
 
 #if os(iOS) && targetEnvironment(simulator)

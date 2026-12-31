@@ -99,8 +99,13 @@ top-right corner to select it, or drag across photos to select several.
 Use the microphone beside an empty message field to record a voice
 message. Once you start typing, Send takes its place.
 
-With the optional [TinyASR build](tinyasr/README.md), tap the transcript
-button on a saved voice message to recognize English on-device. Tap again
+The optional [TinyASR build](tinyasr/README.md) shows live English captions
+as you record. Words can change as you speak. These on-device previews
+are discarded when you stop or cancel. If recognition falls behind, the
+audio continues recording. Stop to listen before sending.
+
+Tap the transcript button on a sent voice message to run full recognition
+on the saved audio in the same build. Tap again
 to cancel a running job or fold a finished transcript. Long-press the
 message to copy the transcript. It is a searchable revision of the same
 message, with the original audio and caption intact. Sync, if enabled,

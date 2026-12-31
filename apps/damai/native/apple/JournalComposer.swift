@@ -35,6 +35,107 @@ struct JournalComposerBands {
 #if os(iOS)
 import UIKit
 
+// Audio buffers may arrive in bursts. Anchor the path to sample time, then
+// move a single layer at display cadence under a stationary recording head.
+private final class JournalLiveWave: UIView {
+    private final class Driver: NSObject {
+        weak var wave: JournalLiveWave?
+        @MainActor @objc func frame(_ link: CADisplayLink) {
+            guard let wave else { link.invalidate(); return }
+            wave.drawFrame(link.targetTimestamp)
+        }
+    }
+    private let ink = CAShapeLayer()
+    private let head = CALayer()
+    private var link: CADisplayLink?
+    private var values = [Double]()
+    private var clock = JournalWaveClock()
+    private let pitch: CGFloat = 3.25
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        ink.anchorPoint = .zero
+        layer.addSublayer(ink)
+        layer.addSublayer(head)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+            (view: JournalLiveWave, _) in view.setNeedsLayout()
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func append(_ points: [Double]) {
+        guard !points.isEmpty else { return }
+        clock.append(points.count, at: CACurrentMediaTime())
+        values += points
+        if values.count > 400 { values.removeFirst(values.count - 400) }
+        start()
+        setNeedsLayout()
+    }
+
+    private func start() {
+        guard link == nil, window != nil, !values.isEmpty else { return }
+        let driver = Driver()
+        driver.wave = self
+        let display = CADisplayLink(target: driver, selector: #selector(Driver.frame(_:)))
+        let hz = Float(window?.windowScene?.screen.maximumFramesPerSecond ?? 60)
+        display.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, hz), maximum: hz, preferred: hz)
+        display.add(to: .main, forMode: .common)
+        link = display
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { start() } else { stop() }
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    func reset() {
+        stop()
+        clock = JournalWaveClock()
+        values.removeAll(keepingCapacity: true)
+        ink.path = nil
+    }
+
+    private func drawFrame(_ time: Double) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ink.position = CGPoint(x: bounds.width - ink.bounds.width + pitch * clock.offset(at: time), y: 0)
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !bounds.isEmpty else { return }
+        let scale = max(1, traitCollection.displayScale)
+        let stroke = (1.5 * scale).rounded() / scale
+        let span = min(values.count, Int(ceil(bounds.width / pitch)) + 12)
+        let path = CGMutablePath()
+        for (index, point) in values.suffix(span).enumerated() {
+            let h = max(stroke, ((bounds.height - 4) * point * scale).rounded() / scale)
+            let rect = CGRect(x: CGFloat(index) * pitch, y: bounds.midY - h / 2, width: stroke, height: h)
+            path.addRoundedRect(in: rect, cornerWidth: stroke / 2, cornerHeight: stroke / 2)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ink.contentsScale = scale
+        ink.path = path
+        ink.bounds = CGRect(x: 0, y: 0, width: CGFloat(span) * pitch, height: bounds.height)
+        ink.fillColor = UIColor.systemRed.resolvedColor(with: traitCollection).cgColor
+        head.backgroundColor = ink.fillColor
+        head.frame = CGRect(x: bounds.width - stroke, y: 0, width: stroke, height: bounds.height)
+        head.cornerRadius = stroke / 2
+        drawFrame(link?.targetTimestamp ?? CACurrentMediaTime())
+        CATransaction.commit()
+    }
+}
+
+
 enum JournalAction {
     case photos, camera, location, document
 }
@@ -82,7 +183,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     var stopImport: (() -> Void)?
     private var showProgress: Task<Void, Never>?
     private let voiceLabel = UILabel()
-    private let level = CAShapeLayer()
+    private let wave = JournalLiveWave()
+    private let words = UILabel()
+    private let textClip = UIView()
+    private var ticks = 0
+    private var lastSecond = 0
     private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 17, glass: false)
     private var outgoing = false
     private var pending = false
@@ -93,7 +198,6 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     private var textHeight: CGFloat = 44
     private var hold: UILongPressGestureRecognizer!
     private var origin = CGPoint.zero
-    private var samples: [CGFloat] = []
     private var locked = false
     private var discarding = false {
         didSet {
@@ -143,10 +247,20 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         for part in [field, placeholder, send, previewIcon, preview, playback, album, place, cancel, voiceLabel, loading] {
             surface.contentView.addSubview(part)
         }
-        surface.contentView.layer.addSublayer(level)
-        level.fillColor = UIColor.systemRed.cgColor
-        voiceLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
-        voiceLabel.textColor = .systemRed
+        surface.contentView.addSubview(wave)
+        surface.contentView.addSubview(textClip)
+        textClip.clipsToBounds = true
+        textClip.isUserInteractionEnabled = false
+        textClip.addSubview(words)
+        words.numberOfLines = 0
+        words.font = .preferredFont(forTextStyle: .subheadline)
+        words.adjustsFontForContentSizeCategory = true
+        words.accessibilityIdentifier = "journal.liveWords"
+        words.accessibilityLabel = "Live English transcript"
+        wave.isHidden = true
+        voiceLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+        voiceLabel.adjustsFontSizeToFitWidth = true
+        voiceLabel.textColor = .label
         voiceLabel.isHidden = true
         cancelVoice.isHidden = true
 
@@ -311,8 +425,14 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
 
     func recording(_ active: Bool, preview: JournalDraft? = nil) {
         isRecording = active
-        samples.removeAll(keepingCapacity: true)
-        level.path = nil
+        ticks = 0
+        lastSecond = 0
+        wave.reset()
+        wave.isHidden = !active
+        words.layer.removeAllAnimations()
+        words.accessibilityValue = nil
+        words.text = nil
+        textClip.isHidden = true
         micOffset = .zero
         discarding = false
         voiceLabel.text = "0:00"
@@ -325,17 +445,56 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         else { update(animated: true) }
     }
 
-    func meter(_ value: Double, time: TimeInterval) {
-        voiceLabel.text = String(format: "%d:%02d", Int(time) / 60, Int(time) % 60)
-        samples.append(CGFloat(value))
-        if samples.count > 45 { samples.removeFirst() }
-        let path = UIBezierPath()
-        let width = max(0, Int((surface.bounds.width - bands.textX - 90) / 4))
-        for (i, v) in samples.suffix(width).enumerated() {
-            let h = max(3, min(27, 29 * v))
-            path.append(UIBezierPath(roundedRect: CGRect(x: bands.textX + 75 + 4 * CGFloat(i), y: voiceLabel.center.y - h/2, width: 2.5, height: h), cornerRadius: 1.25))
+    func meter(_ points: [Double]) {
+        guard isRecording else { return }
+        ticks += points.count
+        let second = ticks / 25
+        if second != lastSecond {
+            lastSecond = second
+            voiceLabel.text = second >= 3600
+                ? String(format: "%d:%02d:%02d", second / 3600, second / 60 % 60, second % 60)
+                : String(format: "%d:%02d", second / 60, second % 60)
         }
-        level.path = path.cgPath
+        wave.append(points)
+    }
+
+    func liveWords(_ value: String) {
+        guard isRecording, words.text != value else { return }
+        let first = words.text == nil
+        guard !first || !value.isEmpty else { return }
+        words.text = value
+        words.accessibilityValue = value
+        if first {
+            // Reserve two lines once. Recognition may revise the end of a
+            // phrase many times without disturbing the glass or timeline.
+            textClip.alpha = 0
+            textClip.isHidden = false
+            JournalChrome.animate({
+                self.resized?()
+                self.layoutIfNeeded()
+                self.textClip.alpha = 1
+            }, duration: 0.24, bounce: 0.95)
+        }
+        layoutWords(animated: !first)
+    }
+
+    private func layoutWords(animated: Bool = false) {
+        let width = textClip.bounds.width
+        guard width > 0, let text = words.text, !text.isEmpty else { return }
+        let height = ceil(words.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        let y = min(0, textClip.bounds.height - height)
+        let dy = words.frame.minY - y
+        words.frame = CGRect(x: 0, y: y, width: width, height: height)
+        // Slide a wrapped line under the clip. A speculative correction
+        // within the line should not restart the animation.
+        if animated, JournalChrome.moving, dy > 0, dy <= ceil(words.font.lineHeight) + 1 {
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.fromValue = dy
+            slide.toValue = 0
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            slide.duration = 0.15
+            words.layer.add(slide, forKey: "wrap")
+        }
     }
 
     func configure(_ value: JournalDraft, animated: Bool = true, preservingInput: Bool = false) {
@@ -643,6 +802,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         limit = bands.textLimit + field.textContainerInset.top + field.textContainerInset.bottom
         let fit = fit()
         textHeight = clamped(fit)
+        if isRecording {
+            let available = max(44, room - bands.textY)
+            let expanded: CGFloat = words.text == nil ? 0 : ceil(words.font.lineHeight * 2) + 10
+            textHeight = min(available, 62 + expanded)
+        }
         if field.bounds.size != fieldSize || field.isScrollEnabled != (fit > limit) { setNeedsLayout() }
         return bands.height(text: textHeight)
     }
@@ -708,7 +872,19 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         album.frame = CGRect(x: x, y: y, width: span, height: 78)
         loading.frame = CGRect(x: sw - 44, y: h - 44, width: 44, height: 44)
         playback.frame = CGRect(x: x + 6, y: y + 3, width: max(1, span - 54), height: 44)
-        voiceLabel.frame = CGRect(x: leading + 16, y: textY, width: 62, height: 44)
+        if isRecording {
+            let left = leading + 16
+            let top = textY + max(0, textHeight - 62)
+            let timerWidth: CGFloat = 54
+            let height = min(62, textHeight)
+            voiceLabel.frame = CGRect(x: left, y: top, width: timerWidth, height: height)
+            let waveX = left + timerWidth + 4
+            wave.frame = CGRect(x: waveX, y: top + 11, width: max(1, sw - waveX - 17), height: height - 22)
+            let line = words.font.lineHeight
+            let lines = min(2, max(0, floor((textHeight - 72) / line)))
+            textClip.frame = CGRect(x: left, y: textY + 11, width: max(1, sw - left - 16), height: ceil(lines * line))
+            layoutWords()
+        }
     }
 }
 

@@ -140,7 +140,7 @@ final class JournalSound: UIView {
         return true
     }
 
-    // Call after session.cancel(). Discard can still be stopping AVAudioRecorder
+    // Call after session.cancel(). Discard can still be stopping the audio engine
     // and restoring the previous category on the recording actor.
     static func endCapture(_ session: JournalSession) {
         guard capture === session else { return }
