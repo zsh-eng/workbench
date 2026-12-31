@@ -122,7 +122,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var sending = false
     private var session: JournalSession?
     private var locationLookup: Task<Void, Never>?
-    private var suggestedPlace: String?
     private var meter: Task<Void,Never>?
     private var stoppingVoice = false
     private var afterVoice: ((JournalView) -> Void)?
@@ -217,8 +216,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         composer.labelChanged = { [weak self] name in
             guard let self, !sending, writer.draft.body.kind == .place, !journalSameText(name, writer.draft.body.label) else { return }
             locationLookup?.cancel()
-            suggestedPlace = nil
-            writer.draft.body.label = name
+            writer.draft.setPlaceName(name)
             scheduleDraft()
         }
         composer.openTray = { [weak self] in self?.showTray() }
@@ -1164,9 +1162,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func clearStage() {
         guard !sending, session == nil else { return }
         locationLookup?.cancel()
-        suggestedPlace = nil
         composer.finishComposition()
         guard let prior = parked else {
+            if writer.draft.body.kind == .place { writer.draft.setPlaceName(nil) }
             writer.draft.body = JournalBody(kind: .text, text: composer.field.text)
             writer.files.removeAll()
             persist()
@@ -1636,11 +1634,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func setPin(latitude: Double, longitude: Double, accuracy: Double?, name: String?) {
         locationLookup?.cancel()
-        let old = writer.draft.body.label
-        let custom = journalSameText(old, suggestedPlace) ? nil : old
-        suggestedPlace = name
-        writer.draft.body = JournalBody(kind: .place, text: composer.field.text,
-                                        latitude: latitude, longitude: longitude, accuracy: accuracy, label: custom ?? name)
+        writer.draft.movePin(latitude: latitude, longitude: longitude, accuracy: accuracy,
+                             name: name, caption: composer.field.text)
         persist()
         composer.configure(writer.draft)
         guard writer.draft.body.label == nil else { return }
@@ -1650,8 +1645,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                   owner === writer, !sending, writer.draft.body.kind == .place,
                   writer.draft.body.latitude == latitude, writer.draft.body.longitude == longitude,
                   writer.draft.body.label == nil, composer.suggestPlace(label) else { return }
-            suggestedPlace = label
-            writer.draft.body.label = label
+            writer.draft.setPlaceName(label, suggested: true)
             scheduleDraft()
         }
     }

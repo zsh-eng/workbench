@@ -91,6 +91,7 @@ struct JournalLocalTests {
             try await rejects(.storage) { _ = try await JournalLocal(home: root).page() }
             try check(try Data(contentsOf: sentinel) == marker)
             try await delayedFile(JournalLocal(home: root.appendingPathComponent("late")))
+            try await movedPin(root.appendingPathComponent("places"))
             try await replies(root.appendingPathComponent("replies"))
             try await transcription(JournalLocal(home: root.appendingPathComponent("speech")))
             try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
@@ -112,6 +113,39 @@ struct JournalLocalTests {
             print("Journal failed: \(error)")
             exit(1)
         }
+    }
+
+    static func movedPin(_ home: URL) async throws {
+        var draft = JournalDraft()
+        draft.movePin(latitude: 1, longitude: 103, accuracy: 5, name: "Pier", caption: "Evening")
+        let key = draft.key
+        try await JournalLocal(home: home).save(draft, replacing: nil)
+
+        func restored() async throws -> JournalDraft {
+            guard let saved = try await JournalLocal(home: home).draft(key) else {
+                throw Failure(reason: "Place draft missing")
+            }
+            return saved
+        }
+        draft = try await restored()
+        draft.movePin(latitude: 2, longitude: 104, accuracy: nil, name: nil, caption: draft.body.text)
+        try check(draft.body.label == nil && draft.body.accuracy == nil && draft.body.text == "Evening")
+        draft.setPlaceName("Harbour", suggested: true)
+        try await JournalLocal(home: home).save(draft, replacing: draft.token)
+        draft = try await restored()
+        draft.movePin(latitude: 3, longitude: 105, accuracy: 6, name: "Lighthouse", caption: draft.body.text)
+        try check(draft.body.label == "Lighthouse")
+        draft.setPlaceName("Our spot")
+        try await JournalLocal(home: home).save(draft, replacing: draft.token)
+        draft = try await restored()
+        draft.movePin(latitude: 4, longitude: 106, accuracy: nil, name: "Marina", caption: draft.body.text)
+        try check(draft.body.label == "Our spot" && draft.body.latitude == 4 && draft.body.longitude == 106)
+        draft.setPlaceName(nil)
+        draft.movePin(latitude: 5, longitude: 107, accuracy: nil, name: "Hill", caption: draft.body.text)
+        let sent = try await JournalLocal(home: home).send(draft, replacing: draft.token, at: now)
+        try check(sent.body.label == "Hill" && sent.body.text == "Evening")
+        let payload = try JSONEncoder().encode(sent.event)
+        try check(!String(decoding: payload, as: UTF8.self).contains("automaticPlaceName"))
     }
 
     static func replies(_ home: URL) async throws {

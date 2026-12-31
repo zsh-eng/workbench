@@ -245,6 +245,22 @@ struct JournalDraft: Codable, Equatable, Sendable {
     var following: String?
     var reply: JournalReply? = nil
 
+    // Draft-only provenance survives relaunch and parking this draft while
+    // another message is edited. An unmarked label belongs to the writer.
+    private(set) var automaticPlaceName: Bool? = nil
+
+    mutating func movePin(latitude: Double, longitude: Double, accuracy: Double?, name: String?, caption: String) {
+        let manual = body.kind == .place && automaticPlaceName != true ? body.label : nil
+        body = JournalBody(kind: .place, text: caption, latitude: latitude,
+                           longitude: longitude, accuracy: accuracy)
+        setPlaceName(manual ?? name, suggested: manual == nil)
+    }
+
+    mutating func setPlaceName(_ name: String?, suggested: Bool = false) {
+        body.label = name
+        automaticPlaceName = suggested && name != nil ? true : nil
+    }
+
     // After a failed send the next thought lives beside the failed one.
     // Only a completely cleared new message may give up its place to it.
     var canResumeFollowing: Bool {
