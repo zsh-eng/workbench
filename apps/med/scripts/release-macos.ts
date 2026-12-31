@@ -54,8 +54,10 @@ async function collect(directory: string) {
   if (seen.has(directory)) return;
   seen.add(directory);
   const pkg = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
+  // Local workspace code ships at this build’s commit without an npm version.
+  const revision = pkg.version ?? (pkg.private ? commit.slice(0, 12) : "unversioned");
   notices.push(
-    `\n## ${pkg.name}@${pkg.version}\nLicense: ${JSON.stringify(pkg.license ?? "See package notices")}\n`,
+    `\n## ${pkg.name}@${revision}\nLicense: ${JSON.stringify(pkg.license ?? "See package notices")}\n`,
   );
   const files = (await readdir(directory)).filter((name) =>
     /^(licen[sc]e|copying|notice|third[-_]party)([.-]|$)/i.test(name),
@@ -65,7 +67,7 @@ async function collect(directory: string) {
       stage,
       "licenses",
       "npm",
-      `${pkg.name.replaceAll("/", "_")}@${pkg.version}`,
+      `${pkg.name.replaceAll("/", "_")}@${revision}`,
       name,
     );
     await mkdir(dirname(target), { recursive: true });
