@@ -22,18 +22,21 @@ struct JournalSnippet: Sendable {
         let range = source.rangeOfComposedCharacterSequences(for: match)
         // Keep neighboring Markdown blocks out of a document result. A
         // literal marker in the matching line can itself be the search term.
+        // A short message should still read as a sentence. Use a little
+        // more of the same 112-character budget before the match.
+        let leading = 32
         var start = source.startIndex, end = source.endIndex
         if document {
-            if let previous = source[..<range.lowerBound].suffix(15).lastIndex(where: \.isNewline) {
+            if let previous = source[..<range.lowerBound].suffix(leading + 1).lastIndex(where: \.isNewline) {
                 start = source.index(after: previous)
             }
-            if let next = source[range.upperBound...].prefix(97).firstIndex(where: \.isNewline) {
+            if let next = source[range.upperBound...].prefix(111).firstIndex(where: \.isNewline) {
                 end = next
             }
         }
-        let left = source[start..<range.lowerBound].suffix(14)
+        let left = source[start..<range.lowerBound].suffix(leading)
         let found = source[range].prefix(72)
-        let right = source[found.endIndex..<end].prefix(96 - found.count)
+        let right = source[found.endIndex..<end].prefix(110 - left.count - found.count)
         func compact(_ part: Substring) -> String {
             String(part).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         }
@@ -45,8 +48,16 @@ struct JournalSnippet: Sendable {
 }
 
 struct JournalSearchHit: Sendable {
+    enum Source: Sendable { case heading, body, photo(Int) }
     let entry: JournalEntry
     var snippet: JournalSnippet?
+    var source = Source.body
+
+    var preview: JournalFile? {
+        guard let photos = entry.body.photos else { return nil }
+        if case let .photo(index) = source, photos.indices.contains(index) { return photos[index].preview }
+        return photos.first?.preview
+    }
 }
 
 extension JournalLocal {
@@ -59,11 +70,16 @@ extension JournalLocal {
             var result = JournalSearchHit(entry: entry)
             if !query.isEmpty {
                 let body = entry.body
-                let fields = [body.title, body.text, body.label, body.transcript].compactMap { $0 } +
-                    (body.photos?.map(\.name) ?? [])
-                for field in fields {
-                    if let match = JournalSnippet(field, query: query) {
+                var fields: [(String?, JournalSearchHit.Source)] = [
+                    (body.title, .heading), (body.text, .body), (body.label, .heading), (body.transcript, .body)
+                ]
+                for (index, photo) in (body.photos ?? []).enumerated() {
+                    fields.append((photo.name, .photo(index)))
+                }
+                for (field, source) in fields {
+                    if let field, let match = JournalSnippet(field, query: query) {
                         result.snippet = match
+                        result.source = source
                         break
                     }
                 }
