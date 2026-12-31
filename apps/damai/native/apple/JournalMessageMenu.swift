@@ -52,7 +52,7 @@ final class JournalMessageMenu: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func open(in window: UIWindow) -> Bool {
+    func open(in window: UIWindow, press: CGPoint?, scale: CGFloat) -> Bool {
         guard let source, let host, host.window === window,
               !window.subviews.contains(where: { $0 is JournalMessageMenu }) else { return false }
         let rect = source.convert(source.bounds, to: window)
@@ -77,15 +77,18 @@ final class JournalMessageMenu: UIView {
         // Use a bounded snapshot, even for a many-screen message. Keep the
         // lines around the press visible instead of rasterizing the entire note.
         let visible = rect.intersection(safe)
-        let offset = min(max(0, rect.height - limit), max(0, visible.midY - rect.minY - limit / 2))
+        guard !visible.isNull else { return false }
+        let center = press?.y ?? visible.midY
+        let offset = min(max(0, rect.height - limit), max(0, center - rect.minY - limit / 2))
         let slice = CGRect(x: 0, y: offset, width: rect.width + 7, height: min(rect.height - offset, limit))
         guard let parent = source.superview,
               let copy = parent.resizableSnapshotView(from: source.convert(slice, to: parent),
-                                                      afterScreenUpdates: false, withCapInsets: .zero)
+                                                      afterScreenUpdates: scale < 1, withCapInsets: .zero)
         else { return false }
         origin = source.convert(slice, to: window)
         lifted.frame = origin
         copy.frame = lifted.bounds
+        copy.transform = CGAffineTransform(scaleX: scale, y: scale)
         lifted.addSubview(copy)
         if slice.height < rect.height {
             lifted.layer.cornerRadius = 14
@@ -94,14 +97,29 @@ final class JournalMessageMenu: UIView {
         // The snapshot includes a 7pt allowance for the tail. Match
         // the two straight right edges and let the tail sit outside.
         let right = min(safe.maxX, max(safe.minX + max(width, rect.width), rect.maxX))
-        let y = max(safe.minY, min(origin.minY - 16, safe.maxY - height - gap - origin.height))
-        let target = CGRect(x: right - rect.width, y: y, width: origin.width, height: origin.height)
-        panel.frame = CGRect(x: right - width, y: target.maxY + gap, width: width, height: height)
+        // Lift only far enough to put the first action under the thumb.
+        // Keep the whole message and menu clear of the keyboard and notch.
+        let padding: CGFloat = 6
+        let preferred = press.map { $0.y - padding - row / 2 } ?? (origin.maxY + gap - 16)
+        let menuY = min(safe.maxY - height, max(safe.minY + origin.height + gap, preferred))
+        var menuX = right - width
+        if let press, abs(press.y - (menuY + padding + row / 2)) < row / 2 {
+            // Preserve the trailing edge for a constrained lift. When the
+            // thumb is on the other side of a wide bubble, use its left edge.
+            if press.x < menuX + padding, rect.width > width {
+                menuX = max(safe.minX, min(right - rect.width, press.x - padding))
+            }
+            menuX = max(safe.minX, min(safe.maxX - width,
+                max(press.x + padding - width, min(menuX, press.x - padding))))
+        }
+        let target = CGRect(x: right - rect.width, y: menuY - gap - origin.height,
+                            width: origin.width, height: origin.height)
+        panel.frame = CGRect(x: menuX, y: menuY, width: width, height: height)
         scroll.frame = panel.bounds
         scroll.contentSize = CGSize(width: width, height: content)
         for (i, action) in actions.enumerated() {
             let button = UIButton(type: .custom)
-            button.frame = CGRect(x: 6, y: 6 + row * CGFloat(i), width: width - 12, height: row)
+            button.frame = CGRect(x: padding, y: padding + row * CGFloat(i), width: width - 2 * padding, height: row)
             button.layer.cornerRadius = 14
             button.layer.cornerCurve = .continuous
             button.accessibilityIdentifier = "journal.messageAction.\(i)"
@@ -145,6 +163,7 @@ final class JournalMessageMenu: UIView {
             self.background.backgroundColor = UIColor.black.withAlphaComponent(0.095)
             self.panel.alpha = 1
             self.panel.transform = .identity
+            copy.transform = .identity
             self.lifted.frame = target
         }, duration: 0.32, bounce: 0.87)
         UIAccessibility.post(notification: .screenChanged, argument: buttons.first)

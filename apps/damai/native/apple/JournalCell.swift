@@ -379,6 +379,51 @@ final class JournalDatePill: UIControl {
     }
 }
 
+// React during the recognizer's possible phase, without claiming the touch
+// from a scrolling list, a link or the horizontal reply gesture. Scaling a
+// presentation layer leaves hit testing and the snapshot's geometry intact.
+private final class JournalHold: UILongPressGestureRecognizer {
+    private static let key = "journalPressure"
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard state == .possible, let view, JournalChrome.moving,
+              !UIAccessibility.isVoiceOverRunning else { return }
+        let layer = view.layer
+        let extent = max(1, max(view.bounds.width, view.bounds.height))
+        let down = CABasicAnimation(keyPath: "transform.scale")
+        down.fromValue = 1
+        down.toValue = 1 - min(0.055, 11 / extent)
+        down.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + 0.12
+        down.duration = max(0.01, minimumPressDuration - 0.12)
+        down.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        down.fillMode = .forwards
+        down.isRemovedOnCompletion = false
+        layer.add(down, forKey: Self.key)
+    }
+
+    static func takeScale(_ view: UIView) -> CGFloat {
+        let layer = view.layer
+        guard layer.animation(forKey: key) != nil else { return 1 }
+        let scale = layer.presentation()?.transform.m11 ?? 1
+        layer.removeAnimation(forKey: key)
+        return max(0.9, min(1, scale))
+    }
+
+    override func reset() {
+        super.reset()
+        guard let view else { return }
+        let scale = Self.takeScale(view)
+        guard scale < 1, JournalChrome.moving, view.window != nil else { return }
+        let release = CABasicAnimation(keyPath: "transform.scale")
+        release.fromValue = scale
+        release.toValue = 1
+        release.duration = 0.15
+        release.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        view.layer.add(release, forKey: Self.key)
+    }
+}
+
 final class JournalCell: UITableViewCell, UITextViewDelegate {
     let bubble = UIView()
     private let shape = CAShapeLayer()
@@ -417,7 +462,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         stamp.clipsToBounds = true
         stamp.adjustsFontSizeToFitWidth = true
         stamp.textAlignment = .center
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
+        let press = JournalHold(target: self, action: #selector(hold(_:)))
         press.minimumPressDuration = 0.36
         press.allowableMovement = 10
         bubble.addGestureRecognizer(press)
@@ -444,6 +489,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        _ = JournalHold.takeScale(bubble)
         lifted?.cancel()
         day.alpha = 1
         menuHost = nil
@@ -525,7 +571,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         let event = layout.row.event
         let prior = self.layout?.row.event
         let reuse = prior?.id == event.id
-        if !reuse { lifted?.cancel() }
+        if !reuse {
+            _ = JournalHold.takeScale(bubble)
+            lifted?.cancel()
+        }
         let sameRecording = event.body.kind == .voice && prior?.message == event.message &&
             prior?.body.kind == .voice && prior?.body.file == event.body.file &&
             prior?.body.duration == event.body.duration && prior?.body.peaks == event.body.peaks
@@ -629,7 +678,8 @@ extension JournalCell {
         guard let window = bubble.window else { return }
         switch gesture.state {
         case .began:
-            if presentActions() { lifted?.startTracking(gesture.location(in: window)) }
+            let point = gesture.location(in: window)
+            if presentActions(at: point) { lifted?.startTracking(point) }
         case .changed: lifted?.track(gesture.location(in: window))
         case .ended: lifted?.release()
         case .failed, .cancelled: lifted?.close()
@@ -639,12 +689,12 @@ extension JournalCell {
 
     @objc private func secondaryClick() { _ = presentActions() }
 
-    private func presentActions() -> Bool {
+    private func presentActions(at point: CGPoint? = nil) -> Bool {
         guard let layout, let menuHost, let window = bubble.window, lifted == nil,
               let actions = onLongPress?(layout.row), !actions.isEmpty else { return false }
         let menu = JournalMessageMenu(source: bubble, host: menuHost, actions: actions)
         lifted = menu
-        return menu.open(in: window)
+        return menu.open(in: window, press: point, scale: JournalHold.takeScale(bubble))
     }
 }
 
