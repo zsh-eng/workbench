@@ -663,6 +663,7 @@ export function SessionPanel({
             : message,
         ) ?? []),
       ...outgoing.map((message): SentMessage => {
+        if (message.receipt) return message.receipt;
         const { input } = message;
         return {
           id: message.id,

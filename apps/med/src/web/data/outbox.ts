@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   agentMessageInputSchema,
   sentCommentSchema,
+  type AgentMessage,
   type AgentMessageInput,
   type SentComment,
 } from "../../shared/agent-inbox";
@@ -129,6 +130,8 @@ export interface Outgoing {
   error?: string;
   /** Images that the outbox could not keep across a reload. */
   lostImages?: number;
+  /** In memory only, while the matching inbox event catches up. */
+  receipt?: AgentMessage;
 }
 
 const outgoingSchema = z.object({
@@ -156,16 +159,18 @@ function readOutbox(key: string): Outgoing[] {
 }
 
 function writeOutbox(key: string, list: readonly Outgoing[]) {
-  const kept = list.map((message) => {
-    const images = message.input.images ?? [];
-    const size = images.reduce((total, image) => total + image.data.length, 0);
-    if (size <= MOST_KEPT) return message;
-    return {
-      ...message,
-      input: { ...message.input, images: [] },
-      lostImages: images.length,
-    };
-  });
+  const kept = list
+    .filter((message) => !message.receipt)
+    .map((message) => {
+      const images = message.input.images ?? [];
+      const size = images.reduce((total, image) => total + image.data.length, 0);
+      if (size <= MOST_KEPT) return message;
+      return {
+        ...message,
+        input: { ...message.input, images: [] },
+        lostImages: images.length,
+      };
+    });
   try {
     if (kept.length) localStorage.setItem(OUTBOX + key, JSON.stringify(kept));
     else localStorage.removeItem(OUTBOX + key);
@@ -177,7 +182,7 @@ function writeOutbox(key: string, list: readonly Outgoing[]) {
 }
 
 /** Sends a message to Med, which keeps the message's ID. */
-export type Deliver = (input: AgentMessageInput) => Promise<unknown>;
+export type Deliver = (input: AgentMessageInput) => Promise<AgentMessage>;
 
 /** Attempts while Med does not answer: about 20 seconds (reconnect.ts). */
 const ATTEMPTS = 10;
@@ -221,6 +226,16 @@ function change(key: string, next: (list: readonly Outgoing[]) => readonly Outgo
 const without = (id: string) => (list: readonly Outgoing[]) =>
   list.some((entry) => entry.id === id) ? list.filter((entry) => entry.id !== id) : list;
 
+// A receipt ends the durable retry immediately. Keep the very same row
+// until the inbox renders its copy. If a different window recalled it or
+// the stream stopped, expire the display copy without writing to storage.
+function forgetReceipt(key: string, id: string) {
+  const entries = lists.get(key);
+  if (!entries?.some((entry) => entry.id === id && entry.receipt)) return;
+  lists.set(key, without(id)(entries));
+  for (const listener of listeners.get(key) ?? []) listener();
+}
+
 async function post(key: string, id: string, deliver: Deliver) {
   if (posting.has(id)) return;
   posting.set(id, key);
@@ -228,10 +243,15 @@ async function post(key: string, id: string, deliver: Deliver) {
   try {
     for (let attempt = 0; ; attempt++) {
       const message = list(key).find((entry) => entry.id === id);
-      if (!message) return;
+      if (!message || message.receipt) return;
       try {
-        await deliver({ ...message.input, id });
-        change(key, without(id));
+        const receipt = await deliver({ ...message.input, id });
+        // The event may already have retired the outbox entry.
+        if (!list(key).includes(message)) return;
+        change(key, (entries) =>
+          entries.map((entry) => (entry === message ? { ...message, receipt } : entry)),
+        );
+        setTimeout(forgetReceipt, 5000, key, id);
         return;
       } catch (reason) {
         const restarting = unanswered(reason);
@@ -276,7 +296,8 @@ export function useOutbox(key: string, deliver: Deliver | undefined, known?: Rea
   );
   useEffect(() => {
     if (!deliver) return;
-    for (const message of list(key)) if (!message.error) void post(key, message.id, deliver);
+    for (const message of list(key))
+      if (!message.error && !message.receipt) void post(key, message.id, deliver);
   }, [key, deliver]);
   useEffect(() => {
     if (known?.size)
