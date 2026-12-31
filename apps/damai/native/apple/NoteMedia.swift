@@ -4,6 +4,7 @@ import PDFKit
 import AVKit
 import CryptoKit
 import ImageIO
+import CoreText
 import UniformTypeIdentifiers
 
 // The vault supplies the bytes. An attachment's name is for display and
@@ -28,13 +29,211 @@ enum NoteMedia {
         host.present(nav, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
-    // WebKit already rasterizes inline SVGs. Accept the rendered preview
-    // separately so sharing can still deliver an untouched original.
+    nonisolated static func svg(_ data: Data) -> UIImage? {
+        NoteDrawing.render(data, maximum: 1024)
+    }
+
+    // Keep rendered previews separate from the unmodified original for sharing.
     static func present(from host: UIViewController, name: String, image: UIImage,
                         original: Data? = nil, source: UIView? = nil) {
         let viewer = NoteLightbox(name, original)
         viewer.picture.image = image
         viewer.open(from: host, source: source)
+    }
+}
+
+
+// Static line art, including Fieldwork's bathymetric sketch. Interpret only
+// local geometry and colors. There is no resource loader or script engine.
+// Unsupported content leaves the original available through Share.
+private final class NoteDrawing: NSObject, XMLParserDelegate {
+    private typealias Attributes = [String: String]
+    private let maximum: Int
+    private var canvas: CGContext?
+    private var stack = [Attributes]()
+    private var text = ""
+    private var shapes = 0
+    private var segments = 0
+    private var invalid = false
+    private enum Failure: Error { case unsupported }
+
+    private init(maximum: Int) { self.maximum = maximum }
+
+    static func render(_ data: Data, maximum: Int) -> UIImage? {
+        guard data.count <= 2 * 1024 * 1024, !data.contains(0),
+              let xml = String(data: data, encoding: .utf8), !xml.contains("<!DOCTYPE"), !xml.contains("<!ENTITY") else { return nil }
+        let parser = XMLParser(data: data)
+        parser.externalEntityResolvingPolicy = .never
+        let drawing = NoteDrawing(maximum: maximum)
+        parser.delegate = drawing
+        guard parser.parse(), !drawing.invalid, drawing.stack.isEmpty, let image = drawing.canvas?.makeImage() else { return nil }
+        return UIImage(cgImage: image)
+    }
+
+    private static func scanner(_ string: String) -> Scanner {
+        let scan = Scanner(string: string)
+        scan.charactersToBeSkipped = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ","))
+        return scan
+    }
+
+    private static func number(_ scan: Scanner) throws -> CGFloat {
+        guard let value = scan.scanDouble(), abs(value) <= 1_000_000 else { throw Failure.unsupported }
+        return CGFloat(value)
+    }
+
+    private static func length(_ source: String?, _ fallback: CGFloat = 0) throws -> CGFloat {
+        guard let source else { return fallback }
+        let scan = scanner(source)
+        let value = try number(scan)
+        _ = scan.scanString("px")
+        guard scan.isAtEnd else { throw Failure.unsupported }
+        return value
+    }
+
+    private func begin(_ attributes: Attributes) throws {
+        let box: CGRect
+        if let dimensions = attributes["viewBox"] {
+            let scan = Self.scanner(dimensions)
+            box = try CGRect(x: Self.number(scan), y: Self.number(scan), width: Self.number(scan), height: Self.number(scan))
+        } else {
+            box = try CGRect(x: 0, y: 0, width: Self.length(attributes["width"]), height: Self.length(attributes["height"]))
+        }
+        guard box.size.width >= 1, box.size.height >= 1 else { throw Failure.unsupported }
+        let scale = min(3, CGFloat(maximum) / max(box.width, box.height))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: Int(ceil(box.width * scale)), height: Int(ceil(box.height * scale)),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw Failure.unsupported }
+        context.translateBy(x: 0, y: CGFloat(context.height))
+        context.scaleBy(x: scale, y: -scale)
+        context.translateBy(x: -box.minX, y: -box.minY)
+        canvas = context
+    }
+
+    private static func color(_ source: String) throws -> CGColor? {
+        if source == "none" { return nil }
+        if source == "black" { return CGColor(gray: 0, alpha: 1) }
+        if source == "white" { return CGColor(gray: 1, alpha: 1) }
+        guard source.hasPrefix("#"), source.count == 4 || source.count == 7 else { throw Failure.unsupported }
+        let hex = source.dropFirst()
+        let full = hex.count == 3 ? hex.map { String(repeating: $0, count: 2) }.joined() : String(hex)
+        guard let bits = UInt32(full, radix: 16) else { throw Failure.unsupported }
+        return CGColor(srgbRed: CGFloat(bits >> 16) / 255, green: CGFloat((bits >> 8) & 255) / 255,
+                       blue: CGFloat(bits & 255) / 255, alpha: 1)
+    }
+
+    private func trace(_ data: String, in path: CGMutablePath) throws {
+        let scan = Self.scanner(data)
+        var command: Character = "M"
+        while !scan.isAtEnd {
+            segments += 1
+            guard segments <= 65536 else { throw Failure.unsupported }
+            if let token = scan.scanCharacters(from: .letters) {
+                guard token.count == 1, let first = token.first else { throw Failure.unsupported }
+                command = first
+            }
+            let origin = command.isLowercase ? path.currentPoint : .zero
+            func point() throws -> CGPoint {
+                try CGPoint(x: Self.number(scan) + origin.x, y: Self.number(scan) + origin.y)
+            }
+            switch command {
+            case "M", "m":
+                path.move(to: try point())
+                command = command == "M" ? "L" : "l"
+            case "L", "l": path.addLine(to: try point())
+            case "H", "h": path.addLine(to: try CGPoint(x: Self.number(scan) + origin.x, y: path.currentPoint.y))
+            case "V", "v": path.addLine(to: try CGPoint(x: path.currentPoint.x, y: Self.number(scan) + origin.y))
+            case "C", "c":
+                let c1 = try point(), c2 = try point()
+                path.addCurve(to: try point(), control1: c1, control2: c2)
+            case "Q", "q":
+                let control = try point()
+                path.addQuadCurve(to: try point(), control: control)
+            case "Z", "z":
+                path.closeSubpath()
+                command = "M"
+            default: throw Failure.unsupported
+            }
+        }
+    }
+
+    private func draw(_ tag: String, attributes a: Attributes) throws {
+        guard let canvas else { throw Failure.unsupported }
+        func value(_ key: String, _ fallback: CGFloat = 0) throws -> CGFloat { try Self.length(a[key], fallback) }
+        let fill = try Self.color(a["fill"] ?? "black")
+        let stroke = try Self.color(a["stroke"] ?? "none")
+        let width = try value("stroke-width", 1)
+        guard (0...512).contains(width) else { throw Failure.unsupported }
+        canvas.saveGState()
+        defer { canvas.restoreGState() }
+        canvas.setAlpha(try value("opacity", 1))
+        let path = CGMutablePath()
+        switch tag {
+        case "path": try trace(a["d"] ?? "", in: path)
+        case "rect":
+            let rect = try CGRect(x: value("x"), y: value("y"), width: value("width"), height: value("height"))
+            path.addRect(rect)
+        case "circle", "ellipse":
+            let x = try value("cx"), y = try value("cy")
+            let w = try value(tag == "circle" ? "r" : "rx"), h = try value(tag == "circle" ? "r" : "ry")
+            path.addEllipse(in: CGRect(x: x - w, y: y - h, width: w * 2, height: h * 2))
+        case "line":
+            path.move(to: try CGPoint(x: value("x1"), y: value("y1")))
+            path.addLine(to: try CGPoint(x: value("x2"), y: value("y2")))
+        case "polyline", "polygon":
+            try trace(a["points"] ?? "", in: path)
+            if tag == "polygon" { path.closeSubpath() }
+        case "text":
+            let size = try value("font-size", 16)
+            guard let fill, (1...512).contains(size), text.utf8.count <= 8192 else { throw Failure.unsupported }
+            let font = CTFontCreateWithName((a["font-family"]?.contains("mono") == true ? "Menlo" : "Helvetica") as CFString, size, nil)
+            let label = NSAttributedString(string: text, attributes: [
+                .init(kCTFontAttributeName as String): font, .init(kCTForegroundColorAttributeName as String): fill,
+                .init(kCTKernAttributeName as String): try value("letter-spacing")
+            ])
+            canvas.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+            canvas.textPosition = try CGPoint(x: value("x"), y: value("y"))
+            CTLineDraw(CTLineCreateWithAttributedString(label), canvas)
+            return
+        default: throw Failure.unsupported
+        }
+        if let fill {
+            canvas.addPath(path)
+            canvas.setFillColor(fill)
+            canvas.fillPath(using: a["fill-rule"] == "evenodd" ? .evenOdd : .winding)
+        }
+        if let stroke, width > 0 {
+            canvas.addPath(path)
+            canvas.setStrokeColor(stroke)
+            canvas.setLineWidth(width)
+            canvas.strokePath()
+        }
+    }
+
+    func parser(_ parser: XMLParser, didStartElement tag: String, namespaceURI: String?,
+                qualifiedName: String?, attributes a: [String: String]) {
+        do {
+            shapes += 1
+            guard shapes <= 2048, stack.count < 32, a["transform"] == nil, a["style"] == nil,
+                  (tag == "svg") == stack.isEmpty else { throw Failure.unsupported }
+            if tag == "svg" { try begin(a) }
+            let inherited = ["fill", "stroke", "stroke-width", "font-family", "font-size", "letter-spacing", "opacity"]
+            var attributes = a
+            for key in inherited where a[key] == nil { attributes[key] = stack.last?[key] }
+            stack.append(attributes)
+            if tag == "text" { text = "" }
+            else if !["svg", "g", "title", "desc"].contains(tag) { try draw(tag, attributes: attributes) }
+        } catch { invalid = true; parser.abortParsing() }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
+
+    func parser(_ parser: XMLParser, didEndElement tag: String, namespaceURI: String?, qualifiedName: String?) {
+        guard let attributes = stack.popLast() else { invalid = true; return }
+        if tag == "text" {
+            do { try draw(tag, attributes: attributes) }
+            catch { invalid = true; parser.abortParsing() }
+        }
     }
 }
 
@@ -205,13 +404,14 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
         }, for: .touchUpInside)
         zoom.isEnabled = picture.image != nil
         if picture.image != nil { ready() }
-        guard let bytes, format != .svg else {
+        let vector = (name as NSString).pathExtension.lowercased() == "svg"
+        guard let bytes, !vector || picture.image == nil else {
             if picture.image == nil { unavailable("Couldn’t preview this image.") }
             return
         }
         Task { [weak self] in
             let raster = await Task.detached(priority: .userInitiated) {
-                Self.decode(bytes)
+                vector ? NoteDrawing.render(bytes, maximum: 3072) : Self.decode(bytes)
             }.value
             guard let self else { return }
             guard let raster else {
