@@ -16,7 +16,22 @@ enum NoteHistoryTests {
         catch {}
     }
 
+    private static func scrubbing() {
+        var scrub = NoteScrub(latest: 511)
+        precondition(scrub.request(510) == 510)
+        for i in (0...509).reversed() { precondition(scrub.request(i) == nil) }
+        precondition(scrub.request(128) == nil)
+        precondition(!scrub.finish(510) && scrub.showing == 511)
+        precondition(scrub.request(scrub.requested) == 128)
+        precondition(scrub.request(511) == nil)
+        precondition(!scrub.finish(128) && scrub.request(scrub.requested) == nil)
+        precondition(scrub.request(510) == 510)
+        precondition(scrub.request(509) == nil && scrub.request(510) == nil)
+        precondition(scrub.finish(510) && scrub.showing == 510 && scrub.loading == nil)
+    }
+
     static func main() throws {
+        scrubbing()
         let id = "0b08b58f-59c8-4423-9291-9cc20fb45cb5"
         let bodies = ["", "雪😃", "雪😄", "e\u{301}", "é", "", "👩🏽‍💻\n終"]
         var previous: String?

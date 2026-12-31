@@ -208,4 +208,29 @@ enum NoteHistory {
         }
     }
 }
+
+// One checkout in flight and one replaceable destination. Returning to the
+// displayed revision cancels the pending jump, including after a reversal.
+struct NoteScrub {
+    private(set) var showing: Int
+    private(set) var requested: Int
+    private(set) var loading: Int?
+
+    init(latest: Int) { showing = latest; requested = latest }
+
+    mutating func request(_ index: Int) -> Int? {
+        requested = index
+        guard loading == nil, index != showing else { return nil }
+        loading = index
+        return index
+    }
+
+    mutating func finish(_ index: Int) -> Bool {
+        guard loading == index else { return false }
+        loading = nil
+        guard requested == index else { return false }
+        showing = index
+        return true
+    }
+}
 #endif
