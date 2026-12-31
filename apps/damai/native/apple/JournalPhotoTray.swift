@@ -108,6 +108,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         heading.textAlignment = .center
         heading.accessibilityTraits = .header
         action.tintColor = JournalChrome.action
+        action.contentHorizontalAlignment = .trailing
         action.titleLabel?.font = .preferredFont(forTextStyle: .body)
         action.titleLabel?.adjustsFontForContentSizeCategory = true
         action.titleLabel?.adjustsFontSizeToFitWidth = true
@@ -167,8 +168,14 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         style.cornerStyle = .capsule
         style.baseBackgroundColor = JournalChrome.send
         style.baseForegroundColor = .white
-        style.background.backgroundInsets = .init(top: 6, leading: 14, bottom: 6, trailing: 14)
+        style.contentInsets = .init(top: 10, leading: 16, bottom: 10, trailing: 16)
+        style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { value in
+            var attributes = value
+            attributes.font = .preferredFont(forTextStyle: .headline)
+            return attributes
+        }
         add.configuration = style
+        add.titleLabel?.adjustsFontForContentSizeCategory = true
         add.titleLabel?.adjustsFontSizeToFitWidth = true
         add.titleLabel?.minimumScaleFactor = 0.65
         add.accessibilityIdentifier = "journal.tray.add"
@@ -189,12 +196,6 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         for part in [tabs, add] {
             part.translatesAutoresizingMaskIntoConstraints = false
             bar.addSubview(part)
-            NSLayoutConstraint.activate([
-                part.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
-                part.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
-                part.topAnchor.constraint(equalTo: bar.topAnchor),
-                part.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
-            ])
         }
         let stack = UIStackView(arrangedSubviews: [header, limited, grid, bar])
         stack.axis = .vertical
@@ -203,17 +204,22 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         let safe = view.safeAreaLayoutGuide
         let limitedHeight = limited.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         limitedHeight.priority = .defaultHigh
+        // Use the sheet rim for the outer margin. Only the capsule's
+        // padding can cross into the bottom inset, never its label.
+        let bottom = stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -18)
+        bottom.priority = .init(999)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
             stack.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            bottom,
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: safe.bottomAnchor, constant: 12),
             header.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
-            close.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 9),
+            close.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12),
             close.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             close.widthAnchor.constraint(equalToConstant: 44),
             close.heightAnchor.constraint(equalToConstant: 44),
-            action.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+            action.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
             action.widthAnchor.constraint(equalTo: header.widthAnchor, multiplier: 0.23),
             action.heightAnchor.constraint(equalTo: header.heightAnchor),
             action.centerYAnchor.constraint(equalTo: header.centerYAnchor),
@@ -221,7 +227,15 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
             heading.trailingAnchor.constraint(equalTo: action.leadingAnchor, constant: -2),
             heading.topAnchor.constraint(equalTo: header.topAnchor, constant: 6),
             heading.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -6),
-            bar.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
+            tabs.topAnchor.constraint(equalTo: bar.topAnchor, constant: 8),
+            tabs.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            tabs.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            tabs.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            add.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 16),
+            add.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -16),
+            add.topAnchor.constraint(equalTo: bar.topAnchor, constant: 16),
+            add.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            add.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
             limitedHeight
         ])
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (tray: JournalPhotoTray, _) in
