@@ -114,7 +114,47 @@ enum JournalPagingTests {
         }
     }
 
+    private static func messageMenu() {
+        // A full menu would land on Copy here, while the left side of a
+        // wide message would miss the trailing edge of the menu entirely.
+        let phone = CGRect(x: 12, y: 72, width: 378, height: 462)
+        let bubble = CGRect(x: 38, y: 425, width: 345, height: 56)
+        let four = CGSize(width: 204, height: 196)
+        for x: CGFloat in [75, 300] {
+            let point = CGPoint(x: x, y: 450)
+            let menu = JournalMenuPlacement(safe: phone, bubble: bubble, size: four, row: 46, press: point)
+            precondition(menu.held.contains(point) && menu.held.minY + 29 == point.y)
+            precondition(menu.held.height == 104 && menu.resting.height == 196)
+            precondition(menu.resting.maxY == phone.maxY)
+        }
+        let click = JournalMenuPlacement(safe: phone, bubble: bubble, size: four, row: 46, press: nil)
+        precondition(click.held == click.resting && click.held.maxX == bubble.maxX)
+        for width: CGFloat in [320, 402, 744] {
+            for keypad: CGFloat in [0, 320, 420] {
+                let safe = CGRect(x: 12, y: 69, width: width - 24, height: 764 - keypad)
+                for row: CGFloat in [46, 52] {
+                    for count in 1...5 {
+                        let size = CGSize(width: 204, height: row * CGFloat(count) + 12)
+                        for y in stride(from: safe.minY + 94, through: safe.maxY - 36, by: 3) {
+                            let rect = CGRect(x: 32, y: y - 30, width: width - 50, height: 54)
+                            for x in [rect.minX + 1, rect.midX, rect.maxX - 1] {
+                                let p = CGPoint(x: x, y: y)
+                                let m = JournalMenuPlacement(safe: safe, bubble: rect, size: size, row: row, press: p)
+                                precondition(safe.contains(m.held) && safe.contains(m.resting))
+                                precondition(m.resting.minY - rect.height - JournalMenuPlacement.gap >= safe.minY)
+                                precondition(m.held.minX == m.resting.minX && m.held.minY >= m.resting.minY)
+                                precondition(m.held.height <= size.height && (m.held.height - 12).truncatingRemainder(dividingBy: row) == 0)
+                                precondition(m.held.contains(p) && y >= m.held.minY + 6 && y < m.held.minY + 6 + row)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     static func main() {
+        messageMenu()
         bubbleSizing()
         travel()
         // The table keeps vertical and ambiguous touches. After arming,

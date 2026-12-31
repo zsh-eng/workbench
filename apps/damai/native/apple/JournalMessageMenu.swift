@@ -1,3 +1,36 @@
+import Foundation
+import CoreGraphics
+
+// Keep the first action below the lifted message, at the original touch.
+// If the keyboard constrains the lift, reveal whole rows under the held
+// finger. Once it lets go, the menu can use the space above the touch.
+struct JournalMenuPlacement {
+    static let padding: CGFloat = 6
+    static let gap: CGFloat = 7
+    let held: CGRect
+    let resting: CGRect
+
+    init(safe: CGRect, bubble: CGRect, size: CGSize, row: CGFloat, press: CGPoint?) {
+        let inset = Self.padding
+        let minY = safe.minY + bubble.height + Self.gap
+        let top = max(minY, press.map { $0.y - inset - row / 2 } ?? (bubble.maxY + Self.gap - 16))
+        var x = bubble.maxX - size.width
+        if let press {
+            if press.x < x + inset { x = bubble.minX }
+            x = max(press.x + inset - size.width, min(x, press.x - inset))
+        }
+        x = min(safe.maxX - size.width, max(safe.minX, x))
+        resting = CGRect(origin: CGPoint(x: x, y: min(top, safe.maxY - size.height)), size: size)
+        guard let press, press.y > resting.minY + row, size.height > row + 2 * inset else {
+            held = resting
+            return
+        }
+        let y = min(top, safe.maxY - row - 2 * inset)
+        let count = max(1, floor((safe.maxY - y - 2 * inset) / row))
+        held = CGRect(x: x, y: y, width: size.width, height: min(size.height, count * row + 2 * inset))
+    }
+}
+
 #if os(iOS)
 import UIKit
 
@@ -22,6 +55,7 @@ final class JournalMessageMenu: UIView {
     private var buttons = [UIButton]()
     private var origin = CGRect.zero
     private var finger: CGPoint?
+    private var resting = CGRect.zero
     private var selected: Int?
     private var closing = false
 
@@ -68,8 +102,9 @@ final class JournalMessageMenu: UIView {
         let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 16.5),
             maximumPointSize: 25, compatibleWith: source.traitCollection)
         let row = max(46, ceil(font.lineHeight) + 20)
-        let content = row * CGFloat(actions.count) + 12
-        let gap: CGFloat = 7
+        let padding = JournalMenuPlacement.padding
+        let content = row * CGFloat(actions.count) + 2 * padding
+        let gap = JournalMenuPlacement.gap
         let longest = actions.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         let width = min(safe.width, max(204, ceil(longest) + 78))
         let height = min(content, max(row, safe.height - min(safe.height * 0.42, max(rect.height, 70)) - gap))
@@ -97,24 +132,13 @@ final class JournalMessageMenu: UIView {
         // The snapshot includes a 7pt allowance for the tail. Match
         // the two straight right edges and let the tail sit outside.
         let right = min(safe.maxX, max(safe.minX + max(width, rect.width), rect.maxX))
-        // Lift only far enough to put the first action under the thumb.
-        // Keep the whole message and menu clear of the keyboard and notch.
-        let padding: CGFloat = 6
-        let preferred = press.map { $0.y - padding - row / 2 } ?? (origin.maxY + gap - 16)
-        let menuY = min(safe.maxY - height, max(safe.minY + origin.height + gap, preferred))
-        var menuX = right - width
-        if let press, abs(press.y - (menuY + padding + row / 2)) < row / 2 {
-            // Preserve the trailing edge for a constrained lift. When the
-            // thumb is on the other side of a wide bubble, use its left edge.
-            if press.x < menuX + padding, rect.width > width {
-                menuX = max(safe.minX, min(right - rect.width, press.x - padding))
-            }
-            menuX = max(safe.minX, min(safe.maxX - width,
-                max(press.x + padding - width, min(menuX, press.x - padding))))
-        }
-        let target = CGRect(x: right - rect.width, y: menuY - gap - origin.height,
+        let bubble = CGRect(x: right - rect.width, y: origin.minY, width: rect.width, height: origin.height)
+        let placement = JournalMenuPlacement(safe: safe, bubble: bubble,
+                                             size: CGSize(width: width, height: height), row: row, press: press)
+        let target = CGRect(x: bubble.minX, y: placement.held.minY - gap - origin.height,
                             width: origin.width, height: origin.height)
-        panel.frame = CGRect(x: menuX, y: menuY, width: width, height: height)
+        resting = placement.resting
+        panel.frame = placement.held
         scroll.frame = panel.bounds
         scroll.contentSize = CGSize(width: width, height: content)
         for (i, action) in actions.enumerated() {
@@ -192,7 +216,18 @@ final class JournalMessageMenu: UIView {
     }
     func release() {
         finger = nil
-        if let selected { choose(selected) }
+        if let selected { choose(selected); return }
+        guard !closing, panel.frame != resting else { return }
+        // UIKit hit-tests the destination frames as soon as a spring begins.
+        // Don't let a second touch on a moving Reply trigger Copy underneath it.
+        scroll.isUserInteractionEnabled = false
+        JournalChrome.animate({
+            self.lifted.frame.origin.y = self.resting.minY - JournalMenuPlacement.gap - self.lifted.bounds.height
+            self.panel.frame = self.resting
+            self.scroll.frame = self.panel.bounds
+        }, duration: 0.23, bounce: 0.94) { [weak self] _ in
+            self?.scroll.isUserInteractionEnabled = true
+        }
     }
     private func choose(_ index: Int) { dismiss(actions[index].run) }
     func close() { dismiss(nil) }
