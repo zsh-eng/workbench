@@ -763,6 +763,21 @@ describe("v2 turn work fold", () => {
     expect(relativeTime(at, at - 5 * 60_000)).toBe("in 5 min");
   });
 
+  it("shows a plain work heading and keeps the original text for Find", () => {
+    const lines = ["**Check the dock**\r\nRead the sample.", "Use **bold** here", "**/src/**"];
+    const store = sessionSnapshotToStreamStore("codex-t", {
+      running: false,
+      toolCalls: 0,
+      plan: [],
+      items: lines.map((text, i) => ({ kind: "thought", id: String(i), at: i + 1, text })),
+    });
+    expect(store.turns[0]?.blocks).toMatchObject([
+      { summary: "Check the dock", detail: lines[0] },
+      { summary: lines[1], detail: lines[1] },
+      { summary: lines[2], detail: lines[2] },
+    ]);
+  });
+
   it("times each turn and counts its tool calls as classic Med's fold does", () => {
     const tool = (
       id: string,

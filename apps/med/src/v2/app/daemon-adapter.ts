@@ -359,20 +359,19 @@ export function sessionSnapshotToStreamStore(
         break;
       }
       case "thought": {
-        if (!item.text.trim()) break;
+        const detail = item.text.trim().slice(0, 4000);
+        if (!detail) break;
         const turn = ensureAssistant(item.id, item.at);
-        const firstLine =
-          item.text
-            .trim()
-            .split("\n")
-            .find((line) => line.trim())
-            ?.slice(0, 96) ?? "Reasoning";
+        // Codex often starts with a bold heading. The collapsed row is
+        // plain text. Keep the original in the searchable detail.
+        const firstLine = detail.split("\n", 1)[0]!.trimEnd();
+        const heading = firstLine.replace(/^\*\*([\p{L}\p{N}][^*]*)\*\*$/u, "$1");
         turn.blocks.push({
           id: item.id,
           kind: "tool",
           name: "Thought",
-          summary: firstLine,
-          detail: item.text.trim().slice(0, 4000),
+          summary: heading.slice(0, 96),
+          detail,
           status: "done",
         });
         break;

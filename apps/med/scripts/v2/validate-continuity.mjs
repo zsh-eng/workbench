@@ -149,8 +149,19 @@ export async function continuity({ page, world, row, origin, check }) {
     JSON.stringify(result),
   );
   const closeStep = detail.locator("..").getByRole("button");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  check(
+    "the disclosure arrow stays still with reduced motion",
+    await closeStep.evaluate((button) =>
+      [...button.querySelectorAll("*")].every((el) => {
+        const style = getComputedStyle(el);
+        return style.transitionProperty !== "transform" || style.transitionDuration === "0s";
+      }),
+    ),
+  );
   await closeStep.click();
   check("a reader can close the matched tool", !(await detail.count()));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await find.press("Enter");
   await settle();
   check("another explicit step reveals closed output again", await detail.isVisible());

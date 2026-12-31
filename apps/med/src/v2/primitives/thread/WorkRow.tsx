@@ -148,7 +148,7 @@ const styles = stylex.create({
     color: tokens.faint,
     transform: "rotate(0deg)",
     transitionProperty: "transform",
-    transitionDuration: "150ms",
+    transitionDuration: { default: "150ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
     transitionTimingFunction: ease.out,
   },
   chevronClosed: { transform: "rotate(-90deg)" },
