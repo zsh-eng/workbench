@@ -20,6 +20,39 @@ enum JournalPageEdge {
 // first and keep one boundary row above the buffer, so even a message
 // taller than the screen retains its real grouping and day label.
 enum JournalViewport {
+    struct Travel {
+        let shift: CGFloat
+        let outgoing: Range<CGFloat>
+        let incoming: Range<CGFloat>
+    }
+
+    // Coordinates are relative to the stationary scroll viewport. A common
+    // row owns the join. Otherwise meet at the natural ends of two bubbles,
+    // allowing at most 1/4 of a screen of overhang on either side.
+    static func travel(height: CGFloat, before: CGRect, after: CGRect,
+                       forward: Bool, overlap: CGFloat?) -> Travel? {
+        guard height > 0, !before.isEmpty, !after.isEmpty,
+              before.minY < height, after.minY < height, before.maxY > 0, after.maxY > 0 else { return nil }
+        if let shift = overlap, abs(shift) <= height {
+            guard abs(shift) > 2 else { return nil }
+            let outgoing = shift > 0 ? 0..<max(0, min(0, after.minY) + shift)
+                                     : min(height, max(height, after.maxY) + shift)..<height
+            return Travel(shift: shift, outgoing: outgoing, incoming: after.minY..<after.maxY)
+        }
+        // Both viewports can start inside the same tall message. In that
+        // case the row order is unchanged, but its displacement has a sign.
+        let extra = height / 4
+        let towardBottom = overlap.map { $0 > 0 } ?? forward
+        if towardBottom {
+            let end = min(height + extra, max(height, before.maxY))
+            let start = max(-extra, min(0, after.minY))
+            return Travel(shift: end - start, outgoing: 0..<end, incoming: start..<after.maxY)
+        }
+        let start = max(-extra, min(0, before.minY))
+        let end = min(height + extra, max(height, after.maxY))
+        return Travel(shift: start - end, outgoing: start..<height, incoming: after.minY..<end)
+    }
+
     static func opening<Entry, Row>(_ entries: [Entry], height: CGFloat,
                                     layout: (Entry, Entry?, Entry?) -> (Row, CGFloat)) -> [Row] {
         let target = height > 0 ? max(2600, 3 * height) : .infinity
@@ -68,7 +101,7 @@ private final class JournalHeader: UIView {
 // Keep an interrupting touch on the table so the same finger can scroll
 // without activating a control that has not reached its visible position.
 final class JournalTable: UITableView {
-    fileprivate weak var departing: UIView?
+    fileprivate var departing: UIView?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let hit = super.hitTest(point, with: event) else { return nil }
@@ -1101,18 +1134,49 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
+    private typealias JumpRow = (event: JournalRecord, y: CGFloat, frame: CGRect, cell: UITableViewCell)
+    private var movingCells = [UITableViewCell]()
+    private var travelMask: CALayer?
+
     private func cancelTravel() {
         guard let strip = table.departing else { return }
         table.departing = nil
-        table.layer.removeAnimation(forKey: "journal.travel")
+        for cell in movingCells {
+            cell.layer.removeAnimation(forKey: "journal.travel")
+            if let travelMask, cell.layer.mask === travelMask { cell.layer.mask = nil }
+        }
+        travelMask = nil
+        movingCells.removeAll(keepingCapacity: true)
         strip.removeFromSuperview()
     }
 
-    private func jumpPositions() -> [(event: JournalRecord, y: CGFloat)] {
+    func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        if movingCells.contains(where: { $0 === cell }) { cancelTravel() }
+    }
+
+    private func jumpPositions() -> [JumpRow] {
         (table.indexPathsForVisibleRows ?? []).compactMap { path in
-            guard rows.indices.contains(path.row) else { return nil }
-            return (rows[oppositeIndex(path.row)].event, contentTop(path) - table.contentOffset.y)
+            guard rows.indices.contains(path.row), let cell = table.cellForRow(at: path) else { return nil }
+            let frame = table.rectForRow(at: path).offsetBy(dx: 0, dy: -table.bounds.minY)
+            return (rows[oppositeIndex(path.row)].event, contentTop(path) - table.bounds.minY, frame, cell)
         }
+    }
+
+    // Capture just the rows, before UITableView reuses them. The scroll
+    // view's glass edge effects must never travel across the conversation.
+    private func outgoingRows(_ rows: [JumpRow], viewport: CGRect) -> [UIView] {
+        let window = viewport.insetBy(dx: 0, dy: -viewport.height / 4)
+        var images = [UIView]()
+        for row in rows {
+            let slice = row.frame.intersection(window)
+            let local = slice.offsetBy(dx: -row.frame.minX, dy: -row.frame.minY)
+            guard !slice.isEmpty,
+                  let image = row.cell.resizableSnapshotView(from: local,
+                        afterScreenUpdates: false, withCapInsets: .zero) else { return [] }
+            image.frame = slice
+            images.append(image)
+        }
+        return images
     }
 
     private func markLanding(_ message: String?) {
@@ -1132,47 +1196,64 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         else if table.isDecelerating { table.setContentOffset(table.contentOffset, animated: false) }
         let animate = JournalChrome.moving && UIView.areAnimationsEnabled && isCurrent &&
             !table.isTracking && table.transform.isIdentity && !rows.isEmpty
-        let snapshot = animate ? table.snapshotView(afterScreenUpdates: false) : nil
-        let old = snapshot != nil ? jumpPositions() : []
         let frame = table.frame
+        let old = animate ? jumpPositions() : []
+        let images = outgoingRows(old, viewport: CGRect(origin: .zero, size: frame.size))
         move()
         landedMessage = message
-        guard let snapshot, frame == table.frame, let start = old.first else {
+        guard !images.isEmpty, frame == table.frame, let start = old.first, let oldLast = old.last else {
             markLanding(message)
             return
         }
         let now = jumpPositions()
-        guard let end = now.first else { return }
+        guard let end = now.first, let last = now.last else { return }
         let newer = (start.event.createdAt, start.event.message) < (end.event.createdAt, end.event.message)
         let forward = newer != indexOpen
-        var shift = forward ? frame.height : -frame.height
-        // Anchor nearest the join, even if a result expanded its transcript.
+        var overlap: CGFloat?
         for item in forward ? now : Array(now.reversed()) {
             if let anchor = old.first(where: { $0.event.message == item.event.message }) {
-                shift = min(frame.height, max(-frame.height, anchor.y - item.y))
+                overlap = anchor.y - item.y
                 break
             }
         }
-        guard abs(shift) > 2 else { markLanding(message); return }
+        guard let plan = JournalViewport.travel(
+            height: frame.height, before: start.frame.union(oldLast.frame),
+            after: end.frame.union(last.frame), forward: forward, overlap: overlap
+        ) else { markLanding(message); return }
 
-        // Both layers finish at their model positions. No scroll delegate
-        // events, extra pages or input-blocking view during the handoff.
-        let top = shift > 0 ? 0 : frame.height + shift
-        let strip = UIView(frame: CGRect(x: frame.minX, y: frame.minY + top - shift,
-                                        width: frame.width, height: abs(shift)))
+        // Keep the table, status bar fade and composer fade at rest. Both
+        // sets of messages move by exactly the same distance in one commit.
+        let strip = UIView(frame: CGRect(x: 0, y: table.bounds.minY + plan.outgoing.lowerBound - plan.shift,
+                                         width: frame.width, height: plan.outgoing.upperBound - plan.outgoing.lowerBound))
         strip.clipsToBounds = true
         strip.isUserInteractionEnabled = false
         strip.accessibilityElementsHidden = true
-        snapshot.frame = CGRect(origin: CGPoint(x: 0, y: -top), size: frame.size)
-        strip.addSubview(snapshot)
-        view.insertSubview(strip, belowSubview: table)
+        for image in images {
+            image.frame.origin.y -= plan.outgoing.lowerBound
+            if strip.bounds.intersects(image.frame) { strip.addSubview(image) }
+        }
+        table.insertSubview(strip, at: 0)
         table.departing = strip
+        movingCells = now.map(\.cell)
+
+        // An exceptional multi-screen message must not cross the join.
+        // Only the offscreen part of the entering cell can need clipping.
+        let edge = plan.shift > 0 ? end : last
+        if edge.frame.minY < plan.incoming.lowerBound || edge.frame.maxY > plan.incoming.upperBound {
+            guard edge.cell.layer.mask == nil else { cancelTravel(); markLanding(message); return }
+            let mask = CALayer()
+            mask.backgroundColor = UIColor.black.cgColor
+            mask.frame = CGRect(x: 0, y: plan.incoming.lowerBound - edge.frame.minY,
+                                width: edge.frame.width, height: plan.incoming.upperBound - plan.incoming.lowerBound)
+            edge.cell.layer.mask = mask
+            travelMask = mask
+        }
 
         let slide = CABasicAnimation(keyPath: "transform.translation.y")
         slide.isAdditive = true
-        slide.fromValue = shift
+        slide.fromValue = plan.shift
         slide.toValue = 0
-        slide.duration = 0.22 + 0.10 * Double(abs(shift) / frame.height)
+        slide.duration = 0.22 + 0.10 * Double(min(1, abs(plan.shift) / frame.height))
         slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 0.72, 0.24, 1)
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self, weak strip] in
@@ -1181,7 +1262,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             markLanding(message)
         }
         strip.layer.add(slide, forKey: "journal.travel")
-        table.layer.add(slide, forKey: "journal.travel")
+        for cell in movingCells { cell.layer.add(slide, forKey: "journal.travel") }
         CATransaction.commit()
     }
 

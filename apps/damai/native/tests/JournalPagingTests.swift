@@ -73,8 +73,50 @@ enum JournalPagingTests {
         }
     }
 
+    private static func travel() {
+        // The status area and composer stay still while partial rows join.
+        // Test both directions with one-line rows, short lists, fractional
+        // offsets and messages many screens tall (bounded outgoing snapshots).
+        for height: CGFloat in [180, 328.5, 601, 874, 1180] {
+            let overhangs: [CGFloat] = [-38, 0, 0.5, 17, 102, height / 2, 4 * height]
+            for a in overhangs {
+                for b in overhangs {
+                    let first = CGRect(x: 0, y: -a, width: 300, height: height + 2 * a)
+                    let second = CGRect(x: 0, y: -b, width: 300, height: height + 2 * b)
+                    for forward in [false, true] {
+                        for overlap: CGFloat? in [nil, -height * 2, -height, -53.25, -1, 0, 1, 87.5, height, height * 2] {
+                            let plan = JournalViewport.travel(height: height, before: first, after: second,
+                                                              forward: forward, overlap: overlap)
+                            if let overlap, abs(overlap) <= 2 { precondition(plan == nil); continue }
+                            guard let plan else { preconditionFailure("Missing scroll") }
+                            let s = plan.shift
+                            precondition(abs(s) <= 1.5 * height)
+                            if let overlap, abs(overlap) <= height { precondition(s == overlap) }
+                            else if let overlap { precondition(s * overlap > 0 && abs(s) >= height) }
+                            else { precondition((s > 0) == forward && abs(s) >= height) }
+                            // The destination is untouched on screen. The mask,
+                            // if needed, crops only the overhang off the edge.
+                            precondition(plan.incoming.lowerBound <= max(0, second.minY))
+                            precondition(plan.incoming.upperBound >= min(height, second.maxY))
+                            let old = plan.outgoing
+                            precondition(old.lowerBound >= -height / 4 && old.upperBound <= height * 1.25)
+                            if s > 0 {
+                                precondition(old.upperBound - s <= 0)
+                                if !old.isEmpty { precondition(old.upperBound <= plan.incoming.lowerBound + s) }
+                            } else {
+                                precondition(old.lowerBound - s >= height)
+                                if !old.isEmpty { precondition(old.lowerBound >= plan.incoming.upperBound + s) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     static func main() {
         bubbleSizing()
+        travel()
         // The table keeps vertical and ambiguous touches. After arming,
         // travel compresses continuously. Retreat below threshold disarms.
         precondition(JournalReplyMotion.direction(dx: 0, dy: -1) == nil)
