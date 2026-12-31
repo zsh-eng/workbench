@@ -129,7 +129,9 @@ site data removes the local vault and recovery data.
 - [Editor](src/editor/editor.ts) uses CodeMirror 6 for text input, selection,
   viewport layout and undo. [Live preview](src/editor/live.ts) decorates the
   Markdown. The [cursor and yank animation](../../packages/markdown-editor/cursor.ts)
-  also run in Papers. StyleX [tokens](src/design/tokens.stylex.ts) control
+  also run in Papers and Med. The [shared reader](../../packages/markdown-reader/README.md)
+  builds table and excerpt previews. Damai decides which references can open.
+  StyleX [tokens](src/design/tokens.stylex.ts) control
   the app chrome. The editor theme uses the same CSS variables.
 - The [search worker](src/search/worker.ts) indexes notes and links away
   from typing. The sidebar renders the visible range of the flattened tree.

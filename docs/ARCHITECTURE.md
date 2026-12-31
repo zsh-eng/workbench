@@ -55,8 +55,12 @@ and local development files. Shared packages must not import app code.
 - **markdown-editor** shares CodeMirror selection, cursor motion and Vim
   search across Damai, Papers and Med’s Classic editor. Damai and Papers
   also share list and heading marker alignment and task checkboxes. Med V2
-  uses the same table sizing and styles as Damai and Papers. Each app owns
-  document storage, parsing and preview behavior.
+  uses the same table sizing and styles as Damai and Papers. Both note
+  editors map a click in a rendered cell back to its source column.
+- **[markdown-reader](../packages/markdown-reader/README.md)** renders Markdown
+  for Med, Papers and Damai. It uses Pierre Words for source-aware replies
+  and Marked for documents and editor previews. Host apps own storage,
+  asset permissions and navigation.
 - **pdf-runtime** bundles the PDF.js parser, renderer, compatibility code
   and offline resources for Damai and Papers. The readers own page layout.
 - **text-highlighter** (`packages/text-highlighter`) owns DOM selection,

@@ -503,7 +503,7 @@ across 25 packages. These are file sizes before shared-store deduplication.
   adapter against the same test pages. Scans need area selection.
 - CodeMirror and its Vim extension handle text editing, navigation, selection
   and undo. The [cursor layer](../../packages/markdown-editor/cursor.ts) is
-  shared with Damai. The Live renderer in [live.ts](src/notes/live.ts) uses the same
+  shared with Damai and Med. The Live renderer in [live.ts](src/notes/live.ts) uses the same
   Lezer tree. [Pele](https://github.com/obsidianmd/pele) handles supported
   Mermaid diagrams. The test suite covers malformed input, offline rendering,
   draft recovery, paste, undo and concurrent edits with delayed files.
@@ -514,7 +514,9 @@ across 25 packages. These are file sizes before shared-store deduplication.
   duplicate heads and archive restore. To replay a schedule, run
   `PAPERS_NOTE_SEED=8501 bun run heavy bun run test:papers tests/note-convergence.test.ts`
   from the repository root. Use `PAPERS_NOTE_CASES=64` for a wider sweep.
-- Keep Marked, DOMPurify and KaTeX for parsing, sanitizing and typesetting.
+- The [shared reader](../../packages/markdown-reader/README.md) handles Markdown
+  in articles, notes, live blocks and OCR checks. Papers sanitizes imported
+  HTML with DOMPurify and typesets formulas with KaTeX.
   The tests cover inert HTML, text offsets and offline math. Reading order in
   a raw PDF text layer can still be imperfect.
 - The library format is a narrow, uncompressed record stream. About 100 lines

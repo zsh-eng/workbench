@@ -19,10 +19,9 @@ exports TypeScript source.
 | `decodeHtml`  | Text with the entities that Words writes decoded                               |
 
 Spaced renders cards with it (`apps/spaced2/src/lib/markdown/render.ts`).
-Med uses it in both its preview worker and V2. Med adds its wiki links,
-source positions for comments and rules for dollar signs in chat in
-`apps/med/src/web/markdown/words/tree.ts`. Its macOS archive includes the
-shared upstream notices and patch.
+Med uses the [shared reader](../markdown-reader/README.md) in its preview worker and V2.
+The reader adds optional wiki links, keeps source positions for comments and
+handles dollar signs in replies. Med ships the upstream notices and patch.
 
 ### Formatting embedded HTML
 

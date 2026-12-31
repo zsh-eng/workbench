@@ -45,7 +45,11 @@ the document.
 For rendered tables, import `@workbench/markdown-editor/tables.css`. Call
 `fitTable(table, wrapper)` from `@workbench/markdown-editor/tables` once
 after constructing a table in a `.md-table-scroll` wrapper. The wrapper
-adapts to the available width using container units.
+adapts to the available width using container units. A live pipe table
+can use `tableEditOffset(source, event.target)` for an Element inside it.
+Add the returned UTF-16 offset to the widget's current position, obtained
+from CodeMirror on click. Missing cells open the corresponding source row.
+The [reader](../markdown-reader/README.md) supplies the preview content.
 
 ## Applying a whole-note edit
 

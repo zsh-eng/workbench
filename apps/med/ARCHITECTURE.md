@@ -792,7 +792,7 @@ no checkout file. Blame reads 1,000-line chunks, keeps 32, and shares one
 
 Med and Spaced share the [Pierre Words renderer](../../packages/markdown-words/README.md)
 and its [patched WebAssembly](../../packages/markdown-words/upstream/PIERRE-WORDS.md).
-Med builds one syntax tree in `src/web/markdown/words/tree.ts`. V2 renders
+The [shared reader](../../packages/markdown-reader/README.md) builds the source-aware tree once. V2 renders
 that tree as React blocks for replies, documents and guides. Classic runs
 the same steps in a worker and serializes with rehype-stringify. The lines
 of a block stay attached for comment placement and scroll mapping. The
