@@ -308,9 +308,15 @@ private final class WorkspaceController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
-        navigationController?.interactivePopGestureRecognizer?.isEnabled = false
         pan?.allowNotes(true)
         browser.web.scrollView.scrollsToTop = true
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Disabling this in viewWillAppear can cancel the active edge pan
+        // while UIKit reveals the notes behind a partially popped Journal.
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = false
     }
 
     func prepareForJournal() -> Bool {
