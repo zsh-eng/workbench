@@ -3,6 +3,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod/mini";
 import { MAX_FILE } from "../src/files";
+import { filtered } from "./helium";
 import {
   type ArticleOutput,
   publishText,
@@ -92,15 +93,16 @@ export async function recordLayout(
     return digest(JSON.stringify([recipe, job.file, response]));
   }
   function validate(job: LayoutJob, data: string) {
+    let reason = "Failed or invalid replies are not retried.";
     try {
-      const result = reply.parse(JSON.parse(data));
+      const saved = JSON.parse(data);
+      if (saved?.failure === filtered) reason = filtered;
+      const result = reply.parse(saved);
       if (result.sha256 !== checksum(job, result.response)) throw Error();
       job.accept(result.response);
     } catch {
       // Keep diagnostics (including model text and malformed JSON) private.
-      throw Error(
-        "Inspect " + join(folder, job.file) + ". Failed or invalid replies are not retried.",
-      );
+      throw Error("Inspect " + join(folder, job.file) + ". " + reason);
     }
   }
   // Even an invalid response after a gap must block all new requests.

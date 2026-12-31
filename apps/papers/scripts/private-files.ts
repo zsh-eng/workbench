@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { link, lstat, open, realpath, unlink } from "node:fs/promises";
+import { link, lstat, open, readdir, realpath, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 // A dangling symlink is an occupied path, never a missing response.
@@ -84,6 +84,14 @@ export async function replyWriter(folder: string, destination?: ArticleOutput) {
   const pending = join(folder, "request.pending");
   if (await pathEntry(pending))
     throw Error("A request is running or was interrupted. Check " + pending + " before retrying.");
+  // An interruption between syncing and linking can leave the only copy of
+  // a response (even a refusal) in a temp file. Check every batch before any call.
+  const names = new Set(await readdir(folder));
+  for (const name of names) {
+    const temp = /^((?:reply-\d+|metadata)\.json)\.[^.]+\.tmp$/.exec(name);
+    if (temp && !names.has(temp[1]))
+      throw Error("Unpublished reply. Inspect " + join(folder, name) + " before continuing.");
+  }
   return async (file: string, request: () => Promise<string>) => {
     const path = join(folder, file);
     await checkFolder();

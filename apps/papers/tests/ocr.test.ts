@@ -221,7 +221,11 @@ it.each([1, 2])(
     const pdf = await PDFDocument.create();
     for (let i = 0; i < count; i++) pdf.addPage();
     const bytes = new Uint8Array(await pdf.save());
-    const text = (lines.join("\n") + "\n\f").repeat(count);
+    // Printed prose that would be a refusal if returned as a layout response.
+    const sentence = "I cannot transcribe that.";
+    const text = ([sentence, ...lines.slice(1)].join("\n") + "\n\f").repeat(count);
+    const answer = (page: number) =>
+      JSON.stringify({ ...sample, page, omit: [], paragraphs: [1, 2, 3] });
     const digest = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
     const source = await fileId(new Blob([bytes]));
     const path = join(root, "test.pdf");
@@ -248,7 +252,7 @@ it.each([1, 2])(
           calls++;
           await rename(out, out + "-old");
           await symlink(other, out, "dir");
-          return JSON.stringify(sample);
+          return answer(1);
         }),
       ).rejects.toThrow(count === 1 ? /directory changed/ : /sheet 2/);
       expect(calls).toBe(1);
@@ -263,9 +267,10 @@ it.each([1, 2])(
         { folder: root, replay: false },
         async () => {
           calls++;
-          return JSON.stringify({ ...sample, page: 2 });
+          return answer(2);
         },
       );
+      expect(await readFile(join(root, "recovered.md"), "utf8")).toContain(sentence);
       expect(calls).toBe(count);
       expect(await repairScan(root, source, count)).toHaveLength(count);
     } finally {
@@ -328,6 +333,11 @@ it("checks later recorded replies before sending a missing page", async () => {
     await expect(repairScan(dir, source, 2, ask)).rejects.toThrow(/request.pending/);
     expect(calls).toBe(0);
     await unlink(pending);
+    const temp = later + "." + crypto.randomUUID() + ".tmp";
+    await rename(later, temp);
+    await expect(repairScan(dir, source, 2, ask)).rejects.toThrow(/Unpublished reply/);
+    expect(calls).toBe(0);
+    await rename(temp, later);
     const checked = await repairScan(dir, source, 2, async () => {
       const claim = JSON.parse(await readFile(pending, "utf8"));
       expect(claim.file).toBe("reply-1.json");

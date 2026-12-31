@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { expect, it, onTestFinished } from "vite-plus/test";
-import { extract } from "../scripts/extract";
+import { extract, transcribed } from "../scripts/extract";
+import { filtered, providerReply } from "../scripts/helium";
 import { paperArgs } from "../scripts/options";
 
 async function fixture() {
@@ -58,8 +59,18 @@ it("resumes only missing calls in page order and replays the exact article offli
   for (const name of ["layout.json", "reply-1.json", "metadata.json", "reply-4.json"])
     expect((await stat(join(layout, name))).mode & 0o077).toBe(0);
   calls.length = 0;
+  await expect(extract(input, dest, true, undefined, send)).rejects.toThrow(
+    /quota.*replay.*--layout/,
+  );
   await unlink(dest);
   await unlink(join(layout, "reply-1.json"));
+  for (const name of ["reply-4.json", "metadata.json"]) {
+    const final = join(layout, name);
+    const temp = final + "." + crypto.randomUUID() + ".tmp";
+    await rename(final, temp);
+    await expect(extract(input, dest, true, undefined, send)).rejects.toThrow(/Unpublished reply/);
+    await rename(temp, final);
+  }
   await expect(extract(input, replay, false, { layout }, send)).rejects.toThrow(/offline/);
   await expect(extract(input, dest, false, undefined, send)).rejects.toThrow(/metadata/);
   expect(calls).toEqual([]);
@@ -100,6 +111,35 @@ it("preflights source, prompts, models and later records before filling a gap", 
   await expect(run()).rejects.toThrow(/does not match/);
   expect(calls).toEqual([]);
   await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("distinguishes first-person sources from requests Helium declined", () => {
+  const page = (line: string) => transcribed("<!-- page 1 -->\n" + line, [1]);
+  expect(page("I cannot explain the discrepancy.")).toHaveLength(1);
+  expect(page("I'm unable to reproduce those results.")).toHaveLength(1);
+  for (const refusal of [
+    "I’m unable to reproduce this copyrighted text.",
+    "I cannot provide a full transcript of the supplied PDF.",
+    "I cannot provide a complete transcription of this document.",
+  ])
+    expect(() => page(refusal)).toThrow(/No usable/);
+  expect(() => page("I'm sorry, but I can't provide a verbatim transcription.")).toThrow(
+    /No usable/,
+  );
+});
+
+it("classifies failed provider output on either stream without leaking diagnostics", async () => {
+  const reason = "Filtered because it may contain material from copyrighted works. Private detail.";
+  expect(() => providerReply(1, reason, "")).toThrow(new Error(filtered));
+  expect(() => providerReply(0, '{"status":"ERROR"}', reason)).toThrow(new Error(filtered));
+  const response = "The article discusses copyrighted works.";
+  expect(providerReply(0, JSON.stringify({ status: "SUCCESS", response }), "")).toBe(response);
+  const { input, dest, layout } = await fixture();
+  await expect(
+    extract(input, dest, false, undefined, async () => providerReply(1, "", reason)),
+  ).rejects.toThrow(/Helium declined/);
+  const saved = JSON.parse(await readFile(join(layout, "reply-1.json"), "utf8"));
+  expect(saved).toEqual({ failure: filtered });
 });
 
 it("retains private failures and declined replies after a gap without retrying", async () => {

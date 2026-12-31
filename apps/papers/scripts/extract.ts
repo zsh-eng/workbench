@@ -2,6 +2,7 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, resolve, join } from "node:path";
 import { PDFDocument, PDFName } from "pdf-lib";
+import { declined, providerReply } from "./helium";
 import { low, repairScan } from "./scan";
 import { recordLayout, type LayoutJob } from "./layout";
 import {
@@ -12,14 +13,16 @@ import {
   readPrivate,
 } from "./private-files";
 import { fileId, MAX_FILE } from "../src/files";
-import { checkFigures, preamble, metadataSchema, type Metadata } from "../src/projection";
+import {
+  checkFigures,
+  pageSections,
+  preamble,
+  metadataSchema,
+  type Metadata,
+} from "../src/projection";
 
 export function transcribed(response: string, numbers: number[]) {
-  if (
-    /^\s*(?:ERROR:|I (?:am )?(?:can['’]t|cannot|couldn['’]t|am unable|apologize)|I['’]m sorry)/i.test(
-      response,
-    )
-  )
+  if (declined(response))
     throw Error(
       "Helium declined or could not read the source for page " +
         numbers[0] +
@@ -40,16 +43,8 @@ export function transcribed(response: string, numbers: number[]) {
     );
   return numbers.map((n, i) => {
     const body = sections[i * 2 + 2].trim();
-    if (
-      Number(sections[1 + i * 2]) !== n ||
-      !body ||
-      /^(?:I (?:am )?(?:can['’]t|cannot|couldn['’]t|am unable|apologize)|I['’]m sorry|ERROR:)/i.test(
-        body,
-      )
-    )
-      throw Error(
-        "No usable transcription for page " + n + ". Check the source and your subscription.",
-      );
+    if (Number(sections[1 + i * 2]) !== n || !body || declined(body))
+      throw Error("No usable transcription for page " + n + ". Check the source and saved reply.");
     checkFigures(body, n);
     return "<!-- page " + n + " -->\n\n" + body;
   });
@@ -115,30 +110,12 @@ async function ask(dir: string, model: string, prompt: string) {
     stderr: "pipe",
     stdin: "ignore",
   });
-  const [code, out] = await Promise.all([
+  const [code, out, err] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  if (code !== 0 && /filtered because it may contain material|copyrighted works/i.test(out))
-    throw Error(
-      "Helium declined to reproduce text from the displayed pages. Check the original PDF. No article was saved.",
-    );
-  if (code !== 0)
-    throw Error(
-      "Antigravity exited with code " +
-        code +
-        ". Check agy login and your available subscription quota.",
-    );
-  let obj;
-  try {
-    obj = JSON.parse(out);
-  } catch {
-    throw Error("Unexpected Antigravity response format.");
-  }
-  if (obj.status !== "SUCCESS" || typeof obj.response !== "string")
-    throw Error("No response from Antigravity. Check your subscription and try again.");
-  return obj.response.trim() as string;
+  return providerReply(code, out, err);
 }
 export { publishArticle };
 
@@ -154,7 +131,16 @@ export async function extract(
   const directory = await realpath(dirname(resolve(dest)));
   const checkDirectory = await guardDirectory(directory);
   const path = join(directory, basename(dest));
-  if (await pathEntry(path)) throw Error("Choose a new output file.");
+  if (await pathEntry(path)) {
+    if (!mode && (await pathEntry(path + ".helium"))?.isDirectory())
+      throw Error(
+        "Output already exists. Changing --out on extract can spend quota again. " +
+          "For a complete run, use offline replay with --layout " +
+          path +
+          ".helium and a new output file.",
+      );
+    throw Error("Choose a new output file.");
+  }
   const destination = { path, checkDirectory };
   // Hash and stage the same immutable snapshot, even if the path is replaced.
   const bytes = await readPrivate(resolve(input), MAX_FILE);
@@ -181,21 +167,20 @@ export async function extract(
         : (dir, useHigh, prompt) => send(dir, useHigh ? high : low, instruction + prompt),
       destination,
     );
-    output = bodies.map(
-      (body, i) => transcribed("<!-- page " + (i + 1) + " -->\n\n" + body, [i + 1])[0],
-    );
+    // The repair response has already been checked. These are the source's own words.
+    output = bodies.map((body, i) => "<!-- page " + (i + 1) + " -->\n\n" + body.trim());
   } else {
     const run = mode ? { layout: resolve(mode.layout) } : { destination, send };
     ({ output, meta } = await transcribe(pdf, bytes, metadata, run));
   }
-  await checkDirectory();
-  await publishArticle(
-    path,
+  const article =
     (meta ? preamble({ ...projection, metadata: meta }) : header) +
-      "\n" +
-      output.join("\n\n") +
-      "\n",
-  );
+    "\n" +
+    output.join("\n\n") +
+    "\n";
+  if (mode && "folder" in mode) pageSections(article, projection);
+  await checkDirectory();
+  await publishArticle(path, article);
   console.log(
     "Saved " +
       pages +

@@ -331,7 +331,8 @@ inference request and these measures cannot guarantee redaction.
 
 Keep the original PDF and the private `article.md.helium` directory next
 to the article. The directory stores the source hash, prompts, models and
-individual replies. Rerun the same command to resume an incomplete run.
+individual replies. Resume an incomplete run with the same command and
+output path. **Changing `--out` on layout extraction can spend quota again.**
 Papers verifies every recorded answer before requesting any missing pages.
 For an offline replay, specify that directory and a fresh destination.
 
@@ -411,12 +412,19 @@ its reply file. Never treat a partial run as a completed article.
 
 Both extraction modes leave `request.pending` while a request is in
 progress. An interrupted request can still count toward quota. Check
-that the recorded process has stopped and inspect the corresponding reply
-before moving a stale marker outside the directory. Retain the evidence.
-A failed or invalid reply stops the run. Papers never automatically
-retries a refusal. A crash during publication can leave a temporary
-sibling named `<filename>.<uuid>.tmp`. If the layout reader reports multiple
-links, first confirm that no process is working in that directory. Use
+that both Papers and `agy` have stopped. Inspect the named reply and any
+`<filename>.<uuid>.tmp` siblings before moving a stale marker outside the
+directory. Keep a private backup. A failed or invalid reply stops the run.
+Papers never automatically retries a refusal.
+
+If only a temporary reply exists, Papers stops before sending any more
+pages. With the final name still free, restore a single complete temporary
+record to its original name (for example, `reply-4.json`). Keep its bytes
+unchanged. Use offline replay to check a complete set. If the outcome
+is uncertain, stop and retain the evidence.
+
+If the layout reader reports multiple links, first confirm that no
+process is working in that directory. Use
 `ls -li` to verify that the temporary sibling and the final file in that
 directory share the same inode. Remove only that redundant temporary
 link. Keep all other files intact.
