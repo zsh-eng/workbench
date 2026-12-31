@@ -405,7 +405,7 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
         zoom.isEnabled = picture.image != nil
         if picture.image != nil { ready() }
         let vector = (name as NSString).pathExtension.lowercased() == "svg"
-        guard let bytes, !vector || picture.image == nil else {
+        guard let bytes else {
             if picture.image == nil { unavailable("Couldn’t preview this image.") }
             return
         }

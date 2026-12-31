@@ -8,7 +8,6 @@ import MapKit
 import Photos
 import PhotosUI
 import UIKit
-import WebKit
 #endif
 
 // Leave visual gaps to FlowLayout. In particular three fractional point
@@ -220,58 +219,6 @@ enum JournalClips {
 }
 
 #if os(iOS)
-@MainActor
-final class JournalCapture: NSObject, WKScriptMessageHandlerWithReply {
-    private weak var browser: Browser?
-    private var active: JournalSession?
-
-    init(_ browser: Browser) {
-        self.browser = browser
-        super.init()
-        Task.detached(priority: .utility) { JournalClips.firstLaunch }
-        browser.web.configuration.userContentController.addScriptMessageHandler(
-            self, contentWorld: .page, name: "damaiCapture"
-        )
-    }
-
-    func reset() {
-        active?.cancel()
-        active = nil
-    }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
-        guard let browser, browser.accepts(message), let body = message.body as? [String: Any],
-              let token = body["session"] as? String, let id = UUID(uuidString: token),
-              let op = body["op"] as? String else {
-            reply(nil, "This page cannot capture journal attachments.")
-            return
-        }
-        if op == "cancel" {
-            if active?.id == id { reset() }
-            reply(true, nil)
-            return
-        }
-        if ["photos", "camera", "record", "location"].contains(op) {
-            guard active == nil, let host = browser.activeHost, host.presentedViewController == nil,
-                  browser.web.window?.windowScene?.activationState == .foregroundActive else {
-                reply(nil, "Return to Damai and finish the current attachment first.")
-                return
-            }
-            let session = JournalSession(id, host: host)
-            active = session
-            if op != "record" { browser.web.endEditing(true) }
-            session.start(op, reply)
-            return
-        }
-        guard let active, active.id == id else {
-            reply(nil, "This capture has ended.")
-            return
-        }
-        active.receive(op, body, reply)
-    }
-}
-
 /// A distinct delegate per request keeps callbacks from a dismissed picker,
 /// delayed permission prompt or retired document out of the next session.
 /// Photos can deliver a large iCloud resource in pieces. Keep the same bound

@@ -151,6 +151,16 @@ def android_resources(source, output, network):
     (output / "AndroidManifest.xml").write_text(manifest)
 
 
+def fieldwork(resources):
+    """Stage only the bundled fictional examples. Never read a device library."""
+    bun = shutil.which("bun") or str(Path.home() / ".bun" / "bin" / "bun")
+    data = subprocess.check_output([bun, "--no-env-file", str(ROOT / "sample.ts")], cwd=APP)
+    target = resources / "Fieldwork.json"
+    if target.is_symlink():
+        raise SystemExit("Unexpected Fieldwork resource")
+    target.write_bytes(data)
+
+
 def voice_models(resources):
     """Stage only the checked offline models and their notices, outside Web."""
     target = resources / "TinyASR"
@@ -200,9 +210,16 @@ def main():
         web("android", source, args.output / "assets" / "web", hub, journal)
         android_resources(args.output / "assets/web/icon.svg", args.output, bool(hub or journal))
     else:
-        web(args.platform, source, args.output / "Web", hub, journal)
+        if args.platform == "macos":
+            web(args.platform, source, args.output / "Web", hub, journal)
+        else:
+            # Remove only the bundle staged by earlier incremental iOS builds.
+            old = args.output / "Web"
+            if not old.is_symlink() and (old / "damai-native.js").is_file():
+                shutil.rmtree(old)
         apple_icons(args.output, args.cache, args.platform, args.sdk)
         if args.platform == "ios":
+            fieldwork(args.output)
             voice_models(args.output)
 
 
