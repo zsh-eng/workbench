@@ -435,7 +435,7 @@ function highlight(hit: SearchHit, mobile: boolean) {
   return nodes;
 }
 function searchResult(h: SearchHit, mode: Mode): Option {
-  const full = mode === "search" && h.field === "body";
+  const full = mode === "search" && h.to > h.from;
   const name = displayName(h.path);
   const offset = full ? -1 : h.snippet.indexOf(name);
   const match =

@@ -83,22 +83,27 @@ export function lineCounter(source: string) {
   };
 }
 
-export function excerpt(source: string, match: Span, needles: string[]) {
+export function excerpt(source: string, match: Span, needles: string[], surface: "name" | "body") {
   let start = Math.max(0, match.from - 54);
   let end = Math.min(source.length, Math.max(match.to + 82, start + 170));
   if (start && /[\udc00-\udfff]/.test(source[start]!)) start--;
   if (end < source.length && /[\udc00-\udfff]/.test(source[end]!)) end++;
-  const snippet =
-    (start ? "…" : "") + source.slice(start, end).trim() + (end < source.length ? "…" : "");
+  const window = source.slice(start, end).trimStart();
+  const snippet = (start ? "…" : "") + window.trimEnd() + (end < source.length ? "…" : "");
   const normalized = fold(snippet);
   const ranges: Span[] = [];
+  // Reserve the actual editor target, even if a second term uses up all
+  // 32 marks. The snippet can contain an earlier, unrelated file title.
+  const origin = end - window.length - (start ? 1 : 0);
+  const first = surface === "body" ? match.from - origin : 0;
+  if (surface === "body") ranges.push({ from: first, to: match.to - origin });
   for (const term of needles) {
     let cursor = 0;
     while (ranges.length < 32 && term) {
       const found = normalized.indexOf(term, cursor);
       if (found < 0) break;
       const span = sourceSpan(snippet, found, term.length);
-      ranges.push(span);
+      if (span.from >= first) ranges.push(span);
       cursor = found + term.length;
     }
   }

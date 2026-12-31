@@ -369,6 +369,29 @@ for (const [action, replacement] of [
   });
 }
 
+test("a filename matching the heading cannot mask a replaced body result", async ({ app }) => {
+  await addNote(app, "Pigment", "# Pigment\ncobalt coast");
+  await key(app, "Mod+Shift+f");
+  const rail = app.getByRole("search", { name: "Vault" });
+  const input = rail.getByRole("combobox");
+  const row = rail.getByRole("option", { selected: true });
+  await input.fill("file:Pigment body:cobalt");
+  await expect(row.getByText("L2")).toBeVisible();
+  await expect(row.locator("mark")).toHaveText("cobalt");
+  await expect(row).toContainText("coast");
+
+  const gate = await holdPublication(app, "# Pigment\ncobalt sale");
+  await input.focus();
+  await key(app, "Mod+Enter");
+  await gate.evaluate((job) => job.resume());
+  await expect(row).toContainText("sale");
+  await expect(input).toBeFocused();
+  await expect(panes(app)).toHaveCount(1);
+  await key(app, "Mod+Enter");
+  await expect(panes(app)).toHaveCount(2);
+  await expect(editor(app).locator(".dm-pulse")).toHaveText("cobalt");
+});
+
 test("vault search reveals a scrolled-away hit before opening beside", async ({ app }) => {
   await app.setViewportSize({ width: 1024, height: 380 });
   await key(app, "Mod+Shift+f");
