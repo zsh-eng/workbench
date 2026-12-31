@@ -173,6 +173,7 @@ final class JournalSound: UIView {
         button.configuration?.background.backgroundColor = JournalChrome.ink
         button.configuration?.baseForegroundColor = .systemBackground
         button.accessibilityTraits.insert(.startsMediaSession)
+        JournalButtonPress.playback.install(on: button)
         button.addAction(UIAction { [weak self] _ in
             if let self { track?.play(from: self) }
         }, for: .touchUpInside)
@@ -201,6 +202,7 @@ final class JournalSound: UIView {
         if let transcription { control = transcription }
         else {
             control = JournalChrome.button("text.quote", "Transcribe", "journal.transcribe", size: 15, glass: false)
+            JournalButtonPress.transcript.install(on: control)
             control.configuration?.baseForegroundColor = JournalChrome.action
             control.configuration?.background.backgroundInsets = .init(top: 4, leading: 7, bottom: 14, trailing: 1)
             control.configuration?.contentInsets = .init(top: 0, leading: 6, bottom: 10, trailing: 0)
@@ -253,6 +255,7 @@ final class JournalSound: UIView {
 
     private func configure(_ body: JournalBody, track: JournalTrack) {
         self.track?.detach(self)
+        JournalButtonPress.reset(button)
         self.track = track
         wave.peaks = body.peaks ?? []
         wave.compact = track.writer != nil
@@ -266,7 +269,11 @@ final class JournalSound: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { track?.detach(self) } else { track?.attach(self) }
+        if window == nil {
+            JournalButtonPress.reset(button)
+            if let transcription { JournalButtonPress.reset(transcription) }
+            track?.detach(self)
+        } else { track?.attach(self) }
     }
 
     override func layoutSubviews() {
@@ -289,6 +296,7 @@ final class JournalSound: UIView {
 
     private func availability() {
         button.isEnabled = Self.capture == nil && track?.source != nil
+        if !button.isEnabled { JournalButtonPress.reset(button) }
         wave.isUserInteractionEnabled = button.isEnabled && track?.loading == nil
         wave.accessibilityTraits = wave.isUserInteractionEnabled ? .adjustable : [.adjustable, .notEnabled]
     }

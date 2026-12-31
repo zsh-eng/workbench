@@ -131,6 +131,87 @@ enum JournalChrome {
     }
 }
 
+// Only for plain controls whose artwork lives inside their hit target.
+// Glass and UIKit's navigation controls already handle their own feedback.
+@MainActor
+final class JournalButtonPress: NSObject {
+    static let day = JournalButtonPress(travel: 3.6)
+    static let playback = JournalButtonPress(travel: 4.2)
+    static let transcript = JournalButtonPress(travel: 2.6)
+    private static let key = "journal.buttonPress"
+    private let travel: CGFloat
+
+    private init(travel: CGFloat) { self.travel = travel }
+
+    func install(on control: UIControl) {
+        control.addTarget(self, action: #selector(down), for: [.touchDown, .touchDragEnter])
+        control.addTarget(self, action: #selector(releaseInside), for: .touchUpInside)
+        control.addTarget(self, action: #selector(cancel), for: [.touchDragExit, .touchUpOutside, .touchCancel])
+    }
+
+    @objc private func down(_ sender: UIControl) { show(.press, on: sender) }
+    @objc private func releaseInside(_ sender: UIControl) { show(.release, on: sender) }
+    @objc private func cancel(_ sender: UIControl) { show(.cancel, on: sender) }
+
+    static func reset(_ control: UIControl) {
+        let layer = control.layer
+        guard !CATransform3DIsIdentity(layer.sublayerTransform) || layer.animation(forKey: key) != nil else { return }
+        layer.removeAnimation(forKey: key)
+        UIView.performWithoutAnimation { layer.sublayerTransform = CATransform3DIdentity }
+    }
+
+    private enum Phase { case press, release, cancel }
+
+    private func show(_ phase: Phase, on control: UIControl) {
+        guard JournalChrome.moving, control.isEnabled, control.window != nil else {
+            Self.reset(control)
+            return
+        }
+        let layer = control.layer
+        guard phase == .press || !CATransform3DIsIdentity(layer.sublayerTransform) else { return }
+        // Bound the total travel in points. The control, scroll layout and
+        // accessibility frame stay still even if a finger crosses its edge.
+        let amount = min(0.10, travel / max(1, control.bounds.width))
+        let scale = phase == .press ? 1 - amount : 1
+        let target = CATransform3DMakeScale(scale, scale, 1)
+        let start = (layer.presentation() ?? layer).sublayerTransform
+        UIView.performWithoutAnimation { layer.sublayerTransform = target }
+
+        // A scroll view can deliver both ends of a tap in one frame. Start
+        // at the visible scale and include a short dip instead of snapping.
+        if phase == .release, start.m11 > 1 - amount * 0.4 {
+            let tap = CAKeyframeAnimation(keyPath: "sublayerTransform")
+            let scales: [CGFloat] = [start.m11, 1 - amount * 0.64, 1 + amount * 0.07, 1]
+            tap.values = scales.map {
+                NSValue(caTransform3D: CATransform3DMakeScale($0, $0, 1))
+            }
+            tap.keyTimes = [0, 0.2, 0.65, 1]
+            let turn = CAMediaTimingFunction(name: .easeInEaseOut)
+            tap.timingFunctions = [CAMediaTimingFunction(name: .easeOut), turn, turn]
+            tap.duration = 0.24
+            layer.add(tap, forKey: Self.key)
+            return
+        }
+
+        let animation: CABasicAnimation
+        if phase == .release {
+            let spring = CASpringAnimation(perceptualDuration: 0.24, bounce: 0.42)
+            spring.duration = spring.settlingDuration
+            animation = spring
+        } else {
+            animation = CABasicAnimation()
+            animation.duration = phase == .press ? 0.095 : 0.12
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        }
+        animation.keyPath = "sublayerTransform"
+        animation.fromValue = NSValue(caTransform3D: start)
+        animation.toValue = NSValue(caTransform3D: target)
+        // One keyed animation. A new gesture takes over immediately, with
+        // no delayed completion that can bounce a cancelled or reused cell.
+        layer.add(animation, forKey: Self.key)
+    }
+}
+
 // A static drawing behind the scroll view. No live blur on messages,
 // scroll-linked wallpaper or per-frame path generation.
 @MainActor

@@ -249,6 +249,10 @@ private final class Month: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         load?.cancel()
+        for day in days {
+            if day.isHighlighted { day.isHighlighted = false }
+            JournalButtonPress.reset(day)
+        }
     }
 
     func show(_ month: Date, calendar: Calendar, store: JournalLocal, kind: JournalKind?,
@@ -336,6 +340,7 @@ private final class JournalDay: UIControl {
                                                                   maximumPointSize: 22)
         addSubview(label)
         isAccessibilityElement = true
+        JournalButtonPress.day.install(on: self)
         addAction(UIAction { [weak self] _ in
             guard let self else { return }
             tap?(key)
@@ -391,13 +396,7 @@ private final class JournalDay: UIControl {
         label.frame = disc.frame.insetBy(dx: 2, dy: 0)
     }
     override var isHighlighted: Bool {
-        didSet {
-            let scale: CGFloat = isHighlighted && JournalChrome.moving ? 0.91 : 1
-            UIView.animate(withDuration: JournalChrome.moving ? 0.14 : 0, delay: 0,
-                           options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self.transform = CGAffineTransform(scaleX: scale, y: scale)
-            }
-        }
+        didSet { alpha = isHighlighted && !JournalChrome.moving ? 0.65 : 1 }
     }
 }
 #endif
