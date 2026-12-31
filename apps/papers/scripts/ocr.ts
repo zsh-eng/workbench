@@ -185,13 +185,26 @@ export function repaired(page: number, lines: string[], raw: string, sheets: str
 }
 
 type Page = ReturnType<typeof repaired>;
-const note = /^<sup>\d+<\/sup>/;
+const note = /^<sup>(\d+)<\/sup>/;
 
 // Keep physical sheet markers. A divided word belongs to the sheet on
 // which it ends. Report every move, including the original spelling.
 export function assemble(pages: Page[], review: (line: string) => void) {
   const bodies = pages.map((p) => [...p.blocks]);
+  let previousNote: number | undefined;
   for (const [i, blocks] of bodies.entries()) {
+    // A misread reference can agree with its own footnote. Check the sequence
+    // of note bodies across sheets too. Chapters may restart numbering, so
+    // leave the source untouched and flag jumps for review.
+    for (const block of blocks) {
+      const marker = block.match(note);
+      if (!marker) continue;
+      const number = Number(marker[1]);
+      if (previousNote !== undefined && number !== previousNote + 1) {
+        review(`Check footnote on sheet ${i + 1}. Note ${number} follows note ${previousNote}.`);
+      }
+      previousNote = number;
+    }
     let notes = blocks.findIndex((b) => note.test(b));
     const previous = bodies[i - 1];
     if (

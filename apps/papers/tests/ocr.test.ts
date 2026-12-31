@@ -62,6 +62,22 @@ it("retains sentence dashes and separates continued footnotes", () => {
   expect(output[1]).toBe("Body.\n\n---\n\nfood.\n\n<sup>2</sup> More.");
 });
 
+it("flags a repeated misread even when the marker and its footnote agree", () => {
+  const example = (...blocks: string[]) => ({ blocks, edits: 0, omit: [] });
+  const warnings: string[] = [];
+  const pages = [
+    example("First.<sup>6</sup> Next.<sup>7</sup>", "<sup>6</sup> One.", "<sup>7</sup> Two."),
+    example("Intervening page with x<sup>2</sup>."),
+    example("Last.<sup>4</sup>", "<sup>4</sup> Three."),
+  ];
+  const output = assemble(pages, (line) => warnings.push(line));
+  expect(warnings).toEqual(["Check footnote on sheet 3. Note 4 follows note 7."]);
+  expect(output[2]).toBe("Last.<sup>4</sup>\n\n---\n\n<sup>4</sup> Three.");
+  pages[2] = example("Last.<sup>8</sup>", "<sup>8</sup> Three.");
+  assemble(pages, (line) => warnings.push(line));
+  expect(warnings).toHaveLength(1);
+});
+
 it("rejects refusals, mismatched markers, bad joins and dropped content", () => {
   expect(() => repaired(1, lines, "ERROR: Cannot read the image")).toThrow(/declined/);
   expect(() => page({ page: 3 })).toThrow();
