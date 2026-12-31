@@ -96,6 +96,14 @@ it("batches writes, excludes extra payloads and resolves superseded searches eve
   await client.update([{ ...entries[0]!, text: "changed" }], ["400"]);
   expect((await client.search("changed"))[0]?.id).toBe("0");
   expect(await client.metadata("400")).toBeUndefined();
+  const draft = "🐚\n\n## Shore\n\nSecond\n------\n\n~~~\n# Fenced";
+  const headings = await client.draftHeadings(draft);
+  expect(headings.map((h) => [h.title, draft.slice(h.from, h.to)])).toEqual([
+    ["Shore", "## Shore"],
+    ["Second", "Second\n------"],
+  ]);
+  expect((await client.metadata("0"))?.headings).toEqual([]);
+  expect(await client.search("Shore")).toEqual([]);
   const pending = client.search("lines");
   const refresh = client.search("lines", {}, "sidebar");
   client.dispose();

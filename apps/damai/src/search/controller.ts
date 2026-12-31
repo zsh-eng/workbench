@@ -1,4 +1,5 @@
 import { VaultIndex } from "./index";
+import { parseNote } from "./links";
 import type { NoteLink, SearchEntry, SearchOptions } from "./types";
 
 // The sidebar can stay open while Quick open or link completion is searching.
@@ -7,6 +8,7 @@ export type Operation =
   | { type: "write"; reset: boolean; entries: SearchEntry[]; removed: readonly string[] }
   | { type: "search"; query: string; options: SearchOptions; channel?: SearchChannel }
   | { type: "metadata" | "outgoing" | "backlinks"; id: string }
+  | { type: "draftHeadings"; text: string }
   | { type: "resolve"; id: string; destination: string; syntax: NoteLink["syntax"] }
   | { type: "cancel"; channel?: SearchChannel };
 
@@ -63,6 +65,10 @@ export function createIndexHandler(
     switch (op.type) {
       case "metadata":
         return index.metadata(op.id);
+      case "draftHeadings":
+        // A draft can change Markdown structure without touching the heading's
+        // characters. Inspect it without publishing the draft to vault search.
+        return parseNote("", op.text).metadata.headings;
       case "outgoing":
         return index.outgoing(op.id);
       case "backlinks":

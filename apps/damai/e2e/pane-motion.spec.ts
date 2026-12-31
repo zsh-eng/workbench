@@ -195,3 +195,84 @@ test("rail toggles act on the selected pane even when their icons are in another
   await expect(first).toBeVisible();
   await expect(second).toHaveCount(0);
 });
+
+test("a shared outline targets the exact heading through unsaved edits and a pane switch", async ({
+  app,
+}) => {
+  const body = "# Coast\n\n## Tide\n\nFirst\n\n## Tide\n\nSecond";
+  await addNote(app, "Navigation", body);
+  await key(app, "Mod+Backslash");
+  const left = panes(app).first().locator(".cm-content");
+  const right = panes(app).last().locator(".cm-content");
+  await left.focus();
+  await panes(app).last().getByRole("button", { name: "Note details", exact: true }).click();
+  const panel = app.getByRole("complementary", { name: "Note details" });
+  await panel.getByRole("button", { name: "Outline", exact: true }).click();
+  const rows = panel.getByRole("button", { name: "Tide", exact: true });
+  await expect(rows).toHaveCount(2);
+
+  // Stall the checkpoint, then the first draft validation. Keep the real
+  // editor, mirrored changes, index and draft journal running throughout.
+  const gate = await app.evaluateHandle(() => {
+    const post = Worker.prototype.postMessage;
+    let save: (() => void) | undefined;
+    let verify: (() => void) | undefined;
+    let hold = true;
+    let validated = false;
+    Worker.prototype.postMessage = function (message, ...args) {
+      const send = () => Reflect.apply(post, this, [message, ...args]);
+      if (!save && message.base && message.text?.startsWith("🐚")) save = send;
+      else if (hold && message.type === "draftHeadings") {
+        hold = false;
+        this.addEventListener("message", function receive(e) {
+          if (e.data.request !== message.request) return;
+          validated = true;
+          this.removeEventListener("message", receive);
+        });
+        verify = send;
+      } else send();
+    };
+    return {
+      saving: () => !!save,
+      waiting: () => !!verify,
+      verify: () => verify!(),
+      validated: () => validated,
+      restore: () => {
+        Worker.prototype.postMessage = post;
+        save!();
+      },
+    };
+  });
+  await left.focus();
+  await key(app, "Mod+a");
+  await key(app, "ArrowLeft");
+  await app.keyboard.insertText("🐚 along the water\n\n");
+  await expect.poll(() => gate.evaluate((job) => job.saving())).toBe(true);
+  await rows.last().click();
+  await expect.poll(() => gate.evaluate((job) => job.waiting())).toBe(true);
+  await right.focus();
+  await gate.evaluate((job) => job.verify());
+  await expect.poll(() => gate.evaluate((job) => job.validated())).toBe(true);
+  await expect(right).toBeFocused();
+  await expect(app.locator(".dm-pulse")).toHaveCount(0);
+
+  await left.focus();
+  await rows.last().click();
+  await expect(left).toBeFocused();
+  const heading = left.locator(".cm-line").filter({ has: app.locator(".dm-pulse") });
+  await expect(heading).toContainText("Tide");
+  await expect(heading.locator("xpath=following-sibling::*[normalize-space()][1]")).toHaveText(
+    "Second",
+  );
+  await expect(right.locator(".dm-pulse")).toHaveCount(0);
+
+  // The heading characters all survive this edit but now live in a fence.
+  await key(app, "Mod+a");
+  await key(app, "ArrowLeft");
+  await app.keyboard.insertText("~~~\n");
+  await rows.first().click();
+  await expect(app.getByText("This heading changed.", { exact: true })).toBeVisible();
+  await expect(panes(app)).toHaveCount(2);
+  await gate.evaluate((job) => job.restore());
+  await expect(rows).toHaveCount(0);
+});

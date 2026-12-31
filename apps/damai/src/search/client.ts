@@ -105,6 +105,9 @@ export class SearchClient {
   search(query: string, options: SearchOptions = {}, channel: SearchChannel = "interactive") {
     return this.send<SearchHit[]>({ type: "search", query, options, channel });
   }
+  draftHeadings(text: string) {
+    return this.send<NoteMetadata["headings"]>({ type: "draftHeadings", text });
+  }
   metadata(id: string) {
     return this.send<NoteMetadata | undefined>({ type: "metadata", id });
   }

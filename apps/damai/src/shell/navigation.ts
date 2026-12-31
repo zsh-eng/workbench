@@ -3,13 +3,13 @@ import { PdfPositions } from "./pdfPositions";
 import { UndoMemory } from "../editor/undo";
 import { editOnPhone } from "../editor/phone-writing";
 import { EditorView } from "@codemirror/view";
-import { StateEffect, type ChangeDesc, type ChangeSet } from "@codemirror/state";
+import { StateEffect, type ChangeDesc, type ChangeSet, type Text } from "@codemirror/state";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { destination, external, stem } from "../search/links";
 import { displayName, directory } from "../vault/records";
 import { fileBlob } from "../vault/transfer";
 import type { Entry } from "../vault/types";
-import type { SearchHit, Span } from "../search/types";
+import type { NoteMetadata, SearchHit, Span } from "../search/types";
 import {
   active,
   clean,
@@ -255,6 +255,59 @@ export class Navigation {
     this.w.update({ layout, recents, layer: undefined, drawer: undefined, leader: false });
     this.bring(layout, seek, keyboard);
   }
+  private headingRequest = 0;
+  private outlines = new WeakMap<Text, Promise<NoteMetadata["headings"]>>();
+  // Use one worker parse per immutable draft, even as the user filters the
+  // palette. Never parse a large document for every character they type.
+  private draftOutline(doc: Text) {
+    let task = this.outlines.get(doc);
+    if (!task) {
+      task = this.w.index.draftHeadings(doc.toString());
+      this.outlines.set(doc, task);
+      void task.catch(() => this.outlines.delete(doc));
+    }
+    return task;
+  }
+  async outline(source: Entry) {
+    const buffer = this.w.documents.get(source);
+    const { doc } = buffer;
+    const headings =
+      buffer.pending || buffer.basis !== source
+        ? await this.draftOutline(doc)
+        : ((await this.w.index.metadata(source.id))?.headings ?? []);
+    return { doc, headings };
+  }
+  async openHeading(source: Entry, heading: Span) {
+    const request = ++this.headingRequest;
+    const { w } = this;
+    const changed = () => w.notify("This heading changed.");
+    if (source !== w.current || source.kind !== "note" || source.deleted) return changed();
+    const buffer = w.documents.get(source);
+    const seek = buffer.basis === source && projectHit(heading, buffer.pending);
+    if (!seek) return changed();
+
+    if (buffer.pending) {
+      // The normal path uses the saved outline immediately. For an unsaved
+      // document, also rule out a prefix or fence that invalidated this row.
+      // Never resolve by title. Identical headings can share a page.
+      const { layout, layer, drawer, detail } = w.state;
+      const focused = document.activeElement;
+      const { doc } = buffer;
+      const rows = await this.draftOutline(doc);
+      if (
+        request !== this.headingRequest ||
+        w.state.layout !== layout ||
+        w.state.layer !== layer ||
+        w.state.drawer !== drawer ||
+        w.state.detail !== detail ||
+        document.activeElement !== focused ||
+        buffer.doc !== doc
+      )
+        return;
+      if (!rows.some((row) => row.from === seek.from && row.to === seek.to)) return changed();
+    }
+    this.open(source.id, { seek });
+  }
   openHit(hit: SearchHit, beside: boolean) {
     const side = beside ? "right" : undefined;
     if (hit.to <= hit.from) return this.open(hit.id, { side });
@@ -269,6 +322,7 @@ export class Navigation {
     file: string,
     opts: { pane?: string; tab?: string; side?: Side; seek?: Seek; keyboard?: boolean } = {},
   ) => {
+    this.headingRequest++;
     const { vault, state } = this.w,
       entry = vault.entries.get(file);
     if (!entry || entry.deleted) {
