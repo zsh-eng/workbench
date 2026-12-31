@@ -147,7 +147,7 @@ final class JournalDocument: UIViewController, UITextFieldDelegate {
         surface.onEdit = { [weak self] in self?.edited() }
         surface.onLink = { [weak self] target, _, _ in
             guard let url = Browser.webURL(target) else { return }
-            self?.present(Browser.preview(url), animated: true)
+            self?.present(Browser.preview(url), animated: JournalChrome.moving)
         }
         writer.draftStatus = { [weak self] error in
             guard let self, !sending else { return }

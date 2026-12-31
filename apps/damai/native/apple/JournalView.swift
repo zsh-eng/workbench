@@ -908,7 +908,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             guard let self, session == nil, !stoppingVoice else { return nil }
             return actions(row)
         }
-        cell.onURL = { [weak self] url in self?.present(Browser.preview(url), animated: true) }
+        cell.onURL = { [weak self] url in self?.present(Browser.preview(url), animated: JournalChrome.moving) }
         return cell
     }
     private func updateJump() {

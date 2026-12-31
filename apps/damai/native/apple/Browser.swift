@@ -7,6 +7,103 @@ import AppKit
 import UniformTypeIdentifiers
 #endif
 
+#if os(iOS)
+/// Let the medium link sheet push the workspace back a little. UIKit owns
+/// the large sheet's depth, the presentation itself and all Safari controls.
+@MainActor
+private final class WebPreview: SFSafariViewController, UISheetPresentationControllerDelegate {
+    private weak var workspace: UIView?
+    private var dismissing = false
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard isBeingPresented, let root = presentingViewController?.viewIfLoaded,
+              CATransform3DIsIdentity(root.layer.sublayerTransform) else { return }
+        workspace = root
+        dismissing = false
+        NotificationCenter.default.addObserver(self, selector: #selector(motionChanged(_:)),
+            name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        follow(transitionCoordinator, opening: true)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Also recover a cancelled drag if UIKit declined to queue our animation.
+        if dismissing {
+            dismissing = false
+            updateDepth()
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        guard isBeingDismissed else { return } // Safari may present another screen.
+        dismissing = true
+        follow(transitionCoordinator)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if dismissing || presentingViewController == nil { releaseWorkspace() }
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        if !dismissing { follow(coordinator) }
+    }
+
+    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
+        guard !dismissing, !UIAccessibility.isReduceMotionEnabled else { return }
+        if let coordinator = transitionCoordinator {
+            follow(coordinator)
+        } else {
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+                self.updateDepth()
+            }
+        }
+    }
+
+    private func follow(_ coordinator: UIViewControllerTransitionCoordinator?, opening: Bool = false) {
+        guard let workspace else { return }
+        let leaving = dismissing
+        // The workspace is outside the sheet's transition container. Let
+        // UIKit scrub its animation with the gesture, including reversals.
+        if let coordinator, coordinator.animateAlongsideTransition(in: workspace, animation: { [weak self] _ in
+            self?.updateDepth()
+        }, completion: { [weak self] context in
+            guard let self, leaving == self.dismissing else { return }
+            if opening && context.isCancelled { self.releaseWorkspace(); return }
+            if leaving && context.isCancelled { self.dismissing = false }
+            self.updateDepth()
+        }) { return }
+        updateDepth()
+    }
+
+    @objc private func motionChanged(_ notification: Notification) {
+        workspace?.layer.removeAnimation(forKey: "sublayerTransform")
+        UIView.performWithoutAnimation { self.updateDepth() }
+    }
+
+    private func updateDepth() {
+        guard let workspace else { return }
+        let inset = !dismissing && !UIAccessibility.isReduceMotionEnabled &&
+            sheetPresentationController?.selectedDetentIdentifier == .medium &&
+            workspace.traitCollection.horizontalSizeClass == .compact &&
+            workspace.traitCollection.verticalSizeClass == .regular
+        // Keep the navigation controller's transform and the Notes sidebar's
+        // independently translated page intact. No layout or scroll changes.
+        workspace.layer.sublayerTransform = inset ? CATransform3DMakeScale(0.972, 0.972, 1) : CATransform3DIdentity
+    }
+
+    private func releaseWorkspace() {
+        NotificationCenter.default.removeObserver(self,
+            name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        workspace?.layer.sublayerTransform = CATransform3DIdentity
+        workspace = nil
+    }
+}
+#endif
+
 struct Shortcut {
     let title: String
     let id: String
@@ -63,10 +160,11 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         // this scrollable preview. Safari owns the page menu and Reader.
         let configuration = SFSafariViewController.Configuration()
         configuration.barCollapsingEnabled = false
-        let sheet = SFSafariViewController(url: url, configuration: configuration)
+        let sheet = WebPreview(url: url, configuration: configuration)
         sheet.dismissButtonStyle = .close
         sheet.modalPresentationStyle = .pageSheet
         if let presentation = sheet.sheetPresentationController {
+            presentation.delegate = sheet
             presentation.detents = [.medium(), .large()]
             presentation.selectedDetentIdentifier = .medium
             presentation.prefersGrabberVisible = true
