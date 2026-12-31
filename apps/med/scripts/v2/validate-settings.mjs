@@ -534,4 +534,32 @@ export async function agentSettings({ page, check, row }) {
     "deferred effort stays legible at phone width",
     (await compact.textContent()).includes("Persistent · Next") && (await readable()),
   );
+
+  // Both the sheet and its picker are in portals. Neither may outlive
+  // the button that opened it when the composer changes width.
+  await compact.press("Enter");
+  await model.press("Enter");
+  await search.waitFor();
+  await page.setViewportSize({ width: 1460, height: 840 });
+  await search.waitFor({ state: "hidden", timeout: 3000 });
+  await settle(page);
+  check(
+    "opening out of the phone layout closes both menus and keeps keyboard focus on settings",
+    (await focused(mode)) || (await focused(model)),
+  );
+  await model.press("Enter");
+  await search.waitFor();
+  await page.setViewportSize({ width: 390, height: 820 });
+  await compact.waitFor();
+  await settle(page);
+  check(
+    "a narrow composer takes focus from a disappearing picker without losing the draft",
+    !(await search.isVisible()) &&
+      (await focused(compact)) &&
+      (await editor.inputValue()) === "Keep my draft",
+  );
+  await editor.focus();
+  await page.setViewportSize({ width: 1460, height: 840 });
+  await mode.waitFor();
+  check("resizing around a draft leaves focus in the message box", await focused(editor));
 }

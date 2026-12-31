@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
-import { useId } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import type { OwnedSetting } from "@/shared/owned-session";
 import { ComposerModel, SettingMenu } from "@/v2/app/ComposerModel";
 import type { ComposerSettings } from "@/v2/app/use-composer-settings";
@@ -157,28 +157,70 @@ function SettingsPanel({ settings, compact }: { settings: ComposerSettings; comp
     </Popover.Root>
   );
 }
+
+// Render only the controls in use. Hiding the others with CSS would
+// leave their menus in the document after a resize hides the trigger.
 export function AgentBar({ settings }: { settings: ComposerSettings }) {
   const { model, effort, mode, more, confirm } = settings;
+  const [compact, setCompact] = useState(false);
+  const moveFocus = useRef(false);
+  const attach = useCallback(
+    (node: HTMLDivElement | null) => {
+      const card = node?.closest<HTMLElement>('[data-slot="token-input"]');
+      if (!node || !card) return;
+      if (moveFocus.current) {
+        moveFocus.current = false;
+        const target =
+          node.querySelector<HTMLElement>("button:enabled") ?? card.querySelector("textarea");
+        target?.focus({ preventScroll: true });
+      }
+      const coarse = matchMedia("(pointer: coarse)");
+      // Measure the whole card once at mount, then only on resize. A turn
+      // adding Stop or an effort notice must not change the layout.
+      const measure = () => {
+        const width = card.clientWidth;
+        if (!width) return;
+        // At 40px apiece the five touch controls need 60px more room.
+        const next = width <= (coarse.matches ? 628 : 568);
+        if (next === compact) return;
+        moveFocus.current =
+          node.contains(document.activeElement) || !!node.querySelector('[aria-expanded="true"]');
+        setCompact(next);
+      };
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(card);
+      coarse.addEventListener("change", measure);
+      return () => {
+        observer.disconnect();
+        coarse.removeEventListener("change", measure);
+      };
+    },
+    [compact],
+  );
   if (!model && !effort && !mode && !more.length) return null;
   return (
     <>
-      <div {...stylex.props(styles.wide)}>
-        {/* Status follows the effort. Its arrival or expiry must never
-            move the permissions target under the pointer. */}
-        {mode && (
-          <div {...stylex.props(styles.mode, !!current(mode)?.confirm && styles.caution)}>
-            <SettingMenu {...settings} setting={mode} />
-          </div>
+      <div ref={attach} {...stylex.props(styles.bar)}>
+        {compact ? (
+          <SettingsPanel settings={settings} compact />
+        ) : (
+          <>
+            {/* Status follows the effort. Its arrival or expiry must never
+              move the permissions target under the pointer. */}
+            {mode && (
+              <div {...stylex.props(styles.mode, !!current(mode)?.confirm && styles.caution)}>
+                <SettingMenu {...settings} setting={mode} />
+              </div>
+            )}
+            {(model || effort) && (
+              <div {...stylex.props(styles.model)}>
+                <ComposerModel inThread {...settings} />
+              </div>
+            )}
+            {more.length > 0 && <SettingsPanel settings={settings} compact={false} />}
+          </>
         )}
-        {(model || effort) && (
-          <div {...stylex.props(styles.model)}>
-            <ComposerModel inThread {...settings} />
-          </div>
-        )}
-        {more.length > 0 && <SettingsPanel settings={settings} compact={false} />}
-      </div>
-      <div {...stylex.props(styles.compact)}>
-        <SettingsPanel settings={settings} compact />
       </div>
       {confirm && <ConfirmMode confirm={confirm} />}
     </>
@@ -203,35 +245,16 @@ export function SettingProblem({ settings }: { settings: ComposerSettings }) {
   );
 }
 
-// Leave room for both “Default permissions” and a deferred effort
-// without moving to a different layout when the notice arrives.
-// The five touch controls each reserve 40px instead of 28.
-const narrow = "@container (max-width: 540px)";
-const narrowTouch = "@container (max-width: 600px)";
 const touch = "@media (pointer: coarse)";
 // At this width the five 40px buttons leave under 112px for settings.
 const smallTools = "@container (max-width: 312px)";
 const styles = stylex.create({
-  wide: {
-    display: {
-      default: "flex",
-      [narrow]: "none",
-      [touch]: { default: "flex", [narrowTouch]: "none" },
-    },
+  bar: {
+    display: "flex",
     minWidth: 0,
     flex: "1",
     alignItems: "center",
     gap: 2,
-  },
-  compact: {
-    display: {
-      default: "none",
-      [narrow]: "flex",
-      [touch]: { default: "none", [narrowTouch]: "flex" },
-    },
-    minWidth: 0,
-    flex: "1",
-    alignItems: "center",
   },
   model: { display: "flex", minWidth: 0, maxWidth: 248 },
   mode: { display: "flex", minWidth: 0, flexShrink: 0, maxWidth: 160, borderRadius: radius.pill },
