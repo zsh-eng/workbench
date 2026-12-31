@@ -739,9 +739,6 @@ follows the agent live. A host that closes leaves the holders running. See
 ## Editing and file writes
 
 Eligible worktree and local files open in CodeMirror in Vim Normal mode.
-Saved columns and symbol previews use the [same character boundaries](../../packages/markdown-editor/selection.ts)
-as Papers and Damai. A stale offset inside an emoji or accented letter
-places the caret at the start of that character.
 Commit snapshots, dropped files, and files above the edit limit use Pierre.
 Opening a file never writes it. Drafts and undo history live in a bounded
 store for each `App` (`web/data/editor-drafts.ts`), and closing a dirty editor
@@ -758,6 +755,11 @@ differs from the text that its draft started from: a watch event found it,
 or the file read again differs. After a save, Med reads the file again. A disposable worker gives syntax
 decorations; a generation number stops an older result from coloring newer
 text.
+
+The Classic file editor shares [selection handling](../../packages/markdown-editor/selection.ts)
+with Papers and Damai. When restoring a column or previewing a symbol, an
+offset inside an emoji or accented letter moves to the start of that
+character. V2 shows the source read-only.
 
 `POST /api/browse/write` uses the host, origin, session, and repository checks.
 It accepts a worktree source, a relative path, the expected content identity,
@@ -808,12 +810,12 @@ Column estimates sample up to 32 rows. The original cells stay in place for
 find, selection, links, keyboard scrolling and copy. Spans keep native table
 layout. One ResizeObserver adds a Tab stop only when a table overflows.
 
-KaTeX loads only for math, withKaTeX loads only for math, with
-trust disabled and expansion limits. Pele draws Mermaid diagrams near the
-viewport, and each diagram type loads on demand. Diagram links and images are
-off. Diagram colors are CSS variables that MarkdownPreview.css maps to theme
-tokens, so a theme change does not draw again. Code fences use Pierre's
-highlighter. The worker keeps the HTML of its last 32 highlighted code blocks
+KaTeX loads only for math, with trust disabled and expansion limits.
+Pele draws Mermaid diagrams near the viewport. Each diagram type loads on
+demand. Diagram links and images are off. Diagram colors use CSS variables
+that `MarkdownPreview.css` maps to theme tokens. Changing themes requires
+no redraw. Code fences use Pierre's highlighter. The worker keeps
+the HTML of its last 32 highlighted code blocks
 and 256 formulas, and a block takes it in place of a slot, so a streaming
 reply, which renders again for each update, writes only what changed.
 MarkdownPreview keeps its last 12 results by theme, options, and text, so a
