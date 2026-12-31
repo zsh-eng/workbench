@@ -105,6 +105,12 @@ struct JournalPhotoIssue: LocalizedError {
     }
 }
 
+struct JournalCalendarDay: Equatable, Sendable {
+    let message: String
+    let count: Int
+    let preview: JournalFile?
+}
+
 actor JournalLocal {
     static let personal = JournalLocal(home: URL.applicationSupportDirectory.appending(path: "Journal", directoryHint: .isDirectory))
     static let sample = JournalLocal(home: URL.applicationSupportDirectory.appending(path: "Journal Sample", directoryHint: .isDirectory),
@@ -202,17 +208,21 @@ actor JournalLocal {
             """, [.s(message)], row: entry).first
     }
 
-    // Look up a single visible month in the existing time index. An entry's
-    // capture offset can move its local date up to 14 hours either way. Keep
-    // one id per day, in the same reading order as the filtered timeline.
-    func calendarDays(_ days: Range<Int64>, kind: JournalKind?) throws -> [Int64: String] {
+    // The calendar and a day tap use the same visible heads and reading order.
+    // The newest photo is independent of which entry opens the day.
+    private typealias DayRow = (message: String, count: Int, photo: String?)
+
+    private func dayRows(_ days: Range<Int64>, kind: JournalKind?) throws -> [Int64: DayRow] {
         guard days.lowerBound >= 0, days.upperBound <= 3_000_000, days.count <= 42 else {
             throw JournalProblem.invalid
         }
+        try Task.checkCancellation()
+        if days.isEmpty { return [:] }
         let padding: Int64 = 14 * 60 * 60_000
         var sql = """
-            SELECT h.message,h.created,json_extract(CAST(r.payload AS TEXT),'$.offset')
-            FROM heads h JOIN revisions r ON r.id=h.id
+            SELECT h.message,h.created,json_extract(CAST(r.payload AS TEXT),'$.offset'),
+                   CASE WHEN h.kind='photos' THEN h.id END
+            FROM heads h JOIN revisions r ON r.id=h.id AND r.message=h.message
             WHERE h.created>=? AND h.created<?
             """
         var args: [JournalSQL.Arg] = [
@@ -224,13 +234,73 @@ actor JournalLocal {
             args.append(.s(kind.rawValue))
         }
         sql += kind == .document ? " ORDER BY h.created DESC,h.message DESC" : " ORDER BY h.created,h.message"
-        var found = [Int64: String]()
+        var found = [Int64: DayRow]()
         _ = try database().read(sql, args) { row in
             try Task.checkCancellation()
-            let day = JournalRecord.localDay(sqlite3_column_int64(row, 1), offset: Int(sqlite3_column_int(row, 2)))
-            if days.contains(day), found[day] == nil { found[day] = JournalSQL.string(row) }
+            let time = sqlite3_column_int64(row, 1), offset = sqlite3_column_int64(row, 2)
+            guard JournalRecord.validTime(time), sqlite3_column_type(row, 2) == SQLITE_INTEGER,
+                  (-840...840).contains(offset) else { throw JournalProblem.invalid }
+            let day = JournalRecord.localDay(time, offset: Int(offset))
+            guard days.contains(day) else { return }
+            if found[day] == nil { found[day] = (JournalSQL.string(row), 0, nil) }
+            found[day]?.count += 1
+            // Photo rows are visited oldest first, including the message-ID tie break.
+            if sqlite3_column_type(row, 3) != SQLITE_NULL { found[day]?.photo = JournalSQL.string(row, 3) }
         }
         return found
+    }
+
+    func calendarDays(_ days: Range<Int64>, kind: JournalKind?) throws -> [Int64: String] {
+        try dayRows(days, kind: kind).mapValues { $0.message }
+    }
+
+    func calendarMonth(_ days: Range<Int64>, kind: JournalKind?) throws -> [Int64: JournalCalendarDay] {
+        let rows = try dayRows(days, kind: kind)
+        let ids = rows.values.compactMap { $0.photo }
+        var previews = [String: JournalFile]()
+        if !ids.isEmpty {
+            // Project only the first small preview for at most 42 winning albums.
+            // A committed reference may be waiting for its bytes during backfill.
+            let slots = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            let sql = """
+                SELECT r.id,json_extract(CAST(r.payload AS TEXT),'$.body.photos[0].preview')
+                FROM revisions r JOIN refs f ON f.revision=r.id
+                 AND f.digest=json_extract(CAST(r.payload AS TEXT),'$.body.photos[0].preview.digest')
+                 AND f.size=json_extract(CAST(r.payload AS TEXT),'$.body.photos[0].preview.size')
+                WHERE r.id IN (\(slots))
+                """
+            _ = try database().read(sql, ids.map { .s($0) }) { row in
+                try Task.checkCancellation()
+                guard let file = try? decoder.decode(JournalFile.self, from: JournalSQL.bytes(row, 1)),
+                      file.valid(upTo: 4), ["image/jpeg", "image/png", "image/webp", "image/avif"].contains(file.type)
+                else { return }
+                previews[JournalSQL.string(row)] = file
+            }
+        }
+        return rows.mapValues { row in
+            JournalCalendarDay(message: row.message, count: row.count, preview: row.photo.flatMap { previews[$0] })
+        }
+    }
+
+    func calendarBounds(kind: JournalKind?) throws -> ClosedRange<Int64>? {
+        // Offsets can reorder the end days. Probe the timeline index at both
+        // ends and inspect just the adjacent civil days, never the whole log.
+        let db = try database()
+        let filter = kind == nil ? "" : " WHERE kind=?"
+        let args: [JournalSQL.Arg] = kind.map { [.s($0.rawValue)] } ?? []
+        func edge(_ newest: Bool) throws -> Int64? {
+            try Task.checkCancellation()
+            let order = newest ? "DESC" : "ASC"
+            guard let raw = try db.one("SELECT created FROM heads\(filter) ORDER BY created \(order) LIMIT 1", args)
+            else { return nil }
+            guard let time = Int64(raw), JournalRecord.validTime(time) else { throw JournalProblem.invalid }
+            let utc = JournalRecord.localDay(time)
+            let days = try dayRows(utc-1..<utc+2, kind: kind).keys
+            return newest ? days.max() : days.min()
+        }
+        guard let first = try edge(false), let last = try edge(true) else { return nil }
+        guard first <= last else { throw JournalProblem.invalid }
+        return first...last
     }
 
     func page(kind: JournalKind? = nil, edge: JournalRecord? = nil, newer: Bool = false,

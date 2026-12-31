@@ -97,6 +97,7 @@ struct JournalLocalTests {
             try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
             try await damagedAlbum(JournalLocal(home: root.appendingPathComponent("album")))
             try await calendar(JournalLocal(home: root.appendingPathComponent("calendar")))
+            try await calendarPhotos(JournalLocal(home: root.appendingPathComponent("calendar-photos")))
             try await limits(JournalLocal(home: root.appendingPathComponent("limits")))
             try await collisions(JournalLocal(home: root.appendingPathComponent("collisions")))
             for i in 0..<cases {
@@ -468,6 +469,50 @@ extension JournalLocalTests {
         try check(try await db.calendarDays(key..<key+1, kind: .photos).isEmpty)
         try check(try await db.calendarDays(key+2..<key+33, kind: nil).isEmpty)
         try await rejects(.invalid) { _ = try await db.calendarDays(key..<key+43, kind: nil) }
+    }
+
+    static func calendarPhotos(_ db: JournalLocal) async throws {
+        try check(try await db.calendarBounds(kind: nil) == nil)
+        let start: Int64 = 1_735_689_600_000
+        let key = JournalRecord.localDay(start), edge: Int64 = 14 * 60 * 60_000
+        func photo(_ name: String) -> JournalPhoto {
+            JournalPhoto(file: JournalFile(data: Data(name.utf8), type: "image/heic"),
+                         preview: JournalFile(data: Data(("small-" + name).utf8), type: "image/jpeg"),
+                         name: name, width: 60, height: 40, takenAt: nil, modifiedAt: nil)
+        }
+        let old = photo("old"), cover = photo("cover"), second = photo("second")
+        let album = JournalBody(kind: .photos, text: "", photos: [old])
+        let first = root(1, album, at: start - edge, offset: 840)
+        let tied = root(2, album, at: start, offset: 0)
+        let recent = root(3, album, at: start, offset: 0)
+        let changed = edit(4, [recent], JournalBody(kind: .photos, text: "", photos: [cover, second]))
+        // The first and last UTC events are both on the middle civil day.
+        let prior = root(5, text("Yesterday"), at: start + edge - 1, offset: -840)
+        let next = root(6, text("Tomorrow"), at: start + edge, offset: 840)
+        let last = root(7, text("Later"), at: start + edge + 1, offset: -840)
+        try await db.deliver([last, changed, tied, prior, recent, next, first])
+        let range = key-1..<key+2
+        let days = try await db.calendarMonth(range, kind: nil)
+        try check(days[key] == JournalCalendarDay(message: first.id, count: 4, preview: cover.preview))
+        try check(days[key-1] == JournalCalendarDay(message: prior.id, count: 1, preview: nil))
+        try check(try await db.calendarMonth(range, kind: .photos) ==
+                  [key: JournalCalendarDay(message: first.id, count: 3, preview: cover.preview)])
+        try check(try await db.calendarMonth(range, kind: .text)[key] ==
+                  JournalCalendarDay(message: last.id, count: 1, preview: nil))
+        try check(try await db.calendarBounds(kind: nil) == (key-1...key+1))
+        try check(try await db.calendarBounds(kind: .photos) == (key...key))
+        try check(try await db.calendarBounds(kind: .voice) == nil)
+        try check(try await db.value("SELECT count(*) FROM objects") == "0")
+        // Do not fall back to another photo, the original or a private draft.
+        try await db.inject("DELETE FROM refs WHERE digest='\(cover.preview.digest)'")
+        try check(try await db.calendarMonth(range, kind: .photos)[key] ==
+                  JournalCalendarDay(message: first.id, count: 3, preview: nil))
+        let removed = edit(8, [changed], text("Replaced"))
+        try await db.deliver([removed, root(9, album, at: 0, offset: -840)])
+        try check(try await db.calendarMonth(range, kind: .photos)[key] ==
+                  JournalCalendarDay(message: first.id, count: 2, preview: old.preview))
+        try check(try await db.calendarBounds(kind: .photos) == (0...key))
+        try check(try await db.calendarMonth(0..<1, kind: nil)[0]?.preview == old.preview)
     }
 
     static func limits(_ db: JournalLocal) async throws {
