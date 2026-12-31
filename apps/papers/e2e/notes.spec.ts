@@ -172,6 +172,10 @@ test("quote links return to the original passage and keep the draft in place whi
   await expect(quote).toHaveText("Passage");
   await quote.click();
   await expect(page.locator(".rail-entry.focused")).toContainText("A short introduction");
+  const summary = page.locator(".rail-entry .note-summary");
+  await expect(summary).toContainText("A short introduction");
+  await expect(summary).toContainText("· Passage");
+  await expect(summary).not.toContainText(">");
   await expect(page.locator(".article mark")).toContainText("A short introduction");
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }),

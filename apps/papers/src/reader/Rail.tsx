@@ -560,7 +560,9 @@ export function Notes({
                   ) : (
                     <>
                       <span className="entry-kind">Note</span>
-                      {!body && <span className="clipped note-summary">{excerpt(item)}</span>}
+                      {!body && (
+                        <span className="clipped note-summary">{excerpt(item, "collapsed")}</span>
+                      )}
                       {body && <span className="entry-time">{origin}</span>}
                     </>
                   )}
