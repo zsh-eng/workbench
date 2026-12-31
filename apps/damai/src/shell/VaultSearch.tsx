@@ -16,6 +16,7 @@ import { composingKey } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
 import { Icon, ui } from "../design/ui";
 import type { SearchHit } from "../search/types";
+import { sameSearchTarget, selectionVisible } from "./search-selection";
 import { directory, displayName } from "../vault/records";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
@@ -180,7 +181,7 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
   const [slow, setSlow] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const queued = useRef<{ beside: boolean; id?: string } | undefined>(undefined);
+  const queued = useRef<{ beside: boolean; target?: SearchHit } | undefined>(undefined);
   const caret = useRef<number | undefined>(undefined);
   const id = useId();
   const { revision, vaultSearch } = state;
@@ -263,13 +264,17 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
   const choose = useCallback(
     (hit: SearchHit, beside: boolean) => {
       const { query, results } = w.searchDraft;
-      if (
-        parked ||
-        results?.query !== query ||
-        results.revision !== w.indexedRevision ||
-        !results.hits.includes(hit)
-      )
+      if (parked || results?.query !== query || !results.hits.includes(hit)) return;
+      if (results.revision !== w.indexedRevision) {
+        // The worker has a commit, but the rail still shows a ready result
+        // until the next frame. Preserve this pick without opening stale text.
+        if (results.revision === w.state.revision) {
+          input.current?.focus({ preventScroll: true });
+          queued.current = { beside, target: hit };
+        }
         return;
+      }
+      queued.current = undefined;
       setDraft(w.rememberSearch(query, { ...results, selected: hit.id }));
       c.openHit(hit, beside);
     },
@@ -277,15 +282,16 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
   );
   const accept = useEffectEvent(() => {
     const request = queued.current;
+    if (!request || !matches || matches.revision !== w.indexedRevision) return;
     queued.current = undefined;
-    if (!request || document.activeElement !== input.current) return;
-    // Refreshing can remove the selected file. Never open its neighbor instead.
-    const hit = request.id ? hits.find((row) => row.id === request.id) : current;
-    if (hit) choose(hit, request.beside);
+    if (parked || expanded || document.activeElement !== input.current) return;
+    const { target, beside } = request;
+    const hit = target ? hits.find((row) => sameSearchTarget(target, row)) : current;
+    if (hit) choose(hit, beside);
   });
   useLayoutEffect(() => {
     if (!waiting) accept();
-  }, [waiting]);
+  }, [waiting, results]);
   useLayoutEffect(() => {
     if (!parked && !expanded)
       list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
@@ -302,12 +308,14 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
     const k = e.key;
     if (k === "Enter") {
       e.preventDefault();
+      if (e.repeat) return;
       if (expanded) {
         expand(false);
         return;
       }
+      if (matches && current && !selectionVisible(list.current)) return;
       const beside = e.ctrlKey || e.metaKey || e.altKey;
-      if (waiting) queued.current = { beside, id: refresh ? current?.id : undefined };
+      if (waiting) queued.current = { beside, target: refresh ? current : undefined };
       else if (current) choose(current, beside);
       return;
     }
@@ -320,6 +328,7 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
     else if (k === "PageUp") index = Math.max(0, active - 6);
     else return;
     e.preventDefault();
+    queued.current = undefined;
     expand(false);
     setDraft(w.rememberSearch(query, { ...matches, selected: hits[index]!.id }));
   }

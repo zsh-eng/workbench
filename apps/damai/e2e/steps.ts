@@ -41,3 +41,49 @@ export async function addNote(p: Page, name: string, content: string) {
   await p.keyboard.insertText(content);
   await key(p, "Mod+s");
 }
+
+// Leave normal rendering and real index writes live. A test can deliver a
+// specific search response before or after the next published workspace frame.
+export async function holdPublication(app: Page, text: string, query?: string) {
+  const gate = await app.evaluateHandle(
+    ({ query, text }) => {
+      const post = Worker.prototype.postMessage;
+      let publish: FrameRequestCallback | undefined;
+      let search: (() => void) | undefined;
+      Worker.prototype.postMessage = function (message, ...args) {
+        const send = () => Reflect.apply(post, this, [message, ...args]);
+        if (message.type === "search" && query && message.query === query) {
+          Worker.prototype.postMessage = post;
+          search = send;
+          return;
+        }
+        send();
+        // onItems posts the index write, then requests its publication frame
+        // synchronously. Leave the worker, rendering and all other frames live.
+        if (message.type !== "write" || message.entries[0]?.text !== text) return;
+        const frame = window.requestAnimationFrame;
+        window.requestAnimationFrame = (callback) => {
+          window.requestAnimationFrame = frame;
+          publish = callback;
+          return -1;
+        };
+        queueMicrotask(() => {
+          window.requestAnimationFrame = frame;
+        });
+      };
+      return {
+        saving: () => !!publish,
+        searching: () => !!search,
+        respond: () => search!(),
+        resume: () => requestAnimationFrame(publish!),
+      };
+    },
+    { query, text },
+  );
+  await editor(app).focus();
+  await key(app, "Mod+a");
+  await app.keyboard.insertText(text);
+  await key(app, "Mod+s");
+  await expect.poll(() => gate.evaluate((job) => job.saving())).toBe(true);
+  return gate;
+}

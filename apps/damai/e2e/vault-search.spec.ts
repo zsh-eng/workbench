@@ -1,5 +1,16 @@
 import { expect, type Locator } from "@playwright/test";
-import { addNote, button, editor, field, focus, key, panes, run, test } from "./steps";
+import {
+  addNote,
+  button,
+  holdPublication,
+  editor,
+  field,
+  focus,
+  key,
+  panes,
+  run,
+  test,
+} from "./steps";
 
 // The confirming event may arrive after compositionend with no composition flag.
 async function confirmCandidate(input: Locator) {
@@ -316,4 +327,65 @@ test("pending vault rows stay visible but only the new query can open a hit", as
   await key(app, "Enter");
   await expect(editor(app)).toBeFocused();
   await expect(editor(app).locator(".dm-pulse")).toHaveText(/hydrophone/i);
+});
+
+for (const [action, replacement] of [
+  ["retains the sidebar pick", "Revision checkpoint"],
+  ["cannot turn text into a file pick", "Revision checkpoint"],
+  ["cannot replace a passage with a different use of the word", "silence in another recording"],
+] as const) {
+  const stays = action === "retains the sidebar pick";
+  test(`a save before the next frame ${action}`, async ({ app }) => {
+    await key(app, "Mod+Shift+f");
+    const search = app.getByRole("search", { name: "Vault" });
+    const input = search.getByRole("combobox");
+    const list = search.getByRole("listbox");
+    const selected = search.getByRole("option", { selected: true });
+    await input.fill(stays ? "body:recorder" : "silence");
+    const file = stays ? "Coast/Field recordings.md" : "Coast/The shape of silence.md";
+    await expect(selected).toBeVisible();
+    if ((await selected.getAttribute("title")) !== file) await key(app, "ArrowDown");
+    await expect(selected).toHaveAttribute("title", file);
+    if (!stays) await expect(selected.getByText("L1")).toBeVisible();
+
+    const gate = await holdPublication(app, replacement);
+    await input.focus();
+    await expect(list).toHaveAttribute("aria-busy", "false");
+    await key(app, "Mod+Enter");
+    await expect(panes(app)).toHaveCount(1);
+    await gate.evaluate((job) => job.resume());
+    if (stays) {
+      await expect(panes(app)).toHaveCount(2);
+      await expect(focus(app)).toHaveAttribute("aria-label", file);
+      await expect(editor(app).locator(".dm-pulse")).toHaveText("recorder");
+    } else {
+      if (replacement.startsWith("silence"))
+        await expect(selected).toContainText("another recording");
+      else await expect(selected.getByText("L1")).toHaveCount(0);
+      await expect(selected).toHaveAttribute("title", file);
+      await expect(input).toBeFocused();
+      await expect(panes(app)).toHaveCount(1);
+    }
+  });
+}
+
+test("vault search reveals a scrolled-away hit before opening beside", async ({ app }) => {
+  await app.setViewportSize({ width: 1024, height: 380 });
+  await key(app, "Mod+Shift+f");
+  const rail = app.getByRole("search", { name: "Vault" });
+  const input = rail.getByRole("combobox");
+  const list = rail.getByRole("listbox");
+  await input.fill("ext:md");
+  const active = list.getByRole("option", { selected: true });
+  await expect(active).toBeVisible();
+  await list.evaluate((box) => (box.scrollTop = box.scrollHeight));
+  await expect(active).not.toBeInViewport();
+  await app.keyboard.down("Enter");
+  await expect(active).toBeInViewport({ ratio: 1 });
+  await app.keyboard.down("Enter");
+  await app.keyboard.up("Enter");
+  await expect(input).toBeFocused();
+  await expect(panes(app)).toHaveCount(1);
+  await key(app, "Mod+Enter");
+  await expect(panes(app)).toHaveCount(2);
 });

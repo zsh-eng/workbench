@@ -36,6 +36,7 @@ import { panes, tabSuffixes } from "./layout";
 import type { Controller } from "./controller";
 import type { Mode, State } from "./workspace";
 import type { SearchHit, Span } from "../search/types";
+import { sameSearchTarget, selectionVisible } from "./search-selection";
 import type { Text } from "@codemirror/state";
 
 const s = stylex.create({
@@ -541,6 +542,13 @@ const Result = memo(function Result({
   );
 });
 
+type Step = -8 | -1 | 1 | 8;
+function stepIndex(index: number, count: number, step: Step) {
+  return Math.abs(step) === 1
+    ? (index + count + step) % count
+    : Math.min(count - 1, Math.max(0, index + step));
+}
+
 export function Palette({
   c,
   state,
@@ -562,9 +570,11 @@ export function Palette({
   const [index, select] = useState(0);
   const field = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null);
-  const queued = useRef<{ key: string; index: number; beside: boolean; target?: Option } | null>(
-    null,
-  );
+  const queued = useRef<{
+    key: string;
+    steps: Step[];
+    enter?: { beside: boolean; target?: Option };
+  } | null>(null);
   const queryKey = mode + "|" + query;
   const [prompt, title, Symbol] = modes[mode];
   const treeFile = state.layer?.type === "palette" ? state.layer.treeFile : undefined;
@@ -723,10 +733,17 @@ export function Palette({
   const choose = useCallback(
     (row?: Option, beside = false) => {
       if (!row || waiting) return;
-      // The index sees committed data before React publishes its revision.
-      // Keep the last rows visible, but never open an obsolete text offset.
-      if (!instant && (result?.revision !== w.indexedRevision || !result?.rows.includes(row)))
-        return;
+      if (!instant) {
+        if (!result?.rows.includes(row)) return;
+        // A save reaches the worker one frame before the workspace publishes
+        // its revision. Keep the exact pick through that gap, even if the
+        // list still looks ready. A dismissed palette cannot replay a pick.
+        if (result.revision !== w.indexedRevision) {
+          if (state.layer?.type === "palette" && state.layer === w.state.layer)
+            queued.current = { key: result.key, steps: [], enter: { beside, target: row } };
+          return;
+        }
+      }
       if (row.command) return c.run(row.command);
       if (row.create) {
         void c.create(row.create).catch((e) => {
@@ -759,31 +776,39 @@ export function Palette({
         tab: row.tab,
       });
     },
-    [c, w, mode, waiting, instant, result],
+    [c, w, mode, waiting, instant, result, state.layer],
   );
   // The search worker can take longer than the next keystroke, especially
   // while opening a large vault. Never choose a row from the previous query.
   const resolveQueued = useEffectEvent(() => {
     const request = queued.current;
     if (!request || request.key !== queryKey || waiting) return;
+    // Apply navigation as soon as its rows are visible. If a save is still
+    // unpublished, choose() will retain the resolved target until it is safe.
     queued.current = null;
-    const { target } = request;
+    if (!choices.length || state.layer?.type !== "palette" || state.layer !== w.state.layer) return;
+    let next = active;
+    for (const step of request.steps) next = stepIndex(next, choices.length, step);
+    if (next !== active) select(next);
+    if (!request.enter) return;
+    const { target, beside } = request.enter;
     // The same offset can be a different heading after a concurrent edit.
     // Replay a refresh only if the original target still exists.
     const row =
       target === undefined
-        ? choices[Math.min(request.index, choices.length - 1)]
+        ? choices[next]
         : choices.find(
             (row) =>
               row.key === target.key &&
               row.file === target.file &&
-              row.headingDoc === target.headingDoc,
+              row.headingDoc === target.headingDoc &&
+              sameSearchTarget(target.hit, row.hit),
           );
-    choose(row, request.beside);
+    choose(row, beside);
   });
   useLayoutEffect(() => {
     if (!waiting) resolveQueued();
-  }, [queryKey, waiting]);
+  }, [queryKey, waiting, result]);
   if (native)
     return (
       <NativePalette
@@ -807,21 +832,34 @@ export function Palette({
         }}
       />
     );
+  function pending() {
+    if (queued.current?.key !== queryKey) queued.current = { key: queryKey, steps: [] };
+    return queued.current;
+  }
+  const grouped = mode === "commands" && !query.trim();
+  function activate(beside = false) {
+    if (
+      active >= 0 &&
+      (!waiting || result?.key === queryKey) &&
+      !selectionVisible(list.current, !mobile && !grouped)
+    ) {
+      field.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (waiting)
+      pending().enter = {
+        beside,
+        target: result?.key === queryKey ? choices[active] : undefined,
+      };
+    else choose(choices[active], beside);
+  }
   const keydown = (event: ReactKey<HTMLInputElement>) => {
     if (composingKey(event.nativeEvent)) return;
     const k = event.key,
       n = choices.length;
     if (k === "Enter") {
       event.preventDefault();
-      const beside = event.metaKey || event.ctrlKey || event.altKey;
-      if (waiting)
-        queued.current = {
-          key: queryKey,
-          index,
-          beside,
-          target: result?.key === queryKey ? choices[active] : undefined,
-        };
-      else choose(choices[active], beside);
+      if (!event.repeat) activate(event.metaKey || event.ctrlKey || event.altKey);
       return;
     }
     if (k === "Tab" && !event.shiftKey && ["open", "search", "commands"].includes(mode)) {
@@ -829,15 +867,23 @@ export function Palette({
       c.pick(mode === "open" ? "search" : mode === "search" ? "commands" : "open", query);
       return;
     }
-    if (!n) return;
-    if (k === "ArrowDown" || k === "ArrowUp" || (event.ctrlKey && (k === "n" || k === "p"))) {
+    let step: Step;
+    if (k === "ArrowDown" || (event.ctrlKey && k === "n")) step = 1;
+    else if (k === "ArrowUp" || (event.ctrlKey && k === "p")) step = -1;
+    else if (k === "PageDown") step = 8;
+    else if (k === "PageUp") step = -8;
+    else return;
+    // During a new search the previous rows only keep the list stable.
+    // Wrap arrows and clamp page moves against the incoming count instead.
+    if (waiting && result?.key !== queryKey) {
+      event.preventDefault();
+      const request = pending();
+      request.enter = undefined;
+      request.steps.push(step);
+    } else if (n) {
       event.preventDefault();
       queued.current = null;
-      select((active + n + (k === "ArrowDown" || k === "n" ? 1 : -1)) % n);
-    } else if (k === "PageDown" || k === "PageUp") {
-      event.preventDefault();
-      queued.current = null;
-      select(Math.min(n - 1, Math.max(0, active + (k === "PageDown" ? 8 : -8))));
+      select(stepIndex(active, n, step));
     }
   };
   // Only the two small, local collections use a shorter palette. Always
@@ -853,7 +899,6 @@ export function Palette({
       ? undefined
       : ({ "--palette-rows": Math.max(1, Math.min(10, capacity)) } as React.CSSProperties);
   const hasModes = mode === "open" || mode === "search" || mode === "commands";
-  const grouped = mode === "commands" && !query.trim();
   const switcher = hasModes && (
     <div
       role="group"
@@ -911,6 +956,9 @@ export function Palette({
         select(0);
       }}
       onKeyDown={keydown}
+      onBlur={() => {
+        queued.current = null;
+      }}
       spellCheck={false}
       autoCorrect="off"
       autoComplete="off"
@@ -919,7 +967,7 @@ export function Palette({
       role="combobox"
       aria-controls="suggestions"
       aria-expanded="true"
-      aria-activedescendant={active >= 0 ? "opt-" + active : undefined}
+      aria-activedescendant={!waiting && active >= 0 ? "opt-" + active : undefined}
     />
   );
   return (
@@ -977,6 +1025,7 @@ export function Palette({
         aria-label="Results"
         {...stylex.props(s.list, !mobile && !grouped && s.pinnedList, mobile && s.mobileList)}
         aria-busy={waiting}
+        aria-disabled={waiting || undefined}
       >
         {choices.length > 0 && !grouped && (
           <div
@@ -1045,7 +1094,7 @@ export function Palette({
             <button
               {...stylex.props(s.shortcut, s.action)}
               disabled={active < 0 || waiting}
-              onClick={() => choose(choices[active], true)}
+              onClick={() => activate(true)}
             >
               Open beside
               <Keys caps chord="Mod+Enter" />
@@ -1054,7 +1103,7 @@ export function Palette({
           <button
             {...stylex.props(s.shortcut, s.action, s.show)}
             disabled={active < 0 || waiting}
-            onClick={() => choose(choices[active])}
+            onClick={() => activate()}
           >
             {mode === "trash"
               ? "Restore"
