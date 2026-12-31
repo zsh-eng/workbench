@@ -294,6 +294,22 @@ export async function agentSettings({ page, check, row }) {
   await editor.press("Shift+Tab");
   await mode.filter({ hasText: "Auto" }).waitFor();
   await model.click();
+  await level("Persistent").waitFor();
+  await settle(page);
+  // Sample the open menu, after its entrance transform has finished.
+  const effortRow = () =>
+    level("Persistent").evaluate(async (el) => {
+      const transitions = [];
+      for (let box = el; box; box = box.parentElement) {
+        for (const animation of box.getAnimations()) {
+          if (Number.isFinite(animation.effect?.getComputedTiming().endTime))
+            transitions.push(animation.finished);
+        }
+      }
+      await Promise.allSettled(transitions);
+      return el.getBoundingClientRect().top;
+    });
+  const beforeEffort = await effortRow();
   await level("Persistent").click();
   await page.waitForFunction(() => document.querySelector('[data-slot="send-btn"]:disabled'));
   check(
@@ -312,8 +328,17 @@ export async function agentSettings({ page, check, row }) {
       (await page.getByText("Applies to this turn and future turns.").isVisible()) &&
       (await send.isEnabled()),
   );
+  await settle(page);
+  const liveEffort = await effortRow();
   await level("High").click();
   await model.filter({ hasText: "High · Next turn" }).waitFor();
+  await settle(page);
+  const nextEffort = await effortRow();
+  check(
+    "live and deferred notices leave the effort buttons under the pointer",
+    Math.abs(beforeEffort - liveEffort) < 1 && Math.abs(liveEffort - nextEffort) < 1,
+    JSON.stringify([beforeEffort, liveEffort, nextEffort]),
+  );
   check(
     "the provider explains deferred effort",
     await page.getByText("Change deferred. Applies next turn.").isVisible(),

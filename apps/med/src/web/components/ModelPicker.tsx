@@ -288,6 +288,13 @@ export function ModelPicker({
                 </Combobox.Group>
               )}
             </Combobox.List>
+            {/* This menu opens upward. A longer notice can grow above the
+                choices without moving the effort buttons under the pointer. */}
+            {timing?.detail && (
+              <p role="status" {...stylex.props(styles.detail)}>
+                {timing.detail}
+              </p>
+            )}
             {levels && levels.options.length > 1 && (
               <div
                 role="radiogroup"
@@ -327,11 +334,6 @@ export function ModelPicker({
                   </button>
                 ))}
               </div>
-            )}
-            {timing?.detail && (
-              <p role="status" {...stylex.props(styles.detail)}>
-                {timing.detail}
-              </p>
             )}
           </Combobox.Popup>
         </Combobox.Positioner>

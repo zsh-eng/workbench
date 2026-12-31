@@ -122,7 +122,7 @@ function SettingsPanel({ settings, compact }: { settings: ComposerSettings; comp
         >
           <Popover.Popup aria-label={title} {...stylex.props(styles.popup)}>
             <ThemeScope theme={theme} xstyle={styles.sheet}>
-              {compact && (model || effort) && <ComposerModel {...settings} />}
+              {compact && (model || effort) && <ComposerModel inThread {...settings} />}
               {menus.map((setting) => (
                 <SettingMenu key={setting.id} {...settings} setting={setting} />
               ))}
@@ -148,7 +148,7 @@ export function AgentBar({ settings }: { settings: ComposerSettings }) {
       <div {...stylex.props(styles.wide)}>
         {(model || effort) && (
           <div {...stylex.props(styles.model)}>
-            <ComposerModel {...settings} />
+            <ComposerModel inThread {...settings} />
           </div>
         )}
         {mode && (

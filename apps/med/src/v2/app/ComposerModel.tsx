@@ -41,7 +41,8 @@ export function ComposerModel({
   onChoose,
   disabled,
   pending,
-}: Control & { model?: OwnedSetting; effort?: OwnedSetting }) {
+  inThread,
+}: Control & { model?: OwnedSetting; effort?: OwnedSetting; inThread?: boolean }) {
   if (!model?.options.length)
     return effort?.options.length ? (
       <SettingMenu pending={pending} setting={effort} onChoose={onChoose} disabled={disabled} />
@@ -86,7 +87,9 @@ export function ComposerModel({
               }
             : effort?.idleOnly && disabled(effort)
               ? { label: "", detail: "Effort is available between turns." }
-              : undefined
+              : inThread && effort && effort.options.length > 1
+                ? { label: "", detail: "Reasoning effort" }
+                : undefined
       }
       trigger={styles.picker}
     />
