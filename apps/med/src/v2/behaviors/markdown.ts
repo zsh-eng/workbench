@@ -61,6 +61,8 @@ export interface MarkdownBlock {
    */
   key: string;
   node: MarkdownElement;
+  /** The exact pipe table, for pasting it back into Markdown. */
+  tableSource?: string;
   /** Its first and last line in the source, from 1. */
   start: number;
   end: number;
@@ -295,6 +297,7 @@ export function parseMarkdown(
   }
   const headings: MarkdownHeading[] = [];
   nameHeadings(tree.children, headings, new Map());
+  let sourceLines: string[] | undefined;
   const blocks: MarkdownBlock[] = [];
   const counts = new Map<string, number>();
   let previousEnd = 0;
@@ -314,6 +317,10 @@ export function parseMarkdown(
     const nth = counts.get(node.tagName) ?? 0;
     counts.set(node.tagName, nth + 1);
     blocks.push({
+      tableSource:
+        node.tagName === "table" && !marked.length && node.position
+          ? (sourceLines ??= source.split(/\r?\n/)).slice(start - 1, end).join("\n")
+          : undefined,
       signature: signatureOf(node),
       key: `${node.tagName}:${nth}`,
       node,

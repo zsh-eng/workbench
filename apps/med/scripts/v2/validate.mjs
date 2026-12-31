@@ -11,6 +11,7 @@
 // page logs an error.
 import { execFileSync } from "node:child_process";
 import { designDiffChecks, guideDiffChecks, startOnLine } from "./validate-diff-comments.mjs";
+import { tableChecks } from "./validate-tables.mjs";
 import { documentChecks } from "./validate-document.mjs";
 import { changesPanelChecks } from "./validate-changes-panel.mjs";
 import { documentFindChecks } from "./validate-document-find.mjs";
@@ -49,6 +50,7 @@ const port = Number(option("port", "6433"));
 const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
 const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
 const groups = {
+  tables: tableChecks,
   replies,
   replyDrafts,
   pictures,
@@ -1705,6 +1707,7 @@ for (const [name, run] of Object.entries(groups)) {
     await page.locator('[data-slot="med-v2-app"]').waitFor();
     await page.getByRole("listbox", { name: "Threads" }).waitFor();
     await run({
+      out,
       cli: stage.cli,
       page,
       check,

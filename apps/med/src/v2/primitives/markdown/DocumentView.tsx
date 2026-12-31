@@ -596,11 +596,16 @@ export function DocumentView({
             // diff; the others are about the block, and are under it.
             const shown = diff && diffs ? threadsOfDiff(threads, diff) : undefined;
             const beside = shown ? shown.block : threads;
+            const table = block.node.tagName === "table";
             return (
               <div
                 key={key}
                 data-md-row
-                {...stylex.props(styles.row, styles[SPACE[space]], shown && styles.rowWide)}
+                {...stylex.props(
+                  styles.row,
+                  styles[SPACE[space]],
+                  (shown || table) && styles.rowWide,
+                )}
               >
                 {shown ? (
                   <div data-slot="document-diff">
@@ -626,7 +631,7 @@ export function DocumentView({
                   <div
                     data-md-start={block.start}
                     data-md-end={block.end}
-                    {...stylex.props(styles.prose)}
+                    {...stylex.props(styles.prose, table && styles.table)}
                   >
                     <Block
                       block={block}
@@ -654,7 +659,7 @@ export function DocumentView({
                       styles.margin,
                       (showsDraft || (!starts && beside[0]?.id === active)) &&
                         styles.marginOpenFirst,
-                      shown && styles.marginUnder,
+                      (shown || table) && styles.marginUnder,
                     )}
                   >
                     {starts && (
@@ -769,7 +774,7 @@ const styles = stylex.create({
   // A row starts under the text of the row before it, and not under that
   // row's threads: a long thread goes on beside the rows that follow.
   row: { clear: "left" },
-  // A row of diffs takes the margin too, so it starts under every thread above it.
+  // A row of diffs or a table takes the margin too, so it starts under every thread above it.
   rowWide: { clear: "both" },
   // The space above a row is inside it: a row that clears a float has no margin above.
   spaceFirst: { paddingTop: 0 },
@@ -785,6 +790,7 @@ const styles = stylex.create({
     maxWidth: 680,
     minWidth: 0,
   },
+  table: { float: "none", width: "auto", maxWidth: "none" },
   // What a review file says about itself, under its title.
   about: { marginTop: 8, fontSize: 13, lineHeight: "20px", color: tokens.faint },
   // The threads of a block: level with its first line (2px above it, as a

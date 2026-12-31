@@ -10,6 +10,7 @@ import {
   type MarkdownElement,
   type MarkdownNode,
 } from "@/v2/behaviors/markdown";
+import { MarkdownTable } from "@/v2/primitives/markdown/MarkdownTable";
 import { Formula } from "@/v2/primitives/markdown/Formula";
 import { MermaidDiagram } from "@/v2/theme/diagram";
 import { useCodeTokens } from "@/v2/primitives/markdown/use-code-tokens";
@@ -41,6 +42,8 @@ export interface NodeContext {
    * around it, and its headings are a page's.
    */
   page?: boolean;
+  wideTables?: boolean;
+  tableSource?: string;
   /** The thread that is open: its words are marked more. */
   activeComment?: string;
 }
@@ -255,7 +258,10 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
   const classes = classesOf(node);
   // A page's row has no space of its own. What is inside it has.
   const row = given.page === true;
-  const context = row ? { ...given, page: false } : given;
+  const context =
+    row || given.wideTables || given.tableSource
+      ? { ...given, page: false, wideTables: false, tableSource: undefined }
+      : given;
   const id = properties.id ? context.idPrefix + String(properties.id) : undefined;
   const plain = (
     tag: string,
@@ -355,11 +361,9 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
       return <wbr key={key} />;
     case "table":
       return (
-        <div key={key} {...stylex.props(styles.tableScroll, row && styles.flush)}>
-          <table {...stylex.props(styles.table)}>
-            {renderNodes(withoutSpace(node.children), context)}
-          </table>
-        </div>
+        <MarkdownTable key={key} page={row} wide={given.wideTables} source={given.tableSource}>
+          {renderNodes(withoutSpace(node.children), context)}
+        </MarkdownTable>
       );
     case "thead":
     case "tbody":
@@ -372,12 +376,9 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
       );
     case "th":
     case "td":
-      return plain(tagName, [
-        styles.cell,
-        tagName === "th" && styles.cellHead,
-        properties.align === "center" && styles.cellCentre,
-        properties.align === "right" && styles.cellRight,
-      ]);
+      return plain(tagName, [styles.cell, tagName === "th" && styles.cellHead], {
+        align: properties.align,
+      });
     case "details":
       return plain("details", styles.fold, { open: properties.open === true ? true : undefined });
     case "summary":
@@ -599,31 +600,14 @@ const styles = stylex.create({
     backgroundColor: tokens.line,
   },
 
-  // A wide table scrolls in its own box; the column keeps its width.
-  tableScroll: {
-    marginBlock: 10,
-    marginInline: 0,
-    overflowX: "auto",
-  },
-  table: {
-    borderCollapse: "collapse",
-    fontSize: "0.93em",
-    lineHeight: 1.5,
-  },
   tablePart: {},
   cell: {
-    paddingBlock: "0.42em",
-    paddingLeft: 0,
-    paddingRight: "1.4em",
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
     borderBottomColor: tokens.line,
     textAlign: "left",
-    verticalAlign: "top",
   },
-  cellHead: { fontWeight: 560, color: tokens.muted, borderBottomColor: tokens.lineStrong },
-  cellCentre: { textAlign: "center" },
-  cellRight: { textAlign: "right" },
+  cellHead: { borderBottomColor: tokens.lineStrong },
 
   fold: { marginBlock: 10, marginInline: 0 },
   foldSummary: { cursor: "pointer", color: tokens.muted },

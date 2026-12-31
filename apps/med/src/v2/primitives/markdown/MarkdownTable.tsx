@@ -1,0 +1,139 @@
+import * as stylex from "@stylexjs/stylex";
+import { fitTable } from "@workbench/markdown-editor/tables";
+import "@workbench/markdown-editor/tables.css";
+import { type ReactNode, type RefObject, useRef } from "react";
+import { useExpiringState } from "@/v2/effects/use-expiring-state";
+import { IconButton } from "@/v2/primitives/controls";
+import { V2Icon } from "@/v2/theme/icons";
+import { markdownTable } from "@/v2/theme/markers.stylex";
+import { tokens } from "@/v2/theme/tokens.stylex";
+import { copyTableContents } from "@/web/markdown/copy";
+
+/** The same cells are the reading, selection, find and clipboard surfaces.
+ * Size them before paint, only when their block changed. Container units
+ * follow the pane as it resizes without a listener per table. */
+export function MarkdownTable({
+  children,
+  page,
+  wide,
+  source,
+}: {
+  children: ReactNode;
+  page: boolean;
+  wide?: boolean;
+  source?: string;
+}) {
+  const table = useRef<HTMLTableElement>(null);
+  const prepare = (grid: HTMLTableElement | null) => {
+    table.current = grid;
+    if (!grid) return;
+    const scroll = grid.parentElement!;
+    const release = fitTable(grid, scroll);
+    return () => {
+      table.current = null;
+      release?.();
+    };
+  };
+  return (
+    <div
+      data-slot="markdown-table"
+      {...stylex.props(styles.frame, page && styles.page, markdownTable)}
+    >
+      <div {...stylex.props(styles.scroll, wide && styles.answer)}>
+        <table ref={prepare}>{children}</table>
+      </div>
+      <TableCopy table={table} source={source} />
+    </div>
+  );
+}
+
+function TableCopy({
+  table,
+  source,
+}: {
+  table: RefObject<HTMLTableElement | null>;
+  source?: string;
+}) {
+  const [copied, signal] = useExpiringState<"copied" | "failed">(1400);
+  const status =
+    copied === "copied" ? "Table copied" : copied === "failed" ? "Couldn’t copy table" : undefined;
+  return (
+    <>
+      <IconButton
+        data-md-skip
+        aria-label="Copy table"
+        title={status}
+        xstyle={[styles.copy, copied && styles.feedback]}
+        onClick={() => {
+          if (table.current)
+            void copyTableContents(table.current, source).then(
+              () => signal("copied"),
+              () => signal("failed"),
+            );
+        }}
+      >
+        <V2Icon
+          name={copied === "copied" ? "check" : copied === "failed" ? "x" : "copy"}
+          size={14}
+        />
+      </IconButton>
+      <span role="status" data-md-skip {...stylex.props(styles.srOnly)}>
+        {status}
+      </span>
+    </>
+  );
+}
+
+const styles = stylex.create({
+  frame: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 4,
+    marginBlock: 10,
+    minWidth: 0,
+    fontSize: "0.93em",
+    lineHeight: 1.5,
+    "--table-bg": tokens.canvas,
+    "--table-heading": tokens.muted,
+    "--table-start": "0px",
+    "--table-pad-y": "0.42em",
+    "--table-actions": { default: "30px", "@media (pointer: coarse)": "38px" },
+  },
+  page: { marginBlock: 0, marginInlineEnd: -20 },
+  scroll: {
+    "--natural": "calc((var(--table-width, 72) + 1) * 1em)",
+    width: "min(var(--natural), 100% - var(--table-actions))",
+    flexShrink: 0,
+    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
+    outlineOffset: -2,
+  },
+  // Only a top-level answer may borrow space on either side of the
+  // reading column. A table in a quote or list stays inside it.
+  answer: {
+    "--available":
+      "min(var(--natural) + var(--table-actions), max(100%, min(1120px, 100cqi - 44px)))",
+    width: "calc(var(--available) - var(--table-actions))",
+    marginInlineStart: "min(0px, (100% - var(--available)) / 2)",
+    marginInlineEnd: "min(0px, (100% - var(--available)) / 2)",
+  },
+  copy: {
+    width: { default: 26, "@media (pointer: coarse)": 34 },
+    height: { default: 30, "@media (pointer: coarse)": 34 },
+    color: { default: tokens.faint, ":hover": tokens.text },
+    opacity: {
+      default: 0,
+      [stylex.when.ancestor(":hover", markdownTable)]: 1,
+      [stylex.when.ancestor(":focus-within", markdownTable)]: 1,
+      "@media (hover: none)": 1,
+    },
+  },
+  feedback: { opacity: 1 },
+  srOnly: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    clipPath: "inset(50%)",
+    overflow: "hidden",
+    whiteSpace: "nowrap",
+  },
+});

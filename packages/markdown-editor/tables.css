@@ -24,6 +24,9 @@
   text-wrap: pretty;
   overflow-wrap: break-word;
 }
+.md-table-scroll :is(th, td):first-child {
+  padding-inline-start: var(--table-start, var(--pad));
+}
 .md-table-scroll th {
   color: var(--table-heading, currentColor);
   font-weight: 600;

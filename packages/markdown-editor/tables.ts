@@ -108,4 +108,21 @@ export function fitTable(table: HTMLTableElement, wrapper: HTMLElement) {
     cell.style.width = col.width + 1.6 + "em";
     for (const row of table.rows) row.cells[index]?.classList.add("quantity");
   }
+  // A streaming renderer can reuse the DOM for a changed table. Remove only
+  // our layout hints before fitting the next set of cells.
+  return () => {
+    delete table.dataset.pin;
+    delete wrapper.dataset.size;
+    delete wrapper.dataset.dense;
+    wrapper.style.removeProperty("--columns");
+    wrapper.style.removeProperty("--table-width");
+    for (const [index, col] of columns.entries()) {
+      const cell = first.cells[index];
+      if (!cell) continue;
+      cell.style.removeProperty("min-width");
+      if (!col.numeric) continue;
+      cell.style.removeProperty("width");
+      for (const row of table.rows) row.cells[index]?.classList.remove("quantity");
+    }
+  };
 }

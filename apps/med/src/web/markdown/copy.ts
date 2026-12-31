@@ -51,8 +51,11 @@ export function tableHtml(table: HTMLElement) {
   return copy.outerHTML;
 }
 
-export async function copyTable(text: string, table: HTMLElement) {
-  const markdown = tableMarkdown(text, table);
+export function copyTable(text: string, table: HTMLElement) {
+  return copyTableContents(table, tableMarkdown(text, table));
+}
+
+export async function copyTableContents(table: HTMLElement, markdown = tableText(table)) {
   const html = tableHtml(table);
   if (typeof ClipboardItem === "undefined") return navigator.clipboard.writeText(markdown);
   await navigator.clipboard.write([

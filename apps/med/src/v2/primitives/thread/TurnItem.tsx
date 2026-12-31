@@ -186,6 +186,7 @@ export function PureTurnItem({
                 <MarkdownSurface
                   size="thread"
                   kind="reply"
+                  wideTables
                   streaming={live && block.id === reply?.id}
                   markdown={block.text}
                   onWikiLink={onWikiLink}

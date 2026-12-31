@@ -11,6 +11,7 @@ export const commentCard = stylex.defineMarker();
 export const sidebarRow = stylex.defineMarker();
 export const sidebarRecentHead = stylex.defineMarker();
 export const sidebarToggle = stylex.defineMarker();
+export const markdownTable = stylex.defineMarker();
 export const threadReply = stylex.defineMarker();
 export const paletteBand = stylex.defineMarker();
 export const pullRow = stylex.defineMarker();

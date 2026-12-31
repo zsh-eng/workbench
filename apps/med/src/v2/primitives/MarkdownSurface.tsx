@@ -19,6 +19,7 @@ export function MarkdownSurface({
   size = "note",
   kind = "document",
   streaming,
+  wideTables,
   vaultDocument,
   onWikiLink,
   onFileLink,
@@ -27,6 +28,8 @@ export function MarkdownSurface({
   size?: "note" | "thread";
   kind?: MarkdownKind;
   streaming?: boolean;
+  /** Only a top-level answer has the margins of the thread to use. */
+  wideTables?: boolean;
   /** The note whose images the vault serves. */
   vaultDocument?: string;
   /** Opens a `[[wiki link]]`. With it, wiki links are links. */
@@ -56,6 +59,7 @@ export function MarkdownSurface({
         <Block
           key={block.key}
           block={block}
+          wideTables={wideTables}
           idPrefix={idPrefix}
           wikiLinks={wikiLinks}
           fileLinks={Boolean(onFileLink)}

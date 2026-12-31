@@ -10,6 +10,7 @@ interface BlockProps {
   vaultDocument: string | undefined;
   /** The block is a row of a page (`DocumentView`). */
   page?: boolean;
+  wideTables?: boolean;
   /** The open thread, when its words are in this block. */
   activeComment?: string;
 }
@@ -27,6 +28,7 @@ export const Block = memo(
     fileLinks,
     vaultDocument,
     page,
+    wideTables,
     activeComment,
   }: BlockProps) {
     return renderNodes([block.node], {
@@ -36,6 +38,8 @@ export const Block = memo(
       vaultDocument,
       listDepth: 0,
       page,
+      tableSource: block.tableSource,
+      wideTables,
       activeComment,
     })[0];
   },
@@ -46,6 +50,8 @@ export const Block = memo(
     before.fileLinks === after.fileLinks &&
     before.vaultDocument === after.vaultDocument &&
     before.page === after.page &&
+    before.wideTables === after.wideTables &&
+    before.block.tableSource === after.block.tableSource &&
     before.activeComment === after.activeComment,
 );
 
