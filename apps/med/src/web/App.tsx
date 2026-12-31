@@ -6597,6 +6597,13 @@ export function App({
       if (page === "review") selectTab("review");
       return;
     }
+    // Selecting a pull request in the rail explicitly returns to its
+    // worktree. Switching tabs alone keeps the reader's chosen branch.
+    if (id && page === "pull" && hasPullTab && state.apart) {
+      pullWanted.current = id;
+      void controller.returnToSavedReview();
+      return;
+    }
     pullWanted.current = null;
     selectTab(page === "pull" && hasPullTab ? "pull" : "review");
   };
