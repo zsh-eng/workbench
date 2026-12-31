@@ -44,9 +44,12 @@ export function useSettingWrite(store: SettingWrites, id: string) {
 export function useComposerSettings(
   owned: OwnedSession,
   write: ReturnType<typeof useSettingWrite>,
+  visible: boolean,
 ) {
   const state = owned.state;
-  const choices = state?.settings.filter((s) => s.options.length) ?? [];
+  // A panel can cover the reply on resize. Drop open menus and any
+  // unanswered warning with their controls, leaving in-flight writes alone.
+  const choices = visible ? (state?.settings.filter((s) => s.options.length) ?? []) : [];
   const model = choices.find((s) => s.category === "model");
   const effort = choices.find((s) => s.category === "effort");
   const mode = choices.find((s) => s.category === "mode");

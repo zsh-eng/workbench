@@ -219,11 +219,9 @@ export default function MedV2App() {
 
   // The shown thread is marked seen on the host, unless the user marked it unread.
   // A thread under a note or a page does not show: it is marked when it shows again.
-  const seenMarks = useSeenMarks(
-    !files.file && mainMode.kind === "thread" && !(compact && leftSidebarOpen) && !rightExpanded
-      ? activeThread
-      : undefined,
-  );
+  const workspaceVisible =
+    !files.file && mainMode.kind === "thread" && !(compact && leftSidebarOpen);
+  const seenMarks = useSeenMarks(workspaceVisible && !rightExpanded ? activeThread : undefined);
 
   const selectThread = (id: string, awaitDelivery = false) => {
     returnToThread();
@@ -622,7 +620,7 @@ export default function MedV2App() {
               settingWrites={settingWrites}
               thread={activeThread}
               onReadFile={files.open}
-              hidden={mainMode.kind !== "thread"}
+              hidden={!workspaceVisible}
               rightSidebarOpen={rightSidebarOpen}
               rightPanel={rightPanel}
               rightExpanded={rightExpanded}

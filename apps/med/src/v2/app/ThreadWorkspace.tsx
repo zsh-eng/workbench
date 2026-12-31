@@ -100,7 +100,6 @@ export function ThreadWorkspace({
     commands,
     streamState,
   } = useThreadSession(thread, write.refresh);
-  const settings = useComposerSettings(owned, write);
   const [composer] = useState(() => drafts.open(thread.id));
   const follow = useFollowUps(
     thread.id,
@@ -114,9 +113,11 @@ export function ThreadWorkspace({
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
   const activeAgent = agents.find((agent) => agent.id === agentId);
+  const conversationVisible = !hidden && !activeAgent && !rightExpanded;
+  const settings = useComposerSettings(owned, write, conversationVisible);
   const references = useThreadFiles(
     thread,
-    !hidden && !activeAgent && !rightExpanded,
+    conversationVisible,
     lastReply(streamState),
     onReadFile,
   );

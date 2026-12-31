@@ -562,4 +562,46 @@ export async function agentSettings({ page, check, row }) {
   await page.setViewportSize({ width: 1460, height: 840 });
   await mode.waitFor();
   check("resizing around a draft leaves focus in the message box", await focused(editor));
+
+  // Phone and desktop remember their own panels. A resize can put the
+  // entire composer behind the phone's review while a menu is still open.
+  const phone = { width: 390, height: 820 };
+  const desktop = { width: 1900, height: 840 };
+  const covered = async () => {
+    await page.setViewportSize(phone);
+    await editor.waitFor({ state: "hidden" });
+    await settle(page);
+  };
+  await page.setViewportSize(phone);
+  await page.locator('button[aria-label="Review"][aria-pressed]').click();
+  await editor.waitFor({ state: "hidden" });
+  const documentView = page.locator('[data-slot="review-file"] [data-slot="document-scroller"]');
+  await documentView.waitFor();
+  await page.setViewportSize(desktop);
+  await model.press("Enter");
+  await search.waitFor();
+  await covered();
+  check(
+    "the phone review takes keyboard focus as the model menu closes",
+    !(await search.isVisible()) && (await focused(documentView)),
+  );
+  await page.setViewportSize(desktop);
+  const beforeCover = actions.length;
+  await mode.click();
+  await page.getByRole("option", { name: /Full access/ }).click();
+  await confirm.waitFor();
+  await covered();
+  check(
+    "a covered permission dialog cannot block the review",
+    (await page.locator("dialog:modal").count()) === 0,
+  );
+  await page.setViewportSize(desktop);
+  await mode.waitFor();
+  check(
+    "covering a warning cancels the choice and preserves the draft",
+    !(await confirm.isVisible()) &&
+      actions.length === beforeCover &&
+      (await mode.textContent()).includes("Default permissions") &&
+      (await editor.inputValue()) === "Keep my draft",
+  );
 }
