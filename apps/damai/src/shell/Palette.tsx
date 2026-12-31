@@ -36,6 +36,7 @@ import { panes, tabSuffixes } from "./layout";
 import type { Controller } from "./controller";
 import type { Mode, State } from "./workspace";
 import type { SearchHit, Span } from "../search/types";
+import type { Text } from "@codemirror/state";
 
 const s = stylex.create({
   big: { width: "100%", height: "100%", maxHeight: "none" },
@@ -381,6 +382,7 @@ export type Option = {
   tab?: string;
   command?: string;
   span?: Span;
+  headingDoc?: Text;
   hit?: SearchHit;
   nameMatch?: Span;
   chosen?: boolean;
@@ -556,12 +558,13 @@ export function Palette({
   const { mobile } = state;
   const material = android && mobile;
   const [query, setQuery] = useState(initial ?? "");
-  const [rows, setRows] = useState<Option[]>([]);
-  const [ready, complete] = useState("");
+  const [result, complete] = useState<{ key: string; revision: number; rows: Option[] }>();
   const [index, select] = useState(0);
   const field = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null);
-  const queued = useRef<{ key: string; index: number; beside: boolean } | null>(null);
+  const queued = useRef<{ key: string; index: number; beside: boolean; target?: Option } | null>(
+    null,
+  );
   const queryKey = mode + "|" + query;
   const [prompt, title, Symbol] = modes[mode];
   const treeFile = state.layer?.type === "palette" ? state.layer.treeFile : undefined;
@@ -646,13 +649,16 @@ export function Palette({
     let ignore = false;
     async function load() {
       if (mode === "headings") {
-        const meta = await w.index.metadata(w.active);
-        return (meta?.headings ?? [])
+        const source = w.current;
+        if (source?.kind !== "note") return [];
+        const { doc, headings } = await c.outline(source);
+        return headings
           .filter((h) => h.title.toLowerCase().includes(query.toLowerCase()))
           .map<Option>((h) => ({
             key: String(h.from),
             name: h.title,
-            file: w.active,
+            file: source.id,
+            headingDoc: doc,
             Icon: Heading,
             extra: "Line " + h.line,
             span: h,
@@ -688,23 +694,21 @@ export function Palette({
     void load()
       .then((next) => {
         if (!ignore) {
-          setRows(next);
-          complete(queryKey);
+          complete({ key: queryKey, revision: state.revision, rows: next });
         }
       })
       .catch((error) => {
         if (ignore) return;
         queued.current = null;
-        setRows([]);
-        complete(queryKey);
+        complete({ key: queryKey, revision: state.revision, rows: [] });
         w.error(error);
       });
     return () => {
       ignore = true;
     };
   }, [c, w, mode, query, queryKey, instant, state.revision]);
-  const waiting = !instant && ready !== queryKey;
-  const choices = instant ?? rows;
+  const waiting = !instant && (result?.key !== queryKey || result.revision !== state.revision);
+  const choices = instant ?? result?.rows ?? [];
   const active = Math.min(index, choices.length - 1);
   useLayoutEffect(() => {
     field.current?.focus();
@@ -719,6 +723,10 @@ export function Palette({
   const choose = useCallback(
     (row?: Option, beside = false) => {
       if (!row || waiting) return;
+      // The index sees committed data before React publishes its revision.
+      // Keep the last rows visible, but never open an obsolete text offset.
+      if (!instant && (result?.revision !== w.indexedRevision || !result?.rows.includes(row)))
+        return;
       if (row.command) return c.run(row.command);
       if (row.create) {
         void c.create(row.create).catch((e) => {
@@ -734,6 +742,16 @@ export function Palette({
         return;
       }
       if (row.tab && !beside) return c.selectTab(row.tab, row.pane);
+      if (row.hit) return c.openHit(row.hit, beside);
+      if (row.headingDoc && row.span) {
+        const source = w.current;
+        if (!source || source.id !== row.file || w.documents.get(source).doc !== row.headingDoc)
+          return w.notify("This heading changed.");
+        return c.open(row.file, {
+          side: beside ? "right" : undefined,
+          seek: { ...row.span, indexed: true },
+        });
+      }
       c.open(row.file, {
         side: beside ? "right" : undefined,
         seek: row.span,
@@ -741,7 +759,7 @@ export function Palette({
         tab: row.tab,
       });
     },
-    [c, w, mode, waiting],
+    [c, w, mode, waiting, instant, result],
   );
   // The search worker can take longer than the next keystroke, especially
   // while opening a large vault. Never choose a row from the previous query.
@@ -749,7 +767,19 @@ export function Palette({
     const request = queued.current;
     if (!request || request.key !== queryKey || waiting) return;
     queued.current = null;
-    choose(choices[Math.min(request.index, choices.length - 1)], request.beside);
+    const { target } = request;
+    // The same offset can be a different heading after a concurrent edit.
+    // Replay a refresh only if the original target still exists.
+    const row =
+      target === undefined
+        ? choices[Math.min(request.index, choices.length - 1)]
+        : choices.find(
+            (row) =>
+              row.key === target.key &&
+              row.file === target.file &&
+              row.headingDoc === target.headingDoc,
+          );
+    choose(row, request.beside);
   });
   useLayoutEffect(() => {
     if (!waiting) resolveQueued();
@@ -764,7 +794,12 @@ export function Palette({
         query={query}
         choices={choices}
         waiting={waiting}
-        choose={choose}
+        choose={(row) => {
+          // UIKit has already committed to closing for a navigation pick.
+          // Retire its layer even if the target changed during dismissal.
+          if (row.file && mode !== "trash") w.layer();
+          choose(row);
+        }}
         dismiss={c.dismiss}
         change={(next, value) => {
           setQuery(value);
@@ -779,7 +814,13 @@ export function Palette({
     if (k === "Enter") {
       event.preventDefault();
       const beside = event.metaKey || event.ctrlKey || event.altKey;
-      if (waiting) queued.current = { key: queryKey, index, beside };
+      if (waiting)
+        queued.current = {
+          key: queryKey,
+          index,
+          beside,
+          target: result?.key === queryKey ? choices[active] : undefined,
+        };
       else choose(choices[active], beside);
       return;
     }
@@ -791,9 +832,11 @@ export function Palette({
     if (!n) return;
     if (k === "ArrowDown" || k === "ArrowUp" || (event.ctrlKey && (k === "n" || k === "p"))) {
       event.preventDefault();
+      queued.current = null;
       select((active + n + (k === "ArrowDown" || k === "n" ? 1 : -1)) % n);
     } else if (k === "PageDown" || k === "PageUp") {
       event.preventDefault();
+      queued.current = null;
       select(Math.min(n - 1, Math.max(0, active + (k === "PageDown" ? 8 : -8))));
     }
   };

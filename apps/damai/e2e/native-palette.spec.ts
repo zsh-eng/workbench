@@ -211,3 +211,48 @@ test("a rejected native presentation keeps search accessible", async ({ page }) 
   await page.getByRole("option").filter({ hasText: "Field recordings" }).first().tap();
   await expect(focus(page)).toHaveAttribute("aria-label", /Field recordings.md/);
 });
+
+test("a native heading pick closes the session even if the shared draft changed", async ({
+  page,
+}) => {
+  await install(page);
+  await command(page, "view.outline");
+  await expect.poll(() => current(page)).toMatchObject({ mode: "headings", waiting: false });
+  const sheet = (await current(page))!;
+  const row = sheet.rows[0]!;
+  expect(row.navigate).toBe(true);
+  // Model a concurrent change between presenting the sheet and receiving
+  // its final pick. UIKit dismisses as soon as a file is chosen.
+  const held = await page.evaluateHandle(() => {
+    const post = Worker.prototype.postMessage;
+    let save: (() => void) | undefined;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message.base && message.text) save = () => post.call(this, message);
+      else Reflect.apply(post, this, [message, ...args]);
+    };
+    return {
+      waiting: () => !!save,
+      resume: () => {
+        Worker.prototype.postMessage = post;
+        save!();
+      },
+    };
+  });
+  await editor(page).getByRole("checkbox", { name: "Complete task" }).first().tap();
+  await expect.poll(() => held.evaluate((job) => job.waiting())).toBe(true);
+  await action(page, {
+    session: sheet.session,
+    op: "pick",
+    index: 0,
+    key: row.key,
+    mode: sheet.mode,
+    query: sheet.query,
+    revision: sheet.revision,
+  });
+  await expect.poll(() => current(page)).toMatchObject({ op: "close", session: sheet.session });
+  await expect(page.getByText("This heading changed.", { exact: true })).toBeVisible();
+  await held.evaluate((job) => job.resume());
+  await command(page, "view.quickOpen");
+  await expect.poll(() => current(page)).toMatchObject({ mode: "open", waiting: false });
+  expect((await current(page))!.session).not.toBe(sheet.session);
+});
