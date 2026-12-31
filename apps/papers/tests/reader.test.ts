@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { PageViewport } from "pdfjs-dist";
-import { locate, matches } from "../src/reader/anchors";
+import { locate, locatePdf, matches } from "../src/reader/anchors";
 import { pageAnchor, scrollFor } from "../src/reader/pageZoom";
 import { bufferSpreads, density, pagePaintQueue } from "../src/reader/raster";
 import { inkLines } from "../src/reader/inkMotion";
@@ -32,6 +32,102 @@ it("matches across hyphenation, ligatures, punctuation and combining marks witho
   expect(locate(text + "\n" + text)({ quote: "The efficient transformer a café" })).toBeUndefined();
   expect(locate(text)({ quote: "The" })).toBeUndefined();
 });
+
+function pdfMatch(pages: string[], mark: Parameters<typeof locatePdf>[0]) {
+  return locatePdf(
+    mark,
+    pages.length,
+    async (n) => pages[n - 1],
+    () => true,
+  );
+}
+it("counts every PDF occurrence, including overlapping and same-page repeats", async () => {
+  const quote = "repeated phrase";
+  const twice = quote + ". " + quote;
+  for (const pages of [
+    [twice, quote],
+    [quote, twice],
+    [quote, quote],
+  ]) {
+    expect(await pdfMatch(pages, { quote })).toBeUndefined();
+  }
+  expect(await pdfMatch(["abc.abc.abc.", "abc.abc."], { quote: "abc.abc." })).toBeUndefined();
+  const article = { start: 0, end: quote.length, after: "." };
+  expect(await pdfMatch([twice], { quote, article })).toBeUndefined();
+  expect(await pdfMatch(["repeated"], { quote: "repeat", article })).toBeUndefined();
+});
+it("prefers unique PDF context and rejects a tied context even with matching offsets", async () => {
+  const quote = "repeated phrase";
+  const prefix = "Second: ";
+  const article = { start: 0, end: quote.length, before: prefix, after: "." };
+  const mark = { quote, article };
+  const target = prefix + quote + ".";
+  const first = quote + ". " + quote;
+  const page = quote + ". " + target;
+  const start = page.lastIndexOf(quote);
+  expect(await pdfMatch([first, page], mark)).toEqual({
+    page: 2,
+    offsets: { start, end: start + quote.length },
+  });
+  expect(await pdfMatch([page, target], mark)).toBeUndefined();
+  expect(await pdfMatch([target + target, quote], mark)).toBeUndefined();
+});
+it("prefers verbatim PDF text over folded ties and maps normalized context to source offsets", async () => {
+  const quote = "efficient transformer";
+  const wrapped = "eﬃ-\ncient transfor­mer";
+  const twice = wrapped + " " + wrapped;
+  expect(await pdfMatch([twice, wrapped], { quote })).toBeUndefined();
+  expect(await pdfMatch([twice, quote], { quote })).toEqual({
+    page: 2,
+    offsets: { start: 0, end: quote.length },
+  });
+  const prefix = "🔥 FIG. 1: ";
+  const article = { start: 0, end: quote.length, before: "Fig 1 " };
+  expect(await pdfMatch([twice, prefix + wrapped], { quote, article })).toEqual({
+    page: 2,
+    offsets: { start: prefix.length, end: prefix.length + wrapped.length },
+  });
+});
+it("prefers folded PDF context over a bare verbatim quote on any page", async () => {
+  const quote = "efficient transformer";
+  const mark = { quote, article: { start: 0, end: quote.length, before: "Fig 1 " } };
+  const other = "Abstract " + quote;
+  const wrapped = "eﬃ-\ncient transfor\u00admer";
+  const target = "Fig 1 " + wrapped;
+  for (const pages of [
+    [other, target],
+    [target, other],
+    [other + "\n" + target],
+    [target + "\n" + other],
+    [other, other, target],
+  ]) {
+    const index = pages.findIndex((value) => value.includes(wrapped));
+    const start = pages[index].indexOf(wrapped);
+    expect(await pdfMatch(pages, mark)).toEqual({
+      page: index + 1,
+      offsets: { start, end: start + wrapped.length },
+    });
+  }
+  expect(await pdfMatch([other, target, target], mark)).toBeUndefined();
+  expect(await pdfMatch([target, "Fig 1 " + quote], mark)).toEqual({
+    page: 2,
+    offsets: { start: 6, end: 6 + quote.length },
+  });
+});
+it("stops loading PDF pages on cancellation or an unbeatable tie", async () => {
+  const quote = "repeated phrase";
+  const read: number[] = [];
+  const load = async (page: number) => {
+    read.push(page);
+    return quote;
+  };
+  expect(await locatePdf({ quote }, 20, load, () => true)).toBeUndefined();
+  expect(read).toEqual([1, 2]);
+  read.length = 0;
+  expect(await locatePdf({ quote }, 20, load, () => !read.length)).toBeUndefined();
+  expect(read).toEqual([1]);
+});
+
 it("searches punctuation literally and ignores case and whitespace variation", () => {
   expect(matches("Hello {a} ++\nworld HELLO {a} ++ WORLD", " {A} ++ world ")).toHaveLength(2);
   expect(matches("nothing", "")).toEqual([]);

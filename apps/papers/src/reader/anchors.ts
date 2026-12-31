@@ -20,6 +20,11 @@ export function fold(value: string) {
   offsets.push(value.length);
   return { text, offsets };
 }
+function sourceRange(value: string, offsets: number[], at: number, length: number): Interval {
+  const start = offsets[at],
+    last = offsets[at + length - 1];
+  return { start, end: last + String.fromCodePoint(value.codePointAt(last)!).length };
+}
 export function locate(value: string) {
   let folded: ReturnType<typeof fold> | undefined;
   return ({ quote, article }: Pick<Mark, "quote" | "article">): Interval | undefined => {
@@ -55,11 +60,80 @@ export function locate(value: string) {
     folded ??= fold(value);
     const at = folded.text.indexOf(q);
     if (at < 0 || folded.text.lastIndexOf(q) !== at) return;
-    const first = folded.offsets[at],
-      last = folded.offsets[at + q.length - 1];
-    return { start: first, end: last + String.fromCodePoint(value.codePointAt(last)!).length };
+    return sourceRange(value, folded.offsets, at, q.length);
   };
 }
+
+function phrase(quote: string, before: string, after: string) {
+  // A space or sentence-ending period alone cannot reliably identify a passage.
+  const useful = (before + after).replace(/[^\p{L}\p{N}]/gu, "").length >= 3;
+  return { quote, context: useful ? before + quote + after : "", prefix: before.length };
+}
+
+function occurrence(text: string, { quote, context, prefix }: ReturnType<typeof phrase>) {
+  const first = text.indexOf(quote);
+  if (first < 0) return;
+  const around = context ? text.indexOf(context) : -1;
+  const contextual = around >= 0;
+  const at = contextual ? around : first;
+  // Count a second occurrence even when it overlaps the first.
+  const tied = text.indexOf(contextual ? context : quote, at + 1) >= 0;
+  return { start: contextual ? at + prefix : at, tied, contextual };
+}
+
+// Article offsets never address a PDF page. Compare the best evidence across
+// all occurrences, including duplicates on a single page. A tie can be broken
+// only by a stronger match, never by a later page with one occurrence.
+export async function locatePdf(
+  { quote, article }: Pick<Mark, "quote" | "article">,
+  pages: number,
+  read: (page: number) => Promise<string>,
+  active: () => boolean,
+) {
+  if (quote.trim().length < 8 || !/[\p{L}\p{N}]/u.test(quote)) return;
+  const before = article?.before ?? "";
+  const after = article?.after ?? "";
+  const exact = phrase(quote, before, after);
+  const normalized = phrase(fold(quote).text, fold(before).text, fold(after).text);
+  const canFold = normalized.quote.length >= 12;
+  const strongest = exact.context ? 4 : canFold && normalized.context ? 3 : 2;
+  let best = 0;
+  let unique: { page: number; offsets: Interval } | undefined;
+  for (let page = 1; page <= pages; page++) {
+    if (!active()) return;
+    const value = await read(page);
+    if (!active()) return;
+    let hit = occurrence(value, exact);
+    let mapped: ReturnType<typeof fold> | undefined;
+    // A bare literal in an abstract must not hide the same phrase with
+    // the saved context in the body, even when they share a PDF page.
+    const needContext = normalized.context && best <= 3 && !hit?.contextual;
+    if (canFold && (needContext || (!hit && best <= 1))) {
+      const folded = fold(value);
+      const candidate = occurrence(folded.text, normalized);
+      if (candidate && (!hit || candidate.contextual)) {
+        mapped = folded;
+        hit = candidate;
+      }
+    }
+    if (!hit) continue;
+    // Complete context first. Prefer literal text within each class.
+    const rank = (hit.contextual ? 2 : 0) + (mapped ? 1 : 2);
+    if (rank < best) continue;
+    if (hit.tied || rank === best) {
+      if (rank === strongest) return;
+      unique = undefined;
+    } else {
+      const offsets = mapped
+        ? sourceRange(value, mapped.offsets, hit.start, normalized.quote.length)
+        : { start: hit.start, end: hit.start + quote.length };
+      unique = { page, offsets };
+    }
+    best = rank;
+  }
+  return unique;
+}
+
 export function matches(value: string, query: string, limit = 5000) {
   const needle = query
     .trim()
