@@ -113,7 +113,7 @@
     },
     "apps/med": {
       "name": "@workbench/med",
-      "version": "0.35.0",
+      "version": "0.36.0",
       "bin": {
         "med": "dist/cli.js",
         "med-diff": "dist/cli.js",
