@@ -739,6 +739,9 @@ follows the agent live. A host that closes leaves the holders running. See
 ## Editing and file writes
 
 Eligible worktree and local files open in CodeMirror in Vim Normal mode.
+Saved columns and symbol previews use the [same character boundaries](../../packages/markdown-editor/selection.ts)
+as Papers and Damai. A stale offset inside an emoji or accented letter
+places the caret at the start of that character.
 Commit snapshots, dropped files, and files above the edit limit use Pierre.
 Opening a file never writes it. Drafts and undo history live in a bounded
 store for each `App` (`web/data/editor-drafts.ts`), and closing a dirty editor

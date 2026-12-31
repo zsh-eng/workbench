@@ -45,6 +45,40 @@ test("binary, missing and too-large responses never mount a code renderer", asyn
   expect(document.querySelector("diffs-container")).toBeNull();
 });
 
+test("a saved column or symbol never puts the editor caret inside a character", async () => {
+  const text = "A 🍵 tea\nB e\u0301clair\nC 👩‍💻 editor";
+  let begin: BeginFileSymbolPreview | null = null;
+  render(
+    <FullFileView
+      {...props}
+      file={{ ...base, text, size: text.length, identity: "unicode:1" }}
+      line={1}
+      column={4}
+      editor={{
+        drafts: createEditorDrafts(),
+        key: "unicode",
+        autoEdit: true,
+        write: async () => ({ ...base, identity: "unicode:2" }),
+      }}
+      onSymbolPreviewReady={(value) => {
+        begin = value;
+      }}
+    />,
+  );
+  await expect.poll(() => document.querySelector(".cm-activeLine")).not.toBeNull();
+  await expect.poll(() => begin).not.toBeNull();
+  const start = begin!();
+  expect(start.origin).toEqual({ line: 1, column: 3 });
+  start.preview(2, 4, "accent");
+  expect(begin!().origin).toEqual({ line: 2, column: 3 });
+  start.preview(3, 6, "developer");
+  expect(begin!().origin).toEqual({ line: 3, column: 3 });
+  start.preview(2, 5, "after the accent");
+  expect(begin!().origin).toEqual({ line: 2, column: 5 });
+  start.finish(false);
+  expect(begin!().origin).toEqual({ line: 1, column: 3 });
+});
+
 test("a symbol in the editor keeps four lines between it and the view's edges, as zt and zb do", async () => {
   const text = Array.from({ length: 400 }, (_, at) => `const line${at + 1} = ${at};`).join("\n");
   let begin: BeginFileSymbolPreview | null = null;

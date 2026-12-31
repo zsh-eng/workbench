@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { safeSelection } from "@workbench/markdown-editor/selection";
 import { EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
 import {
   EditorView,
@@ -162,6 +163,14 @@ function edgeGap(editor: EditorView) {
     Math.max(0, (editor.scrollDOM.clientHeight - editor.defaultLineHeight) / 2),
   );
 }
+// File columns use UTF-16 offsets. A stale column can now be inside
+// an accented letter, surrogate pair or joined emoji.
+function positionInLine(state: EditorState, number: number, column = 1) {
+  const { doc } = state;
+  const line = doc.line(Math.max(1, Math.min(number, doc.lines)));
+  return safeSelection(doc, Math.min(line.to, line.from + Math.max(0, column - 1))).anchor;
+}
+
 /** Puts a line at the top or the bottom of the view, with the edge gap. */
 function placeLine(editor: EditorView, pos: number, y: "start" | "end") {
   // CodeMirror scrolls the caret's text box, which sits inside the line box by
@@ -519,10 +528,7 @@ export default function FileEditor({
       return {
         origin: { line: line.number, column: selection.main.head - line.from + 1 },
         preview(number, column) {
-          const target = editor.state.doc.line(
-            Math.max(1, Math.min(number, editor.state.doc.lines)),
-          );
-          const pos = Math.min(target.to, target.from + Math.max(0, (column ?? 1) - 1));
+          const pos = positionInLine(editor.state, number, column);
           editor.dispatch({ selection: { anchor: pos } });
           keepOffEdges(editor, pos);
         },
@@ -910,8 +916,7 @@ export default function FileEditor({
       reveal(editor, wanted, endLine);
       drafts.update(draft, { line: undefined, revealed });
     } else if (draft.line) {
-      const line = editor.state.doc.line(Math.max(1, Math.min(draft.line, editor.state.doc.lines)));
-      const position = Math.min(line.to, line.from + Math.max(0, (draft.column ?? 1) - 1));
+      const position = positionInLine(editor.state, draft.line, draft.column);
       editor.dispatch({
         selection: { anchor: position },
         effects: EditorView.scrollIntoView(position, { y: "center" }),
