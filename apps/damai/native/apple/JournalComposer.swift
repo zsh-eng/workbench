@@ -40,11 +40,24 @@ enum JournalAction {
 }
 
 final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
-    let attachment = JournalChrome.button("paperclip", "Add to Journal", "journal.add", size: 17, weight: .regular)
-    private let voice = JournalChrome.button("mic", "Record voice message", "journal.mic", size: 18, weight: .regular)
+    let attachment = JournalChrome.button("paperclip", "Add to Journal", "journal.add", size: 17, glass: false, weight: .regular)
+    private let voice = JournalChrome.button("mic", "Record voice message", "journal.mic", size: 18, glass: false, weight: .regular)
     let field = UITextView(frame: .zero, textContainer: nil)
     private let placeholder = UILabel()
-    private let surface = JournalChrome.glass()
+    // Let UIKit blend the three surfaces. Plain buttons inside each
+    // surface avoid layering a second material over the first.
+    private let glass: UIVisualEffectView = {
+        if #available(iOS 26, *) {
+            let group = UIGlassContainerEffect()
+            group.spacing = 7
+            return UIVisualEffectView(effect: group)
+        }
+        return UIVisualEffectView(effect: nil)
+    }()
+    private let addSurface = JournalChrome.glass(true)
+    private let surface = JournalChrome.glass(true)
+    private let micSurface = JournalChrome.glass(true)
+    private var micOffset = CGPoint.zero
     private let send = JournalChrome.button("arrow.up", "Send", "journal.send", size: 17, glass: false, weight: .semibold)
     let quote = JournalQuoteButton(composer: true)
     private let unquote = JournalChrome.button("xmark.circle.fill", "Cancel reply", "journal.reply.cancel", size: 16, glass: false)
@@ -65,7 +78,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     private var showProgress: Task<Void, Never>?
     private let voiceLabel = UILabel()
     private let level = CAShapeLayer()
-    private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 17)
+    private let cancelVoice = JournalChrome.button("trash", "Discard recording", "journal.discard", size: 17, glass: false)
     private var outgoing = false
     private var pending = false
     private var acceptsTyping = false
@@ -77,7 +90,12 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     private var origin = CGPoint.zero
     private var samples: [CGFloat] = []
     private var locked = false
-    private var discarding = false
+    private var discarding = false {
+        didSet {
+            guard oldValue != discarding else { return }
+            cancelVoice.configuration?.image = JournalChrome.symbol(discarding ? "trash.fill" : "trash", size: 17)
+        }
+    }
     private(set) var isRecording = false
     private var fieldWidth: CGFloat = 0
     private var limit: CGFloat = 120
@@ -95,7 +113,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for part in [attachment, voice, surface, cancelVoice] { addSubview(part) }
+        addSubview(glass)
+        for part in [addSurface, surface, micSurface] { glass.contentView.addSubview(part) }
+        addSurface.contentView.addSubview(attachment)
+        addSurface.contentView.addSubview(cancelVoice)
+        micSurface.contentView.addSubview(voice)
         playback.isHidden = true
         album.isHidden = true
         loading.configure()
@@ -190,7 +212,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point),
               quote.isHidden || point.y >= quoteHeight || point.x >= bands.quoteWidth,
               album.isHidden || !album.frame.contains(point), place.isHidden || !place.frame.contains(point),
-              playback.isHidden || !playback.frame.contains(point), send.isHidden || !send.frame.contains(point),
+              playback.isHidden || !playback.frame.contains(point), !send.isUserInteractionEnabled || !send.frame.contains(point),
               loading.isHidden || !loading.frame.contains(point),
               cancel.isHidden || !cancel.frame.contains(point) else { return }
         field.becomeFirstResponder()
@@ -226,7 +248,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
 
     private func tapMic() {
         if isRecording { voiceEnd?(false) }
-        else { locked = true; voiceStart?() }
+        else if canRecord { locked = true; voiceStart?() }
     }
 
     @objc private func pressed(_ press: UILongPressGestureRecognizer) {
@@ -235,7 +257,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         let p = press.location(in: nil)
         switch press.state {
         case .began:
-            guard !pending, !isRecording else { return }
+            guard canRecord else { return }
             origin = p
             locked = false
             discarding = false
@@ -248,7 +270,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
                 locked = true
                 discarding = false
                 UISelectionFeedbackGenerator().selectionChanged()
-                voice.transform = .identity
+                JournalChrome.animate({ self.moveMic(.zero) }, duration: 0.22)
                 voice.accessibilityHint = "Tap to stop"
                 return
             }
@@ -256,20 +278,28 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
                 discarding = slide > 82
                 UISelectionFeedbackGenerator().selectionChanged()
             }
-            voice.transform = CGAffineTransform(translationX: -min(64, slide * 0.55), y: -min(64, lift * 0.75))
-            cancelVoice.transform = discarding ? CGAffineTransform(scaleX: 1.15, y: 1.15) : .identity
+            moveMic(JournalChrome.moving
+                ? CGPoint(x: -min(64, slide * 0.55), y: -min(64, lift * 0.75)) : .zero)
         case .ended, .cancelled, .failed:
             if isRecording && !locked { voiceEnd?(discarding || press.state != .ended) }
         default: break
         }
     }
 
+    // Keep UIKit in charge of the interactive scale. A recording drag
+    // moves the whole glass control, including the long-press recognizer.
+    private func moveMic(_ offset: CGPoint) {
+        micOffset = offset
+        micSurface.center = CGPoint(x: bounds.width - inset - 22 + offset.x,
+                                    y: bounds.height - 22 + offset.y)
+    }
+
     func recording(_ active: Bool) {
         isRecording = active
         samples.removeAll(keepingCapacity: true)
         level.path = nil
-        voice.transform = .identity
-        cancelVoice.transform = .identity
+        micOffset = .zero
+        discarding = false
         voiceLabel.text = "0:00"
         voiceLabel.isHidden = !active
         voice.configuration?.image = JournalChrome.symbol(active ? "stop.fill" : "mic", size: active ? 15 : 18)
@@ -331,6 +361,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         cancel.accessibilityLabel = earlier != nil ? "Close and keep draft" : editing ? "Cancel edit" : "Remove attachment"
         cancel.configuration?.image = JournalChrome.symbol(earlier == nil ? "xmark.circle.fill" : "chevron.down.circle.fill", size: 16, weight: .medium)
         send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 17, weight: .semibold)
+        send.accessibilityLabel = editing ? "Save edit" : "Send"
         update(animated: animated)
     }
 
@@ -397,9 +428,10 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if !pending || acceptsTyping { changed?(field.text) }
     }
 
-    // A draft can become a caption. Keep the mic under the same thumb
-    // whether the user starts by speaking or by typing.
-    private var showsMic: Bool { isRecording || (!media && !editing && loading.isHidden) }
+    // Marked text also owns the composer. Stop accepting a mic gesture
+    // immediately, even while the old glass is still dissolving.
+    var canRecord: Bool { !pending && !isRecording && !composing && showsMic }
+    private var showsMic: Bool { isRecording || (!media && !editing && loading.isHidden && !field.hasText) }
 
     private func update(animated: Bool, typing: Bool = false) {
         let was = outgoing
@@ -407,13 +439,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         placeholder.isHidden = !field.text.isEmpty || isRecording
         // Same-line typing, including marked text, doesn't move the
         // composer. Avoid a new spring and a parent layout per keystroke.
-        if typing && was == outgoing && !isRecording && fieldWidth > 0 {
+        if typing && was == outgoing && voice.isUserInteractionEnabled == showsMic && !isRecording && fieldWidth > 0 {
             let height = fit()
             if textHeight == clamped(height), field.isScrollEnabled == (height > limit) { return }
         }
         field.isHidden = isRecording
-        cancelVoice.isHidden = !isRecording
-        attachment.isHidden = isRecording || editing || media
         preview.isHidden = (!editing && !media) || !playback.isHidden || !album.isHidden || !place.isHidden
         previewIcon.isHidden = preview.isHidden
         cancel.isHidden = (!editing && !media) || !album.isHidden
@@ -422,33 +452,53 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if !album.isHidden { previewHeight = 78 }
         else if !place.isHidden || !playback.isHidden { previewHeight = 48 }
         else { previewHeight = preview.isHidden ? 0 : 42 }
-        let buttonChange = was != outgoing || voice.isHidden == showsMic || send.isHidden == (outgoing && loading.isHidden)
-        if buttonChange || !animated {
-            send.isHidden = false
-            voice.isHidden = false
-            send.isUserInteractionEnabled = outgoing
-            voice.isUserInteractionEnabled = showsMic
-            let change = {
-                self.send.alpha = self.outgoing && self.loading.isHidden ? 1 : 0
-                self.voice.alpha = self.showsMic ? 1 : 0
-                self.send.transform = self.outgoing ? .identity : CGAffineTransform(scaleX: 0.35, y: 0.35)
-                self.voice.transform = self.showsMic ? .identity : CGAffineTransform(scaleX: 0.6, y: 0.6)
+        let showAdd = !editing && !media
+        let buttons = [(attachment, showAdd && !isRecording), (cancelVoice, isRecording),
+                       (voice, showsMic), (send, outgoing && loading.isHidden)]
+        let changes = buttons.filter { $0.0.isUserInteractionEnabled != $0.1 }
+        for (button, visible) in changes {
+            button.isUserInteractionEnabled = visible
+            button.isAccessibilityElement = visible
+            if visible { button.isHidden = false }
+            // Keep the touch geometry at 44pt. Send grows out of the
+            // disappearing microphone as the text surface reaches its edge.
+            button.layer.removeAnimation(forKey: "introduce")
+            if visible && animated && JournalChrome.moving && (button === self.send || button === self.voice) {
+                let spring = CASpringAnimation(keyPath: "transform.scale")
+                spring.fromValue = button === self.send ? 0.32 : 0.58
+                spring.toValue = 1
+                spring.mass = 1
+                spring.stiffness = 490
+                spring.damping = 30
+                spring.duration = min(0.46, spring.settlingDuration)
+                button.layer.add(spring, forKey: "introduce")
             }
-            let finish: (Bool) -> Void = { [weak self] _ in
-                guard let self else { return }
-                self.voice.isHidden = !self.showsMic
-                self.send.isHidden = !self.outgoing || !self.loading.isHidden
-            }
-            if animated { JournalChrome.animate(change, duration: 0.23, done: finish) }
-            else { change(); finish(true) }
         }
+
+        // Change the material, icons and field geometry on one interruptible
+        // spring. Only the icons fade. Glass materializes via its effect.
         let resize = {
+            self.show(self.addSurface, showAdd)
+            self.show(self.micSurface, self.showsMic)
+            for (button, visible) in changes {
+                button.alpha = visible ? 1 : 0
+            }
             self.setNeedsLayout()
             self.resized?()
             self.layoutIfNeeded()
         }
-        if animated { JournalChrome.animate(resize, duration: 0.28, bounce: 0.93) }
-        else { resize() }
+        let finish: (Bool) -> Void = { _ in
+            for (button, _) in changes where !button.isUserInteractionEnabled { button.isHidden = true }
+        }
+        if animated { JournalChrome.animate(resize, duration: 0.28, bounce: 0.93, done: finish) }
+        else { resize(); finish(true) }
+    }
+
+    private func show(_ part: UIVisualEffectView, _ visible: Bool) {
+        guard part.isUserInteractionEnabled != visible else { return }
+        part.isUserInteractionEnabled = visible
+        part.accessibilityElementsHidden = !visible
+        part.effect = visible ? surface.effect : nil
     }
 
     private func fit() -> CGFloat {
@@ -469,7 +519,9 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         quoteHeight = quote.isHidden ? 0 : JournalQuoteButton.height(traitCollection) + 4
         bands = JournalComposerBands(width: width - start - end, room: room, quote: quoteHeight,
                                      media: previewHeight, compact: compact)
-        fieldWidth = max(40, width - start - end - bands.textX - (outgoing || editing ? 60 : 28))
+        // An empty field gives the trailing 44pt back to the microphone.
+        // Once occupied, the field expands 50pt and Send sits inside it.
+        fieldWidth = max(40, width - start - end - bands.textX - (showsMic ? 28 : 60))
         let fit = fit()
         limit = bands.textLimit
         textHeight = clamped(fit)
@@ -482,11 +534,19 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         let w = bounds.width, h = bounds.height
         let start = (editing || media) ? inset : inset + 50
         let end = showsMic ? inset + 50 : inset
-        attachment.frame = CGRect(x: inset, y: h - 44, width: 44, height: 44)
-        cancelVoice.frame = attachment.frame
-        voice.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
-        voice.center = CGPoint(x: w - inset - 22, y: h - 22)
-        surface.frame = CGRect(x: start, y: 0, width: max(1, w - start - end), height: h)
+        glass.frame = bounds
+        // Interactive glass can be stretched by UIKit while the keyboard
+        // moves. Never assign a frame to a transformed view.
+        let button = CGRect(x: 0, y: 0, width: 44, height: 44)
+        for part in [addSurface, micSurface] { part.bounds = button }
+        addSurface.center = CGPoint(x: inset + 22, y: h - 22)
+        moveMic(micOffset)
+        for part in [attachment, cancelVoice, voice] {
+            part.bounds = button
+            part.center = CGPoint(x: 22, y: 22)
+        }
+        surface.bounds = CGRect(x: 0, y: 0, width: max(1, w - start - end), height: h)
+        surface.center = CGPoint(x: start + surface.bounds.midX, y: h / 2)
         let sw = surface.bounds.width
         let x = bands.attachmentX, y = bands.attachmentY, span = bands.attachmentWidth
         let leading = bands.textX
@@ -497,9 +557,14 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         }
         let fontHeight = field.font?.lineHeight ?? 21
         let pad = max(0, min(11, floor((textHeight - fontHeight) / 2)))
-        field.frame = CGRect(x: leading + 14, y: textY + pad, width: fieldWidth, height: max(1, textHeight - pad * 2))
+        let fieldSize = CGSize(width: fieldWidth, height: max(1, textHeight - pad * 2))
+        if field.bounds.size != fieldSize {
+            // Reflow the text once at its actual size as the shell expands.
+            UIView.performWithoutAnimation { self.field.frame.size = fieldSize }
+        }
+        field.frame.origin = CGPoint(x: leading + 14, y: textY + pad)
         placeholder.frame = CGRect(x: leading + 14, y: textY, width: max(1, sw - leading - 34), height: textHeight)
-        send.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        send.bounds = button
         send.center = CGPoint(x: sw - 22, y: leading > 0 ? h / 2 : h - 22)
         previewIcon.frame = CGRect(x: x + 14, y: y + 9, width: 28, height: 28)
         preview.frame = CGRect(x: x + 50, y: y + 6, width: max(5, span - 100), height: 33)

@@ -1768,7 +1768,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func record() {
-        guard ready, !sending, session == nil, !stoppingVoice, parked == nil, writer.draft.body.kind == .text,
+        guard composer.canRecord, ready, !sending, session == nil, !stoppingVoice, parked == nil, writer.draft.body.kind == .text,
               isCurrent, presentedViewController == nil else { return }
         let session = JournalSession(UUID(), host: self)
         guard JournalSound.beginCapture(session) else {
