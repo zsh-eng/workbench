@@ -87,7 +87,7 @@ export function htmlBlock(source: string, position: Element["position"]): Elemen
   if (invalid || !root) return;
   if (root.tagName === "p") return root.children.length ? { ...root, position } : undefined;
   // Supply a body for bare rows so React and the browser see the same
-  // tree. A leading row of column headers is a head of its own.
+  // tree. A row span cannot cross the border between head and body.
   const parts: Element[] = [];
   let body: Element | undefined;
   for (const node of root.children) {
@@ -100,7 +100,12 @@ export function htmlBlock(source: string, position: Element["position"]): Elemen
     if (
       !body &&
       node.children.length &&
-      node.children.every((c) => c.type === "element" && c.tagName === "th") &&
+      node.children.every(
+        (c) =>
+          c.type === "element" &&
+          c.tagName === "th" &&
+          (c.properties.rowSpan === undefined || c.properties.rowSpan === 1),
+      ) &&
       !parts.some((p) => p.tagName !== "caption")
     ) {
       parts.push(element("thead", [node]));

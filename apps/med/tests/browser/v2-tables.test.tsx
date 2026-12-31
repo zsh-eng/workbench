@@ -111,3 +111,21 @@ test("table paste preserves merged spreadsheet headings and includes only clean 
   expect(rich).not.toMatch(/data-|class=|onclick|style=|<script/);
   expect(table.querySelector("br")).not.toBeNull();
 });
+
+test("an implicit row group preserves spanning headers on screen and in pasted cells", () => {
+  const root = frame({ width: "375px" });
+  const source =
+    '<table><tr><th rowspan="2">Host</th><th colspan="2">Time</th></tr><tr><th>P50</th><th>P95</th></tr><tr><td>East</td><td>5</td><td>7</td></tr></table>';
+  flushSync(() => root.render(<MarkdownSurface markdown={source} />));
+  const grid = mount!.querySelector("table")!;
+  expect(grid.rows[1]!.cells[0]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    grid.rows[0]!.cells[0]!.getBoundingClientRect().right - 1,
+  );
+  expect(tableMarkdown(source, grid)).toBe("Host\tTime\t\n\tP50\tP95\nEast\t5\t7");
+  const html = '<table style="color:red"><tr><td>A | B<br>\n- West</td></tr></table>';
+  flushSync(() => root.render(<MarkdownSurface markdown={html} />));
+  const table = mount!.querySelector("table")!;
+  table.dataset.sourceLine = "1";
+  table.dataset.sourceEnd = "2";
+  expect(tableMarkdown(html, table)).toBe("A | B - West");
+});

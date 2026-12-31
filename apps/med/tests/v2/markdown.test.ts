@@ -107,6 +107,10 @@ describe("v2 Markdown: the same class of things as classic Med", () => {
       ["table", 5, 8, undefined],
       ["p", 10, 10, undefined],
     ]);
+    expect(
+      parseMarkdown('<table style="color:red"><tr><td>A | B<br>\n- West</td></tr></table>')
+        .blocks[0]?.tableSource,
+    ).toBeUndefined();
     const folded = tagsOf("<details><summary>Menu</summary>\n" + html + "\n</details>");
     expect(find(folded, "table")).toHaveLength(1);
     expect(find(folded, "br")).toHaveLength(1);

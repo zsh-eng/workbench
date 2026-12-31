@@ -4,6 +4,17 @@
  * that draws without the page's styles.
  */
 
+/** Only a pipe table can supply its raw source to a text clipboard.
+ * An HTML cell can itself contain a pipe followed by a dash on the next line. */
+export function isPipeTable(header?: string, divider?: string) {
+  if (!header?.includes("|") || !divider || /^\s*<table[\s>]/i.test(header)) return false;
+  return divider
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .every((value) => /^:?-+:?$/.test(value.trim()));
+}
+
 /** Lines `start` to `end` (1-based, inclusive) of a document. */
 export function sourceLines(text: string, start: number, end: number) {
   return text.split("\n").slice(start - 1, end);
@@ -24,8 +35,7 @@ export function tableMarkdown(text: string, table: HTMLElement) {
   );
   // Lines that are not a table's, as from a text that changed since it
   // rendered, copy as cells.
-  if (!markdown[0]?.includes("|") || !/^\s*\|?\s*:?-+/.test(markdown[1] ?? ""))
-    return tableText(table);
+  if (!isPipeTable(markdown[0], markdown[1])) return tableText(table);
   return markdown.join("\n");
 }
 

@@ -1,3 +1,4 @@
+import { isPipeTable } from "@/web/markdown/copy";
 import { isUnclosedFence } from "@/web/markdown/words/fences";
 import type { Element, ElementContent, RootContent } from "hast";
 // The one parser that Med has: Pierre Words, GitHub's Markdown, with classic
@@ -328,7 +329,7 @@ export function parseMarkdown(
       const lines = (sourceLines ??= source.split(/\r?\n/));
       // A pipe table carries its Markdown to the clipboard. A table made
       // from HTML copies only the visible cells, never the original tags.
-      if (/^\s*\|?\s*:?-+/.test(lines[start] ?? "") && lines[start - 1]?.includes("|"))
+      if (isPipeTable(lines[start - 1], lines[start]))
         tableSource = lines.slice(start - 1, end).join("\n");
     }
     blocks.push({
