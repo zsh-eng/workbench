@@ -150,6 +150,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private let demo: Bool
     private var ready = false
     private var preparing = false
+    private var firstPage: Result<([JournalEntry], JournalDraft?), Error>?
+    private var pendingPush: (() -> Void)?
+    private let opening = UIActivityIndicatorView(style: .medium)
     private var syncIssue = false
     private var lastOffset: CGFloat = 0
     private var insets = UIEdgeInsets.zero
@@ -196,7 +199,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         tap.cancelsTouchesInView = false
         tap.delegate = self
         table.addGestureRecognizer(tap)
-        for part in [table, empty, jump, floatingDay, composer, notice.button, header] { view.addSubview(part) }
+        opening.isUserInteractionEnabled = false
+        opening.isAccessibilityElement = true
+        opening.accessibilityLabel = "Opening Journal"
+        for part in [table, empty, opening, jump, floatingDay, composer, notice.button, header] { view.addSubview(part) }
         for part in [back, heading, write] { header.addSubview(part) }
         floatingDay.isHidden = true
         floatingDay.alpha = 0
@@ -299,7 +305,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if #available(iOS 26, *) { navigationController?.interactiveContentPopGestureRecognizer?.delegate = self }
         table.scrollsToTop = true
         if ready { checkDraft() }
-        if deferredRefresh { deferredRefresh = false; refresh() }
+        if ready && deferredRefresh { deferredRefresh = false; refresh() }
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        installFirstPage()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -344,14 +355,36 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
+    // Only an explicit open starts the local read. A retained timeline
+    // already owns its scroll position and draft; return to it immediately.
+    func beginOpening(_ show: @escaping () -> Void) {
+        if isViewLoaded { show(); return }
+        pendingPush = show
+        loadViewIfNeeded()
+    }
+
+    private func releasePush() {
+        let show = pendingPush
+        pendingPush = nil
+        show?()
+    }
+
     private func prepare() {
         guard !preparing && !ready else { return }
         preparing = true
         heading.isEnabled = false
         write.isEnabled = false
         composer.isUserInteractionEnabled = false
+        // Race the local read against a short deadline. A large sample
+        // import must never leave Notes waiting for the entire transaction.
+        let deadline = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            self?.releasePush()
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard let self, preparing, notice.button.isHidden else { return }
+            opening.startAnimating()
+        }
         Task { [self] in
-            defer { preparing = false }
             do {
                 if store.sampleOnly { try await store.openSample() }
                 #if targetEnvironment(simulator)
@@ -359,6 +392,23 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 #endif
                 let recent = try await store.page()
                 let saved = try await store.draft("message:new")
+                firstPage = .success((recent, saved))
+            } catch { firstPage = .failure(error) }
+            preparing = false
+            deadline.cancel()
+            opening.stopAnimating()
+            releasePush()
+            if view.window != nil { installFirstPage() }
+        }
+    }
+
+    // UIKit has attached the destination and supplied its true width,
+    // traits and safe areas. No offscreen table layout or second query.
+    private func installFirstPage() {
+        if let result = firstPage {
+            firstPage = nil
+            do {
+                let (recent, saved) = try result.get()
                 if var saved {
                     saved.resumeFollowing()
                     writer = JournalWriter(store: store, initial: saved, restored: true)
@@ -603,6 +653,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         jump.frame = CGRect(x: bounds.width-right-44, y: footer.minY-jumpClearance-2, width: 44, height: 44)
         notice.layout(in: bounds, above: footer)
         empty.layout(between: header.frame.maxY, and: footer.minY - notice.clearance, width: bounds.width)
+        opening.center = CGPoint(x: bounds.midX, y: (header.frame.maxY + footer.minY) / 2)
         if width != tableFrame.width {
             width = tableFrame.width
             measure(rows, invalidate: true)
@@ -1589,7 +1640,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 guard let self, !sending, session == nil else { return }
                 switchJournal?()
             }
-            change.subtitle = store.sampleOnly ? "Return to your entries" : "Separate, on this device"
             // A failed open must leave the other library reachable.
             if !ready { children = [] }
             children.append(UIMenu(options: .displayInline, children: [change]))

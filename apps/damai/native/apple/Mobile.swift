@@ -392,6 +392,7 @@ private final class WorkspaceStack: UINavigationController {
     private let notes = WorkspaceController()
     private var personal: JournalView?
     private var sample: JournalView?
+    private var opening = false
     private static let preferPersonal = "Journal.preferPersonalOverSample"
 
     override func viewDidLoad() {
@@ -403,11 +404,34 @@ private final class WorkspaceStack: UINavigationController {
     }
 
     private func showJournal() {
-        guard transitionCoordinator == nil, presentedViewController == nil,
-              topViewController === notes, notes.prepareForJournal() else { return }
         let useSample = JournalLocal.sampleAvailable && !UserDefaults.standard.bool(forKey: Self.preferPersonal)
+        open(sample: useSample, from: notes)
+    }
+
+    private func canOpen(from source: UIViewController) -> Bool {
+        topViewController === source && transitionCoordinator == nil && presentedViewController == nil &&
+            source.presentedViewController == nil && source.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive
+    }
+
+    private func open(sample useSample: Bool, from source: UIViewController) {
+        guard !opening, canOpen(from: source) else { return }
+        opening = true
         let next = timeline(sample: useSample)
-        pushViewController(next, animated: JournalChrome.moving)
+        next.beginOpening { [weak self, weak source, weak next] in
+            guard let self else { return }
+            opening = false
+            guard let source, let next, canOpen(from: source) else { return }
+            if let previous = source as? JournalView {
+                let change = { [weak self, weak previous, weak next] in
+                    guard let self, let previous, let next, canOpen(from: previous) else { return }
+                    UserDefaults.standard.set(!useSample, forKey: Self.preferPersonal)
+                    setViewControllers([notes, next], animated: false)
+                }
+                if previous.canLeave(forNotes: false, change) { change() }
+            } else if notes.prepareForJournal() {
+                pushViewController(next, animated: JournalChrome.moving)
+            }
+        }
     }
 
     private func timeline(sample useSample: Bool) -> JournalView {
@@ -430,13 +454,7 @@ private final class WorkspaceStack: UINavigationController {
         }
         if JournalLocal.sampleAvailable {
             next.switchJournal = { [weak self, weak next] in
-                guard let self, let next, topViewController === next else { return }
-                let change = { [weak self, weak next] in
-                    guard let self, let next, topViewController === next, transitionCoordinator == nil else { return }
-                    UserDefaults.standard.set(useSample, forKey: Self.preferPersonal)
-                    setViewControllers([notes, timeline(sample: !useSample)], animated: false)
-                }
-                if next.canLeave(forNotes: false, change) { change() }
+                if let next { self?.open(sample: !useSample, from: next) }
             }
         }
         return next
