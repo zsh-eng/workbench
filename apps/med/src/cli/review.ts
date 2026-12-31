@@ -507,9 +507,10 @@ export async function parseReviewCommand(
   if (found) input = { ...(input as object), session: found };
   // Send the calling Med-owned thread's key separately so passing a custom `--key`
   // (e.g. `--key feat/retry`) still attaches the review to the current session.
-  // When `--no-session` or a subagent/ambiguous Claude caller opted out, pass
-  // `noSession: true` so the host does not link via `input.key` fallback either.
-  if (values["no-session"] || caller.left) {
+  // --no-session disables inference (including the host's key fallback).
+  // An explicit --session has already identified the author. Sending
+  // noSession as well would tell the host to discard that explicit ID.
+  if ((values["no-session"] && values.session === undefined) || caller.left) {
     input = { ...(input as object), noSession: true };
   } else if (values.session === undefined) {
     if (threadId && /^[A-Za-z0-9_-]{1,160}$/.test(threadId))
