@@ -3,7 +3,78 @@ import CoreGraphics
 
 @main
 enum JournalPagingTests {
+    private static func bubbleSizing() {
+        typealias Text = JournalBubbleText
+        func line(_ width: CGFloat, _ last: CGFloat, _ rows: Int = 2, rtl: Bool = false,
+                  tail: NSRange = NSRange()) -> Text {
+            Text(widest: width, trailing: last, height: CGFloat(rows) * 22, lines: rows, rtl: rtl, last: tail)
+        }
+        // Width changes are monotone across phone, split view and tablet.
+        precondition(Text.bubbleLimit(402) == 351)
+        for w in 195...1024 {
+            let width = CGFloat(w)
+            let limit = Text.bubbleLimit(width)
+            precondition(limit <= 530 && limit < width && limit <= Text.bubbleLimit(width + 1))
+        }
+
+        // A short message needs one measurement, including emoji glyphs.
+        var visits = [CGFloat]()
+        let brief = Text.fit(limit: 329, minimum: 0, stamp: 44, prose: "⛵️") { width in
+            visits.append(width)
+            return line(21, 21, 1)
+        }
+        precondition(visits == [329] && brief.width == 70 && !brief.below)
+
+        // The clock clears the actual last line, including manual list items.
+        let list = "A list for the weekend\n• Water plants\n• Pack a book\n• Check the weather"
+        for stamp: CGFloat in [42, 44, 115, 172] {
+            let message = Text.fit(limit: 329, minimum: 0, stamp: stamp, prose: list) { _ in
+                line(164, 154, 4)
+            }
+            let needed = 154 + stamp + Text.gap
+            precondition(message.below == (needed > 329))
+            precondition(message.below || message.width >= needed)
+        }
+        let fits = Text.fit(limit: 250, minimum: 0, stamp: 75, prose: nil) { _ in line(170, 170) }
+        let crowded = Text.fit(limit: 249, minimum: 0, stamp: 75, prose: nil) { _ in line(170, 170) }
+        precondition(fits.width == 250 && !fits.below && crowded.below && crowded.width < 249)
+
+        // A two-line orphan can gain words. Do not rebalance a forced
+        // break, an unbroken URL, a link preview or a photo's fixed width.
+        let sentence = "Come back on Sunday, before the boats go out."
+        let last = (sentence as NSString).range(of: "out.")
+        let initial = line(320, 31, tail: last)
+        visits.removeAll()
+        let result = Text.fit(limit: 329, minimum: 0, stamp: 44, prose: sentence) { width in
+            visits.append(width)
+            return width == 329 ? initial : line(237, 116)
+        }
+        precondition(visits == [329, result.width] && result.width == 240 && !result.below)
+        for text in [sentence.replacingOccurrences(of: "go out", with: "go\nout"),
+                     sentence.replacingOccurrences(of: "go out", with: "go-out")] {
+            let fixed = Text.fit(limit: 329, minimum: 0, stamp: 44, prose: text) { _ in initial }
+            precondition(fixed.width > 320 && fixed.width < 329)
+        }
+        let linked = Text.fit(limit: 329, minimum: 274, stamp: 44, prose: nil) { _ in line(82, 35) }
+        let caption = Text.fit(limit: 270, minimum: 270, stamp: 44, prose: sentence) { _ in line(242, 80) }
+        precondition(linked.width == 274 && caption.width == 270)
+        let rtl = Text.fit(limit: 329, minimum: 0, stamp: 44, prose: nil) { _ in line(164, 329, 1, rtl: true) }
+        precondition(rtl.width < 329 && rtl.below)
+
+        // Dynamic type can move words or change the trailing font on the
+        // second layout. Never accept an extra wrap or overlap the time.
+        for reflow in [line(236, 10, 3), line(232, 196), line(220, 120, rtl: true)] {
+            visits.removeAll()
+            let fallback = Text.fit(limit: 329, minimum: 0, stamp: 44, prose: sentence) { width in
+                visits.append(width)
+                return width == 329 ? initial : reflow
+            }
+            precondition(visits == [329, 240] && fallback.width == 329 && fallback.height == 44 && !fallback.below)
+        }
+    }
+
     static func main() {
+        bubbleSizing()
         // The table keeps vertical and ambiguous touches. After arming,
         // travel compresses continuously. Retreat below threshold disarms.
         precondition(JournalReplyMotion.direction(dx: 0, dy: -1) == nil)

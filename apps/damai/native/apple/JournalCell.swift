@@ -1,3 +1,69 @@
+import Foundation
+import CoreGraphics
+
+// All widths here are inside the text insets, except the bubble limit.
+// The stamp has no delivery ticks. Reserve its actual localized width.
+struct JournalBubbleText {
+    static let inset: CGFloat = 11
+    static let gap: CGFloat = 5
+
+    static func bubbleLimit(_ column: CGFloat) -> CGFloat {
+        // Leave the outgoing tail and opposite gutter on a phone. Ease into
+        // the wider column without narrowing at a size-class transition.
+        if column <= 500 { return max(80, floor(column) - 51) }
+        return min(530, max(449, floor(column * 0.85) - 15))
+    }
+
+    let widest, trailing, height: CGFloat
+    let lines: Int
+    let rtl: Bool
+    var last = NSRange()
+
+    struct Fit {
+        let width, height: CGFloat
+        let below: Bool
+    }
+
+    private func orphan(_ source: String?) -> Bool {
+        guard lines == 2, !rtl, trailing * 4 <= widest, let source,
+              !source.contains(where: \.isNewline), let tail = Range(last, in: source),
+              tail.lowerBound > source.startIndex,
+              source[source.index(before: tail.lowerBound)].isWhitespace else { return false }
+        // Leave a deliberate line break, an unbroken token and pictographs
+        // alone. A tiny final word or two can share a fuller second line.
+        let rest = source[tail]
+        return rest.contains(where: \.isLetter) && rest.split(whereSeparator: \.isWhitespace).count <= 2
+    }
+
+    static func fit(limit: CGFloat, minimum: CGFloat, stamp: CGFloat, prose: String?,
+                    measure: (CGFloat) -> Self) -> Fit {
+        let full = measure(limit)
+        let clock = stamp + gap
+        let inline = !full.rtl && full.trailing + clock <= limit
+        let floorWidth = max(minimum, stamp)
+        var width = max(floorWidth, ceil(full.widest + 0.5), inline ? ceil(full.trailing + clock) : 0)
+        if inline && full.orphan(prose) {
+            // Aim for at most a 60/40 split, counting the clock as part of
+            // line two. Let the typesetter choose the actual word boundary.
+            let balanced = ceil((full.widest + full.trailing + clock) * 0.6)
+            width = min(width, max(floorWidth, balanced))
+        }
+        let original = Fit(width: limit, height: full.height, below: !inline)
+        guard width < limit else { return original }
+        // A one-line message with an inline clock has a full clock's
+        // worth of slack. Most messages need only this one layout.
+        if full.lines == 1 && inline {
+            return Fit(width: width, height: full.height, below: false)
+        }
+        // TextKit can wrap differently once the frame contracts, especially
+        // with fallback fonts and emoji. Check the exact proposed width once.
+        let final = measure(width)
+        let fits = !final.rtl && final.trailing + clock <= width
+        guard final.lines <= full.lines, final.widest <= width, !inline || fits else { return original }
+        return Fit(width: width, height: final.height, below: !fits)
+    }
+}
+
 #if os(iOS)
 import UIKit
 
@@ -71,9 +137,9 @@ struct JournalLayout {
             }
         } else { content = source }
         badge = truncated ? "Read more" : nil
-        let maxBubble = max(80, floor(min(530, width - max(36, min(78, width * 0.135)))))
+        let maxBubble = JournalBubbleText.bubbleLimit(width)
         let isMedia = kind == .photos || kind == .place
-        let inset: CGFloat = 11
+        let inset = JournalBubbleText.inset
         let raw = NSMutableAttributedString(string: content, attributes: [.font: font, .foregroundColor: JournalChrome.ink])
         if transcriptVisible && !caption.isEmpty {
             raw.addAttribute(.foregroundColor, value: JournalChrome.ink.withAlphaComponent(0.83),
@@ -124,15 +190,17 @@ struct JournalLayout {
         time = edited.isEmpty ? clock : edited + "  " + clock
         overlay = isMedia && raw.length == 0
         let badgeSize = (time as NSString).size(withAttributes: [.font: clockFont])
-        let stampWidth = ceil(badgeSize.width) + (overlay ? 11 : 0)
-        let stampHeight = ceil(badgeSize.height) + (overlay ? 4 : 0)
         let maxText = isMedia ? mediaSize.width + 4 - inset * 2 : maxBubble - inset * 2
-        let measured = Self.measure(raw, width: maxText)
-        var bodyWidth = max(measured.width, mediaSize.width - (isMedia ? 2 * inset - 4 : 0))
-        var bodyHeight: CGFloat = measured.height
+        let stampWidth = min(maxText, ceil(badgeSize.width) + (overlay ? 11 : 0))
+        let stampHeight = ceil(badgeSize.height) + (overlay ? 4 : 0)
         let quoteHeight = item.event.reply == nil ? 0 : JournalQuoteButton.height(traits)
         let contentY: CGFloat = quoteHeight > 0 ? 6 + quoteHeight + 5 : (isMedia ? 2 : 6)
-        if quoteHeight > 0 { bodyWidth = max(bodyWidth, min(maxText, 222)) }
+        let mediaWidth = mediaSize.width - (isMedia ? 2 * inset - 4 : 0)
+        let minimum = max(mediaWidth, quoteHeight > 0 ? min(maxText, 222) : 0)
+        let measured = Self.measure(raw, width: maxText, minimum: minimum, stamp: stampWidth,
+                                    prose: badge == nil && links.isEmpty)
+        let bodyWidth = measured.width
+        var bodyHeight: CGFloat = measured.height
         var y = contentY
         if mediaSize.height > 0 {
             // Resolve the media width after the text has been measured.
@@ -140,22 +208,10 @@ struct JournalLayout {
             if raw.length > 0 { y += isMedia ? 6 : 4 }
         }
         let bottom: CGFloat = overlay ? 2 : 6
-        // Reserve only the width actually needed at the end of the final
-        // line. A bidi ending gets its own row so its trailing edge is safe.
-        let needed = measured.trailing + 8 + stampWidth
-        if !overlay && raw.length > 0 {
-            if !measured.rtl && needed <= maxText && (needed <= bodyWidth + 46 || measured.height < font.lineHeight * 1.6) {
-                bodyWidth = max(bodyWidth, needed)
-            } else {
-                bodyHeight += stampHeight + 1
-            }
-        }
         // A recording duration or document subtitle can share the clock
         // row until larger text or an edit marker uses the remaining room.
-        if raw.length == 0 && footerWidth > 0 && footerWidth + stampWidth + 8 > bodyWidth {
-            bodyHeight += stampHeight + 1
-        }
-        bodyWidth = ceil(max(bodyWidth, stampWidth))
+        let footerCrowded = raw.length == 0 && footerWidth > 0 && footerWidth + stampWidth + 8 > bodyWidth
+        if measured.below || footerCrowded { bodyHeight += stampHeight + 1 }
         let w = max(40, bodyWidth + 2 * inset)
         let h = max(34, ceil(y + bodyHeight + bottom))
         if kind == .voice { mediaSize.width = bodyWidth }
@@ -163,7 +219,7 @@ struct JournalLayout {
             origin: CGPoint(x: isMedia ? 2 : inset, y: contentY), size: mediaSize)
         quoteFrame = quoteHeight > 0 ? CGRect(x: 7, y: 6, width: w - 14, height: quoteHeight) : .zero
         messageFrame = CGRect(x: inset, y: y, width: bodyWidth, height: measured.height)
-        stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : 9), y: h - stampHeight - (overlay ? 8 : 4.5),
+        stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : inset), y: h - stampHeight - (overlay ? 8 : 4.5),
                             width: stampWidth, height: stampHeight)
         let gap: CGFloat = day == nil ? (previous ? 6 : 12) : 44
         let right = max(11, (width - 700) / 2)
@@ -175,39 +231,48 @@ struct JournalLayout {
     // text view. Size against the same surface, then drop the private text.
     private static let probe = JournalText.message()
 
-    private static func measure(_ string: NSAttributedString, width: CGFloat) -> (width: CGFloat, height: CGFloat, trailing: CGFloat, rtl: Bool) {
-        guard string.length > 0 else { return (0, 0, 0, false) }
+    private static func measure(_ string: NSAttributedString, width: CGFloat, minimum: CGFloat,
+                                stamp: CGFloat, prose: Bool) -> JournalBubbleText.Fit {
+        guard string.length > 0 else {
+            return .init(width: max(minimum, stamp), height: 0, below: false)
+        }
         probe.bounds = CGRect(x: 0, y: 0, width: width, height: 44)
         probe.attributedText = string
         defer { probe.attributedText = nil }
-        let fit = probe.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        guard let layout = probe.textLayoutManager else { return (width, ceil(fit.height), width, true) }
-        layout.ensureLayout(for: layout.documentRange)
-        var wrapped = false
-        var maxX: CGFloat = 0, maxY: CGFloat = 0
-        var last = CGRect.zero
-        layout.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-            if fragment.textLineFragments.count > 1 { wrapped = true }
-            let frame = fragment.layoutFragmentFrame
-            maxY = max(maxY, frame.maxY)
-            for line in fragment.textLineFragments {
-                last = line.typographicBounds.offsetBy(dx: frame.minX, dy: frame.minY)
-                maxX = max(maxX, last.maxX)
-                maxY = max(maxY, last.maxY)
+        return JournalBubbleText.fit(limit: width, minimum: minimum, stamp: stamp,
+                                     prose: prose ? string.string : nil) { width in
+            if probe.bounds.width != width { probe.bounds.size.width = width }
+            let fit = probe.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            // A non-scrolling text view limits its text container to the
+            // viewport. Include the entire message before reading its tail.
+            probe.bounds.size.height = ceil(fit.height)
+            guard let layout = probe.textLayoutManager else {
+                return .init(widest: width, trailing: width, height: ceil(fit.height), lines: 1, rtl: true)
             }
-            return true
+            layout.ensureLayout(for: layout.documentRange)
+            var widest: CGFloat = 0, maxY: CGFloat = 0
+            var count = 0, range = NSRange()
+            var last = CGRect.zero
+            layout.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+                let frame = fragment.layoutFragmentFrame
+                maxY = max(maxY, frame.maxY)
+                for line in fragment.textLineFragments {
+                    // TextKit may append an empty insertion line. It can
+                    // contribute height but never replace the last glyph.
+                    guard line.characterRange.length > 0, line.typographicBounds.width > 0 else { continue }
+                    count += 1
+                    range = line.characterRange
+                    last = line.typographicBounds.offsetBy(dx: frame.minX, dy: frame.minY)
+                    // A right-aligned paragraph's origin is not part of its intrinsic width.
+                    widest = max(widest, last.width)
+                    maxY = max(maxY, last.maxY)
+                }
+                return true
+            }
+            let rtl = last.isEmpty || last.minX > 0.5 || probe.baseWritingDirection(for: probe.endOfDocument, in: .backward) == .rightToLeft
+            return .init(widest: widest, trailing: ceil(last.maxX), height: ceil(max(maxY, fit.height)),
+                         lines: count, rtl: rtl, last: range)
         }
-        // A second wrap at a narrower width would move the final line
-        // across the timestamp. Keep the width we actually measured.
-        var used = wrapped ? width : min(width, ceil(maxX + 0.5))
-        let height = ceil(max(maxY, fit.height))
-        // Emoji advances and trailing spaces may exceed their ink bounds.
-        // Keep the original width if shrinking would introduce another line.
-        if used < width, used > 0, string.string.contains(where: { $0.isNewline }),
-           ceil(probe.sizeThatFits(CGSize(width: used, height: .greatestFiniteMagnitude)).height) > height {
-            used = width
-        }
-        return (used, height, ceil(last.maxX), last.minX > 0.5)
     }
 
     // The tail is part of the same fill. Separate layers can show a seam
@@ -348,6 +413,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         bubble.addSubview(label)
         bubble.addSubview(stamp)
         stamp.clipsToBounds = true
+        stamp.adjustsFontSizeToFitWidth = true
         stamp.textAlignment = .center
         let press = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
         press.minimumPressDuration = 0.36
