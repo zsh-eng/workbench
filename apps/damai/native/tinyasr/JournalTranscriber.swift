@@ -17,7 +17,7 @@ final class JournalLiveTranscriber: Sendable {
         task = Task.detached(priority: .userInitiated) {
             defer { input.finish() }
             // A missing model or invalid preview must never interrupt recording.
-            try? await JournalTranscriber.shared.preview(audio, models: models, onText: onText)
+            try? await JournalTranscriber().preview(audio, models: models, onText: onText)
         }
     }
 
@@ -41,7 +41,7 @@ final class JournalLiveTranscriber: Sendable {
 /// Per-object native calls are serialized off the main actor.
 actor JournalTranscriber {
     static let shared = JournalTranscriber()
-    private init() {}
+    fileprivate init() {}
 
     enum Failure: LocalizedError {
         case models, unsupported, silence, tooLong, invalidResult
