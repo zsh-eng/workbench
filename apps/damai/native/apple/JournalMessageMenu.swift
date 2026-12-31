@@ -69,10 +69,11 @@ final class JournalMessageMenu: UIView {
             maximumPointSize: 25, compatibleWith: source.traitCollection)
         let row = max(46, ceil(font.lineHeight) + 20)
         let content = row * CGFloat(actions.count) + 12
+        let gap: CGFloat = 7
         let longest = actions.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        let width = min(safe.width, max(230, ceil(longest) + 88))
-        let height = min(content, max(row, safe.height - min(safe.height * 0.42, max(rect.height, 70)) - 12))
-        let limit = max(28, safe.height - height - 12)
+        let width = min(safe.width, max(204, ceil(longest) + 78))
+        let height = min(content, max(row, safe.height - min(safe.height * 0.42, max(rect.height, 70)) - gap))
+        let limit = max(28, safe.height - height - gap)
         // Use a bounded snapshot, even for a many-screen message. Keep the
         // lines around the press visible instead of rasterizing the entire note.
         let visible = rect.intersection(safe)
@@ -90,10 +91,12 @@ final class JournalMessageMenu: UIView {
             lifted.layer.cornerRadius = 14
             lifted.layer.cornerCurve = .continuous
         }
-        let right = min(safe.maxX, max(safe.minX + max(width, origin.width), rect.maxX))
-        let y = max(safe.minY, min(origin.minY - 16, safe.maxY - height - 12 - origin.height))
-        let target = CGRect(x: right - origin.width, y: y, width: origin.width, height: origin.height)
-        panel.frame = CGRect(x: right - width, y: target.maxY + 12, width: width, height: height)
+        // The snapshot includes a 7pt allowance for the tail. Match
+        // the two straight right edges and let the tail sit outside.
+        let right = min(safe.maxX, max(safe.minX + max(width, rect.width), rect.maxX))
+        let y = max(safe.minY, min(origin.minY - 16, safe.maxY - height - gap - origin.height))
+        let target = CGRect(x: right - rect.width, y: y, width: origin.width, height: origin.height)
+        panel.frame = CGRect(x: right - width, y: target.maxY + gap, width: width, height: height)
         scroll.frame = panel.bounds
         scroll.contentSize = CGSize(width: width, height: content)
         for (i, action) in actions.enumerated() {
@@ -103,7 +106,7 @@ final class JournalMessageMenu: UIView {
             button.layer.cornerCurve = .continuous
             button.accessibilityIdentifier = "journal.messageAction.\(i)"
             button.accessibilityLabel = action.title
-            let label = UILabel(frame: CGRect(x: 13, y: 0, width: width - 76, height: row))
+            let label = UILabel(frame: CGRect(x: 43, y: 0, width: width - 68, height: row))
             label.font = font
             label.text = action.title
             label.adjustsFontSizeToFitWidth = true
@@ -112,8 +115,8 @@ final class JournalMessageMenu: UIView {
             let icon = UIImageView(image: action.image)
             icon.contentMode = .center
             icon.tintColor = .label
-            icon.preferredSymbolConfiguration = .init(pointSize: 17, weight: .regular)
-            icon.frame = CGRect(x: button.bounds.width - 39, y: 0, width: 26, height: row)
+            icon.preferredSymbolConfiguration = .init(pointSize: 16, weight: .regular)
+            icon.frame = CGRect(x: 9, y: 0, width: 24, height: row)
             button.addSubview(icon)
             button.addAction(UIAction { [weak self] _ in self?.choose(i) }, for: .touchUpInside)
             button.addAction(UIAction { [weak self] _ in self?.highlight(i) }, for: [.touchDown, .touchDragEnter])
@@ -135,9 +138,11 @@ final class JournalMessageMenu: UIView {
         }
         NotificationCenter.default.addObserver(self, selector: #selector(cancel),
             name: UIApplication.willResignActiveNotification, object: nil)
+        // Finish the effect transition completely. Parking a property animator
+        // partway through a blur leaves UIKit waiting for an idle window.
         JournalChrome.animate({
             self.background.effect = UIBlurEffect(style: .systemUltraThinMaterial)
-            self.background.backgroundColor = UIColor.black.withAlphaComponent(0.085)
+            self.background.backgroundColor = UIColor.black.withAlphaComponent(0.095)
             self.panel.alpha = 1
             self.panel.transform = .identity
             self.lifted.frame = target
@@ -178,8 +183,8 @@ final class JournalMessageMenu: UIView {
         guard !closing else { return }
         closing = true
         JournalChrome.animate({
-            self.panel.alpha = 0
             self.background.effect = nil
+            self.panel.alpha = 0
             self.background.backgroundColor = .clear
             if let source = self.source, let window = self.window, source.window === window {
                 self.lifted.frame = self.origin
