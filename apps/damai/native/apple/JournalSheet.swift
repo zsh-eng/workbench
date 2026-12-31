@@ -344,7 +344,7 @@ private final class JournalFindBar: UIView {
                 let name = scope.map(Self.name) ?? "All"
                 button.accessibilityLabel = name
                 button.setTitle(scope == .voice ? "Voice" : name, for: .normal)
-                button.setTitleColor(.secondaryLabel, for: .normal)
+                button.setTitleColor(JournalChrome.secondary, for: .normal)
                 button.setTitleColor(.label, for: .selected)
                 button.setTitleColor(.tertiaryLabel, for: .highlighted)
                 button.isSelected = index == 0
@@ -451,7 +451,7 @@ private final class JournalHitCell: UITableViewCell {
         cover.layer.cornerCurve = .continuous
         cover.tintColor = JournalChrome.secondary
         cover.backgroundColor = .tertiarySystemFill
-        stamp.textColor = .secondaryLabel
+        stamp.textColor = JournalChrome.secondary
         for view in [cover, main, detail, stamp] { contentView.addSubview(view) }
         accessibilityTraits = .button
     }
@@ -515,7 +515,7 @@ private final class JournalHitCell: UITableViewCell {
         main.textColor = .label
         main.text = title ?? summary
         detail.font = .preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
-        detail.textColor = .secondaryLabel
+        detail.textColor = JournalChrome.secondary
         detail.text = title == nil ? nil : summary
         emphasis = nil
         markedWidth = 0

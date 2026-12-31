@@ -279,7 +279,7 @@ final class JournalPhotoTray: UIViewController, UISheetPresentationControllerDel
         style.imagePlacement = .top
         style.imagePadding = 3
         style.contentInsets = .init(top: 6, leading: 2, bottom: 5, trailing: 2)
-        style.baseForegroundColor = current ? JournalChrome.action : .secondaryLabel
+        style.baseForegroundColor = current ? JournalChrome.action : JournalChrome.secondary
         style.title = name
         style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { value in
             var attributes = value
