@@ -1,14 +1,21 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { lstat, mkdir, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { PDFDocument } from "pdf-lib";
 import { z } from "zod/mini";
 import { fileId, MAX_FILE } from "../src/files";
 import { assemble, repaired, repairPrompt } from "./ocr";
+import {
+  type ArticleOutput,
+  pathEntry,
+  publishText,
+  readPrivate,
+  replyWriter,
+  syncDirectory,
+} from "./private-files";
 
 const run = promisify(execFile);
 const save = { mode: 0o600, flag: "wx" };
@@ -32,26 +39,7 @@ const record = z.strictObject({
   failure: z.optional(z.string()),
 });
 
-// A dangling symlink is an occupied path, never a missing response.
-export function pathEntry(path: string) {
-  return lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-    return undefined;
-  });
-}
-
-// Do not follow links or devices from an untrusted input folder.
-async function read(path: string) {
-  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const info = await file.stat();
-    if (!info.isFile() || !info.size || info.size > MAX_FILE)
-      throw Error("Invalid scan file: " + path);
-    return await file.readFile();
-  } finally {
-    await file.close();
-  }
-}
+const read = (path: string) => readPrivate(path, MAX_FILE);
 
 function linesByPage(text: string, pages: number) {
   const sheets = text.split("\f");
@@ -87,6 +75,7 @@ export async function prepareScan(input: string, folder: string, width?: string)
     throw Error("Choose a positive width in points within every sheet.");
   const height = Math.ceil(Math.max(...boxes.map((b) => b[1])));
   await mkdir(folder, { mode: 0o700 });
+  await syncDirectory(await realpath(dirname(resolve(folder))));
   const txt = join(resolve(folder), "ocr.txt");
   try {
     await run("pdftotext", [
@@ -119,10 +108,9 @@ export async function prepareScan(input: string, folder: string, width?: string)
   for (let n = 1; n <= pages; n++)
     images.push(digest(await read(join(folder, imageName(n, pages)))));
   if ((await fileId(Bun.file(path))) !== source) throw Error("The PDF changed during scanning.");
-  await writeFile(
+  await publishText(
     join(folder, "scan.json"),
     JSON.stringify({ format: "papers-ocr-1", source, ocr: digest(text), images }, null, 2),
-    save,
   );
   console.log(
     "Inspect all " +
@@ -149,8 +137,15 @@ async function request(jpg: Uint8Array, prompt: string, ask: Ask) {
 
 // Offline replay has no inference callback. Retain failed answers for
 // inspection. Never silently use OCR, guess a missing page or retry a refusal.
-export async function repairScan(folder: string, source: string, pages: number, ask?: Ask) {
-  if (!(await pathEntry(resolve(folder)))?.isDirectory()) throw Error("Invalid scan folder.");
+export async function repairScan(
+  folder: string,
+  source: string,
+  pages: number,
+  ask?: Ask,
+  destination?: ArticleOutput,
+) {
+  folder = resolve(folder);
+  const recordReply = await replyWriter(folder, destination);
   const file = join(folder, "scan.json");
   const scan = manifest.parse(JSON.parse((await read(file)).toString()));
   const text = await read(join(folder, "ocr.txt"));
@@ -167,7 +162,8 @@ export async function repairScan(folder: string, source: string, pages: number, 
   async function sheet(i: number, preflight: boolean) {
     const lines = inputs[i];
     const n = i + 1,
-      path = join(folder, "reply-" + n + ".json");
+      name = "reply-" + n + ".json",
+      path = join(folder, name);
     const prompt = repairPrompt(n, lines);
     try {
       const existing = await pathEntry(path);
@@ -181,15 +177,23 @@ export async function repairScan(folder: string, source: string, pages: number, 
           missing.push(i);
           return;
         }
-        console.log("Helium Low · OCR sheet " + n + " of " + pages);
-        const result = await request(await image(n), prompt, ask).then(
-          (response) => ({ response }),
-          (error: unknown) => ({
-            failure: error instanceof Error ? error.message : "Antigravity request failed.",
+        const jpg = await image(n);
+        value = JSON.parse(
+          await recordReply(name, async () => {
+            console.log("Helium Low · OCR sheet " + n + " of " + pages);
+            const result = await request(jpg, prompt, ask).then(
+              (response) => ({ response }),
+              (error: unknown) => ({
+                failure: error instanceof Error ? error.message : "Antigravity request failed.",
+              }),
+            );
+            return JSON.stringify(
+              { model: low, page: n, source, scan: scan.images[i], prompt, ...result },
+              null,
+              2,
+            );
           }),
         );
-        value = { model: low, page: n, source, scan: scan.images[i], prompt, ...result };
-        await writeFile(path, JSON.stringify(value, null, 2), save);
       }
       const saved = record.parse(value);
       if (

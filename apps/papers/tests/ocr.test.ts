@@ -1,8 +1,20 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, rm, symlink, unlink, writeFile, readFile } from "node:fs/promises";
+import {
+  mkdir,
+  rename,
+  mkdtemp,
+  readdir,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+  readFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PDFDocument } from "pdf-lib";
 import { expect, it } from "vite-plus/test";
+import { fileId } from "../src/files";
 import { assemble, repaired, repairPrompt } from "../scripts/ocr";
 import { repairScan } from "../scripts/scan";
 import { extract, publishArticle } from "../scripts/extract";
@@ -189,21 +201,82 @@ it("rejects extra operands, duplicate switches and flags for another Papers comm
   expect(() => paperArgs(["prepare", "one", "--papers", "dir", "--out", "two"])).toThrow();
 });
 
+// A single grey pixel, enough for the positive control to reach the mock provider.
+const pixel = Buffer.from(
+  "ffd8ffdb004300" +
+    "01".repeat(64) +
+    "ffc0000b080001000101011100" +
+    "ffc400140001" +
+    "00".repeat(16) +
+    "ffc400141001" +
+    "00".repeat(16) +
+    "ffda0008010100003f003fffd9",
+  "hex",
+);
+
+it.each([1, 2])(
+  "checks the output directory before requesting and saving %i OCR sheets",
+  async (count) => {
+    const root = await mkdtemp(join(tmpdir(), "papers-parent-"));
+    const pdf = await PDFDocument.create();
+    for (let i = 0; i < count; i++) pdf.addPage();
+    const bytes = new Uint8Array(await pdf.save());
+    const text = (lines.join("\n") + "\n\f").repeat(count);
+    const digest = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+    const source = await fileId(new Blob([bytes]));
+    const path = join(root, "test.pdf");
+    const out = join(root, "private"),
+      other = join(root, "unrelated");
+    try {
+      await writeFile(path, bytes);
+      await mkdir(out);
+      await mkdir(other);
+      for (let i = 1; i <= count; i++) await writeFile(join(root, "sheet-" + i + ".jpg"), pixel);
+      await writeFile(join(root, "ocr.txt"), text);
+      await writeFile(
+        join(root, "scan.json"),
+        JSON.stringify({
+          format: "papers-ocr-1",
+          source,
+          ocr: digest(text),
+          images: Array.from({ length: count }, () => digest(pixel)),
+        }),
+      );
+      let calls = 0;
+      await expect(
+        extract(path, join(out, "article.md"), false, { folder: root, replay: false }, async () => {
+          calls++;
+          await rename(out, out + "-old");
+          await symlink(other, out, "dir");
+          return JSON.stringify(sample);
+        }),
+      ).rejects.toThrow(count === 1 ? /directory changed/ : /sheet 2/);
+      expect(calls).toBe(1);
+      expect(await readdir(root)).not.toContain("request.pending");
+      expect(await readdir(root)).not.toContain("reply-2.json");
+      expect(await readdir(other)).toEqual([]);
+      expect(await readdir(out + "-old")).toEqual([]);
+      await extract(
+        path,
+        join(root, "recovered.md"),
+        false,
+        { folder: root, replay: false },
+        async () => {
+          calls++;
+          return JSON.stringify({ ...sample, page: 2 });
+        },
+      );
+      expect(calls).toBe(count);
+      expect(await repairScan(root, source, count)).toHaveLength(count);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
 it("checks later recorded replies before sending a missing page", async () => {
   const dir = await mkdtemp(join(tmpdir(), "papers-ocr-gap-"));
   const digest = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
-  // A single grey pixel, enough for the positive control to reach the mock provider.
-  const pixel = Buffer.from(
-    "ffd8ffdb004300" +
-      "01".repeat(64) +
-      "ffc0000b080001000101011100" +
-      "ffc400140001" +
-      "00".repeat(16) +
-      "ffc400141001" +
-      "00".repeat(16) +
-      "ffda0008010100003f003fffd9",
-    "hex",
-  );
   const source = "xxh64:123456789abcdef0";
   const text = (lines.join("\n") + "\n\f").repeat(2);
   const scan = digest(pixel);
@@ -250,9 +323,21 @@ it("checks later recorded replies before sending a missing page", async () => {
     expect(calls).toBe(0);
     await unlink(later);
     await writeFile(later, JSON.stringify(valid));
-    expect(await repairScan(dir, source, 2, ask)).toHaveLength(2);
+    const pending = join(dir, "request.pending");
+    await writeFile(pending, "unknown prior outcome");
+    await expect(repairScan(dir, source, 2, ask)).rejects.toThrow(/request.pending/);
+    expect(calls).toBe(0);
+    await unlink(pending);
+    const checked = await repairScan(dir, source, 2, async () => {
+      const claim = JSON.parse(await readFile(pending, "utf8"));
+      expect(claim.file).toBe("reply-1.json");
+      await expect(repairScan(dir, source, 2, ask)).rejects.toThrow(/request.pending/);
+      return ask();
+    });
+    expect(checked).toHaveLength(2);
     expect(calls).toBe(1);
-    expect(await repairScan(dir, source, 2)).toHaveLength(2);
+    await expect(readFile(pending)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await repairScan(dir, source, 2)).toEqual(checked);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

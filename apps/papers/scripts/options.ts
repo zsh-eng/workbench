@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 
 export const usage = [
   "bun run papers extract <paper.pdf> --public --out <article.md> [--metadata]",
+  "bun run papers replay <paper.pdf> --layout <article.md.helium> --out <new.md>",
   "bun run papers scan <paper.pdf> --out <new-directory> [--width <points>]",
   "bun run papers extract <paper.pdf> --public --repair-ocr <directory> --out <article.md>",
   "bun run papers replay <paper.pdf> --repair-ocr <directory> --out <article.md>",
@@ -14,7 +15,7 @@ export const usage = [
 const flags = new Map<string, string[]>([
   ["extract", ["out", "public", "metadata", "repair-ocr"]],
   ["scan", ["out", "width"]],
-  ["replay", ["out", "repair-ocr"]],
+  ["replay", ["out", "repair-ocr", "layout"]],
   ["prepare", ["out", "zotero", "papers", "replacements", "covers"]],
   ["verify", []],
   ["expand", ["out"]],
@@ -32,6 +33,7 @@ export function paperArgs(args: string[]) {
     options: {
       public: { type: "boolean" },
       metadata: { type: "boolean" },
+      layout: { type: "string" },
       "repair-ocr": { type: "string" },
       width: { type: "string" },
       zotero: { type: "string" },
@@ -64,7 +66,7 @@ export function paperArgs(args: string[]) {
   if (
     (cmd !== "verify" && !v.out) ||
     (folder && v.metadata) ||
-    (cmd === "replay" && !folder) ||
+    (cmd === "replay" && !!folder === !!v.layout) ||
     (cmd === "prepare" && !v.zotero && !v.papers) ||
     (v.replacements && !v.zotero)
   )

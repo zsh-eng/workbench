@@ -329,6 +329,21 @@ a temporary directory with a restricted environment and removes common
 annotation and metadata objects before copying pages. This is a remote
 inference request and these measures cannot guarantee redaction.
 
+Keep the original PDF and the private `article.md.helium` directory next
+to the article. The directory stores the source hash, prompts, models and
+individual replies. Rerun the same command to resume an incomplete run.
+Papers verifies every recorded answer before requesting any missing pages.
+For an offline replay, specify that directory and a fresh destination.
+
+```sh
+bun run papers replay "$PUBLIC_PDF" --layout "$DEST/article.md.helium" --out "$DEST/replay.md"
+```
+
+Replay uses the recorded metadata choice. Keep the matching Workbench
+version because changed prompts or models invalidate saved answers. The
+checksums detect changes in your local copy. They do not authenticate the
+provider or prove the transcription is accurate.
+
 Missing page delimiters, empty responses and detected refusals fail the
 conversion. Read the output against the original, particularly tables, math
 and figures. Use **Paper information → Attach Markdown** on the matching PDF.
@@ -388,10 +403,23 @@ in a new folder may give different results.
 [OCR checks](scripts/ocr.ts) require exact, unambiguous local corrections
 and retain the original line order. Only short edge lines with a separate
 page number may be dropped. Check the reported omissions, word joins,
-continued notes, names, punctuation and emphasis against the scan. A word
+continued notes, number changes, names, punctuation and emphasis against
+the scan. A numbering warning may be a legitimate chapter restart. A word
 split across two sheets goes on the second sheet. A refusal, damaged
 record or invalid patch stops conversion. Inspect the reported sheet and
 its reply file. Never treat a partial run as a completed article.
+
+Both extraction modes leave `request.pending` while a request is in
+progress. An interrupted request can still count toward quota. Check
+that the recorded process has stopped and inspect the corresponding reply
+before moving a stale marker outside the directory. Retain the evidence.
+A failed or invalid reply stops the run. Papers never automatically
+retries a refusal. A crash during publication can leave a temporary
+sibling named `<filename>.<uuid>.tmp`. If the layout reader reports multiple
+links, first confirm that no process is working in that directory. Use
+`ls -li` to verify that the temporary sibling and the final file in that
+directory share the same inode. Remove only that redundant temporary
+link. Keep all other files intact.
 
 ## Verification and dependencies
 

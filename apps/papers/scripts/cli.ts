@@ -95,7 +95,7 @@ async function main() {
       input,
       v.out,
       !!v.metadata,
-      folder ? { folder, replay: cmd === "replay" } : undefined,
+      folder ? { folder, replay: cmd === "replay" } : v.layout ? { layout: v.layout } : undefined,
     );
   } else if (cmd === "prepare" && v.out && (v.zotero || v.papers)) {
     const set = blank();
