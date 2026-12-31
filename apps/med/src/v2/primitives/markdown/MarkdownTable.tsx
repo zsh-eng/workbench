@@ -9,6 +9,28 @@ import { markdownTable } from "@/v2/theme/markers.stylex";
 import { tokens } from "@/v2/theme/tokens.stylex";
 import { copyTableContents } from "@/web/markdown/copy";
 
+// Only a table with more columns out of view needs a stop before Copy.
+// A new font or an arriving row can resize the grid without resizing the pane.
+let sizes: ResizeObserver | undefined;
+function followOverflow(grid: HTMLTableElement, scroll: HTMLElement) {
+  const observer = (sizes ??= new ResizeObserver((entries) => {
+    const boxes = new Set(
+      entries.map(({ target }) => (target.tagName === "TABLE" ? target.parentElement : target)),
+    );
+    for (const box of boxes) {
+      if (!(box instanceof HTMLElement)) continue;
+      if (box.scrollWidth > box.clientWidth) box.tabIndex = 0;
+      else box.removeAttribute("tabindex");
+    }
+  }));
+  observer.observe(scroll);
+  observer.observe(grid);
+  return () => {
+    observer.unobserve(scroll);
+    observer.unobserve(grid);
+  };
+}
+
 /** The same cells are the reading, selection, find and clipboard surfaces.
  * Size them before paint, only when their block changed. Container units
  * follow the pane as it resizes without a listener per table. */
@@ -29,8 +51,10 @@ export function MarkdownTable({
     if (!grid) return;
     const scroll = grid.parentElement!;
     const release = fitTable(grid, scroll);
+    const stop = followOverflow(grid, scroll);
     return () => {
       table.current = null;
+      stop();
       release?.();
     };
   };
@@ -39,7 +63,7 @@ export function MarkdownTable({
       data-slot="markdown-table"
       {...stylex.props(styles.frame, page && styles.page, markdownTable)}
     >
-      <div {...stylex.props(styles.scroll, wide && styles.answer)}>
+      <div role="group" aria-label="Table" {...stylex.props(styles.scroll, wide && styles.answer)}>
         <table ref={prepare}>{children}</table>
       </div>
       <TableCopy table={table} source={source} />
@@ -114,9 +138,9 @@ const styles = stylex.create({
       "min(var(--natural) + var(--table-actions), max(100%, min(1120px, 100cqi - 44px)))",
     width: "calc(var(--available) - var(--table-actions))",
     marginInlineStart: "min(0px, (100% - var(--available)) / 2)",
-    marginInlineEnd: "min(0px, (100% - var(--available)) / 2)",
   },
   copy: {
+    flexShrink: 0,
     width: { default: 26, "@media (pointer: coarse)": 34 },
     height: { default: 30, "@media (pointer: coarse)": 34 },
     color: { default: tokens.faint, ":hover": tokens.text },

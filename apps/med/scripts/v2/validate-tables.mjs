@@ -51,7 +51,10 @@ export async function tableChecks({ page, origin, cli, world, check, out }) {
         const pinned = Math.abs(start - first.getBoundingClientRect().x) < 1;
         const scroll = wrap.scrollLeft;
         wrap.scrollLeft = 0;
+        const copy = wrap.nextElementSibling.getBoundingClientRect();
         const report = {
+          clearance: copy.left - wrap.getBoundingClientRect().right,
+          onScreen: copy.right <= innerWidth && copy.width >= 26,
           pinned,
           scroll,
           nowrap: getComputedStyle(cells[3]).whiteSpace === "nowrap",
@@ -71,11 +74,25 @@ export async function tableChecks({ page, origin, cli, world, check, out }) {
           r.align[3] === "right" &&
           r.max - r.min < 2 &&
           r.overflow === 0 &&
+          r.clearance >= 0 &&
+          r.onScreen &&
           r.nowrap &&
           (width === 1540 ? r.scroll === 0 : r.scroll > 0 && r.pinned),
         JSON.stringify(r),
       );
     }
+    const region = grid.locator("..");
+    if ((await region.getAttribute("tabindex")) === "0") {
+      await region.focus();
+      await page.keyboard.press("ArrowRight");
+      await page.waitForFunction((scroll) => scroll.scrollLeft > 0, await region.elementHandle(), {
+        timeout: 2000,
+      });
+    }
+    check(
+      what + " scrolls the table with the keyboard on a phone",
+      await region.evaluate((node) => node === document.activeElement && node.scrollLeft > 0),
+    );
     // The clipboard belongs to this tab. No text leaves the fixture.
     await page.evaluate(() => {
       window.pasted = null;

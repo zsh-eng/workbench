@@ -43,7 +43,9 @@ function tableText(table: HTMLElement) {
 /** The table as rich editors and spreadsheets paste it: cells and inline marks, no page classes. */
 export function tableHtml(table: HTMLElement) {
   const copy = table.cloneNode(true) as HTMLElement;
-  copy.querySelectorAll("wbr").forEach((node) => node.remove());
+  copy.querySelectorAll("wbr, [data-md-skip]").forEach((node) => node.remove());
+  // A file reference can be a button in Med. Paste just its label and marks.
+  copy.querySelectorAll("button").forEach((node) => node.replaceWith(...node.childNodes));
   for (const node of [copy, ...copy.querySelectorAll<HTMLElement>("*")])
     for (const name of node.getAttributeNames())
       if (name.startsWith("data-") || name === "class" || name === "style")
