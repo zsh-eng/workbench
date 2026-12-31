@@ -81,7 +81,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private let pull = JournalPull()
     private let notice = JournalNotice()
     private let back = JournalChrome.button("chevron.backward", "Back to Notes", "journal.back", size: 18, weight: .medium)
-    private let floatingDay = JournalDatePill()
+    private let floatingDay = JournalDatePill(floating: true)
+    private weak var mirroredDay: JournalDatePill?
     private var dayAnchor: JournalRecord?
     private var dayFade: Task<Void, Never>?
     private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
@@ -937,7 +938,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         dayFade = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(1250)) } catch { return }
             guard let self, !floatingDay.isTracking, !table.isDragging, !table.isDecelerating else { return }
-            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0) { self.floatingDay.alpha = 0 }
+            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0) {
+                self.floatingDay.alpha = 0
+            } completion: { [weak self] _ in
+                self?.updateDay()
+            }
         }
     }
 
@@ -1512,6 +1517,15 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     // A date that has crossed the top of the viewport stays reachable
     // during a flick. Stop mirroring it when the next inline pill arrives.
     private func updateDay() {
+        var inline: JournalDatePill?
+        defer {
+            // A date crossing the sticky position should appear exactly once.
+            if inline !== mirroredDay {
+                mirroredDay?.alpha = 1
+                mirroredDay = inline
+                inline?.alpha = 0
+            }
+        }
         let y = header.frame.maxY + 6
         let offset = table.contentOffset.y
         let line = y + offset
@@ -1525,6 +1539,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if layouts[path.row].day != nil, rect.minY + 8 >= line {
             floatingDay.isHidden = true
             return
+        }
+        if layouts[path.row].day != nil, rect.minY + 56 >= line {
+            inline = (table.cellForRow(at: path) as? JournalCell)?.day
         }
         let event = rows[path.row].event
         if dayAnchor?.day != event.day {

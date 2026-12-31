@@ -285,9 +285,10 @@ final class JournalDatePill: UIControl {
         }
     }
 
-    init() {
+    init(floating: Bool = false) {
         super.init(frame: .zero)
-        label.backgroundColor = JournalChrome.dayFill
+        // Unlike an inline day, a pinned day must obscure the text moving below it.
+        label.backgroundColor = floating ? JournalChrome.dayFill.withAlphaComponent(0.98) : JournalChrome.dayFill
         label.layer.cornerRadius = 11
         label.clipsToBounds = true
         label.textColor = JournalChrome.dayInk
@@ -317,7 +318,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     private lazy var swipe = JournalSwipe(bubble)
     private var quote: JournalQuoteButton?
     private weak var mark: CAShapeLayer?
-    private let day = JournalDatePill()
+    let day = JournalDatePill()
     private weak var timeline: JournalView?
     private let stamp = UILabel()
     private let label = JournalText.message()
@@ -376,6 +377,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     override func prepareForReuse() {
         super.prepareForReuse()
         lifted?.cancel()
+        day.alpha = 1
         menuHost = nil
         timeline = nil
         mark?.removeFromSuperlayer()

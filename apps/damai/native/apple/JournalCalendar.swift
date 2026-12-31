@@ -156,7 +156,9 @@ final class JournalCalendar: UIViewController, UICollectionViewDataSource, UICol
 
     func preferredHeight(in width: CGFloat) -> CGFloat {
         let column = min(62, max(36, (width - 28) / 7))
-        return ceil(68 + 33 + 6 * column + 23)
+        // Keep the sheet still while paging. Most months need five rows.
+        // Even when a sixth is needed, each day retains a 44pt tap target.
+        return ceil(68 + 31 + max(6 * 44, 5 * column) + 23)
     }
 
     override func viewDidLayoutSubviews() {
@@ -294,7 +296,8 @@ private final class Month: UICollectionViewCell {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = bounds.width / 7, h = bounds.height / 6
+        let weeks = CGFloat(max(5, (first + visible + 6) / 7))
+        let w = bounds.width / 7, h = min(bounds.height / weeks, w + 4)
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         for (i, day) in days.enumerated() where !day.isHidden {
             let column = (i + first) % 7, row = (i + first) / 7
@@ -304,10 +307,15 @@ private final class Month: UICollectionViewCell {
 }
 
 private final class JournalDay: UIControl {
+    private static let occupied = UIColor { traits in
+        UIColor.label.resolvedColor(with: traits).withAlphaComponent(
+            traits.userInterfaceStyle == .dark || traits.accessibilityContrast == .high ? 0.13 : 0.055)
+    }
     private let disc = UIImageView()
     private let shade = UIView()
     private let label = UILabel()
     private let ring = UIView()
+    private var isToday = false
     private var tap: ((Int64) -> Void)?
     private(set) var key: Int64 = 0
 
@@ -316,7 +324,7 @@ private final class JournalDay: UIControl {
         disc.clipsToBounds = true
         disc.contentMode = .scaleAspectFill
         addSubview(disc)
-        shade.backgroundColor = .black.withAlphaComponent(0.33)
+        shade.backgroundColor = .black.withAlphaComponent(0.44)
         shade.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         disc.addSubview(shade)
         ring.isUserInteractionEnabled = false
@@ -338,11 +346,11 @@ private final class JournalDay: UIControl {
     func setDay(_ day: Int64, label number: Int, name: String, selected: Bool, today: Bool, tap: @escaping (Int64) -> Void) {
         self.tap = tap
         key = day
+        isToday = today
         accessibilityLabel = name
         accessibilityIdentifier = "journal.day.\(day)"
         accessibilityTraits = selected ? [.button, .selected] : .button
         label.text = number.formatted()
-        ring.layer.borderColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
         ring.isHidden = !selected
         disc.image = nil
         disc.tintColor = .black
@@ -356,8 +364,8 @@ private final class JournalDay: UIControl {
     func show(_ day: JournalCalendarDay?) {
         guard let day else { accessibilityValue = "No entries"; return }
         accessibilityValue = day.count == 1 ? "1 entry" : "\(day.count) entries"
-        label.textColor = .label
-        disc.backgroundColor = .secondarySystemFill
+        if !isToday { label.textColor = .label }
+        disc.backgroundColor = Self.occupied
     }
 
     func photo(_ image: UIImage) {
@@ -377,6 +385,7 @@ private final class JournalDay: UIControl {
         disc.frame = CGRect(x: round((bounds.width-size)/2), y: round((bounds.height-size)/2), width: size, height: size)
         disc.layer.cornerRadius = size / 2
         shade.frame = disc.bounds
+        ring.layer.borderColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
         ring.frame = disc.frame.insetBy(dx: -2.5, dy: -2.5)
         ring.layer.cornerRadius = (size+5) / 2
         label.frame = disc.frame.insetBy(dx: 2, dy: 0)
