@@ -42,6 +42,12 @@ actor JournalImages {
 
 @MainActor
 final class JournalGallery: UIView {
+    static let coordinateFont = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+    static func coordinates(_ lat: Double, _ lon: Double) -> String {
+        String(format: "%.5f, %.5f", lat, lon)
+    }
+    static let coordinatesFromBottom: CGFloat = 17
+
     private final class Tile: UIButton {
         let cover = UIImageView()
     }
@@ -654,8 +660,8 @@ private final class JournalPlaceCard: UIView {
         title.text = JournalPlaceLabel.first(label) ?? "Pinned location"
         title.font = .systemFont(ofSize: 15, weight: .semibold)
         title.textColor = JournalChrome.ink
-        coordinates.text = String(format: "%.5f, %.5f", center.latitude, center.longitude)
-        coordinates.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        coordinates.text = JournalGallery.coordinates(center.latitude, center.longitude)
+        coordinates.font = JournalGallery.coordinateFont
         coordinates.textColor = JournalChrome.time
         arrow.tintColor = JournalChrome.time
         open.accessibilityLabel = "Open \(title.text ?? "pin") in Maps"
@@ -769,7 +775,8 @@ private final class JournalPlaceCard: UIView {
         open.frame = CGRect(x: 0, y: h, width: w, height: 52)
         title.frame = CGRect(x: 9, y: 5, width: max(0, w - 40), height: 19)
         arrow.frame = CGRect(x: w - 25, y: 7, width: 15, height: 15)
-        coordinates.frame = CGRect(x: 9, y: 25, width: max(0, w - 86), height: 20)
+        coordinates.frame = CGRect(x: 9, y: open.bounds.height - JournalGallery.coordinatesFromBottom - 10,
+                                   width: max(0, w - 18), height: 20)
         coordinates.adjustsFontSizeToFitWidth = true
     }
 

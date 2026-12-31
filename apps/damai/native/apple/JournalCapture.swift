@@ -37,6 +37,16 @@ struct JournalCaptureError: LocalizedError {
 }
 
 enum JournalPlaceLabel {
+    // Geocoders sometimes return just a building number as the display
+    // name. Only automatic suggestions need this check. A chosen place
+    // or a label the writer typed can legitimately be called “28”.
+    static func suggestion(_ choices: String?...) -> String? {
+        for case let value? in choices {
+            if let name = first(value), name.contains(where: { $0.isLetter }) { return name }
+        }
+        return nil
+    }
+
     static func first(_ choices: String?...) -> String? {
         for case let value? in choices {
             let label = value.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -710,10 +720,11 @@ enum JournalPlace {
         if #available(iOS 26, *) {
             guard let request = MKReverseGeocodingRequest(location: location),
                   let match = try? await request.mapItems.first else { return nil }
-            return JournalPlaceLabel.first(match.name, match.address?.shortAddress, match.address?.fullAddress)
+            return JournalPlaceLabel.suggestion(match.name, match.address?.shortAddress, match.address?.fullAddress,
+                                                 match.addressRepresentations?.cityName, match.addressRepresentations?.regionName)
         }
         guard let match = try? await CLGeocoder().reverseGeocodeLocation(location).first else { return nil }
-        return JournalPlaceLabel.first(match.areasOfInterest?.first, match.name, match.locality)
+        return JournalPlaceLabel.suggestion(match.areasOfInterest?.first, match.name, match.thoroughfare, match.locality)
     }
 }
 

@@ -179,7 +179,12 @@ struct JournalLayout {
         case .voice:
             mediaSize = CGSize(width: min(maxBubble - 2*inset, 256), height: 48)
             footerWidth = 49 + ((item.body.duration ?? 0) >= 3_600_000 ? 63 : 40)
-        case .place: mediaSize = CGSize(width: min(286, maxBubble - 4), height: 178)
+        case .place:
+            mediaSize = CGSize(width: min(286, maxBubble - 4), height: 178)
+            if let lat = item.body.latitude, let lon = item.body.longitude {
+                let coordinates = JournalGallery.coordinates(lat, lon) as NSString
+                footerWidth = ceil(coordinates.size(withAttributes: [.font: JournalGallery.coordinateFont]).width)
+            }
         case .document:
             let w = min(maxBubble - 2*inset, 274)
             let card = JournalPreviewCard.Metrics(traits, width: w, excerpt: item.body.text)
@@ -195,7 +200,7 @@ struct JournalLayout {
         let edited = item.count > 1 ? (item.conflict ? "Versions" : "edited") : ""
         let clock = JournalChrome.clock(item.event)
         time = edited.isEmpty ? clock : edited + "  " + clock
-        overlay = isMedia && raw.length == 0
+        overlay = kind == .photos && raw.length == 0
         let badgeSize = (time as NSString).size(withAttributes: [.font: clockFont])
         let maxText = isMedia ? mediaSize.width + 4 - inset * 2 : maxBubble - inset * 2
         let stampWidth = min(maxText, ceil(badgeSize.width) + (overlay ? 11 : 0))
@@ -214,8 +219,8 @@ struct JournalLayout {
             y += mediaSize.height
             if raw.length > 0 { y += isMedia ? 6 : 4 }
         }
-        let bottom: CGFloat = overlay ? 2 : 6
-        // A recording duration or document subtitle can share the clock
+        let bottom: CGFloat = isMedia && raw.length == 0 ? 2 : 6
+        // A recording duration, coordinate or subtitle can share the clock
         // row until larger text or an edit marker uses the remaining room.
         let footerCrowded = raw.length == 0 && footerWidth > 0 && footerWidth + stampWidth + 8 > bodyWidth
         if measured.below || footerCrowded { bodyHeight += stampHeight + 1 }
@@ -226,7 +231,11 @@ struct JournalLayout {
             origin: CGPoint(x: isMedia ? 2 : inset, y: contentY), size: mediaSize)
         quoteFrame = quoteHeight > 0 ? CGRect(x: 7, y: 6, width: w - 14, height: quoteHeight) : .zero
         messageFrame = CGRect(x: inset, y: y, width: bodyWidth, height: measured.height)
-        stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : inset), y: h - stampHeight - (overlay ? 8 : 4.5),
+        let pinFooter = kind == .place && raw.length == 0 && !footerCrowded
+        let stampY = pinFooter
+            ? mediaFrame.maxY - JournalGallery.coordinatesFromBottom - stampHeight / 2
+            : h - stampHeight - (overlay ? 8 : 4.5)
+        stampFrame = CGRect(x: w - stampWidth - (overlay ? 8 : inset), y: stampY,
                             width: stampWidth, height: stampHeight)
         // The fill reaches the frame here. Include the visible padding of
         // both neighboring bubbles once, above the new message.

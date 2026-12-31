@@ -45,6 +45,10 @@ struct JournalCaptureTests {
         }
         precondition(JournalPlaceLabel.first(nil, "  ", "\nBay   Park\n ", "Road") == "Bay Park")
         precondition(JournalPlaceLabel.first(" \t ", nil) == nil)
+        precondition(JournalPlaceLabel.suggestion("28", "28", "28  Mandai Road") == "28 Mandai Road")
+        precondition(JournalPlaceLabel.suggestion("٢٨", "１２", nil, "阿公岩") == "阿公岩")
+        precondition(JournalPlaceLabel.suggestion(nil, "  23-25 ", "123456") == nil)
+        precondition(JournalPlaceLabel.first("28") == "28")
         precondition(JournalPlaceLabel.first(String(repeating: "🎒", count: 257), "Fallback") == "Fallback")
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
