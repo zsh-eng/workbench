@@ -269,7 +269,7 @@ function Panels({ c, state }: { c: Controller; state: State }) {
   type Rail = "width" | "wide";
   const [drag, preview] = useState<{ key: Rail; size: number }>();
   const visible = {
-    width: sidebar.open && !mobile && !zen,
+    width: !mobile && (!!state.vaultSearch || (sidebar.open && !zen)),
     wide: sidebar.right && !mobile && state.width >= 960 && !zen,
   };
   if (drag && !visible[drag.key]) preview(undefined);

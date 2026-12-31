@@ -3,12 +3,13 @@ import { PdfPositions } from "./pdfPositions";
 import { UndoMemory } from "../editor/undo";
 import { editOnPhone } from "../editor/phone-writing";
 import { EditorView } from "@codemirror/view";
-import { StateEffect, type ChangeSet } from "@codemirror/state";
+import { StateEffect, type ChangeDesc, type ChangeSet } from "@codemirror/state";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { destination, external, stem } from "../search/links";
 import { displayName, directory } from "../vault/records";
 import { fileBlob } from "../vault/transfer";
 import type { Entry } from "../vault/types";
+import type { SearchHit, Span } from "../search/types";
 import {
   active,
   clean,
@@ -34,7 +35,21 @@ import {
 } from "./layout";
 import type { Mode, Workspace } from "./workspace";
 
-type Seek = { from: number; to?: number };
+type Seek = { from: number; to?: number; indexed?: false } | (Span & { indexed: true });
+
+// A match must survive as one uninterrupted run of original characters.
+// Insertions on either boundary move the hit without extending it.
+function projectHit({ from, to }: Span, edits?: ChangeDesc): Seek | undefined {
+  if (!edits) return { from, to, indexed: true };
+  let seek: Seek | undefined;
+  edits.iterGaps((before, after, length) => {
+    if (before <= from && to <= before + length) {
+      const delta = after - before;
+      seek = { from: from + delta, to: to + delta, indexed: true };
+    }
+  });
+  return seek;
+}
 type Position = {
   size?: number;
   file?: string;
@@ -145,6 +160,9 @@ export class Navigation {
     return this.positions.get(pane + "/" + tab) ?? this.positions.get(file);
   }
   protected remapPositions(file: string, changes: ChangeSet) {
+    // An edit or pull can land between choosing the row and its reveal frame.
+    for (const next of this.pending.values())
+      if (next.file === file && next.seek?.indexed) next.seek = projectHit(next.seek, changes);
     // The same reading position is also the fallback for a new split.
     // Map shared objects exactly once. Persistent entries can predate a
     // buffer eviction, so clip them to the old document before mapping.
@@ -182,6 +200,12 @@ export class Navigation {
       this.record(pane, file, tab, view);
       if (this.views.get(pane)?.view === view) this.views.delete(pane);
     };
+  }
+  // A slow note can finish opening after the user has moved into search.
+  // Keep its pending seek, but let the new keyboard target retain focus.
+  protected keepFocus() {
+    const next = this.pending.get(this.w.state.layout.focused);
+    if (next) next.focus = false;
   }
   private arrive(pane: string, next: Arrival) {
     requestAnimationFrame(() => {
@@ -230,6 +254,16 @@ export class Navigation {
       : this.w.state.recents;
     this.w.update({ layout, recents, layer: undefined, drawer: undefined, leader: false });
     this.bring(layout, seek, keyboard);
+  }
+  openHit(hit: SearchHit, beside: boolean) {
+    const side = beside ? "right" : undefined;
+    if (hit.to <= hit.from) return this.open(hit.id, { side });
+    const entry = this.w.vault.entries.get(hit.id);
+    if (!entry || entry.deleted || entry.kind !== "note") return;
+    const buffer = this.w.documents.get(entry);
+    const seek = buffer.basis === entry && projectHit(hit, buffer.pending);
+    if (!seek) return this.w.notify("This match changed.");
+    this.open(hit.id, { side, seek });
   }
   open = (
     file: string,
@@ -404,6 +438,7 @@ export class Navigation {
     this.w.treePosition.reveal = path;
     this.w.update({
       sidebar: { ...sidebar, expanded: [...expanded], open: true },
+      vaultSearch: undefined,
       zen: false,
       drawer: mobile ? "left" : undefined,
     });

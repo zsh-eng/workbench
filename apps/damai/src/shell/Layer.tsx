@@ -385,6 +385,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
         <>
           {command("note.new")}
           {command("view.pins")}
+          {!mobile && command("view.search")}
           {command("view.commands")}
           {w.state.sidebar.expanded.length > 0 && command("view.collapse")}
           {separator}
@@ -486,6 +487,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
           {menu.kind === "more" && (
             <>
               {command("view.quickOpen")}
+              {command("view.search")}
               {command("note.new")}
               {command("editor.find")}
               {separator}

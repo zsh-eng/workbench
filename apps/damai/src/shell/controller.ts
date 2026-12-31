@@ -120,19 +120,26 @@ export class Controller extends Files {
       if (!handled) this.run("journal.notes");
     } else if (state.layer) this.dismiss();
     else if (state.drawer) this.w.update({ drawer: undefined });
+    else if (state.vaultSearch) this.closeVaultSearch();
     else if (state.zen) this.w.update({ zen: false });
     else if (state.layout.zoomed) this.zoom();
     else if (this.w.pane.back.length) this.travel("back");
     else return;
     e.preventDefault();
   };
+  closeVaultSearch = () => {
+    this.w.update({ vaultSearch: undefined });
+    this.bring(this.w.state.layout);
+  };
   dismiss = () => {
     this.w.layer();
     const target = this.overlayFocus;
+    const search = this.w.state.vaultSearch;
     this.overlayFocus = undefined;
     if (target?.isConnected && !this.w.state.mobile)
       requestAnimationFrame(() => {
-        if (!this.w.state.layer) target.focus({ preventScroll: true });
+        if (!this.w.state.layer && this.w.state.vaultSearch === search)
+          target.focus({ preventScroll: true });
       });
   };
   private stopLeader = () => {
@@ -172,6 +179,11 @@ export class Controller extends Files {
       if (s.drawer) {
         take();
         this.w.update({ drawer: undefined });
+        return;
+      }
+      if (s.vaultSearch && (e.target as HTMLElement)?.closest?.("[data-vault-search]")) {
+        take();
+        this.closeVaultSearch();
         return;
       }
       if (s.hint) {
@@ -351,7 +363,11 @@ export class Controller extends Files {
       case "view.commands":
         return this.pick("commands", undefined, treeFile);
       case "view.search":
-        return this.pick("search", undefined, treeFile);
+        if (s.mobile) return this.pick("search", undefined, treeFile);
+        this.keepFocus();
+        this.overlayFocus = undefined;
+        // Reveal the search temporarily, without changing saved rail visibility.
+        return w.update({ vaultSearch: (s.vaultSearch ?? 0) + 1, drawer: undefined });
       case "view.pins":
         return this.pick("pins");
       case "view.tabBar":
@@ -370,7 +386,10 @@ export class Controller extends Files {
         return toSettings("shortcuts");
       case "view.sidebar":
         if (s.mobile) w.update({ drawer: s.drawer === "left" ? undefined : "left" });
-        else {
+        else if (s.vaultSearch) {
+          if (s.sidebar.open && !s.zen) w.sidebar({ open: false });
+          this.closeVaultSearch();
+        } else {
           w.update({ zen: false });
           w.sidebar({ open: !s.sidebar.open || s.zen });
         }
@@ -384,7 +403,7 @@ export class Controller extends Files {
         }
         return;
       case "view.focus":
-        w.update({ zen: !s.zen, drawer: undefined });
+        w.update({ zen: !s.zen, drawer: undefined, vaultSearch: undefined });
         this.bring(s.layout);
         return;
       case "view.theme":

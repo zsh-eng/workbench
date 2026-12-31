@@ -77,6 +77,19 @@ it("batches writes, excludes extra payloads and resolves superseded searches eve
   expect((await client.backlinks("30")).length).toBe(entries.length);
   expect((await client.resolve("0", "Page 30")).targetId).toBe("30");
   expect((await client.outgoing("0"))[0]?.targetId).toBe("30");
+  // Each surface supersedes only its own work, including a dismissal before
+  // the worker has started reading either request.
+  const old = client.search("page", {}, "sidebar");
+  const completion = client.search('file:"Page 18.md"', { mode: "open" });
+  const sidebar = client.search("lines 400", {}, "sidebar");
+  expect(await old).toEqual([]);
+  expect((await completion)[0]?.id).toBe("18");
+  expect((await sidebar)[0]?.id).toBe("400");
+  const visible = client.search("lines 401");
+  const hidden = client.search("lines", {}, "sidebar");
+  client.cancel("sidebar");
+  expect(await hidden).toEqual([]);
+  expect((await visible)[0]?.id).toBe("401");
   const cancelled = client.search("page");
   client.cancel();
   expect(await cancelled).toEqual([]);
@@ -84,7 +97,9 @@ it("batches writes, excludes extra payloads and resolves superseded searches eve
   expect((await client.search("changed"))[0]?.id).toBe("0");
   expect(await client.metadata("400")).toBeUndefined();
   const pending = client.search("lines");
+  const refresh = client.search("lines", {}, "sidebar");
   client.dispose();
   expect(await pending).toEqual([]);
+  expect(await refresh).toEqual([]);
   await expect(client.search("after")).rejects.toMatchObject({ name: "AbortError" });
 });

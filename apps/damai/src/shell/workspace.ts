@@ -65,6 +65,7 @@ export type State = {
   sidebar: Sidebar;
   settings: SettingsValue;
   layer?: Layer;
+  vaultSearch?: number;
   detail: "outline" | "links" | "properties";
   drawer?: "left" | "right";
   zen: boolean;
@@ -221,6 +222,12 @@ export class Workspace {
       return path;
     },
   };
+  // Never persist a search or rerender the workspace for each keystroke.
+  searchDraft = { query: "", selected: "" };
+  rememberSearch(query: string, selected = "") {
+    this.searchDraft = { query, selected };
+    return this.searchDraft;
+  }
   private subscribers = new Set<() => void>();
   private version: State;
   private persistTimer?: number;
@@ -309,9 +316,14 @@ export class Workspace {
       this.update({
         mobile,
         width: window.innerWidth,
+        vaultSearch: mobile ? undefined : this.version.vaultSearch,
         drawer: this.version.mobile !== mobile ? undefined : this.version.drawer,
       });
   };
+  // The worker sees a commit before the next frame publishes its revision.
+  get indexedRevision() {
+    return this.frame === undefined ? this.version.revision : undefined;
+  }
   private onItems(items: readonly Entry[]) {
     const deleted: string[] = [],
       changed: Entry[] = [];
