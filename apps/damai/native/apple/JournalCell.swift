@@ -495,12 +495,40 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func indicate() {
+    // Use TextKit's rendered line fragments so wrapped, bidirectional and
+    // linked text keep the exact geometry used by the native text view.
+    private func passage(_ result: JournalPassage) -> UIBezierPath? {
+        let match = result.range
+        guard !label.isHidden, let layout, layout.row.event.id == result.revision,
+              layout.badge == nil, NSMaxRange(match) <= layout.text.length,
+              let start = label.position(from: label.beginningOfDocument, offset: match.location),
+              let end = label.position(from: start, offset: match.length),
+              let range = label.textRange(from: start, to: end) else { return nil }
+        label.layoutIfNeeded()
+        let path = UIBezierPath()
+        for fragment in label.selectionRects(for: range) where !fragment.rect.isEmpty {
+            let frame = label.convert(fragment.rect, to: bubble).insetBy(dx: -1.5, dy: 0)
+            path.append(UIBezierPath(roundedRect: frame, cornerRadius: 3.5))
+        }
+        return path.isEmpty ? nil : path
+    }
+
+    func passageCenter(_ result: JournalPassage) -> CGFloat? {
+        guard let path = passage(result) else { return nil }
+        return bubble.convert(path.bounds, to: self).midY
+    }
+
+    func indicate(_ result: JournalPassage? = nil) {
         guard let path = shape.path else { return }
         mark?.removeFromSuperlayer()
         let textAvailable = !label.isHidden && label.isAccessibilityElement
         let control = (media as? JournalSound)?.readingOrder.first ?? stamp
-        mark = JournalChrome.indicate(in: bubble, path: path, focus: textAvailable ? label : control)
+        let focus: UIView = textAvailable ? label : control
+        if let result, let hit = passage(result) {
+            mark = JournalChrome.indicate(in: bubble, path: hit.cgPath, focus: focus, above: shape)
+        } else {
+            mark = JournalChrome.indicate(in: bubble, path: path, focus: focus)
+        }
     }
 
     override func prepareForReuse() {

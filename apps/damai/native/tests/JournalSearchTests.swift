@@ -24,6 +24,22 @@ struct JournalSearchTests {
         try check(try highlighted(JournalSnippet("One ① day", query: "1")) == "1")
         try check(try highlighted(JournalSnippet("🍁" + prefix, query: "🍁")) == "🍁")
         try check(JournalSnippet("Other", query: "missing") == nil)
+        // A timeline jump uses the current message's original offsets even
+        // beyond Read more, including after NFKC expansions and emoji.
+        for (body, query, expected) in [
+            (prefix + name + " at the bay", "ＣＡＦＥ", name),
+            ("⑪ Paris 👨‍👨‍👦‍👦 ⑫ at dusk", "12", "⑫"),
+            ("A long day ㍻ · ⑫", "2", "⑫"),
+            (prefix + "ﬃeld 🪸 at dusk", "🪸", "🪸"),
+            ("Updated. " + prefix + "Lighthouse", "lighthouse", "Lighthouse")
+        ] {
+            let found = JournalSnippet.messageRange(in: body, query: query)
+            guard let found, let original = Range(found, in: body) else { throw Failed(line: #line) }
+            try check(body[original].utf8.elementsEqual(expected.utf8))
+        }
+        try check(JournalSnippet.messageRange(in: "The passage was removed.", query: "needle") == nil)
+        try check(JournalSnippet.messageRange(in: "Draft", query: "") == nil)
+
         let short = "Just in time for the light."
         try check(JournalSnippet(short, query: "Light")?.text == short)
         let long = String(repeating: "e", count: 91)
@@ -42,7 +58,7 @@ struct JournalSearchTests {
         for body in [
             JournalBody(kind: .text, text: prefix + "Needle here."),
             JournalBody(kind: .photos, text: prefix + "Lanterns at night", photos: [photo, second]),
-            JournalBody(kind: .voice, text: "A clip", file: audio, duration: 400, peaks: [], transcript: prefix + "Needle."),
+            JournalBody(kind: .voice, text: "🌁 Tide at sunset", file: audio, duration: 400, peaks: [], transcript: "Tide chart. " + prefix + "Needle."),
             JournalBody(kind: .place, text: "A location", latitude: 1, longitude: 0, label: "Needle Point")
         ] {
             _ = try await store.send(JournalDraft(body: body), replacing: nil, files: [image.digest: data, preview.digest: small])
@@ -54,6 +70,15 @@ struct JournalSearchTests {
         for hit in hits where hit.entry.id != doc.id {
             try check(try highlighted(hit.snippet) == "Needle")
         }
+        let spoken = try await store.search("tide", kind: .voice, edge: nil, limit: 2)
+        guard let clip = spoken.first, let speech = clip.entry.body.transcript,
+              let match = JournalPassage(clip.entry, query: "tide"),
+              let word = JournalPassage(clip.entry, query: "needle") else { throw Failed(line: #line) }
+        try check(clip.snippet?.text == "🌁 Tide at sunset")
+        try check(match.revision == clip.entry.event.id)
+        try check(match.range == NSRange(location: speech.utf16.count + 2 + "🌁 ".utf16.count, length: 4))
+        try check(word.range == (speech as NSString).range(of: "Needle"))
+        try check(JournalPassage(clip.entry, query: "gone") == nil)
         // The page materializes metadata only. A visible row asks for
         // the document body separately, retaining original spelling.
         try check(hits.first(where: { $0.entry.id == doc.id })?.snippet == nil)

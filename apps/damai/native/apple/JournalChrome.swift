@@ -78,18 +78,27 @@ enum JournalChrome {
                        options: [.beginFromCurrentState, .allowUserInteraction], animations: block, completion: done)
     }
 
-    // A short-lived stroke follows the real item contour. It never becomes
-    // a hit target and doesn't animate position, size, or the list itself.
-    static func indicate(in view: UIView, path: CGPath, focus: UIView) -> CAShapeLayer {
+    // Search marks sit behind the glyphs. Other jumps follow the item
+    // contour. Neither creates a selection or participates in hit testing.
+    static func indicate(in view: UIView, path: CGPath, focus: UIView,
+                         above fill: CALayer? = nil) -> CAShapeLayer {
         let mark = CAShapeLayer()
         let tint = JournalChrome.action.resolvedColor(with: view.traitCollection)
-        mark.frame = view.bounds
         mark.path = path
-        mark.fillColor = tint.withAlphaComponent(0.065).cgColor
-        mark.strokeColor = tint.withAlphaComponent(0.65).cgColor
-        mark.lineJoin = .round
-        mark.lineWidth = 1.5
-        view.layer.addSublayer(mark)
+        if let fill {
+            let region = path.boundingBoxOfPath.insetBy(dx: -1, dy: -1)
+            mark.frame = region
+            mark.bounds = region
+            mark.fillColor = tint.withAlphaComponent(0.22).cgColor
+            view.layer.insertSublayer(mark, above: fill)
+        } else {
+            mark.frame = view.bounds
+            mark.fillColor = tint.withAlphaComponent(0.065).cgColor
+            mark.strokeColor = tint.withAlphaComponent(0.65).cgColor
+            mark.lineJoin = .round
+            mark.lineWidth = 1.5
+            view.layer.addSublayer(mark)
+        }
         if moving {
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 1

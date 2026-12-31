@@ -6,9 +6,38 @@ struct JournalSnippet: Sendable {
     let text: String
     let highlight: NSRange
 
+    private static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+
+    // Match against the current, unabridged text, not the compacted snippet.
+    // Compatibility folding can change UTF-16 lengths (e.g. ⑫ → 12). Only
+    // map back through graphemes when Foundation couldn't match the source.
+    static func messageRange(in text: String, query: String) -> NSRange? {
+        guard !text.isEmpty, !query.isEmpty else { return nil }
+        let needle = query.precomposedStringWithCompatibilityMapping
+        if let hit = text.range(of: needle, options: options), !hit.isEmpty {
+            return NSRange(text.rangeOfComposedCharacterSequences(for: hit), in: text)
+        }
+        let folded = text.precomposedStringWithCompatibilityMapping
+        guard let hit = folded.range(of: needle, options: options), !hit.isEmpty else { return nil }
+        let span = NSRange(hit, in: folded)
+        var offset = 0
+        var start: String.Index?
+        for i in text.indices {
+            let end = text.index(after: i)
+            offset += String(text[i..<end]).precomposedStringWithCompatibilityMapping.utf16.count
+            if start == nil, offset > span.location { start = i }
+            if let start, offset >= NSMaxRange(span) {
+                let original = text[start..<end]
+                guard String(original).precomposedStringWithCompatibilityMapping.range(of: needle, options: options) != nil else { return nil }
+                return NSRange(start..<end, in: text)
+            }
+        }
+        return nil
+    }
+
     init?(_ text: String, query: String, document: Bool = false) {
         guard !text.isEmpty, !query.isEmpty else { return nil }
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+        let options = Self.options
         let needle = query.precomposedStringWithCompatibilityMapping
         var source = text
         var match = source.range(of: needle, options: options)
@@ -44,6 +73,26 @@ struct JournalSnippet: Sendable {
         let marked = compact(found)
         self.text = prefix + marked + compact(right) + (right.endIndex == end ? "" : "…")
         highlight = NSRange(location: prefix.utf16.count, length: marked.utf16.count)
+    }
+}
+
+// Search ranks a caption ahead of a transcript. The bubble draws them
+// in the opposite order. Bind the resulting range to one live revision.
+struct JournalPassage {
+    let revision: String
+    let range: NSRange
+
+    init?(_ entry: JournalEntry, query: String) {
+        let body = entry.body
+        guard body.kind != .document else { return nil }
+        let speech = body.transcript ?? ""
+        if var caption = JournalSnippet.messageRange(in: body.text, query: query) {
+            if !speech.isEmpty { caption.location += speech.utf16.count + 2 }
+            range = caption
+        } else if let hit = JournalSnippet.messageRange(in: speech, query: query) {
+            range = hit
+        } else { return nil }
+        revision = entry.event.id
     }
 }
 

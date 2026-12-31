@@ -8,7 +8,7 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
     let kind: JournalKind?
     let item: JournalEntry?
     let tableView: UITableView
-    var pick: ((JournalEntry) -> Void)?
+    var pick: ((JournalEntry, String?) -> Void)?
     var resolve: ((JournalRecord) -> Void)?
     private var rows: [JournalSearchHit] = []
     private var task: Task<Void, Never>?
@@ -252,11 +252,16 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
         tableView.deselectRow(at: indexPath, animated: true)
         guard tableView.allowsSelection, rows.indices.contains(indexPath.row),
               navigationController?.isBeingDismissed != true else { return }
-        let row = rows[indexPath.row].entry
+        let hit = rows[indexPath.row]
+        let row = hit.entry
+        let passage: String?
+        if item == nil, case .body = hit.source, !query.isEmpty, row.body.kind != .document {
+            passage = query
+        } else { passage = nil }
         let go = { [weak self] in
             guard let self else { return }
             let callback = self.pick
-            self.navigationController?.dismiss(animated: true) { callback?(row) }
+            self.navigationController?.dismiss(animated: true) { callback?(row, passage) }
         }
         if let item {
             let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)

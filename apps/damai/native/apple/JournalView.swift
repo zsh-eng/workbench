@@ -922,7 +922,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false,
-                       prepared: [JournalLayout]? = nil) {
+                       prepared: [JournalLayout]? = nil, passage: JournalPassage? = nil) {
         if width == 0 { view.layoutIfNeeded() }
         cancelTravel()
         let old = rows
@@ -966,7 +966,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let y = contentTop(path)
                 let height = table.rectForRow(at: path).maxY - y
                 let top = safeTop + 54
-                setOffset(y - top - max(0, (footer.minY - top - height) / 2))
+                let room = footer.minY - top
+                setOffset(y - top - max(0, (room - height) / 2))
+                if let passage, height > room, !indexOpen {
+                    // Resolve the live cell once at its start, then center the
+                    // passage within the same nonanimated layout transaction.
+                    table.layoutIfNeeded()
+                    if let cell = table.cellForRow(at: path) as? JournalCell,
+                       let midY = cell.passageCenter(passage) {
+                        setOffset(table.rectForRow(at: path).minY + midY - top - room / 2)
+                    }
+                }
             } else if pin { setOffset(newestOffset) }
             else if let anchor { restore(anchor) }
             table.layoutIfNeeded()
@@ -1179,18 +1189,18 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return images
     }
 
-    private func markLanding(_ message: String?) {
+    private func markLanding(_ message: String?, passage: JournalPassage?) {
         guard let message, landedMessage == message, isCurrent, presentedViewController == nil,
               let index = rows.firstIndex(where: { $0.id == message }) else { return }
         let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
-        (hit as? JournalCell)?.indicate()
+        (hit as? JournalCell)?.indicate(passage)
         (hit as? JournalDocumentRow)?.indicate()
     }
 
     // Install the destination immediately, even across a change of page.
     // Keep only the outgoing strip of the old viewport. The live table
     // supplies the overlap, so a shared bubble never scrolls past twice.
-    private func travel(to message: String?, _ move: () -> Void) {
+    private func travel(to message: String?, passage: JournalPassage? = nil, _ move: () -> Void) {
         cancelTravel()
         if #available(iOS 17.4, *) { table.stopScrollingAndZooming() }
         else if table.isDecelerating { table.setContentOffset(table.contentOffset, animated: false) }
@@ -1202,7 +1212,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         move()
         landedMessage = message
         guard !images.isEmpty, frame == table.frame, let start = old.first, let oldLast = old.last else {
-            markLanding(message)
+            markLanding(message, passage: passage)
             return
         }
         let now = jumpPositions()
@@ -1219,7 +1229,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         guard let plan = JournalViewport.travel(
             height: frame.height, before: start.frame.union(oldLast.frame),
             after: end.frame.union(last.frame), forward: forward, overlap: overlap
-        ) else { markLanding(message); return }
+        ) else { markLanding(message, passage: passage); return }
 
         // Keep the table, status bar fade and composer fade at rest. Both
         // sets of messages move by exactly the same distance in one commit.
@@ -1240,7 +1250,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         // Only the offscreen part of the entering cell can need clipping.
         let edge = plan.shift > 0 ? end : last
         if edge.frame.minY < plan.incoming.lowerBound || edge.frame.maxY > plan.incoming.upperBound {
-            guard edge.cell.layer.mask == nil else { cancelTravel(); markLanding(message); return }
+            guard edge.cell.layer.mask == nil else { cancelTravel(); markLanding(message, passage: passage); return }
             let mask = CALayer()
             mask.backgroundColor = UIColor.black.cgColor
             mask.frame = CGRect(x: 0, y: plan.incoming.lowerBound - edge.frame.minY,
@@ -1259,7 +1269,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         CATransaction.setCompletionBlock { [weak self, weak strip] in
             guard let self, let strip, table.departing === strip else { return }
             cancelTravel()
-            markLanding(message)
+            markLanding(message, passage: passage)
         }
         strip.layer.add(slide, forKey: "journal.travel")
         for cell in movingCells { cell.layer.add(slide, forKey: "journal.travel") }
@@ -1297,7 +1307,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
-    private func refresh(kind: JournalKind?, force: Bool, target: JournalRecord? = nil, indicate: Bool = false) {
+    private func refresh(kind: JournalKind?, force: Bool, target: JournalRecord? = nil,
+                         indicate: Bool = false, matching query: String? = nil) {
         if force || target != nil { navigationIntent &+= 1 }
         let intent = navigationIntent
         let pinned = target == nil && (force || atLatest)
@@ -1338,7 +1349,18 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     return
                 }
                 if indicate {
-                    travel(to: target?.message) { apply(Array(entries), pin: pinned, reveal: target?.message) }
+                    // This is the latest revision, which can differ from the
+                    // search result. Expand only that revision before sizing.
+                    var passage: JournalPassage?
+                    if let query, let target, let live = entries.first(where: { $0.id == target.message }),
+                       let result = JournalPassage(live, query: query) {
+                        passage = result
+                        expanded.insert(result.revision)
+                        if live.body.transcript != nil { transcripts.insert(result.revision) }
+                    }
+                    travel(to: target?.message, passage: passage) {
+                        apply(Array(entries), pin: pinned, reveal: target?.message, passage: passage)
+                    }
                 } else {
                     apply(Array(entries), pin: pinned, reveal: target?.message)
                 }
@@ -1873,15 +1895,15 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return items
     }
 
-    private func revealResult(_ record: JournalRecord) {
+    private func revealResult(_ record: JournalRecord, matching query: String? = nil) {
         if record.body.transcript != nil { transcripts.insert(record.id) }
-        refresh(target: record, indicate: true)
+        refresh(kind: currentKind, force: false, target: record, indicate: true, matching: query)
     }
 
     private func search() {
         guard ready && session == nil && presentedViewController == nil else { return }
         let results = JournalSheet(store: store, kind: currentKind)
-        results.pick = { [weak self] entry in self?.revealResult(entry.event) }
+        results.pick = { [weak self] entry, query in self?.revealResult(entry.event, matching: query) }
         showSheet(results)
     }
 
@@ -1956,7 +1978,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func history(_ entry: JournalEntry) {
         let details = JournalSheet(store: store, item: entry)
-        details.pick = { [weak self] item in
+        details.pick = { [weak self] item, _ in
             if item.body.kind == .document { self?.openDocument(item.event, readOnly: true) }
             else { self?.edit(item.event, parents: [item.event.id]) }
         }
