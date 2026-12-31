@@ -477,6 +477,8 @@ export class Library {
     if (!text.trim()) throw Error("This Markdown file is empty.");
     const header = readProjection(text);
     if (header) pageSections(text, header);
+    // A page map identifies the PDF. Only a Helium extraction offers metadata suggestions.
+    const helium = header?.model === "gemini-helium-low";
     const changed = await this.db.transaction(
       "rw",
       ["editions", "bytes", "available"].map((name) => ({ name })),
@@ -518,8 +520,8 @@ export class Library {
         if (!known)
           versions.push({
             file,
-            engine: header ? "Helium" : "Markdown",
-            suggestions: !!header?.metadata,
+            engine: helium ? "Helium" : "Markdown",
+            suggestions: helium && !!header.metadata,
             addedAt: Date.now(),
           });
         const next = checked("editions", {
