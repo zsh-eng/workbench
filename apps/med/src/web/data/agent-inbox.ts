@@ -230,7 +230,7 @@ function transcriptCopy(
     if (needle) {
       if (!text.includes(needle)) continue;
       if (
-        item.at < sentAt &&
+        (item.at < sentAt || rounded >= 0) &&
         message.text &&
         text.trim() !== message.text.trim() &&
         !text.startsWith(message.text.trim() + "\n\n")
@@ -254,7 +254,8 @@ function transcriptCopy(
     )
       continue;
     // Some transcripts truncate times to seconds. Prefer the first match
-    // after submission over a nearby prompt in the preceding second.
+    // after submission over a nearby prompt in the preceding second, but
+    // never replace an exact rounded copy with a partial match.
     if (item.at >= sentAt) return index;
     if (rounded < 0) rounded = index;
   }

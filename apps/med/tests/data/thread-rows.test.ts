@@ -178,6 +178,11 @@ test("a queued follow-up never replaces similar text in the active turn", () => 
   // A short message must not erase part of the earlier prompt while we
   // wait for a new user turn. Rounded timestamps can still match exactly.
   expect(withSentMessages([earlier], [taken])).toMatchObject([earlier, { sent: taken }]);
+  // A rounded, exact copy beats a later turn with some of the same words.
+  const later = { ...earlier, id: "later", at: 11_000 };
+  const separate = withSentMessages([current, later], [taken]);
+  expect(separate[0]).toMatchObject({ id: "prompt", sent: taken });
+  expect(separate[1]).toBe(later);
   const distant = { ...again, at: 100_000 };
   expect(withSentMessages([current, distant], [taken])).toMatchObject([
     { id: "prompt", sent: taken },
