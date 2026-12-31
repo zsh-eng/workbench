@@ -309,7 +309,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
                                     y: bounds.height - 22 + offset.y)
     }
 
-    func recording(_ active: Bool) {
+    func recording(_ active: Bool, preview: JournalDraft? = nil) {
         isRecording = active
         samples.removeAll(keepingCapacity: true)
         level.path = nil
@@ -320,8 +320,9 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         voice.configuration?.image = JournalChrome.symbol(active ? "stop.fill" : "mic", size: active ? 15 : 18)
         voice.configuration?.baseForegroundColor = active ? .systemRed : .label
         voice.accessibilityLabel = active ? "Stop recording" : "Record voice message"
-        voice.accessibilityHint = active ? "Slide up to lock, left to cancel" : "Hold to record"
-        update(animated: true)
+        voice.accessibilityHint = active ? (locked ? "Tap to stop" : "Slide up to lock, left to cancel") : "Hold to record"
+        if let preview { configure(preview) }
+        else { update(animated: true) }
     }
 
     func meter(_ value: Double, time: TimeInterval) {
@@ -478,6 +479,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         attachment.isEnabled = !saving
         send.isEnabled = !saving
         voice.isEnabled = !saving
+        cancelVoice.isEnabled = !saving
         cancel.isEnabled = !saving
         unquote.isEnabled = !saving
         linkCard.isEnabled = !saving
@@ -490,7 +492,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        !pending || acceptsTyping
+        !isRecording && (!pending || acceptsTyping)
     }
     // Dismissing the strip never opts a draft back in. The standard text
     // menu can restore it after more links are pasted or the draft reopens.
@@ -517,6 +519,12 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
 
     func textViewDidBeginEditing(_ textView: UITextView) { onFocus?() }
     func textViewDidChange(_ textView: UITextView) {
+        // A composition or undo may bypass shouldChangeTextIn. Recording can
+        // only start from an empty field. Never append an invisible caption.
+        if isRecording {
+            if textView.hasText { textView.text = "" }
+            return
+        }
         lastFit = nil
         if field.markedTextRange == nil {
             changed?(field.text)
@@ -543,7 +551,10 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
             let height = fit()
             if textHeight == clamped(height), field.isScrollEnabled == (height > limit) { return }
         }
-        field.isHidden = isRecording
+        // Keep the keyboard where it was at touch-down. The empty field
+        // remains first responder behind the meter, with editing suspended.
+        field.alpha = isRecording ? 0 : 1
+        field.accessibilityElementsHidden = isRecording
         preview.isHidden = (!editing && !media) || !playback.isHidden || !album.isHidden || !place.isHidden
         previewIcon.isHidden = preview.isHidden
         cancel.isHidden = (!editing && !media) || !album.isHidden

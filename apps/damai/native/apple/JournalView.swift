@@ -2167,13 +2167,15 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func record() {
         guard composer.canRecord, ready, !sending, session == nil, !stoppingVoice, parked == nil, writer.draft.body.kind == .text,
               isCurrent, presentedViewController == nil else { return }
+        // A failed send may have a second thought waiting behind it. Settle
+        // the cleared draft before it can reappear under the recording meter.
+        if writer.draft.canResumeFollowing { persist(); return }
         let session = JournalSession(UUID(), host: self)
         guard JournalSound.beginCapture(session) else {
             journalError(JournalCaptureError("Another recording is in progress."))
             return
         }
         composer.finishComposition()
-        composer.endEditing(true)
         heading.isEnabled = false
         composer.recording(true)
         self.session = session
@@ -2206,13 +2208,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func finishVoice(_ discard: Bool) {
-        guard let session, composer.isRecording else { return }
+        guard let session, composer.isRecording, !stoppingVoice else { return }
         meter?.cancel()
         stoppingVoice = true
         guard !discard, let start else { fail(nil); return }
         let ms = Int(elapsed(start) * 1_000)
         self.start = nil
-        composer.recording(false)
+        // Keep the meter in place until the preview can replace it in one
+        // transition, even if finalizing the audio takes a few frames.
         composer.busy(true)
         session.receive("stop", [:]) { [weak self, weak session] _, error in
             guard let self, let session, session === self.session else { return }
@@ -2223,7 +2226,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 self.writer.draft.body = JournalBody(kind: .voice, text: self.composer.field.text, file: file, duration: ms, peaks: self.samples.bars())
                 self.writer.files = [file.digest: audio.data]
                 self.persist()
-                self.composer.configure(self.writer.draft)
+                self.composer.recording(false, preview: self.writer.draft)
                 self.fail(nil)
             }
         }
