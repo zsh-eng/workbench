@@ -101,10 +101,8 @@ function write(key: string, value: string | null) {
 interface Stored {
   root: PaneNode | null;
   zoom: string | null;
-  /** The layout is the initial one, untouched, not one that the reader left. */
-  fresh?: boolean;
-  /** This window has made a change. Loading another window's layout isn't an edit. */
-  edited?: boolean;
+  /** Only a fresh layout can adopt a better default once the workspace loads. */
+  source: "fresh" | "saved" | "adopted" | "edited";
 }
 
 function load(key: string | undefined, initial: () => PaneNode | null): Stored {
@@ -116,13 +114,14 @@ function load(key: string | undefined, initial: () => PaneNode | null): Stored {
       if (root)
         return {
           root,
+          source: "saved",
           zoom: typeof value.zoom === "string" && has(root, value.zoom) ? value.zoom : null,
         };
     } catch {
       /* A broken layout starts over. */
     }
   }
-  return { root: initial(), zoom: null, fresh: true };
+  return { root: initial(), zoom: null, source: "fresh" };
 }
 
 /**
@@ -274,7 +273,7 @@ export function usePaneTree({
     current = { key: storageKey, ...load(storageKey, initial) };
     setState(current);
   }
-  const { root, zoom } = current;
+  const { root, zoom, source } = current;
   // The pane the reader chose last, and the pane that just opened and settles
   // in. Only the tree reads them, so a click in another pane renders the tree
   // alone, not the workspace.
@@ -291,7 +290,7 @@ export function usePaneTree({
     setMounted(new Set([...mounted, ...open]));
   }
 
-  // Only flush an outstanding edit. A second, idle window must not write
+  // Only flush a pending layout. A second, idle window must not write
   // its old split over a newer one when it closes.
   const pending = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
@@ -304,16 +303,19 @@ export function usePaneTree({
     };
   }, [storageKey]);
   useEffect(() => {
-    if (!storageKey || !current.edited) return;
+    if (!storageKey || source === "saved" || source === "fresh") return;
     const persist = () => {
       clearTimeout(timer);
       pending.current = undefined;
+      // A review with no agent should reopen on its own. A default adopted
+      // during launch must yield to a choice already saved in another window.
+      if (source === "adopted" && read(STORAGE + storageKey)) return;
       write(STORAGE + storageKey, root ? JSON.stringify({ root, zoom }) : null);
     };
     const timer = setTimeout(persist, 150);
     pending.current = persist;
     return () => clearTimeout(timer);
-  }, [storageKey, root, zoom, current.edited]);
+  }, [storageKey, root, zoom, source]);
 
   // A change that leaves the layout as it was keeps the same state, so no
   // pane renders again for it.
@@ -325,7 +327,7 @@ export function usePaneTree({
         const zoom = "zoom" in next ? (next.zoom ?? null) : value.zoom;
         return root === value.root && zoom === value.zoom
           ? value
-          : { ...value, root, zoom, fresh: false, edited: true };
+          : { ...value, root, zoom, source: "edited" };
       }),
     [],
   );
@@ -434,7 +436,7 @@ export function usePaneTree({
   const adopt = useCallback(
     (next: PaneNode) =>
       setState((value) =>
-        value.fresh ? { ...value, root: next, zoom: null, fresh: false } : value,
+        value.source === "fresh" ? { ...value, root: next, zoom: null, source: "adopted" } : value,
       ),
     [],
   );
