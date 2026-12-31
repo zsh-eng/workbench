@@ -899,6 +899,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             if row.body.kind == .document { self?.openDocument(row) }
             else { self?.history(layout.row) }
         }
+        cell.menuHost = view
         cell.onLongPress = { [weak self] row in
             guard let self, session == nil, !stoppingVoice else { return nil }
             return actions(row)
@@ -1428,40 +1429,40 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         view.setNeedsLayout()
     }
 
-    private func actions(_ row: JournalEntry) -> UIMenu {
-        var items = [UIMenuElement]()
+    private func actions(_ row: JournalEntry) -> [JournalMessageAction] {
+        var items = [JournalMessageAction]()
         if canReply {
-            items.append(UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
+            items.append(JournalMessageAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] in
                 self?.reply(to: row.event)
             })
         }
         if let badge = layouts.first(where: { $0.row.event.id == row.event.id })?.badge {
-            items.append(UIAction(title: badge, image: UIImage(systemName: "text.append")) { [weak self] _ in
+            items.append(JournalMessageAction(title: badge, image: UIImage(systemName: "text.append")) { [weak self] in
                 self?.expand(row.event)
             })
         }
         if row.body.kind == .voice {
             if let transcript = row.body.transcript {
-                items.append(UIAction(title: "Copy transcript", image: UIImage(systemName: "text.quote")) { _ in
+                items.append(JournalMessageAction(title: "Copy transcript", image: UIImage(systemName: "text.quote")) {
                     UIPasteboard.general.string = transcript
                 })
             } else if Self.canTranscribe {
                 let running = transcribing == row.id
-                items.append(UIAction(title: running ? "Cancel transcription" : "Transcribe in English",
-                                      image: UIImage(systemName: running ? "stop" : "text.quote")) { [weak self] _ in
+                items.append(JournalMessageAction(title: running ? "Cancel transcription" : "Transcribe in English",
+                                      image: UIImage(systemName: running ? "stop" : "text.quote")) { [weak self] in
                     self?.toggleTranscript(row.event)
                 })
             }
         }
         if row.body.kind == .document {
-            items.append(UIAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] _ in self?.openDocument(row.event) })
+            items.append(JournalMessageAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] in self?.openDocument(row.event) })
         } else {
-            items.append(UIAction(title: row.body.kind == .text ? "Edit" : "Edit caption", image: UIImage(systemName: "pencil")) {
-                [weak self] _ in self?.edit(row.event)
+            items.append(JournalMessageAction(title: row.body.kind == .text ? "Edit" : "Edit caption", image: UIImage(systemName: "pencil")) {
+                [weak self] in self?.edit(row.event)
             })
         }
         if !row.body.text.isEmpty || row.body.kind == .document {
-            items.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            items.append(JournalMessageAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] in
                 guard let self else { return }
                 Task { [self] in
                     do {
@@ -1471,8 +1472,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 }
             })
         }
-        items.append(UIAction(title: "History", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in self?.history(row) })
-        return UIMenu(children: items)
+        items.append(JournalMessageAction(title: "History", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] in self?.history(row) })
+        return items
     }
 
     private func revealResult(_ record: JournalRecord) {

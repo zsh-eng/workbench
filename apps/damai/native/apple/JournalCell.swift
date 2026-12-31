@@ -294,7 +294,9 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     var onExpand: ((JournalRecord) -> Void)?
     var onOpen: ((JournalRecord) -> Void)?
     var onURL: ((URL) -> Void)?
-    var onLongPress: ((JournalEntry) -> UIMenu?)?
+    weak var menuHost: UIView?
+    private weak var lifted: JournalMessageMenu?
+    var onLongPress: ((JournalEntry) -> [JournalMessageAction]?)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -316,7 +318,13 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         bubble.addSubview(stamp)
         stamp.clipsToBounds = true
         stamp.textAlignment = .center
-        bubble.addInteraction(UIContextMenuInteraction(delegate: self))
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
+        press.minimumPressDuration = 0.36
+        press.allowableMovement = 10
+        bubble.addGestureRecognizer(press)
+        let secondary = UITapGestureRecognizer(target: self, action: #selector(secondaryClick))
+        secondary.buttonMaskRequired = .secondary
+        bubble.addGestureRecognizer(secondary)
         let read = UITapGestureRecognizer(target: self, action: #selector(expand(_:)))
         read.cancelsTouchesInView = false
         bubble.addGestureRecognizer(read)
@@ -337,6 +345,8 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        lifted?.cancel()
+        menuHost = nil
         mark?.removeFromSuperlayer()
         layout = nil
         swipe.clear()
@@ -414,6 +424,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         let event = layout.row.event
         let prior = self.layout?.row.event
         let reuse = prior?.id == event.id
+        if !reuse { lifted?.cancel() }
         let sameRecording = event.body.kind == .voice && prior?.message == event.message &&
             prior?.body.kind == .voice && prior?.body.file == event.body.file &&
             prior?.body.duration == event.body.duration && prior?.body.peaks == event.body.peaks
@@ -492,7 +503,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         }
         let focus: UIView = label.isHidden || !label.isAccessibilityElement ? stamp : label
         stamp.accessibilityCustomActions = nil
-        focus.accessibilityCustomActions = (focus.accessibilityCustomActions ?? []) + [replyAction]
+        let actions = UIAccessibilityCustomAction(name: "Entry actions") { [weak self] _ in
+            self?.presentActions() ?? false
+        }
+        focus.accessibilityCustomActions = (focus.accessibilityCustomActions ?? []) + [replyAction, actions]
         if let player = media as? JournalSound {
             player.setTranscription(event, host: host, expanded: layout.transcriptVisible)
             // UITableView caches the controls of a captionless recording.
@@ -505,34 +519,31 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
             accessibilityElements = reading
         } else { accessibilityElements = nil }
         bubble.accessibilityIdentifier = "journal.bubble"
-        bubble.accessibilityCustomActions = [replyAction, UIAccessibilityCustomAction(name: "Entry actions") { [weak self] _ in
-            self?.onOpen?(event)
-            return true
-        }]
+        bubble.accessibilityCustomActions = [replyAction, actions]
     }
 }
 
-extension JournalCell: UIContextMenuInteractionDelegate {
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        // The preview itself can cover the recorder. Check before UIKit
-        // starts the interaction, not only when a menu action runs.
-        guard let row = layout?.row, let menu = onLongPress?(row) else { return nil }
-        return UIContextMenuConfiguration(identifier: row.event.id as NSString, previewProvider: nil) { _ in menu }
+extension JournalCell {
+    @objc private func hold(_ gesture: UILongPressGestureRecognizer) {
+        guard let window = bubble.window else { return }
+        switch gesture.state {
+        case .began:
+            if presentActions() { lifted?.startTracking(gesture.location(in: window)) }
+        case .changed: lifted?.track(gesture.location(in: window))
+        case .ended: lifted?.release()
+        case .failed, .cancelled: lifted?.close()
+        default: break
+        }
     }
-    private func preview(_ configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        guard let layout, layout.row.event.id == configuration.identifier as? String, bubble.window != nil else { return nil }
-        let params = UIPreviewParameters()
-        params.backgroundColor = .clear
-        params.visiblePath = layout.outline()
-        return UITargetedPreview(view: bubble, parameters: params)
-    }
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
-                                highlightPreviewForItemWithIdentifier identifier: NSCopying) -> UITargetedPreview? {
-        preview(configuration)
-    }
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
-                                dismissalPreviewForItemWithIdentifier identifier: NSCopying) -> UITargetedPreview? {
-        preview(configuration)
+
+    @objc private func secondaryClick() { _ = presentActions() }
+
+    private func presentActions() -> Bool {
+        guard let layout, let menuHost, let window = bubble.window, lifted == nil,
+              let actions = onLongPress?(layout.row), !actions.isEmpty else { return false }
+        let menu = JournalMessageMenu(source: bubble, host: menuHost, actions: actions)
+        lifted = menu
+        return menu.open(in: window)
     }
 }
 

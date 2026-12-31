@@ -1,0 +1,202 @@
+#if os(iOS)
+import UIKit
+
+struct JournalMessageAction {
+    let title: String
+    let image: UIImage?
+    let run: () -> Void
+}
+
+// A conversation has a reading order. UIKit's context menu can switch the
+// position of preview and actions at the bottom of the screen. Keep the
+// message first, and move it together with its actions above the keyboard.
+@MainActor
+final class JournalMessageMenu: UIView {
+    private weak var source: UIView?
+    private weak var host: UIView?
+    private let actions: [JournalMessageAction]
+    private let background = UIVisualEffectView()
+    private let panel = JournalChrome.glass()
+    private let scroll = UIScrollView()
+    private let lifted = UIView()
+    private var buttons = [UIButton]()
+    private var origin = CGRect.zero
+    private var finger: CGPoint?
+    private var selected: Int?
+    private var closing = false
+
+    init(source: UIView, host: UIView, actions: [JournalMessageAction]) {
+        self.source = source
+        self.host = host
+        self.actions = actions
+        super.init(frame: .zero)
+        accessibilityViewIsModal = true
+        accessibilityIdentifier = "journal.messageMenu"
+        background.isUserInteractionEnabled = false
+        addSubview(background)
+        let outside = UIButton(type: .custom)
+        outside.accessibilityLabel = "Dismiss menu"
+        outside.accessibilityIdentifier = "journal.dismissMenu"
+        outside.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
+        outside.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(outside)
+        lifted.isUserInteractionEnabled = false
+        lifted.accessibilityElementsHidden = true
+        lifted.clipsToBounds = true
+        addSubview(lifted)
+        addSubview(panel)
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.alwaysBounceVertical = false
+        panel.contentView.addSubview(scroll)
+        accessibilityElements = [panel, outside]
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func open(in window: UIWindow) -> Bool {
+        guard let source, let host, host.window === window,
+              !window.subviews.contains(where: { $0 is JournalMessageMenu }) else { return false }
+        let rect = source.convert(source.bounds, to: window)
+        guard rect.intersects(window.bounds), rect.height >= 1, rect.width >= 1 else { return false }
+        frame = window.bounds
+        background.frame = bounds
+        var safe = bounds.inset(by: window.safeAreaInsets).insetBy(dx: 12, dy: 10)
+        let keyboard = host.convert(host.keyboardLayoutGuide.layoutFrame, to: window)
+        if keyboard.width > safe.width * 0.7, keyboard.minY > safe.minY + 100 {
+            safe.size.height = min(safe.height, keyboard.minY - safe.minY - 12)
+        }
+        guard safe.height > 95 else { return false }
+        let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 16.5),
+            maximumPointSize: 25, compatibleWith: source.traitCollection)
+        let row = max(46, ceil(font.lineHeight) + 20)
+        let content = row * CGFloat(actions.count) + 12
+        let longest = actions.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let width = min(safe.width, max(230, ceil(longest) + 88))
+        let height = min(content, max(row, safe.height - min(safe.height * 0.42, max(rect.height, 70)) - 12))
+        let limit = max(28, safe.height - height - 12)
+        // Use a bounded snapshot, even for a many-screen message. Keep the
+        // lines around the press visible instead of rasterizing the entire note.
+        let visible = rect.intersection(safe)
+        let offset = min(max(0, rect.height - limit), max(0, visible.midY - rect.minY - limit / 2))
+        let slice = CGRect(x: 0, y: offset, width: rect.width + 7, height: min(rect.height - offset, limit))
+        guard let parent = source.superview,
+              let copy = parent.resizableSnapshotView(from: source.convert(slice, to: parent),
+                                                      afterScreenUpdates: false, withCapInsets: .zero)
+        else { return false }
+        origin = source.convert(slice, to: window)
+        lifted.frame = origin
+        copy.frame = lifted.bounds
+        lifted.addSubview(copy)
+        if slice.height < rect.height {
+            lifted.layer.cornerRadius = 14
+            lifted.layer.cornerCurve = .continuous
+        }
+        let right = min(safe.maxX, max(safe.minX + max(width, origin.width), rect.maxX))
+        let y = max(safe.minY, min(origin.minY - 16, safe.maxY - height - 12 - origin.height))
+        let target = CGRect(x: right - origin.width, y: y, width: origin.width, height: origin.height)
+        panel.frame = CGRect(x: right - width, y: target.maxY + 12, width: width, height: height)
+        scroll.frame = panel.bounds
+        scroll.contentSize = CGSize(width: width, height: content)
+        for (i, action) in actions.enumerated() {
+            let button = UIButton(type: .custom)
+            button.frame = CGRect(x: 6, y: 6 + row * CGFloat(i), width: width - 12, height: row)
+            button.layer.cornerRadius = 14
+            button.layer.cornerCurve = .continuous
+            button.accessibilityIdentifier = "journal.messageAction.\(i)"
+            button.accessibilityLabel = action.title
+            let label = UILabel(frame: CGRect(x: 13, y: 0, width: width - 76, height: row))
+            label.font = font
+            label.text = action.title
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.8
+            button.addSubview(label)
+            let icon = UIImageView(image: action.image)
+            icon.contentMode = .center
+            icon.tintColor = .label
+            icon.preferredSymbolConfiguration = .init(pointSize: 17, weight: .regular)
+            icon.frame = CGRect(x: button.bounds.width - 39, y: 0, width: 26, height: row)
+            button.addSubview(icon)
+            button.addAction(UIAction { [weak self] _ in self?.choose(i) }, for: .touchUpInside)
+            button.addAction(UIAction { [weak self] _ in self?.highlight(i) }, for: [.touchDown, .touchDragEnter])
+            button.addAction(UIAction { [weak self] _ in self?.highlight(nil) }, for: [.touchCancel, .touchDragExit])
+            buttons.append(button)
+            scroll.addSubview(button)
+        }
+
+        window.addSubview(self)
+        // Never reparent the live view. It may be a player or an image
+        // loading on a recycled cell. The original takes over on dismissal.
+        source.layer.opacity = 0
+        panel.alpha = 0
+        if JournalChrome.moving {
+            panel.transform = CGAffineTransform(translationX: 12, y: -16).scaledBy(x: 0.90, y: 0.86)
+        }
+        if !UIAccessibility.isVoiceOverRunning {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(cancel),
+            name: UIApplication.willResignActiveNotification, object: nil)
+        JournalChrome.animate({
+            self.background.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+            self.background.backgroundColor = UIColor.black.withAlphaComponent(0.085)
+            self.panel.alpha = 1
+            self.panel.transform = .identity
+            self.lifted.frame = target
+        }, duration: 0.32, bounce: 0.87)
+        UIAccessibility.post(notification: .screenChanged, argument: buttons.first)
+        return true
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let window, window.bounds.size != bounds.size || source?.window !== window { cancel() }
+    }
+
+    func startTracking(_ point: CGPoint) { finger = point }
+    func track(_ point: CGPoint) {
+        guard let finger, let window, !closing else { return }
+        // Don't select whatever happens to animate under a stationary finger.
+        guard hypot(point.x - finger.x, point.y - finger.y) > 12 else { highlight(nil); return }
+        let local = scroll.convert(point, from: window)
+        let next = scroll.bounds.contains(local) ? buttons.firstIndex { $0.frame.contains(local) } : nil
+        if next != nil && selected != next { UISelectionFeedbackGenerator().selectionChanged() }
+        highlight(next)
+    }
+    private func highlight(_ index: Int?) {
+        if let selected { buttons[selected].backgroundColor = .clear }
+        selected = index
+        if let index { buttons[index].backgroundColor = .tertiaryLabel.withAlphaComponent(0.12) }
+    }
+    func release() {
+        finger = nil
+        if let selected { choose(selected) }
+    }
+    private func choose(_ index: Int) { dismiss(actions[index].run) }
+    func close() { dismiss(nil) }
+    override func accessibilityPerformEscape() -> Bool { close(); return true }
+
+    private func dismiss(_ completion: (() -> Void)?) {
+        guard !closing else { return }
+        closing = true
+        JournalChrome.animate({
+            self.panel.alpha = 0
+            self.background.effect = nil
+            self.background.backgroundColor = .clear
+            if let source = self.source, let window = self.window, source.window === window {
+                self.lifted.frame = self.origin
+            } else { self.lifted.alpha = 0 }
+        }, duration: 0.23, bounce: 1) { [weak self] _ in
+            guard let self, self.superview != nil else { return }
+            self.cancel()
+            completion?()
+        }
+    }
+
+    @objc func cancel() {
+        closing = true
+        NotificationCenter.default.removeObserver(self)
+        source?.layer.opacity = 1
+        source = nil
+        removeFromSuperview()
+    }
+}
+#endif
