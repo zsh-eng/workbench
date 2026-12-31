@@ -305,7 +305,7 @@ export class Controller extends Files {
   };
   async perform(id: string, file?: string) {
     // A resize event can still be queued when a sidebar shortcut arrives.
-    if (id === "view.sidebar" || id === "view.inspector") this.w.resize();
+    if (id === "view.sidebar" || id === "view.inspector" || id === "view.search") this.w.resize();
     const { w } = this,
       s = w.state,
       settings = s.settings;

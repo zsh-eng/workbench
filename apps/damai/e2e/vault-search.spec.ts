@@ -64,6 +64,35 @@ test("vault search stays beside the editor and opens the exact Unicode hit in a 
   await expect(editor(app)).toBeFocused();
 });
 
+test("search uses the current width when the resize event has not arrived", async ({ app }) => {
+  // Keep real viewport changes, but hold their notification until after the
+  // keystroke. Both directions can happen between two animation frames.
+  const resize = await app.evaluateHandle(() => {
+    const pause = (e: Event) => e.stopImmediatePropagation();
+    window.addEventListener("resize", pause, true);
+    return () => {
+      window.removeEventListener("resize", pause, true);
+      window.dispatchEvent(new Event("resize"));
+    };
+  });
+  try {
+    await app.setViewportSize({ width: 320, height: 568 });
+    await key(app, "Mod+Shift+f");
+    await expect(app.getByRole("dialog").getByRole("combobox")).toBeFocused();
+    await key(app, "Escape");
+    await expect(app.getByRole("dialog")).not.toBeVisible();
+    await app.setViewportSize({ width: 1230, height: 740 });
+    await key(app, "Mod+Shift+f");
+    const sidebar = app.getByRole("search", { name: "Vault" });
+    await expect(sidebar.getByRole("combobox")).toBeFocused();
+    await expect(app.getByRole("dialog")).not.toBeVisible();
+  } finally {
+    await resize.evaluate((resume) => resume());
+    await resize.dispose();
+  }
+  await expect(field(app)).toBeFocused();
+});
+
 test("temporary search restores a hidden sidebar, supports filters and yields to mobile search", async ({
   app,
 }) => {
