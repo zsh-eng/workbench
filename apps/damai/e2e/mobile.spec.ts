@@ -24,6 +24,41 @@ async function fit(page: Page) {
   expect(overflow).toEqual([]);
 }
 
+test("the phone fade reaches the home indicator when its controls sit above it", async ({
+  app,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "CDP exposes safe-area simulation");
+  const client = await app.context().newCDPSession(app);
+  const fade = app.locator("[data-bottom-fade]");
+  await expect(fade).toBeVisible();
+  // Simulate the native toolbar disappearing, the keyboard coming up, and
+  // returning to the note with a different bottom inset after a transition.
+  for (const [bottom, toolbar] of [
+    [34, 0],
+    [0, 54],
+    [34, 54],
+    [21, 0],
+  ] as const) {
+    await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom } });
+    await app.locator("[data-platform]").evaluate((el, size) => {
+      (el as HTMLElement).style.setProperty("--chrome-bottom", size + "px");
+    }, toolbar);
+    await expect
+      .poll(() =>
+        fade.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return [
+            rect.bottom - window.innerHeight,
+            rect.height,
+            getComputedStyle(el).backgroundImage !== "none",
+          ];
+        }),
+      )
+      .toEqual([0, bottom + toolbar + 22, true]);
+  }
+});
+
 test("phone search, file tree, note outline and editing stay usable after rotation", async ({
   app,
   browserName,

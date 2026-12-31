@@ -28,7 +28,7 @@ const s = stylex.create({
     position: "absolute",
     insetInline: 0,
     top: "env(safe-area-inset-top)",
-    bottom: "env(safe-area-inset-bottom)",
+    bottom: 0,
     pointerEvents: "none",
     zIndex: 6,
     color: t.ink,
@@ -46,9 +46,11 @@ const s = stylex.create({
   footVeil: {
     top: "auto",
     bottom: 0,
-    height: "calc(var(--chrome-bottom) + 16px)",
+    // The controls stop above the home indicator. Their fade must continue
+    // to the viewport edge or text reappears underneath the opaque stop.
+    height: "calc(var(--chrome-bottom) + env(safe-area-inset-bottom) + 22px)",
     backgroundImage:
-      "linear-gradient(to top,color-mix(in srgb,var(--canvas) 100%,transparent),color-mix(in srgb,var(--canvas) 90%, transparent) 30%,transparent)",
+      "linear-gradient(to top, var(--canvas) env(safe-area-inset-bottom), color-mix(in srgb,var(--canvas) 90%, transparent) calc(env(safe-area-inset-bottom) + var(--chrome-bottom) * .3 + 5px), transparent)",
   },
   row: {
     display: "flex",
@@ -75,7 +77,7 @@ const s = stylex.create({
   joined: { display: "flex", alignItems: "center", gap: 4, pointerEvents: "auto" },
   below: {
     "@media(max-width:365px)": { paddingInline: 7, gap: 4 },
-    bottom: 0,
+    bottom: "env(safe-area-inset-bottom)",
     height: "var(--chrome-bottom)",
     justifyContent: "space-between",
   },
@@ -421,7 +423,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
       data-navigation={bridge ? "native" : android ? "material" : "web"}
     >
       {!android && <div {...stylex.props(s.veil)} />}
-      <div {...stylex.props(s.veil, s.footVeil)} />
+      <div aria-hidden="true" data-bottom-fade="" {...stylex.props(s.veil, s.footVeil)} />
       {!bridge && (
         <>
           <div
