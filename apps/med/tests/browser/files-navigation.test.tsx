@@ -53,6 +53,10 @@ test("picker ranks filenames, bounds results, and parses file:line", () => {
       "",
     ),
   ).toHaveLength(50);
+  expect(parseFileQuery("main.ts:")).toEqual({ text: "main.ts" });
+  expect(parseFileQuery("main.ts:42:")).toEqual({ text: "main.ts", line: 42 });
+  expect(parseFileQuery("notes/a:b.md")).toEqual({ text: "notes/a:b.md" });
+  expect(parseFileQuery(":")).toEqual({ text: ":" });
   expect(parseFileQuery("main.ts:42:8")).toEqual({ text: "main.ts", line: 42 });
 });
 

@@ -95,8 +95,12 @@ const isNote = (entry: BrowseEntry) => /\.(?:md|markdown)$/i.test(entry.path);
 const NOTE_MATCHES = 3;
 
 export function parseFileQuery(query: string): { text: string; line?: number } {
-  const match = /^(.*?):([1-9]\d*)(?::[1-9]\d*)?$/.exec(query.trim());
-  if (!match || !Number.isSafeInteger(Number(match[2]))) return { text: query.trim() };
+  // Keep the file and its preview while the reader types the first digit
+  // of a line or column. A colon within a path is still part of the name.
+  const input = query.trim();
+  const text = input.length > 1 && input.endsWith(":") ? input.slice(0, -1) : input;
+  const match = /^(.*?):([1-9]\d*)(?::[1-9]\d*)?$/.exec(text);
+  if (!match || !Number.isSafeInteger(Number(match[2]))) return { text };
   return { text: match[1]!, line: Number(match[2]) };
 }
 

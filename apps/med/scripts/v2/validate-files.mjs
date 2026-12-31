@@ -46,12 +46,21 @@ export async function files({ page, world, origin, check, panel, dialog, count }
   };
   await key("Meta+Shift+k");
   // No wait for the palette. Even the first letter belongs in Find file.
-  await page.keyboard.type("stations.ts:6");
+  await page.keyboard.type("stations.ts");
+  const preview = page.locator('[data-file-pane="preview"]');
+  const previewLine = preview.locator('[data-line="6"]');
+  await previewLine.waitFor();
+  const shown = await previewLine.elementHandle();
+  await page.keyboard.type(":");
+  check(
+    "typing the line separator keeps the file preview in place",
+    (await option.count()) > 0 && (await shown.evaluate((row) => row.isConnected)),
+  );
+  await page.keyboard.type("6");
   await find.waitFor();
   check("Command Shift K opens Find file", await active(find));
   check("the first keystrokes go to Find file", (await find.inputValue()) === "stations.ts:6");
-  const preview = page.locator('[data-file-pane="preview"]');
-  await preview.locator('[data-line="6"]').waitFor();
+  await previewLine.waitFor();
   check(
     "preview loads the checkout's file",
     (await preview.locator('[data-line="6"]').textContent()).includes("Mean tidal range"),
