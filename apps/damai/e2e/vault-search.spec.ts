@@ -78,6 +78,7 @@ test("temporary search restores a hidden sidebar, supports filters and yields to
   await expect(app.getByRole("dialog").getByRole("combobox")).toBeFocused();
   await key(app, "Escape");
   await app.setViewportSize({ width: 1300, height: 840 });
+  await expect(app.locator('[data-platform="desktop"]')).toBeVisible();
   await expect(files).toHaveCount(0);
   await key(app, "Mod+Shift+f");
   await expect(field(app)).toHaveValue(query);
@@ -173,4 +174,87 @@ test("sidebar hits follow unsaved edits and cannot jump into a replacement", asy
 
   await pending.evaluate((job) => job.resume());
   await expect(row).toHaveCount(0);
+});
+
+test("refining a query keeps matching rows and their count on screen", async ({ app }) => {
+  await key(app, "Mod+Shift+f");
+  const search = app.getByRole("search", { name: "Vault" });
+  const input = search.getByRole("combobox");
+  await input.fill("body:rec");
+  const row = search.locator('[role=option][title="Coast/Field recordings.md"]');
+  await expect(row).toBeVisible();
+
+  // A fast worker can replace a blank list before the next assertion runs.
+  const watch = await row.evaluateHandle((item) => {
+    const panel = item.closest("[role=search]")!;
+    const status = panel.querySelector("[role=status]")!;
+    let flashed = false;
+    const observer = new MutationObserver(() => {
+      if (!item.isConnected || !status.textContent || status.textContent === "Searching…")
+        flashed = true;
+    });
+    observer.observe(panel, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      return flashed;
+    };
+  });
+  await input.pressSequentially("order", { delay: 40 });
+  await expect(search.getByRole("listbox")).toHaveAttribute("aria-busy", "false");
+  await expect(row.locator("mark").first()).toHaveText(/^recorder$/i);
+  expect(await watch.evaluate((stop) => stop())).toBe(false);
+});
+
+test("pending vault rows stay visible but only the new query can open a hit", async ({ app }) => {
+  await key(app, "Mod+Shift+f");
+  const search = app.getByRole("search", { name: "Vault" });
+  const input = search.getByRole("combobox");
+  const list = search.getByRole("listbox");
+  const selected = search.getByRole("option", { selected: true });
+  await input.fill("body:recorder");
+  await expect(search.getByRole("option")).toHaveCount(2);
+  await key(app, "ArrowDown");
+  const saved = (await selected.getAttribute("title"))!;
+  const term = saved.includes("Field recordings") ? "refrigerator" : "hydrophone";
+
+  // Keep the index, cancellations and user input live. Hold only sidebar queries.
+  const gate = await app.evaluateHandle(() => {
+    const post = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.type !== "search" || message.channel !== "sidebar")
+        return Reflect.apply(post, this, [message, ...args]);
+      waiting.push(() => post.call(this, message));
+    };
+    return () => waiting.splice(0).forEach((send) => send());
+  });
+  await input.fill("body:" + term);
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  await expect(search.getByRole("status")).toHaveText("Searching…");
+  await key(app, "ArrowUp");
+  await expect(selected).toHaveAttribute("title", saved);
+  await selected.dispatchEvent("click");
+  await expect(input).toBeFocused();
+  await key(app, "Mod+Enter");
+  await expect(panes(app)).toHaveCount(1);
+  await gate.evaluate((release) => release());
+  await expect(panes(app)).toHaveCount(2);
+  await expect(editor(app).locator(".dm-pulse")).toHaveText(new RegExp(term, "i"));
+
+  // Reopen with no worker reply. The same vault revision needs no second lookup.
+  await key(app, "Mod+Shift+f");
+  await key(app, "Escape");
+  await expect(search).toHaveCount(0);
+  await run(app, "Search vault");
+  await expect(input).toBeFocused();
+  await expect(list).toHaveAttribute("aria-busy", "false");
+  await expect(selected.locator("mark").first()).toHaveText(new RegExp(term, "i"));
+  await input.fill("body:recorder");
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  await key(app, "Mod+Enter");
+  await button(app, "Clear search").click();
+  await gate.evaluate((release) => release());
+  await expect(search.getByRole("group")).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(panes(app)).toHaveCount(2);
 });

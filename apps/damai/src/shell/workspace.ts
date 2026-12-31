@@ -7,10 +7,18 @@ import { seedSample, prepareSample } from "../vault/sample";
 import type { Entry } from "../vault/types";
 import type { Outcome } from "../vault/transfer";
 import { SearchClient } from "../search/client";
+import type { SearchHit } from "../search/types";
 import { AgentDisplays } from "../editor/agents";
 import { Documents } from "../editor/documents";
 import { active, clean, fileIn, fresh, loadLayout, sharedLayout, type Layout } from "./layout";
 
+type VaultResults = {
+  query: string;
+  revision: number;
+  hits: SearchHit[];
+  selected?: string;
+  failed?: boolean;
+};
 export type Profile = { id: string; name: string };
 export type Page = "writing" | "shortcuts" | "sync" | "vault";
 export type Mode =
@@ -223,10 +231,12 @@ export class Workspace {
     },
   };
   // Never persist a search or rerender the workspace for each keystroke.
-  searchDraft = { query: "", selected: "" };
-  rememberSearch(query: string, selected = "") {
-    this.searchDraft = { query, selected };
-    return this.searchDraft;
+  // Keep just the last page in this window so reopening the rail is immediate.
+  searchDraft: { query: string; results?: VaultResults } = { query: "" };
+  rememberSearch(query: string, results?: VaultResults) {
+    const draft = { query, results };
+    this.searchDraft = results?.failed ? { query } : draft;
+    return draft;
   }
   private subscribers = new Set<() => void>();
   private version: State;

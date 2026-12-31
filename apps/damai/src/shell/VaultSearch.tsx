@@ -171,13 +171,12 @@ const Result = memo(function Result({
   );
 });
 
-type Results = { query: string; revision: number; hits: SearchHit[]; failed?: boolean };
 const limit = 200;
 export function VaultSearch({ c, state }: { c: Controller; state: State }) {
   const { w } = c;
-  const [{ query, selected }, setDraft] = useState(w.searchDraft);
+  const [{ query, results }, setDraft] = useState(w.searchDraft);
   const [expanded, expand] = useState(false);
-  const [results, show] = useState<Results>();
+  const [slow, setSlow] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const queued = useRef<{ beside: boolean; id?: string } | undefined>(undefined);
@@ -189,33 +188,58 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
   const matches = results?.query === query ? results : undefined;
   const waiting = !empty && matches?.revision !== revision;
   const refresh = waiting && !!matches;
-  const hits = matches?.hits ?? [];
+  // Keep the last page (including its selection) on screen until the worker
+  // can replace it in one commit. Only a matching query can navigate.
+  const hits = results?.hits ?? [];
+  const selected = matches?.selected;
   const active = Math.max(
     0,
-    hits.findIndex((h) => h.id === selected),
+    hits.findIndex((h) => h.id === results?.selected),
   );
   const current = hits[active];
   const activeId = current?.id;
 
   useLayoutEffect(() => {
-    input.current?.focus({ preventScroll: true });
-    input.current?.select();
-  }, [vaultSearch]);
+    const field = input.current!;
+    const focus = () => {
+      field.focus({ preventScroll: true });
+      field.select();
+    };
+    focus();
+    // WebKit may still treat the rail as inert while the command dialog closes.
+    if (document.activeElement === field) return;
+    const frame = requestAnimationFrame(() => {
+      const { layer, drawer, journal } = w.state;
+      if (!layer && !drawer && !journal && document.activeElement === document.body) focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [vaultSearch, w]);
+  useEffect(() => {
+    if (!waiting || parked) return;
+    const timer = window.setTimeout(() => setSlow(true), 300);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [waiting, parked]);
   useEffect(() => {
     if (!waiting || parked) return;
     let live = true;
     let pending = false;
+    const currentRequest = () =>
+      live && w.searchDraft.query === query && w.indexedRevision === revision;
     const search = () => {
       pending = true;
       void w.index.search(query, { mode: "search", limit }, "sidebar").then(
         (hits) => {
           pending = false;
-          if (live) show({ query, revision, hits });
+          if (currentRequest())
+            setDraft(w.rememberSearch(query, { query, revision, hits, selected }));
         },
         (error) => {
           pending = false;
-          if (!live) return;
-          show({ query, revision, hits: [], failed: true });
+          if (!currentRequest()) return;
+          setDraft(w.rememberSearch(query, { query, revision, hits: [], failed: true }));
           w.error(error);
         },
       );
@@ -228,21 +252,27 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
       clearTimeout(timer);
       if (pending) w.index.cancel("sidebar");
     };
-  }, [w, waiting, parked, query, revision, refresh]);
+  }, [w, waiting, parked, query, revision, refresh, selected]);
 
   function change(value: string) {
     queued.current = undefined;
-    setDraft(w.rememberSearch(value));
+    setDraft(w.rememberSearch(value, value.trim() ? results : undefined));
     expand(false);
-    if (!value.trim()) show(undefined);
   }
   const choose = useCallback(
     (hit: SearchHit, beside: boolean) => {
-      if (waiting || parked || w.indexedRevision !== revision) return;
-      setDraft(w.rememberSearch(query, hit.id));
+      const { query, results } = w.searchDraft;
+      if (
+        parked ||
+        results?.query !== query ||
+        results.revision !== w.indexedRevision ||
+        !results.hits.includes(hit)
+      )
+        return;
+      setDraft(w.rememberSearch(query, { ...results, selected: hit.id }));
       c.openHit(hit, beside);
     },
-    [c, parked, query, revision, waiting, w],
+    [c, parked, w],
   );
   const accept = useEffectEvent(() => {
     const request = queued.current;
@@ -258,7 +288,7 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
   useLayoutEffect(() => {
     if (!parked && !expanded)
       list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
-  }, [active, activeId, expanded, parked, query]);
+  }, [active, activeId, expanded, parked, results?.query]);
   useLayoutEffect(() => {
     const pos = caret.current;
     if (pos === undefined) return;
@@ -276,12 +306,12 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
         return;
       }
       const beside = e.ctrlKey || e.metaKey || e.altKey;
-      if (waiting) queued.current = { beside, id: current?.id };
+      if (waiting) queued.current = { beside, id: refresh ? current?.id : undefined };
       else if (current) choose(current, beside);
       return;
     }
     const n = hits.length;
-    if (!n) return;
+    if (!n || waiting || !matches) return;
     let index: number;
     if (k === "ArrowDown" || (e.ctrlKey && k === "n")) index = (active + 1) % n;
     else if (k === "ArrowUp" || (e.ctrlKey && k === "p")) index = (active + n - 1) % n;
@@ -290,14 +320,14 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
     else return;
     e.preventDefault();
     expand(false);
-    setDraft(w.rememberSearch(query, hits[index]!.id));
+    setDraft(w.rememberSearch(query, { ...matches, selected: hits[index]!.id }));
   }
 
   const status = empty
     ? "Search filters"
-    : waiting
-      ? "Searching…"
-      : matches?.failed
+    : !results
+      ? ""
+      : results.failed
         ? "Search unavailable"
         : !hits.length
           ? "No matches"
@@ -321,7 +351,7 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
             aria-label="Search vault"
             aria-controls={!empty && !expanded ? id : undefined}
             aria-expanded={!empty && !expanded}
-            aria-activedescendant={current && !expanded ? id + "-" + active : undefined}
+            aria-activedescendant={current && !expanded && !waiting ? id + "-" + active : undefined}
             {...stylex.props(s.input)}
             value={query}
             placeholder="Search vault"
@@ -349,7 +379,7 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
         </div>
       </div>
       <div {...stylex.props(ui.row, s.summary)}>
-        <span role="status">{status}</span>
+        <span role="status">{waiting && slow ? "Searching…" : status}</span>
         {!empty && (
           <Icon
             icon={ListFilter}
@@ -386,6 +416,7 @@ export function VaultSearch({ c, state }: { c: Controller; state: State }) {
           id={id}
           aria-label="Vault results"
           aria-busy={waiting}
+          aria-disabled={waiting || undefined}
           {...stylex.props(s.scroll)}
         >
           {hits.map((hit, i) => (
