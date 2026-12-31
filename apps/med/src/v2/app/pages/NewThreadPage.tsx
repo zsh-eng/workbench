@@ -123,6 +123,7 @@ export function NewThreadPage({
                   </option>
                 ))}
               </select>
+              <V2Icon name="chevron" size={12} xstyle={styles.caret} />
             </label>
             <label {...stylex.props(styles.picker, styles.agent)}>
               <V2Icon
@@ -155,6 +156,7 @@ export function NewThreadPage({
                   </option>
                 ))}
               </select>
+              <V2Icon name="chevron" size={12} xstyle={styles.caret} />
             </label>
             <label {...stylex.props(styles.picker, styles.worktree)}>
               <V2Icon name="branch" size={14} />
@@ -170,6 +172,7 @@ export function NewThreadPage({
                   {repository?.branch ? `Checkout · ${repository.branch}` : "Local checkout"}
                 </option>
               </select>
+              <V2Icon name="chevron" size={12} xstyle={styles.caret} />
             </label>
             <div data-slot="draft-model" {...stylex.props(styles.model)}>
               {picker.options ? (
@@ -284,6 +287,7 @@ export function NewThreadPage({
 }
 
 const narrow = "@container (max-width: 581px)";
+const tight = "@container (max-width: 319px)";
 const styles = stylex.create({
   page: {
     flex: "1",
@@ -351,7 +355,7 @@ const styles = stylex.create({
   actions: {
     display: "grid",
     gridTemplateColumns: {
-      // Reserve the width of “New worktree” including its native arrow.
+      // Reserve the width of “New worktree” including its arrow.
       // Below 582px it shares the first column with the repository.
       default: "minmax(0, 1fr) minmax(0, 1fr) 144px minmax(0, 1.5fr) 44px 44px",
       [narrow]: "minmax(min(144px, 49%), 1fr) minmax(0, 1.14fr) 44px",
@@ -383,10 +387,11 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
   },
   picker: {
+    position: "relative",
     display: "flex",
     alignItems: "center",
-    gap: 5,
-    paddingInline: { default: 9, "@container (max-width: 319px)": 4 },
+    justifyContent: "space-between",
+    paddingInline: { default: 9, [tight]: 4 },
     minWidth: 0,
     maxWidth: "100%",
     height: { default: 34, "@media (pointer: coarse)": 42 },
@@ -398,7 +403,16 @@ const styles = stylex.create({
       ":focus-within": tokens.fillStrong,
     },
   },
+  caret: { pointerEvents: "none", color: tokens.faint },
+  // The native control covers the whole target. Draw the same arrow as
+  // Model so WebKit's double arrow can't clip a short agent name.
   select: {
+    position: "absolute",
+    inset: 0,
+    boxSizing: "border-box",
+    appearance: "none",
+    paddingInlineStart: { default: 28, [tight]: 23 },
+    paddingInlineEnd: { default: 25, [tight]: 20 },
     minWidth: 0,
     width: "100%",
     textOverflow: "ellipsis",
