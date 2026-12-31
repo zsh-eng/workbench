@@ -136,32 +136,40 @@ try {
     "https://example.com/",
   );
   assert.equal(await page.getByRole("link", { name: "Unsafe", exact: true }).count(), 0);
-  const readResponse = () =>
+  // Switching tabs can revalidate the previous file while a link opens.
+  // Observe the read issued for this link, then check its result and source.
+  const readResponse = (path) =>
     page.waitForResponse(
-      (r) => new URL(r.url()).pathname === "/api/browse/read" && r.request().method() === "POST",
+      (r) =>
+        new URL(r.url()).pathname === "/api/browse/read" &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON().path === path,
     );
+  const selectedTab = (name) =>
+    page.getByRole("tab", { name, exact: true, selected: true }).waitFor();
   let [response] = await Promise.all([
-    readResponse(),
+    readResponse("docs/samples data.json"),
     page.getByRole("link", { name: "Samples", exact: true }).click(),
   ]);
   let file = await response.json();
   assert.equal(file.path, "docs/samples data.json");
   assert.equal(file.source.kind, "worktree");
   assert.match(file.text, /working/);
-  await page.getByRole("tab", { name: "samples data.json", exact: true }).waitFor();
+  await selectedTab("samples data.json");
   await page.getByRole("tab", { name: "note.md", exact: true }).click();
   await showPreview();
   [response] = await Promise.all([
-    readResponse(),
+    readResponse("root.txt"),
     page.getByRole("link", { name: "Parent", exact: true }).click(),
   ]);
   assert.equal((await response.json()).path, "root.txt");
+  await selectedTab("root.txt");
   await page.getByRole("tab", { name: "note.md", exact: true }).click();
   await showPreview();
   await page.getByRole("link", { name: "Escape", exact: true }).click();
   await page.getByRole("alert").filter({ hasText: "leaves the current file source" }).waitFor();
   [response] = await Promise.all([
-    readResponse(),
+    readResponse("docs/missing.json"),
     page.getByRole("link", { name: "Missing", exact: true }).click(),
   ]);
   assert.equal((await response.json()).kind, "missing");
@@ -181,13 +189,14 @@ try {
   await page.keyboard.press("Enter");
   await showPreview();
   [response] = await Promise.all([
-    readResponse(),
+    readResponse("docs/samples data.json"),
     page.getByRole("link", { name: "Samples", exact: true }).click(),
   ]);
   file = await response.json();
   assert.equal(file.source.kind, "commit");
   assert.equal(file.source.oid, oid);
   assert.match(file.text, /committed/);
+  await selectedTab("samples data.json");
   // Explicit standalone files use the local file tabs and resolve from their folder.
   const doc = join(repo, "docs", "note.md");
   await page.goto(`${origin}/file${doc.split("/").map(encodeURIComponent).join("/")}`);
@@ -197,12 +206,12 @@ try {
   assert.equal(await page.locator(".med-markdown").count(), 0);
   await page.keyboard.press("Meta+Shift+v");
   await page.getByRole("link", { name: "Samples", exact: true }).click();
-  await page.getByRole("tab", { name: "samples data.json", exact: true }).waitFor();
+  await selectedTab("samples data.json");
   assert.match(await page.locator(".cm-content").innerText(), /working/);
   await page.getByRole("tab", { name: "note.md", exact: true }).click();
   await showPreview();
   await page.getByRole("link", { name: "Parent", exact: true }).click();
-  await page.getByRole("tab", { name: "root.txt", exact: true }).waitFor();
+  await selectedTab("root.txt");
   assert.match(await page.locator(".cm-content").innerText(), /parent content/);
   assert.deepEqual(errors, []);
   // No gh call went past the stand-in.
