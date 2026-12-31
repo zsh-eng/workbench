@@ -91,7 +91,7 @@ function previewWorker(input: HistoryInput, signal?: AbortSignal) {
 
 // The local recovery store predates operation metadata. Approximate edit
 // size with the changed span, keeping large-file fallback work bounded.
-function span(before: string, after: string) {
+export function span(before: string, after: string) {
   const min = Math.min(before.length, after.length);
   if (min > 256 * 1024) return Math.max(1, Math.abs(after.length - before.length));
   let start = 0,

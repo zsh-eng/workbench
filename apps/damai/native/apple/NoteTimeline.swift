@@ -1,3 +1,43 @@
+#if os(iOS) || NATIVE_NOTES_TEST
+import Foundation
+
+// Fictional drafts never enter the note's snapshot, edits or export.
+struct NoteRevision: Sendable {
+    enum Source: Sendable {
+        case saved(NoteHistory.Point)
+        case example(String)
+    }
+    let at: Int64?
+    let magnitude: Double
+    let source: Source
+
+    private struct Fieldwork: Decodable {
+        struct Draft: Decodable { let text: String; let offset: Int64; let magnitude: Double }
+        struct Page: Decodable { let path, text: String; let history: [Draft] }
+        let notes: [Page]
+    }
+
+    static func load(_ note: NativeNote, sample: Bool) throws -> [NoteRevision] {
+        if sample, note.kind == "note", !note.deleted, note.snapshot == nil, note.encoding == nil,
+           note.editedAt.n == 1, note.nameAt.n == 1, note.trashAt.n == 1, note.createdAt == note.updatedAt,
+           let url = Bundle.main.url(forResource: "Fieldwork", withExtension: "json"),
+           let page = try JSONDecoder().decode(Fieldwork.self, from: Data(contentsOf: url)).notes.first(where: {
+               $0.path.utf8.elementsEqual(note.path.utf8) && $0.text.utf8.elementsEqual(note.text.utf8)
+           }), !page.history.isEmpty {
+            return try page.history.map { draft in
+                let (at, overflow) = note.createdAt.addingReportingOverflow(draft.offset)
+                guard !overflow else { throw NoteHistory.Problem.invalid }
+                return NoteRevision(at: at, magnitude: draft.magnitude, source: .example(draft.text))
+            }
+        }
+        return try NoteHistory.points(id: note.id, text: note.text, snapshot: note.snapshot,
+                                      createdAt: note.createdAt).map {
+            NoteRevision(at: $0.at, magnitude: $0.magnitude, source: .saved($0))
+        }
+    }
+}
+#endif
+
 #if os(iOS)
 import UIKit
 
@@ -13,10 +53,11 @@ final class NoteTimeline: UIView {
     private let status = UILabel()
     private lazy var dial = HistoryDial { [weak self] index in self?.seek(index) }
     private var job: Task<Void, Never>?
-    private var points = [NoteHistory.Point]()
+    private var points = [NoteRevision]()
     private var scrub = NoteScrub(latest: 0)
 
-    init(note: NativeNote, illustrations: [NoteTypography.Illustration], close: @escaping () -> Void) {
+    init(note: NativeNote, illustrations: [NoteTypography.Illustration], sample: Bool,
+         close: @escaping () -> Void) {
         self.note = note
         self.illustrations = illustrations
         self.close = close
@@ -55,7 +96,7 @@ final class NoteTimeline: UIView {
 
         job = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
-                try? Self.index(note)
+                try? Self.index(note, sample: sample)
             }.value
             guard let self, !Task.isCancelled else { return }
             self.job = nil
@@ -92,9 +133,8 @@ final class NoteTimeline: UIView {
 
     // Format once off the main thread. Resolving hundreds of localized
     // timestamps on first appearance can hold up the entry transition.
-    private nonisolated static func index(_ note: NativeNote) throws -> ([NoteHistory.Point], [HistoryDial.Stop]) {
-        let history = try NoteHistory.points(id: note.id, text: note.text, snapshot: note.snapshot,
-                                             createdAt: note.createdAt)
+    private nonisolated static func index(_ note: NativeNote, sample: Bool) throws -> ([NoteRevision], [HistoryDial.Stop]) {
+        let history = try NoteRevision.load(note, sample: sample)
         var minutes = Set<Int64>()
         let precise = history.compactMap(\.at).contains { !minutes.insert($0 / 60_000).inserted }
         let stops = history.enumerated().map { i, point -> HistoryDial.Stop in
@@ -108,16 +148,22 @@ final class NoteTimeline: UIView {
                 title = i == history.count - 1 ? "Latest" : point.magnitude == 0 ? "Merged" : "Earlier edit"
                 caption = "Time not recorded"
             }
-            if point.limited { caption += " · Recent only" }
+            switch point.source {
+            case .example: caption += " · Sample"
+            case .saved(let saved): if saved.limited { caption += " · Recent only" }
+            }
             return .init(title: title, caption: caption, magnitude: point.magnitude)
         }
         return (history, stops)
     }
 
     private func seek(_ index: Int) {
-        guard points.indices.contains(index), let snapshot = note.snapshot,
-              let next = scrub.request(index) else { return }
-        let point = points[next]
+        guard points.indices.contains(index), let next = scrub.request(index) else { return }
+        if case .example(let text) = points[next].source {
+            if scrub.finish(next) { surface.showPreview(text, illustrations: pictures(in: text)) }
+            return
+        }
+        guard case .saved(let point) = points[next].source, let snapshot = note.snapshot else { return }
         job = Task { [weak self] in
             let text = await Task.detached(priority: .userInitiated) {
                 try? NoteHistory.preview(snapshot: snapshot, point: point)

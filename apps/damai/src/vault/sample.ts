@@ -4,7 +4,7 @@ import type { Vault } from "./store";
 
 // This small fictional collection is a separate workspace. No sample file
 // should ever be interleaved with an imported folder or an existing hub.
-function soundings() {
+export function soundings() {
   // A field sketch of two coves, drawn from nested bathymetric contours.
   const lines: string[] = [];
   for (let line = 0; line < 68; line++) {
