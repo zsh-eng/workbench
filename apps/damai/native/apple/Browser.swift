@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
 @MainActor
 private final class WebPreview: SFSafariViewController, UISheetPresentationControllerDelegate {
     private weak var workspace: UIView?
+    private var restoreSurface: (() -> Void)?
     private var dismissing = false
 
     override func viewWillAppear(_ animated: Bool) {
@@ -58,7 +59,9 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
             follow(coordinator)
         } else {
             UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                self.updateDepth()
+                self.updateDepth(transitioning: true)
+            } completion: { [weak self] finished in
+                if finished { self?.updateDepth() }
             }
         }
     }
@@ -69,7 +72,7 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
         // The workspace is outside the sheet's transition container. Let
         // UIKit scrub its animation with the gesture, including reversals.
         if let coordinator, coordinator.animateAlongsideTransition(in: workspace, animation: { [weak self] _ in
-            self?.updateDepth()
+            self?.updateDepth(transitioning: true)
         }, completion: { [weak self] context in
             guard let self, leaving == self.dismissing else { return }
             if opening && context.isCancelled { self.releaseWorkspace(); return }
@@ -84,7 +87,7 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
         UIView.performWithoutAnimation { self.updateDepth() }
     }
 
-    private func updateDepth() {
+    private func updateDepth(transitioning: Bool = false) {
         guard let workspace else { return }
         let inset = !dismissing && !UIAccessibility.isReduceMotionEnabled &&
             sheetPresentationController?.selectedDetentIdentifier == .medium &&
@@ -92,6 +95,38 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
             workspace.traitCollection.verticalSizeClass == .regular
         // Keep the navigation controller's transform and the Notes sidebar's
         // independently translated page intact. No layout or scroll changes.
+        // The navigation surface is normally clipped by the physical screen.
+        // Keep its top corners concentric when it recedes inside the bezel.
+        if inset, restoreSurface == nil, let stack = presentingViewController as? UINavigationController,
+           let page = stack.topViewController?.viewIfLoaded, page.isDescendant(of: workspace),
+           page.layer.cornerRadius == 0 {
+            let clipped = page.clipsToBounds
+            let curve = page.layer.cornerCurve
+            page.clipsToBounds = true
+            page.layer.cornerCurve = .continuous
+            if #available(iOS 26.0, *) {
+                let corners = page.cornerConfiguration
+                page.cornerConfiguration = .corners(radius: .containerConcentric(minimum: 32))
+                restoreSurface = { [weak page] in
+                    page?.cornerConfiguration = corners
+                    page?.layer.cornerCurve = curve
+                    page?.clipsToBounds = clipped
+                }
+            } else {
+                page.layer.cornerRadius = 36
+                restoreSurface = { [weak page] in
+                    page?.layer.cornerRadius = 0
+                    page?.layer.cornerCurve = curve
+                    page?.clipsToBounds = clipped
+                }
+            }
+        }
+        // Keep the mask through expansion and interactive dismissal, including
+        // reversals. At full size the page owns its original clipping again.
+        if !inset, !transitioning, !dismissing {
+            restoreSurface?()
+            restoreSurface = nil
+        }
         workspace.layer.sublayerTransform = inset ? CATransform3DMakeScale(0.972, 0.972, 1) : CATransform3DIdentity
     }
 
@@ -99,6 +134,8 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
         NotificationCenter.default.removeObserver(self,
             name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         workspace?.layer.sublayerTransform = CATransform3DIdentity
+        restoreSurface?()
+        restoreSurface = nil
         workspace = nil
     }
 }
