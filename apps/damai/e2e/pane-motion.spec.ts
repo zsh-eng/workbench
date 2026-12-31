@@ -105,3 +105,56 @@ test("dragging keeps a visible caret on screen without taking a reader back to i
   await app.mouse.up();
   await expect.poll(() => page.evaluate((node) => node.scrollTop)).toBeLessThan(4);
 });
+
+test("split focus stays square and inside every edge after a resize", async ({ app }) => {
+  await key(app, "Mod+Backslash");
+  await key(app, "Mod+Shift+Backslash");
+  await expect(panes(app)).toHaveCount(3);
+
+  for (const [width, height] of [
+    [1219, 803],
+    [1380, 850],
+  ]) {
+    await app.setViewportSize({ width, height });
+    for (const i of [2, 1, 0]) {
+      const pane = panes(app).nth(i);
+      await pane.click({ position: { x: 16, y: 71 } });
+      await expect(pane).toHaveAttribute("aria-current", "true");
+      await expect(panes(app).and(app.locator('[aria-current="true"]'))).toHaveCount(1);
+      await expect
+        .poll(() =>
+          pane.evaluate((node) => {
+            const box = node.getBoundingClientRect();
+            const stage = node.parentElement!.getBoundingClientRect();
+            const frame = getComputedStyle(node, "::after");
+            return {
+              visible:
+                box.left >= stage.left &&
+                box.top >= stage.top &&
+                box.right <= Math.min(innerWidth, stage.right) &&
+                box.bottom <= Math.min(innerHeight, stage.bottom),
+              edges: [frame.top, frame.right, frame.bottom, frame.left],
+              stroke: [
+                frame.borderTopWidth,
+                frame.borderRightWidth,
+                frame.borderBottomWidth,
+                frame.borderLeftWidth,
+              ],
+              radius: frame.borderTopRightRadius,
+              pointer: frame.pointerEvents,
+            };
+          }),
+        )
+        .toEqual({
+          visible: true,
+          edges: ["0px", "0px", "0px", "0px"],
+          stroke: ["1px", "1px", "1px", "1px"],
+          radius: "0px",
+          pointer: "none",
+        });
+    }
+  }
+  await key(app, "Mod+Shift+m");
+  await expect(panes(app)).toHaveCount(1);
+  await expect(focus(app)).not.toHaveAttribute("aria-current", "true");
+});

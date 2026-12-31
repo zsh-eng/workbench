@@ -75,8 +75,20 @@ const s = stylex.create({
     "@media(pointer:coarse)": { height: d.top },
   },
   inactiveTitle: { backgroundColor: t.panel },
-  focusedTitle: {
-    "@media (forced-colors:active)": { outline: "2px solid Highlight", outlineOffset: -2 },
+  // Paint inside the leaf. Neither a neighbouring pane nor the window
+  // edge can clip the stroke, and focus never changes the editor measure.
+  focusedPane: {
+    "::after": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      pointerEvents: "none",
+      zIndex: 5,
+      borderStyle: "solid",
+      borderWidth: 1,
+      borderColor: t.ring,
+      "@media (forced-colors:active)": { borderWidth: 2, borderColor: "Highlight" },
+    },
   },
   shoulder: { display: "flex", alignItems: "center", gap: 2, flexShrink: 0, width: 60 },
   end: { justifyContent: "flex-end" },
@@ -443,11 +455,7 @@ const Title = memo(function Title({
   return (
     <div
       data-hints=""
-      {...stylex.props(
-        s.title,
-        split && s.splitTitle,
-        split && (focused ? s.focusedTitle : s.inactiveTitle),
-      )}
+      {...stylex.props(s.title, split && s.splitTitle, split && !focused && s.inactiveTitle)}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget && layout.root.type === "split") c.zoom();
       }}
@@ -562,17 +570,23 @@ function Leaf(props: PaneProps) {
   const [dock, setDock] = useState<Side | "center">();
   const entry = c.w.vault.entries.get(fileIn(pane));
   const focused = state.layout.focused === pane.id;
+  const current =
+    focused &&
+    !state.mobile &&
+    !state.zen &&
+    state.layout.root.type === "split" &&
+    !state.layout.zoomed;
   const activate = () => {
     if (!focused) c.focus(pane.id);
   };
   return (
     <section
-      {...stylex.props(s.pane)}
+      {...stylex.props(s.pane, current && s.focusedPane)}
       style={place(rect)}
       aria-label={entry?.path ?? "Empty pane"}
       data-pane={pane.id}
       data-focused={focused || undefined}
-      aria-current={(focused && !state.mobile && state.layout.root.type === "split") || undefined}
+      aria-current={current || undefined}
       onPointerDownCapture={activate}
       onFocusCapture={activate}
       onDragOver={(e) => {
