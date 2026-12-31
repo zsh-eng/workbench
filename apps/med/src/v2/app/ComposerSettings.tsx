@@ -64,15 +64,25 @@ function ConfirmMode({ confirm }: { confirm: NonNullable<ComposerSettings["confi
   );
 }
 
-// On a phone one target shows the active mode and opens the same settings.
-// The number of settings never adds another row under the editor.
+// A phone keeps one target. Show the model and effort at a glance, and
+// keep an explicit permission choice visible, especially elevated access.
 function SettingsPanel({ settings, compact }: { settings: ComposerSettings; compact: boolean }) {
   const theme = useScopeTheme();
   const { model, effort, mode, more } = settings;
-  const summary = [nameOf(model), nameOf(effort), nameOf(mode)].filter(Boolean).join(", ");
   const title = compact ? "Agent settings" : "More agent settings";
-  const menus = compact && mode ? [mode, ...more] : more;
-  const applies = effort?.applies;
+  const timing =
+    effort?.applies === "live" ? "Live" : effort?.applies === "next" ? "Next turn" : undefined;
+  const modelName = nameOf(model);
+  const modeName = nameOf(mode);
+  const effortName = nameOf(effort);
+  const summary = [modelName, effortName, timing, modeName].filter(Boolean).join(", ");
+  const caution = !!current(mode)?.confirm;
+  // An explicit mode takes precedence on the smallest screens. A broader
+  // permission always shows in full, in the warning colour.
+  const showMode = !!modeName && (!modelName || caution || mode?.value !== "default");
+  const prefix = showMode && effortName && !caution ? modelName : undefined;
+  const primary = showMode ? modeName : modelName || effortName || title;
+  const secondary = modelName || modeName ? effortName || (showMode && modelName) : undefined;
   // Unmount both menu layers before the warning takes focus. Escape
   // must dismiss the warning itself, even on a small screen.
   if (settings.confirm) return null;
@@ -85,22 +95,28 @@ function SettingsPanel({ settings, compact }: { settings: ComposerSettings; comp
           compact ? (
             <Button variant="ghost" title={summary || title} xstyle={styles.summary}>
               <span {...stylex.props(styles.summaryText)}>
-                <span
-                  {...stylex.props(
-                    styles.modeName,
-                    text.truncate,
-                    !!current(mode)?.confirm && styles.caution,
-                  )}
-                >
-                  {nameOf(mode) || nameOf(model) || nameOf(effort) || title}
+                <span {...stylex.props(styles.primary)}>
+                  {prefix && <span {...stylex.props(text.truncate, styles.prefix)}>{prefix}</span>}
+                  <span {...stylex.props(styles.value, text.truncate, caution && styles.caution)}>
+                    {prefix && <span {...stylex.props(styles.prefix)}> · </span>}
+                    {primary}
+                  </span>
                 </span>
-                {mode && (effort || model) && (
-                  <span {...stylex.props(styles.secondary, text.truncate)}>
-                    {applies === "next"
-                      ? "Next turn"
-                      : applies === "live"
-                        ? "Live"
-                        : nameOf(effort) || nameOf(model)}
+                {(secondary || timing) && (
+                  <span {...stylex.props(styles.secondary)}>
+                    {secondary && <span {...stylex.props(text.truncate)}>{secondary}</span>}
+                    {timing && (
+                      <span {...stylex.props(styles.timing)}>
+                        {secondary && " · "}
+                        {effort?.applies === "live" ? (
+                          "Live"
+                        ) : (
+                          <>
+                            Next<span {...stylex.props(styles.unit)}> turn</span>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </span>
                 )}
               </span>
@@ -122,9 +138,10 @@ function SettingsPanel({ settings, compact }: { settings: ComposerSettings; comp
         >
           <Popover.Popup aria-label={title} {...stylex.props(styles.popup)}>
             <ThemeScope theme={theme} xstyle={styles.sheet}>
-              {compact && (model || effort) && <ComposerModel inThread {...settings} />}
-              {menus.map((setting) => (
-                <SettingMenu key={setting.id} {...settings} setting={setting} />
+              {compact && mode && <SettingMenu field {...settings} setting={mode} />}
+              {compact && (model || effort) && <ComposerModel field inThread {...settings} />}
+              {more.map((setting) => (
+                <SettingMenu key={setting.id} field {...settings} setting={setting} />
               ))}
               {compact && effort?.applies && (
                 <span role="status" {...stylex.props(styles.reason)}>
@@ -146,14 +163,16 @@ export function AgentBar({ settings }: { settings: ComposerSettings }) {
   return (
     <>
       <div {...stylex.props(styles.wide)}>
-        {(model || effort) && (
-          <div {...stylex.props(styles.model)}>
-            <ComposerModel inThread {...settings} />
-          </div>
-        )}
+        {/* Status follows the effort. Its arrival or expiry must never
+            move the permissions target under the pointer. */}
         {mode && (
           <div {...stylex.props(styles.mode, !!current(mode)?.confirm && styles.caution)}>
             <SettingMenu {...settings} setting={mode} />
+          </div>
+        )}
+        {(model || effort) && (
+          <div {...stylex.props(styles.model)}>
+            <ComposerModel inThread {...settings} />
           </div>
         )}
         {more.length > 0 && <SettingsPanel settings={settings} compact={false} />}
@@ -184,34 +203,48 @@ export function SettingProblem({ settings }: { settings: ComposerSettings }) {
   );
 }
 
-const narrow = "@container (max-width: 484px)";
+// Leave room for both “Default permissions” and a deferred effort
+// without moving to a different layout when the notice arrives.
+// The five touch controls each reserve 40px instead of 28.
+const narrow = "@container (max-width: 540px)";
+const narrowTouch = "@container (max-width: 600px)";
 const touch = "@media (pointer: coarse)";
+// At this width the five 40px buttons leave under 112px for settings.
+const smallTools = "@container (max-width: 312px)";
 const styles = stylex.create({
   wide: {
-    display: { default: "flex", [narrow]: "none" },
+    display: {
+      default: "flex",
+      [narrow]: "none",
+      [touch]: { default: "flex", [narrowTouch]: "none" },
+    },
     minWidth: 0,
     flex: "1",
     alignItems: "center",
     gap: 2,
   },
   compact: {
-    display: { default: "none", [narrow]: "flex" },
+    display: {
+      default: "none",
+      [narrow]: "flex",
+      [touch]: { default: "none", [narrowTouch]: "flex" },
+    },
     minWidth: 0,
     flex: "1",
     alignItems: "center",
   },
-  model: { display: "flex", minWidth: 0, flex: "1", maxWidth: 210 },
-  mode: { display: "flex", minWidth: 0, flexShrink: 1, maxWidth: 152, borderRadius: radius.pill },
+  model: { display: "flex", minWidth: 0, maxWidth: 248 },
+  mode: { display: "flex", minWidth: 0, flexShrink: 0, maxWidth: 160, borderRadius: radius.pill },
   caution: { backgroundColor: tokens.warningSoft },
   summary: {
     height: { default: 34, [touch]: 40 },
     minWidth: 0,
     maxWidth: "100%",
-    paddingInline: { default: 5, "@container (max-width: 270px)": 2 },
+    paddingInline: { default: 5, [smallTools]: 2 },
     justifyContent: "flex-start",
     gap: 3,
   },
-  caret: { display: { default: "inline-flex", "@container (max-width: 270px)": "none" } },
+  caret: { display: { default: "inline-flex", [smallTools]: "none" } },
   summaryText: {
     minWidth: 0,
     display: "flex",
@@ -219,13 +252,38 @@ const styles = stylex.create({
     alignItems: "flex-start",
     lineHeight: 1.22,
   },
-  modeName: { maxWidth: "100%", fontSize: 12, fontWeight: 500, color: tokens.muted },
-  secondary: { maxWidth: "100%", fontSize: 11, color: tokens.faint },
+  prefix: {
+    display: { default: "inline", "@container (max-width: 320px)": "none" },
+    whiteSpace: "pre",
+  },
+  value: { flexShrink: 0, maxWidth: "100%" },
+  primary: {
+    display: "flex",
+    minWidth: 0,
+    maxWidth: "100%",
+    fontSize: 12,
+    fontWeight: 500,
+    color: tokens.muted,
+  },
+  // Keep the timing visible even when the effort name needs to truncate.
+  secondary: {
+    display: "flex",
+    maxWidth: "100%",
+    fontSize: 11,
+    color: tokens.faint,
+    letterSpacing: { default: "normal", "@container (max-width: 340px)": "-0.015em" },
+  },
+  timing: { whiteSpace: "pre", flexShrink: 0 },
+  unit: {
+    display: {
+      default: "inline",
+      [touch]: { default: "inline", "@container (max-width: 340px)": "none" },
+    },
+  },
   positioner: { zIndex: 85, outline: "none" },
   popup: { outline: "none", maxWidth: "calc(100vw - 16px)" },
   sheet: {
-    minWidth: 208,
-    maxWidth: 270,
+    width: "min(260px, calc(100vw - 16px))",
     maxHeight: "min(340px,var(--available-height))",
     overflowY: "auto",
     boxSizing: "border-box",

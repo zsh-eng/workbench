@@ -403,6 +403,14 @@ test("A new checkpoint can restore Codex's own policy without changing an outsta
   const { permission } = await session.until((state) => !!state.permission);
   const reset = await session.act({ action: "setting", id: "mode", value: "default" });
   expect(reset.data.permission).toEqual(permission);
+  expect(reset.data.settings.find((setting) => setting.id === "mode")).toMatchObject({
+    category: "mode",
+    name: "Permissions",
+    value: "default",
+    options: expect.arrayContaining([
+      expect.objectContaining({ value: "default", name: "Default permissions" }),
+    ]),
+  });
   await finish(permission!.id);
   await restart();
   await send();

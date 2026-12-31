@@ -285,7 +285,7 @@ const styles = stylex.create({
     overscrollBehaviorY: "contain",
     scrollPaddingBlock: 6,
   },
-  group: { paddingBlock: 8, paddingInline: 8 },
+  group: { paddingBlock: 8, paddingInline: 6 },
   divider: { boxShadow: `inset 0 1px ${tokens.line}` },
   category: { display: "block" },
   prompt: {
@@ -346,7 +346,7 @@ const styles = stylex.create({
     height: 30,
   },
   footer: {
-    paddingInline: 12,
+    paddingInline: 14,
     paddingBlock: 6,
     display: "flex",
     gap: 6,

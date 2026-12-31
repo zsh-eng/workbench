@@ -247,6 +247,25 @@ export async function agentSettings({ page, check, row }) {
   const label = await page.locator('[data-slot="token-input"]').getAttribute("aria-label");
   await editor.fill("Keep my draft");
   await mode.waitFor();
+  // The visual gap includes both triggers' padding, not just the flex gap.
+  const [access, picker, chevron, name] = await Promise.all([
+    mode.boundingBox(),
+    model.boundingBox(),
+    mode.locator("svg").last().boundingBox(),
+    model.locator("[data-choice-value]").boundingBox(),
+  ]);
+  const gap = name.x - chevron.x - chevron.width;
+  check(
+    "permissions and model sit together on the same baseline",
+    gap >= 8 &&
+      gap <= 20 &&
+      Math.abs(access.y + access.height / 2 - picker.y - picker.height / 2) < 1,
+    JSON.stringify({ access, picker, gap }),
+  );
+  await mode.focus();
+  await page.keyboard.press("Tab");
+  check("Tab follows the visible order from permissions to the model", await focused(model));
+  await editor.focus();
   await editor.dispatchEvent("keydown", { key: "Tab", shiftKey: true, isComposing: true });
   await editor.press("Shift+Tab");
   await mode.filter({ hasText: "Read only" }).waitFor();
@@ -309,7 +328,10 @@ export async function agentSettings({ page, check, row }) {
       await Promise.allSettled(transitions);
       return el.getBoundingClientRect().top;
     });
+  const toolbar = () =>
+    Promise.all([mode, model, send].map(async (control) => (await control.boundingBox()).x));
   const beforeEffort = await effortRow();
+  const beforeX = await toolbar();
   await level("Persistent").click();
   await page.waitForFunction(() => document.querySelector('[data-slot="send-btn"]:disabled'));
   check(
@@ -330,10 +352,17 @@ export async function agentSettings({ page, check, row }) {
   );
   await settle(page);
   const liveEffort = await effortRow();
+  const liveX = await toolbar();
   await level("High").click();
   await model.filter({ hasText: "High · Next turn" }).waitFor();
   await settle(page);
   const nextEffort = await effortRow();
+  const nextX = await toolbar();
+  check(
+    "effort notices leave permissions, model and Send in place",
+    beforeX.every((x, i) => Math.abs(x - liveX[i]) < 1 && Math.abs(x - nextX[i]) < 1),
+    JSON.stringify([beforeX, liveX, nextX]),
+  );
   check(
     "live and deferred notices leave the effort buttons under the pointer",
     Math.abs(beforeEffort - liveEffort) < 1 && Math.abs(liveEffort - nextEffort) < 1,
@@ -426,6 +455,11 @@ export async function agentSettings({ page, check, row }) {
     await settle(page);
     if (width === 320) {
       await compact.click();
+      const arrowX = async (field) => (await field.locator("svg").last().boundingBox()).x;
+      check(
+        "both choices in the phone menu end on the same line",
+        Math.abs((await arrowX(mode)) - (await arrowX(visible))) < 1,
+      );
       await mode.click();
       await page.getByRole("option", { name: /Full access/ }).click();
       await confirm.waitFor();
@@ -447,5 +481,57 @@ export async function agentSettings({ page, check, row }) {
         }),
     );
     check(`the dock fits ${width} × ${height}`, fits);
+    const layout = await page
+      .locator('[data-slot="thread-scroll-viewport"]:visible')
+      .evaluate((viewport) => {
+        const card = document.querySelector('[data-slot="token-input"]');
+        const body = viewport.firstElementChild;
+        const pane = viewport.getBoundingClientRect(),
+          box = card.getBoundingClientRect();
+        const text =
+          body.getBoundingClientRect().left + parseFloat(getComputedStyle(body).paddingLeft);
+        return {
+          center: Math.abs(pane.left + pane.right - box.left - box.right),
+          inset: Math.abs(card.querySelector("textarea").getBoundingClientRect().left - text),
+          overflow: viewport.scrollWidth - viewport.clientWidth,
+        };
+      });
+    check(
+      `transcript and reply line up at ${width}px`,
+      layout.center <= 1 && layout.inset <= 1 && layout.overflow <= 1,
+      JSON.stringify(layout),
+    );
   }
+  await page.setViewportSize({ width: 320, height: 640 });
+  const compact = button("Agent settings");
+  const live = { ...codexChoices.effort, value: "persistent", applies: "live" };
+  const normal = {
+    ...modes,
+    value: "default",
+    options: [{ value: "default", name: "Default permissions" }, ...modes.options],
+  };
+  publish({ settings: [codexChoices.model, live, normal] });
+  await compact.filter({ hasText: "GPT-6 Astra" }).waitFor();
+  check(
+    "compact controls show the model and active effort by default",
+    (await compact.textContent()).includes("Persistent · Live"),
+  );
+  publish({ settings: [codexChoices.model, live, { ...modes, value: "full" }] });
+  await compact.filter({ hasText: "Full access" }).waitFor();
+  const readable = () =>
+    compact.evaluate((button) =>
+      [...button.querySelectorAll("span")].every(
+        (label) => !label.clientWidth || label.scrollWidth <= label.clientWidth + 1,
+      ),
+    );
+  check(
+    "full access and live effort stay legible at phone width",
+    (await compact.textContent()).includes("Persistent · Live") && (await readable()),
+  );
+  publish({ settings: [codexChoices.model, { ...live, applies: "next" }, normal] });
+  await compact.filter({ hasText: "Next turn" }).waitFor();
+  check(
+    "deferred effort stays legible at phone width",
+    (await compact.textContent()).includes("Persistent · Next") && (await readable()),
+  );
 }

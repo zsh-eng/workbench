@@ -358,7 +358,7 @@ const styles = stylex.create({
     gap: 2,
     height: { default: 24, "@media (pointer: coarse)": 40 },
     marginTop: 4,
-    marginInline: { default: -6, "@media (pointer: coarse)": -12 },
+    marginInline: { default: -6, "@media (pointer: coarse)": -10 },
     opacity: {
       default: 0,
       [stylex.when.ancestor(":hover", threadReply)]: 1,

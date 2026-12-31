@@ -481,6 +481,9 @@ const styles = stylex.create({
     overflowY: "auto",
     overflowX: "hidden",
     overscrollBehavior: "contain",
+    // A real scrollbar takes room on both sides. Overlay scrollbars take
+    // none. The text and reply remain centered on the same axis.
+    scrollbarGutter: "stable both-edges",
     // oxlint-disable-next-line stylex/valid-styles -- ::highlight() compiles as in DocumentView.
     "::highlight(med-v2-find-on)": { backgroundColor: tokens.findCurrent },
     outlineOffset: -2,
@@ -502,12 +505,11 @@ const styles = stylex.create({
   // foot clears the fade of the message box's dock.
   column: {
     boxSizing: "border-box",
-    width: "100%",
-    maxWidth: COLUMN,
+    width: "calc(100cqw - 44px)",
+    maxWidth: COLUMN - 44,
     marginBlock: 0,
     marginInline: "auto",
     paddingTop: 20,
-    paddingInline: 22,
     paddingBottom: 20 + FADE,
   },
   // The height that the column keeps after a fold closed near its end.
@@ -549,16 +551,14 @@ const styles = stylex.create({
     boxSizing: "border-box",
     // The fade overlaps the transcript. Do not charge it to the cards.
     maxHeight: `calc(100% + ${FADE}px)`,
-    // The scroll bar's width.
-    marginRight: 12,
     paddingTop: FADE,
     pointerEvents: "none",
     backgroundImage: `linear-gradient(to bottom, transparent, ${tokens.canvas} 26px)`,
   },
-  // A card or bar under the thread: 12 pixels in from the column's sides,
-  // as from the pane's sides in a narrow pane.
+  // The reply adds 14px of its own padding. Its first letter lines up
+  // with the transcript at 22px, even with overlay scrollbars.
   bar: {
-    marginInline: `max(12px, calc((100% - ${COLUMN}px) / 2 + 12px))`,
+    marginInline: `max(8px, calc((100% - ${COLUMN}px) / 2 + 8px))`,
     pointerEvents: "auto",
   },
   banner: {

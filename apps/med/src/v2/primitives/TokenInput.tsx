@@ -772,8 +772,8 @@ const styles = stylex.create({
     flexWrap: "wrap",
     columnGap: {
       default: 4,
-      "@container (max-width: 484px)": 2,
-      "@container (max-width: 270px)": 0,
+      "@container (min-width: 305px) and (max-width: 484px)": 2,
+      "@container (max-width: 304px)": 0,
     },
     marginLeft: -8,
     marginRight: -6,

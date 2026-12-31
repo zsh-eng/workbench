@@ -79,7 +79,9 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
   from the reply. Change the model, effort or mode in the composer, or use
   **Agent settings** on a phone. On Codex, report a change as active for
   this turn only after **Live**. **Next turn** leaves this turn unchanged.
-  Never assume a mode change was accepted or expand permissions on retry.
+  **Default permissions** in Codex (`mode` set to `default`) uses the
+  user's Codex approval and file access rules. Never assume a mode change
+  was accepted or expand permissions on retry.
 - **Follow-ups**. The send menu shows the shortcut assignments. By default
   `⌘↵` steers when supported and `⇧⌘↵` queues. The user's `session.followUp`
   setting can reverse them. For a requested configuration change, use

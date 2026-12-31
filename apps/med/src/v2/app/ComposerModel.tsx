@@ -7,6 +7,7 @@ import { optionChoice } from "@/web/data/owned-session";
 
 export type SettingPick = (setting: OwnedSetting, value: string) => void;
 type Control = {
+  field?: boolean;
   onChoose: SettingPick;
   pending?: string;
   disabled(setting: OwnedSetting): boolean;
@@ -14,6 +15,7 @@ type Control = {
 
 export function SettingMenu({
   setting,
+  field,
   onChoose,
   disabled,
   pending,
@@ -26,7 +28,7 @@ export function SettingMenu({
       choices={setting.options.map(optionChoice)}
       side="top"
       align="start"
-      trigger={styles.picker}
+      trigger={[styles.picker, field && styles.field]}
       disabled={!!pending || disabled(setting)}
       onChange={(value) => onChoose(setting, value)}
     />
@@ -42,10 +44,17 @@ export function ComposerModel({
   disabled,
   pending,
   inThread,
+  field = !inThread,
 }: Control & { model?: OwnedSetting; effort?: OwnedSetting; inThread?: boolean }) {
   if (!model?.options.length)
     return effort?.options.length ? (
-      <SettingMenu pending={pending} setting={effort} onChoose={onChoose} disabled={disabled} />
+      <SettingMenu
+        field={field}
+        pending={pending}
+        setting={effort}
+        onChoose={onChoose}
+        disabled={disabled}
+      />
     ) : null;
   const locked = disabled(model);
   return (
@@ -74,7 +83,7 @@ export function ComposerModel({
       }
       side="top"
       align="start"
-      compact
+      compact={field}
       disabled={locked && (!effort || disabled(effort))}
       modelsDisabled={locked || !!pending}
       timing={
@@ -91,12 +100,13 @@ export function ComposerModel({
                 ? { label: "", detail: "Reasoning effort" }
                 : undefined
       }
-      trigger={styles.picker}
+      trigger={[styles.picker, field && styles.field]}
     />
   );
 }
 
 const styles = stylex.create({
+  field: { width: "100%", flexShrink: 0, justifyContent: "space-between", paddingInlineEnd: 8 },
   picker: {
     justifyContent: "flex-start",
     minWidth: 0,

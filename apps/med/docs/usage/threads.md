@@ -151,9 +151,10 @@ any** list, complete the set and choose **Answer**. You can also skip when
 offered. Your reply draft stays separate. On an error, the answers remain
 available to correct or retry.
 
-Use the controls below the reply to change the model, effort or permission
-mode. On a narrow screen, open **Agent settings**. Shift+Tab in the reply
-cycles modes when the agent supports it. Review any request for broader
+Change permissions, model or effort below the reply. On a narrow screen,
+open **Agent settings**. In Codex, **Default permissions** uses the approval
+and file access rules from your Codex configuration. Shift+Tab in the reply
+cycles through the modes the agent offers. Review any request for broader
 access before confirming it. Sending waits while the change is pending.
 
 In a running Codex turn, a supported effort change shows **Live** when

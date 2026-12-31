@@ -222,8 +222,8 @@ const probeLiveEffort = (agent: RunnableAgent, cwd: string, env: NodeJS.ProcessE
 const CODEX_MODES = [
   {
     value: "default",
-    name: "Codex's setting",
-    description: "The approval policy and sandbox in your Codex config",
+    name: "Default permissions",
+    description: "Use your Codex approval and file access rules",
   },
   { value: "untrusted", name: "Ask", description: "Ask before commands that Codex does not trust" },
   { value: "auto", name: "Auto", description: "Work in the checkout; ask before going outside it" },
@@ -475,7 +475,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
         : []),
       {
         id: "mode",
-        name: "Mode",
+        name: "Permissions",
         category: "mode" as const,
         value: CODEX_MODES.some((entry) => entry.value === chosen.mode) ? chosen.mode : "default",
         options: CODEX_MODES,
@@ -1124,7 +1124,7 @@ export function startCodex(agent: RunnableAgent, cwd: string, options: CodexOpti
       rpc.notify("initialized", undefined);
       if (!models.length) await call("model/list", {}).catch(() => undefined);
       void call("skills/list", { cwds: [cwd] }).catch(() => undefined);
-      // The thread opens with Codex's own policy, which "Codex's setting"
+      // The thread opens with Codex's own policy, which "Default permissions"
       // goes back to; a chosen mode goes with the first turn. Med's
       // autocompact is the thread's model_auto_compact_token_limit.
       const effortFeature = await feature;
