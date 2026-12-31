@@ -64,13 +64,25 @@ private final class JournalHeader: UIView {
     }
 }
 
+// Core Animation moves the pixels, but UIKit hits the destination rows.
+// Keep an interrupting touch on the table so the same finger can scroll
+// without activating a control that has not reached its visible position.
+final class JournalTable: UITableView {
+    fileprivate weak var departing: UIView?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let hit = super.hitTest(point, with: event) else { return nil }
+        return departing == nil ? hit : self
+    }
+}
+
 @MainActor
 final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataSource, UIGestureRecognizerDelegate {
     let store: JournalLocal
     let playback = JournalPlayback()
     private let link: JournalLink
     private var deferredRefresh = false
-    let table = UITableView(frame: .zero, style: .plain)
+    let table = JournalTable(frame: .zero, style: .plain)
     let composer = JournalComposer(frame: .zero)
     let heading = JournalChrome.button(nil, "Journal", "journal.title")
     private let wallpaper = JournalWallpaper()
@@ -105,7 +117,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var completedSpeech = [(String, JournalEntry, Int)]()
     // A user's intent can change without fetching another page. Do not
     // let an older quote lookup or delayed transcript move the new focus.
-    private var navigationIntent = 0
+    private var navigationIntent = 0 { didSet { cancelTravel() } }
     private var fetch: Fetch? {
         didSet {
             if fetch == nil && !completedSpeech.isEmpty {
@@ -302,6 +314,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     @objc private func background() {
+        navigationIntent &+= 1
         webPreviews.cancel()
         recognition?.cancel()
         persist()
@@ -446,6 +459,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer.view === table else { return true }
+        if table.departing != nil {
+            cancelTravel()
+            return false
+        }
         var hit = touch.view
         while let view = hit {
             if view is UIControl || view is UITextView { return false }
@@ -467,6 +484,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     override func present(_ screen: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
         if waitForVoice({ $0.present(screen, animated: animated, completion: completion) }) { return }
+        cancelTravel()
         super.present(screen, animated: animated, completion: completion)
     }
 
@@ -578,7 +596,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
         let mark = !pinned && width != tableFrame.width ? readingAnchor() : nil
-        if table.transform.isIdentity && table.frame != tableFrame { table.frame = tableFrame }
+        if table.transform.isIdentity && table.frame != tableFrame {
+            cancelTravel()
+            table.frame = tableFrame
+        }
         jump.frame = CGRect(x: bounds.width-right-44, y: footer.minY-jumpClearance-2, width: 44, height: 44)
         notice.layout(in: bounds, above: footer)
         empty.layout(between: header.frame.maxY, and: footer.minY - notice.clearance, width: bounds.width)
@@ -609,6 +630,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let top = indexOpen ? safeTop + 49 : max(safeTop + 54, table.bounds.height - foot - contentHeight)
         let updated = UIEdgeInsets(top: top, left: 0, bottom: foot, right: 0)
         if insets != updated {
+            cancelTravel()
             insets = updated
             table.contentInset = updated
         }
@@ -621,6 +643,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
+        cancelTravel()
         measurement += 1
         if indexOpen {
             let list = JournalDocuments(entries, traits: traitCollection)
@@ -817,6 +840,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false,
                        prepared: [JournalLayout]? = nil) {
         if width == 0 { view.layoutIfNeeded() }
+        cancelTravel()
         let old = rows
         let anchor = pin ? nil : readingAnchor()
         let before = table.contentOffset.y
@@ -960,6 +984,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if scrollView.isDragging && !moreAbove { pull.stretch(-scrollView.contentOffset.y - insets.top) }
         let y = scrollView.contentOffset.y
         guard y != lastOffset, !rows.isEmpty else { return }
+        cancelTravel()
         let up = y < lastOffset
         lastOffset = y
         let ahead = indexOpen ? 550 : JournalViewport.ahead(scrollView.bounds.height)
@@ -1024,13 +1049,110 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             }
         }
     }
+
+    private func cancelTravel() {
+        guard let strip = table.departing else { return }
+        table.departing = nil
+        table.layer.removeAnimation(forKey: "journal.travel")
+        strip.removeFromSuperview()
+    }
+
+    private func jumpPositions() -> [(event: JournalRecord, y: CGFloat)] {
+        (table.indexPathsForVisibleRows ?? []).compactMap { path in
+            guard rows.indices.contains(path.row) else { return nil }
+            return (rows[oppositeIndex(path.row)].event, contentTop(path) - table.contentOffset.y)
+        }
+    }
+
+    private func markLanding(_ message: String?) {
+        guard let message, landedMessage == message, isCurrent, presentedViewController == nil,
+              let index = rows.firstIndex(where: { $0.id == message }) else { return }
+        let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
+        (hit as? JournalCell)?.indicate()
+        (hit as? JournalDocumentRow)?.indicate()
+    }
+
+    // Install the destination immediately, even across a change of page.
+    // Keep only the outgoing strip of the old viewport. The live table
+    // supplies the overlap, so a shared bubble never scrolls past twice.
+    private func travel(to message: String?, _ move: () -> Void) {
+        cancelTravel()
+        if #available(iOS 17.4, *) { table.stopScrollingAndZooming() }
+        else if table.isDecelerating { table.setContentOffset(table.contentOffset, animated: false) }
+        let animate = JournalChrome.moving && UIView.areAnimationsEnabled && isCurrent &&
+            !table.isTracking && table.transform.isIdentity && !rows.isEmpty
+        let snapshot = animate ? table.snapshotView(afterScreenUpdates: false) : nil
+        let old = snapshot != nil ? jumpPositions() : []
+        let frame = table.frame
+        move()
+        landedMessage = message
+        guard let snapshot, frame == table.frame, let start = old.first else {
+            markLanding(message)
+            return
+        }
+        let now = jumpPositions()
+        guard let end = now.first else { return }
+        let newer = (start.event.createdAt, start.event.message) < (end.event.createdAt, end.event.message)
+        let forward = newer != indexOpen
+        var shift = forward ? frame.height : -frame.height
+        // Anchor nearest the join, even if a result expanded its transcript.
+        for item in forward ? now : Array(now.reversed()) {
+            if let anchor = old.first(where: { $0.event.message == item.event.message }) {
+                shift = min(frame.height, max(-frame.height, anchor.y - item.y))
+                break
+            }
+        }
+        guard abs(shift) > 2 else { markLanding(message); return }
+
+        // Both layers finish at their model positions. No scroll delegate
+        // events, extra pages or input-blocking view during the handoff.
+        let top = shift > 0 ? 0 : frame.height + shift
+        let strip = UIView(frame: CGRect(x: frame.minX, y: frame.minY + top - shift,
+                                        width: frame.width, height: abs(shift)))
+        strip.clipsToBounds = true
+        strip.isUserInteractionEnabled = false
+        strip.accessibilityElementsHidden = true
+        snapshot.frame = CGRect(origin: CGPoint(x: 0, y: -top), size: frame.size)
+        strip.addSubview(snapshot)
+        view.insertSubview(strip, belowSubview: table)
+        table.departing = strip
+
+        let slide = CABasicAnimation(keyPath: "transform.translation.y")
+        slide.isAdditive = true
+        slide.fromValue = shift
+        slide.toValue = 0
+        slide.duration = 0.22 + 0.10 * Double(abs(shift) / frame.height)
+        slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 0.72, 0.24, 1)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak strip] in
+            guard let self, let strip, table.departing === strip else { return }
+            cancelTravel()
+            markLanding(message)
+        }
+        strip.layer.add(slide, forKey: "journal.travel")
+        table.layer.add(slide, forKey: "journal.travel")
+        CATransaction.commit()
+    }
+
+    private func travel(toOffset y: CGFloat, message: String? = nil) {
+        travel(to: message) {
+            layingOut = true
+            setOffset(y)
+            table.layoutIfNeeded()
+            lastOffset = table.contentOffset.y
+            layingOut = false
+            updateJump()
+        }
+    }
+
     private func latest() {
+        guard !table.isDragging else { return }
         navigationIntent &+= 1
         landedMessage = nil
         cancelPage()
         if !later && !fetching {
-            table.setContentOffset(CGPoint(x: 0, y: newestOffset), animated: JournalChrome.moving)
-        } else { refresh(force: true) }
+            travel(toOffset: newestOffset)
+        } else { refresh(force: true, indicate: true) }
     }
 
     func refresh(force: Bool = false, target: JournalRecord? = nil, indicate: Bool = false) {
@@ -1060,7 +1182,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     if kind == nil || item.body.kind == kind { next = [item] }
                     next += try await store.page(kind: kind, edge: center, newer: true)
                 }
-                guard request == ticket, target == nil || navigationIntent == intent else { return }
+                guard request == ticket, (target == nil && !indicate) || navigationIntent == intent,
+                      !indicate || (!table.isDragging && presentedViewController == nil) else { return }
                 // Publish the title, menu selection and rows together. Until
                 // this read succeeds all paging belongs to the old layout.
                 if currentKind != kind {
@@ -1073,18 +1196,19 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let entries = Array(previous.suffix(40)) + next.prefix(41)
                 if indexOpen == (currentKind == .document) && rows == Array(entries) && target == nil {
                     if rows.isEmpty { updateEmpty() }
-                    if pinned && !table.isDragging { setOffset(newestOffset) }
+                    if pinned && !table.isDragging {
+                        if indicate { travel(toOffset: newestOffset) }
+                        else { setOffset(newestOffset) }
+                    }
                     composer.quote.retry()
                     for case let cell as JournalCell in table.visibleCells { cell.retryMissingContent() }
                     updateJump()
                     return
                 }
-                apply(Array(entries), pin: pinned, reveal: target?.message)
-                if indicate, let target, let index = rows.firstIndex(where: { $0.id == target.message }) {
-                    landedMessage = target.message
-                    let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
-                    (hit as? JournalCell)?.indicate()
-                    (hit as? JournalDocumentRow)?.indicate()
+                if indicate {
+                    travel(to: target?.message) { apply(Array(entries), pin: pinned, reveal: target?.message) }
+                } else {
+                    apply(Array(entries), pin: pinned, reveal: target?.message)
                 }
             } catch { if ticket == request { journalError(error) } }
         }
@@ -1124,7 +1248,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             do {
                 let event = try await store.quoted(target)
                 guard let self, isCurrent, navigationIntent == intent, session == nil,
-                      presentedViewController == nil, !sending else { return }
+                      presentedViewController == nil, !sending, !table.isDragging else { return }
                 guard let event else {
                     notice.show("Original unavailable on this device", image: "arrowshape.turn.up.left") {}
                     return
@@ -1133,26 +1257,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 // current place in the conversation, even across filters.
                 if let i = rows.firstIndex(where: { $0.id == target.message }), !indexOpen {
                     cancelPage()
-                    landedMessage = target.message
                     let path = IndexPath(row: i, section: 0)
                     let top = safeTop + 54
                     let foot = footer.minY - notice.clearance - 10
                     let frame = layouts[i].bubbleFrame.offsetBy(dx: 0, dy: table.rectForRow(at: path).minY)
                     let y = frame.minY - top - max(0, (foot - top - frame.height) / 2)
-                    let offset = min(bottom, max(-insets.top, y))
-                    let delta = abs(offset - table.contentOffset.y)
-                    let focus = { [weak self] in
-                        guard let self, navigationIntent == intent, isCurrent, landedMessage == target.message,
-                              rows.indices.contains(i), rows[i].id == target.message else { return }
-                        (table.cellForRow(at: path) as? JournalCell)?.indicate()
-                    }
-                    if JournalChrome.moving && delta > 2 && delta < table.bounds.height * 0.8 {
-                        JournalChrome.animate({ self.setOffset(offset) }, duration: 0.27, bounce: 1) { _ in focus() }
-                    } else {
-                        setOffset(offset)
-                        table.layoutIfNeeded()
-                        focus()
-                    }
+                    travel(toOffset: y, message: target.message)
                 } else {
                     refresh(kind: nil, force: false, target: event, indicate: true)
                 }
