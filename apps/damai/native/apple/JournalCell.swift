@@ -81,6 +81,7 @@ struct JournalLayout {
     let messageFrame: CGRect
     let stampFrame: CGRect
     let mediaFrame: CGRect
+    let previewURL: URL?
     let quoteFrame: CGRect
     let badge: String?
     let previous, next, overlay: Bool
@@ -102,6 +103,7 @@ struct JournalLayout {
         next = Self.group(item, after)
         day = before?.event.day == item.event.day ? nil : JournalChrome.dateText(item.event)
         let kind = item.body.kind
+        previewURL = item.previewURL
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
         self.font = font
         clockFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11.5), maximumPointSize: 18, compatibleWith: traits)
@@ -183,7 +185,12 @@ struct JournalLayout {
             let card = JournalPreviewCard.Metrics(traits, width: w, excerpt: item.body.text)
             mediaSize = CGSize(width: w, height: card.height)
             footerWidth = ceil(card.detail.pointSize + 4 + ("Document" as NSString).size(withAttributes: [.font: card.detail]).width)
-        case .text: break
+        case .text:
+            if previewURL != nil {
+                let w = min(maxBubble - 2*inset, 274)
+                let card = JournalPreviewCard.Metrics(traits, width: w, excerpt: "")
+                mediaSize = CGSize(width: w, height: card.linkHeight)
+            }
         }
         let edited = item.count > 1 ? (item.conflict ? "Versions" : "edited") : ""
         let clock = JournalChrome.clock(item.event)
@@ -214,7 +221,7 @@ struct JournalLayout {
         if measured.below || footerCrowded { bodyHeight += stampHeight + 1 }
         let w = max(40, bodyWidth + 2 * inset)
         let h = max(34, ceil(y + bodyHeight + bottom))
-        if kind == .voice { mediaSize.width = bodyWidth }
+        if kind == .voice || previewURL != nil { mediaSize.width = bodyWidth }
         mediaFrame = mediaSize.height == 0 ? .zero : CGRect(
             origin: CGPoint(x: isMedia ? 2 : inset, y: contentY), size: mediaSize)
         quoteFrame = quoteHeight > 0 ? CGRect(x: 7, y: 6, width: w - 14, height: quoteHeight) : .zero
@@ -570,7 +577,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     func display(_ layout: JournalLayout, store: JournalLocal, host: JournalView) {
         let event = layout.row.event
         let prior = self.layout?.row.event
-        let reuse = prior?.id == event.id
+        let reuse = prior?.id == event.id && self.layout?.previewURL == layout.previewURL
         if !reuse {
             _ = JournalHold.takeScale(bubble)
             lifted?.cancel()
@@ -628,7 +635,18 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         if !reuse && !sameRecording {
             releaseMedia()
             switch body.kind {
-            case .text: break
+            case .text:
+                if let url = layout.previewURL {
+                    let card = JournalPreviewCard(frame: layout.mediaFrame)
+                    card.showLink(url, session: host.webPreviews)
+                    card.addAction(UIAction { [weak self, weak card] _ in
+                        guard let self, let card, let current = self.layout, self.media === card,
+                              current.previewURL == url else { return }
+                        if card.ready { onURL?(url) }
+                        else { timeline?.offerPreview(for: current.row, urls: [url]) }
+                    }, for: .touchUpInside)
+                    media = card
+                }
             case .photos, .place:
                 let gallery = JournalGallery(frame: layout.mediaFrame)
                 gallery.show(body, store: store, host: host, previewPin: host.previewsPin(event))
@@ -645,7 +663,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
             if let media { bubble.insertSubview(media, belowSubview: stamp) }
         }
         media?.frame = layout.mediaFrame
-        (media as? JournalPreviewCard)?.show(body, traits: traitCollection)
+        if body.kind == .document { (media as? JournalPreviewCard)?.show(body, traits: traitCollection) }
         let replyAction = UIAccessibilityCustomAction(name: "Reply") { [weak host, weak self] _ in
             guard let host, host.canReply, self?.layout?.row.event.id == event.id else { return false }
             host.reply(to: event)
@@ -700,7 +718,7 @@ extension JournalCell {
 
 // A fixed reading order and one left edge for both a notebook entry and
 // a web preview. The complete document stays in its editor and VoiceOver.
-private final class JournalPreviewCard: UIControl {
+final class JournalPreviewCard: UIButton {
     struct Metrics {
         let title: UIFont
         let text: UIFont
@@ -710,6 +728,8 @@ private final class JournalPreviewCard: UIControl {
         let footerHeight: CGFloat
         let bodyHeight: CGFloat
         var height: CGFloat { bodyHeight + 5 + footerHeight }
+        var linkHeight: CGFloat { 16 + 2 * titleHeight + footerHeight }
+        var compactHeight: CGFloat { max(48, 14 + titleHeight + footerHeight) }
 
         init(_ traits: UITraitCollection, width: CGFloat, excerpt: String) {
             func scaled(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
@@ -735,6 +755,11 @@ private final class JournalPreviewCard: UIControl {
     private let name = UILabel(), excerpt = UILabel(), detail = UILabel()
     private let icon = UIImageView()
     private var metrics: Metrics?
+    private var lookup: Task<Void, Never>?
+    private(set) var link: URL?
+    private var offer = false
+    private var compact = false
+    private(set) var ready = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -777,12 +802,78 @@ private final class JournalPreviewCard: UIControl {
         setNeedsLayout()
     }
 
+    deinit { lookup?.cancel() }
+
+    func clearLink() {
+        lookup?.cancel()
+        lookup = nil
+        menu = nil
+        link = nil
+        ready = false
+        icon.image = nil
+    }
+
+    func showLink(_ url: URL, session: JournalPreviewSession, compact: Bool = false, offer: Bool = false) {
+        guard url != link || self.offer != offer || self.compact != compact else { return }
+        clearLink()
+        link = url
+        self.offer = offer
+        self.compact = compact
+        accessibilityIdentifier = compact ? "journal.composePreview" : "journal.linkPreview"
+        name.numberOfLines = compact ? 1 : 2
+        detail.text = url.host?.lowercased()
+        detail.lineBreakMode = .byTruncatingHead
+        excerpt.isHidden = true
+        if offer { showTitle("Add preview", image: nil) }
+        else { lookup = session.observe(self, url: url) }
+    }
+
+    func resolve(_ url: URL, preview: JournalLinkPreview?, loading: Bool) {
+        guard link == url, !offer else { return }
+        lookup?.cancel()
+        lookup = nil
+        ready = preview != nil
+        showTitle(preview?.title ?? (loading ? "Loading preview…" : "Load preview"),
+                  image: preview?.thumbnail.flatMap { UIImage(data: $0) })
+        if !compact { isEnabled = !loading }
+    }
+
+    private func showTitle(_ title: String, image: UIImage?) {
+        name.text = title
+        icon.image = image
+        icon.layer.cornerRadius = 6
+        icon.clipsToBounds = true
+        icon.contentMode = .scaleAspectFill
+        accessibilityLabel = title
+        accessibilityValue = detail.text
+        accessibilityHint = compact ? "Choose a link to preview" : ready ? "Open link" : "Choose whether to contact this site"
+        setNeedsLayout()
+    }
+
+    private func layoutLink() {
+        let m = Metrics(traitCollection, width: bounds.width, excerpt: "")
+        let w = bounds.width, h = bounds.height
+        background.frame = bounds
+        rule.frame = CGRect(x: 0, y: 0, width: 3, height: h)
+        let side = icon.image == nil || w < 176 ? 0 : min(52, max(0, h - 12))
+        icon.frame = CGRect(x: w - side - 6, y: (h - side)/2, width: side, height: side)
+        let width = max(1, w - 22 - (side > 0 ? side + 4 : 0))
+        name.font = m.title
+        detail.font = m.detail
+        let measured = name.sizeThatFits(CGSize(width: width, height: m.titleHeight * 2)).height
+        let height = compact ? m.titleHeight : min(m.titleHeight * 2, max(m.titleHeight, ceil(measured)))
+        let top = floor((h - height - 2 - m.footerHeight)/2)
+        name.frame = CGRect(x: 12, y: top, width: width, height: height)
+        detail.frame = CGRect(x: 12, y: name.frame.maxY + 2, width: width, height: m.footerHeight)
+    }
+
     override var isHighlighted: Bool {
         didSet { background.backgroundColor = JournalChrome.action.withAlphaComponent(isHighlighted ? 0.14 : 0.065) }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if link != nil { layoutLink(); return }
         guard let m = metrics else { return }
         let w = bounds.width
         background.frame = CGRect(x: 0, y: 0, width: w, height: m.bodyHeight)

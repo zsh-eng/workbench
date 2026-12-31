@@ -222,10 +222,19 @@ struct JournalRecord: Codable, Equatable, Sendable {
     }
 }
 
+// Device-local presentation only. An explicit choice refers to one exact URL,
+// never a position that could silently start pointing elsewhere after an edit.
+struct JournalPreviewChoice: Codable, Equatable, Sendable {
+    let key: String
+    static let hidden = Self(key: "hidden")
+    static func show(_ url: URL) -> Self { Self(key: JournalFile.hash(Data(url.absoluteString.utf8))) }
+}
+
 struct JournalEntry: Equatable, Sendable {
     var event: JournalRecord
     var count: Int
     var tips: [String]
+    var preview: JournalPreviewChoice? = nil
     var body: JournalBody { event.body }
     var id: String { event.message }
     var conflict: Bool { tips.count > 1 }
@@ -244,6 +253,7 @@ struct JournalDraft: Codable, Equatable, Sendable {
     var base: String?
     var following: String?
     var reply: JournalReply? = nil
+    var preview: JournalPreviewChoice? = nil
 
     // Draft-only provenance survives relaunch and parking this draft while
     // another message is edited. An unmarked label belongs to the writer.
@@ -272,6 +282,7 @@ struct JournalDraft: Codable, Equatable, Sendable {
     mutating func resumeFollowing() -> Bool {
         guard canResumeFollowing, let following else { return false }
         body.text = following
+        preview = nil
         self.following = nil
         return true
     }

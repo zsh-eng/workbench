@@ -62,6 +62,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     let quote = JournalQuoteButton(composer: true)
     private let unquote = JournalChrome.button("xmark.circle.fill", "Cancel reply", "journal.reply.cancel", size: 16, glass: false)
     private var quoteHeight: CGFloat = 0
+    private let linkCard = JournalPreviewCard(frame: .zero)
+    private let hideLink = JournalChrome.button("xmark.circle.fill", "Hide link preview", "journal.hidePreview", size: 16, glass: false)
+    private var linkScan: Task<Void, Never>?
+    private var linkHeight: CGFloat = 0
+    private weak var linkOwner: JournalWriter?
     private var bands = JournalComposerBands(width: 0, room: 0, quote: 0, media: 0, compact: false)
     private let preview = UILabel()
     private let place = UITextField()
@@ -124,6 +129,12 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         loading.addAction(UIAction { [weak self] _ in
             guard let self, !loading.isHidden, showProgress != nil else { return }
             stopImport?()
+        }, for: .touchUpInside)
+        linkCard.showsMenuAsPrimaryAction = true
+        hideLink.configuration?.baseForegroundColor = .secondaryLabel
+        hideLink.addAction(UIAction { [weak self] _ in
+            guard let self, let linkOwner else { return }
+            host?.choosePreview(nil, owner: linkOwner)
         }, for: .touchUpInside)
         unquote.isHidden = true
         unquote.configuration?.baseForegroundColor = .secondaryLabel
@@ -211,6 +222,7 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         let point = tap.location(in: surface.contentView)
         guard !isRecording, !pending || acceptsTyping, !field.frame.contains(point),
               quote.isHidden || point.y >= quoteHeight || point.x >= bands.quoteWidth,
+              linkCard.superview == nil || linkCard.isHidden || (!linkCard.frame.contains(point) && !hideLink.frame.contains(point)),
               album.isHidden || !album.frame.contains(point), place.isHidden || !place.frame.contains(point),
               playback.isHidden || !playback.frame.contains(point), !send.isUserInteractionEnabled || !send.frame.contains(point),
               loading.isHidden || !loading.frame.contains(point),
@@ -341,6 +353,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
             field.undoManager?.removeAllActions()
             field.setContentOffset(.zero, animated: false)
         }
+        if linkOwner !== owner || media { removeLink() }
+        scanLinks()
         placeholder.text = media ? "Add a caption" : "Message"
         let detail: (String, String)
         switch value.body.kind {
@@ -363,6 +377,61 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         send.configuration?.image = JournalChrome.symbol(editing ? "checkmark" : "arrow.up", size: 17, weight: .semibold)
         send.accessibilityLabel = editing ? "Save edit" : "Send"
         update(animated: animated)
+    }
+
+    private func removeLink() {
+        linkCard.clearLink()
+        linkCard.removeFromSuperview()
+        hideLink.removeFromSuperview()
+        linkOwner = nil
+    }
+
+    // Scanning never fetches metadata. Keep candidate parsing off the typing
+    // path and leave the keyboard, marked text and edit selection alone.
+    func scanLinks(typing: Bool = false) {
+        linkScan?.cancel()
+        guard let owner = activeWriter?(), let host, owner.draft.body.kind == .text else {
+            self.host?.webPreviews.abandonDraft()
+            return
+        }
+        let text = owner.draft.body.text
+        let choice = owner.draft.preview ?? host.savedPreview(for: owner.draft.base)
+        let service = host.webPreviews.service
+        guard choice != .hidden, text.utf8.prefix(32_768).contains(58) else {
+            host.webPreviews.abandonDraft()
+            if linkOwner != nil { removeLink(); update(animated: typing) }
+            return
+        }
+        linkScan = Task { [weak self, weak owner] in
+            if typing {
+                do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            let urls = await service.scan(text)
+            guard !Task.isCancelled, let self, let owner, let host = self.host, owner === activeWriter?(),
+                  !composing, owner.draft.body.kind == .text, journalSameText(text, owner.draft.body.text) else { return }
+            host.webPreviews.abandonDraft(unless: urls)
+            guard let first = urls.first else {
+                if linkOwner != nil { removeLink(); update(animated: true) }
+                return
+            }
+            let chosen = choice?.selected(in: urls)
+            let adding = linkCard.superview == nil
+            if adding {
+                surface.contentView.addSubview(linkCard)
+                surface.contentView.addSubview(hideLink)
+            }
+            linkOwner = owner
+            linkCard.showLink(chosen ?? first, session: host.webPreviews, compact: true, offer: chosen == nil)
+            linkCard.menu = UIMenu(title: JournalPreviewSession.disclosure, children: urls.map { url in
+                UIAction(title: url.host ?? "", subtitle: url.path, image: UIImage(systemName: "link"),
+                         state: chosen == url ? .on : .off) { [weak self, weak owner] _ in
+                    guard let owner else { return }
+                    self?.host?.choosePreview(url, owner: owner)
+                }
+            })
+            if adding { update(animated: true) }
+        }
     }
 
     private func presentReply(_ reply: JournalReply?) {
@@ -408,6 +477,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         voice.isEnabled = !saving
         cancel.isEnabled = !saving
         unquote.isEnabled = !saving
+        linkCard.isEnabled = !saving
+        hideLink.isEnabled = !saving
         quote.isUserInteractionEnabled = !saving
     }
 
@@ -418,10 +489,28 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         !pending || acceptsTyping
     }
+    // Dismissing the strip never opts a draft back in. The standard text
+    // menu can restore it after more links are pasted or the draft reopens.
+    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
+                  suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard textView === field, !pending, !composing, !isRecording, !media,
+              let owner = activeWriter?(), let host,
+              (owner.draft.preview ?? host.savedPreview(for: owner.draft.base)) == .hidden,
+              !JournalLinkPreviews.candidates(in: owner.draft.body.text).isEmpty else { return nil }
+        let add = UIAction(title: "Add Preview…", image: UIImage(systemName: "link")) { [weak host, weak owner] _ in
+            guard let owner else { return }
+            host?.offerPreview(for: owner)
+        }
+        return UIMenu(children: suggestedActions + [add])
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) { onFocus?() }
     func textViewDidChange(_ textView: UITextView) {
         lastFit = nil
-        if field.markedTextRange == nil { changed?(field.text) }
+        if field.markedTextRange == nil {
+            changed?(field.text)
+            scanLinks(typing: true)
+        }
         update(animated: true, typing: true)
     }
     func textViewDidEndEditing(_ textView: UITextView) {
@@ -447,6 +536,8 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         preview.isHidden = (!editing && !media) || !playback.isHidden || !album.isHidden || !place.isHidden
         previewIcon.isHidden = preview.isHidden
         cancel.isHidden = (!editing && !media) || !album.isHidden
+        linkCard.isHidden = isRecording || media || !loading.isHidden
+        hideLink.isHidden = linkCard.isHidden
         unquote.isHidden = quote.isHidden || isRecording
         unquote.accessibilityElementsHidden = unquote.isHidden
         if !album.isHidden { previewHeight = 78 }
@@ -517,8 +608,13 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         let start = (editing || media) ? inset : inset + 50
         let end = showsMic ? inset + 50 : inset
         quoteHeight = quote.isHidden ? 0 : JournalQuoteButton.height(traitCollection) + 4
-        bands = JournalComposerBands(width: width - start - end, room: room, quote: quoteHeight,
-                                     media: previewHeight, compact: compact)
+        linkHeight = linkCard.superview == nil || linkCard.isHidden ? 0 :
+            JournalPreviewCard.Metrics(traitCollection, width: width, excerpt: "").compactHeight + 6
+        // Text edits already use the attachment band for Cancel. An edit
+        // never has a composer quote, so it can use the other band instead.
+        bands = JournalComposerBands(width: width - start - end, room: room,
+                                     quote: editing ? linkHeight : quoteHeight,
+                                     media: editing ? previewHeight : max(previewHeight, linkHeight), compact: compact)
         // An empty field gives the trailing 44pt back to the microphone.
         // Once occupied, the field expands 50pt and Send sits inside it.
         fieldWidth = max(40, width - start - end - bands.textX - (showsMic ? 28 : 60))
@@ -554,6 +650,11 @@ final class JournalComposer: UIView, UITextViewDelegate, UITextFieldDelegate {
         if !quote.isHidden {
             quote.frame = CGRect(x: 14, y: 4, width: max(1, bands.quoteWidth - 58), height: quoteHeight - 4)
             unquote.frame = CGRect(x: bands.quoteWidth - 44, y: floor((quoteHeight - 40) / 2), width: 44, height: 44)
+        }
+        if linkHeight > 0 {
+            let left = editing ? 0 : x, top = editing ? 0 : y, width = editing ? bands.quoteWidth : span
+            linkCard.frame = CGRect(x: left + 12, y: top + 4, width: max(1, width - 56), height: linkHeight - 6)
+            hideLink.frame = CGRect(x: left + width - 44, y: top + floor((linkHeight - 44)/2), width: 44, height: 44)
         }
         let fontHeight = field.font?.lineHeight ?? 21
         let pad = max(0, min(11, floor((textHeight - fontHeight) / 2)))

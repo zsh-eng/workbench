@@ -196,16 +196,38 @@ actor JournalLocal {
         }
     }
 
+    // Only explicitly chosen previews have a local setting. One indexed
+    // lookup per text row, no URL parsing, thumbnail reads or wire changes.
+    private static let heads = """
+        SELECT r.payload,h.n,h.tips,CASE WHEN h.kind='text' THEN
+            (SELECT value FROM settings WHERE key='preview:' || h.message) END
+        FROM heads h JOIN revisions r ON r.id=h.id
+        """
+
     private func entry(_ statement: OpaquePointer) throws -> JournalEntry {
         try JournalEntry(event: decoder.decode(JournalRecord.self, from: JournalSQL.bytes(statement)),
                          count: Int(sqlite3_column_int64(statement, 1)),
-                         tips: decoder.decode([String].self, from: JournalSQL.bytes(statement, 2)))
+                         tips: decoder.decode([String].self, from: JournalSQL.bytes(statement, 2)),
+                         preview: sqlite3_column_type(statement, 3) == SQLITE_NULL ? nil :
+                            JournalPreviewChoice(key: JournalSQL.string(statement, 3)))
     }
 
     func head(_ message: String) throws -> JournalEntry? {
-        try database().read("""
-            SELECT r.payload,h.n,h.tips FROM heads h JOIN revisions r ON r.id=h.id WHERE h.message=?
-            """, [.s(message)], row: entry).first
+        try database().read(Self.heads + " WHERE h.message=?", [.s(message)], row: entry).first
+    }
+
+    private func savePreview(_ db: JournalSQL, _ choice: JournalPreviewChoice, message: String) throws {
+        try db.run("INSERT OR REPLACE INTO settings VALUES(?,?)", [.s("preview:" + message), .s(choice.key)])
+    }
+
+    func setPreview(_ choice: JournalPreviewChoice, message: String, revision: String) throws {
+        let db = try database()
+        try db.transaction {
+            try Task.checkCancellation()
+            guard try db.one("SELECT id FROM heads WHERE message=? AND kind='text'", [.s(message)]) == revision
+            else { throw JournalProblem.changed }
+            try savePreview(db, choice, message: message)
+        }
     }
 
     // The calendar and a day tap use the same visible heads and reading order.
@@ -305,7 +327,7 @@ actor JournalLocal {
 
     func page(kind: JournalKind? = nil, edge: JournalRecord? = nil, newer: Bool = false,
               limit: Int = 41, query: String? = nil) throws -> [JournalEntry] {
-        var sql = "SELECT r.payload,h.n,h.tips FROM heads h JOIN revisions r ON r.id=h.id WHERE 1"
+        var sql = Self.heads + " WHERE 1"
         var args: [JournalSQL.Arg] = []
         if let kind {
             sql += " AND h.kind=?"
@@ -690,6 +712,10 @@ actor JournalLocal {
                                                     reply: draft.reply)
                 try append(db, record, local: true)
                 if remaining.isEmpty {
+                    if let choice = draft.preview, body.kind == .text,
+                       try db.one("SELECT id FROM heads WHERE message=?", [.s(record.message)]) == record.id {
+                        try savePreview(db, choice, message: record.message)
+                    }
                     if let text = draft.following, !text.isEmpty {
                         // A previous Send failed while the composer was already
                         // accepting the next thought. Hand off the private slot

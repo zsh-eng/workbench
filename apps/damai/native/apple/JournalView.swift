@@ -116,7 +116,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var fetching: Bool { fetch != nil }
     private var request = 0
     private var pendingComposer: Task<Void, Never>?
-    private var writer: JournalWriter
+    private var writer: JournalWriter {
+        willSet { webPreviews.abandonDraft() }
+    }
+    let webPreviews: JournalPreviewSession
     private var parked: JournalWriter?
     private var landedMessage: String?
     private var currentKind: JournalKind? {
@@ -141,6 +144,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     init(store: JournalLocal, demo: Bool = false) {
         self.store = store
+        webPreviews = JournalPreviewSession(store: store)
         if store === JournalLocal.personal { link = .personal }
         else if store === JournalLocal.sample { link = .sample }
         else { link = JournalLink(store: store) }
@@ -292,11 +296,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         pull.cancel()
         table.scrollsToTop = false
         if pendingComposer != nil { persist() }
+        webPreviews.cancel()
         stopAudio()
         if composer.isRecording { finishVoice(false) }
     }
 
     @objc private func background() {
+        webPreviews.cancel()
         recognition?.cancel()
         persist()
         stopAudio()
@@ -1165,6 +1171,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             guard parked == nil, !composer.composing, writer.draft.canResumeFollowing else { return }
         } else {
             writer.draft.body.text = text
+            if text.isEmpty { writer.draft.preview = nil }
         }
         scheduleDraft()
     }
@@ -1185,7 +1192,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             composer.configure(writer.draft)
         }
         writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1
-                    && writer.draft.following == nil && writer.draft.reply == nil)
+                    && writer.draft.following == nil && writer.draft.reply == nil && writer.draft.preview == nil)
     }
 
     private func clearStage() {
@@ -1280,7 +1287,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         writer.draft.body.text = composer.field.text
         guard writer.draft.body.canSend else { return }
         if parked != nil && writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1 {
-            clearStage()
+            // A preview-only change is local. Do not publish an empty edit.
+            if let choice = writer.draft.preview, let message = writer.draft.base, let revision = writer.draft.parents.first {
+                persist()
+                let owner = writer, ticket = writer.draft.token
+                savePreview(choice, message: message, revision: revision) { [weak self] in
+                    guard let self, stillHere(owner, ticket) else { return }
+                    webPreviews.submitDraft(owner.draft)
+                    owner.draft.preview = nil
+                    clearStage()
+                }
+            } else { clearStage() }
             return
         }
         persist()
@@ -1289,6 +1306,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let editing = parked != nil
         let before = original
         let followUp = submitted.draft.following ?? ""
+        webPreviews.submitDraft(submitted.draft)
         writer = parked ?? JournalWriter(store: store, initial: JournalDraft(body: JournalBody(kind: .text, text: followUp)))
         original = JournalBody(kind: .text, text: "")
         parked = nil
@@ -1470,6 +1488,85 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         view.setNeedsLayout()
     }
 
+    func savedPreview(for message: String?) -> JournalPreviewChoice? {
+        guard let message else { return nil }
+        return rows.first { $0.id == message }?.preview
+    }
+
+    func choosePreview(_ url: URL?, owner: JournalWriter) {
+        guard writer === owner, !sending, session == nil, !composer.composing, !composer.isRecording,
+              !indexOpen, isCurrent, UIApplication.shared.applicationState == .active,
+              owner.draft.body.kind == .text, journalSameText(owner.draft.body.text, composer.field.text)
+        else { return }
+        let choices = JournalLinkPreviews.candidates(in: owner.draft.body.text)
+        if let url {
+            // A menu may have been opened before the last committed edit.
+            guard choices.contains(url) else { return }
+            owner.draft.preview = .show(url)
+            webPreviews.request(url, owner: owner)
+        } else {
+            // A sent message may still own this URL, even if the new
+            // draft contains the same link. Discard only the draft's job.
+            webPreviews.abandonDraft()
+            owner.draft.preview = .hidden
+        }
+        persist()
+        composer.scanLinks()
+    }
+
+    private func savePreview(_ choice: JournalPreviewChoice, message: String, revision: String,
+                             done: (() -> Void)? = nil) {
+        Task { [weak self, store] in
+            do {
+                try await store.setPreview(choice, message: message, revision: revision)
+                guard let self else { return }
+                done?()
+                if isCurrent { refresh() } else { deferredRefresh = true }
+            } catch {
+                if let self, isCurrent { journalError(error) }
+            }
+        }
+    }
+
+    func offerPreview(for row: JournalEntry, urls: [URL]) {
+        guard let index = rows.firstIndex(where: { $0.event.id == row.event.id }) else { return }
+        let allowed = JournalLinkPreviews.candidates(in: row.body.text)
+        let rect = table.rectForRow(at: IndexPath(row: index, section: 0)).intersection(table.bounds)
+        previewSheet(urls.filter { allowed.contains($0) }, source: table, rect: rect) { [weak self] url in
+            guard let self, isCurrent, UIApplication.shared.applicationState == .active,
+                  rows.contains(where: { $0.event.id == row.event.id }) else { return }
+            savePreview(.show(url), message: row.id, revision: row.event.id) { [weak self] in
+                guard let self, isCurrent, UIApplication.shared.applicationState == .active else { return }
+                webPreviews.request(url)
+            }
+        }
+    }
+
+    func offerPreview(for owner: JournalWriter) {
+        guard owner === writer, !sending, session == nil, !composer.composing, !composer.isRecording,
+              owner.draft.body.kind == .text, journalSameText(owner.draft.body.text, composer.field.text)
+        else { return }
+        let urls = JournalLinkPreviews.candidates(in: owner.draft.body.text)
+        previewSheet(urls, source: composer.field, rect: composer.field.bounds) { [weak self, weak owner] url in
+            guard let owner else { return }
+            self?.choosePreview(url, owner: owner)
+        }
+    }
+
+    private func previewSheet(_ urls: [URL], source: UIView, rect: CGRect, choose: @escaping (URL) -> Void) {
+        guard isCurrent, !indexOpen, !urls.isEmpty, presentedViewController == nil else { return }
+        let sheet = UIAlertController(title: "Show Preview", message: JournalPreviewSession.disclosure, preferredStyle: .actionSheet)
+        for url in urls {
+            sheet.addAction(UIAlertAction(title: url.absoluteString, style: .default) { _ in choose(url) })
+        }
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let anchor = sheet.popoverPresentationController {
+            anchor.sourceView = source
+            anchor.sourceRect = rect
+        }
+        present(sheet, animated: true)
+    }
+
     private func actions(_ row: JournalEntry) -> [JournalMessageAction] {
         var items = [JournalMessageAction]()
         if canReply {
@@ -1492,6 +1589,24 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 items.append(JournalMessageAction(title: running ? "Cancel transcription" : "Transcribe in English",
                                       image: UIImage(systemName: running ? "stop" : "text.quote")) { [weak self] in
                     self?.toggleTranscript(row.event)
+                })
+            }
+        }
+        if row.body.kind == .text {
+            // Reading and importing never trigger this. Only a held message
+            // offers destinations, and a second deliberate choice can load one.
+            let urls = JournalLinkPreviews.candidates(in: row.body.text)
+            let selected = row.preview?.selected(in: urls)
+            if let selected {
+                items.append(JournalMessageAction(title: "Hide Preview", image: UIImage(systemName: "eye.slash")) { [weak self] in
+                    self?.webPreviews.cancel(selected)
+                    self?.savePreview(.hidden, message: row.id, revision: row.event.id)
+                })
+            }
+            if !urls.isEmpty && (selected == nil || urls.count > 1) {
+                items.append(JournalMessageAction(title: selected == nil ? "Show Preview" : "Change Preview",
+                                                  image: UIImage(systemName: "link")) { [weak self] in
+                    self?.offerPreview(for: row, urls: urls)
                 })
             }
         }

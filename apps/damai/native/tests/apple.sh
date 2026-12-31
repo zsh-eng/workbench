@@ -20,6 +20,11 @@ xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modul
     "$base/tests/JournalLocalTests.swift" -o "$test/JournalLocal"
 "$test/JournalLocal"
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" \
+    "$base/apple/JournalCapture.swift" "$base/apple/JournalLinkPreviews.swift" \
+    "$base/tests/JournalLinkPreviewTests.swift" -o "$test/JournalLinkPreview"
+"$test/JournalLinkPreview"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" "$base/apple/JournalSearch.swift" \
     "$base/tests/JournalSearchTests.swift" -o "$test/JournalSearch"
 "$test/JournalSearch"
