@@ -222,7 +222,7 @@ final class JournalQuoteButton: UIControl {
             part.isUserInteractionEnabled = false
             addSubview(part)
         }
-        let tint = composer ? UIColor.systemBlue : JournalChrome.time
+        let tint = composer ? JournalChrome.action : JournalChrome.time
         rule.backgroundColor = tint
         rule.layer.cornerRadius = 1.5
         title.textColor = tint

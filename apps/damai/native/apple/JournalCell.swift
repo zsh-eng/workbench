@@ -109,7 +109,7 @@ struct JournalLayout {
                 mediaSize = CGSize(width: floor(w), height: floor(w / ratio))
             }
         case .voice:
-            mediaSize = CGSize(width: min(maxBubble - 2*inset, 226), height: 48)
+            mediaSize = CGSize(width: min(maxBubble - 2*inset, 256), height: 48)
             footerWidth = 49 + ((item.body.duration ?? 0) >= 3_600_000 ? 63 : 40)
         case .place: mediaSize = CGSize(width: min(286, maxBubble - 4), height: 178)
         case .document:

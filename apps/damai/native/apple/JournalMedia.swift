@@ -10,6 +10,7 @@ private final class JournalWave: UIView {
     private let fill = CAShapeLayer()
     private let cursor = CALayer()
     private var progress: CGFloat = 0
+    private var seeking = false
     var peaks: [UInt8] = [] { didSet { setNeedsLayout() } }
     var compact = false { didSet { setNeedsLayout() } }
     var step: CGFloat = 0.1
@@ -22,7 +23,7 @@ private final class JournalWave: UIView {
             layer.addSublayer(part)
         }
         fill.masksToBounds = true
-        cursor.cornerRadius = 1.5
+        cursor.cornerRadius = 0.75
         cursor.isHidden = true
         isAccessibilityElement = true
         accessibilityLabel = "Playback position"
@@ -50,28 +51,40 @@ private final class JournalWave: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let count = max(1, Int(bounds.width / 4))
+        // Restore dynamics from the recorder's 46 dB range, with a small
+        // logarithmic floor for quiet speech. Align both edges to physical
+        // pixels so narrow bars don't shimmer during scrolling.
+        let scale = max(1, traitCollection.displayScale)
+        let count = max(1, Int(bounds.width / 2.75))
         let pitch = bounds.width / CGFloat(count)
-        let scale = CGFloat(max(128, peaks.max() ?? 0))
-        let bars = UIBezierPath()
+        let stroke = (1.3 * scale).rounded() / scale
+        let ceiling = CGFloat(max(142, peaks.max() ?? 0))
+        let bars = CGMutablePath()
         for i in 0..<count {
-            // Pool adjacent samples so brief peaks survive in a narrow bubble.
             let first = i * peaks.count / count
             let end = min(peaks.count, max(first + 1, (i + 1) * peaks.count / count))
-            let peak = CGFloat(peaks[first..<end].max() ?? 0) / scale
-            let height = 3 + 20 * sqrt(peak)
-            bars.append(UIBezierPath(roundedRect: CGRect(x: (CGFloat(i) + 0.5) * pitch - 1.25,
-                y: centerY - height / 2, width: 2.5, height: height), cornerRadius: 1.25))
+            let samples = peaks[first..<end]
+            let sum = samples.reduce(0) { $0 + Int($1) }
+            let mean = CGFloat(sum) / CGFloat(max(1, samples.count))
+            let level = (mean * 0.68 + CGFloat(samples.max() ?? 0) * 0.32) / ceiling
+            let amplitude = 0.82 * pow(10, 2.3 * (level - 1)) + 0.18 * level
+            let height = max(stroke, (25 * amplitude * scale).rounded() / scale)
+            let x = (((CGFloat(i) + 0.5) * pitch - stroke / 2) * scale).rounded() / scale
+            let y = ((centerY - height / 2) * scale).rounded() / scale
+            bars.addRoundedRect(in: CGRect(x: x, y: y, width: stroke, height: height),
+                                cornerWidth: stroke / 2, cornerHeight: stroke / 2)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let tint = JournalChrome.action.resolvedColor(with: traitCollection)
-        track.fillColor = tint.withAlphaComponent(traitCollection.accessibilityContrast == .high ? 0.56 : 0.32).cgColor
-        fill.fillColor = tint.cgColor
-        cursor.backgroundColor = tint.cgColor
+        let ink = JournalChrome.ink.resolvedColor(with: traitCollection)
+        track.fillColor = ink.withAlphaComponent(traitCollection.accessibilityContrast == .high ? 0.68 : 0.40).cgColor
+        fill.fillColor = ink.cgColor
+        cursor.backgroundColor = JournalChrome.playhead.resolvedColor(with: traitCollection).cgColor
+        track.contentsScale = scale
+        fill.contentsScale = scale
         track.bounds = bounds
-        track.path = bars.cgPath
-        fill.path = bars.cgPath
+        track.path = bars
+        fill.path = bars
         placeCursor()
         CATransaction.commit()
     }
@@ -79,14 +92,18 @@ private final class JournalWave: UIView {
     private func placeCursor() {
         let x = bounds.width * progress
         fill.bounds = CGRect(x: 0, y: 0, width: x, height: bounds.height)
-        cursor.frame = CGRect(x: max(0, min(bounds.width - 3, x - 1.5)), y: centerY - 14, width: 3, height: 28)
+        let width: CGFloat = seeking ? 2 : 1.5
+        let height: CGFloat = seeking ? 31 : 27
+        cursor.frame = CGRect(x: max(0, min(bounds.width - width, x - width / 2)),
+                              y: centerY - height / 2, width: width, height: height)
     }
 
     func display(_ fraction: CGFloat, dragging: Bool) {
-        progress = fraction
+        seeking = dragging
+        progress = min(1, max(0, fraction))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        cursor.isHidden = !dragging
+        cursor.isHidden = !dragging && (progress <= 0 || progress >= 1)
         placeCursor()
         CATransaction.commit()
     }
@@ -151,10 +168,10 @@ final class JournalSound: UIView {
         addSubview(button)
         addSubview(wave)
         addSubview(time)
-        // Keep a full 44pt target around the 36pt disk.
-        button.configuration?.background.backgroundInsets = .init(top: 4, leading: 4, bottom: 4, trailing: 4)
-        button.configuration?.background.backgroundColor = JournalChrome.send
-        button.configuration?.baseForegroundColor = .white
+        // The ink disk is optically smaller than its 44pt hit target.
+        button.configuration?.background.backgroundInsets = .init(top: 5, leading: 5, bottom: 5, trailing: 5)
+        button.configuration?.background.backgroundColor = JournalChrome.ink
+        button.configuration?.baseForegroundColor = .systemBackground
         button.accessibilityTraits.insert(.startsMediaSession)
         button.addAction(UIAction { [weak self] _ in
             if let self { track?.play(from: self) }
@@ -187,7 +204,7 @@ final class JournalSound: UIView {
             control.configuration?.baseForegroundColor = JournalChrome.action
             control.configuration?.background.backgroundInsets = .init(top: 4, leading: 7, bottom: 14, trailing: 1)
             control.configuration?.contentInsets = .init(top: 0, leading: 6, bottom: 10, trailing: 0)
-            control.configuration?.background.backgroundColor = JournalChrome.action.withAlphaComponent(0.105)
+            control.configuration?.background.backgroundColor = JournalChrome.ink.withAlphaComponent(0.062)
             control.addAction(UIAction { [weak self] _ in self?.tapTranscript?() }, for: .touchUpInside)
             addSubview(control)
             transcription = control
@@ -197,7 +214,7 @@ final class JournalSound: UIView {
         let exists = event.body.transcript != nil
         let active = !exists && host.transcribing == event.message
         let glyph = active ? "stop.fill" : (exists ? (expanded ? "chevron.up" : "chevron.down") : "text.quote")
-        control.configuration?.image = JournalChrome.symbol(glyph, size: active ? 10 : (exists ? 13 : 15), weight: .semibold)
+        control.configuration?.image = JournalChrome.symbol(glyph, size: active ? 10 : (exists ? 12 : 14), weight: .medium)
         control.accessibilityLabel = active ? "Cancel transcription" :
             (exists ? (expanded ? "Hide transcript" : "Show transcript") : "Transcribe in English")
         control.accessibilityHint = exists || active ? nil : "Runs on this device"
@@ -241,7 +258,7 @@ final class JournalSound: UIView {
         wave.compact = track.writer != nil
         wave.accessibilityIdentifier = wave.compact ? "journal.previewSeek" : "journal.seek"
         button.accessibilityIdentifier = wave.compact ? "journal.previewPlay" : "journal.play"
-        time.textColor = wave.compact ? .secondaryLabel : JournalChrome.time
+        time.textColor = wave.compact ? .secondaryLabel : JournalChrome.secondary
         isHidden = false
         if window != nil { track.attach(self) }
         else { controlsChanged() }
@@ -284,7 +301,7 @@ final class JournalSound: UIView {
         let name = wave.compact ? "voice preview" : "recording"
         var config = button.configuration
         config?.showsActivityIndicator = loading != nil
-        config?.image = JournalChrome.symbol(active ? "pause.fill" : "play.fill", size: 15, weight: .medium)
+        config?.image = JournalChrome.symbol(active ? "pause.fill" : "play.fill", size: 14, weight: .medium)
         config?.contentInsets = .init(top: 0, leading: active || loading != nil ? 0 : 2, bottom: 0, trailing: 0)
         button.configuration = config
         button.accessibilityLabel = loading != nil ? "Cancel loading" : (active ? "Pause " : "Play ") + name
@@ -332,7 +349,7 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
     private(set) var failed = false
     private var player: AVAudioPlayer?
     private var restore: (() -> Void)?
-    private var timer: Timer?
+    private var timer: CADisplayLink?
     private var resumeAfterDrag = false
     var playing: Bool { player?.isPlaying == true || resumeAfterDrag }
     var started: Bool { player != nil }
@@ -452,17 +469,28 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
         guard let output else { return }
         if let player, duration > 0 { position = max(0, min(1, player.currentTime / duration)) }
         output.controlsChanged()
-        if playing {
-            let tick = Timer(timeInterval: 1.0 / 24, repeats: true) { [weak self] timer in
-                MainActor.assumeIsolated {
-                    guard let self, let output = self.output, let player = self.player else { timer.invalidate(); return }
-                    self.position = max(0, min(1, player.currentTime / self.duration))
-                    output.update()
-                }
-            }
-            tick.tolerance = 0.008
-            timer = tick
-            RunLoop.main.add(tick, forMode: .common)
+        if playing, duration > 0 {
+            // A weak display-link target keeps the player releasable. Match
+            // v-sync for short clips, cap work when a pixel spans many frames.
+            let clock = PlaybackClock()
+            clock.track = self
+            let link = CADisplayLink(target: clock, selector: #selector(PlaybackClock.tick(_:)))
+            let fps: Float = duration < 15 ? 60 : (duration < 60 ? 30 : 15)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, fps), maximum: fps, preferred: fps)
+            timer = link
+            link.add(to: .main, forMode: .common)
+        }
+    }
+
+    @MainActor
+    private final class PlaybackClock: NSObject {
+        weak var track: JournalTrack?
+        @objc func tick(_ link: CADisplayLink) {
+            guard let track, let output = track.output, let player = track.player,
+                  track.duration > 0 else { link.invalidate(); return }
+            guard track.dragging == nil else { return }
+            track.position = max(0, min(1, player.currentTime / track.duration))
+            output.update()
         }
     }
 

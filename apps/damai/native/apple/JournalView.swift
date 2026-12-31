@@ -151,6 +151,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         view.backgroundColor = .systemBackground
         // UIViewController.title would also repopulate the icon-only tab.
         navigationItem.title = "Journal"
+        view.tintColor = JournalChrome.action
         wallpaper.frame = view.bounds
         wallpaper.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(wallpaper)
@@ -1774,8 +1775,9 @@ private struct JournalEnvelope {
     }
     func bars() -> [UInt8] {
         let all = count > 0 ? samples + [peak] : samples
-        if all.count <= 50 { return all }
-        return (0..<50).map { i in all[(i*all.count/50)..<((i+1)*all.count/50)].max() ?? 0 }
+        let limit = 128 // The shared Journal record format's envelope capacity.
+        if all.count <= limit { return all }
+        return (0..<limit).map { i in all[(i*all.count/limit)..<((i+1)*all.count/limit)].max() ?? 0 }
     }
 }
 #endif
@@ -1810,13 +1812,40 @@ extension JournalLocal {
         let audio = speech ?? Self.chime()
         let duration = try AVAudioPlayer(data: audio).duration
         let clip = JournalFile(data: audio, type: speech == nil ? "audio/wav" : "audio/mp4")
-        let peaks: [UInt8] = [9,28,80,42,15,63,98,220,110,58,60,34,95,189,165,71,52,11,97,54,41,6,13,19,42,78,42,15,132,177,110,165,202,89,44,82,34,12,67,94,38,97,18,40,26,3]
+        let peaks = speech == nil ? Self.chimeEnvelope() : try Self.speechEnvelope(clipURL)
         let sound = JournalBody(kind: .voice, text: "", file: clip, duration: Int(duration * 1_000), peaks: peaks)
         _ = try self.send(JournalDraft(body: sound), replacing: nil, files: [clip.digest:audio], at: base.addingTimeInterval(673))
         _ = try self.send(JournalDraft(name: "Blue hour at the marina",
                                       markdown: "Notes for the next photo walk.\n\n## Bring along\n\n- The little tripod\n- A wide lens\n\nStay for the **last ferry**."),
                           replacing: nil, at: base.addingTimeInterval(1135))
         try send("Come back on Sunday, before the boats go out.", 1234)
+    }
+
+    // Use the same scale and window as microphone metering. Read the
+    // harness recording off the main actor in small native PCM buffers.
+    private static func speechEnvelope(_ url: URL) throws -> [UInt8] {
+        let file = try AVAudioFile(forReading: url)
+        let frames = AVAudioFrameCount(max(1, file.processingFormat.sampleRate * 0.045))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames) else { return [] }
+        var envelope = JournalEnvelope()
+        while file.framePosition < file.length {
+            try file.read(into: buffer, frameCount: frames)
+            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { break }
+            var sum = 0.0
+            for i in 0..<Int(buffer.frameLength) { sum += Double(samples[i] * samples[i]) }
+            let db = 10 * log10(max(1e-10, sum / Double(buffer.frameLength)))
+            envelope.add(min(1, max(0, (db + 52) / 46)))
+        }
+        return envelope.bars()
+    }
+
+    private static func chimeEnvelope() -> [UInt8] {
+        var envelope = JournalEnvelope()
+        for i in stride(from: 0, to: 32_000, by: 360) {
+            let rms = (2100.0 / 32768.0) * exp(-5 * Double(i % 8000) / 8000) / sqrt(2)
+            envelope.add(min(1, max(0, (20 * log10(rms) + 52) / 46)))
+        }
+        return envelope.bars()
     }
 
     private static func chime() -> Data {

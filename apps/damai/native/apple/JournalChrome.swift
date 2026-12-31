@@ -5,14 +5,19 @@ import UIKit
 enum JournalChrome {
     static let ink = UIColor { $0.userInterfaceStyle == .dark ? .white : UIColor(red: 0.035, green: 0.08, blue: 0.077, alpha: 1) }
     static let bubble = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.09, green: 0.32, blue: 0.39, alpha: 1)
+        ? UIColor(red: 0.10, green: 0.26, blue: 0.24, alpha: 1)
         : UIColor(red: 0.87, green: 0.993, blue: 0.92, alpha: 1) }
     static let time = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.66, green: 0.88, blue: 0.91, alpha: 1)
+        ? UIColor(red: 0.67, green: 0.87, blue: 0.79, alpha: 1)
         : UIColor(red: 0.105, green: 0.49, blue: 0.38, alpha: 1) }
+    // One ink family for actions, links, replies and media. Only the live
+    // microphone and the audio playhead have a warm color.
     static let action = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.48, green: 0.84, blue: 1, alpha: 1)
-        : UIColor(red: 0, green: 0.44, blue: 0.84, alpha: 1) }
+        ? UIColor(red: 0.84, green: 0.97, blue: 0.92, alpha: 1)
+        : UIColor(red: 0.065, green: 0.255, blue: 0.215, alpha: 1) }
+    static let playhead = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 1, green: 0.52, blue: 0.38, alpha: 1)
+        : UIColor(red: 0.85, green: 0.19, blue: 0.115, alpha: 1) }
     static let secondary = UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.76, green: 0.87, blue: 0.89, alpha: 1)
         : UIColor(red: 0.27, green: 0.38, blue: 0.36, alpha: 1) }
@@ -24,7 +29,9 @@ enum JournalChrome {
     }
     static let dayInk = UIColor { $0.userInterfaceStyle == .dark
         ? .white : UIColor(red: 0.11, green: 0.25, blue: 0.24, alpha: 1) }
-    static let send = UIColor(red: 0.013, green: 0.468, blue: 0.984, alpha: 1)
+    static let send = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.065, green: 0.155, blue: 0.14, alpha: 1)
+        : UIColor(red: 0.083, green: 0.18, blue: 0.162, alpha: 1) }
     static var moving: Bool { !UIAccessibility.isReduceMotionEnabled }
     static func glass(_ interactive: Bool = false) -> UIVisualEffectView {
         if #available(iOS 26, *) {

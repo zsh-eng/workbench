@@ -102,7 +102,7 @@ final class JournalDocumentRow: UITableViewCell {
         detail.text = entry.body.text
         time.titleLabel?.font = style.stamp
         time.setTitle(entry.conflict ? "Versions" : JournalChrome.clock(entry.event), for: .normal)
-        time.setTitleColor(entry.conflict ? .systemBlue : .secondaryLabel, for: .normal)
+        time.setTitleColor(entry.conflict ? JournalChrome.action : .secondaryLabel, for: .normal)
         accessibilityLabel = [title.text, detail.text, JournalChrome.dateText(entry.event), time.currentTitle]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         setNeedsLayout()

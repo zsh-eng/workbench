@@ -89,7 +89,7 @@ final class JournalPull: NSObject, UIGestureRecognizerDelegate {
         }
         if armed != next {
             armed = next
-            glyph.tintColor = next ? JournalChrome.send : .label
+            glyph.tintColor = next ? JournalChrome.action : .label
         }
         let amount = min(1, max(0, (progress - 0.12) / 0.88))
         badge.center = CGPoint(x: header.center.x, y: header.frame.maxY + (JournalChrome.moving ? travel - 23 : 27))
