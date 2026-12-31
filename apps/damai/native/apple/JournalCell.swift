@@ -41,7 +41,7 @@ struct JournalLayout {
         clockFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11.5), maximumPointSize: 18, compatibleWith: traits)
         let speech = transcript ? item.body.transcript ?? "" : ""
         transcriptVisible = !speech.isEmpty
-        let caption = item.body.text
+        let caption = kind == .document ? "" : item.body.text
         let source = transcriptVisible ? speech + (caption.isEmpty ? "" : "\n\n" + caption) : caption
         let truncated = !full && source.utf16.count > 1800
         var wholeTokens: Int?
@@ -113,16 +113,10 @@ struct JournalLayout {
             footerWidth = 49 + ((item.body.duration ?? 0) >= 3_600_000 ? 63 : 40)
         case .place: mediaSize = CGSize(width: min(286, maxBubble - 4), height: 178)
         case .document:
-            let label = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
-            let w = min(maxBubble - 2*inset, 258)
-            let title = item.body.title ?? ""
-            let titleRect = (title as NSString).boundingRect(with: CGSize(width: max(30, w - 46), height: 1000),
-                                                           options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                                           attributes: [.font: label], context: nil)
-            let detail = JournalDocumentButton.detailFont(traits)
-            let titleHeight = min(ceil(titleRect.height), ceil(label.lineHeight) * 2)
-            mediaSize = CGSize(width: w, height: max(44, titleHeight + ceil(detail.lineHeight) + 3))
-            footerWidth = 46 + ceil(("Markdown" as NSString).size(withAttributes: [.font: detail]).width)
+            let w = min(maxBubble - 2*inset, 274)
+            let card = JournalPreviewCard.Metrics(traits, width: w, excerpt: item.body.text)
+            mediaSize = CGSize(width: w, height: card.height)
+            footerWidth = ceil(card.detail.pointSize + 4 + ("Document" as NSString).size(withAttributes: [.font: card.detail]).width)
         case .text: break
         }
         let edited = item.count > 1 ? (item.conflict ? "Versions" : "edited") : ""
@@ -525,14 +519,14 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
                 player.show(event, store: store, playback: host.playback)
                 media = player
             case .document:
-                let button = JournalDocumentButton(frame: layout.mediaFrame)
-                button.show(body)
+                let button = JournalPreviewCard(frame: layout.mediaFrame)
                 button.addAction(UIAction { [weak self] _ in self?.onOpen?(event) }, for: .touchUpInside)
                 media = button
             }
             if let media { bubble.insertSubview(media, belowSubview: stamp) }
         }
         media?.frame = layout.mediaFrame
+        (media as? JournalPreviewCard)?.show(body, traits: traitCollection)
         let replyAction = UIAccessibilityCustomAction(name: "Reply") { [weak host, weak self] _ in
             guard let host, host.canReply, self?.layout?.row.event.id == event.id else { return false }
             host.reply(to: event)
@@ -584,48 +578,100 @@ extension JournalCell {
     }
 }
 
-private final class JournalDocumentButton: UIControl {
-    private let icon = UIImageView(image: JournalChrome.symbol("doc.text.fill", size: 16, weight: .regular))
-    private let name = UILabel()
-    private let subtitle = UILabel()
-    static func detailFont(_ traits: UITraitCollection) -> UIFont {
-        UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13),
-            maximumPointSize: 19, compatibleWith: traits)
+// A fixed reading order and one left edge for both a notebook entry and
+// a web preview. The complete document stays in its editor and VoiceOver.
+private final class JournalPreviewCard: UIControl {
+    struct Metrics {
+        let title: UIFont
+        let text: UIFont
+        let detail: UIFont
+        let titleHeight: CGFloat
+        let excerptHeight: CGFloat
+        let footerHeight: CGFloat
+        let bodyHeight: CGFloat
+        var height: CGFloat { bodyHeight + 5 + footerHeight }
+
+        init(_ traits: UITraitCollection, width: CGFloat, excerpt: String) {
+            func scaled(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+                UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size, weight: weight),
+                    maximumPointSize: size * 1.48, compatibleWith: traits)
+            }
+            let heading = scaled(15.5, .semibold), body = scaled(14.5, .regular), label = scaled(12, .medium)
+            title = heading
+            text = body
+            detail = label
+            titleHeight = ceil(heading.lineHeight)
+            footerHeight = ceil(label.lineHeight)
+            let measured = (excerpt as NSString).boundingRect(
+                with: CGSize(width: max(1, width - 22), height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: body], context: nil)
+            excerptHeight = excerpt.isEmpty ? 0 : min(ceil(measured.height), ceil(body.lineHeight) * 2)
+            bodyHeight = 14 + titleHeight + (excerptHeight > 0 ? 2 + excerptHeight : 0)
+        }
     }
+
+    private let background = UIView()
+    private let rule = UIView()
+    private let name = UILabel(), excerpt = UILabel(), detail = UILabel()
+    private let icon = UIImageView()
+    private var metrics: Metrics?
+
     override init(frame: CGRect) {
         super.init(frame: frame)
-        icon.contentMode = .center
-        icon.tintColor = .white
-        icon.backgroundColor = JournalChrome.send
-        icon.layer.cornerRadius = 18
-        icon.clipsToBounds = true
-        name.numberOfLines = 2
-        name.font = UIFont.preferredFont(forTextStyle: .headline)
-        name.adjustsFontForContentSizeCategory = true
-        name.textColor = JournalChrome.action
-        subtitle.font = Self.detailFont(traitCollection)
-        subtitle.adjustsFontForContentSizeCategory = true
-        subtitle.textColor = JournalChrome.secondary
-        for part in [icon, name, subtitle] { addSubview(part) }
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityIdentifier = "journal.openDocument"
+        background.backgroundColor = JournalChrome.action.withAlphaComponent(0.065)
+        background.layer.cornerRadius = 8
+        background.layer.cornerCurve = .continuous
+        rule.backgroundColor = JournalChrome.action.withAlphaComponent(0.72)
+        rule.layer.cornerRadius = 1.5
+        name.textColor = JournalChrome.ink
+        name.lineBreakMode = .byTruncatingTail
+        excerpt.numberOfLines = 2
+        excerpt.textColor = JournalChrome.ink.withAlphaComponent(0.78)
+        excerpt.lineBreakMode = .byTruncatingTail
+        detail.textColor = JournalChrome.secondary
+        icon.contentMode = .scaleAspectFit
+        icon.tintColor = JournalChrome.secondary
+        for part in [background, rule, name, excerpt, icon, detail] {
+            part.isUserInteractionEnabled = false
+            addSubview(part)
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
-    func show(_ body: JournalBody) {
+
+    func show(_ body: JournalBody, traits: UITraitCollection) {
+        let m = Metrics(traits, width: bounds.width, excerpt: body.text)
+        metrics = m
         name.text = body.title
-        subtitle.text = "Markdown"
+        name.font = m.title
+        excerpt.text = body.text
+        excerpt.font = m.text
+        icon.image = JournalChrome.symbol("doc.text", size: 11.5, weight: .medium)
+        detail.font = m.detail
+        detail.text = "Document"
         accessibilityLabel = body.title
+        accessibilityValue = body.text
+        accessibilityHint = "Open document"
+        setNeedsLayout()
     }
+
     override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? 0.65 : 1 }
+        didSet { background.backgroundColor = JournalChrome.action.withAlphaComponent(isHighlighted ? 0.14 : 0.065) }
     }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = max(20, bounds.width - 46), h = ceil(subtitle.font.lineHeight)
-        icon.frame = CGRect(x: 0, y: floor((bounds.height-36)/2), width: 36, height: 36)
-        name.frame = CGRect(x: 46, y: 0, width: w, height: bounds.height - h - 2)
-        subtitle.frame = CGRect(x: 46, y: bounds.height - h - 2, width: w, height: h)
+        guard let m = metrics else { return }
+        let w = bounds.width
+        background.frame = CGRect(x: 0, y: 0, width: w, height: m.bodyHeight)
+        rule.frame = CGRect(x: 0, y: 0, width: 3, height: m.bodyHeight)
+        name.frame = CGRect(x: 12, y: 7, width: max(1, w - 22), height: m.titleHeight)
+        excerpt.frame = CGRect(x: 12, y: name.frame.maxY + 2, width: name.frame.width, height: m.excerptHeight)
+        let size = ceil(m.detail.pointSize)
+        icon.frame = CGRect(x: 0, y: bounds.height - m.footerHeight, width: size, height: m.footerHeight)
+        detail.frame = CGRect(x: size + 4, y: icon.frame.minY, width: max(0, w - size - 4), height: m.footerHeight)
     }
 }
 #endif
