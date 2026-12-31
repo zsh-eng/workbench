@@ -1,3 +1,4 @@
+import { reviewAddress } from "../../../shared/review-link";
 import * as stylex from "@stylexjs/stylex";
 import { createContext, useContext } from "react";
 import { tokens, ui } from "../../theme.stylex";
@@ -35,7 +36,7 @@ export function consumePendingReviewPane(id: string | undefined): boolean {
   return true;
 }
 
-const REVIEW_ID_IN_TEXT = /\/review\/(r_[a-f0-9]{24})(?:[/?#)\s"']|$)/i;
+const REVIEW_ID_IN_TEXT = /(\/(?:review\/r_[a-f0-9]{24}|r\/[\w-]{16}))(?:[/?#)\s"']|$)/;
 const TITLE_FLAG = /(?:^|\s)--title(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/;
 
 /** Extracts the specific review ID (from tool output) and `--title` (from command)
@@ -51,7 +52,7 @@ function handoffCallInfo(call: ToolItem["call"]): { id?: string; title?: string 
     if (part.type !== "content" || part.content.type !== "text") continue;
     const match = REVIEW_ID_IN_TEXT.exec(part.content.text);
     if (match?.[1]) {
-      id = match[1];
+      id = reviewAddress(match[1]);
       break;
     }
   }
@@ -101,7 +102,7 @@ export function medReviewId(href: string): string | undefined {
   } catch {
     return undefined;
   }
-  const id = /^\/review\/([\w-]+)\/?$/.exec(url.pathname)?.[1];
+  const id = reviewAddress(url.pathname);
   if (!id) return undefined;
   const local = /^(?:127\.0\.0\.1|localhost|\[::1\])$/i;
   const ours =

@@ -95,7 +95,9 @@ node apps/med/dist/cli.js review create --title "Agent changes" \
   --repo /path/to/repository --base <start-commit> --head <end-commit>
 ```
 
-The command prints a clickable review link. Use `--working` instead of `--base` and `--head` to capture current working changes. The review bar has **Copy comments** and **Clear** side by side; beside an agent's thread, they are in the review's **⋯** menu. A checkmark confirms a successful copy. The bar shows the review title, the compared branch, and whole-review totals when the review has more than one comparison. Hover the title for the save time and repository.
+The command prints a named link such as **Review · Agent changes**. It opens the saved document across the window. **Copy review link** copies the short address. Use **Restore the thread** or `Esc` to return to the conversation. See [saved reviews](docs/usage/saved-reviews.md) for first-time browser access. Use `--working` instead of `--base` and `--head` to capture current working changes.
+
+In Classic, the review bar has **Copy comments** and **Clear** side by side; beside an agent's thread, they are in the review's **⋯** menu. A checkmark confirms a successful copy. The bar shows the review title, the compared branch, and whole-review totals when the review has more than one comparison. Hover the title for the save time and repository.
 
 To compare a feature branch with its base branch, use `--base main --head HEAD --merge-base` (or `develop`, `origin/main`, or another local Git ref): it compares their common ancestor with the branch, as a pull request does. When the base has commits that the branch lacks, Med uses the merge base by itself; `--no-merge-base` compares the two tips. See [branch comparisons](docs/AGENT_INTEGRATION.md#compare-with-a-base-branch). Saved links capture exact commits. Create a new link after a merge or new commits.
 

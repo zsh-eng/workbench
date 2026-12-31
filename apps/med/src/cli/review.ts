@@ -4,6 +4,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { reviewPath } from "../shared/review-link";
 import {
   reviewKeySchema,
   savedReviewCreateSchema,
@@ -657,8 +658,8 @@ export async function runReviewCommand(
       });
     } else if (guide)
       await request(connection, `/api/reviews/${found.id}/guide`, fetcher, { guide });
-    await showReview(connection, found.id, false, fetcher, options.openUrl, true);
-    print(`[Review changes here](${connection.origin}/review/${found.id})`);
+    const url = await showReview(connection, found.id, false, fetcher, options.openUrl, true);
+    print(reviewLink(url, details.title ?? found.title));
     if (guide) await printGuideCheck(connection, found.id, guide, key, fetcher, print, instance);
     if (stale) warn(stale);
     return;
@@ -718,7 +719,7 @@ export async function runReviewCommand(
     .safeParse(result);
   if (!parsed.success) throw new Error("Med returned an invalid review ID.");
   const iteration = parsed.data.iterations?.at(-1)?.number ?? 1;
-  await showReview(
+  const url = await showReview(
     connection,
     parsed.data.id,
     !!command.open,
@@ -726,8 +727,7 @@ export async function runReviewCommand(
     options.openUrl,
     iteration > 1,
   );
-  const url = `${connection.origin}/review/${parsed.data.id}`;
-  if (!report) print(`[Review changes here](${url})`);
+  if (!report) print(reviewLink(url, parsed.data.title));
   if (iteration > 1) say(`Added iteration ${iteration} to the review with this key.`);
   if (manifest.guide)
     await printGuideCheck(
@@ -904,14 +904,17 @@ async function replyToComment(
 
 /** A review by its key, or by its ID (r_…) when no review has that key. */
 async function reviewByKey(connection: RunningConnection, key: string, fetcher: typeof fetch) {
-  const shape = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]+$/) });
+  const shape = z.object({
+    id: z.string().regex(/^[A-Za-z0-9_-]+$/),
+    title: z.string().optional(),
+  });
   try {
     return shape.parse(await request(connection, "/api/reviews/by-key", fetcher, { key }));
   } catch (error) {
     if (!/^r_[a-z0-9]+$/.test(key)) throw error;
-    return shape.parse(await request(connection, `/api/reviews/${key}`, fetcher)).id === key
-      ? { id: key }
-      : Promise.reject(error);
+    const found = shape.parse(await request(connection, `/api/reviews/${key}`, fetcher));
+    if (found.id !== key) throw error;
+    return found;
   }
 }
 
@@ -1206,11 +1209,27 @@ export async function showReview(
   openUrl: (url: string) => void = openBrowser,
   updated = false,
 ) {
-  // An older server has no window channel; the link still works.
-  const windows = await request(connection, "/api/windows/review", fetcher, { id, open, updated })
-    .then((data) => z.object({ windows: z.number() }).parse(data).windows)
-    .catch(() => 0);
-  if (open && !windows) openUrl(`${connection.origin}/review/${id}#token=${connection.token}`);
+  // The running host may predate short addresses. Use the window broadcast
+  // to negotiate the address without an extra round trip.
+  const result = await request(connection, "/api/windows/review", fetcher, { id, open, updated })
+    .then((data) =>
+      z.object({ windows: z.number(), shortLinks: z.boolean().optional() }).parse(data),
+    )
+    .catch(() => ({ windows: 0, shortLinks: false }));
+  const url =
+    connection.origin + (result.shortLinks ? reviewPath(id) : "/review/" + encodeURIComponent(id));
+  if (open && !result.windows) openUrl(url + "#token=" + connection.token);
+  return url;
+}
+
+// A title can come from a pull request. Keep it on one line, inside the
+// visible Markdown label. Only the stable ID belongs in the URL.
+function reviewLink(url: string, title?: string) {
+  const label = title
+    ?.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ")
+    .trim()
+    .replace(/[\\[\]<>*_`&]/g, "\\$&");
+  return "[" + (label ? "Review · " + label : "Review changes here") + "](" + url + ")";
 }
 
 export function openBrowser(url: string) {

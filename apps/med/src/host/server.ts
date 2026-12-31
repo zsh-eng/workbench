@@ -1,3 +1,4 @@
+import { reviewAddress } from "../shared/review-link";
 import { createAssetReader, type EmbeddedAssets } from "./static-assets";
 import { serveMedia, mediaHeaders } from "./media";
 import { imagesText, pruneImages, saveImages } from "./prompt-images";
@@ -2680,7 +2681,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           };
           for (const window of windows)
             window.write(`event: review\ndata: ${JSON.stringify(event)}\n\n`);
-          send({ windows: windows.size });
+          send({ windows: windows.size, shortLinks: true });
           return;
         }
         const stream = request.headers["x-med-latest"];
@@ -4416,7 +4417,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         path === "/archived" ||
         path === "/history" ||
         path === "/" ||
-        /^\/review\/[a-zA-Z0-9_-]+$/.test(path);
+        reviewAddress(path) !== undefined;
       const file = resolve(webRoot, `.${appRoute ? "/index.html" : path}`);
       const rel = relative(webRoot, file);
       if (rel.startsWith("..") || isAbsolute(rel))

@@ -1,3 +1,4 @@
+import { reviewAddress } from "@/shared/review-link";
 /**
  * What the main column shows, its address, and when a note that was asked for
  * may take it. A note's text and a link's target arrive late: the user can
@@ -85,11 +86,9 @@ export function pageOfPath(pathname: string): PageName | null {
   return PAGES.find((page) => page === part) ?? null;
 }
 
-/** The review id in `/review/<id>` (or `/v2/review/<id>`), else null. */
+/** Both saved review links and the original thread addresses work under /v2. */
 export function reviewIdOfPath(pathname: string): string | null {
-  const clean = stripV2Prefix(pathname);
-  const match = /^\/review\/([a-zA-Z0-9_-]+)\/?$/.exec(clean);
-  return match?.[1] ?? null;
+  return reviewAddress(stripV2Prefix(pathname)) ?? null;
 }
 
 /** Whether an address asks for the Archived page (`/archived` or `/history`). */

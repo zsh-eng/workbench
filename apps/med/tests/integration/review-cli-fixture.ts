@@ -1,3 +1,4 @@
+import { reviewAddress } from "../../src/shared/review-link";
 import { execFileSync } from "node:child_process";
 import { type Server } from "node:http";
 import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -98,12 +99,10 @@ export async function fixture(count = 1) {
   };
   const saved = async (output: string) => {
     expect(output).toMatch(
-      new RegExp(
-        `^\\[Review changes here\\]\\(http://127\\.0\\.0\\.1:${host.port}/review/r_[a-z0-9]+\\)$`,
-      ),
+      new RegExp(`^\\[Review · .+\\]\\(http://127\\.0\\.0\\.1:${host.port}/r/[\\w-]{16}\\)$`),
     );
     expect(output).not.toContain(host.token);
-    const id = output.match(/\/review\/(r_[a-z0-9]+)/)![1];
+    const id = reviewAddress(new URL(output.match(/\((http[^)]+)\)$/)![1]!).pathname);
     return api(`/api/reviews/${id}`);
   };
   // Advice carries the options of this test's own instance.

@@ -309,12 +309,23 @@ const groups = {
     const target = threads.find((t) => t.title === "Forgiving station search");
     const review = target.reviews[0];
     const url = origin + "/review/" + review.id;
+    const short = origin + "/r/" + Buffer.from(review.id.slice(2), "hex").toString("base64url");
     const shows = async (tab) => {
       await tab.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 6000 });
       return (
         (await tab.locator('[data-slot="review-file"] h1').first().innerText()).includes(
           review.title,
-        ) && new URL(tab.url()).pathname === "/"
+        ) &&
+        tab.url() === short &&
+        (await tab.title()) === review.title + " · Med" &&
+        (await tab
+          .locator('[data-slot="review-views"]')
+          .evaluate((bar) => bar.clientWidth === innerWidth)) &&
+        !(await tab
+          .locator(
+            '[data-slot="thread-scroll-viewport"]:visible, [data-slot="v2-left-sidebar"]:visible',
+          )
+          .count())
       );
     };
     // A clean profile opens the link as its first page, with the launch fragment.
@@ -325,8 +336,14 @@ const groups = {
       await tab.goto(url + launch.hash);
       check("cold link shows the named document and code", await shows(tab));
       await cold.clearCookies();
-      await tab.goto(url);
+      await tab.goto(short);
       await tab.getByText("This tab will reconnect", { exact: false }).waitFor({ timeout: 5000 });
+      const expired = await cold.newPage();
+      await expired.goto(short + "#token=expired");
+      await expired
+        .getByText("This tab will reconnect", { exact: false })
+        .waitFor({ timeout: 5000 });
+      check("a rejected launch token is discarded", expired.url() === short);
       const signIn = await cold.newPage();
       await signIn.goto(launch.href);
       await signIn.waitForFunction(() => !location.hash.includes("token="));
@@ -335,15 +352,54 @@ const groups = {
         "a cold token-free review resumes after authorization without another click",
         await shows(tab),
       );
+      check(
+        "an expired launch link can reconnect with the new browser cookie",
+        await shows(expired).catch(() => false),
+      );
     } finally {
       await cold.close();
     }
-    await page.goto(url);
-    check(
-      "warm token-free link selects its thread and document",
-      (await shows(page)) && (await selected()).includes(target.title),
-    );
+    await page.goto(short);
+    check("a warm short link opens just the named document", await shows(page));
     await page.screenshot({ path: join(out, "link-open.png") });
+    await page.reload();
+    check(
+      "reload keeps the review and gives the keyboard to the document",
+      (await shows(page)) &&
+        (await page.locator('[data-slot="document-scroller"]:focus').count()) === 1,
+    );
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 740 });
+    await page.waitForFunction(
+      () => document.querySelector('[data-slot="review-views"]')?.clientWidth === 390,
+    );
+    check("the linked review survives phone width", await shows(page));
+    await page.setViewportSize(size);
+    await page.waitForFunction(
+      () => document.querySelector('[data-slot="review-views"]')?.clientWidth === innerWidth,
+    );
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            window.testLink = text;
+          },
+        },
+      });
+    });
+    await page.getByRole("button", { name: "Copy review link" }).click();
+    check(
+      "Copy review link uses the short URL without the launch secret",
+      (await page.evaluate(() => window.testLink)) === short,
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForURL(origin + "/");
+    check(
+      "Escape restores the review’s thread and sidebars",
+      (await selected()).includes(target.title) &&
+        (await page.locator('[data-slot="review-file"]').isVisible()),
+    );
     // Hold the first lookup until the real stream delivers a different thread's update.
     const post = async (id, action, data) => {
       const result = await api.post(origin + "/api/threads/" + id + "/" + action, { data });
@@ -353,6 +409,14 @@ const groups = {
     await post(target.id, "close", {});
     const other = threads.find((t) => t.title === "Daylight saving times");
     const lookup = /\/api\/threads\/(history|[^/]+\/open)$/;
+    await page.route(lookup, (route) => route.abort(), { times: 1 });
+    await page.goto(short);
+    const retry = page.getByRole("button", { name: "Try again" });
+    await retry.waitFor({ timeout: 5000 });
+    check(
+      "a failed lookup keeps the link and never selects another conversation",
+      page.url() === short && !(await page.locator('[data-slot="thread-scroll-viewport"]').count()),
+    );
     const gate = Promise.withResolvers();
     await page.route(
       lookup,
@@ -363,9 +427,12 @@ const groups = {
       { times: 1 },
     );
     const started = page.waitForRequest(lookup, { timeout: 6000 });
-    await page.goto(url);
+    await retry.click();
     await started;
     try {
+      // The list starts closed while resolving a document. A reader can
+      // still reveal it to see other threads as the stream updates.
+      await page.locator('[data-slot="sidebar-toggle"]').click();
       await post(other.id, "name", { name: "Station clock update" });
       await page
         .getByRole("listbox", { name: "Threads" })
@@ -376,10 +443,7 @@ const groups = {
       gate.resolve();
     }
     const opened = await shows(page).catch(() => false);
-    check(
-      "one click restores an archived review during a thread update",
-      opened && (await selected()).includes(target.title),
-    );
+    check("retry restores an archived review during a thread update", opened);
     await page.screenshot({ path: join(out, "link-restored.png") });
     await page.goto(url);
     check("repeat open shows the same review", await shows(page));
@@ -1457,10 +1521,15 @@ groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
     await page.locator('[data-slot="med-v2-app"]').waitFor({ timeout: 10000 });
     await page.waitForTimeout(900);
     check(
-      "routing: /review/<id> opens its thread and Review panel, and clears to /",
-      path() === "/" && (await panel("Review").getAttribute("aria-pressed")) === "true",
+      "routing: a legacy /review/<id> opens an expanded review at its short address",
+      path() === "/r/" + Buffer.from(reviewTarget.id.slice(2), "hex").toString("base64url") &&
+        (await panel("Review").getAttribute("aria-pressed")) === "true" &&
+        (await page.locator('[data-slot="expand-panel"]').getAttribute("aria-pressed")) === "true",
       path(),
     );
+    await page.getByRole("button", { name: "Restore the thread" }).click();
+    await page.waitForURL(origin + "/");
+    check("the restore control returns to the conversation", await threadShows());
   }
   await dashboards({ page, check, origin, world });
   await pulls({ page, check, world });

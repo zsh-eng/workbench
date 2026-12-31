@@ -1,9 +1,10 @@
+import { reviewAddress, reviewPath } from "../../src/shared/review-link";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { parseReviewCommand, runReviewCommand } from "../../src/cli/review";
+import { parseReviewCommand, runReviewCommand, showReview } from "../../src/cli/review";
 import {
   DEFAULT_PORT,
   getPersistentToken,
@@ -276,6 +277,26 @@ describe("agent review CLI through the production host", () => {
     expect((await f.api(`/api/reviews/${bundle.id}`)).guide).toBeUndefined();
   });
 
+  it("keeps punctuation in the title inside a single Markdown link", async () => {
+    const f = await fixture();
+    const title = "Retry [job](again) *twice*";
+    const out = await f.run("create", "--title", title, "--repo", f.repos[0]!, "--working");
+    expect(out).toContain("[Review · Retry \\[job\\](again) \\*twice\\*](");
+    expect((await f.saved(out)).title).toBe(title);
+  });
+
+  it("prints a working link when a different version is hosting the review", async () => {
+    const origin = "http://127.0.0.1:6330";
+    const connection = { version: 1 as const, origin, token: "private", pid: 1 };
+    const id = "r_000102030405060708090a0b";
+    for (const response of [Response.json({ windows: 0 }), new Response(null, { status: 404 })]) {
+      const open = vi.fn<(url: string) => void>();
+      const link = await showReview(connection, id, true, async () => response, open);
+      expect(link).toBe(origin + "/review/" + id);
+      expect(open).toHaveBeenCalledWith(link + "#token=private");
+    }
+  });
+
   it("announces a review to open windows and opens its link when no window is open", async () => {
     const f = await fixture();
     const origin = `http://127.0.0.1:${f.host.port}`;
@@ -290,7 +311,7 @@ describe("agent review CLI through the production host", () => {
         ],
         { print: (text) => output.push(text), openUrl: (url) => opened.push(url) },
       );
-      return output.join("\n").match(/\/review\/(r_[a-z0-9]+)/)![1]!;
+      return reviewAddress(new URL(output[0]!.match(/\((http[^)]+)\)$/)![1]!).pathname)!;
     };
 
     // An open window hears of the review; no browser opens.
@@ -324,7 +345,7 @@ describe("agent review CLI through the production host", () => {
     };
     await expect.poll(listening).toBe(0);
     const linked = await create("Linked");
-    expect(opened).toEqual([`${origin}/review/${linked}#token=${f.host.token}`]);
+    expect(opened).toEqual([`${origin}${reviewPath(linked)}#token=${f.host.token}`]);
   });
 
   it("updates one review by key: versions keep comments, and the PR link and title come later", async () => {
@@ -403,7 +424,7 @@ exit 1
       "--pr",
       "https://github.com/example/repo/pull/7",
     );
-    expect(updated).toContain(`/review/${first.id}`);
+    expect(updated).toContain(reviewPath(first.id));
     const linked = {
       title: "Round two",
       pullRequestUrl: "https://github.com/example/repo/pull/7",
@@ -560,7 +581,7 @@ exit 1
     });
     // update --paths adds a version; the first one stays.
     expect(await f.run("update", "--key", "mine", "--paths", join(repo, "file.txt"))).toMatch(
-      /^\[Review changes here\]/,
+      /^\[Review · Mine\]/,
     );
     const updated = (await f.api(`/api/reviews/${created.id}`)) as typeof created;
     expect(updated.iterations).toHaveLength(2);

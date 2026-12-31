@@ -213,8 +213,13 @@ try {
   assert.equal(catalogue.repositories.length, 2);
   // Without --json: one line per repository.
   assert.equal(runCli("repos").split("\n").length, 2);
+  const reviewId = (url) => {
+    const code = /^\/r\/([\w-]{16})$/.exec(new URL(url).pathname)?.[1];
+    assert.ok(code, "the public address contains a compact review ID");
+    return "r_" + Buffer.from(code, "base64url").toString("hex");
+  };
   const fromLink = async (link) =>
-    api(new URL(/\((http[^)]+)\)/.exec(link)[1]).pathname.replace("/review/", "/api/reviews/"));
+    api("/api/reviews/" + reviewId(/\((http[^)]+)\)$/m.exec(link)[1]));
   git(repositories[0], "remote", "set-url", "origin", "git@github.com:example/repo.git");
   const inferred = await fromLink(
     runCli("create", "--repo", repositories[0], "--base", "HEAD~1", "--head", "HEAD"),
@@ -273,11 +278,12 @@ try {
     },
   });
   assert.ok(!markdown.includes(connection.token));
-  const reviewUrl = /^\[Review changes here\]\((http:\/\/127\.0\.0\.1:\d+\/review\/[^)]+)\)$/.exec(
-    markdown,
-  )?.[1];
+  const reviewUrl =
+    /^\[Review · Agent handoff validation\]\((http:\/\/127\.0\.0\.1:\d+\/r\/[\w-]{16})\)$/.exec(
+      markdown,
+    )?.[1];
   assert.ok(reviewUrl, "CLI must print a clickable Markdown link");
-  const id = new URL(reviewUrl).pathname.split("/").at(-1);
+  const id = reviewId(reviewUrl);
   let saved = await api(`/api/reviews/${id}`);
   assert.equal(saved.targets.length, 2);
   assert.equal(saved.pullRequestUrl, "https://github.com/example/repo/pull/42");

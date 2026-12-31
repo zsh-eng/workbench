@@ -426,7 +426,7 @@ scheduling when you ask for a check later.
   conversation, each hand-off (`med review create`) is a card with Med's
   mark that opens the Review; while the agent writes it, the card is dashed
   and shimmers, and it stays in view when the turn's work folds. A reply's
-  link to a review in Med, such as the agent's **Review changes here**, is
+  link to a review in Med, such as **Review · Fix navigation**, is
   the review's card too. A file that a reply names is a link with the file's
   language icon. When the checkout changes after a version, a bar offers
   **Refresh review**, which saves the checkout again as a new version, and

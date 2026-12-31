@@ -56,7 +56,7 @@ test("review links and cards stay in-app with live cross-thread titles even when
   document.body.append(frame);
   root = createRoot(frame);
   const opened = vi.spyOn(window, "open").mockReturnValue(null);
-  const otherId = "r_0123456789abcdef01234567";
+  const otherId = "r_000102030405060708090a0b";
   root.render(
     <HandoffContext.Provider
       value={{
@@ -67,9 +67,9 @@ test("review links and cards stay in-app with live cross-thread titles even when
     >
       <SessionMarkdown
         text={[
-          `See [the inline link](http://127.0.0.1:6330/review/${otherId}) for details.`,
+          `See [the inline link](http://127.0.0.1:6330/r/AAECAwQFBgcICQoL) for details.`,
           "",
-          `[Review changes here](http://127.0.0.1:6330/review/${otherId})`,
+          `[Review · Change](http://127.0.0.1:6330/r/AAECAwQFBgcICQoL)`,
         ].join("\n")}
         streaming={false}
       />

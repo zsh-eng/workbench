@@ -3,7 +3,7 @@ import { primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
-import { useId, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   blockCommentEdit,
   replyEdit,
@@ -99,6 +99,7 @@ export function DocumentView({
   diffs,
   diffsLoading = false,
   takesFind = false,
+  focusOnOpen = false,
   drafts,
   vaultDocument,
   onWikiLink,
@@ -122,6 +123,8 @@ export function DocumentView({
   diffsLoading?: boolean;
   /** ⌘F opens this page's find also when the reader is not in the page. */
   takesFind?: boolean;
+  /** Let the keyboard scroll a directly opened document without a click. */
+  focusOnOpen?: boolean;
   drafts?: DocumentDrafts;
   vaultDocument?: string;
   onWikiLink?: (target: string) => void;
@@ -141,6 +144,14 @@ export function DocumentView({
   const [closed, setClosed] = useState<string>();
   const [current, setCurrent] = useState<string>();
   const scroller = useRef<HTMLDivElement>(null);
+  const attachScroller = useCallback(
+    (node: HTMLDivElement | null) => {
+      scroller.current = node;
+      if (node && focusOnOpen && document.activeElement === document.body)
+        node.focus({ preventScroll: true });
+    },
+    [focusOnOpen],
+  );
   // The words that the reader selected in one block, and then the comment
   // that the reader writes on them. Neither is in the file yet.
   const [picked, setSelected] = useState<SelectedWords & { of: string; refused?: string }>();
@@ -563,7 +574,10 @@ export function DocumentView({
       {/* The links and the marked words inside are the controls; the page only hears their clicks. */}
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
       <div
-        ref={scroller}
+        ref={attachScroller}
+        tabIndex={focusOnOpen ? -1 : undefined}
+        role={focusOnOpen ? "region" : undefined}
+        aria-label={focusOnOpen ? "Review document" : undefined}
         data-slot="document-scroller"
         onClick={click}
         onKeyUp={(event) => {
@@ -726,6 +740,8 @@ const styles = stylex.create({
     width: 224,
   },
   scroller: {
+    // The initial scroll target isn't a control or a stop in the Tab order.
+    outline: "none",
     flex: "1",
     minWidth: 0,
     overflowY: "auto",

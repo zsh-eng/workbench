@@ -31,8 +31,10 @@ exact flags; `med docs agents` has the full examples.
 4. **Act on CLI advice** (guide checks, dirty-file warnings) using the exact
    printed commands (they preserve `--port` and `--state-dir`). Never re-run a
    failed command unchanged.
-5. **End your turn with the printed link**. Never invent a link or print Med's
-   token. A subagent returns the link to its parent.
+5. **End your turn with the printed link**. Paste the titled Markdown link
+   exactly as printed. With `--json` use `url` for the link and `id` for API
+   calls. Keep the host, port and path intact. Never print the launch token.
+   A subagent returns the link to its parent.
 
 ## Create a review
 

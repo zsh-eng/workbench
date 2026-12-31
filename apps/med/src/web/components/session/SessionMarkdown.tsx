@@ -303,7 +303,7 @@ const reviewLinks = new Map<string, { id: string; href: string; text: string } |
 /** A paragraph that is only a link to a review of Med's, which shows as the
  * review's card (ReviewLinkCard); null for any other block. */
 function reviewLinkOf(html: string) {
-  if (!html.includes("/review/")) return null;
+  if (!html.includes("/review/") && !html.includes("/r/")) return null;
   const known = reviewLinks.get(html);
   if (known !== undefined) return known;
   const template = document.createElement("template");

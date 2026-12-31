@@ -127,7 +127,7 @@ try {
         targets: [{ repo, comparison: { kind: "range", base, head } }],
       }),
     );
-    return /\/review\/(r_[0-9a-f]+)/.exec(med("review", "create", "--manifest", manifest))[1];
+    return JSON.parse(med("review", "create", "--json", "--manifest", manifest)).id;
   };
   const reviews = new Map();
   for (const pull of pulls) reviews.set(pull.number, await create(pull.view.title, pull.url));

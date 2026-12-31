@@ -17,10 +17,8 @@
 - **App.** Med is a browser app with a local server. Notes on branches last for
   the session; there is no shared, persistent review store.
 - **Saved reviews.** Reviews are local to the computer that runs Med; a
-  localhost link does not open the review on another computer. Med keeps a
-  closed thread's Review versions and comments for 30 days, then a short
-  record of it (title, repository, branch, sessions) for 180 days after the
-  close.
+  localhost link does not open the review on another computer. Med keeps
+  an archived thread with its review versions and comments for 180 days.
   - A review starts with up to 16 targets and keeps up to 128 captures, including
     comparisons that got comments later.
   - Each target captures up to 500 changed files and 24 MiB of patch and source.

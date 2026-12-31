@@ -59,8 +59,8 @@ interface ThreadWorkspaceProps {
   onOpenVaultNote: (vaultId: string, vaultName: string, path: string) => Promise<void>;
   onOpenObsidianPalette: () => void;
   onSelectThread: (id: string) => void;
-  /** When set from a `/review/<id>` deep link, selects that review on this thread. */
-  requestedReview?: { readonly id: string; readonly seq: number } | null;
+  /** When set from a review link, selects that review on this thread. */
+  requestedReview?: { readonly id: string } | null;
   onNotice: (message: string | null) => void;
 }
 
@@ -145,13 +145,13 @@ export function ThreadWorkspace({
     onNotice,
     comments,
   );
-  const [appliedReviewSeq, setAppliedReviewSeq] = useState(0);
+  const [appliedReview, setAppliedReview] = useState<typeof requestedReview>(null);
   if (
     requestedReview &&
-    requestedReview.seq !== appliedReviewSeq &&
+    requestedReview !== appliedReview &&
     thread.reviews.some((entry) => entry.id === requestedReview.id)
   ) {
-    setAppliedReviewSeq(requestedReview.seq);
+    setAppliedReview(requestedReview);
     review.setSelectedReviewId(requestedReview.id);
   }
   // A review's file that showed stays mounted, out of view, when another

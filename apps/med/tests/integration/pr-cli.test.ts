@@ -1,3 +1,4 @@
+import { reviewAddress } from "../../src/shared/review-link";
 import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -110,7 +111,7 @@ exit 1
   const launch = new URL(stdout.trim().split("\n").at(-1)!);
   expect(launch.hostname).toBe("127.0.0.1");
   expect(Number(launch.port)).not.toBe(DEFAULT_PORT);
-  const id = /^\/review\/([A-Za-z0-9_-]+)$/.exec(launch.pathname)![1];
+  const id = reviewAddress(launch.pathname);
   const headers = {
     authorization: `Bearer ${new URLSearchParams(launch.hash.slice(1)).get("token")}`,
   };

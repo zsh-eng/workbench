@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState } from "react";
 import type { Thread } from "@/shared/threads";
 import { safeHttpUrl } from "@/v2/app/daemon-adapter";
 import type { MainMode, RightPanel } from "@/v2/app/types";
@@ -38,7 +38,7 @@ interface WorkspaceBarProps {
   theme: MedThemeMode;
   onToggleTheme: () => void;
   rightSidebarOpen: boolean;
-  onRightSidebarOpenChange: Dispatch<SetStateAction<boolean>>;
+  onRightSidebarOpenChange: (open: boolean) => void;
   rightPanel: RightPanel;
   onRightPanelChange: (panel: RightPanel) => void;
   /** The open panel fills the workspace and the thread is out of view. */
@@ -335,7 +335,7 @@ export function WorkspaceBar({
             xstyle={styles.rightToggle}
             keys="Mod+Shift+B"
             aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
-            onClick={() => onRightSidebarOpenChange((o) => !o)}
+            onClick={() => onRightSidebarOpenChange(!rightSidebarOpen)}
           >
             <V2Icon name="sidebar-right" size={15} />
           </IconButton>

@@ -111,7 +111,10 @@ test("a page reads all its event streams over one connection", async () => {
 
   // Later events reach their channels; a closed channel stops on the host.
   const [first, second] = opened;
-  expect(await plain("/api/windows/review", { id: review.id })).toEqual({ windows: 2 });
+  expect(await plain("/api/windows/review", { id: review.id })).toEqual({
+    windows: 2,
+    shortLinks: true,
+  });
   await vi.waitFor(() => expect(second!.events.at(-1)?.event).toBe("review"));
   expect(JSON.parse(first!.events.at(-1)!.data)).toMatchObject({
     id: review.id,
@@ -120,7 +123,10 @@ test("a page reads all its event streams over one connection", async () => {
   });
   first!.close();
   await vi.waitFor(async () =>
-    expect(await plain("/api/windows/review", { id: review.id })).toEqual({ windows: 1 }),
+    expect(await plain("/api/windows/review", { id: review.id })).toEqual({
+      windows: 1,
+      shortLinks: true,
+    }),
   );
   // Every reply's body is read or cancelled: one left unread keeps its
   // request in a browser's memory.

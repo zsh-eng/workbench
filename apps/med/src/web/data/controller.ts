@@ -1,3 +1,4 @@
+import { reviewAddress } from "../../shared/review-link";
 import { codexReviewsSchema, type CodexReviewRun } from "../../shared/codex-review";
 import type { ReviewGuide, SavedCommit } from "../../shared/review-guide";
 import { readBrowserToken } from "./auth";
@@ -418,7 +419,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     options.savedReviewId ??
     (options.start || typeof location === "undefined"
       ? undefined
-      : /^\/review\/([^/]+)\/?$/.exec(location.pathname)?.[1]);
+      : reviewAddress(location.pathname));
   const fetcher = options.fetch ?? browserFetch;
   const api = createApi(fetcher, token);
   /** The repository list: a warm read, the read another window waits for, or a new one. */

@@ -1,3 +1,4 @@
+import { reviewAddress } from "../../shared/review-link";
 /** Workspaces: the tasks open in this window, such as a thread, a branch, or
  * a vault. Each keeps its own state; this store keeps the list, the active
  * workspace, and the order in which they were last shown. */
@@ -279,7 +280,6 @@ function matches(input: WorkspaceInput, entry: Workspace) {
   );
 }
 
-const reviewPath = (pathname: string) => /^\/review\/([^/]+)\/?$/.exec(pathname)?.[1];
 const vaultPath = (pathname: string) => /^\/vault\/([^/]+)/.exec(pathname)?.[1];
 /** Addresses that cover the workspaces without choosing one. */
 export const overlayAddress = (pathname: string) =>
@@ -601,7 +601,7 @@ export function createWorkspaceStore(pathname: string, state?: unknown) {
     follow(path: string, historyState?: unknown) {
       const vault = vaultPath(path);
       if (vault) return void store.open({ kind: "vault", sourceId: decodeURIComponent(vault) });
-      const thread = reviewPath(path);
+      const thread = reviewAddress(path);
       if (thread) return void store.open({ kind: "thread", threadId: decodeURIComponent(thread) });
       const current = find(snapshot.active);
       if (overlayAddress(path) && current) return;

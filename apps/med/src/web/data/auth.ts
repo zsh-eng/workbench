@@ -11,11 +11,14 @@ export async function authorizeBrowser(fetcher: typeof fetch = fetch): Promise<v
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!response.ok) return;
+  // A stale launch mustn't override a valid cookie, including one obtained
+  // later in a second tab. Preserve the token on transient server failures.
+  if (!response.ok && response.status !== 401) return;
   const fragment = new URLSearchParams(location.hash.slice(1));
+  if (fragment.get("token") !== token) return;
   fragment.delete("token");
   history.replaceState(
-    null,
+    history.state,
     "",
     `${location.pathname}${location.search}${fragment.size ? `#${fragment}` : ""}`,
   );

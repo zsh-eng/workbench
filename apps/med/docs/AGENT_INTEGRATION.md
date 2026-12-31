@@ -70,11 +70,15 @@ med review create --title "Fix navigation" --repo ~/code/my-app \
   --base "$start" --head HEAD
 ```
 
-The command prints a link to paste into the final message:
+Paste the link that Med prints into your final message. For example,
 
 ```markdown
-[Review changes here](http://127.0.0.1:6330/review/r_example)
+[Review · Fix navigation](http://127.0.0.1:6330/r/AAECAwQFBgcICQoL)
 ```
+
+The link opens the review across the Med window. The title is for the reader.
+Keep the address as printed, including the port. It keeps working if the title
+changes. Older servers use `/review/<id>`.
 
 With `--json`, the command prints one JSON object instead: the review's `id`,
 `key`, `version`, `url`, and `title`; `layer` when it joined a stack; `notes`, the lines that

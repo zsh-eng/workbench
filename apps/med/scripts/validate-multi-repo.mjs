@@ -250,7 +250,10 @@ try {
     title: "Agent handoff",
     targets: [{ repo: repositories[0], comparison: { kind: "working" } }],
   });
-  assert.deepEqual(await post("/api/windows/review", { id: handoff.id }), { windows: 1 });
+  assert.deepEqual(await post("/api/windows/review", { id: handoff.id }), {
+    windows: 1,
+    shortLinks: true,
+  });
   for (const window of [page, other])
     await window
       .getByRole("navigation", { name: "Sessions" })
@@ -260,6 +263,7 @@ try {
   await page.getByRole("radio", { name: "Changes", exact: true }).filter({ visible: true }).click();
   assert.deepEqual(await post("/api/windows/review", { id: handoff.id, open: true }), {
     windows: 1,
+    shortLinks: true,
   });
   await page.waitForURL(
     (url) => url.pathname === `/review/${handoff.id}` && url.searchParams.get("view") === "classic",

@@ -9,6 +9,7 @@ import { pierreIcons } from "./pierre-icons";
 // it does in Med.
 type PierreName = keyof typeof pierreIcons;
 type DrawnName =
+  | "link"
   | "brief"
   | "claude"
   | "codex"
@@ -30,6 +31,9 @@ export type IconName = PierreName | DrawnName;
 
 /** Strokes on the 16-pixel grid, as wide as Pierre's lines. */
 const drawn: Record<DrawnName, ReactNode> = {
+  link: (
+    <path d="M6.5 5.25 8.75 3a3 3 0 1 1 4.25 4.25L10.75 9.5M5.25 6.5 3 8.75A3 3 0 1 0 7.25 13l2.25-2.25M5.75 10.25l4.5-4.5" />
+  ),
   // Indented lines with a change bar beside one of them: Med's own mark.
   brief: <path d="M6 3.75h7.25M8 8h5.25M6 12.25h4.5M2.75 6.75v2.5" />,
   // Claude's spark: eight rays from the centre.

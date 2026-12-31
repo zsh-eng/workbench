@@ -233,7 +233,8 @@ describe("hand-off checks that say what to do next", () => {
     expect(second.iterations).toHaveLength(2);
     expect(named.advice).toContain("Title check: the title names the repository (repo-0).");
     const good = await checked(f, ["update", "--key", first.id, "--title", "Fetch retries"]);
-    expect(good.out).toContain(first.id);
+    expect(good.out).toContain("[Review · Fetch retries]");
+    expect((await f.saved(good.out)).id).toBe(first.id);
     expect((await f.api(`/api/reviews/${first.id}`)).title).toBe("Fetch retries");
 
     // The same branch name in another repository is another task.

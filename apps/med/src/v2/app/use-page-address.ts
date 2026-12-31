@@ -7,6 +7,7 @@ import {
   windowPathOfClassic,
   type PageName,
 } from "@/v2/behaviors/main-mode";
+import { reviewPath } from "@/shared/review-link";
 import { useWindowEvent } from "@/v2/effects/use-event";
 
 /** Keep the thread on this history entry without changing the visible URL
@@ -26,17 +27,24 @@ export function useThreadEntry(thread: string | undefined, page: PageName | null
 /**
  * Keeps the browser address bar aligned with the active page (`/usage`,
  * `/settings`, `/dashboards`, `/pulls`, `/sources`) or `/` while a thread or
- * note shows. Normalizes legacy `/v2/*` paths to root paths, preserves
- * `/review/<id>` only while resolving that link, clears stale `/review/<id>`
- * paths back to `/` once resolved or dismissed, and forwards popstate
- * navigations. Outside system: browser history.
+ * note shows. Keep a linked review address while the review fills the window,
+ * so a reload or a copied browser address opens the same document.
  */
 export function usePageAddress(
   page: PageName | null,
   pendingReviewId: string | null,
+  opened: { id: string; title: string; thread: string } | null,
   onAddress: (page: PageName | null) => void,
   onReviewLink: (reviewId: string) => void,
 ) {
+  useEffect(() => {
+    if (!opened) return;
+    const title = document.title;
+    document.title = opened.title + " · Med";
+    return () => {
+      document.title = title;
+    };
+  }, [opened]);
   // A dashboard or Settings section may have a more specific address than
   // its page name. Keep it for as long as a draft covers that page.
   const covered = useRef<{ page: PageName; path: string } | null>(null);
@@ -50,7 +58,13 @@ export function usePageAddress(
       return;
     }
     if (page === null && pathReviewId && !pendingReviewId) {
-      history.replaceState(history.state, "", "/");
+      if (opened?.id === pathReviewId) {
+        history.replaceState(
+          { ...history.state, medThread: opened.thread },
+          "",
+          reviewPath(opened.id),
+        );
+      } else history.replaceState(history.state, "", "/");
       return;
     }
     const current = pageOfPath(location.pathname);
@@ -67,7 +81,7 @@ export function usePageAddress(
       history.pushState(null, "", path);
     }
     if (!creating) covered.current = null;
-  }, [page, pendingReviewId]);
+  }, [page, pendingReviewId, opened]);
 
   useWindowEvent("popstate", () => {
     const canonical = windowPathOfClassic(location.pathname);

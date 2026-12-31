@@ -1,3 +1,4 @@
+import { reviewPath } from "../../src/shared/review-link";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -107,7 +108,7 @@ it("gives another state folder its own port, and names it in the advice it print
   );
   expect(created.stdout).toMatch(
     new RegExp(
-      `^\\[Review changes here\\]\\(http://127\\.0\\.0\\.1:${port}/review/r_[a-z0-9]+\\)\\n$`,
+      `^\\[Review · Isolated hand-off\\]\\(http://127\\.0\\.0\\.1:${port}/r/[\\w-]{16}\\)\\n$`,
     ),
   );
   expect(created.stderr).toContain(
@@ -132,7 +133,7 @@ it("gives another state folder its own port, and names it in the advice it print
     id: expect.stringMatching(/^r_[a-z0-9]+$/),
     key: "json/task",
     version: 1,
-    url: `http://127.0.0.1:${port}/review/${handed.id}`,
+    url: `http://127.0.0.1:${port}${reviewPath(handed.id)}`,
     title: "Isolated JSON",
     notes: [],
     advice: [],

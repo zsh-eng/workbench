@@ -1,4 +1,7 @@
 import type { AgentMessage } from "@/shared/agent-inbox";
+import { reviewPath } from "@/shared/review-link";
+import { IconButton } from "@/v2/primitives/controls";
+import { V2Icon } from "@/v2/theme/icons";
 import { motion } from "@/v2/theme/shared";
 import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
@@ -56,6 +59,16 @@ export function ReviewPanel(props: ReviewPanelProps) {
   const saved = props.as === "file" ? props.file : props.review;
   const { file, as, onAs, expanded, isSession, agentLabel, inbox, onNotice } = props;
   const { path } = file;
+  const { activeReviewId } = props.review;
+  const copyLink = async () => {
+    if (!activeReviewId) return;
+    try {
+      await navigator.clipboard.writeText(location.origin + reviewPath(activeReviewId));
+      onNotice("Review link copied");
+    } catch {
+      onNotice("Couldn’t copy the review link.");
+    }
+  };
   const [sending, setSending] = useState(false);
   return (
     <>
@@ -76,27 +89,34 @@ export function ReviewPanel(props: ReviewPanelProps) {
             </button>
           ))}
         </div>
-        {as === "file" && isSession && path !== undefined && (
-          <button
-            type="button"
-            data-slot="review-send"
-            disabled={sending || file.saving}
-            aria-busy={sending || file.saving}
-            onClick={() => {
-              setSending(true);
-              void inbox
-                .send({ id: crypto.randomUUID(), text: fileMessage(path), noteIds: [] })
-                .then((message) => onNotice(deliveryNotice(message, agentLabel, "file")))
-                .catch((err: unknown) =>
-                  onNotice(err instanceof Error ? err.message : "Could not send the review."),
-                )
-                .finally(() => setSending(false));
-            }}
-            {...stylex.props(styles.view, styles.send)}
-          >
-            Send to {agentLabel}
-          </button>
-        )}
+        <div {...stylex.props(styles.actions)}>
+          {activeReviewId && (
+            <IconButton shape="pill" aria-label="Copy review link" onClick={copyLink}>
+              <V2Icon name="link" size={15} />
+            </IconButton>
+          )}
+          {as === "file" && isSession && path !== undefined && (
+            <button
+              type="button"
+              data-slot="review-send"
+              disabled={sending || file.saving}
+              aria-busy={sending || file.saving}
+              onClick={() => {
+                setSending(true);
+                void inbox
+                  .send({ id: crypto.randomUUID(), text: fileMessage(path), noteIds: [] })
+                  .then((message) => onNotice(deliveryNotice(message, agentLabel, "file")))
+                  .catch((err: unknown) =>
+                    onNotice(err instanceof Error ? err.message : "Could not send the review."),
+                  )
+                  .finally(() => setSending(false));
+              }}
+              {...stylex.props(styles.view, styles.send)}
+            >
+              Send to {agentLabel}
+            </button>
+          )}
+        </div>
       </div>
       {saved.unconfirmed.length > 0 && (
         <div {...stylex.props(styles.unconfirmed)}>
@@ -185,6 +205,7 @@ const FileView = memo(function FileView({
         diffs={diffs}
         diffsLoading={diffsLoading}
         takesFind={alone}
+        focusOnOpen={alone}
         onChange={change}
       />
     </div>
@@ -312,6 +333,7 @@ const styles = stylex.create({
   // The guide's box has its own padding: the line goes out to the box's edges.
   barGuide: { marginTop: -14, marginInline: -14, marginBottom: 14 },
   views: { display: "flex", gap: 14 },
+  actions: { display: "flex", alignItems: "center", gap: 8 },
   view: {
     height: 24,
     padding: 0,

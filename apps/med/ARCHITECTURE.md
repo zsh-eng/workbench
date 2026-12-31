@@ -277,7 +277,14 @@ each other's requests. Agents announce new reviews on `GET /api/windows`. One
 window holds that stream under a Web Lock and passes reviews to the other
 windows on a `BroadcastChannel`.
 
-The address follows the active workspace: `/review/<id>`, `/vault/<id>`, or `/`
+A saved review opens at `/r/<code>`. The code is the full 12-byte ID encoded
+as base64url (`shared/review-link.ts`). It needs no index and carries no title
+or launch token. The CLI checks `shortLinks` on the window announcement and
+uses the original `/review/<id>` form for an older server. The default window
+keeps the address through reloads and resizes, then restores the thread on
+dismissal. Thread and session links keep their existing paths.
+
+In Classic, the address follows the active workspace, `/review/<id>`, `/vault/<id>`, or `/`
 with the workspace ID in `history.state`. Each step the reader takes is a
 history entry, as routes have them, without a router (`data/navigation.ts`):
 another workspace, a page that covers them, and in a workspace its page,

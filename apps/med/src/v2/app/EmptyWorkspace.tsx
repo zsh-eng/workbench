@@ -11,6 +11,8 @@ interface EmptyWorkspaceProps {
    */
   waiting: boolean;
   pendingReview: boolean;
+  reviewError: { message: string; retry: () => void } | null;
+  onDismissReview: () => void;
   needsLaunch: boolean;
   rightSidebarOpen: boolean;
   onNewThread: () => void;
@@ -19,6 +21,8 @@ interface EmptyWorkspaceProps {
 /** The main column and right panel when no thread is open. */
 export function EmptyWorkspace({
   pendingReview,
+  reviewError,
+  onDismissReview,
   needsLaunch,
   waiting,
   rightSidebarOpen,
@@ -32,6 +36,18 @@ export function EmptyWorkspace({
             Run <code>med web</code> and open its launch link in this browser. This tab will
             reconnect automatically.
           </div>
+        ) : reviewError ? (
+          <>
+            <div role="alert" {...stylex.props(styles.heading)}>
+              {reviewError.message}
+            </div>
+            <div {...stylex.props(styles.actions)}>
+              <Button variant="ghost" onClick={onDismissReview}>
+                Show threads
+              </Button>
+              <Button onClick={reviewError.retry}>Try again</Button>
+            </div>
+          </>
         ) : (
           pendingReview && (
             <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
@@ -73,6 +89,7 @@ const styles = stylex.create({
     color: tokens.muted,
     padding: 24,
   },
+  actions: { display: "flex", gap: 8 },
   heading: { fontSize: 15, fontWeight: 560, color: tokens.text },
   hint: { fontSize: 13 },
   panel: {

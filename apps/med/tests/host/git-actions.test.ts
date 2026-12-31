@@ -6,6 +6,7 @@ import { afterEach, expect, test } from "vite-plus/test";
 import { startHost, type RunningHost } from "../../src/host/server";
 import type { Comparison, ReviewResponse } from "../../src/shared/protocol";
 import type { PushRequest } from "../../src/shared/git-actions";
+import { reviewAddress } from "../../src/shared/review-link";
 import { runReviewCommand } from "../../src/cli/review";
 
 const roots: string[] = [];
@@ -105,7 +106,7 @@ test("HTTP comparison and CLI saved links exclude merged base changes and suppor
     ],
     { print: (text) => output.push(text) },
   );
-  const id = output[0]!.match(/\/review\/(r_[a-z0-9]+)/)![1];
+  const id = reviewAddress(new URL(output[0]!.match(/\((http[^)]+)\)$/)![1]!).pathname);
   const bundle = await (await api(`/api/reviews/${id}`)).json();
   const savedResponse = await api(`/api/reviews/${id}/targets/${bundle.targets[0].id}/review`);
   expect(savedResponse.status).toBe(200);

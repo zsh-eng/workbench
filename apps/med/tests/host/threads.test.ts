@@ -406,6 +406,7 @@ test("med review attaches to the calling thread when MED_THREAD_KEY is stripped 
       "create",
       "--working",
       "--no-session",
+      "--json",
       "--key",
       "standalone-review-key",
       "--title",
@@ -413,7 +414,7 @@ test("med review attaches to the calling thread when MED_THREAD_KEY is stripped 
     ],
     { environment: codexLikeEnv, home, print: (line) => standaloneLines.push(line) },
   );
-  const standaloneId = /\b(r_[a-f0-9]{24})\b/.exec(standaloneLines.join("\n"))?.[1];
+  const standaloneId = JSON.parse(standaloneLines.join("\n")).id;
   expect(standaloneId).toBeTruthy();
   const standaloneSaved = (await api<SavedReview>(`/api/reviews/${standaloneId}`)).data;
   expect(standaloneSaved.session).toBeUndefined();

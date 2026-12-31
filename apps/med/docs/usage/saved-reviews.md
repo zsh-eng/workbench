@@ -5,6 +5,12 @@ server, and gives you a link. Open the server's launch URL once in a browser;
 saved links then work in new tabs of that browser. See
 [agent reviews](../AGENT_INTEGRATION.md#create-a-review).
 
+A link opens the named review at the full width of the Med window. Scroll
+with the keyboard right away. Reload keeps the document open. Use **Copy
+review link** beside **File** and **Guide** to get its short address. **Restore
+the thread** or `Esc` brings back the conversation. Browser Back returns
+to the page that linked here.
+
 When you open **Review** inside a thread, [File and
 Guide](review-changes.md#in-a-thread) keep feedback in different places.
 Use the Classic review link to browse every comparison in a multi-repository
@@ -104,12 +110,13 @@ that Med prints for an agent to run next carry `--port` and `--state-dir`
 when they are not the defaults. Saved reviews and their comments last as long
 as the state folder.
 
-Open the server's launch URL once in the browser where you review. Med changes
-its token for a browser cookie and removes the token from the address; review
-links such as `http://127.0.0.1:6330/review/r_…` then work in new tabs. Another
-browser must open the launch URL once too. Never put the launch token in agent
-instructions or review links.
+If the browser hasn’t connected to this Med server before, run `med web`
+and open its launch URL in the same browser. Med exchanges the token for
+a browser cookie, removes it from the address, and reconnects the waiting
+tab. Never put the launch token in agent instructions or review links.
+Short links like `http://127.0.0.1:6330/r/AAECAwQFBgcICQoL` and earlier
+`/review/<id>` links both work on the machine that runs Med.
 
-Saved reviews persist in the state folder, until 30 days after you close
-their tabs ([Threads](threads.md)). Notes on a branch last until the server
+Med keeps saved reviews in its state folder until 180 days after you archive
+their threads ([Threads](threads.md)). Notes on a branch last until the server
 stops.

@@ -62,9 +62,28 @@ export default function MedV2App() {
   const compactList = useState(false);
   const desktopPanel = useState(true);
   const compactPanel = useState(false);
-  const [leftSidebarOpen, setLeftSidebarOpen] = compact ? compactList : desktopList;
-  const [rightSidebarOpen, setRightSidebarOpen] = compact ? compactPanel : desktopPanel;
+  // A link opens the document edge to edge, across resizes. Revealing the
+  // thread list here leaves the normal desktop and phone layouts alone.
+  const [requestedReview, setRequestedReview] = useState<{
+    id: string;
+    thread: string;
+    title: string;
+  } | null>(null);
+  const [pendingReviewId, setPendingReviewId] = useState<string | null>(() =>
+    reviewIdOfPath(location.pathname),
+  );
+  const linkedList = useState(false);
+  const [leftSidebarOpen, setLeftSidebarOpen] =
+    requestedReview || pendingReviewId ? linkedList : compact ? compactList : desktopList;
+  const [preferredRight, setRightSidebarOpen] = compact ? compactPanel : desktopPanel;
+  const rightSidebarOpen = !!requestedReview || preferredRight;
+  const changeRightSidebar = (open: boolean) => {
+    if (!open) setRequestedReview(null);
+    setRightSidebarOpen(open);
+  };
   const returnToThread = () => {
+    setPendingReviewId(null);
+    setRequestedReview(null);
     if (compact) {
       setLeftSidebarOpen(false);
       setRightSidebarOpen(false);
@@ -77,12 +96,8 @@ export default function MedV2App() {
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
   if (rightExpandedWanted && !compact && !rightSidebarOpen) setRightExpanded(false);
-  // The address can name a page (`/usage`) or a review (`/review/<id>`).
+  // The address can name a page (`/usage`) or a review (`/r/<code>`).
   const [mainMode, setMainMode] = useState<MainMode>(() => modeOfPath(location.pathname));
-  const [pendingReviewId, setPendingReviewId] = useState<string | null>(() =>
-    reviewIdOfPath(location.pathname),
-  );
-  const [requestedReview, setRequestedReview] = useState<{ id: string; seq: number } | null>(null);
   const shownPage = mainMode.kind === "page" ? mainMode.page : null;
   const previous = mainMode.kind === "page" ? mainMode.previous : undefined;
   const covered = previous ?? mainMode;
@@ -104,7 +119,9 @@ export default function MedV2App() {
   usePageAddress(
     shownPage,
     pendingReviewId,
+    requestedReview,
     (page) => {
+      setRequestedReview(null);
       if (compact) setLeftSidebarOpen(false);
       setPendingReviewId(null);
       setSidebarView("threads");
@@ -113,6 +130,7 @@ export default function MedV2App() {
       );
     },
     (reviewId) => {
+      setRequestedReview(null);
       setPendingReviewId(reviewId);
       setMainMode({ kind: "thread" });
     },
@@ -142,7 +160,7 @@ export default function MedV2App() {
   // The list follows the host's threads; a new thread keeps the selection until its row is there.
   const [sidebar, dispatchSidebar] = useSidebarList(liveSidebarItems);
 
-  // Resolve `/review/<id>` deep links once the thread list arrives, or reopen from archive.
+  // Resolve deep links once the thread list arrives, or reopen from archive.
   const deepLinkedThread = pendingReviewId
     ? liveThreads.find(
         (entry) =>
@@ -154,25 +172,24 @@ export default function MedV2App() {
     if (compact) setLeftSidebarOpen(false);
     const matchedReview = thread.reviews.find((review) => review.id === pendingReviewId);
     setPendingReviewId(null);
-    setRequestedReview((prev) =>
-      matchedReview ? { id: matchedReview.id, seq: (prev?.seq ?? 0) + 1 } : null,
-    );
+    if (matchedReview) {
+      setRequestedReview({ id: matchedReview.id, thread: thread.id, title: matchedReview.title });
+      linkedList[1](false);
+      setReviewAs("file");
+      setRightExpanded(false);
+    } else setRequestedReview(null);
     dispatchSidebar({ type: "select", id: thread.id, awaited: !deepLinkedThread });
     setMainMode({ kind: "thread" });
     setSidebarView("threads");
     if (thread.reviews.length > 0) {
       setRightPanel("review");
-      setRightSidebarOpen(true);
+      if (!compact || !matchedReview) setRightSidebarOpen(true);
     }
   };
   if (deepLinkedThread) showLinkedThread(deepLinkedThread);
-  useReviewLinkFallback(
+  const reviewError = useReviewLinkFallback(
     threadList && !deepLinkedThread ? pendingReviewId : null,
     showLinkedThread,
-    (message) => {
-      setPendingReviewId(null);
-      setStatusNotice(message);
-    },
   );
 
   // Do not show or mark an unrelated default thread read while resolving a link.
@@ -182,6 +199,8 @@ export default function MedV2App() {
     () => liveThreads.find((t) => t.id === activeThreadId),
     [liveThreads, activeThreadId],
   );
+  if (requestedReview && activeThread && activeThread.id !== requestedReview.thread)
+    setRequestedReview(null);
   useThreadEntry(activeThread?.id, shownPage);
   const files = useFileWindow(mainMode, activeThreadId);
   const hasOpenThread = liveSidebarItems.some((item) => !item.archived);
@@ -196,7 +215,7 @@ export default function MedV2App() {
     rightPanel !== "inspector";
   const rightExpanded = compact
     ? rightSidebarOpen && Boolean(activeThread) && mainMode.kind === "thread"
-    : rightExpandedWanted && canExpandRight;
+    : (!!requestedReview || rightExpandedWanted) && canExpandRight;
 
   // The shown thread is marked seen on the host, unless the user marked it unread.
   // A thread under a note or a page does not show: it is marked when it shows again.
@@ -209,8 +228,6 @@ export default function MedV2App() {
   const selectThread = (id: string, awaitDelivery = false) => {
     returnToThread();
     seenMarks.visit(id);
-    setPendingReviewId(null);
-    setRequestedReview(null);
     dispatchSidebar({ type: "select", id, awaited: awaitDelivery });
     setMainMode({ kind: "thread" });
     setSidebarView("threads");
@@ -253,8 +270,6 @@ export default function MedV2App() {
         newThread.restoreFocus();
         return;
       }
-      setPendingReviewId(null);
-      setRequestedReview(null);
       setSidebarView("threads");
       returnToThread();
       dispatchSidebar({ type: "select", id });
@@ -276,11 +291,20 @@ export default function MedV2App() {
   // The session's slash commands stay there too: no copy here to go stale.
 
   // Real Obsidian vaults & files (for Notes panel + ⌘K Obsidian Notes plugin).
-  const { vaults, vaultNotes, openVaultNote, followNoteLink, noteTriggerOptions } = useVaultNotes(
-    setMainMode,
-    rightSidebarOpen && rightPanel === "notes",
-  );
+  const {
+    vaults,
+    vaultNotes,
+    openVaultNote: showVaultNote,
+    followNoteLink,
+    noteTriggerOptions,
+  } = useVaultNotes(setMainMode, rightSidebarOpen && rightPanel === "notes");
 
+  const openVaultNote = (...args: Parameters<typeof showVaultNote>) => {
+    if (compact) setLeftSidebarOpen(false);
+    setPendingReviewId(null);
+    setRequestedReview(null);
+    return showVaultNote(...args);
+  };
   const openPalette = (pluginId?: string) => setPalette({ pluginId });
   function findFile(mode: Picker["mode"] | "symbols", resume = false) {
     // Read the draft selection on demand, without subscribing the whole
@@ -319,7 +343,9 @@ export default function MedV2App() {
     setLeftSidebarOpen((open) => !open);
     focusSidebarToggle();
   };
-  const showPanel = (panel: RightPanel) => {
+  const showPanel = (panel: RightPanel, expand = false) => {
+    if (panel !== "review") setRequestedReview(null);
+    if (expand && !compact) setRightExpanded(true);
     if (compact) setLeftSidebarOpen(false);
     setRightSidebarOpen(true);
     setRightPanel(panel);
@@ -327,12 +353,16 @@ export default function MedV2App() {
   const togglePanel = threadShown
     ? () => {
         if (compact) setLeftSidebarOpen(false);
-        setRightSidebarOpen((open) => !open);
+        changeRightSidebar(!rightSidebarOpen);
         if (rightSidebarOpen) focusSidebarToggle("right");
       }
     : undefined;
   const toggleExpansion =
-    !files.file && canExpandRight ? () => setRightExpanded((expanded) => !expanded) : undefined;
+    !files.file && (canExpandRight || (requestedReview && rightExpanded))
+      ? requestedReview
+        ? returnToThread
+        : () => setRightExpanded((expanded) => !expanded)
+      : undefined;
 
   useWindowEvent("keydown", (event) => {
     if (
@@ -406,7 +436,7 @@ export default function MedV2App() {
             backToThread();
             newThread.restoreFocus();
           });
-        if (rightExpanded) return run(returnToThread);
+        if (rightExpanded || pendingReviewId) return run(returnToThread);
       }
     }
   });
@@ -420,10 +450,7 @@ export default function MedV2App() {
         toggleTheme,
         vaults,
         vaultNotes,
-        openVaultNote: (...args) => {
-          if (compact) setLeftSidebarOpen(false);
-          return openVaultNote(...args);
-        },
+        openVaultNote,
         threadShown,
         draftShown: !files.file && newThread.open,
         compact,
@@ -451,7 +478,7 @@ export default function MedV2App() {
           mainMode.kind === "page" && mainMode.page === "sources"
             ? "/sources"
             : mainMode.kind === "thread" && activeThread
-              ? "/review/" + encodeURIComponent(activeThread.id)
+              ? "/review/" + encodeURIComponent(requestedReview?.id ?? activeThread.id)
               : "/",
         onOpenArchived: () => openPage("archived"),
         onOpenSources: () => openPage("sources"),
@@ -510,9 +537,9 @@ export default function MedV2App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           rightSidebarOpen={rightSidebarOpen}
-          onRightSidebarOpenChange={setRightSidebarOpen}
+          onRightSidebarOpenChange={changeRightSidebar}
           rightPanel={rightPanel}
-          onRightPanelChange={setRightPanel}
+          onRightPanelChange={showPanel}
           rightExpanded={rightExpanded}
           onToggleRightExpanded={toggleExpansion}
         />
@@ -569,6 +596,12 @@ export default function MedV2App() {
             mainMode.kind === "thread" && (
               <EmptyWorkspace
                 pendingReview={Boolean(pendingReviewId)}
+                reviewError={reviewError}
+                onDismissReview={() => {
+                  returnToThread();
+                  if (compact) compactList[1](true);
+                  else desktopList[1](true);
+                }}
                 needsLaunch={!threadList && needsLaunch}
                 waiting={
                   !!pendingReviewId ||
@@ -576,7 +609,7 @@ export default function MedV2App() {
                   activeThreadId !== null ||
                   hasOpenThread
                 }
-                rightSidebarOpen={rightSidebarOpen}
+                rightSidebarOpen={rightSidebarOpen && !pendingReviewId && !requestedReview}
                 onNewThread={() => begin()}
               />
             )
@@ -593,11 +626,7 @@ export default function MedV2App() {
               rightSidebarOpen={rightSidebarOpen}
               rightPanel={rightPanel}
               rightExpanded={rightExpanded}
-              onSelectRightPanel={(panel, expand) => {
-                if (expand && !compact) setRightExpanded(true);
-                setRightPanel(panel);
-                setRightSidebarOpen(true);
-              }}
+              onSelectRightPanel={showPanel}
               reviewAs={reviewAs}
               onReviewAs={setReviewAs}
               noteTriggerOptions={noteTriggerOptions}

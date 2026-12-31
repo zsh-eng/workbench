@@ -55,6 +55,7 @@ export type V2IconName =
   | "more"
   | "chevron"
   | "terminal"
+  | "link"
   | "copy"
   | "bell"
   | "arrow-left"
@@ -111,6 +112,7 @@ const MAP: Record<V2IconName, IconName> = {
   more: "more",
   chevron: "chevron",
   terminal: "terminal",
+  link: "link",
   copy: "copy",
   bell: "bell",
   "arrow-left": "arrowLeft",

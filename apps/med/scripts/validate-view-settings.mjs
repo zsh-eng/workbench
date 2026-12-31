@@ -211,18 +211,18 @@ try {
       .join("\n") + "\n",
   );
   server = await launch();
-  const link = execFileSync(
+  const result = execFileSync(
     command,
     [
       ...cliArgs,
-      ...["review", "create", "--repo", repo, "--working", "--title", "View settings"],
+      ...["review", "create", "--json", "--repo", repo, "--working", "--title", "View settings"],
       ...["--key", "view-settings", "--session", `claude:${sessionId}`, "--no-pr"],
       ...["--port", String(server.port), "--state-dir", stateDir],
     ],
     // The CLI reads the session's transcript from the fixture home too.
     { encoding: "utf8", env: { ...process.env, MED_HOME_DIR: home } },
   );
-  reviewId = /\/review\/(r_[a-z0-9]+)/.exec(link)[1];
+  reviewId = JSON.parse(result).id;
 
   // 1. A new profile: nothing stored, so each setting has its default.
   let page = await open(server);
