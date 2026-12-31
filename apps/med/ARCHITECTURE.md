@@ -782,15 +782,15 @@ no checkout file. Blame reads 1,000-line chunks, keeps 32, and shares one
 
 ## Markdown preview
 
-The preview worker parses with Pierre Words (words/), a WebAssembly renderer
-that Med builds with a patch ([provenance](upstream/PIERRE-WORDS.md)): Words
+Med and Spaced share the [Pierre Words renderer](../../packages/markdown-words/README.md).
+Both the Classic preview worker and V2 use its [patched WebAssembly](../../packages/markdown-words/upstream/PIERRE-WORDS.md). Words
 places each top-level block, heading, code block, and table in the source, and
 leaves raw HTML, a block or a tag, as escaped text. Its HTML becomes a hast
 tree for the worker's steps, and rehype-stringify writes the HTML. The worker
 keeps top-level source ranges for scroll mapping and heading IDs for
 navigation. **Raw HTML is disabled and link schemes are limited.** `<details>`
 and `<summary>` tags become a fold of the Markdown between them
-(words/details.ts), and other HTML goes (words/raw-html.ts), so no HTML passes
+(words/details.ts), and the shared parser removes other tags, so no HTML passes
 through. A pull request's description keeps the images of its `<img>` tags,
 which GitHub writes for a dropped screenshot. KaTeX loads only for math, with
 trust disabled and expansion limits. Pele draws Mermaid diagrams near the

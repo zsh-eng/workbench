@@ -2,8 +2,7 @@ import { expect, test } from "vite-plus/test";
 import type { Element, Root, RootContent } from "hast";
 import { unified } from "unified";
 import rehypeStringify from "rehype-stringify";
-import { renderWords } from "../../src/web/markdown/words/words";
-import { parseWords } from "../../src/web/markdown/words/hast";
+import { parseWords, renderWords } from "@workbench/markdown-words";
 import { wordsTree } from "../../src/web/markdown/words/tree";
 import {
   closeOpenFence,

@@ -1,10 +1,8 @@
 import type { Element, ElementContent, Root, RootContent } from "hast";
 import { details } from "./details";
-import { parseWords, wordsRoot } from "./hast";
+import { parseWords, rawHtml, renderWords, wordsRoot } from "@workbench/markdown-words";
 import { prepareMath } from "./math";
-import { rawHtml } from "./raw-html";
 import { escapeWiki, wikiLinks } from "./wiki";
-import { renderWords } from "./words";
 
 /** Promotes standalone single-line `$$...$$` / `\[...\]` paragraphs to display math
  * without shifting source line numbers. */

@@ -1,5 +1,5 @@
 import type { Element, ElementContent, Root, RootContent } from "hast";
-import { htmlOf, isHtml } from "./raw-html";
+import { htmlOf, isHtml } from "@workbench/markdown-words";
 
 // GitHub's folds in Words' tree, built from the HTML blocks that Words leaves
 // as escaped text in a <template data-html>. Other HTML stays for raw-html.ts.

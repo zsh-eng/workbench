@@ -19,8 +19,10 @@ exports TypeScript source.
 | `decodeHtml`  | Text with the entities that Words writes decoded                               |
 
 Spaced renders cards with it (`apps/spaced2/src/lib/markdown/render.ts`).
-Med has its own copy in `apps/med/src/web/markdown/words/`, built from the
-same patch, until it moves here.
+Med uses it in both its preview worker and V2. Med adds its wiki links,
+source positions for comments and rules for dollar signs in chat in
+`apps/med/src/web/markdown/words/tree.ts`. Its macOS archive includes the
+shared upstream notices and patch.
 
 `bun test` runs this package's tests. `scripts/build.ts` builds
 `words-wasm.ts` from a clone of Words; see `upstream/PIERRE-WORDS.md`.

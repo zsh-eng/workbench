@@ -40,7 +40,10 @@ for (const guide of ["usage", "agents", "vaults"])
     throw new Error(`Missing embedded guide: ${guide}`);
 await cp(join(app, "LICENSE"), join(stage, "LICENSE"));
 await cp(join(app, "docs", "INSTALL.md"), join(stage, "README.md"));
-await cp(join(app, "upstream"), join(stage, "licenses", "upstream"), { recursive: true });
+const upstream = join(stage, "licenses", "upstream");
+await cp(join(app, "upstream"), upstream, { recursive: true });
+// The shared Words module embeds its patched WebAssembly and data tables.
+await cp(join(app, "../../packages/markdown-words/upstream"), upstream, { recursive: true });
 
 // Keep notices for the installed runtime dependency graph, including packages
 // whose code is tree-shaken. Resolve from each parent to retain distinct versions.
