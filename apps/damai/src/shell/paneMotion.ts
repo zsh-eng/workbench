@@ -34,17 +34,14 @@ function entrance(box: Rect, origin: Rect) {
   return { x: offset(x, box.w), y: offset(y, box.h) };
 }
 
-// The browser lays out the final boxes once. Only the empty focus frame
-// changes scale. Controls, hit areas and the editor's glyphs keep their size.
-type Start = { x: number; y: number; sx?: number; sy?: number; opacity?: number };
+// Translate the note surface only. Text, title controls and hit areas keep their size.
 function glide(
   flights: Flights,
   node: HTMLElement,
   duration: number,
-  start: Start,
-  endOpacity = 1,
+  start: { x: number; y: number; opacity?: number },
 ) {
-  let { x, y, opacity = 1, sx = 1, sy = 1 } = start;
+  let { x, y, opacity = 1 } = start;
   const current = flights.get(node);
   if (current) {
     // A repeat can arrive mid-flight. Resume at the last painted position.
@@ -52,18 +49,15 @@ function glide(
     const at = new DOMMatrixReadOnly(style.transform === "none" ? undefined : style.transform);
     x += at.e;
     y += at.f;
-    sx *= at.a;
-    sy *= at.d;
     opacity = Number(style.opacity);
     current.cancel();
     flights.delete(node);
   }
-  if (!(x || y || sx !== 1 || sy !== 1 || opacity !== endOpacity)) return;
-  const scale = sx === 1 && sy === 1 ? "" : " scale(" + sx + "," + sy + ")";
+  if (!x && !y && opacity === 1) return;
   const active = node.animate(
     [
-      { transform: "translate(" + x + "px," + y + "px)" + scale, opacity },
-      { transform: "none", opacity: endOpacity },
+      { transform: "translate(" + x + "px," + y + "px)", opacity },
+      { transform: "none", opacity: 1 },
     ],
     { id: "damai-pane", duration, easing: "cubic-bezier(.14,.84,.18,1)" },
   );
@@ -187,7 +181,7 @@ export function usePaneMotion(c: Controller, scene: Scene) {
       old.single ||
       old.dragging ||
       !old.boxes.length ||
-      (!changed && old.focused === focused) ||
+      !changed ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
@@ -195,37 +189,17 @@ export function usePaneMotion(c: Controller, scene: Scene) {
     if (!origin) return;
     const entering = boxes.length > old.boxes.length;
     const duration = entering ? 155 : boxes.length < old.boxes.length ? 132 : 104;
-    if (changed) {
-      for (const surface of root.querySelectorAll<HTMLElement>("[data-pane-surface]")) {
-        const id = surface.dataset.paneSurface!,
-          to = find(next, id),
-          from = find(old, id);
-        if (!to) continue;
-        if (!from) {
-          glide(flights.current, surface, duration, { ...entrance(to, origin), opacity: 0.45 });
-        } else if (moved(from, to)) {
-          const dx = from.x - to.x + (old.inset.get(id) ?? 0) - (next.inset.get(id) ?? 0);
-          glide(flights.current, surface, duration, { x: dx, y: from.y - to.y });
-        }
+    for (const surface of root.querySelectorAll<HTMLElement>("[data-pane-surface]")) {
+      const id = surface.dataset.paneSurface!,
+        to = find(next, id),
+        from = find(old, id);
+      if (!to) continue;
+      if (!from) {
+        glide(flights.current, surface, duration, { ...entrance(to, origin), opacity: 0.45 });
+      } else if (moved(from, to)) {
+        const dx = from.x - to.x + (old.inset.get(id) ?? 0) - (next.inset.get(id) ?? 0);
+        glide(flights.current, surface, duration, { x: dx, y: from.y - to.y });
       }
-    }
-    const frame = root.querySelector<HTMLElement>("[data-pane-frame]");
-    if (!frame || !moved(origin, current)) return;
-    if (entering) {
-      glide(flights.current, frame, duration, { ...entrance(current, origin), opacity: 0.25 });
-    } else {
-      glide(
-        flights.current,
-        frame,
-        duration,
-        {
-          x: origin.x - current.x,
-          y: origin.y - current.y,
-          sx: origin.w / current.w,
-          sy: origin.h / current.h,
-        },
-        boxes.length === 1 ? 0 : 1,
-      );
     }
   });
   return stage;

@@ -52,6 +52,9 @@ export function queryPlan(query: string, options: SearchOptions) {
     open,
     terms,
     needles: positive.map((t) => t.value),
+    bodyNeedles: positive
+      .filter((t) => !t.scope || t.scope === "body" || t.scope === "content")
+      .map((t) => t.value),
     literals: positive.filter((t) => !t.fuzzy).map((t) => t.value),
     limit: Math.max(0, Math.min(200, Math.floor(options.limit ?? 40))),
   };
@@ -191,8 +194,9 @@ export function hit(match: Match, plan: Plan): SearchHit {
           surface,
           sourceSpan(surface, Math.max(0, fold(surface).indexOf(needle)), needle.length),
           plan.needles,
+          "name",
         )
-      : excerpt(row.text, span, plan.needles);
+      : excerpt(row.text, span, plan.bodyNeedles, "body");
   return {
     id: row.id,
     path: row.path,

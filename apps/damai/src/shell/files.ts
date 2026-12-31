@@ -8,6 +8,7 @@ import { rememberProfile, type Layer } from "./workspace";
 
 type SelectionTarget = {
   pane: string;
+  tab: string;
   id: string;
   at: number;
   text: import("@codemirror/state").Text;
@@ -164,7 +165,7 @@ export class Files extends Navigation {
     if (current?.file !== id || current.view.state.readOnly)
       throw Error("This note isn’t available for editing.");
     const { doc, selection } = current.view.state;
-    return { pane, id, text: doc, at: at ?? selection.main.head };
+    return { pane, id, tab: current.tab, text: doc, at: at ?? selection.main.head };
   }
   choose(folder = false, attach = false, destination = "") {
     const native = window.damaiNative;
@@ -242,10 +243,17 @@ export class Files extends Navigation {
         } else {
           const buffer = this.w.documents.get(sourceNote);
           const origin = this.views.get(insertion.pane);
-          const view = origin?.file === sourceNote.id ? origin.view : undefined;
+          const view =
+            origin?.file === sourceNote.id && origin.tab === insertion.tab
+              ? origin.view
+              : undefined;
           // File reads can finish after typing, an incoming edit or a tab
           // switch. Never apply a stale offset to changed text.
-          if (!buffer.doc.eq(insertion.text) || view?.composing) {
+          if (!view || view.state.readOnly) {
+            this.w.notify("Files saved in Attachments. The original tab is no longer active.");
+            return;
+          }
+          if (!buffer.doc.eq(insertion.text) || view.composing) {
             this.w.notify("Files saved in Attachments. The note changed before insertion.");
             return;
           }
@@ -254,16 +262,11 @@ export class Files extends Navigation {
             .filter((path) => this.w.vault.byPath(path))
             .map((path) => (isNotePath(path) ? "" : "!") + "[[" + escapeWiki(path) + "]]")
             .join("\n");
-          if (view)
-            view.dispatch({
-              changes: { from: position, insert: toInsert },
-              selection: { anchor: position + toInsert.length },
-              scrollIntoView: true,
-            });
-          else {
-            const text = buffer.doc.toString();
-            buffer.replace(text.slice(0, position) + toInsert + text.slice(position));
-          }
+          view.dispatch({
+            changes: { from: position, insert: toInsert },
+            selection: { anchor: position + toInsert.length },
+            scrollIntoView: true,
+          });
         }
       } else if (!insertion && result.first) {
         this.open(result.first, { keyboard: false });

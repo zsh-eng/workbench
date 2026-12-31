@@ -1,7 +1,7 @@
 # Damai native companions
 
 The Mac, iPhone, iPad and Android apps package the web build from [Damai](../).
-They use the same Markdown editor and importer as the web app. Each installation
+They share the web app’s Markdown workspace and importer. Each installation
 has its own IndexedDB. Opening a folder imports a copy. The app never writes
 back to the original tree or retains a bookmark for unattended access.
 
@@ -60,21 +60,112 @@ to a new database. Android intercepts the local origin in the WebView. Both
 origins support module workers, WebAssembly and browser storage. Keep the
 platform origin and app identity stable across upgrades.
 
-The default build allows no remote connections. A hub-enabled build permits
-one additional origin for data requests. Supply a public origin without a
-path, query, token or user information. Use HTTPS. macOS also accepts HTTP
-on the loopback interface for a development hub.
+Web content is local by default. Set `DAMAI_HUB_ORIGIN` to allow requests
+to a Notes hub. Android and Mac builds use the separate
+`DAMAI_JOURNAL_ORIGIN` setting for Journal. Supply a public HTTPS origin
+without a path, query, credentials or fragment. Mac also accepts a loopback
+HTTP origin for development.
 
 ```sh
-DAMAI_HUB_ORIGIN=https://hub.example.com bun run heavy sh apps/damai/native/build.sh android "$out"
+DAMAI_HUB_ORIGIN=https://notes.example.com \
+DAMAI_JOURNAL_ORIGIN=https://journal.example.com \
+bun run heavy sh apps/damai/native/build.sh android "$out"
 ```
 
-The selected endpoint is visible in the bundle as `window.damaiNative.hubOrigin`.
-Pairing remains a separate user action. Configure the hub to allow the correct
-local origin and to require its pairing key. The Android origin is shared by
-other WebView apps and is insufficient to authenticate a client. Only the
-hub-enabled Android manifest includes the internet permission. Top-level
-navigation, scripts, frames and images from a hub are still blocked.
+The configured origins are visible in the bundle. Pair each service
+separately. The Android origin is shared by other WebView apps and is
+insufficient to authenticate a client. Only hub-enabled Android builds
+include the internet permission. Top-level navigation, scripts, frames
+and images from a hub remain blocked.
+
+## Journal
+
+On iPhone, tap the message bubble in Notes to open Journal. Go back with
+the arrow or swipe from the left edge. The note stays open underneath.
+Tap a date in the timeline to jump to a day, or choose **Search** from
+the Journal title menu. Filter by photos, voice, documents or locations.
+Selecting a result moves to the entry in its original context.
+
+Swipe left on a message and release after the feedback to reply, or
+choose **Reply** from its menu. Dragging the waveform still seeks.
+Tap the quoted text in a sent reply to find the original entry.
+
+Tap the paperclip for the photo grid, camera, location or a document.
+Browse opens the system picker without giving Damai library access. Show
+Recents requests access for local thumbnails. Limited access works. Selecting
+a photo can download its full-size version from iCloud. Up to 12 photos
+are copied in selection order. Tap a thumbnail to preview it, tap its
+top-right corner to select it, or drag across photos to select several.
+Use the microphone beside an empty message field to record a voice
+message. Once you start typing, Send takes its place.
+
+With the optional [TinyASR build](tinyasr/README.md), tap the transcript
+button on a saved voice message to recognize English on-device. Tap again
+to cancel a running job or fold a finished transcript. Long-press the
+message to copy the transcript. It is a searchable revision of the same
+message, with the original audio and caption intact. Sync, if enabled,
+includes the transcript. Other builds can display saved transcripts.
+
+A selected Apple Maps place supplies its name. Otherwise iOS can look up
+a suggested name or address after you confirm the pin. This sends the
+confirmed coordinates to Apple's geocoder when connected. You can type
+a name or send the pin without waiting for a result. **Use Pin** also
+requests an Apple Maps snapshot. A new pin sent on this device can
+refresh its map when visible. Older or imported pins need a tap to
+request a map. Saved text and coordinates remain available offline.
+
+For a web link in a text message, choose **Add preview**, then select
+the site. The app uses Apple's Link Presentation framework. The site
+can redirect or request images from other hosts. Opening an existing
+conversation only reads the local preview cache. A long press on the
+message lets you hide, change or show its preview. The selection and
+cached images stay on the device and are excluded from Journal sync
+and file exports. Long-press the draft text for **Add Preview…** if
+you dismissed the offer before sending.
+
+Links open in Safari's in-app sheet. Its Reader option depends on the
+page and the OS. Pull up on the grabber to expand the sheet.
+
+The native iPhone and iPad timeline and TextKit document editor are separate
+from the Notes browser. The Journal database lives in Application Support.
+Its opt-in native sync client can reach a user-selected HTTPS endpoint.
+Allow `https://journal.damai.invalid` as its client origin at the Journal
+hub. The native client doesn't use the web content's hub settings.
+
+### Private test library
+
+For a device test, stage a Journal backup in the app container at
+`tmp/JournalSample.tar` before opening Journal. The first visit imports
+it into a separate, backup-excluded database. The Journal title menu
+can switch between **Sample Journal** and **My Journal**. Changes in
+the sample remain there across launches and never enter the sync queue.
+A second import will not replace existing entries. Never include real
+entries, raw attachments or a staged backup in the application bundle.
+
+On Mac and Android, Journal runs from the bundled web app. File pickers
+and saves use the platform bridge. Large exports need free space for a
+temporary copy as well as the final file. Pick a new file on Android.
+See [Journal](../JOURNAL.md) for storage, backup, restore and pairing.
+
+## Writing on iPhone and iPad
+
+Tap editable text on iPhone to start native writing at that position. The
+iPad retains **Focus writing** in the **…** menu. UIKit handles the keyboard,
+composition, undo, selection and caret. Use **…** to switch between live
+formatting and Markdown source. Choose **Done** or press Command-Return
+to return to the full workspace.
+
+Each confirmed batch is in the local Notes recovery log or a saved checkpoint.
+Marked text stays in the input method until committed. The session keeps
+its current text stable while changes from another editor are mapped
+into the shared buffer. Those changes appear on return. **Done** checks
+the complete string and waits for a local checkpoint. Network sync
+runs independently.
+
+If the connection to the local workspace is interrupted, **Save paused**
+keeps the text on screen. Choose **Retry** or **Copy & Close**. The latter
+copies the full text to this device’s clipboard. Paste it into a new note
+before copying anything else. A forced quit can lose unconfirmed input.
 
 ## Native controls
 
@@ -111,12 +202,17 @@ its temporary export when the operation ends.
 ## Verify
 
 ```sh
-node --test apps/damai/native/tests/bridge.test.mjs
+node --test apps/damai/native/tests/bridge.test.mjs apps/damai/native/tests/JournalCapture.test.mjs
 python3 -B apps/damai/native/tests/test_prepare.py
 bun run heavy sh apps/damai/native/build.sh test-macos "$out"
 # After the Android build above, with Playwright Chromium installed
 bun run heavy node apps/damai/native/tests/app.mjs "$out/android/Damai-debug.apk"
 ```
+
+The Apple tests run the [writing queue](tests/WritingEditsTests.swift)
+against 16,384 generated replacements and compare exact UTF-16 sequences.
+See [collaboration tests](../HUB.md#replay-a-collaboration-failure) for
+the live buffer, concurrent edits, interrupted saves and retries.
 
 The Mac test runs an isolated WKWebView on port 48639 twice, with synthetic
 picker results. It checks process-to-process IndexedDB persistence, native

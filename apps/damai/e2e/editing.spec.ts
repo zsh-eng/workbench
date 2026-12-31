@@ -180,7 +180,17 @@ test("Vim uses a full block after zz, flashes the yank and switches to a thin in
   await expect
     .poll(async () => (await block.boundingBox())?.height ?? 0)
     .toBeGreaterThan(size * 0.9);
-  expect((await block.boundingBox())!.width).toBeGreaterThan(3);
+  const resting = (await block.boundingBox())!;
+  expect(resting.width).toBeGreaterThan(3);
+  for (const command of ["d", "c", "y", "2d", "di"]) {
+    await app.keyboard.type(command);
+    await block.evaluate(() => new Promise(requestAnimationFrame));
+    const pending = (await block.boundingBox())!;
+    expect(pending.height).toBeCloseTo(resting.height, 0);
+    expect(pending.y).toBeCloseTo(resting.y, 0);
+    await expect(block).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    await key(app, "Escape");
+  }
   await app.evaluate(() => {
     const watch = new MutationObserver(() => {
       if (document.querySelector(".yank-flash")) {

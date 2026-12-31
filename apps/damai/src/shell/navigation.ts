@@ -1,18 +1,29 @@
+import { positions, saveView } from "./viewStorage";
+import { PdfPositions } from "./pdfPositions";
+import { UndoMemory } from "../editor/undo";
+import { editOnPhone } from "../editor/phone-writing";
 import { EditorView } from "@codemirror/view";
-import { StateEffect } from "@codemirror/state";
+import { StateEffect, type ChangeDesc, type ChangeSet, type Text } from "@codemirror/state";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { destination, external, stem } from "../search/links";
 import { displayName, directory } from "../vault/records";
 import { fileBlob } from "../vault/transfer";
 import type { Entry } from "../vault/types";
+import type { NoteMetadata, SearchHit, Span } from "../search/types";
 import {
   active,
   clean,
   closePane,
   closeTab,
+  duplicateTab,
+  fileIn,
+  selectTab,
+  tabIn,
+  type Tab,
   drop,
   focus,
   openTab,
+  reopenTab,
   panes,
   split,
   travel,
@@ -24,74 +35,183 @@ import {
 } from "./layout";
 import type { Mode, Workspace } from "./workspace";
 
-type Seek = { from: number; to?: number };
-type Position = { anchor: number; head: number; scroll: number; left: number };
-type Arrival = { file: string; seek?: Seek; focus: boolean };
-export const pulse = StateEffect.define<Seek>();
-function getPosition(view: EditorView): Position {
-  const { anchor, head } = view.state.selection.main;
-  return { anchor, head, scroll: view.scrollDOM.scrollTop, left: view.scrollDOM.scrollLeft };
+type Seek = { from: number; to?: number; indexed?: false } | (Span & { indexed: true });
+
+// A match must survive as one uninterrupted run of original characters.
+// Insertions on either boundary move the hit without extending it.
+function projectHit({ from, to }: Span, edits?: ChangeDesc): Seek | undefined {
+  if (!edits) return { from, to, indexed: true };
+  let seek: Seek | undefined;
+  edits.iterGaps((before, after, length) => {
+    if (before <= from && to <= before + length) {
+      const delta = after - before;
+      seek = { from: from + delta, to: to + delta, indexed: true };
+    }
+  });
+  return seek;
 }
+type Position = {
+  size?: number;
+  file?: string;
+  snapshot?: ReturnType<EditorView["scrollSnapshot"]>;
+  line?: number;
+  offset?: number;
+  anchor: number;
+  head: number;
+  scroll: number;
+  left: number;
+};
+type Arrival = { file: string; tab: string; seek?: Seek; focus?: boolean };
+export const pulse = StateEffect.define<Seek>();
+function getPosition(view: EditorView, file: string): Position {
+  const { anchor, head } = view.state.selection.main;
+  const snapshot = view.scrollDOM.scrollTop ? view.scrollSnapshot() : undefined;
+  return {
+    anchor,
+    head,
+    size: view.state.doc.length,
+    file,
+    scroll: view.scrollDOM.scrollTop,
+    left: view.scrollDOM.scrollLeft,
+    snapshot,
+    line: snapshot?.value.range.head,
+    offset: snapshot?.value.yMargin,
+  };
+}
+// All entry points use the same allow-list. On a native shell the web
+// view cannot navigate away from its local origin.
+export async function openWebsite(target: string, notify: (reason: string) => void) {
+  if (!/^https?:\/\//i.test(target) || !URL.canParse(target)) {
+    notify("Only local files and web links can be opened.");
+    return;
+  }
+  const url = new URL(target);
+  if (!url.hostname || url.username || url.password || url.href.length > 8192) {
+    notify("This link can’t be opened.");
+    return;
+  }
+  if (window.damaiNative) {
+    try {
+      if (await window.damaiNative.openWeb?.(url.href)) return;
+    } catch {
+      /* The web view stays on the offline app. */
+    }
+    notify("Unable to open this link.");
+  } else window.open(url.href, "_blank", "noopener,noreferrer");
+}
+
 export class Navigation {
-  readonly views = new Map<string, { file: string; view: EditorView }>();
+  readonly pdfPositions: PdfPositions;
+  readonly undoMemory = new UndoMemory();
+  private transferred = new WeakSet<EditorView>();
+  parkUndo(pane: string, tab: string, view: EditorView, file: string) {
+    if (!this.transferred.delete(view)) this.undoMemory.remember(pane, tab, view.state, file);
+  }
+  readonly views = new Map<string, { file: string; tab: string; view: EditorView }>();
   readonly positions = new Map<string, Position>();
   protected boxes: Box[] = [];
   setBoxes(next: Box[]) {
     this.boxes = next;
   }
-  protected closed: string[] = [];
+  private closed: { pane: string; tab: Tab }[] = [];
   private pending = new Map<string, Arrival>();
   private positionKey: string;
   constructor(readonly w: Workspace) {
+    this.pdfPositions = new PdfPositions(w.vault.key);
     this.positionKey = "damai.carets." + w.vault.key;
-    try {
-      const values = JSON.parse(localStorage.getItem(this.positionKey) ?? "[]");
-      if (Array.isArray(values))
-        for (const [key, pos] of values)
-          if (pos && [pos.anchor, pos.head, pos.scroll, pos.left].every(Number.isFinite))
-            this.positions.set(key, pos);
-    } catch {
-      /* A missing saved cursor is harmless. */
-    }
-    window.addEventListener("pagehide", this.saveState);
+    const valid = (pos: Position) =>
+      !!pos && [pos.anchor, pos.head, pos.scroll, pos.left].every(Number.isFinite);
+    for (const [key, pos] of positions(this.positionKey, 160, valid))
+      this.positions.set(key, {
+        file: pos.file ?? key.split("/").at(-1),
+        anchor: pos.anchor,
+        head: pos.head,
+        scroll: pos.scroll,
+        left: pos.left,
+        size: pos.size,
+        line:
+          typeof pos.line === "number" &&
+          Number.isSafeInteger(pos.line) &&
+          pos.line >= 0 &&
+          pos.line <= (pos.size ?? -1)
+            ? pos.line
+            : undefined,
+        offset: Number.isFinite(pos.offset) ? pos.offset : undefined,
+      });
   }
   saveState = () => {
-    for (const [pane, { view, file }] of this.views) this.record(pane, file, view);
-    try {
-      localStorage.setItem(this.positionKey, JSON.stringify([...this.positions].slice(-160)));
-    } catch {
-      /* no room */
-    }
+    this.pdfPositions.save();
+    for (const [pane, { view, file, tab }] of this.views) this.record(pane, file, tab, view);
+    const value = JSON.stringify([...this.positions].slice(-160), (k, v) =>
+      k === "snapshot" ? undefined : v,
+    );
+    saveView(this.positionKey, value);
   };
-  record(pane: string, file: string, view: EditorView) {
-    const pos = getPosition(view);
-    for (const key of [pane + "/" + file, file]) {
+  record(pane: string, file: string, tab: string, view: EditorView) {
+    const pos = getPosition(view, file);
+    for (const key of [pane + "/" + tab, file]) {
       this.positions.delete(key);
       this.positions.set(key, pos);
     }
     if (this.positions.size > 300)
       for (const k of [...this.positions.keys()].slice(0, 90)) this.positions.delete(k);
   }
-  initial(pane: string, file: string) {
-    return this.positions.get(pane + "/" + file) ?? this.positions.get(file);
+  initial(pane: string, file: string, tab: string) {
+    return this.positions.get(pane + "/" + tab) ?? this.positions.get(file);
+  }
+  protected remapPositions(file: string, changes: ChangeSet) {
+    // An edit or pull can land between choosing the row and its reveal frame.
+    for (const next of this.pending.values())
+      if (next.file === file && next.seek?.indexed) next.seek = projectHit(next.seek, changes);
+    // The same reading position is also the fallback for a new split.
+    // Map shared objects exactly once. Persistent entries can predate a
+    // buffer eviction, so clip them to the old document before mapping.
+    const seen = new Set<Position>();
+    for (const pos of this.positions.values()) {
+      if (pos.file !== file || seen.has(pos)) continue;
+      seen.add(pos);
+      const { anchor, head } = pos;
+      const a = changes.mapPos(
+        Math.max(0, Math.min(anchor, changes.length)),
+        anchor < head ? 1 : -1,
+      );
+      const b =
+        anchor === head
+          ? a
+          : changes.mapPos(Math.max(0, Math.min(head, changes.length)), head < anchor ? 1 : -1);
+      pos.head = b;
+      pos.anchor = (a - b) * (anchor - head) < 0 ? b : a;
+      pos.snapshot = pos.size === changes.length ? pos.snapshot?.map(changes) : undefined;
+      // The effect lives only in memory. Persist its reading anchor too,
+      // so a reload after an edit above it keeps the same line in view.
+      if (pos.line !== undefined)
+        pos.line = pos.size === changes.length ? changes.mapPos(pos.line, 1) : undefined;
+      pos.size = changes.newLength;
+    }
   }
   get view() {
     return this.views.get(this.w.state.layout.focused)?.view;
   }
-  register(pane: string, file: string, view: EditorView) {
-    this.views.set(pane, { file, view });
+  register(pane: string, file: string, tab: string, view: EditorView) {
+    this.views.set(pane, { file, tab, view });
     const next = this.pending.get(pane);
-    if (next && next.file === file) this.arrive(pane, next);
+    if (next && next.file === file && next.tab === tab) this.arrive(pane, next);
     return () => {
-      this.record(pane, file, view);
-      this.views.delete(pane);
+      this.record(pane, file, tab, view);
+      if (this.views.get(pane)?.view === view) this.views.delete(pane);
     };
+  }
+  // A slow note can finish opening after the user has moved into search.
+  // Keep its pending seek, but let the new keyboard target retain focus.
+  protected keepFocus() {
+    const next = this.pending.get(this.w.state.layout.focused);
+    if (next) next.focus = false;
   }
   private arrive(pane: string, next: Arrival) {
     requestAnimationFrame(() => {
       if (this.pending.get(pane) !== next) return;
       const info = this.views.get(pane);
-      if (!info || info.file !== next.file) return;
+      if (!info || info.file !== next.file || info.tab !== next.tab) return;
       this.pending.delete(pane);
       const { view } = info;
       if (next.seek) {
@@ -108,33 +228,101 @@ export class Navigation {
       // A Tab can reach a link or widget before this frame. Respect that
       // focus instead of moving it back to the editor after the command.
       if (
-        next.focus &&
+        (next.focus ?? !this.w.state.mobile) &&
         !this.w.state.layer &&
         this.w.state.layout.focused === pane &&
         !view.dom.contains(view.dom.ownerDocument.activeElement)
-      )
+      ) {
+        // Only explicit keyboard requests (new notes) should start a writing
+        // session. A wide phone in landscape may otherwise autofocus on visit.
+        if (next.focus && editOnPhone(view)) return;
         view.focus();
+      }
     });
   }
-  bring(layout: Layout, seek?: Seek, focus = !this.w.state.mobile) {
-    const file = active(layout).current;
+  bring(layout: Layout, seek?: Seek, focus?: boolean) {
+    const file = fileIn(active(layout));
     if (this.w.vault.entries.get(file)?.kind !== "note") return;
-    const next = { file, seek, focus };
+    const next = { file, tab: active(layout).current, seek, focus };
     this.pending.set(layout.focused, next);
     this.arrive(layout.focused, next);
   }
-  protected visit(layout: Layout, seek?: Seek, keyboard = !this.w.state.mobile) {
-    const file = active(layout).current;
+  protected visit(layout: Layout, seek?: Seek, keyboard?: boolean) {
+    const file = fileIn(active(layout));
     const recents = file
       ? [file, ...this.w.state.recents.filter((x) => x !== file).slice(0, 49)]
       : this.w.state.recents;
     this.w.update({ layout, recents, layer: undefined, drawer: undefined, leader: false });
     this.bring(layout, seek, keyboard);
   }
+  private headingRequest = 0;
+  private outlines = new WeakMap<Text, Promise<NoteMetadata["headings"]>>();
+  // Use one worker parse per immutable draft, even as the user filters the
+  // palette. Never parse a large document for every character they type.
+  private draftOutline(doc: Text) {
+    let task = this.outlines.get(doc);
+    if (!task) {
+      task = this.w.index.draftHeadings(doc.toString());
+      this.outlines.set(doc, task);
+      void task.catch(() => this.outlines.delete(doc));
+    }
+    return task;
+  }
+  async outline(source: Entry) {
+    const buffer = this.w.documents.get(source);
+    const { doc } = buffer;
+    const headings =
+      buffer.pending || buffer.basis !== source
+        ? await this.draftOutline(doc)
+        : ((await this.w.index.metadata(source.id))?.headings ?? []);
+    return { doc, headings };
+  }
+  async openHeading(source: Entry, heading: Span) {
+    const request = ++this.headingRequest;
+    const { w } = this;
+    const changed = () => w.notify("This heading changed.");
+    if (source !== w.current || source.kind !== "note" || source.deleted) return changed();
+    const buffer = w.documents.get(source);
+    const seek = buffer.basis === source && projectHit(heading, buffer.pending);
+    if (!seek) return changed();
+
+    if (buffer.pending) {
+      // The normal path uses the saved outline immediately. For an unsaved
+      // document, also rule out a prefix or fence that invalidated this row.
+      // Never resolve by title. Identical headings can share a page.
+      const { layout, layer, drawer, detail } = w.state;
+      const focused = document.activeElement;
+      const { doc } = buffer;
+      const rows = await this.draftOutline(doc);
+      if (
+        request !== this.headingRequest ||
+        w.state.layout !== layout ||
+        w.state.layer !== layer ||
+        w.state.drawer !== drawer ||
+        w.state.detail !== detail ||
+        document.activeElement !== focused ||
+        buffer.doc !== doc
+      )
+        return;
+      if (!rows.some((row) => row.from === seek.from && row.to === seek.to)) return changed();
+    }
+    this.open(source.id, { seek });
+  }
+  openHit(hit: SearchHit, beside: boolean) {
+    const side = beside ? "right" : undefined;
+    if (hit.to <= hit.from) return this.open(hit.id, { side });
+    const entry = this.w.vault.entries.get(hit.id);
+    if (!entry || entry.deleted || entry.kind !== "note") return;
+    const buffer = this.w.documents.get(entry);
+    const seek = buffer.basis === entry && projectHit(hit, buffer.pending);
+    if (!seek) return this.w.notify("This match changed.");
+    this.open(hit.id, { side, seek });
+  }
   open = (
     file: string,
-    opts: { pane?: string; side?: Side; seek?: Seek; keyboard?: boolean } = {},
+    opts: { pane?: string; tab?: string; side?: Side; seek?: Seek; keyboard?: boolean } = {},
   ) => {
+    this.headingRequest++;
     const { vault, state } = this.w,
       entry = vault.entries.get(file);
     if (!entry || entry.deleted) {
@@ -147,7 +335,16 @@ export class Navigation {
       if (next === state.layout)
         return this.w.notify("Up to " + MAX_PANES + " panes fit in one window.");
       const info = this.views.get(target);
-      if (info && info.file === file) this.record(target, file, info.view);
+      const pane = panes(state.layout.root).find((p) => p.id === target);
+      const source = opts.tab ?? (pane && fileIn(pane) === file ? pane.current : undefined);
+      if (source) {
+        this.pdfPositions.copy(target, source, next.focused, active(next).current);
+        const pos =
+          info?.tab === source && info.file === file
+            ? getPosition(info.view, file)
+            : this.initial(target, file, source);
+        if (pos) this.positions.set(next.focused + "/" + active(next).current, { ...pos });
+      }
       this.visit(next, opts.seek, opts.keyboard);
     } else this.visit(openTab(state.layout, file, target), opts.seek, opts.keyboard);
   };
@@ -158,33 +355,117 @@ export class Navigation {
   focus(pane: string, place = false) {
     const layout = focus(this.w.state.layout, pane);
     if (this.w.state.layout !== layout) this.w.update({ layout });
-    if (place) this.bring(layout);
+    if (!place || layout.focused !== pane) return;
+    // Keyboard moves must hand off input before the next key, even when
+    // the destination has no editor (a PDF, an image or an empty pane).
+    const target = active(layout);
+    const mounted = this.views.get(pane);
+    if (mounted?.tab === target.current && mounted.file === fileIn(target)) {
+      mounted.view.focus();
+      if (mounted.view.dom.contains(document.activeElement)) {
+        this.pending.delete(pane);
+        return;
+      }
+    }
+    document
+      .querySelector<HTMLElement>('[data-pane-surface="' + CSS.escape(pane) + '"]')
+      ?.focus({ preventScroll: true });
+    // A newly mounted editor can take over from the surface once ready.
+    this.bring(layout);
   }
-  closeTab = (file = this.w.active, id = this.w.pane.id) => {
+  selectTab(key: string, id = this.w.pane.id) {
     const { layout } = this.w.state;
-    if (!file && panes(layout.root).length > 1) return this.closePane(id);
-    const next = closeTab(layout, file, id);
+    const next = selectTab(layout, key, id);
+    if (next !== layout) this.visit(next);
+  }
+  duplicateTab() {
+    const { layout } = this.w.state;
+    const source = tabIn(active(layout));
+    if (!source) return;
+    const next = duplicateTab(layout);
+    const view = this.views.get(layout.focused);
+    const initial =
+      view?.tab === source.id
+        ? getPosition(view.view, source.file)
+        : this.initial(layout.focused, source.file, source.id);
+    this.pdfPositions.copy(layout.focused, source.id, next.focused, active(next).current);
+    if (initial) this.positions.set(layout.focused + "/" + active(next).current, { ...initial });
+    this.visit(next);
+  }
+  closeTab = (key = this.w.pane.current, id = this.w.pane.id) => {
+    const { layout } = this.w.state;
+    if (!key && panes(layout.root).length > 1) return this.closePane(id);
+    const pane = panes(layout.root).find((p) => p.id === id);
+    const tab = pane && tabIn(pane, key);
+    if (!tab) return;
+    const next = closeTab(layout, key, id);
     // A delayed :wq may finish after its tab moved or closed. A background
     // close must leave the current pane, editor and any open palette alone.
     if (next === layout) return;
-    this.closed = [file, ...this.closed.slice(0, 24)];
-    if (id === layout.focused && file === this.w.active) this.visit(next);
+    this.closed = [
+      { pane: id, tab },
+      ...this.closed.filter((item) => item.pane !== id || item.tab.id !== key).slice(0, 24),
+    ];
+    if (id === layout.focused && key === this.w.pane.current) this.visit(next);
     else this.w.update({ layout: next });
   };
+  protected reopen() {
+    const { layout } = this.w.state;
+    while (this.closed.length) {
+      const { pane, tab } = this.closed.shift()!;
+      const file = this.w.vault.entries.get(tab.file);
+      if (!file || file.deleted) continue;
+      const destination = focus(layout, pane);
+      if (destination.focused === pane) return this.visit(reopenTab(destination, tab));
+      // Closing the final tab may have removed its pane. Its primary key
+      // can already belong to a different view in the remaining pane.
+      const next = { file: tab.file, id: crypto.randomUUID() };
+      const pos = this.positions.get(pane + "/" + tab.id);
+      if (pos) this.positions.set(destination.focused + "/" + next.id, pos);
+      this.pdfPositions.copy(pane, tab.id, destination.focused, next.id);
+      this.undoMemory.move(pane, tab.id, destination.focused, next.id);
+      return this.visit(reopenTab(destination, next));
+    }
+  }
   closePane(id = this.w.pane.id) {
     this.visit(closePane(this.w.state.layout, id));
   }
   nextTab(delta: number) {
     const { tabs, current } = this.w.pane;
-    if (tabs.length) this.open(tabs[(tabs.indexOf(current) + delta + tabs.length) % tabs.length]);
+    if (tabs.length)
+      this.selectTab(
+        tabs[(tabs.findIndex((t) => t.id === current) + delta + tabs.length) % tabs.length].id,
+      );
   }
   zoom() {
     this.visit(zoom(this.w.state.layout));
   }
-  drop(src: string, dst: string, file: string, where?: Side, copy = false, before?: string) {
-    const entry = this.w.vault.entries.get(file);
+  drop(src: string, dst: string, key: string, where?: Side, copy = false, before?: string) {
+    const { layout } = this.w.state;
+    const from = panes(layout.root).find((p) => p.id === src);
+    const file = from ? tabIn(from, key)?.file : key;
+    const entry = file && this.w.vault.entries.get(file);
     if (!entry || entry.deleted) return;
-    this.visit(drop(this.w.state.layout, src, dst, file, where, copy, before));
+    const next = drop(layout, src, dst, key, where, copy, before);
+    if (next === layout) return;
+    if (from) {
+      const view = this.views.get(src);
+      const pos =
+        view?.tab === key ? getPosition(view.view, entry.id) : this.initial(src, entry.id, key);
+      const target = active(next);
+      this.pdfPositions.copy(src, key, next.focused, target.current);
+      if (pos) this.positions.set(next.focused + "/" + target.current, { ...pos });
+      if (!copy && next.focused !== src) {
+        // The outgoing editor is still attached. Transfer its history before
+        // the destination mounts, and leave it out of the source's Back stack.
+        if (view?.tab === key) {
+          this.undoMemory.remember(src, key, view.view.state, entry.id);
+          this.transferred.add(view.view);
+        }
+        this.undoMemory.move(src, key, next.focused, target.current);
+      }
+    }
+    this.visit(next);
   }
   travel(dir: "back" | "forward") {
     const layout = travel(this.w.state.layout, dir, (id) => {
@@ -213,7 +494,11 @@ export class Navigation {
     return document.activeElement?.closest<HTMLElement>("[data-tree-file]")?.dataset.treeFile;
   }
   pick(mode: Mode, query?: string, treeFile = this.treeFile) {
-    this.w.layer({ type: "palette", mode, query, treeFile });
+    // Segment switches stay in the same UIKit sheet. A command ends its
+    // invocation before opening another palette, even if React batches both.
+    const { layer } = this.w.state;
+    const invocation = layer?.type === "palette" ? layer.invocation : crypto.randomUUID();
+    this.w.layer({ type: "palette", mode, query, treeFile, invocation });
   }
   reveal(path: string) {
     const parts = directory(path).split("/").filter(Boolean);
@@ -223,27 +508,13 @@ export class Navigation {
     this.w.treePosition.reveal = path;
     this.w.update({
       sidebar: { ...sidebar, expanded: [...expanded], open: true },
+      vaultSearch: undefined,
       zen: false,
       drawer: mobile ? "left" : undefined,
     });
   }
   async follow(source: Entry, target: string, syntax: "wiki" | "markdown", beside: boolean) {
-    if (external.test(target)) {
-      if (!/^https?:\/\//i.test(target) || !URL.canParse(target)) {
-        this.w.notify("Only local files and web links can be opened.");
-        return;
-      }
-      const url = new URL(target);
-      if (url.username || url.password || url.href.length > 8192) {
-        this.w.notify("This link can’t be opened.");
-        return;
-      }
-      if (window.damaiNative?.openWeb) {
-        if (!(await window.damaiNative.openWeb(url.href)))
-          this.w.notify("Unable to open this link.");
-      } else window.open(url.href, "_blank", "noopener,noreferrer");
-      return;
-    }
+    if (external.test(target)) return openWebsite(target, (message) => this.w.notify(message));
     const { destination: name, fragment } = destination(target);
     const found = name
       ? await this.w.index.resolve(source.id, target, syntax)

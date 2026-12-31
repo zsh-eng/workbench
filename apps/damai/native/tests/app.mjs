@@ -85,6 +85,9 @@ await test("packaged workspace imports across native batches and exports the sam
   assert(apk["classes.dex"] && apk["assets/web/damai-native.js"]);
   assert(!apk["assets/web/sw.js"]);
   const hub = strFromU8(apk["assets/web/damai-hub.txt"]);
+  const journal = strFromU8(apk["assets/web/damai-connect.txt"])
+    .split("\n")
+    .find((url) => url.endsWith("/api/journal"));
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({
@@ -140,8 +143,9 @@ await test("packaged workspace imports across native batches and exports the sam
         await page.evaluate(() => [
           window.damaiNative.platform,
           window.damaiNative.hubOrigin ?? "",
+          window.damaiNative.journalOrigin ?? "",
         ]),
-        ["android", hub],
+        ["android", hub, journal ? new URL(journal).origin : ""],
       );
       await page.evaluate(connect, { folder, single });
       await page.waitForFunction(() => window.provider.status && window.provider.keys);

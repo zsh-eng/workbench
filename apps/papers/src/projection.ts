@@ -17,7 +17,7 @@ const manifest = z.object({
   // Reserve the exact figure space before the local PDF worker loads.
   localTextPages: z.optional(z.array(z.int().check(z.positive()))),
   pageAspect: z.optional(z.array(z.number().check(z.gte(0.01), z.lte(100)))),
-  model: z.literal("gemini-helium-low"),
+  model: z.enum(["gemini-helium-low", "manual"]),
   metadata: z.optional(metadataSchema),
 });
 export type Projection = z.infer<typeof manifest>;

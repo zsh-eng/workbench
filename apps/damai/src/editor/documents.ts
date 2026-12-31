@@ -57,10 +57,12 @@ function project(before: Text, after: string, edits?: Edit[]) {
   return { changes, doc: changes.apply(before) };
 }
 
+type Observer = (file: string, changes: ChangeSet) => void;
 export class Buffer {
   private views = new Set<EditorView>();
   private unobserve?: () => void;
   private base: Entry;
+  private observers = new Set<() => void>();
   private content: Text;
   private draft?: Draft;
   private edits?: ChangeDesc;
@@ -79,9 +81,27 @@ export class Buffer {
     private problem: Problems,
     private retry: () => void,
     private prepare?: () => void,
+    private changed?: Observer,
   ) {
     this.base = entry;
     this.content = Text.of(entry.text.split("\n"));
+  }
+  // Render-only consumers resolve against this exact immutable base.
+  // Pending offsets are projected on receipt, never by comparing plaintext.
+  get basis() {
+    return this.base;
+  }
+  get pending() {
+    return this.edits;
+  }
+  observeBase(fn: () => void) {
+    this.observers.add(fn);
+    return () => {
+      this.observers.delete(fn);
+    };
+  }
+  private changedBase() {
+    for (const fn of this.observers) fn();
   }
   get doc() {
     return this.content;
@@ -136,17 +156,20 @@ export class Buffer {
       unbind();
       clearTimeout(settling);
       this.views.delete(view);
-      if (!this.open) {
-        this.unobserve?.();
-        this.unobserve = undefined;
-      }
+      // The buffer stays in the bounded inactive set. A hidden tab needs
+      // exact spans for history and selection, even without a mounted view.
       this.composing.delete(view);
       this.accept();
       this.save();
     };
     return { rebind, detach };
   }
+  release() {
+    this.unobserve?.();
+    this.unobserve = undefined;
+  }
   private send(changes: ChangeSet, except?: EditorView) {
+    this.changed?.(this.base.id, changes);
     for (const view of this.views) {
       if (view === except) continue;
       view.dispatch({
@@ -168,6 +191,7 @@ export class Buffer {
     if (after) after.edits = after.edits.composeDesc(delta);
     const draft = (this.draft = {
       actor: this.vault.actor,
+      order: this.vault.nextDraftOrder(),
       id: this.base.id,
       base: this.base,
       token: crypto.randomUUID(),
@@ -192,6 +216,16 @@ export class Buffer {
     this.deadline ??= setTimeout(() => this.save(), 1800);
     this.send(changes, view);
   }
+  // The native editor acknowledges a batch only after this replica can
+  // recover it. Coalesce durable CRDT checkpoints just as for web typing.
+  async journaled() {
+    if (!this.draft) return;
+    try {
+      await this.pendingIO;
+    } catch {
+      await this.flush();
+    }
+  }
   replace(text: string) {
     const changes = textChange(this.content.toString(), text);
     if (!changes.empty) this.edit(undefined, changes, changes.apply(this.content));
@@ -206,12 +240,15 @@ export class Buffer {
     const edits =
       this.merged?.latest === latest ? this.merged.edits : this.vault.editsFrom(this.base);
     this.merged = undefined;
-    if (latest.text !== this.base.text) {
+    // Replacing a line with the same text assigns new Loro character
+    // IDs. Open views must map unseen edits and undo across it too.
+    if (edits?.length || latest.text !== this.base.text) {
       const { changes, doc } = project(this.content, latest.text, edits);
       this.content = doc;
       this.send(changes);
     }
     this.base = latest;
+    this.changedBase();
   }
   save() {
     void this.flush().catch(this.problem);
@@ -240,9 +277,11 @@ export class Buffer {
       await this.vault.commit([entry], { derivedFrom: this.base, draft });
       // A pull may finish while the editor waits for its checkpoint or
       // maps the merge. Use the current row and retry only the mapping.
-      while (this.open && this.draft === draft) {
+      // Parked views still need the precise delta between concurrent edits.
+      // A single prefix/suffix diff can erase an undo event in that gap.
+      while (this.unobserve && this.draft === draft) {
         const latest = this.vault.entries.get(entry.id);
-        if (!latest || latest.text === entry.text || this.vault.editsFrom(entry)) break;
+        if (!latest || latest.snapshot === entry.snapshot || this.vault.editsFrom(entry)) break;
         const edits = await incomingEdits(entry, latest).catch(() => undefined);
         if (this.vault.entries.get(entry.id) !== latest) continue;
         if (edits?.length && this.draft === draft) this.merged = { latest, edits };
@@ -258,6 +297,7 @@ export class Buffer {
         this.draft = advanceDraft(this.draft, draft.token, entry);
         this.edits = following.edits;
       }
+      this.changedBase();
     })();
     try {
       await this.checkpoint;
@@ -277,8 +317,20 @@ const writerLock = (id: string) => "damai.writer." + id;
 export class Documents {
   private writer = new WriterClient();
   private buffers = new Map<string, Buffer>();
+  private observers = new Set<Observer>();
+  observeChanges(listener: Observer) {
+    this.observers.add(listener);
+    return () => {
+      this.observers.delete(listener);
+    };
+  }
+  private changed: Observer = (file, changes) => {
+    for (const fn of this.observers) fn(file, changes);
+  };
   private release: () => void;
   private unlock?: () => void;
+  private waiting = new Set<string>();
+  private watches = new AbortController();
   private recovering?: Promise<number>;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private retryDelay = 1000;
@@ -333,6 +385,25 @@ export class Documents {
       if (this.retryRecovery) this.schedule();
     }));
   }
+  private watch(actor: string, locks: LockManager) {
+    if (this.waiting.has(actor)) return;
+    this.waiting.add(actor);
+    const { signal } = this.watches;
+    // Do not wait for another live writer to quit during startup.
+    // Observe its eventual release and re-check the journal after this
+    // recovery cycle, outside the lock itself.
+    void locks
+      .request(writerLock(actor), { signal }, () => {})
+      .then(async () => {
+        await this.recovering;
+        this.waiting.delete(actor);
+        if (!signal.aborted) await this.recover();
+      })
+      .catch((e) => {
+        this.waiting.delete(actor);
+        if (!signal.aborted) this.problem(e);
+      });
+  }
   private async restoreDrafts() {
     const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
     // A live tab owns its journal until it closes or crashes.
@@ -350,19 +421,41 @@ export class Documents {
           .catch(reject);
       });
     let recovered = 0;
-    for (const draft of await this.vault.drafts()) {
-      if (draft.actor === this.vault.actor) continue;
+    for (const candidate of await this.vault.candidates()) {
+      if (candidate.actor === this.vault.actor) continue;
       const restore = async () => {
+        const draft = await this.vault.claimDraft(
+          candidate.actor,
+          candidate.id,
+          locks ? undefined : Date.now() - 120_000,
+        );
+        if (draft === "busy") {
+          this.retryRecovery = true;
+          return;
+        }
+        if (!draft) return;
         if (!draft.text.isWellFormed())
           throw Error("A draft contains an incomplete character. It remains on this device.");
         const latest = this.vault.entries.get(draft.id);
         const options = { draft, recovering: true };
-        if (
+        const owned = locks && !draft.separate;
+        const exact =
+          owned &&
           latest &&
-          (latest.text === draft.text ||
-            (latest.text === draft.base.text && latest.snapshot === draft.base.snapshot))
-        ) {
-          const entry = latest.text === draft.text ? latest : await this.write(draft);
+          latest.text === draft.base.text &&
+          latest.snapshot === draft.base.snapshot;
+        // Two independent moves can each leave the string unchanged.
+        // Replay from our own base and let Loro merge into the latest
+        // snapshot. An unresolved preceding checkpoint may already have
+        // incorporated a prefix, so don't replay that ambiguous draft.
+        const moved =
+          owned &&
+          !draft.after &&
+          draft.edits?.length &&
+          draft.base.text === draft.text &&
+          latest?.text === draft.text;
+        if (latest && (exact || latest.text === draft.text)) {
+          const entry = exact || moved ? await this.write(draft) : latest;
           try {
             if ((await this.vault.commit([entry], { ...options, unchanged: [latest] })).length)
               recovered++;
@@ -380,10 +473,11 @@ export class Documents {
       };
       try {
         if (locks)
-          await locks.request(writerLock(draft.actor), { ifAvailable: true }, (lock) =>
-            lock ? restore() : undefined,
+          await locks.request(writerLock(candidate.actor), { ifAvailable: true }, (lock) =>
+            lock ? restore() : this.watch(candidate.actor, locks),
           );
-        else if (Date.now() - draft.at > 120_000) await restore();
+        else if (Date.now() - candidate.at > 120_000) await restore();
+        else this.retryRecovery = true;
       } catch (error) {
         // The journal survives a failed restore. Other drafts remain independent.
         if (error instanceof EngineUnavailable) this.retryRecovery = true;
@@ -402,10 +496,12 @@ export class Documents {
         this.problem,
         this.schedule,
         this.write === this.writer.write ? this.writer.prepare : undefined,
+        this.changed,
       );
       if (this.buffers.size >= 18) {
         for (const [id, b] of this.buffers)
           if (!b.busy && !b.open) {
+            b.release();
             this.buffers.delete(id);
             break;
           }
@@ -459,10 +555,13 @@ export class Documents {
   async close() {
     await this.recovering?.catch(this.problem);
     await this.flush();
+    this.watches.abort();
     this.unlock?.();
     this.release();
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    for (const buffer of this.buffers.values()) buffer.release();
+    this.observers.clear();
     this.writer.close();
     if (typeof window !== "undefined") {
       window.removeEventListener("online", this.reconnect);

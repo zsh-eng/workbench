@@ -27,6 +27,33 @@ async function markdown(page: Page) {
   return readFile(await (await promise).path(), "utf8");
 }
 
+// An installed service worker would satisfy this request from its precache.
+test.describe("cold note engine", () => {
+  test.use({ serviceWorkers: "block" });
+  test("a failed WASM request can be retried without reloading the library", async ({ page }) => {
+    let requests = 0;
+    await page.route("**/assets/loro_wasm_bg-*.wasm", (route) =>
+      ++requests === 1 ? route.abort("failed") : route.continue(),
+    );
+    await page.goto("/");
+    const started = await page.evaluate(() => performance.timeOrigin);
+    await button(page, "New note").click();
+    await expect(page.locator(".writing-desk").getByRole("alert")).toBeVisible();
+    expect(requests).toBe(1);
+    await button(page, "Close note").click();
+    await expect(page.locator(".paper-link")).toHaveCount(0);
+    await button(page, "New note").click();
+    await expect(edit(page)).toBeFocused();
+    await page.keyboard.insertText("# Reconnected\n\nThe first successful edit.");
+    await button(page, "Save note").click();
+    await expect(page.locator(".note-page h1")).toHaveText("Reconnected");
+    await button(page, "Write in this note").click();
+    await expect(edit(page)).toContainText("The first successful edit.");
+    expect(requests).toBe(2);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(started);
+  });
+});
+
 test("live Markdown, tasks, table columns, inline and display math, and Pele remain local", async ({
   page,
   context,
@@ -82,8 +109,8 @@ test("keyboard formatting, command insertion, basic Vim, and undo leave no key e
   await begin(page);
   await page.keyboard.type("Important");
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.press("ControlOrMeta+b");
-  expect(await markdown(page)).toBe("**Important**");
+  await page.keyboard.press("ControlOrMeta+i");
+  expect(await markdown(page)).toBe("*Important*");
   await edit(page).focus();
   await page.keyboard.press("ControlOrMeta+z");
   expect(await markdown(page)).toBe("Important");
@@ -145,6 +172,10 @@ test("quote links return to the original passage and keep the draft in place whi
   await expect(quote).toHaveText("Passage");
   await quote.click();
   await expect(page.locator(".rail-entry.focused")).toContainText("A short introduction");
+  const summary = page.locator(".rail-entry .note-summary");
+  await expect(summary).toContainText("A short introduction");
+  await expect(summary).toContainText("· Passage");
+  await expect(summary).not.toContainText(">");
   await expect(page.locator(".article mark")).toContainText("A short introduction");
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }),
@@ -793,7 +824,7 @@ test("live formatting preserves plain Markdown, a normal Vim block, and quiet ya
   const height = () => block.evaluate((el) => el.getBoundingClientRect().height);
   const normal = await height();
   expect(normal).toBeGreaterThan(12);
-  for (const key of ["z", "z", "j", "g", "g"]) {
+  for (const key of ["z", "z", "j", "g", "g", "d", "Escape", "y", "Escape", "c", "Escape"]) {
     await page.keyboard.press(key);
     await page.evaluate(() => new Promise(requestAnimationFrame));
     expect(await height()).toBeCloseTo(normal, 0);
@@ -918,4 +949,32 @@ test("long image and note labels cannot put half a glyph into the editing histor
   await button(page, "Edit note").click();
   await expect(page.locator(".live-block img")).toHaveAttribute("src", /^blob:/);
   expect(await markdown(page)).toBe(saved);
+});
+
+test("Vim finds on input, handles paste and removes cancelled results without a delayed repaint", async ({
+  page,
+}) => {
+  await start(page);
+  await begin(page);
+  await page.keyboard.insertText("Start here.\nHarbour harbour HARBOUR\nÉtude étude");
+  await button(page, "Vim mode").click();
+  await page.keyboard.type("gg0/");
+  const prompt = page.getByRole("textbox", { name: "Search forward" });
+  await expect(prompt).toBeFocused();
+  const hits = edit(page).locator(".cm-vimMatch");
+  await page.keyboard.insertText("harb");
+  expect(await hits.allTextContents()).toEqual(["Harb", "harb", "HARB"]);
+  await prompt.fill("Étu");
+  expect(await hits.allTextContents()).toEqual(["Étu"]);
+  await prompt.fill("étu");
+  expect(await hits.allTextContents()).toEqual(["Étu", "étu"]);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(90);
+  await expect(edit(page).locator(".cm-searchMatch")).toHaveCount(0);
+  await expect(page.locator(".cm-fat-cursor.cm-cursor-primary")).toHaveText("S");
+  await page.keyboard.type("/harbour");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".cm-fat-cursor.cm-cursor-primary")).toHaveText("H");
+  await page.keyboard.press("n");
+  await expect(page.locator(".cm-fat-cursor.cm-cursor-primary")).toHaveText("h");
 });

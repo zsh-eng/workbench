@@ -6,10 +6,37 @@ import { MessageChannel } from "node:worker_threads";
 
 const source = readFileSync(new URL("../bridge.js", import.meta.url), "utf8");
 
-function android(t, receive) {
+await test("only opted-in web surfaces expose their own immutable Journal origin", () => {
+  for (const platform of ["macos", "android", "ios"]) {
+    for (const hubOrigin of ["", "https://notes.example"]) {
+      for (const journalOrigin of ["", "https://journal.example", hubOrigin]) {
+        const window = new EventTarget();
+        window.top = window;
+        runInNewContext(source, {
+          window,
+          document: { currentScript: { dataset: { platform, hubOrigin, journalOrigin } } },
+        });
+        const bridge = window.damaiNative;
+        assert(Object.isFrozen(bridge));
+        assert.equal(
+          typeof bridge.pickJournalBackup,
+          platform === "ios" ? "undefined" : "function",
+        );
+        assert.equal(
+          typeof bridge.saveJournalBackup,
+          platform === "ios" ? "undefined" : "function",
+        );
+        assert.equal(bridge.hubOrigin ?? "", hubOrigin);
+        assert.equal(bridge.journalOrigin ?? "", platform === "ios" ? "" : journalOrigin);
+      }
+    }
+  }
+});
+
+function android(t, receive, active = true) {
   const window = new EventTarget();
   window.top = window;
-  window.navigator = { userActivation: { isActive: true } };
+  window.navigator = { userActivation: { isActive: active } };
   const { port1, port2 } = new MessageChannel();
   t.after(() => {
     port1.close();
@@ -62,6 +89,7 @@ await test("Android receives its port without requesting documents and emits a s
     if (packet.op === "read")
       return { result: { parts: packets.shift(), done: packets.length === 0 } };
     if (packet.op === "write") exported.push(Buffer.from(packet.data, "base64"));
+    if (packet.op === "save") assert.equal(packet.size, payload.length);
     return { result: true };
   });
   assert.equal(native.platform, "android");
@@ -149,6 +177,121 @@ await test(
   },
 );
 
+await test("Journal photos share the document queue and retain originals separately from previews", async (t) => {
+  const calls = [];
+  let result = true;
+  let parts = [
+    { data: "YQ==", more: true },
+    {
+      path: "original.heic",
+      type: "image/heic",
+      modified: 42,
+      takenAt: 31,
+      width: 4032,
+      height: 2268,
+      data: "Yg==",
+      preview: "Yw==",
+    },
+  ];
+  const native = android(t, (packet) => {
+    calls.push(packet);
+    if (packet.op === "read") return { result: { parts, done: true } };
+    return { result };
+  });
+  const picking = native.pickJournalPhotos(false);
+  await assert.rejects(native.pickFiles(), /current file transfer/);
+  await assert.rejects(native.saveBlob(new Blob(), "a.zip"), /current file transfer/);
+  const [photo] = await picking;
+  assert.equal(photo.file.name, "original.heic");
+  assert.equal(photo.file.type, "image/heic");
+  assert.equal(photo.file.lastModified, 42);
+  assert.equal(photo.takenAt, 31);
+  assert.equal(photo.width, 4032);
+  assert.equal(photo.height, 2268);
+  assert.equal(await photo.file.text(), "ab");
+  assert.equal(photo.preview.type, "image/jpeg");
+  assert.equal(await photo.preview.text(), "c");
+  assert.deepEqual(calls, [
+    { op: "journalPhotos", camera: false },
+    { op: "read" },
+    { op: "reset" },
+  ]);
+  parts = [{ error: "Too large" }];
+  await assert.rejects(native.pickJournalPhotos(true), /Too large/);
+  result = false;
+  assert.equal((await native.pickJournalPhotos(true)).length, 0);
+  assert.deepEqual(calls.slice(-2), [{ op: "journalPhotos", camera: true }, { op: "reset" }]);
+  assert.equal((await native.pickFiles()).length, 0);
+});
+
+await test("Journal media requires a current user gesture", async (t) => {
+  const native = android(t, () => assert.fail("Unexpected device request"), false);
+  await assert.rejects(native.pickJournalPhotos(false), /Tap the photo button/);
+  await assert.rejects(native.pickJournalBackup(), /Tap Restore/);
+});
+
+await test("Journal opens one disk-backed archive without reading it over the bridge", async () => {
+  for (const platform of ["macos", "android"]) {
+    const window = new EventTarget();
+    window.top = window;
+    window.navigator = { userActivation: { isActive: true } };
+    let input;
+    const document = {
+      currentScript: { dataset: { platform } },
+      body: {
+        append(element) {
+          assert.equal(input, undefined);
+          input = element;
+        },
+      },
+      createElement(tag) {
+        assert.equal(tag, "input");
+        return {
+          click() {
+            assert.equal(this.type, "file");
+            assert.equal(this.accept, "application/x-tar");
+            assert.ok(!this.multiple);
+          },
+          remove() {
+            assert.equal(this.onchange, null);
+            input = undefined;
+          },
+        };
+      },
+    };
+    runInNewContext(source, { window, document });
+    const native = window.damaiNative;
+    const file = new File([], "Journal.TAR");
+    Object.defineProperty(file, "size", { value: 2 ** 31 + 1 });
+    file.slice = file.arrayBuffer = () => assert.fail("Picker read the archive");
+    const select = (...files) => {
+      const pending = native.pickJournalBackup();
+      input.files = files;
+      input.onchange(new Event("change"));
+      return pending;
+    };
+    assert.equal(await select(file), file);
+    await assert.rejects(select(file, file), /one nonempty/);
+    await assert.rejects(select(new File([], "empty.tar")), /one nonempty/);
+    await assert.rejects(select(new File(["x"], "not.tar.zip")), /one nonempty/);
+    await assert.rejects(select(new File(["x"], "../outside.tar")), /one nonempty/);
+    const cancelled = native.pickJournalBackup();
+    await assert.rejects(native.pickFiles(), /current file transfer/);
+    input.oncancel(new Event("cancel"));
+    assert.equal(await cancelled, undefined);
+    const controller = new AbortController();
+    const picking = native.pickJournalBackup(controller.signal);
+    controller.abort();
+    await assert.rejects(picking, { name: "AbortError" });
+    await assert.rejects(native.pickJournalBackup(controller.signal), { name: "AbortError" });
+    const leaving = native.pickJournalBackup();
+    window.dispatchEvent(new Event("pagehide"));
+    assert.equal(await leaving, undefined);
+    assert.equal(await select(file), file);
+    assert.equal(input, undefined);
+  }
+});
+
 await test("a subframe does not receive a native capability", () => {
   const window = { top: {} };
   runInNewContext(source, {
@@ -172,6 +315,77 @@ await test("cancelling a staged export resets the native writer before opening S
   assert.deepEqual(operations, ["begin", "write", "reset"]);
   assert.equal(await native.saveBlob(new Blob(["next"]), "Two.zip"), true);
   assert.deepEqual(operations.slice(3), ["begin", "write", "save", "reset"]);
+});
+
+await test("only explicit Journal exports use backup protections, even for identical tar files", async (t) => {
+  const calls = [];
+  const native = android(t, (message) => {
+    if (message.op === "begin") calls.push(message);
+    return { result: true };
+  });
+  const tar = new Blob(["content"], { type: "application/x-tar" });
+  await assert.rejects(native.saveJournalBackup(tar, "Holiday.backup"), /nonempty/);
+  await assert.rejects(native.saveJournalBackup(tar, ".private.tar"), /nonempty/);
+  await assert.rejects(native.saveJournalBackup(new Blob(), "Journal.tar"), /nonempty/);
+  await native.saveBlob(tar, "Journal.tar");
+  await native.saveJournalBackup(tar, "Journal.tar");
+  assert.deepEqual(calls, [
+    { op: "begin", filename: "Journal.tar" },
+    { op: "begin", filename: "Journal.tar", journalBackup: true },
+  ]);
+});
+
+await test("a short archive read never opens Save and releases the writer", async (t) => {
+  const operations = [];
+  const native = android(t, ({ op }) => {
+    operations.push(op);
+    return { result: op !== "save" };
+  });
+  const short = { size: 193, slice: () => new Blob(["truncated"]) };
+  await assert.rejects(native.saveJournalBackup(short, "Journal.tar"), /interrupted/);
+  assert.deepEqual(operations, ["begin", "reset"]);
+  assert.equal(await native.saveBlob(new Blob(["again"]), "Journal.tar"), false);
+  assert.deepEqual(operations.slice(2), ["begin", "write", "save", "reset"]);
+});
+
+await test("backup export offsets and the final length cross 2 GiB without wrapping", async () => {
+  // Count rather than allocate the bytes. The small-file round trip above
+  // exercises the real binary encoding.
+  const size = 2 ** 31 + 17;
+  let written = 0;
+  let saved;
+  const blob = {
+    size,
+    slice(start, end) {
+      assert.equal(start, written);
+      assert.equal(end, Math.min(size, start + 192 * 1024));
+      return { arrayBuffer: () => end - start };
+    },
+  };
+  const damai = {
+    postMessage({ op, data, size }) {
+      if (op === "write") written += Number(data);
+      if (op === "save") saved = size;
+      return true;
+    },
+  };
+  const window = { webkit: { messageHandlers: { damai } } };
+  window.top = window;
+  runInNewContext(source, {
+    window,
+    document: { currentScript: { dataset: { platform: "macos" } } },
+    Uint8Array: class {
+      constructor(length) {
+        this.byteLength = length;
+      }
+      toBase64() {
+        return String(this.byteLength);
+      }
+    },
+  });
+  assert.equal(await window.damaiNative.saveJournalBackup(blob, "Journal.tar"), true);
+  assert.equal(written, size);
+  assert.equal(saved, size);
 });
 
 await test("cancelling while reading a large file discards the partial file and stops requesting bytes", async (t) => {

@@ -1,10 +1,16 @@
-import { UndoMemory } from "../editor/undo";
-import { getCM } from "@replit/codemirror-vim";
+import { composingKey } from "../design/platform";
+import { getCM } from "@workbench/markdown-editor";
+import { opensNativeJournal, openNativeJournal } from "../journal/native";
 import { directory } from "../vault/records";
 import type { AgentCommand } from "../vault/types";
 import { Files } from "./files";
 import { adjacent, resize, type Layout, type Side } from "./layout";
 import { binding, chordOf, commands, matchChord, registry, type CommandDef } from "./commands";
+
+// System Back and native commands bypass the browser's modal focus trap.
+// Leave a non-dismissible sheet in charge until the provider reports success
+// or the user has a chance to see a failed write and its cleanup status.
+const journalLocked = () => !!document.querySelector("dialog[open][data-journal-locked]");
 
 const arrow: Record<string, Side> = { h: "left", j: "down", k: "up", l: "right" };
 const leaders: Record<string, string> = {
@@ -22,12 +28,34 @@ const leaders: Record<string, string> = {
   x: "pane.close",
 };
 export class Controller extends Files {
-  readonly undoMemory = new UndoMemory();
   private leader = false;
   private hintTimer?: number;
   private cancelTimer?: number;
 
   private overlayFocus?: HTMLElement;
+  private drawerFocus?: HTMLElement;
+  restoreDrawerFocus() {
+    const target = this.drawerFocus;
+    this.drawerFocus = undefined;
+    if (!target) return;
+    const restore = () => {
+      const { drawer, layer, journal, mobile, layout } = this.w.state;
+      if (drawer || layer || journal || mobile || !target.isConnected) return;
+      const active = document.activeElement;
+      if (active !== document.body && !active?.closest("[inert]")) return;
+      const pane = target.closest<HTMLElement>("[data-pane]")?.dataset.pane;
+      if (pane && pane !== layout.focused && !target.closest("[data-workspace-toggle]")) return;
+      const view = this.view;
+      if (view?.contentDOM === target) view.focus();
+      else target.focus({ preventScroll: true });
+      return document.activeElement !== target;
+    };
+    // WebKit can leave the former surface inert until the next frame.
+    if (restore()) {
+      const frame = requestAnimationFrame(restore);
+      return () => cancelAnimationFrame(frame);
+    }
+  }
   get settings() {
     return this.w.state.settings;
   }
@@ -69,16 +97,28 @@ export class Controller extends Files {
     });
   }
   mount() {
+    const release = this.w.documents.observeChanges((file, changes) => {
+      this.undoMemory.map(file, changes);
+      this.remapPositions(file, changes);
+    });
+    // On a phone the OS can reclaim a background app without pagehide.
+    const rememberReading = () => {
+      if (document.hidden) this.saveState();
+    };
+    document.addEventListener("visibilitychange", rememberReading);
+    window.addEventListener("pagehide", this.saveState);
     document.addEventListener("keydown", this.keydown, true);
     window.addEventListener("damai:command", this.native);
     window.addEventListener("damai:back", this.back);
     window.addEventListener("blur", this.stopLeader);
     return () => {
+      release();
       this.stopLeader();
       document.removeEventListener("keydown", this.keydown, true);
       window.removeEventListener("damai:command", this.native);
       window.removeEventListener("damai:back", this.back);
       window.removeEventListener("blur", this.stopLeader);
+      document.removeEventListener("visibilitychange", rememberReading);
       window.removeEventListener("pagehide", this.saveState);
     };
   }
@@ -90,25 +130,40 @@ export class Controller extends Files {
       (target !== (this.w.current?.id ?? "") || this.w.state.layer || this.w.state.drawer)
     )
       return;
-    if (id && registry.has(id)) this.run(id, target || undefined);
+    if (id && (registry.has(id) || id === "journal.notes" || id === "journal.open"))
+      this.run(id, target || undefined);
   };
   private back = (e: Event) => {
     const { state } = this.w;
-    if (state.layer) this.dismiss();
+    if (state.journal) {
+      if (journalLocked()) {
+        e.preventDefault();
+        return;
+      }
+      const handled = !window.dispatchEvent(new Event("damai:journal-back", { cancelable: true }));
+      if (!handled) this.run("journal.notes");
+    } else if (state.layer) this.dismiss();
     else if (state.drawer) this.w.update({ drawer: undefined });
+    else if (state.vaultSearch) this.closeVaultSearch();
     else if (state.zen) this.w.update({ zen: false });
     else if (state.layout.zoomed) this.zoom();
     else if (this.w.pane.back.length) this.travel("back");
     else return;
     e.preventDefault();
   };
+  closeVaultSearch = () => {
+    this.w.update({ vaultSearch: undefined });
+    this.bring(this.w.state.layout);
+  };
   dismiss = () => {
     this.w.layer();
     const target = this.overlayFocus;
+    const search = this.w.state.vaultSearch;
     this.overlayFocus = undefined;
     if (target?.isConnected && !this.w.state.mobile)
       requestAnimationFrame(() => {
-        if (!this.w.state.layer) target.focus({ preventScroll: true });
+        if (!this.w.state.layer && this.w.state.vaultSearch === search)
+          target.focus({ preventScroll: true });
       });
   };
   private stopLeader = () => {
@@ -118,8 +173,15 @@ export class Controller extends Files {
     if (this.w.state.leader) this.w.update({ leader: false });
   };
   private keydown = (e: KeyboardEvent) => {
-    if (e.isComposing || e.defaultPrevented) return;
+    if (e.defaultPrevented || composingKey(e)) return;
     const { state: s } = this.w;
+    if (s.journal) {
+      if ((e.ctrlKey || e.metaKey) && matchChord(s.settings, chordOf(e)) === "view.journal") {
+        e.preventDefault();
+        this.run("view.journal");
+      }
+      return;
+    }
     if ((e.target as HTMLElement)?.closest?.("[data-capture]")) return;
     const key = e.key,
       control = e.ctrlKey || e.metaKey;
@@ -143,6 +205,11 @@ export class Controller extends Files {
         this.w.update({ drawer: undefined });
         return;
       }
+      if (s.vaultSearch && (e.target as HTMLElement)?.closest?.("[data-vault-search]")) {
+        take();
+        this.closeVaultSearch();
+        return;
+      }
       if (s.hint) {
         this.w.dismiss();
       }
@@ -153,11 +220,14 @@ export class Controller extends Files {
     const normal = vim && !vim.insertMode && !vim.visualMode;
     if (normal && !s.layer) {
       if (this.leader && !["Shift", "Control", "Alt", "Meta"].includes(key)) {
-        const id = leaders[key];
-        take();
         this.stopLeader();
-        if (id) this.run(id);
-        return;
+        // A modified chord has its own binding, even after the Space leader.
+        if (!control && !e.altKey) {
+          const id = leaders[key];
+          take();
+          if (id) this.run(id);
+          return;
+        }
       }
       if (key === " " && !control && !e.altKey && !e.shiftKey) {
         if (vim.expectLiteralNext || vim.inputState?.operator) return;
@@ -206,7 +276,25 @@ export class Controller extends Files {
     )
       return;
     if (id === "editor.find" && this.w.current?.kind !== "note") return;
+    // Keep Option text available while writing in one pane and in ordinary
+    // input fields. In a split, even the outer edge consumes a focus key.
+    if (
+      id.startsWith("focus.") &&
+      e.altKey &&
+      !control &&
+      (this.boxes.length < 2 ||
+        s.drawer ||
+        (!editor &&
+          (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable=true]")))
+    )
+      return;
     take();
+    // Menu shortcuts replayed by the native host have no IME flag.
+    if (
+      (id === "view.sidebar" || id === "view.inspector") &&
+      (e.repeat || view?.compositionStarted)
+    )
+      return;
     if (!s.layer)
       this.overlayFocus =
         document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -216,9 +304,42 @@ export class Controller extends Files {
     void this.perform(id, file).catch(this.w.error);
   };
   async perform(id: string, file?: string) {
+    // A resize event can still be queued when a sidebar shortcut arrives.
+    if (id === "view.sidebar" || id === "view.inspector" || id === "view.search") this.w.resize();
     const { w } = this,
       s = w.state,
       settings = s.settings;
+    if (s.journal && journalLocked()) return;
+    if (id === "view.journal" || id === "journal.notes" || id === "journal.open") {
+      const next = id === "view.journal" ? !s.journal : id === "journal.open";
+      if (next && opensNativeJournal()) {
+        this.stopLeader();
+        w.update({ layer: undefined, drawer: undefined, hint: undefined });
+        await openNativeJournal();
+        return;
+      }
+      if (!!s.journal === next) {
+        if (next) window.dispatchEvent(new Event("damai:journal-latest"));
+        return;
+      }
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.stopLeader();
+      w.update({
+        journal: next,
+        journalOverlay: false,
+        layer: undefined,
+        drawer: undefined,
+        zen: false,
+        hint: undefined,
+      });
+      return;
+    }
+    if (s.journal) {
+      if (["view.search", "view.quickOpen", "editor.find"].includes(id))
+        window.dispatchEvent(new Event("damai:journal-search"));
+      if (id === "note.new") window.dispatchEvent(new Event("damai:journal-document"));
+      return;
+    }
     const cmd = registry.get(id);
     if (!cmd) return;
     const treeFile = this.treeFile;
@@ -227,9 +348,8 @@ export class Controller extends Files {
     if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
       return;
     if (
-      s.mobile &&
       s.drawer &&
-      id !== "view.sidebar" &&
+      (!s.mobile || id !== "view.sidebar") &&
       id !== "view.inspector" &&
       id !== "view.collapse"
     )
@@ -289,7 +409,11 @@ export class Controller extends Files {
       case "view.commands":
         return this.pick("commands", undefined, treeFile);
       case "view.search":
-        return this.pick("search", undefined, treeFile);
+        if (s.mobile) return this.pick("search", undefined, treeFile);
+        this.keepFocus();
+        this.overlayFocus = undefined;
+        // Reveal the search temporarily, without changing saved rail visibility.
+        return w.update({ vaultSearch: (s.vaultSearch ?? 0) + 1, drawer: undefined });
       case "view.pins":
         return this.pick("pins");
       case "view.tabBar":
@@ -308,21 +432,30 @@ export class Controller extends Files {
         return toSettings("shortcuts");
       case "view.sidebar":
         if (s.mobile) w.update({ drawer: s.drawer === "left" ? undefined : "left" });
-        else {
+        else if (s.vaultSearch) {
+          if (s.sidebar.open && !s.zen) w.sidebar({ open: false });
+          this.closeVaultSearch();
+        } else {
           w.update({ zen: false });
           w.sidebar({ open: !s.sidebar.open || s.zen });
         }
         return;
       case "view.inspector":
-        if (s.mobile || s.width < 960)
+        if (s.mobile || s.width < 960) {
+          if (!s.mobile && !s.drawer) {
+            // Capture before React makes the editor and rails inert.
+            const target = s.layer ? this.overlayFocus : document.activeElement;
+            this.drawerFocus =
+              target instanceof HTMLElement && target !== document.body ? target : undefined;
+          }
           w.update({ drawer: s.drawer === "right" ? undefined : "right" });
-        else {
+        } else {
           w.update({ zen: false });
           w.sidebar({ right: !s.sidebar.right || s.zen });
         }
         return;
       case "view.focus":
-        w.update({ zen: !s.zen, drawer: undefined });
+        w.update({ zen: !s.zen, drawer: undefined, vaultSearch: undefined });
         this.bring(s.layout);
         return;
       case "view.theme":
@@ -357,17 +490,14 @@ export class Controller extends Files {
         w.update({ layout });
         return;
       }
+      case "tab.duplicate":
+        return this.duplicateTab();
       case "tab.next":
       case "tab.prev":
         this.nextTab(id === "tab.next" ? 1 : -1);
         return;
-      case "tab.reopen": {
-        while (this.closed.length) {
-          const match = w.vault.entries.get(this.closed.shift()!);
-          if (match && !match.deleted) return this.open(match.id);
-        }
-        return;
-      }
+      case "tab.reopen":
+        return this.reopen();
       case "vault.import":
         return this.choose(true);
       case "vault.export":
@@ -384,6 +514,13 @@ export class Controller extends Files {
         await w.documents.flush();
         void w.sync.now();
         return;
+      case "editor.native": {
+        const { id: pane, current: tab } = w.pane;
+        const { writeOnPhone } = await import("./writing");
+        if (entry?.id === w.current?.id && pane === w.pane.id && tab === w.pane.current)
+          return writeOnPhone(this);
+        return;
+      }
       case "editor.live":
         w.settings({ live: !settings.live, reading: false });
         break;

@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { StateField, Range } from "@codemirror/state";
-import { Decoration, type EditorView } from "@codemirror/view";
+import { Decoration, EditorView } from "@codemirror/view";
 import { liveSyntax, inlinePresentation } from "@workbench/markdown-editor/syntax";
 import type { LiveApi } from "../live";
 import type { Blocks } from "./blocks";
@@ -33,9 +33,9 @@ const callouts: Record<string, SymbolName> = {
   warning: "warn",
   caution: "warn",
   important: "warn",
-  danger: "warn",
-  error: "warn",
-  failure: "warn",
+  danger: "danger",
+  error: "danger",
+  failure: "danger",
   question: "question",
   help: "question",
 };
@@ -85,7 +85,9 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
       labelFrom,
       labelTo,
       local ? "dm-link" : "dm-link dm-external",
-      !reveal && canFollow(ref.target, ref.image) ? linkAttrs(ref, state.readOnly) : undefined,
+      !reveal && canFollow(ref.target, ref.image)
+        ? linkAttrs(ref, state.readOnly || !state.facet(EditorView.editable))
+        : undefined,
     );
     if (from < labelFrom) delimiter(from, labelFrom, reveal);
     if (labelTo < to) delimiter(labelTo, to, reveal);
@@ -162,7 +164,7 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
         }
         if (name === "Blockquote") {
           const header = state.sliceDoc(start, Math.min(start + 320, line.to));
-          const call = /^>[ \t]*\[!([\w-]+)\][+-]?/.exec(header);
+          const call = /^>[ \t]*\[!([\w-]+)\][+-]?[ \t]*/.exec(header);
           const kind = call?.[1].toLowerCase() ?? "";
           const symbol = Object.hasOwn(callouts, kind) ? callouts[kind] : "info";
           for (
@@ -183,11 +185,9 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
           if (call && line.to >= from) {
             const a = start + call[0].indexOf("["),
               b = start + call[0].length;
-            if (!active(a, b)) {
-              const title = header.slice(call[0].length).trim()
-                ? ""
-                : kind[0].toUpperCase() + kind.slice(1);
-              replace(a, b, new Badge(symbol, title));
+            if (!active(start, b)) {
+              const explicit = header.slice(call[0].length).trim().length > 0;
+              replace(a, b, new Badge(symbol, kind, explicit));
             } else mark(a, b, "dm-syntax");
           }
           return;

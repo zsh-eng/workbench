@@ -5,6 +5,11 @@ create an empty vault for your own files. The [Mac preview](PREVIEW.md),
 [native builds](native/README.md) and [optional agent hub](HUB.md) have
 separate instructions.
 
+Use **Journal** to capture a message, photo, recording, place or named
+Markdown document during the day. It stays separate from every vault.
+See [Journal](JOURNAL.md) for editing, offline storage, backup and optional
+sync. A vault export does not include Journal.
+
 ## Run from the Workbench root
 
 Use the versions in [Workbench](../../README.md). Each origin and browser
@@ -39,20 +44,44 @@ edge to split, or in its center to open it there. Resize at the seam. When
 space runs out, the focused pane stays available and the split layout returns
 when space permits.
 
-| Mac keys | Action                                                          |
-| -------- | --------------------------------------------------------------- |
-| ⌘ P      | Open a file. Press ⌘ Return to open it beside the current pane. |
-| ⌘ ⇧ F    | Search across the vault. Use quotes for an exact phrase.        |
-| ⌘ K      | Find a command.                                                 |
-| ⌘ B      | Show or hide files.                                             |
-| ⌘ N      | Create a note.                                                  |
-| ⌘ O      | Import files.                                                   |
-| ⌘ F      | Find in the active note.                                        |
-| ⌘ ⇧ R    | Switch between writing and read-only mode.                      |
-| ⌘ ⇧ M    | Zoom the active pane or restore the split.                      |
-| ⌘ ,      | Choose appearance, Vim, shortcuts, vaults or sync.              |
+Use **Duplicate tab** to keep a second reading position in the same note or
+PDF. Select a tab in **Open tabs** and press ⌘ Return to open its position in
+a split. Each view has its own selection. Note edits appear in every open
+view. Undo belongs to the view that made the edit. Damai keeps the 16 most
+recent inactive undo histories in memory, subject to a document size budget.
+Reloading preserves the layout and positions but clears the undo histories.
+PDF views remember the page, zoom and pan until the file changes.
 
-The default modifier on other platforms is Control. In Vim normal mode, press
+| Mac keys  | Action                                                          |
+| --------- | --------------------------------------------------------------- |
+| ⌘ P       | Open a file. Press ⌘ Return to open it beside the current pane. |
+| ⌘ ⇧ F     | Search across the vault. Use quotes for an exact phrase.        |
+| ⌘ K       | Find a command.                                                 |
+| ⌘ B       | Toggle the primary sidebar (files or vault search).             |
+| ⌘ ⇧ B     | Toggle the secondary sidebar (note details).                    |
+| ⌘ N       | Create a note.                                                  |
+| ⌘ O       | Import files.                                                   |
+| ⌘ F       | Find in the active note.                                        |
+| ⌘ ⇧ R     | Switch between writing and read-only mode.                      |
+| ⌘ D       | Split right.                                                    |
+| ⌘ ⇧ D     | Split below.                                                    |
+| ⌥ H J K L | Focus the pane to the left, below, above or to the right.       |
+| ⌘ ⇧ M     | Zoom the active pane or restore the split.                      |
+| ⌘ ,       | Choose appearance, Vim, shortcuts, vaults or sync.              |
+
+If the browser handles a split shortcut itself, try `⌘ \` or `⌘ ⇧ \` on Mac.
+Changing a split shortcut replaces both defaults for that direction.
+On other platforms use Control in place of Command and split with
+`Ctrl \` or `Ctrl Shift \`.
+
+In a visible split, hold Option (Alt on other keyboards) and press
+`H`, `J`, `K` or `L` to move between panes, even while editing. The keys
+use their physical positions. If you need the symbols those keys produce
+in a split, change or clear the pane shortcuts in **Settings → Shortcuts**.
+With one pane, Option still types those symbols. If your browser reserves
+a sidebar shortcut, use the toolbar, the command palette or a custom binding.
+
+In Vim normal mode, press
 Space then `|` to split right, or Space then `-` to split below. Use `zz` to
 center the current line and `yy` to copy a line. A brief flash marks the copy.
 Check **Settings → Shortcuts** for remapping and conflicting bindings.
@@ -79,6 +108,22 @@ menu button for files and the info button for details.
    excludes history, Trash, settings and ignored files. Keep the original
    vault and separate backups.
 
+### Recovering a draft
+
+Each note edit starts an IndexedDB recovery write. Damai checkpoints it into
+the note with Loro. If a page leaves with a write still unconfirmed, it also tries
+to put that note's text and edit offsets in local storage on the same origin.
+Recovery checks the writer lock, token and base before using the text. Both
+stores can contain private, unencrypted notes. Keep the browser profile private.
+A forced quit before a write completes or a full storage quota can still lose
+recent input.
+
+On startup, check **Recovered** if the original note changed while a draft
+was pending. When Web Locks are unavailable, Damai waits two minutes after the
+last edit and preserves a copy because the writer may still be active. A
+recovered copy is an ordinary note and can sync to a connected hub. Clearing
+site data removes the local vault and recovery data.
+
 ## What runs where
 
 - [Editor](src/editor/editor.ts) uses CodeMirror 6 for text input, selection,
@@ -95,6 +140,10 @@ menu button for files and the info button for details.
   device. The opt-in [hub](HUB.md) gives local agents and browsers a common
   SQLite store on that computer. Connecting can transfer the whole chosen
   vault including Trash. This build includes no hosted sync service.
+- [Live selections](HUB.md#live-selections) show where a local agent is
+  working. Splits share one [text buffer](src/editor/documents.ts) and a
+  single [cursor resolver](src/editor/agents.ts) per workspace. Each view
+  keeps its own selection, scroll position and undo history.
 - Damai loads [PDF.js](../../packages/pdf-runtime/index.ts) when opening a
   PDF. The parser, renderer and fonts ship with the app.
 

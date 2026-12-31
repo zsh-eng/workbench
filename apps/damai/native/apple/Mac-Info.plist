@@ -6,6 +6,8 @@
   <dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
+  <key>NSMicrophoneUsageDescription</key><string>Record a voice message when you choose the microphone in Journal.</string>
+  <key>NSLocationUsageDescription</key><string>Attach your current location when you choose a place in Journal.</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

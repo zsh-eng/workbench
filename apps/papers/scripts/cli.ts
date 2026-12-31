@@ -1,19 +1,13 @@
 import { readingFiles } from "./reading-files";
 import { open, mkdir, link, unlink } from "node:fs/promises";
 import { resolve, join } from "node:path";
-import { parseArgs } from "node:util";
+import { paperArgs, usage } from "./options";
 import { header, unpack } from "../src/archive";
 import { references, sizeLabel, tables, type Catalog } from "../src/model";
 import { verifyBlob } from "../src/files";
 import { blank, importPapers, labelCovers, type ImportSet } from "./sources";
 import { importZotero } from "./zotero";
 
-const usage = [
-  "bun run papers extract <paper.pdf> --public --out <article.md> [--metadata]",
-  "bun run papers prepare --zotero <directory> [--replacements <map.json>] [--papers <directory>] [--covers <labels.json>] --out <library.papers>",
-  "bun run papers verify <library.papers>",
-  "bun run papers expand <library.papers> --out <new-directory>",
-].join("\n");
 function report(data: Catalog) {
   const files = references(data);
   const count = (f: (ed: Catalog["editions"][number]) => unknown) => data.editions.filter(f).length;
@@ -91,29 +85,18 @@ async function expand(set: ImportSet, root: string) {
   await write("catalog.json", new Blob([JSON.stringify({ ...set.data, paths, pages }, null, 2)]));
 }
 async function main() {
-  const {
-    values: v,
-    positionals: [cmd, input],
-  } = parseArgs({
-    args: process.argv.slice(2),
-    allowPositionals: true,
-    options: {
-      public: { type: "boolean" },
-      metadata: { type: "boolean" },
-      zotero: { type: "string" },
-      papers: { type: "string" },
-      out: { type: "string" },
-      replacements: { type: "string" },
-      covers: { type: "string" },
-    },
-  });
-  if (cmd === "extract" && input && v.out) {
-    if (!v.public)
-      throw Error(
-        "Only use a clean public paper. --public confirms sending its pages to Google via your signed-in Antigravity subscription.",
-      );
+  const { cmd, input, v, folder } = paperArgs(process.argv.slice(2));
+  if (cmd === "scan" && input && v.out) {
+    const { prepareScan } = await import("./scan");
+    await prepareScan(input, v.out, v.width);
+  } else if ((cmd === "extract" || cmd === "replay") && input && v.out) {
     const { extract } = await import("./extract");
-    await extract(input, v.out, !!v.metadata);
+    await extract(
+      input,
+      v.out,
+      !!v.metadata,
+      folder ? { folder, replay: cmd === "replay" } : v.layout ? { layout: v.layout } : undefined,
+    );
   } else if (cmd === "prepare" && v.out && (v.zotero || v.papers)) {
     const set = blank();
     if (v.zotero) await importZotero(set, v.zotero, v.replacements);

@@ -30,6 +30,7 @@ import {
   type Position,
 } from "../model";
 import { PDFOptions } from "../PDFOptions";
+import { sidebarKeys, useSidebars } from "../sidebars";
 import { commandKey, IconButton, Menu, useExit } from "../ui";
 import { Notes, Details, SelectionMenu, RailHeader } from "./Rail";
 import { FloatingTools } from "./FloatingTools";
@@ -84,10 +85,15 @@ export default function Reader({ paper, back, view }: Props) {
         ? "notes"
         : null,
   );
+  const lastPanel = useRef<NonNullable<Panel>>("notes");
   const [desk, setDesk] = useState<Target>();
+  const [deskHidden, hideDesk] = useState(false);
+  const writing = !!desk && !deskHidden;
+  const revealDesk = useCallback(() => hideDesk(false), []);
   const [wide, expand] = useState(false);
-  const [insertion, insert] = useState<Mark>();
+  const [insertion, insert] = useState<{ mark: Mark; append: boolean }>();
   function write(note?: Note, draft?: Draft) {
+    revealDesk();
     if (desk) return;
     setPanel(null);
     setDesk({
@@ -125,12 +131,12 @@ export default function Reader({ paper, back, view }: Props) {
       if (!compact.matches) return;
       // The rail owns the comment dialog and its unsaved draft.
       if (finding && !document.querySelector(".rail dialog[open]")) setPanel(null);
-      if (panel || finding) openNav(false);
+      if (panel || finding || writing) openNav(false);
     };
     fit();
     compact.addEventListener("change", fit);
     return () => compact.removeEventListener("change", fit);
-  }, [panel, finding]);
+  }, [panel, finding, writing]);
   const closeContents = useCallback(() => setContents(false), [setContents]);
   const [zoom, magnify] = useState(1);
   const zoomer = useRef<ZoomControls>(null);
@@ -306,13 +312,35 @@ export default function Reader({ paper, back, view }: Props) {
     resize(next);
     localStorage.setItem("papers:articleScale", String(next));
   }
-  const toggle = (p: Panel) => {
+  const available = !!documentFile && !waiting;
+  const navigatorVisible = navOpen && available && !(writing && wide);
+  function toggleNavigator() {
+    if (innerWidth <= 850) {
+      setPanel(null);
+      resetFind();
+      if (writing) hideDesk(true);
+    } else if (writing && wide) expand(false);
+    openNav(!navigatorVisible);
+  }
+  function toggleSecondary(notes = false) {
     if (innerWidth <= 850) {
       closeNav();
       resetFind();
     }
-    setPanel((v) => (v === p ? null : p));
-  };
+    if (desk) {
+      hideDesk(!deskHidden);
+      return;
+    }
+    if (panel) lastPanel.current = panel;
+    setPanel(notes && panel !== "notes" ? "notes" : panel ? null : lastPanel.current);
+  }
+  // Keep the local comment draft and selection anchor in place. Native
+  // dialogs (including rail comments) are guarded by the key dispatcher.
+  useSidebars(
+    "reader",
+    available && !bubble ? toggleNavigator : undefined,
+    !bubble ? toggleSecondary : undefined,
+  );
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
@@ -361,9 +389,9 @@ export default function Reader({ paper, back, view }: Props) {
           e.preventDefault();
           gotoSection();
         }
-        if (e.key === "n" && !desk) {
+        if (e.key === "n" && !writing) {
           e.preventDefault();
-          toggle("notes");
+          toggleSecondary(true);
         }
         if (e.key === "g" && pdf) {
           e.preventDefault();
@@ -497,7 +525,7 @@ export default function Reader({ paper, back, view }: Props) {
         "reader " +
         (pdf ? "pdf-open " : "") +
         (panel && !desk ? "with-rail " : "") +
-        (desk ? (wide ? "writing focus-writing" : "writing") : "")
+        (writing ? (wide ? "writing focus-writing" : "writing") : "")
       }
     >
       <header className="reader-top">
@@ -511,18 +539,13 @@ export default function Reader({ paper, back, view }: Props) {
           >
             <Back />
           </a>
-          {documentFile && !waiting && !desk && (
+          {available && (
             <IconButton
               label="Page navigator"
               title="Toggle navigator"
-              aria-pressed={navOpen}
-              onClick={() => {
-                if (innerWidth <= 850) {
-                  setPanel(null);
-                  resetFind();
-                }
-                openNav(!navOpen);
-              }}
+              shortcut={sidebarKeys.primary}
+              aria-pressed={navigatorVisible}
+              onClick={toggleNavigator}
             >
               <SidebarLeft />
             </IconButton>
@@ -655,13 +678,13 @@ export default function Reader({ paper, back, view }: Props) {
               Library settings
             </button>
           </Menu>
-          {!desk && (
+          {!writing && (
             <IconButton
-              label="Highlights and notes"
+              label={desk ? "Resume note" : "Highlights and notes"}
               className="notes-toggle"
               aria-pressed={!!panel}
-              shortcut="N"
-              onClick={() => toggle("notes")}
+              shortcut={sidebarKeys.secondary}
+              onClick={() => toggleSecondary()}
             >
               <SidebarRight />
             </IconButton>
@@ -669,7 +692,7 @@ export default function Reader({ paper, back, view }: Props) {
         </div>
       </header>
       <div className="reader-body">
-        {navOpen && documentFile && !waiting && !desk && (
+        {navigatorVisible && (
           <>
             <button
               className="scrim navigator-scrim"
@@ -697,7 +720,9 @@ export default function Reader({ paper, back, view }: Props) {
               </p>
               <button
                 className="secondary"
-                onClick={() => setPanel(notes.length || marks.length ? "notes" : "details")}
+                onClick={() =>
+                  desk ? revealDesk() : setPanel(notes.length || marks.length ? "notes" : "details")
+                }
               >
                 {notes.length || marks.length ? "View notes" : "Paper information"}
               </button>
@@ -756,6 +781,8 @@ export default function Reader({ paper, back, view }: Props) {
             target={desk}
             insertion={insertion}
             wide={wide}
+            hidden={deskHidden}
+            reveal={revealDesk}
             expand={expand}
             finish={(id) => {
               setDesk(undefined);
@@ -812,8 +839,8 @@ export default function Reader({ paper, back, view }: Props) {
           close={close}
           focus={focus}
           quoteNote={(mark) => {
-            if (!desk) write();
-            insert({ ...mark });
+            write();
+            insert({ mark, append: deskHidden });
           }}
         />
       )}

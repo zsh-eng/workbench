@@ -65,6 +65,40 @@ A literal patch must match exactly once. `patch --stdin` replaces the full text.
 The revision checks path, content and deletion together. Rename, trash and restore
 require it. Trash retains the item. There is no permanent-delete command.
 
+## Live selections
+
+An agent can point to the passage it is reading. Run these commands with
+the same `DAMAI_HOME` and port as the hub. This example selects the first
+eight UTF-16 code units of the sample note. Positions start at zero, the
+end is exclusive, and neither endpoint can split a surrogate pair. Omit
+`--head` for a single caret.
+
+```sh
+bun run damai cursor "$id" --agent Rowan --port 4277 --if-revision "$revision" --anchor 0 --head 8
+```
+
+Reuse the returned `session` UUID for a moving cursor. Passing the name and
+session to `patch` or `append` shows the edit in each open view of the note.
+Names are display labels supplied by the caller. Choose one suitable for
+everyone connected to this hub.
+
+```sh
+bun run damai patch "$id" --agent Rowan --session "$session" --port 4277 --if-revision "$revision" --find 'One line.' --replace 'First line.'
+```
+
+A pointer lasts up to 20 seconds. A reported edit lasts six. The hub holds
+up to 32 sessions in memory. The CLI uses a socket inside the private home
+directory. Inspect `presence` and, when present, `presenceHint` in the
+`serve` output. If that socket is unavailable, `cursor` fails and a successful
+edit still returns its revision with `presence: "unavailable"`. Always check
+the revision before retrying an edit.
+
+The browser waits for the indicated Loro version, resolves each end to its
+character ID in a worker and maps it through any local typing. Pointer
+reports carry the file and session IDs, label, sequence, expiry and Loro
+positions. They stay out of the change journal, undo history and backups.
+When the page goes into the background, it stops requesting positions.
+
 ## Settings
 
 `bun run damai config read` returns `{version:1,revision,settings}`. Only publish
@@ -109,6 +143,7 @@ a cursor or pending writes to a replacement hub automatically.
 | Method and path                      | Behavior                                                                                                                                                                               |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/changes?after=N`           | Returns `{items,cursor,more}` in sequence order. Start at zero. Commit items locally before advancing. A page contains up to 100 entries or about 2 MiB, with one larger item allowed. |
+| `GET /api/presence?after=VERSION`    | Optional when changes advertise `X-Damai-Presence: 1`. Omit `after` for the current snapshot, then pass its version UUID to wait up to 15 seconds for a change.                        |
 | `POST /api/changes`                  | Send `{items}` with up to 256 distinct IDs and 32 MiB of JSON. All entries commit together. After `{ok:true}`, pull again to learn the merged revisions.                               |
 | `PUT /api/blob/DIGEST`               | Upload raw bytes first. The hub verifies lowercase SHA-256 and allows up to 128 MiB per object.                                                                                        |
 | `GET /api/blob/DIGEST`               | Returns verified bytes. No path-based file access.                                                                                                                                     |
@@ -119,6 +154,64 @@ sequence, and a repeated unchanged upload leaves the sequence alone. The hub
 retains assets, including unreferenced uploads. Stop writers and copy the
 entire private directory to preserve SQLite and its journal files. Protect
 that copy like the original and keep independent exports of important notes.
+
+## Replay a collaboration failure
+
+Run from the repository root with the pinned Node version. A failing test
+prints its seed. Specify that seed to run the same schedule again.
+
+```sh
+DAMAI_NATIVE_SEED=13 bun run heavy bun run test:damai tests/native-dst.test.ts
+DAMAI_NATIVE_EDITS_SEED=72611 bun run heavy bun run test:damai tests/native-edits.test.ts
+DAMAI_MODEL_SEED=45 bun run heavy bun run test:damai tests/reconcile-model.test.ts
+DAMAI_RECONCILE_SEED=9101 bun run heavy bun run test:damai tests/reconcile-dst.test.ts
+DAMAI_AGENT_SEED=7304 bun run heavy bun run test:damai tests/agent-convergence.test.ts
+DAMAI_OVERLAP_SEED=1431 bun run heavy bun run test:damai tests/overlap-dst.test.ts
+DAMAI_PRESENCE_SEED=5209 bun run heavy bun run test:damai tests/presence-dst.test.ts
+DAMAI_TRANSPORT_SEED=263 bun run heavy bun run test:damai tests/transport-dst.test.ts
+DAMAI_JOURNAL_SEED=1330 bun run heavy bun run test:damai tests/journal-dst.test.ts
+```
+
+For a wider sweep, run the suites in sequence.
+
+```sh
+DAMAI_NATIVE_CASES=200 DAMAI_NATIVE_EDITS_CASES=64 \
+DAMAI_AGENT_CASES=128 DAMAI_OVERLAP_CASES=128 DAMAI_PRESENCE_CASES=128 \
+DAMAI_JOURNAL_CASES=1400 DAMAI_TRANSPORT_CASES=300 DAMAI_RECONCILE_CASES=64 \
+bun run heavy bun run test:damai --maxWorkers=1 tests/transport-dst.test.ts \
+  tests/agent-convergence.test.ts tests/overlap-dst.test.ts tests/reconcile-dst.test.ts \
+  tests/presence-dst.test.ts tests/journal-dst.test.ts tests/journal-failure.test.ts \
+  tests/native-dst.test.ts tests/native-edits.test.ts
+```
+
+- [iPhone edits](tests/native-edits.test.ts) compare Unicode text and
+  caret boundaries with a separate character model. [Delivery tests](tests/native-dst.test.ts)
+  replace or move identical lines while a phone is typing. The live
+  editor and a disconnected Loro replica must agree after a skipped
+  update, a checkpoint or a restart. [Browser tests](e2e/native-writing.spec.ts)
+  drop and replay acknowledgements and fail the final database write.
+- [Whole-note edits](tests/reconcile-dst.test.ts) add or remove a large
+  passage around retained Unicode text. Both delivery orders must keep
+  the original character IDs, an offline edit and a saved cursor. The
+  [independent model](tests/reconcile-model.test.ts) checks the number of
+  retained characters against a dense table. Use `DAMAI_MODEL_CASES=20000`
+  for a longer run.
+- [Disjoint changes](tests/agent-convergence.test.ts) check cursor identity
+  and text against a separate model. One case also runs the CLI, socket,
+  SQLite and HTTP merge.
+- [Overlapping changes](tests/overlap-dst.test.ts) compare surviving Loro
+  character IDs and cursor positions across delivery orders. Either order of
+  concurrent inserts at one gap is acceptable if all replicas agree.
+- [Presence](tests/presence-dst.test.ts) schedules expiry, worker replies,
+  retries and reconnects with simulated time and transport.
+- [Transport](tests/transport-dst.test.ts) interrupts each leg of sync against
+  two temporary SQLite hubs, including a committed write with a lost reply.
+  It reopens the local vault, syncs again and checks text, attachment bytes
+  and queue state against a fresh client.
+- [Journal recovery](tests/journal-dst.test.ts) interrupts real checkpoints
+  using an in-memory IndexedDB and simulated locks. The
+  [browser tests](e2e/departure.spec.ts) also inject lost transactions during
+  navigation. Neither simulates power loss at the filesystem level.
 
 ## Verify locally
 

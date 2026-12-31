@@ -21,7 +21,6 @@
     "@codemirror/view": "6.43.13",
     "@fontsource/inter": "5.2.8",
     "@lezer/common": "1.5.3",
-    "@replit/codemirror-vim": "6.4.0",
     "@workbench/background-activity": "workspace:*",
     "@workbench/file-batch": "workspace:*",
     "@workbench/markdown-editor": "workspace:*",

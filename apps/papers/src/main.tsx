@@ -15,6 +15,7 @@ import { start, type Session } from "./sync";
 import { AppContext, route, type Feedback, type Popup } from "./context";
 import { message } from "./library";
 import { LibraryView } from "./LibraryView";
+import { sidebarKey } from "./sidebars";
 import { Dialogs } from "./Dialogs";
 import { importFiles } from "./ingest";
 import { Delayed, IconButton, Modal, useExit, usePreference } from "./ui";
@@ -224,8 +225,12 @@ function App({ session }: { session: Session }) {
         undo();
       }
     }
+    document.addEventListener("keydown", sidebarKey, true);
     window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
+    return () => {
+      document.removeEventListener("keydown", sidebarKey, true);
+      window.removeEventListener("keydown", keys);
+    };
   }, [notice, busy, undo, show]);
   useEffect(() => {
     function dragOver(e: DragEvent) {

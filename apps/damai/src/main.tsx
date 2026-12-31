@@ -14,6 +14,7 @@ import "./index.css";
 import { Controller } from "./shell/controller";
 import { Workspace } from "./shell/workspace";
 import { App } from "./App";
+import { opensNativeJournal, openNativeJournal } from "./journal/native";
 
 const disposeHints = installHints(document);
 import.meta.hot?.dispose(disposeHints);
@@ -58,6 +59,19 @@ async function start() {
 }
 void start().catch((error) => {
   clearTimeout(delay);
+  renderFailure(error);
+});
+async function launchJournal() {
+  try {
+    if (opensNativeJournal()) return await openNativeJournal();
+    const { default: Standalone } = await import("./journal/Standalone");
+    document.title = "Journal — Damai";
+    root.render(<Standalone />);
+  } catch (error) {
+    renderFailure(error);
+  }
+}
+function renderFailure(error: unknown) {
   root.render(
     <main
       style={{
@@ -76,6 +90,7 @@ void start().catch((error) => {
       >
         Try again
       </button>
+      <button onClick={() => void launchJournal()}>Open Journal</button>
     </main>,
   );
-});
+}

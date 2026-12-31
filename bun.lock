@@ -76,7 +76,6 @@
         "@fontsource/inter": "5.2.8",
         "@lezer/common": "1.5.3",
         "@lezer/markdown": "1.8.3",
-        "@replit/codemirror-vim": "6.4.0",
         "@stylexjs/stylex": "0.19.1",
         "@workbench/markdown-editor": "workspace:*",
         "@workbench/pdf-runtime": "workspace:*",
@@ -129,7 +128,6 @@
         "@pierre/diffs": "1.7.0-beta.4",
         "@pierre/highlights": "0.5.1",
         "@pierre/trees": "1.0.0",
-        "@replit/codemirror-vim": "6.4.0",
         "@stylexjs/stylex": "0.19.1",
         "@workbench/markdown-editor": "workspace:*",
         "@workbench/markdown-words": "workspace:*",
@@ -195,7 +193,6 @@
         "@codemirror/view": "6.43.13",
         "@fontsource/inter": "5.2.8",
         "@lezer/common": "1.5.3",
-        "@replit/codemirror-vim": "6.4.0",
         "@workbench/background-activity": "workspace:*",
         "@workbench/file-batch": "workspace:*",
         "@workbench/markdown-editor": "workspace:*",
@@ -541,13 +538,20 @@
     },
     "packages/markdown-editor": {
       "name": "@workbench/markdown-editor",
+      "version": "0.1.1",
       "dependencies": {
+        "@codemirror/commands": "6.11.1",
         "@codemirror/lang-markdown": "6.5.3",
         "@codemirror/language": "6.12.4",
+        "@codemirror/search": "6.7.2",
         "@codemirror/state": "6.7.6",
         "@codemirror/view": "6.43.13",
         "@lezer/markdown": "1.8.3",
         "@replit/codemirror-vim": "6.4.0",
+      },
+      "devDependencies": {
+        "typescript": "7.0.2",
+        "vite-plus": "catalog:",
       },
     },
     "packages/markdown-words": {
@@ -618,6 +622,7 @@
   },
   "patchedDependencies": {
     "react-aria-components@1.22.1": "patches/react-aria-components@1.22.1.patch",
+    "@replit/codemirror-vim-core@0.1.0": "patches/replit-codemirror-vim-core@0.1.0.patch",
     "react-aria@3.53.1": "patches/react-aria@3.53.1.patch",
   },
   "catalog": {

@@ -65,7 +65,7 @@ const Pdf = lazy(() =>
   import("./Pdf").catch(() => ({ default: ({ children }: { children: ReactNode }) => children })),
 );
 
-export function Asset({ entry, c }: AssetProps) {
+export function Asset({ entry, c, pane, tab }: AssetProps & { pane: string; tab: string }) {
   if (mime(entry.path) !== "application/pdf") return <Media entry={entry} c={c} />;
   const download = () => c.run("note.export", entry.id);
   return (
@@ -80,6 +80,9 @@ export function Asset({ entry, c }: AssetProps) {
         key={entry.asset!.digest}
         entry={entry}
         vault={c.w.vault}
+        positions={c.pdfPositions}
+        pane={pane}
+        tab={tab}
         size={fileSize(entry.asset!.size)}
         download={download}
       >

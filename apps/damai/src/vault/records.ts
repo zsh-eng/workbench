@@ -1,4 +1,5 @@
-import type { LoroDoc } from "loro-crdt/web";
+import { reconcileText } from "@workbench/markdown-editor/reconcile";
+import type { Cursor, LoroDoc } from "loro-crdt/web";
 import { z } from "zod/mini";
 import type { Entry, Stamp } from "./types";
 
@@ -141,7 +142,10 @@ export class EngineUnavailable extends Error {
 
 async function engine() {
   if (import.meta.env?.SSR ?? typeof window === "undefined")
-    return (await import("loro-crdt/nodejs")).LoroDoc as unknown as typeof LoroDoc;
+    return (await import("loro-crdt/nodejs")) as unknown as {
+      LoroDoc: typeof LoroDoc;
+      Cursor: typeof Cursor;
+    };
 
   // Resolve only in Vite. The CLI and server run this same file directly
   // in Bun, where the browser-only WASM URL is not a module.
@@ -188,7 +192,7 @@ export async function initialPeer(id: string, text: string) {
 
 export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot">) {
   if (a.kind !== "note") throw Error("Expected a note.");
-  const Document = await (loading ??= engine().catch((error: unknown) => {
+  const { LoroDoc: Document, Cursor } = await (loading ??= engine().catch((error: unknown) => {
     loading = undefined;
     throw error;
   }));
@@ -216,6 +220,9 @@ export async function openNote(a: Pick<Entry, "kind" | "id" | "text" | "snapshot
   return {
     doc,
     text,
+    decodeCursor(value: string) {
+      return Cursor.decode(unpack(value));
+    },
     close() {
       text.free();
       doc.free();
@@ -257,13 +264,19 @@ export async function changeText(
 ): Promise<Entry> {
   text = text.replace(/\r\n?/g, "\n");
   if (a.kind !== "note") throw Error("Expected a note.");
-  if (text === a.text) return a;
+  // Deleting one of two equal lines and appending a new one leaves
+  // the same string. Dropping those explicit edits would let a stale
+  // offline delete erase a different line after the next merge.
+  if (text === a.text && !edits?.some(([from, to, start, end]) => from !== to || start !== end))
+    return a;
   if (!text.isWellFormed()) throw Error("Incomplete Unicode character.");
   const writing = await openNote(a);
   try {
     // Only whole-text callers and older journals lack edit positions.
     // Re-diffing editor text could delete the wrong one of two equal lines.
-    if (!edits) writing.text.update(text);
+    // Refinement can replace a short unchanged word between two edits,
+    // discarding the IDs used by offline insertions and live cursors.
+    if (!edits) reconcileText(writing.text, a.text, text);
     else
       for (let [from, to, start, end] of edits) {
         // A DOM diff can replace only the low half of a pair. Include its

@@ -16,11 +16,19 @@ import type { Vault } from "./store";
 interface Native {
   platform: "ios" | "macos" | "android";
   hubOrigin?: string;
+  journalOrigin?: string;
   openWeb?(url: string): Promise<boolean>;
   haptic?(kind: "prepare" | "tick" | "snap" | "success"): Promise<void>;
   setBindings?(bindings: { id: string; title: string; chord: string }[]): Promise<void>;
   pickFolderBatches?(signal?: AbortSignal): AsyncIterable<File[]>;
   pickFileBatches?(signal?: AbortSignal): AsyncIterable<File[]>;
+  saveJournalBackup?(
+    blob: Blob,
+    filename: string,
+    signal?: AbortSignal,
+    publishing?: () => void,
+  ): Promise<boolean>;
+  pickJournalBackup?(signal?: AbortSignal): Promise<File | undefined>;
   pickFolder?(): Promise<File[]>;
   pickFiles?(): Promise<File[]>;
   saveBlob(blob: Blob, filename: string, signal?: AbortSignal): Promise<boolean>;

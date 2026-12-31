@@ -27,7 +27,7 @@ import { Contents } from "./Contents";
 import { articleSections, markedPages } from "./sections";
 import { openPDF } from "./pdf";
 import { layout, at, screenBox, pdfBox } from "./geometry";
-import { locate, matches, type Interval } from "./anchors";
+import { locatePdf, matches, type Interval } from "./anchors";
 import type { Surface } from "./types";
 
 type Props = Surface & {
@@ -326,22 +326,16 @@ export default function PdfView({
         if (!cancelled) goRef.current(a.page, box);
         return;
       }
-      let unique: Result | undefined;
-      if (mark.quote)
-        for (let n = 1; n <= doc.numPages && !cancelled; n++) {
-          const offsets = locate(await text(doc, n))({ quote: mark.quote });
-          if (offsets) {
-            if (unique) {
-              unique = undefined;
-              break;
-            }
-            unique = { page: n, offsets, index: 0, query: "" };
-          }
-        }
+      const unique = await locatePdf(
+        mark,
+        doc.numPages,
+        (n) => text(doc, n),
+        () => !cancelled,
+      );
       if (cancelled) return;
       if (unique) {
         goRef.current(unique.page);
-        exact(unique);
+        exact({ ...unique, index: 0, query: "" });
       } else report("No unique PDF match. The original annotation is in Notes.");
     }
     void jumpTo(jump).catch((e) => {

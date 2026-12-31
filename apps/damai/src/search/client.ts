@@ -1,4 +1,4 @@
-import type { Operation, Response } from "./controller";
+import type { Operation, Response, SearchChannel } from "./controller";
 import type {
   LinkHit,
   NoteLink,
@@ -21,7 +21,7 @@ export class SearchClient {
   private pending = new Map<number, Pending>();
   private counter = 0;
   private revision = 0;
-  private latest = 0;
+  private latest = { interactive: 0, sidebar: 0 };
   private stopped?: Error;
 
   constructor() {
@@ -40,8 +40,9 @@ export class SearchClient {
     if (this.stopped) return Promise.reject<T>(this.stopped);
     const request = ++this.counter;
     if (op.type === "search") {
-      this.retire();
-      this.latest = request;
+      const channel = op.channel ?? "interactive";
+      this.retire(channel);
+      this.latest[channel] = request;
     }
     return new Promise<T>((resolve, reject) => {
       this.pending.set(request, { done: (value) => resolve(value as T), fail: reject });
@@ -54,15 +55,21 @@ export class SearchClient {
     });
   }
 
-  private retire() {
-    this.pending.get(this.latest)?.done([]);
-    this.pending.delete(this.latest);
+  private retire(channel: SearchChannel) {
+    const request = this.latest[channel];
+    this.pending.get(request)?.done([]);
+    this.pending.delete(request);
   }
 
-  cancel() {
+  cancel(channel: SearchChannel = "interactive") {
     if (this.stopped) return;
-    this.retire();
-    this.worker.postMessage({ type: "cancel", request: ++this.counter, revision: this.revision });
+    this.retire(channel);
+    this.worker.postMessage({
+      type: "cancel",
+      channel,
+      request: ++this.counter,
+      revision: this.revision,
+    });
   }
 
   private async write(entries: readonly SearchEntry[], removed: readonly string[], reset: boolean) {
@@ -95,8 +102,11 @@ export class SearchClient {
   remove(id: string) {
     return this.update([], [id]);
   }
-  search(query: string, options: SearchOptions = {}) {
-    return this.send<SearchHit[]>({ type: "search", query, options });
+  search(query: string, options: SearchOptions = {}, channel: SearchChannel = "interactive") {
+    return this.send<SearchHit[]>({ type: "search", query, options, channel });
+  }
+  draftHeadings(text: string) {
+    return this.send<NoteMetadata["headings"]>({ type: "draftHeadings", text });
   }
   metadata(id: string) {
     return this.send<NoteMetadata | undefined>({ type: "metadata", id });
@@ -114,7 +124,8 @@ export class SearchClient {
   dispose(reason: Error = new DOMException("Local search closed.", "AbortError")) {
     this.stopped = reason;
     this.worker.terminate();
-    this.retire();
+    this.retire("interactive");
+    this.retire("sidebar");
     for (const { fail } of this.pending.values()) fail(reason);
     this.pending.clear();
   }

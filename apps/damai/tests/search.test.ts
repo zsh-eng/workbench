@@ -24,6 +24,26 @@ it("keeps UTF-16 source ranges through case, compatibility, accents, whitespace 
   }
 });
 
+it("places the actual body jump first under filters, Unicode and the mark cap", () => {
+  const index = new VaultIndex();
+  for (const indent of ["", "   ", "🪴".repeat(40) + " ".repeat(9)]) {
+    const text = "# Pigment\r\n" + indent + "Co\u0301balt coast " + "x ".repeat(60);
+    index.replace([file("Pigment", text)]);
+    for (const query of [
+      "file:Pigment body:cobalt",
+      "title:pigment content:cobalt",
+      "body:x body:cobalt",
+    ]) {
+      const hit = index.search(query)[0]!;
+      const first = hit.highlights[0]!;
+      expect(hit.line).toBe(2);
+      expect(hit.snippet.slice(first.from, first.to)).toBe("Co\u0301balt");
+      expect(text.slice(hit.from, hit.to)).toBe("Co\u0301balt");
+      expect(hit.highlights.length).toBeLessThanOrEqual(32);
+    }
+  }
+});
+
 it("orders quick open by name, allows subsequences and searches assets without blobs", () => {
   const index = new VaultIndex();
   const entries = [

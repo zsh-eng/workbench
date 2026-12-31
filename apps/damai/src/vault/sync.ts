@@ -1,3 +1,4 @@
+import { AgentFeed } from "./agent-feed";
 import { sha, validateEntry } from "./records";
 import { validateSettings, type Settings } from "./settings";
 import type { Binding, Vault } from "./store";
@@ -33,6 +34,7 @@ class Failure extends Error {
   }
 }
 class Api {
+  supportsAgents = false;
   constructor(
     private pair: Pair,
     private signal: AbortSignal,
@@ -122,7 +124,9 @@ async function forFiles(
 }
 async function pull(api: Api, vault: Vault, binding: Binding) {
   for (;;) {
-    const page = (await (await api.call("changes?after=" + binding.cursor)).json()) as Changes;
+    const response = await api.call("changes?after=" + binding.cursor);
+    api.supportsAgents = response.headers.get("X-Damai-Presence") === "1";
+    const page = (await response.json()) as Changes;
     if (
       !Array.isArray(page.items) ||
       page.items.length > 100 ||
@@ -200,7 +204,13 @@ async function push(api: Api, vault: Vault, binding: Binding) {
   return { sent, blocked };
 }
 
-export async function exchange(vault: Vault, generation: string, pair: Pair, signal: AbortSignal) {
+export async function exchange(
+  vault: Vault,
+  generation: string,
+  pair: Pair,
+  signal: AbortSignal,
+  capabilities?: (agents: boolean) => void,
+) {
   const binding = await vault.binding();
   if (!binding || binding.generation !== generation || binding.origin !== pair.origin)
     throw Error("This vault is now connected elsewhere.");
@@ -213,10 +223,13 @@ export async function exchange(vault: Vault, generation: string, pair: Pair, sig
       blocked + " exceeds the hub’s upload limit. Its changes remain on this device.",
       413,
     );
+  capabilities?.(api.supportsAgents);
   return binding;
 }
 
 export class Sync {
+  readonly agents = new AgentFeed();
+  private catchUp = 0;
   private state: SyncStatus = { phase: "private" };
   private listeners = new Set<() => void>();
   private aborter = new AbortController();
@@ -241,6 +254,8 @@ export class Sync {
     this.release();
     clearTimeout(this.timer);
     this.aborter.abort();
+    this.agents.stop();
+    this.catchUp = 0;
     window.removeEventListener("online", this.wake);
     document.removeEventListener("visibilitychange", this.wake);
   }
@@ -257,7 +272,10 @@ export class Sync {
   }
   private wake = () => {
     if (!document.hidden) this.schedule(0);
-    else if (this.dirty) void this.now();
+    else {
+      this.agents.stop();
+      if (this.dirty) void this.now();
+    }
   };
   private schedule(delay: number) {
     if (!this.state.binding || this.state.phase === "locked" || this.aborter.signal.aborted) return;
@@ -293,6 +311,8 @@ export class Sync {
   async attach({ hub, pair }: { hub: Hub; pair: Pair }) {
     const previous = this.state.binding;
     this.aborter.abort();
+    this.agents.stop();
+    this.catchUp = 0;
     await this.task;
     this.aborter = new AbortController();
     const binding = await this.vault.connect(hub, pair.origin, previous?.generation);
@@ -306,6 +326,8 @@ export class Sync {
     if (!binding) return;
     clearTimeout(this.timer);
     this.aborter.abort();
+    this.agents.stop();
+    this.catchUp = 0;
     await this.task;
     await this.vault.disconnect(binding.generation);
     sessionStorage.removeItem(this.key + "." + binding.generation);
@@ -334,12 +356,43 @@ export class Sync {
         if (!signal.aborted) this.set({ ...this.state, phase: "syncing", message: undefined });
       }, 350);
       try {
-        const cycle = () => exchange(this.vault, generation, pair, signal);
+        let agents = false;
+        const cycle = () =>
+          exchange(this.vault, generation, pair, signal, (flag) => {
+            agents = flag;
+          });
         const result = navigator.locks
           ? await navigator.locks.request("damai.exchange." + this.vault.key, { signal }, cycle)
           : await cycle();
         this.failures = 0;
-        if (!signal.aborted) this.set({ phase: "saved", binding: result, last: Date.now() });
+        if (!signal.aborted) {
+          this.set({ phase: "saved", binding: result, last: Date.now() });
+          if (agents && !document.hidden) {
+            const api = new Api(pair, signal, { vault: this.vault, binding: result });
+            this.agents.open(
+              async (version, stop) => {
+                const response = await api.call(
+                  "presence" + (version ? "?after=" + version : ""),
+                  undefined,
+                  "GET",
+                  stop,
+                );
+                const data: unknown = await response.json();
+                // A second window can rebind the vault during the long poll.
+                if ((await this.vault.binding())?.generation !== result.generation)
+                  throw new Failure("Connection changed.", 409);
+                return data;
+              },
+              (high) => {
+                if (high <= (this.state.binding?.cursor ?? 0)) return;
+                // Presence can outrun the document pull. Coalesce wake-ups
+                // even when an exchange already holds the cross-tab lock.
+                if (this.task) this.catchUp = Math.max(this.catchUp, high);
+                else this.schedule(0);
+              },
+            );
+          } else this.agents.stop();
+        }
       } finally {
         clearTimeout(delay);
       }
@@ -347,6 +400,7 @@ export class Sync {
     this.task = run()
       .catch((error: unknown) => {
         if (signal.aborted) return;
+        this.agents.stop();
         this.failures++;
         const offline = error instanceof TypeError || !navigator.onLine;
         const locked = error instanceof Failure && (error.status === 409 || error.status === 403);
@@ -362,9 +416,17 @@ export class Sync {
       })
       .finally(() => {
         this.task = undefined;
+        const behind = this.catchUp > (this.state.binding?.cursor ?? 0);
+        this.catchUp = 0;
         if (!signal.aborted && (!document.hidden || this.dirty))
           this.schedule(
-            this.failures ? Math.min(60_000, 1500 * 2 ** this.failures) : this.dirty ? 90 : 2500,
+            this.failures
+              ? Math.min(60_000, 1500 * 2 ** this.failures)
+              : behind
+                ? 0
+                : this.dirty
+                  ? 90
+                  : 2500,
           );
       });
     return this.task;

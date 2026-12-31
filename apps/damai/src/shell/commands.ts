@@ -1,3 +1,4 @@
+import { appleWriteAtPoint, appleWriting, composingKey, mac } from "../design/platform";
 import {
   AlignLeft,
   BookOpen,
@@ -22,6 +23,7 @@ import {
   List,
   Maximize,
   Moon,
+  MessageCircle,
   PanelLeft,
   PanelRight,
   Pencil,
@@ -59,6 +61,7 @@ export type CommandDef = {
   group: Group;
   icon: LucideIcon;
   chord?: string;
+  alternate?: string;
   alias?: string;
   needs?: "file" | "note";
 };
@@ -72,6 +75,22 @@ function command(
   needs?: CommandDef["needs"],
 ): CommandDef {
   return { id, name, icon, chord, alias, group, needs };
+}
+// iPad can advertise a Mac user agent in desktop browsing mode.
+const desktopMac =
+  typeof window !== "undefined" && window.damaiNative
+    ? window.damaiNative.platform === "macos"
+    : typeof navigator !== "undefined" &&
+      /^Mac/.test(navigator.platform) &&
+      !(navigator.maxTouchPoints > 1);
+function splitCommand(id: string, name: string, icon: LucideIcon, alias: string) {
+  const prefix = id === "pane.right" ? "Mod+" : "Mod+Shift+";
+  const cmd = command("Layout", id, name, icon, prefix + "\\", alias);
+  if (desktopMac) {
+    cmd.alternate = cmd.chord;
+    cmd.chord = prefix + "d";
+  }
+  return cmd;
 }
 export const commands = [
   command(
@@ -97,10 +116,18 @@ export const commands = [
   command(
     "Navigate",
     "view.today",
-    "Open today’s note",
+    "Open today’s note in this vault",
     CalendarDays,
     "Mod+Alt+d",
-    "journal daily",
+    "daily calendar",
+  ),
+  command(
+    "Navigate",
+    "view.journal",
+    "Switch between Notes and Journal",
+    MessageCircle,
+    "Mod+Shift+j",
+    "diary inbox chat",
   ),
   command("Navigate", "history.back", "Go back", Undo2, "Mod+["),
   command("Navigate", "history.forward", "Go forward", Redo2, "Mod+]"),
@@ -154,9 +181,18 @@ export const commands = [
     undefined,
     "explorer files",
   ),
-  command("Layout", "pane.right", "Split right", Columns2, "Mod+\\", "side by side vertical"),
-  command("Layout", "pane.down", "Split below", Rows2, "Mod+Shift+\\", "bottom horizontal"),
+  splitCommand("pane.right", "Split right", Columns2, "side by side vertical"),
+  splitCommand("pane.down", "Split below", Rows2, "bottom horizontal"),
   command("Layout", "pane.zoom", "Toggle pane zoom", Maximize, "Mod+Shift+m", "maximise"),
+  command(
+    "Layout",
+    "tab.duplicate",
+    "Duplicate tab",
+    SquareStack,
+    undefined,
+    "same note new tab second view",
+    "file",
+  ),
   command("Layout", "pane.close", "Close tab", X, "Mod+w"),
   command("Layout", "pane.remove", "Close pane", Delete, undefined, "close group"),
   command(
@@ -167,18 +203,25 @@ export const commands = [
     undefined,
     "equalize split",
   ),
-  command("Layout", "focus.left", "Focus left pane", ArrowLeft, "Mod+Alt+ArrowLeft"),
-  command("Layout", "focus.right", "Focus right pane", ArrowRight, "Mod+Alt+ArrowRight"),
-  command("Layout", "focus.up", "Focus pane above", ArrowUp, "Mod+Alt+ArrowUp"),
-  command("Layout", "focus.down", "Focus pane below", ArrowDown, "Mod+Alt+ArrowDown"),
-  command("Layout", "view.sidebar", "Toggle sidebar", PanelLeft, "Mod+b", "explorer files"),
+  command("Layout", "focus.left", "Focus left pane", ArrowLeft, "Alt+h"),
+  command("Layout", "focus.right", "Focus right pane", ArrowRight, "Alt+l"),
+  command("Layout", "focus.up", "Focus pane above", ArrowUp, "Alt+k"),
+  command("Layout", "focus.down", "Focus pane below", ArrowDown, "Alt+j"),
+  command(
+    "Layout",
+    "view.sidebar",
+    "Toggle primary sidebar",
+    PanelLeft,
+    "Mod+b",
+    "toggle sidebar explorer files",
+  ),
   command(
     "Layout",
     "view.inspector",
-    "Toggle note details",
+    "Toggle secondary sidebar",
     PanelRight,
-    "Mod+Shift+i",
-    "outline info backlinks",
+    "Mod+Shift+b",
+    "toggle note details inspector outline info backlinks",
   ),
   command(
     "Layout",
@@ -204,6 +247,19 @@ export const commands = [
   command("Writing", "editor.lines", "Toggle line numbers", AlignLeft),
   command("Writing", "editor.spell", "Toggle spell checking", TextCursorInput),
   command("Writing", "editor.wrap", "Toggle word wrap", WrapText),
+  ...(appleWriteAtPoint() || appleWriting()
+    ? [
+        command(
+          "Writing",
+          "editor.native",
+          appleWriteAtPoint() ? "Edit note" : "Focus writing",
+          Pencil,
+          appleWriteAtPoint() ? "Mod+Alt+e" : undefined,
+          "iOS keyboard native editor focus writing",
+          "note",
+        ),
+      ]
+    : []),
   command("Writing", "editor.read", "Toggle reading mode", BookOpen, "Mod+Shift+r", "read only"),
   command("Vault", "file.open", "Open files", FileText, "Mod+o", "import markdown"),
   command(
@@ -230,7 +286,6 @@ export const commands = [
   command("Vault", "view.sync", "Sync and agents", RefreshCw, undefined, "CLI hub"),
 ];
 export const registry = new Map(commands.map((c) => [c.id, c]));
-const mac = typeof navigator !== "undefined" && /Mac|iPad|iPhone/.test(navigator.platform);
 const punctuation: Record<string, string> = {
   Backslash: "\\",
   Slash: "/",
@@ -246,11 +301,7 @@ const punctuation: Record<string, string> = {
   Space: "Space",
 };
 export function chordOf(e: KeyboardEvent) {
-  if (
-    e.isComposing ||
-    ["Control", "Shift", "Alt", "Meta", "Dead", "Unidentified", "Process"].includes(e.key)
-  )
-    return "";
+  if (composingKey(e) || ["Control", "Shift", "Alt", "Meta"].includes(e.key)) return "";
   const key =
     punctuation[e.code] ??
     (/^Key[A-Z]$/.test(e.code)
@@ -279,18 +330,44 @@ export function validateChord(chord: string) {
     /^F\d{1,2}$/.test(chord)
   );
 }
+// A saved shortcut can predate a new default or come from a different OS.
+// Prefer it in the dispatcher, palette, Settings and native menus alike.
+function assigned({ keymap }: Settings, chord: string) {
+  if (keymap) {
+    for (const id of Object.keys(keymap)) {
+      if (keymap[id] === chord && registry.has(id)) return id;
+    }
+  }
+}
 export function binding(settings: Settings, id: string) {
-  return settings.keymap?.[id] ?? registry.get(id)?.chord;
+  const custom = settings.keymap?.[id];
+  if (custom !== undefined) return custom;
+  const cmd = registry.get(id);
+  if (cmd?.chord && !assigned(settings, cmd.chord)) return cmd.chord;
+  if (cmd?.alternate && !assigned(settings, cmd.alternate)) return cmd.alternate;
 }
 export function matchChord(settings: Settings, chord: string) {
-  return chord ? commands.find((c) => binding(settings, c.id) === chord)?.id : undefined;
+  if (!chord) return;
+  return (
+    assigned(settings, chord) ??
+    commands.find(
+      (c) => settings.keymap?.[c.id] === undefined && (c.chord === chord || c.alternate === chord),
+    )?.id
+  );
 }
-export function rebind(settings: Settings, id: string, chord: string) {
-  if (!registry.has(id) || !validateChord(chord))
+export function rebind(settings: Settings, id: string, chord?: string) {
+  if (!registry.has(id) || (chord !== undefined && !validateChord(chord)))
     throw Error("Use a modifier key or a function key.");
   const keymap = { ...settings.keymap };
+  // Reset only this action. Its former default might now belong to another.
+  if (chord === undefined) {
+    delete keymap[id];
+    return keymap;
+  }
   const prior = matchChord(settings, chord);
-  if (prior && prior !== id) keymap[prior] = "";
+  // Taking one of a split's two defaults leaves the other one available.
+  if (prior && prior !== id && (!registry.get(prior)?.alternate || keymap[prior] !== undefined))
+    keymap[prior] = "";
   if (chord === registry.get(id)?.chord) delete keymap[id];
   else keymap[id] = chord;
   return keymap;
@@ -332,7 +409,14 @@ export function commandHits(query: string, options: CommandDef[]) {
 export function paneActions(kind: "note" | "asset" | undefined, reading: boolean, pinned: boolean) {
   const groups = kind
     ? [
-        kind === "note" ? ["editor.find", "note.history", "editor.read"] : [],
+        kind === "note"
+          ? [
+              ...(!reading && registry.has("editor.native") ? ["editor.native"] : []),
+              "editor.find",
+              "note.history",
+              "editor.read",
+            ]
+          : [],
         [
           "note.pin",
           "note.rename",
@@ -340,7 +424,7 @@ export function paneActions(kind: "note" | "asset" | undefined, reading: boolean
           "note.link",
           "note.export",
         ],
-        ["view.commands", "pane.close"],
+        ["view.tabs", "view.commands", "pane.close"],
         ["note.trash"],
       ]
     : [

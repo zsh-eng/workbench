@@ -27,7 +27,7 @@
       isa = PBXGroup;
       children = (
         F00000000000000000000011, F00000000000000000000012, F00000000000000000000013,
-        F00000000000000000000014, F00000000000000000000015, F00000000000000000000016,
+        F00000000000000000000014, F00000000000000000000015, F00000000000000000000072, F00000000000000000000073, F00000000000000000000074, F00000000000000000000075, F00000000000000000000076, F00000000000000000000077, F00000000000000000000078, F00000000000000000000079, F00000000000000000000080, F00000000000000000000081, F00000000000000000000082, F00000000000000000000083, F00000000000000000000084, F00000000000000000000085, F00000000000000000000086, F00000000000000000000087, F00000000000000000000088, F00000000000000000000089, F00000000000000000000090, F00000000000000000000091, F00000000000000000000092, F00000000000000000000093, F00000000000000000000094, F00000000000000000000095, F00000000000000000000096, F00000000000000000000097, F00000000000000000000038, F00000000000000000000037, F00000000000000000000036, F00000000000000000000035, F00000000000000000000034, F00000000000000000000033, F00000000000000000000032, F00000000000000000000031, F0000000000000000000001D, F0000000000000000000001C, F0000000000000000000001B, F0000000000000000000001A, F00000000000000000000016,
         F00000000000000000000017, F00000000000000000000018, F00000000000000000000019, F00000000000000000000004
       );
       sourceTree = "<group>";
@@ -59,7 +59,7 @@
       isa = PBXSourcesBuildPhase;
       buildActionMask = 2147483647;
       files = (F00000000000000000000021, F00000000000000000000022, F00000000000000000000023,
-               F00000000000000000000024, F00000000000000000000025);
+               F00000000000000000000024, F0000000000000000000002A, F0000000000000000000002B, F0000000000000000000002C, F0000000000000000000002D, F00000000000000000000041, F00000000000000000000042, F00000000000000000000043, F00000000000000000000044, F00000000000000000000045, F00000000000000000000046, F00000000000000000000047, D00000000000000000000072, D00000000000000000000073, D00000000000000000000074, D00000000000000000000075, D00000000000000000000076, D00000000000000000000077, D00000000000000000000078, D00000000000000000000079, D00000000000000000000080, D00000000000000000000081, D00000000000000000000082, D00000000000000000000083, D00000000000000000000084, D00000000000000000000085, D00000000000000000000086, D00000000000000000000087, D00000000000000000000088, D00000000000000000000089, D00000000000000000000090, D00000000000000000000091, D00000000000000000000092, D00000000000000000000093, D00000000000000000000094, D00000000000000000000095, D00000000000000000000096, D00000000000000000000097, F00000000000000000000048, F00000000000000000000025);
       runOnlyForDeploymentPostprocessing = 0;
     };
     F00000000000000000000008 = {
@@ -99,6 +99,82 @@
     F00000000000000000000017 = { isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Mac.entitlements; sourceTree = "<group>"; };
     F00000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
     F00000000000000000000019 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Mac-Info.plist; sourceTree = "<group>"; };
+    F0000000000000000000001A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePan.swift; sourceTree = "<group>"; };
+    F0000000000000000000002A = { isa = PBXBuildFile; fileRef = F0000000000000000000001A; };
+    F0000000000000000000001B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
+    F0000000000000000000002B = { isa = PBXBuildFile; fileRef = F0000000000000000000001B; };
+    F0000000000000000000001C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryDial.swift; sourceTree = "<group>"; };
+    F0000000000000000000002C = { isa = PBXBuildFile; fileRef = F0000000000000000000001C; };
+    F0000000000000000000001D = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryBridge.swift; sourceTree = "<group>"; };
+    F0000000000000000000002D = { isa = PBXBuildFile; fileRef = F0000000000000000000001D; };
+    F00000000000000000000031 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryList.swift; sourceTree = "<group>"; };
+    F00000000000000000000041 = { isa = PBXBuildFile; fileRef = F00000000000000000000031; };
+    F00000000000000000000032 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarBridge.swift; sourceTree = "<group>"; };
+    F00000000000000000000042 = { isa = PBXBuildFile; fileRef = F00000000000000000000032; };
+    F00000000000000000000033 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarTravel.swift; sourceTree = "<group>"; };
+    F00000000000000000000043 = { isa = PBXBuildFile; fileRef = F00000000000000000000033; };
+    F00000000000000000000034 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteTypography.swift; sourceTree = "<group>"; };
+    F00000000000000000000044 = { isa = PBXBuildFile; fileRef = F00000000000000000000034; };
+    F00000000000000000000035 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingSurface.swift; sourceTree = "<group>"; };
+    F00000000000000000000045 = { isa = PBXBuildFile; fileRef = F00000000000000000000035; };
+    F00000000000000000000036 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingBridge.swift; sourceTree = "<group>"; };
+    F00000000000000000000046 = { isa = PBXBuildFile; fileRef = F00000000000000000000036; };
+    F00000000000000000000072 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalRecord.swift; sourceTree = "<group>"; };
+    D00000000000000000000072 = { isa = PBXBuildFile; fileRef = F00000000000000000000072; };
+    F00000000000000000000073 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalLocal.swift; sourceTree = "<group>"; };
+    D00000000000000000000073 = { isa = PBXBuildFile; fileRef = F00000000000000000000073; };
+    F00000000000000000000074 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalChrome.swift; sourceTree = "<group>"; };
+    D00000000000000000000074 = { isa = PBXBuildFile; fileRef = F00000000000000000000074; };
+    F00000000000000000000075 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalCell.swift; sourceTree = "<group>"; };
+    D00000000000000000000075 = { isa = PBXBuildFile; fileRef = F00000000000000000000075; };
+    F00000000000000000000076 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalComposer.swift; sourceTree = "<group>"; };
+    D00000000000000000000076 = { isa = PBXBuildFile; fileRef = F00000000000000000000076; };
+    F00000000000000000000077 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalDocument.swift; sourceTree = "<group>"; };
+    D00000000000000000000077 = { isa = PBXBuildFile; fileRef = F00000000000000000000077; };
+    F00000000000000000000078 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalGallery.swift; sourceTree = "<group>"; };
+    D00000000000000000000078 = { isa = PBXBuildFile; fileRef = F00000000000000000000078; };
+    F00000000000000000000079 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalMedia.swift; sourceTree = "<group>"; };
+    D00000000000000000000079 = { isa = PBXBuildFile; fileRef = F00000000000000000000079; };
+    F00000000000000000000080 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalSheet.swift; sourceTree = "<group>"; };
+    D00000000000000000000080 = { isa = PBXBuildFile; fileRef = F00000000000000000000080; };
+    F00000000000000000000081 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
+    D00000000000000000000081 = { isa = PBXBuildFile; fileRef = F00000000000000000000081; };
+    F00000000000000000000082 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalSync.swift; sourceTree = "<group>"; };
+    D00000000000000000000082 = { isa = PBXBuildFile; fileRef = F00000000000000000000082; };
+    F00000000000000000000083 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalAlbum.swift; sourceTree = "<group>"; };
+    D00000000000000000000083 = { isa = PBXBuildFile; fileRef = F00000000000000000000083; };
+    F00000000000000000000084 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalPairScreen.swift; sourceTree = "<group>"; };
+    D00000000000000000000084 = { isa = PBXBuildFile; fileRef = F00000000000000000000084; };
+    F00000000000000000000085 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalLink.swift; sourceTree = "<group>"; };
+    D00000000000000000000085 = { isa = PBXBuildFile; fileRef = F00000000000000000000085; };
+    F00000000000000000000086 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalPull.swift; sourceTree = "<group>"; };
+    D00000000000000000000086 = { isa = PBXBuildFile; fileRef = F00000000000000000000086; };
+    F00000000000000000000087 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalSearch.swift; sourceTree = "<group>"; };
+    D00000000000000000000087 = { isa = PBXBuildFile; fileRef = F00000000000000000000087; };
+    F00000000000000000000088 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalNotice.swift; sourceTree = "<group>"; };
+    D00000000000000000000088 = { isa = PBXBuildFile; fileRef = F00000000000000000000088; };
+    F00000000000000000000089 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalDocuments.swift; sourceTree = "<group>"; };
+    D00000000000000000000089 = { isa = PBXBuildFile; fileRef = F00000000000000000000089; };
+    F00000000000000000000090 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalCalendar.swift; sourceTree = "<group>"; };
+    D00000000000000000000090 = { isa = PBXBuildFile; fileRef = F00000000000000000000090; };
+    F00000000000000000000091 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalBackup.swift; sourceTree = "<group>"; };
+    D00000000000000000000091 = { isa = PBXBuildFile; fileRef = F00000000000000000000091; };
+    F00000000000000000000095 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalReply.swift; sourceTree = "<group>"; };
+    D00000000000000000000095 = { isa = PBXBuildFile; fileRef = F00000000000000000000095; };
+    F00000000000000000000096 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalMessageMenu.swift; sourceTree = "<group>"; };
+    D00000000000000000000096 = { isa = PBXBuildFile; fileRef = F00000000000000000000096; };
+    F00000000000000000000097 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalLinkPreviews.swift; sourceTree = "<group>"; };
+    D00000000000000000000097 = { isa = PBXBuildFile; fileRef = F00000000000000000000097; };
+    F00000000000000000000094 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../tinyasr/JournalTranscriber.swift; sourceTree = "<group>"; };
+    D00000000000000000000094 = { isa = PBXBuildFile; fileRef = F00000000000000000000094; };
+    F00000000000000000000093 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalPhotoTray.swift; sourceTree = "<group>"; };
+    D00000000000000000000093 = { isa = PBXBuildFile; fileRef = F00000000000000000000093; };
+    F00000000000000000000092 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalBackupScreen.swift; sourceTree = "<group>"; };
+    D00000000000000000000092 = { isa = PBXBuildFile; fileRef = F00000000000000000000092; };
+    F00000000000000000000038 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalCapture.swift; sourceTree = "<group>"; };
+    F00000000000000000000048 = { isa = PBXBuildFile; fileRef = F00000000000000000000038; };
+    F00000000000000000000037 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingEdits.swift; sourceTree = "<group>"; };
+    F00000000000000000000047 = { isa = PBXBuildFile; fileRef = F00000000000000000000037; };
     F00000000000000000000021 = { isa = PBXBuildFile; fileRef = F00000000000000000000011; };
     F00000000000000000000022 = { isa = PBXBuildFile; fileRef = F00000000000000000000012; };
     F00000000000000000000023 = { isa = PBXBuildFile; fileRef = F00000000000000000000013; };

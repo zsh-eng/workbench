@@ -1,12 +1,17 @@
 export type Axis = "x" | "y";
 export type Side = "left" | "right" | "up" | "down";
+// A view belongs to a pane. The first view uses the file ID as its key,
+// preserving old layouts and caret/undo slots. Additional views get an
+// independent ID. Only file crosses the vault and sync boundaries.
+export type Tab = Readonly<{ id: string; file: string }>;
+const primary = (file: string): Tab => ({ file, id: file });
 export type Pane = {
   type: "pane";
   id: string;
   current: string;
-  tabs: string[];
-  back: string[];
-  forward: string[];
+  tabs: Tab[];
+  back: Tab[];
+  forward: Tab[];
 };
 export type Split = { type: "split"; id: string; axis: Axis; ratio: number; a: Tree; b: Tree };
 export type Tree = Pane | Split;
@@ -16,12 +21,44 @@ export type Box = { pane: Pane; rect: Rect };
 export type Handle = { node: Split; rect: Rect; at: number };
 const uid = () => crypto.randomUUID();
 export const MAX_PANES = 8;
-function newPane(current: string, tabs = current ? [current] : []): Pane {
-  return { type: "pane", id: uid(), current, tabs, back: [], forward: [] };
+function newPane(tab?: Tab): Pane {
+  return {
+    type: "pane",
+    id: uid(),
+    current: tab?.id ?? "",
+    tabs: tab ? [tab] : [],
+    back: [],
+    forward: [],
+  };
 }
 export function fresh(current = "", tabs?: string[]): Layout {
-  const pane = newPane(current, tabs);
+  const pane = newPane(current ? primary(current) : undefined);
+  if (tabs) pane.tabs = tabs.map(primary);
   return { root: pane, focused: pane.id };
+}
+export function tabIn(pane: Pane, key = pane.current) {
+  return pane.tabs.find((tab) => tab.id === key);
+}
+export function fileIn(pane: Pane) {
+  return tabIn(pane)?.file ?? "";
+}
+// Number only simultaneous views of the same file.
+export function tabSuffixes(pane: Pane) {
+  const first = new Map<string, string>(),
+    counts = new Map<string, number>(),
+    suffixes = new Map<string, string>();
+  for (const { file, id } of pane.tabs) {
+    const prior = first.get(file);
+    if (!prior) {
+      first.set(file, id);
+      continue;
+    }
+    const n = (counts.get(file) ?? 1) + 1;
+    counts.set(file, n);
+    if (n === 2) suffixes.set(prior, " · 1");
+    suffixes.set(id, " · " + n);
+  }
+  return suffixes;
 }
 export function panes(node: Tree): Pane[] {
   return node.type === "pane" ? [node] : [...panes(node.a), ...panes(node.b)];
@@ -58,34 +95,59 @@ export function zoom(layout: Layout): Layout {
     zoomed: layout.zoomed || layout.root.type === "pane" ? undefined : layout.focused,
   };
 }
+function visit(p: Pane, tab: Tab, after?: string): Pane {
+  if (p.current === tab.id) return p;
+  const current = tabIn(p);
+  let tabs = p.tabs;
+  if (!tabIn(p, tab.id)) {
+    tabs = p.tabs.slice();
+    const at = after ? tabs.findIndex((t) => t.id === after) : -1;
+    tabs.splice(at < 0 ? tabs.length : at + 1, 0, tab);
+  }
+  return {
+    ...p,
+    tabs,
+    current: tab.id,
+    back: current ? [...p.back.slice(-49), current] : trimCurrent(p.back, tab.id),
+    forward: [],
+  };
+}
 export function openTab(layout: Layout, file: string, id = layout.focused) {
   const selected = focus(layout, id);
   if (!file) return selected;
-  return setPane(selected, id, (p) =>
-    p.current === file
-      ? p
-      : {
-          ...p,
-          tabs: p.tabs.includes(file) ? p.tabs : [...p.tabs, file],
-          current: file,
-          back: p.current ? [...p.back.slice(-49), p.current] : trimCurrent(p.back, file),
-          forward: [],
-        },
-  );
+  return setPane(selected, id, (p) => {
+    if (fileIn(p) === file) return p;
+    return visit(p, p.tabs.find((t) => t.file === file) ?? primary(file));
+  });
+}
+export function selectTab(layout: Layout, key: string, id = layout.focused) {
+  const pane = panes(layout.root).find((p) => p.id === id);
+  const tab = pane && tabIn(pane, key);
+  return tab ? setPane(focus(layout, id), id, (p) => visit(p, tab)) : layout;
+}
+export function reopenTab(layout: Layout, tab: Tab) {
+  return setPane(layout, layout.focused, (p) => visit(p, tab));
+}
+export function duplicateTab(layout: Layout) {
+  return setPane(layout, layout.focused, (p) => {
+    const selected = tabIn(p);
+    return selected ? visit(p, { id: uid(), file: selected.file }, selected.id) : p;
+  });
 }
 export function travel(layout: Layout, dir: "back" | "forward", exists: (id: string) => boolean) {
   const other = dir === "back" ? "forward" : "back";
   return setPane(layout, layout.focused, (p) => {
     const stack = p[dir].slice();
+    const previous = tabIn(p);
     while (stack.length) {
-      const current = stack.pop()!;
-      if (current !== p.current && exists(current))
+      const tab = stack.pop()!;
+      if (tab.id !== p.current && exists(tab.file))
         return {
           ...p,
-          current,
-          tabs: p.tabs.includes(current) ? p.tabs : [...p.tabs, current],
-          [dir]: trimCurrent(stack, current),
-          [other]: p.current ? [...p[other].slice(-49), p.current] : trimCurrent(p[other], current),
+          current: tab.id,
+          tabs: tabIn(p, tab.id) ? p.tabs : [...p.tabs, tab],
+          [dir]: trimCurrent(stack, tab.id),
+          [other]: previous ? [...p[other].slice(-49), previous] : trimCurrent(p[other], tab.id),
         };
     }
     return { ...p, [dir]: [] };
@@ -104,19 +166,19 @@ export function closePane(layout: Layout, id = layout.focused): Layout {
 }
 // The replacement tab may already be the next history entry. Older visits
 // to the same file are still meaningful after visiting other files.
-function trimCurrent(stack: string[], current: string) {
+function trimCurrent(stack: Tab[], current: string) {
   let end = stack.length;
-  while (end && stack[end - 1] === current) end--;
+  while (end && stack[end - 1].id === current) end--;
   return end === stack.length ? stack : stack.slice(0, end);
 }
-export function closeTab(layout: Layout, file: string, id = layout.focused): Layout {
+export function closeTab(layout: Layout, key: string, id = layout.focused): Layout {
   const pane = panes(layout.root).find((p) => p.id === id);
-  if (!pane || !pane.tabs.includes(file)) return layout;
+  if (!pane || !tabIn(pane, key)) return layout;
   if (pane.tabs.length === 1 && layout.root.type !== "pane") return closePane(layout, id);
   return setPane(layout, id, (p) => {
-    const index = p.tabs.indexOf(file);
-    const tabs = p.tabs.filter((t) => t !== file);
-    const current = p.current !== file ? p.current : (tabs[index] ?? tabs[index - 1] ?? "");
+    const index = p.tabs.findIndex((t) => t.id === key);
+    const tabs = p.tabs.filter((t) => t.id !== key);
+    const current = p.current !== key ? p.current : (tabs[index]?.id ?? tabs[index - 1]?.id ?? "");
     return {
       ...p,
       tabs,
@@ -129,11 +191,11 @@ export function closeTab(layout: Layout, file: string, id = layout.focused): Lay
 export function split(
   layout: Layout,
   side: Side,
-  file = active(layout).current,
+  file = fileIn(active(layout)),
   target = layout.focused,
 ): Layout {
   if (panes(layout.root).length >= MAX_PANES) return layout;
-  return dockPane(layout, side, target, newPane(file));
+  return dockPane(layout, side, target, newPane(file ? primary(file) : undefined));
 }
 function dockPane(layout: Layout, side: Side, target: string, pane: Pane): Layout {
   const before = side === "left" || side === "up";
@@ -162,30 +224,42 @@ export function drop(
   layout: Layout,
   src: string,
   dst: string,
-  file: string,
+  key: string,
   side?: Side,
   copy = false,
   before?: string,
 ) {
   const leaves = panes(layout.root);
-  if (!file || !leaves.some((p) => p.id === dst)) return layout;
+  const destination = leaves.find((p) => p.id === dst);
+  if (!key || !destination) return layout;
   const source = leaves.find((p) => p.id === src);
-  if (!copy && !source?.tabs.includes(file)) return layout;
-  if (!side && src === dst && file === before) return focus(layout, dst);
-  // Moving the only tab moves the pane itself. Preserve its editor and
-  // history, and never allocate a temporary ninth pane at capacity.
+  // Sidebar drags carry a file. Tab drags carry a view in a named pane.
+  const tab = source ? tabIn(source, key) : !src && copy ? primary(key) : undefined;
+  if (!tab) return layout;
+  if (!side && src === dst && key === before && !copy) return focus(layout, dst);
   if (side && !copy && source?.tabs.length === 1)
     return src === dst ? layout : dockPane(closePane(layout, src), side, dst, source);
-  let result = side ? split(layout, side, file, dst) : openTab(layout, file, dst);
-  if (side && result === layout) return layout;
-  if (!side && before !== file && (src === dst || before))
+  if (side && leaves.length >= MAX_PANES) return layout;
+  // The destination may still hold a closed tab's undo history, even
+  // when none of its visible tabs use this file. Only a reorder or a
+  // newly docked pane can safely keep the source key.
+  const target = (copy || src !== dst) && source && !side ? { ...tab, id: uid() } : tab;
+  let result = side
+    ? dockPane(layout, side, dst, newPane(target))
+    : source
+      ? setPane(focus(layout, dst), dst, (p) => visit(p, target))
+      : openTab(layout, tab.file, dst);
+  if (!side && (src === dst || before)) {
     result = setPane(result, dst, (p) => {
-      const tabs = p.tabs.filter((t) => t !== file);
-      const i = before ? tabs.indexOf(before) : -1;
-      tabs.splice(i < 0 ? tabs.length : i, 0, file);
+      const moved = tabIn(p)!;
+      if (moved.id === before) return p;
+      const tabs = p.tabs.filter((t) => t.id !== moved.id);
+      const i = before ? tabs.findIndex((t) => t.id === before) : -1;
+      tabs.splice(i < 0 ? tabs.length : i, 0, moved);
       return { ...p, tabs };
     });
-  if (!copy && (src !== dst || side)) result = closeTab(result, file, src);
+  }
+  if (!copy && (src !== dst || side)) result = closeTab(result, key, src);
   return result;
 }
 export function clean(layout: Layout, available: (id: string) => boolean): Layout {
@@ -195,15 +269,16 @@ export function clean(layout: Layout, available: (id: string) => boolean): Layou
         b = visit(node.b);
       return a && b ? { ...node, a, b } : (a ?? b);
     }
-    const tabs = [...new Set(node.tabs.filter(available))];
+    const live = (t: Tab) => available(t.file);
+    const tabs = [...new Map(node.tabs.filter(live).map((t) => [t.id, t])).values()];
     if (!tabs.length && node.tabs.length) return;
-    const current = tabs.includes(node.current) ? node.current : (tabs[0] ?? "");
+    const current = tabs.some((t) => t.id === node.current) ? node.current : (tabs[0]?.id ?? "");
     return {
       ...node,
       tabs,
       current,
-      back: trimCurrent(node.back.filter(available).slice(-50), current),
-      forward: trimCurrent(node.forward.filter(available).slice(-50), current),
+      back: trimCurrent(node.back.filter(live).slice(-50), current),
+      forward: trimCurrent(node.forward.filter(live).slice(-50), current),
     };
   }
   const root = visit(layout.root);
@@ -216,10 +291,33 @@ export function clean(layout: Layout, available: (id: string) => boolean): Layou
     zoomed: layout.zoomed === focused && root.type === "split" ? focused : undefined,
   };
 }
+// Existing installed versions accept only file IDs, including in the
+// Back and Forward stacks. Keep that projection readable on rollback.
+// A second view of a file has no equivalent there. Only those workspaces
+// need an additional copy of the complete tab layout for a new window.
+export function sharedLayout(layout: Layout) {
+  let additional = false;
+  function file(tab: Tab) {
+    if (tab.id !== tab.file) additional = true;
+    return tab.file;
+  }
+  function project(node: Tree): unknown {
+    if (node.type === "split") return { ...node, a: project(node.a), b: project(node.b) };
+    return {
+      ...node,
+      current: fileIn(node),
+      tabs: [...new Set(node.tabs.map(file))],
+      back: node.back.map(file),
+      forward: node.forward.map(file),
+    };
+  }
+  const root = project(layout.root);
+  return { layout: { ...layout, root }, tabLayout: additional ? layout : undefined };
+}
 export function loadLayout(data: unknown, available: (id: string) => boolean) {
   if (!data || typeof data !== "object" || !("root" in data)) return;
   const ids = new Set<string>();
-  function check(node: Tree): boolean {
+  function restore(node: Tree): Tree | undefined {
     if (
       !node ||
       typeof node.id !== "string" ||
@@ -227,26 +325,49 @@ export function loadLayout(data: unknown, available: (id: string) => boolean) {
       ids.has(node.id) ||
       ids.size >= 2 * MAX_PANES - 1
     )
-      return false;
+      return;
     ids.add(node.id);
-    if (node.type === "split")
-      return (
-        (node.axis === "x" || node.axis === "y") &&
-        Number.isFinite(node.ratio) &&
-        node.ratio >= 0.14 &&
-        node.ratio <= 0.86 &&
-        check(node.a) &&
-        check(node.b)
-      );
-    return (
-      node.type === "pane" &&
-      [node.tabs, node.forward, node.back].every(
-        (list) => Array.isArray(list) && list.every((id) => typeof id === "string"),
+    if (node.type === "split") {
+      if (
+        (node.axis !== "x" && node.axis !== "y") ||
+        !Number.isFinite(node.ratio) ||
+        node.ratio < 0.14 ||
+        node.ratio > 0.86
       )
-    );
+        return;
+      const a = restore(node.a),
+        b = restore(node.b);
+      return a && b ? { ...node, a, b } : undefined;
+    }
+    if (node.type !== "pane" || typeof node.current !== "string") return;
+    const files = new Map<string, string>();
+    const list = (raw: unknown): Tab[] | undefined => {
+      if (!Array.isArray(raw)) return;
+      const tabs: Tab[] = [];
+      for (const value of raw) {
+        const tab = typeof value === "string" ? primary(value) : (value as Tab);
+        if (
+          !tab ||
+          typeof tab.file !== "string" ||
+          !tab.file ||
+          typeof tab.id !== "string" ||
+          !tab.id
+        )
+          return;
+        if (files.has(tab.id) && files.get(tab.id) !== tab.file) return;
+        files.set(tab.id, tab.file);
+        tabs.push(tab);
+      }
+      return tabs;
+    };
+    const tabs = list(node.tabs),
+      back = list(node.back),
+      forward = list(node.forward);
+    if (tabs && back && forward) return { ...node, tabs, back, forward };
   }
   const value = data as Layout;
-  if (check(value.root)) return clean(value, available);
+  const root = restore(value.root);
+  if (root) return clean({ ...value, root }, available);
 }
 
 /** Keep leaves as stable siblings in React. Docking a tab or wrapping a

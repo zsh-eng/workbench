@@ -205,24 +205,6 @@
 .writing-space .cm-editor .cm-placeholder {
   color: var(--muted);
 }
-.writing-space .yank-flash {
-  background-color: color-mix(in srgb, var(--blue) 17%, transparent);
-  border-radius: 3px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .writing-space .yank-flash {
-    animation: copy-range 245ms var(--ease) forwards;
-  }
-}
-@keyframes copy-range {
-  0%,
-  32% {
-    background-color: color-mix(in srgb, var(--blue) 20%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
 .writing-space .cm-editor .cm-content:focus-visible {
   outline: none;
 }
@@ -532,18 +514,18 @@
 .picked-filters {
   display: flex;
   align-items: center;
-  margin: 12px 0 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 2px;
   gap: 6px;
 }
-.picked-filters small {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  padding-right: 4px;
+.picked-filters .segmented button {
+  padding-inline: 10px;
 }
-.picked-filters + .quick-options {
-  margin-top: 8px;
-  max-height: min(415px, 80dvh - 185px);
+.modal.quick .picked-filters small {
+  margin: 0 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-caption);
+  padding-right: 4px;
 }
 .picked-text {
   display: -webkit-box;
@@ -564,7 +546,7 @@
     padding: 0 8px;
     height: 32px;
   }
-  .picked-filters small {
+  .modal.quick .picked-filters small {
     font-size: var(--type-micro);
     padding: 0;
   }
@@ -574,13 +556,13 @@
   .quick-options .picked-area {
     width: 69px;
   }
-  .picked-filters + .quick-options [role="option"] {
+  .quick-highlights .quick-options [role="option"] {
     gap: 8px;
     padding-inline: 8px;
   }
 }
 @media (max-width: 365px) {
-  .picked-filters small {
+  .modal.quick .picked-filters small {
     display: none;
   }
 }

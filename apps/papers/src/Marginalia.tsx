@@ -44,18 +44,30 @@ export function noteText(item: Extract<Marginalia, { body: string }>, value = it
       .trim() || value
   );
 }
-export function excerpt(item: Marginalia) {
+// Only unwrap the linked blocks from insertQuote. A leading > can be a comparison.
+function summaryQuotes(text: string) {
+  return text.replace(
+    /(^|\r?\n\r?\n)((?:> [^\r\n]*\r?\n)+)>\r?\n> \[([^\r\n]+)\]\(#\/paper\/[^?\s]+\?mark=\S+\)(?=\r?\n|$)/g,
+    (_, gap: string, quote: string, label: string) =>
+      gap +
+      (quote.replace(/^> /gm, "").trim() + " · " + label).replace(
+        /\\([\\\x60*_{}[\]()<>#!|~$])/g,
+        "$1",
+      ),
+  );
+}
+export function excerpt(item: Marginalia, mode?: "collapsed") {
   if ("body" in item) {
-    const text = noteText(item);
-    const preview =
-      item.origin?.app === "Papers" || item.markdown
-        ? text
-            .replace(/^\x60{3}[^\n]*$/gm, "")
-            .replace(/^#{1,6}\s+/gm, "")
-            .replace(/^\s*[-*]\s+/gm, " • ")
-            .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        : text;
-    return preview.trim() || "Empty note";
+    let text = noteText(item);
+    if (item.origin?.app === "Papers" || item.markdown) {
+      text = text
+        .replace(/^\x60{3}[^\n]*$/gm, "")
+        .replace(/^#{1,6}\s+/gm, "")
+        .replace(/^\s*[-*]\s+/gm, " • ");
+      if (mode === "collapsed" && item.markdown) text = summaryQuotes(text);
+      text = text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+    }
+    return text.trim() || "Empty note";
   }
   return item.quote || item.comment || (item.kind === "area" ? "Selected area" : "Page note");
 }

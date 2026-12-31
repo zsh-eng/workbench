@@ -19,15 +19,15 @@ test("formatting immediately after a split edit cannot bisect a new emoji", asyn
   await left.focus();
   await open(app, "Glyphs");
   await expect(editor(app)).toBeFocused();
-  await key(app, "Mod+Shift+b");
+  await key(app, "Mod+Shift+x");
   await app.keyboard.type("x");
   await key(app, "Mod+s");
-  expect(await left.textContent()).toBe("**x**🌊bc");
+  expect(await left.textContent()).toBe("~~x~~🌊bc");
   await app.reload();
   await expect(left).toBeVisible();
   await key(app, "Mod+e");
-  await expect(left).toHaveText("**x**🌊bc");
-  await expect(right).toHaveText("**x**🌊bc");
+  await expect(left).toHaveText("~~x~~🌊bc");
+  await expect(right).toHaveText("~~x~~🌊bc");
 });
 
 test("entering the source of a block cannot place the caret inside its first emoji", async ({
@@ -39,7 +39,7 @@ test("entering the source of a block cannot place the caret inside its first emo
   await key(app, "ArrowLeft");
   for (let i = 0; i < 4; i++) await key(app, "ArrowRight");
   await key(app, "ArrowDown");
-  await key(app, "Mod+Shift+b");
+  await key(app, "Mod+Shift+x");
   await key(app, "Mod+e");
-  expect(await editor(app).locator(".cm-line").nth(1).textContent()).toBe(fence + "****🌊");
+  expect(await editor(app).locator(".cm-line").nth(1).textContent()).toBe(fence + "~~~~🌊");
 });

@@ -1,0 +1,8 @@
+// Installed only by an explicit, local iPhone or ARM64 Simulator build.
+// The model fetch and Rust compilation never run during an Xcode build.
+DAMAI_EMBED_TINYASR = YES
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DAMAI_EMBED_TINYASR
+SWIFT_INCLUDE_PATHS = $(inherited) "$(TINYASR_ROOT)"
+LIBRARY_SEARCH_PATHS[sdk=iphoneos*] = $(inherited) "$(TINYASR_ROOT)/target/aarch64-apple-ios/release"
+LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*] = $(inherited) "$(TINYASR_ROOT)/target/aarch64-apple-ios-sim/release"
+OTHER_LDFLAGS = $(inherited) -ltinyasr

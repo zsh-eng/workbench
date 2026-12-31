@@ -23,6 +23,14 @@ const types: Record<string, string> = {
   wav: "audio/wav",
 };
 
+// A native preview may rasterize only the exact local image that this
+// renderer mounted. A matching URL scheme or CSS class is not provenance.
+const blockImages = new WeakMap<HTMLImageElement, string>();
+export function localBlockImage(image: HTMLImageElement) {
+  const url = blockImages.get(image);
+  return !!url && image.src === url && image.currentSrc === url;
+}
+
 export function mountEmbed(
   host: HTMLElement,
   api: LiveApi,
@@ -139,6 +147,7 @@ export function mountEmbed(
           const loaded = content.type === type ? content : content.slice(0, content.size, type);
           objectURL = URL.createObjectURL(loaded);
           if (media instanceof HTMLImageElement) {
+            if (block) blockImages.set(media, objectURL);
             media.alt = label;
             media.decoding = "async";
             if (ref.width) media.width = ref.width;

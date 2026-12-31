@@ -1,3 +1,4 @@
+import { readView, saveView } from "./viewStorage";
 import { tree } from "./tree";
 import { Sync } from "../vault/sync";
 import { Vault } from "../vault/store";
@@ -6,9 +7,18 @@ import { seedSample, prepareSample } from "../vault/sample";
 import type { Entry } from "../vault/types";
 import type { Outcome } from "../vault/transfer";
 import { SearchClient } from "../search/client";
+import type { SearchHit } from "../search/types";
+import { AgentDisplays } from "../editor/agents";
 import { Documents } from "../editor/documents";
-import { active, clean, fresh, loadLayout, type Layout } from "./layout";
+import { active, clean, fileIn, fresh, loadLayout, sharedLayout, type Layout } from "./layout";
 
+type VaultResults = {
+  query: string;
+  revision: number;
+  hits: SearchHit[];
+  selected?: string;
+  failed?: boolean;
+};
 export type Profile = { id: string; name: string };
 export type Page = "writing" | "shortcuts" | "sync" | "vault";
 export type Mode =
@@ -29,7 +39,7 @@ export type Photo = {
 };
 export type Layer =
   | Photo
-  | { type: "palette"; mode: Mode; query?: string; treeFile?: string }
+  | { type: "palette"; mode: Mode; invocation: string; query?: string; treeFile?: string }
   | { type: "preferences"; page: Page }
   | {
       type: "prompt";
@@ -63,9 +73,12 @@ export type State = {
   sidebar: Sidebar;
   settings: SettingsValue;
   layer?: Layer;
+  vaultSearch?: number;
   detail: "outline" | "links" | "properties";
   drawer?: "left" | "right";
   zen: boolean;
+  journal?: boolean;
+  journalOverlay?: boolean;
   mobile: boolean;
   width: number;
   recents: string[];
@@ -100,11 +113,23 @@ export function rememberProfile(next: Profile) {
   localStorage.setItem(profileKey, JSON.stringify(people));
 }
 export function chooseProfile() {
+  // Bare URLs use the preferred vault only for a new navigation. Pin that
+  // choice to this history entry so another window cannot redirect a reload.
+  const remembered = history.state?.damaiVault;
   const requested =
-    new URL(location.href).searchParams.get("vault") || localStorage.getItem("damai.v1.current");
+    new URL(location.href).searchParams.get("vault") ||
+    remembered ||
+    localStorage.getItem("damai.v1.current");
   const list = profiles();
   const current = list.find((p) => p.id === requested) ?? list[0];
-  localStorage.setItem("damai.v1.current", current.id);
+  if (remembered !== current.id) {
+    localStorage.setItem("damai.v1.current", current.id);
+    try {
+      history.replaceState({ ...history.state, damaiVault: current.id }, "");
+    } catch {
+      // Some embedded browser hosts restrict session history changes.
+    }
+  }
   return current;
 }
 export const defaultRail = { width: 268, wide: 262 } as const;
@@ -119,19 +144,39 @@ export const phone = () =>
     window.matchMedia("(pointer:coarse)").matches);
 const useSample = (id: string) => id === "sample";
 export type Persistent = Pick<State, "layout" | "sidebar" | "detail" | "settings" | "recents">;
-function initial(vault: Vault, first?: string): State {
-  let prior: Partial<Persistent> & { typography?: number } = {};
-  try {
-    prior = JSON.parse(localStorage.getItem("damai.ui." + vault.key) ?? "null") ?? {};
-  } catch {
-    /* defaults */
+function savedView(key: string, store: "localStorage" | "sessionStorage") {
+  const value = readView(store, key);
+  const saved = (
+    value && typeof value === "object" && !Array.isArray(value) ? value : {}
+  ) as Partial<Persistent> & { typography?: number; tabLayout?: Layout };
+  if (saved.settings !== undefined) {
+    try {
+      saved.settings = restoreSettings(saved.settings, saved.typography === undefined);
+    } catch {
+      delete saved.settings;
+    }
   }
+  return saved;
+}
+function initial(vault: Vault, first?: string): State {
+  const key = "damai.ui." + vault.key;
   const exists = (id: string) => {
     const e = vault.entries.get(id);
     return !!e && !e.deleted;
   };
   const live = vault.live().sort((a, b) => b.updatedAt - a.updatedAt);
+  const prior = savedView(key, "localStorage");
+  const own = savedView(key, "sessionStorage");
+  const localLayout = loadLayout(own.layout, exists);
+  if (localLayout) {
+    prior.recents = own.recents;
+    if (own.sidebar)
+      prior.sidebar = { ...own.sidebar, pins: prior.sidebar?.pins ?? own.sidebar.pins };
+    prior.detail = own.detail;
+  }
   const layout =
+    localLayout ??
+    loadLayout(prior.tabLayout, exists) ??
     loadLayout(prior.layout, exists) ??
     fresh(first ?? live.find((r) => r.kind === "note")?.id ?? live[0]?.id);
   const config = prior.sidebar;
@@ -145,12 +190,7 @@ function initial(vault: Vault, first?: string): State {
     wide: number(config?.wide, 200, 465, defaultRail.wide),
     tabBar: config?.tabBar === true,
   };
-  let settings = defaults;
-  try {
-    settings = restoreSettings(prior.settings ?? {}, prior.typography === undefined);
-  } catch {
-    /* defaults */
-  }
+  const settings = prior.settings ?? defaults;
   const detail =
     prior.detail === "properties" || prior.detail === "links" ? prior.detail : "outline";
   return {
@@ -173,6 +213,9 @@ export class Workspace {
   readonly index = new SearchClient();
   readonly documents: Documents;
   readonly sync: Sync;
+  readonly agents: AgentDisplays;
+  // Journal stays mounted behind Notes. A vault switch unloads both.
+  private prepareJournalForSwitch?: () => Promise<boolean>;
   // Window-local and off the React update path. A pending reveal must
   // survive a closed sidebar until its virtual tree is mounted.
   readonly treePosition = {
@@ -187,6 +230,14 @@ export class Workspace {
       return path;
     },
   };
+  // Never persist a search or rerender the workspace for each keystroke.
+  // Keep just the last page in this window so reopening the rail is immediate.
+  searchDraft: { query: string; results?: VaultResults } = { query: "" };
+  rememberSearch(query: string, results?: VaultResults) {
+    const draft = { query, results };
+    this.searchDraft = results?.failed ? { query } : draft;
+    return draft;
+  }
   private subscribers = new Set<() => void>();
   private version: State;
   private persistTimer?: number;
@@ -215,6 +266,7 @@ export class Workspace {
     this.version = initial(vault, first);
     this.documents = new Documents(vault, this.error);
     this.sync = new Sync(vault);
+    this.agents = new AgentDisplays(this.sync.agents);
     for (const { id, path, deleted } of vault.entries.values())
       if (!deleted) this.topology.set(id, path);
     void this.index.replace(vault.live()).catch(this.error);
@@ -236,16 +288,18 @@ export class Workspace {
     }
     if (useSample(profile.id)) await prepareSample(vault);
     const workspace = new Workspace(vault, profile, first);
-    // Show already-local content while the hub and index catch up.
-    void workspace.ready();
+    // Saved positions belong to the departing editor's last text. Restore
+    // the local journal before mounting views so a late replay cannot shift
+    // the same selection twice. The hub and search index stay off this path.
+    await workspace.recover();
+    void workspace.sync.init().catch(workspace.error);
     return workspace;
   }
-  private async ready() {
+  private async recover() {
     try {
       const count = await this.documents.recover();
       if (count)
         this.notify(count === 1 ? "Recovered one draft." : "Recovered " + count + " drafts.");
-      await this.sync.init();
     } catch (e) {
       this.error(e);
     }
@@ -256,6 +310,7 @@ export class Workspace {
     window.removeEventListener("pagehide", this.persist);
     window.removeEventListener("resize", this.resize);
     document.removeEventListener("visibilitychange", this.visibility);
+    this.agents.close();
     this.sync.destroy();
     await this.documents.close();
     this.index.dispose();
@@ -265,15 +320,23 @@ export class Workspace {
     if (document.hidden) this.persist();
     else void this.vault.refresh().catch(this.error);
   };
-  private resize = () => {
+  resize = () => {
     const mobile = phone();
     if (this.version.width !== window.innerWidth || mobile !== this.version.mobile)
       this.update({
         mobile,
         width: window.innerWidth,
-        drawer: this.version.mobile !== mobile ? undefined : this.version.drawer,
+        vaultSearch: mobile ? undefined : this.version.vaultSearch,
+        drawer:
+          this.version.mobile !== mobile || (!mobile && window.innerWidth >= 960)
+            ? undefined
+            : this.version.drawer,
       });
   };
+  // The worker sees a commit before the next frame publishes its revision.
+  get indexedRevision() {
+    return this.frame === undefined ? this.version.revision : undefined;
+  }
   private onItems(items: readonly Entry[]) {
     const deleted: string[] = [],
       changed: Entry[] = [];
@@ -318,12 +381,16 @@ export class Workspace {
     return active(this.version.layout);
   }
   get current() {
-    return this.vault.entries.get(this.pane.current);
+    return this.vault.entries.get(this.active);
   }
   get active() {
-    return this.pane.current;
+    return fileIn(this.pane);
   }
+  private changedSettings = false;
+  private changedPins = false;
   update(patch: Partial<State>) {
+    if (patch.settings && patch.settings !== this.version.settings) this.changedSettings = true;
+    if (patch.sidebar && patch.sidebar.pins !== this.version.sidebar.pins) this.changedPins = true;
     this.version = { ...this.version, ...patch };
     for (const fn of this.subscribers) fn();
     if (patch.layout || patch.settings || patch.sidebar || patch.detail || patch.recents) {
@@ -334,14 +401,25 @@ export class Workspace {
   persist = () => {
     clearTimeout(this.persistTimer);
     const { sidebar, settings, layout, recents, detail } = this.version;
-    try {
-      localStorage.setItem(
-        "damai.ui." + this.vault.key,
-        JSON.stringify({ sidebar, settings, layout, recents, detail, typography: 1 }),
-      );
-    } catch {
-      this.notify("Couldn’t remember this window’s layout.", true);
-    }
+    const key = "damai.ui." + this.vault.key;
+    // Newly opened windows start with the last layout. Do not undo
+    // another window's preferences just because this one moved a split.
+    const snapshot = { sidebar, layout, recents, detail };
+    const prior = savedView(key, "localStorage");
+    const saved = this.changedSettings ? settings : (prior.settings ?? settings);
+    const pins = this.changedPins ? sidebar.pins : (prior.sidebar?.pins ?? sidebar.pins);
+    const shared = JSON.stringify({
+      ...snapshot,
+      ...sharedLayout(layout),
+      sidebar: { ...sidebar, pins },
+      settings: saved,
+      typography: 1,
+    });
+    const { local, session } = saveView(key, shared, JSON.stringify(snapshot));
+    if (local) this.changedSettings = this.changedPins = false;
+    else if (this.changedSettings || this.changedPins)
+      this.notify("Couldn’t save preferences for this vault.", true);
+    if (!local && !session) this.notify("Couldn’t remember this window’s layout.", true);
   };
   sidebar(patch: Partial<Sidebar>) {
     this.update({ sidebar: { ...this.version.sidebar, ...patch } });
@@ -368,6 +446,12 @@ export class Workspace {
   layer(layer?: Layer) {
     this.update({ layer, leader: false });
   }
+  registerJournalGuard(prepare: () => Promise<boolean>) {
+    this.prepareJournalForSwitch = prepare;
+    return () => {
+      if (this.prepareJournalForSwitch === prepare) this.prepareJournalForSwitch = undefined;
+    };
+  }
   async switch(profile: Profile) {
     // An import can commit several batches before it finishes. Never
     // navigate away from one, including a pick started during the flush.
@@ -376,6 +460,7 @@ export class Workspace {
     };
     checkTransfer();
     await this.documents.flush();
+    if (this.prepareJournalForSwitch && !(await this.prepareJournalForSwitch())) return;
     checkTransfer();
     this.persist();
     rememberProfile(profile);

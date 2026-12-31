@@ -19,11 +19,22 @@ interface Props {
   target: Target;
   paper: Paper;
   wide: boolean;
+  hidden?: boolean;
+  reveal?: () => void;
   expand?: (value: boolean) => void;
-  insertion?: Mark;
+  insertion?: { mark: Mark; append: boolean };
   finish: (noteId?: string) => void;
 }
-export default function Desk({ target, paper, insertion, wide, expand, finish }: Props) {
+export default function Desk({
+  target,
+  paper,
+  insertion,
+  wide,
+  hidden,
+  reveal,
+  expand,
+  finish,
+}: Props) {
   const { library, data } = usePapers();
   const issue = data.noteIssues.get(target.id);
   const parent = useRef<HTMLDivElement>(null);
@@ -49,7 +60,7 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
   useLayoutEffect(() => {
     done.current = finish;
   }, [finish]);
-  const previous = useRef<Mark>(undefined);
+  const previous = useRef<Props["insertion"]>(undefined);
   useEffect(() => {
     let active = true,
       mounted: Session | undefined;
@@ -71,7 +82,6 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
           finish: (id) => done.current(id),
         });
         activate(mounted);
-        mounted.editor.view.focus();
       })
       .catch((e) => {
         if (active) fail(message(e));
@@ -98,21 +108,28 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
     if (!mark) return;
     const name =
       paper.id === mark.paperId ? undefined : data.papers.find((p) => p.id === mark.paperId)?.title;
-    insertQuote(view, mark, data.editions.find((e) => e.id === mark.editionId)?.pdf, name);
+    insertQuote(view, mark, data.editions.find((e) => e.id === mark.editionId)?.pdf, {
+      title: name,
+    });
   }, [view, picking, paper.id, data.editions, data.papers]);
   const reading = preview !== undefined;
   const previewPanel = useRef<HTMLDivElement>(null);
+  // Hiding the sidebar keeps this session and CodeMirror's selection,
+  // history and Vim mode alive. Never strand a save error behind the paper.
   useLayoutEffect(() => {
+    if (hidden && error) reveal?.();
+  }, [hidden, error, reveal]);
+  useLayoutEffect(() => {
+    if (hidden) return;
     if (reading) previewPanel.current?.focus({ preventScroll: true });
-  }, [reading]);
+    else {
+      view?.requestMeasure();
+      view?.focus();
+    }
+  }, [hidden, reading, view]);
   function togglePreview() {
     if (!session || !view) return;
     session.showPreview(!reading);
-    if (reading)
-      requestAnimationFrame(() => {
-        view.requestMeasure();
-        view.focus();
-      });
   }
   useEffect(() => {
     if (!session || !insertion || insertion === previous.current) return;
@@ -120,10 +137,11 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
     session.showPreview(false);
     insertQuote(
       session.editor.view,
-      insertion,
-      data.editions.find((e) => e.id === insertion.editionId)?.pdf,
+      insertion.mark,
+      data.editions.find((e) => e.id === insertion.mark.editionId)?.pdf,
+      { append: insertion.append || reading },
     );
-  }, [insertion, session, data.editions]);
+  }, [insertion, session, data.editions, reading]);
   function close() {
     if (!session) return finish();
     session.close();
@@ -132,6 +150,7 @@ export default function Desk({ target, paper, insertion, wide, expand, finish }:
     <aside
       className={"writing-desk" + (wide ? " expanded" : "") + (reading ? " previewing" : "")}
       aria-label="Note editor"
+      hidden={hidden}
       onKeyDownCapture={(e) => {
         if (picking || e.nativeEvent.isComposing || !(e.metaKey || e.ctrlKey)) return;
         const key = e.key.toLowerCase();

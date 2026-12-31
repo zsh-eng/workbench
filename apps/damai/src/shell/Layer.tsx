@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { sheetDrag, slide } from "../design/panelMotion";
-import { android } from "../design/platform";
+import { android, type ApplePalette } from "../design/platform";
 import { ActionIcon } from "../design/ActionIcon";
 import { d, t } from "../design/tokens.stylex";
 import { Button, Icon, Keys, Label, ui } from "../design/ui";
@@ -59,7 +59,24 @@ const s = stylex.create({
     transformOrigin: "50% 25%",
     "::backdrop": { backgroundColor: t.shade, animationName: show, animationDuration: "120ms" },
   },
-  high: { marginTop: "min(14dvh,104px)" },
+  timeline: {
+    inset: 0,
+    maxWidth: "100%",
+    maxHeight: "100%",
+    width: "100%",
+    height: "var(--screen,100dvh)",
+    margin: 0,
+    borderRadius: 0,
+    backgroundColor: t.canvas,
+    boxShadow: "none",
+    animationName: "none",
+    "::backdrop": { backgroundColor: "transparent", animationName: "none" },
+  },
+  high: {
+    marginTop: "min(14dvh,104px)",
+    animationName: "none",
+    "::backdrop": { animationName: "none", opacity: 0.6 },
+  },
   floating: {
     position: "fixed",
     marginBlock: 0,
@@ -368,6 +385,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
         <>
           {command("note.new")}
           {command("view.pins")}
+          {!mobile && command("view.search")}
           {command("view.commands")}
           {w.state.sidebar.expanded.length > 0 && command("view.collapse")}
           {separator}
@@ -410,6 +428,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
             "pane.down",
             "pane.zoom",
             "pane.balance",
+            "tab.duplicate",
             "pane.close",
             "pane.remove",
           ].map(command)}
@@ -468,6 +487,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
           {menu.kind === "more" && (
             <>
               {command("view.quickOpen")}
+              {command("view.search")}
               {command("note.new")}
               {command("editor.find")}
               {separator}
@@ -487,6 +507,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
               {command("pane.remove")}
             </>
           )}
+          {menu.kind === "more" && entry && command("tab.duplicate")}
           {menu.kind === "more" && command("pane.close")}
           {entry && (
             <>
@@ -705,15 +726,48 @@ function Versions({ c, id }: { c: Controller; id: string }) {
     </div>
   );
 }
+// A settings page change replaces its content, never the dialog or navigation.
+// Other invocations may carry fresh input, focus or submission state.
+function identity(layer?: LayerType) {
+  return layer?.type === "preferences" ? layer.type : layer;
+}
 // Dismissing changes app state immediately. Keep the visual surface alive
 // until it reaches the bottom. Return keyboard focus before opening a new editor.
-export function Layers({ c, state }: { c: Controller; state: State }) {
+export function Layers({
+  c,
+  state,
+  native,
+  fallback,
+}: {
+  c: Controller;
+  state: State;
+  native?: ApplePalette;
+  fallback: () => void;
+}) {
   const layer = state.layer?.type === "image" ? undefined : state.layer;
-  const [previous, retain] = useState(state.mobile ? layer : undefined);
-  if (!state.mobile && previous) retain(undefined);
-  else if (state.mobile && layer && layer !== previous) retain(layer);
+  const sheet = state.mobile && !native && layer?.type !== "timeline";
+  const [previous, retain] = useState(sheet ? layer : undefined);
+  if (!sheet) {
+    if (previous) retain(undefined);
+  } else if (state.mobile && layer && layer !== previous) retain(layer);
   const current = layer ?? (state.mobile ? previous : undefined);
-  const done = useCallback(() => retain((old) => (old === current ? undefined : old)), [current]);
+  const presentation = identity(current);
+  const done = useCallback(
+    () => retain((old) => (identity(old) === presentation ? undefined : old)),
+    [presentation],
+  );
+  if (native && layer?.type === "palette") {
+    return (
+      <Palette
+        key={layer.invocation}
+        c={c}
+        state={state}
+        mode={layer.mode}
+        initial={layer.query}
+        native={{ bridge: native, fallback }}
+      />
+    );
+  }
   if (!current) return null;
   return (
     <Layer key={current.type} c={c} state={state} layer={current} exiting={!layer} done={done} />
@@ -722,21 +776,32 @@ export function Layers({ c, state }: { c: Controller; state: State }) {
 function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; done: () => void }) {
   // Keep the outer surface for a smooth reversal. A new command needs
   // fresh input, focus and submission state even before the exit finishes.
-  const [invocation, renew] = useState({ layer, generation: 0 });
-  if (invocation.layer !== layer) renew({ layer, generation: invocation.generation + 1 });
+  const presentation = identity(layer);
+  const [invocation, renew] = useState({ presentation, generation: 0 });
+  if (invocation.presentation !== presentation)
+    renew({ presentation, generation: invocation.generation + 1 });
   const shade = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const menu = layer.type === "actions",
     palette = layer.type === "palette",
-    mobile = state.mobile;
+    mobile = state.mobile && layer.type !== "timeline";
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    const input = dialog.querySelector<HTMLInputElement>("input:not([type=hidden])");
-    if (palette || layer.type === "prompt") input?.focus();
-    else if (mobile) dialog.focus({ preventScroll: true });
     return () => dialog.close();
-  }, [layer, palette, mobile]);
+  }, []);
+  useLayoutEffect(() => {
+    if (exiting) return;
+    const dialog = ref.current!;
+    if (!dialog.open) dialog.showModal();
+    if (
+      typeof presentation === "object" &&
+      (presentation.type === "palette" || presentation.type === "prompt")
+    ) {
+      const input = dialog.querySelector<HTMLInputElement>("input:not([type=hidden])");
+      if (input && document.activeElement !== input) input.focus({ preventScroll: true });
+    } else if (state.mobile) dialog.focus({ preventScroll: true });
+  }, [presentation, exiting, state.mobile]);
   useLayoutEffect(() => {
     const panel = ref.current!;
     if (!mobile) {
@@ -752,9 +817,9 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
     if (!panel.open) panel.showModal();
     slide(surface, true);
     return sheetDrag(surface, () => {
-      if (c.w.state.layer === layer) c.dismiss();
+      if (identity(c.w.state.layer) === presentation) c.dismiss();
     });
-  }, [mobile, exiting, c, done, layer]);
+  }, [mobile, exiting, c, done, presentation]);
   useLayoutEffect(() => {
     if (!menu || mobile) {
       ref.current?.style.removeProperty("top");
@@ -802,6 +867,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
         }
         {...stylex.props(
           s.dialog,
+          layer.type === "timeline" && s.timeline,
           palette && !mobile && s.high,
           menu && !mobile && s.floating,
           mobile && s.mobile,
@@ -809,9 +875,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
           exiting && s.exiting,
           mobile && android && s.materialSheet,
           mobile && menu && s.actionSheet,
-          mobile &&
-            (palette || layer.type === "timeline" || layer.type === "preferences") &&
-            s.full,
+          mobile && (palette || layer.type === "preferences") && s.full,
           mobile && android && (palette || layer.type === "preferences") && s.screen,
         )}
         onMouseDown={outside}
@@ -830,7 +894,7 @@ function Layer({ c, state, layer, exiting, done }: Props & { exiting: boolean; d
           ) : layer.type === "preferences" ? (
             <Preferences c={c} state={state} page={layer.page} />
           ) : layer.type === "timeline" ? (
-            <Timeline c={c} key={layer.id} id={layer.id} mobile={mobile} />
+            <Timeline c={c} key={layer.id} id={layer.id} mobile={state.mobile} />
           ) : layer.type === "versions" ? (
             <Versions c={c} id={layer.id} />
           ) : (

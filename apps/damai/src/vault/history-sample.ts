@@ -1,50 +1,51 @@
-import { examples } from "./sample";
+import { historyExamples } from "./history-examples";
+import { examples, sampleInterval } from "./sample";
+import type { Vault } from "./store";
 import type { Entry } from "./types";
 
-// Fictional drafts for the untouched opening page of Fieldwork only.
-// These are never inserted into a vault, dated or sent to another device.
-export function sampleDrafts(vaultKey: string, entry: Entry) {
-  const [path, final] = examples[0];
+// A moved page can be replaced by an identical import. Older Fieldwork
+// libraries have random IDs, but the original pages were all created by one
+// actor at fixed intervals. Check a sibling before showing invented edits.
+function originalPage(vault: Vault, entry: Entry) {
+  const index = examples.findIndex(([path, body]) => path === entry.path && body === entry.text);
+  if (index < 0) return false;
+  if (!vault.entries.size) return entry.editedAt.actor === vault.actor;
+  if (vault.byPath(entry.path)?.id !== entry.id) return false;
+  return examples.some(([path], i) => {
+    if (i === index) return false;
+    const peer = vault.byPath(path);
+    return (
+      peer?.createdAt === entry.createdAt + (index - i) * sampleInterval &&
+      peer.editedAt.actor === entry.editedAt.actor
+    );
+  });
+}
+
+// Never persist these drafts or mix them with actual changes.
+export function sampleDrafts(vault: Vault, entry: Entry): string[] {
   if (
-    vaultKey !== "sample" ||
-    entry.snapshot ||
+    vault.key !== "sample" ||
+    entry.kind !== "note" ||
+    entry.deleted ||
+    entry.snapshot !== undefined ||
+    entry.encoding ||
     entry.editedAt.n !== 1 ||
-    entry.path !== path ||
-    entry.text !== final
+    entry.nameAt.n !== 1 ||
+    entry.trashAt.n !== 1 ||
+    entry.createdAt !== entry.updatedAt
   )
     return [];
 
-  const [title, lead, drawing, heading, reef, clicks, quote, take, next, tasks] = final
-    .trimEnd()
-    .split("\n\n");
-  const draft = (...paragraphs: string[]) => paragraphs.join("\n\n") + "\n";
-  const field = "# Pool 3, falling tide";
-  const listen = "03:14 — A click at the left edge of the pool. Then another, closer to the sea.";
-  const question = "Can you tell how far a sound has travelled with your eyes shut?";
-  const rough = "I came here to record silence. Back in the room I could hear the fridge running.";
-  const plan = "- [ ] Mark the waterline on the sketch\n- [ ] Bring a second microphone";
-  return [
-    draft(field, listen),
-    draft(field, listen, question),
-    draft(field, reef, listen, question),
-    draft(title, rough, reef, listen, question),
-    draft(title, lead, heading, reef, listen, question),
-    draft(title, lead, heading, reef, clicks, question),
-    draft(title, lead, heading, reef, clicks, quote),
-    draft(title, lead, heading, reef, clicks, quote, take),
-    draft(title, lead, heading, reef, clicks, quote, take, next, plan),
-    draft(title, lead, drawing, heading, reef, clicks, quote, take, next, plan),
-    draft(
-      title,
-      lead,
-      drawing,
-      heading,
-      reef,
-      clicks,
-      quote,
-      take,
-      next,
-      tasks.replace("[x]", "[ ]"),
-    ),
-  ];
+  const example = historyExamples.find(({ path }) => path === entry.path);
+  return example && example.edits && originalPage(vault, entry) ? example.drafts(entry.text) : [];
+}
+
+// A few short writing sessions ending at the seed date. These labels live
+// only in the sample viewer. They never become note or Loro timestamps.
+export function exampleTime(createdAt: number, stepsBack: number) {
+  const gaps = [4, 7, 3, 11, 6, 2, 13, 8];
+  const days = Math.floor(stepsBack / gaps.length);
+  let minutes = days * 1440;
+  for (let i = 0; i < stepsBack % gaps.length; i++) minutes += gaps[i];
+  return createdAt - minutes * 60_000;
 }

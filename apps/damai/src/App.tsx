@@ -9,10 +9,11 @@ import {
 } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { X } from "lucide-react";
+import { NativeSidebar } from "./shell/NativeSidebar";
 import { Drawer } from "./shell/Drawer";
 import { Phone } from "./shell/Phone";
 import { syncNativeBindings } from "./design/bindings";
-import { android } from "./design/platform";
+import { android, applePalette, appleSidebar } from "./design/platform";
 import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
 import { Button, Icon, Keys, ui } from "./design/ui";
 import { displayName } from "./vault/records";
@@ -23,6 +24,31 @@ import { Inspector } from "./shell/Inspector";
 import { Lightbox } from "./shell/Lightbox";
 import { Layers } from "./shell/Layer";
 import { defaultRail, type State } from "./shell/workspace";
+
+// Keep the code split and the mounted workspace after first use. A tab
+// change shouldn't wait for a Suspense fallback's minimum display time.
+function useJournal(c: Controller, requested: boolean) {
+  const [screen, ready] = useState<typeof import("./journal/Journal")>();
+  useLayoutEffect(() => {
+    if (!requested || screen) return;
+    let live = true;
+    void import("./journal/Journal").then(
+      (module) => {
+        if (live) ready(module);
+      },
+      () => {
+        if (live) {
+          c.run("journal.notes");
+          c.w.notify("Couldn’t open Journal. Try reloading Damai.", true);
+        }
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [c, requested, screen]);
+  return screen;
+}
 
 const rise = stylex.keyframes({
   from: { opacity: 0, transform: "translateY(5px)" },
@@ -36,6 +62,7 @@ const s = stylex.create({
     display: "flex",
     flexDirection: "column",
   },
+  parked: { visibility: "hidden", pointerEvents: "none" },
   panels: { display: "flex", alignItems: "stretch", flex: "1 1 0", minWidth: 0, minHeight: 0 },
   rail: { flexShrink: 0, position: "relative", minHeight: 0 },
   status: {
@@ -105,6 +132,33 @@ function useDark() {
     return () => query.removeEventListener("change", changed);
   }, [query]);
   return dark;
+}
+// In a WKWebView, UIKeyboardLayoutGuide changes the host bounds. In an
+// Android edge-to-edge activity, adjustResize can do the same. A focus
+// change alone must never move a target between pointer-down and -up.
+function useHostKeyboard() {
+  const [up, set] = useState(false);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    let width = window.innerWidth,
+      baseline = window.innerHeight;
+    const resize = () => {
+      if (viewport && viewport.scale !== 1) return;
+      const height = window.innerHeight;
+      if (Math.abs(window.innerWidth - width) > 40) {
+        width = window.innerWidth;
+        baseline = height;
+      }
+      if (height > baseline) baseline = height;
+      const lower = baseline - height > 108;
+      if (!lower && !document.activeElement?.matches("textarea,input,[contenteditable=true]"))
+        baseline = height;
+      set(lower);
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  return up;
 }
 function useViewport() {
   const [keyboard, shown] = useState(false);
@@ -215,7 +269,7 @@ function Panels({ c, state }: { c: Controller; state: State }) {
   type Rail = "width" | "wide";
   const [drag, preview] = useState<{ key: Rail; size: number }>();
   const visible = {
-    width: sidebar.open && !mobile && !zen,
+    width: !mobile && (!!state.vaultSearch || (sidebar.open && !zen)),
     wide: sidebar.right && !mobile && state.width >= 960 && !zen,
   };
   if (drag && !visible[drag.key]) preview(undefined);
@@ -253,7 +307,12 @@ function Panels({ c, state }: { c: Controller; state: State }) {
     );
   }
   return (
-    <div ref={ref} {...stylex.props(s.panels)} inert={!!drawer} aria-hidden={!!drawer}>
+    <div
+      ref={ref}
+      {...stylex.props(s.panels, state.journal && s.parked)}
+      inert={!!drawer || !!state.journal}
+      aria-hidden={!!drawer || !!state.journal}
+    >
       {visible.width && (
         <div {...stylex.props(s.rail)} style={{ width: leftWidth }}>
           <FilePanel c={c} state={state} />
@@ -279,11 +338,17 @@ export function App({ c }: { c: Controller }) {
   const { w } = c,
     state = useSyncExternalStore(w.subscribe, w.snapshot);
   const { settings, mobile, zen } = state;
+  const [files, setFiles] = useState(appleSidebar);
+  const [palette, setPalette] = useState(applePalette);
   const [dropping, drop] = useState(false);
+  const journal = useJournal(c, !!state.journal);
   const system = useDark(),
-    keyboard = useViewport();
+    viewport = useViewport(),
+    host = useHostKeyboard(),
+    keyboard = viewport || !!(mobile && state.journal && host);
   const dark = settings.theme === "system" ? system : settings.theme === "dark";
   const title = w.current?.path;
+  const native = mobile && state.layer?.type === "palette" ? palette : undefined;
   const material = mobile && android;
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -295,8 +360,12 @@ export function App({ c }: { c: Controller }) {
       );
   }, [dark, material]);
   useLayoutEffect(() => {
-    document.title = title ? displayName(title) + " — Damai" : "Damai";
-  }, [title]);
+    document.title = state.journal
+      ? "Journal — Damai"
+      : title
+        ? displayName(title) + " — Damai"
+        : "Damai";
+  }, [title, state.journal]);
   useLayoutEffect(() => c.mount(), [c]);
   useLayoutEffect(() => syncNativeBindings(settings.keymap), [settings.keymap]);
   const css = {
@@ -333,6 +402,10 @@ export function App({ c }: { c: Controller }) {
       style={css}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
+        if (state.journal) {
+          e.preventDefault();
+          return;
+        }
         e.preventDefault();
         drop(!(e.target as Element).closest(".cm-content"));
       }}
@@ -342,6 +415,10 @@ export function App({ c }: { c: Controller }) {
       onDragEnd={() => drop(false)}
       onDropCapture={() => drop(false)}
       onDrop={(e) => {
+        if (state.journal) {
+          e.preventDefault();
+          return;
+        }
         if (e.dataTransfer.files.length) {
           e.preventDefault();
           void c.receive(e.dataTransfer.files).catch(w.error);
@@ -349,8 +426,25 @@ export function App({ c }: { c: Controller }) {
       }}
     >
       <Panels c={c} state={state} />
-      <Phone c={c} state={state} keyboard={keyboard} dark={dark} />
-      <Drawer c={c} state={state} />
+      {journal && <journal.default c={c} state={state} keyboard={keyboard} />}
+      <Phone
+        nativeSidebar={!!files}
+        nativeSheet={!!native}
+        c={c}
+        state={state}
+        keyboard={keyboard}
+        dark={dark}
+      />
+      {mobile && files && !state.journal && (
+        <NativeSidebar
+          c={c}
+          state={state}
+          dark={dark}
+          channel={files}
+          fallback={() => setFiles(undefined)}
+        />
+      )}
+      <Drawer c={c} state={state} nativeSidebar={!!files} />
       <input
         hidden
         type="file"
@@ -378,7 +472,7 @@ export function App({ c }: { c: Controller }) {
         </div>
       )}
       <Footer c={c} state={state} />
-      <Layers c={c} state={state} />
+      <Layers c={c} state={state} native={native} fallback={() => setPalette(undefined)} />
       <Lightbox
         photo={state.layer?.type === "image" ? state.layer : undefined}
         dismiss={c.dismiss}

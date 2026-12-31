@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { AreaPreview } from "../AreaPreview";
+import { sidebarKeys } from "../sidebars";
 import { usePapers, folderPath, routeTo, type Marginalia } from "../context";
 import {
   missingKind,
@@ -348,7 +349,11 @@ export function RailHeader({
       </button>
       <div className="rail-buttons">
         {children}
-        <IconButton label="Close panel" onClick={() => switchPanel(null)}>
+        <IconButton
+          label="Close panel"
+          shortcut={sidebarKeys.secondary}
+          onClick={() => switchPanel(null)}
+        >
           <SidebarRight className="rail-hide" />
           <X className="sheet-hide" />
         </IconButton>
@@ -560,7 +565,9 @@ export function Notes({
                   ) : (
                     <>
                       <span className="entry-kind">Note</span>
-                      {!body && <span className="clipped note-summary">{excerpt(item)}</span>}
+                      {!body && (
+                        <span className="clipped note-summary">{excerpt(item, "collapsed")}</span>
+                      )}
                       {body && <span className="entry-time">{origin}</span>}
                     </>
                   )}

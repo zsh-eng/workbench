@@ -454,7 +454,7 @@ function Shortcuts({ c, state: { settings, mobile } }: Props) {
     [conflict, set] = useState<{ id: string; chord: string }>();
   const [failure, report] = useState("");
   const hits = useMemo(() => commandHits(q, commands), [q]);
-  function assign(id: string, chord: string) {
+  function assign(id: string, chord?: string) {
     c.w.settings({ keymap: rebind(settings, id, chord) });
     set(undefined);
     start("");
@@ -493,7 +493,7 @@ function Shortcuts({ c, state: { settings, mobile } }: Props) {
         <p {...stylex.props(p.caption)}>Use a hardware keyboard to change shortcuts.</p>
       )}
       <Group mobile={mobile}>
-        {hits.map(({ id, name, chord }) => {
+        {hits.map(({ id, name }) => {
           const binding = c.key(id);
           const shortcut =
             mobile && binding
@@ -518,7 +518,7 @@ function Shortcuts({ c, state: { settings, mobile } }: Props) {
                     size={mobile ? 19 : 14}
                     xstyle={mobile && p.close}
                     icon={RotateCcw}
-                    onClick={() => assign(id, chord ?? "")}
+                    onClick={() => assign(id)}
                   />
                 )}
                 <button

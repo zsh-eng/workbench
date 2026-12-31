@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { AgentHub } from "./agent-hub";
 import { checkPrivate, HubStore, maxAsset, maxPush, Problem } from "./hub-db";
 
 export interface HubOptions {
@@ -102,6 +103,7 @@ export function serveHub(options: HubOptions) {
   const pair = pairing(options, root);
   const store = new HubStore(options.home, root);
 
+  const agents = new AgentHub();
   let tail = Promise.resolve();
   const server = Bun.serve({
     reusePort: false,
@@ -162,6 +164,8 @@ export function serveHub(options: HubOptions) {
         if (path === "/api/hub" && req.method === "GET") return reply(store.hub);
         if (req.headers.get("x-damai-hub") !== store.hub.id)
           throw new Problem(409, "Hub identity changed. Reconnect explicitly.");
+        if (path === "/api/presence" && req.method === "GET")
+          return reply(await agents.read(url.searchParams.get("after"), req.signal));
         if (path === "/api/config") {
           if (req.method === "GET") return reply(store.config());
           if (req.method === "PUT") return reply(store.configure(await json(req, 65536)));
@@ -170,6 +174,10 @@ export function serveHub(options: HubOptions) {
           if (req.method === "GET") {
             const after = url.searchParams.get("after") ?? "0";
             if (!/^\d+$/.test(after)) throw new Problem(400, "Invalid cursor.");
+            if (agents.available) {
+              headers.set("X-Damai-Presence", "1");
+              headers.set("Access-Control-Expose-Headers", "X-Damai-Presence");
+            }
             return reply(store.changes(Number(after)));
           }
           if (req.method === "POST") {
@@ -200,10 +208,13 @@ export function serveHub(options: HubOptions) {
       }
     },
   });
+  const presence = server.port ? agents.listen(store, server.port) : false;
   return {
+    presence,
     url: "http://127.0.0.1:" + server.port,
     hub: store.hub,
     async stop() {
+      agents.stop();
       await server.stop(true);
       await tail;
       store.close();

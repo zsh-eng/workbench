@@ -8,10 +8,18 @@ import {
   closeTab,
   dockAt,
   drop,
+  fileIn,
+  duplicateTab,
+  selectTab,
+  tabIn,
+  tabSuffixes,
+  type Pane,
+  type Tab,
   focus,
   fresh,
   geometry,
   loadLayout,
+  sharedLayout,
   MAX_PANES,
   openTab,
   panes,
@@ -24,6 +32,8 @@ import {
   type Side,
 } from "../src/shell/layout";
 
+const files = (p: Pane) => p.tabs.map((t) => t.file);
+const primary = (file: string): Tab => ({ id: file, file });
 const always = () => true;
 const sides: Side[] = ["left", "down", "up", "right"];
 
@@ -54,51 +64,58 @@ it("docks an entire pane without losing its editor identity or history, even at 
   expect(adjacent(geometry(moved, 2200, 800).boxes, source.id, "down")).toBe(dest);
 });
 
-it("reorders, copies and merges tabs while preserving other tabs, including a shared target", () => {
+it("reorders and moves tabs without coalescing independent views on a shared target", () => {
   const left = fresh("A", ["A", "B", "C"]);
   const id = left.focused;
   const reordered = drop(left, id, id, "C", undefined, false, "B");
-  expect(active(reordered).tabs).toEqual(["A", "C", "B"]);
+  expect(files(active(reordered))).toEqual(["A", "C", "B"]);
   const right = split(reordered, "right", "D");
   const copied = drop(right, id, right.focused, "C", undefined, true, "D");
-  expect(panes(copied.root).map((p) => p.tabs)).toEqual([
+  expect(panes(copied.root).map(files)).toEqual([
     ["A", "C", "B"],
     ["C", "D"],
   ]);
-  const merged = drop(copied, id, right.focused, "C", undefined, false, "C");
-  expect(panes(merged.root).map((p) => p.tabs)).toEqual([
+  const copyKey = active(copied).current;
+  expect(copyKey).not.toBe("C");
+  const merged = drop(copied, id, right.focused, "C", undefined, false, copyKey);
+  expect(panes(merged.root).map(files)).toEqual([
     ["A", "B"],
-    ["C", "D"],
+    ["C", "C", "D"],
   ]);
-  expect(active(merged).current).toBe("C");
+  expect(fileIn(active(merged))).toBe("C");
+  expect(active(merged).current).not.toBe("C");
   expect(drop(merged, id, right.focused, "C", "left")).toBe(merged);
   const detached = drop(merged, id, id, "A", "down");
-  expect(panes(detached.root).map((p) => p.tabs)).toEqual([["B"], ["A"], ["C", "D"]]);
+  expect(panes(detached.root).map(files)).toEqual([["B"], ["A"], ["C", "C", "D"]]);
   expect(active(detached).current).toBe("A");
   const external = drop(detached, "", id, "E", undefined, true, "B");
-  expect(active(external).tabs).toEqual(["E", "B"]);
+  expect(files(active(external))).toEqual(["E", "B"]);
   expect(closePane(left, "stale")).toBe(left);
 });
 
 it("retains earlier visits after close, skips unavailable files, and clears forward on a new visit", () => {
   const visits = ["B", "A", "C", "A"].reduce((l, f) => openTab(l, f), fresh("A"));
   const closed = closeTab(visits, "B");
-  expect(active(closed).back).toEqual(["A", "B", "A", "C"]);
+  expect(active(closed).back.map((t) => t.file)).toEqual(["A", "B", "A", "C"]);
   const prior = travel(closed, "back", (file) => file !== "C");
-  expect(active(prior)).toMatchObject({ current: "B", tabs: ["A", "C", "B"], forward: ["A"] });
+  expect(active(prior)).toMatchObject({
+    current: "B",
+    tabs: ["A", "C", "B"].map(primary),
+    forward: [primary("A")],
+  });
   expect(active(travel(prior, "forward", always)).current).toBe("A");
   expect(active(openTab(prior, "D")).forward).toEqual([]);
   let many = fresh("0");
   for (let i = 1; i <= 70; i++) many = openTab(many, String(i));
   expect(active(many).back).toHaveLength(50);
-  expect(active(many).back[0]).toBe("20");
+  expect(active(many).back[0].file).toBe("20");
 });
 
 it("reopens a file from an empty pane without adding a dead Back step", () => {
   const two = openTab(fresh("A"), "B");
   const empty = closeTab(closeTab(two, "A"), "B");
   const reopened = openTab(empty, "A");
-  expect(active(reopened)).toMatchObject({ tabs: ["A"], current: "A", back: [] });
+  expect(active(reopened)).toMatchObject({ tabs: [primary("A")], current: "A", back: [] });
   expect(loadLayout(reopened, always)).toEqual(reopened);
 });
 
@@ -213,26 +230,26 @@ for (const seed of [7, 331, 60107]) {
         dst = pick(leaves);
       const tab = pick(src.tabs),
         file = String(random(11));
-      const op = random(12);
-      // Independent multiset including duplicates across panes. A move
-      // only reduces the count when the destination already has that file.
-      let expected = leaves.flatMap((p) => p.tabs);
+      const op = random(13);
+      // Independent file multiset. Moves preserve distinct views even
+      // when the destination already has another view of that file.
+      let expected = leaves.flatMap(files);
       const removeOne = (id: string) => expected.splice(expected.indexOf(id), 1);
       if (op === 0) {
         layout = split(layout, pick(sides), file, dst.id);
         if (leaves.length < MAX_PANES) expected.push(file);
       } else if (op === 1 && tab) {
-        layout = closeTab(layout, tab, src.id);
-        closed.push(tab);
-        removeOne(tab);
+        layout = closeTab(layout, tab.id, src.id);
+        closed.push(tab.file);
+        removeOne(tab.file);
       } else if (op === 2 && leaves.length > 1) {
         layout = closePane(layout, src.id);
-        src.tabs.forEach(removeOne);
+        files(src).forEach(removeOne);
       } else if ((op === 3 || op === 4) && tab) {
         const side = op === 3 ? pick(sides) : undefined;
         const copy = random(3) === 0;
         const before = pick(dst.tabs);
-        layout = drop(layout, src.id, dst.id, tab, side, copy, before);
+        layout = drop(layout, src.id, dst.id, tab.id, side, copy, before?.id);
         const whole = !copy && src.tabs.length === 1;
         if (side && (whole ? src === dst : leaves.length === MAX_PANES)) {
           assert.equal(layout, previous);
@@ -244,11 +261,16 @@ for (const seed of [7, 331, 60107]) {
           assert.equal(adjacent(boxes, dst.id, side), moved.id);
         } else {
           assert.equal(layout.focused, dst.id);
-          if (src !== dst || before !== tab) assert.equal(active(layout).current, tab);
+          if (copy || src !== dst || before !== tab) {
+            assert.equal(fileIn(active(layout)), tab.file);
+            if (!copy && src === dst) assert.equal(active(layout).current, tab.id);
+            else {
+              assert.notEqual(active(layout).current, tab.id);
+              assert(!tabIn(dst, active(layout).current));
+            }
+          }
         }
-        if (side && copy && leaves.length < MAX_PANES) expected.push(tab);
-        if (!side && copy && !dst.tabs.includes(tab)) expected.push(tab);
-        if (!side && !copy && src !== dst && dst.tabs.includes(tab)) removeOne(tab);
+        if (copy && (!side || leaves.length < MAX_PANES)) expected.push(tab.file);
       } else if (op === 5) {
         layout = focus(layout, src.id);
         assert.equal(active(layout), src);
@@ -263,14 +285,23 @@ for (const seed of [7, 331, 60107]) {
       } else if (op === 9) {
         const dir = random(2) ? "back" : "forward";
         const p = active(layout);
-        const next = p[dir].findLast((id) => id !== p.current && id !== file);
+        const next = p[dir].findLast((t) => t.id !== p.current && t.file !== file);
         layout = travel(layout, dir, (id) => id !== file);
-        assert.equal(active(layout).current, next ?? p.current);
-        if (next && !p.tabs.includes(next)) expected.push(next);
+        assert.equal(active(layout).current, next?.id ?? p.current);
+        if (next && !tabIn(p, next.id)) expected.push(next.file);
+      } else if (op === 12) {
+        const old = active(layout),
+          current = tabIn(old);
+        layout = duplicateTab(layout);
+        if (current) {
+          expected.push(current.file);
+          assert.equal(fileIn(active(layout)), current.file);
+          assert(!tabIn(old, active(layout).current));
+        }
       } else {
         const id = (op === 10 ? closed.pop() : undefined) ?? file;
         layout = openTab(layout, id, dst.id);
-        if (!dst.tabs.includes(id)) expected.push(id);
+        if (!files(dst).includes(id)) expected.push(id);
       }
       const context = "step " + step + " operation " + op;
       assert.equal(JSON.stringify(previous), serialized, context);
@@ -280,15 +311,55 @@ for (const seed of [7, 331, 60107]) {
         after.some((p) => p.id === layout.focused),
         context,
       );
-      assert.deepEqual(after.flatMap((p) => p.tabs).sort(), expected.sort(), context);
+      assert.deepEqual(after.flatMap(files).sort(), expected.sort(), context);
       for (const pane of after) {
-        assert(pane.tabs.length ? pane.tabs.includes(pane.current) : pane.current === "", context);
-        assert.equal(new Set(pane.tabs).size, pane.tabs.length, context);
+        assert(pane.tabs.length ? !!tabIn(pane) : pane.current === "", context);
+        assert.equal(new Set(pane.tabs.map((t) => t.id)).size, pane.tabs.length, context);
         assert(pane.back.length <= 50 && pane.forward.length <= 50, context);
       }
       const json = JSON.stringify(layout);
       assert.equal(JSON.stringify(loadLayout(JSON.parse(json), always)), json, context);
+      const saved = sharedLayout(layout);
+      assert.equal(
+        JSON.stringify(loadLayout(saved.tabLayout ?? saved.layout, always)),
+        json,
+        context,
+      );
+      const rolledBack = loadLayout(saved.layout, always)!;
+      assert.deepEqual(
+        panes(rolledBack.root).map((p) => [p.id, fileIn(p), files(p)]),
+        after.map((p) => [p.id, fileIn(p), [...new Set(files(p))]]),
+        context,
+      );
       checkGeometry(layout, 320 + random(1900), 200 + random(1000), random(9) === 0);
     }
   });
 }
+
+it("migrates file-only panes and keeps visits to distinct views through close, travel and reload", () => {
+  const original = loadLayout(
+    {
+      focused: "p",
+      root: { type: "pane", id: "p", current: "A", tabs: ["A", "B"], back: ["B"], forward: [] },
+    },
+    always,
+  )!;
+  const other = duplicateTab(original);
+  const copy = active(other).current;
+  expect(copy).not.toBe("A");
+  expect(files(active(other))).toEqual(["A", "A", "B"]);
+  expect([...tabSuffixes(active(other)).values()]).toEqual([" · 1", " · 2"]);
+  expect(active(openTab(other, "A")).current).toBe(copy);
+  const first = selectTab(other, "A");
+  expect(active(travel(first, "back", always)).current).toBe(copy);
+  const closed = closeTab(first, copy);
+  const revived = travel(loadLayout(JSON.parse(JSON.stringify(closed)), always)!, "back", always);
+  expect(active(revived).current).toBe(copy);
+  expect(fileIn(active(revived))).toBe("A");
+  const cleaned = clean(revived, (f) => f !== "A");
+  expect(files(active(cleaned))).toEqual(["B"]);
+  expect(active(cleaned).forward).toEqual([]);
+  expect(
+    loadLayout({ ...first, root: { ...active(first), back: [{ id: "A", file: "B" }] } }, always),
+  ).toBeUndefined();
+});

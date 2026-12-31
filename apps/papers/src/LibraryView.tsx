@@ -30,6 +30,7 @@ import { Compose, Grid, Magnifier, Rows, SidebarLeft, Sort } from "@workbench/wo
 import { PaperTable, useColumns } from "./PaperTable";
 import { defaultOrder, orderPapers, sorts, type Field } from "./ordering";
 import { Cover } from "./Cover";
+import { sidebarKeys, useSidebars } from "./sidebars";
 import { Menu, IconButton, SelectMenu, usePreference, useExit, Modal } from "./ui";
 import { contentOf, Margins } from "./Marginalia";
 import { Navigation, headings, useNavigation } from "./Navigation";
@@ -263,6 +264,7 @@ function Shelf({ view, tree }: { view: Route; tree: ReturnType<typeof useNavigat
   const history = page === "notes";
   const collapse = () =>
     phone ? openDrawer((v) => !v) : setWide(wide === "full" ? "none" : "full");
+  useSidebars("library", collapse);
   function search() {
     openDrawer(false);
     scroll.current?.scrollTo(0, 0);
@@ -503,7 +505,11 @@ function Shelf({ view, tree }: { view: Route; tree: ReturnType<typeof useNavigat
             ) : (
               <>
                 {(phone || wide === "none") && (
-                  <IconButton label="Show sidebar" onClick={collapse}>
+                  <IconButton
+                    label="Show sidebar"
+                    shortcut={sidebarKeys.primary}
+                    onClick={collapse}
+                  >
                     {phone ? <MenuIcon /> : <SidebarLeft />}
                   </IconButton>
                 )}

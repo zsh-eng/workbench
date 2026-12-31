@@ -10,6 +10,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.KeyboardShortcutGroup;
@@ -18,7 +19,7 @@ import android.view.Menu;
 import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
 import android.view.WindowInsetsController;
-import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
 import android.webkit.WebResourceRequest;
@@ -33,6 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,12 +44,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class DamaiActivity extends Activity {
-    private static final int FILES = 1, FOLDER = 2, EXPORT = 3;
+    private static final int FILES = 1, FOLDER = 2, EXPORT = 3, PHOTOS = 4, CAMERA = 5, BACKUP = 6;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private Documents documents;
     private WebView web;
     private WebMessagePort bridge;
     private WebMessagePort pendingPicker;
+    private ValueCallback<Uri[]> backup;
+    private int pickerCode;
+    private JournalPermissions permissions;
+    private Uri camera;
+    private boolean started;
     private FrameLayout root;
     private String theme = "system";
     private final Map<String, KeyboardShortcutInfo> shortcuts = new LinkedHashMap<>();
@@ -65,11 +72,9 @@ public final class DamaiActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
         LocalSite site = new LocalSite(getAssets());
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override public void onReceivedTitle(WebView view, String title) {
-                setTitle(title);
-            }
-        });
+        settings.setGeolocationEnabled(true);
+        permissions = new JournalPermissions(this, this::trustedPage);
+        web.setWebChromeClient(permissions);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return site.serve(request);
@@ -206,6 +211,37 @@ public final class DamaiActivity extends Activity {
                 theme = request.optString("theme", "system");
                 themeBars();
                 break;
+            case "journalPhotos":
+                if (!trustedPage() || !web.hasWindowFocus() || pickerCode != 0) {
+                    reply(port, false, null);
+                    break;
+                }
+                if (request.getBoolean("camera")) {
+                    try {
+                        camera = JournalCamera.create(this);
+                        Intent capture = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                            .putExtra(MediaStore.EXTRA_OUTPUT, camera)
+                            .addFlags(JournalCamera.GRANT);
+                        capture.setClipData(ClipData.newRawUri("Photo", camera));
+                        launchPicker(port, capture, CAMERA);
+                    } catch (IOException error) {
+                        reply(port, null, new IOException("Couldn’t prepare a camera photo."));
+                    }
+                } else {
+                    Intent photos;
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        photos = new Intent(MediaStore.ACTION_PICK_IMAGES)
+                            .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, Documents.MAX_PHOTOS);
+                        if (Build.VERSION.SDK_INT >= 35) photos.putExtra(MediaStore.EXTRA_PICK_IMAGES_IN_ORDER, true);
+                    } else {
+                        photos = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            .putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+                    }
+                    launchPicker(port, photos.setType("image/*"), PHOTOS);
+                }
+                break;
             case "pick":
                 boolean folder = request.getBoolean("folder");
                 Intent pick = new Intent(folder ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
@@ -221,7 +257,10 @@ public final class DamaiActivity extends Activity {
                 background(port, documents::read);
                 break;
             case "begin":
-                background(port, () -> { documents.begin(request.getString("filename")); return true; });
+                background(port, () -> {
+                    documents.begin(request.getString("filename"), request.optBoolean("journalBackup"));
+                    return true;
+                });
                 break;
             case "write":
                 background(port, () -> { documents.write(request.getString("data")); return true; });
@@ -229,7 +268,7 @@ public final class DamaiActivity extends Activity {
             case "save":
                 io.execute(() -> {
                     try {
-                        String name = documents.finish();
+                        String name = documents.finish(request.getLong("size"));
                         runOnUiThread(() -> {
                             if (port != bridge) return;
                             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -245,6 +284,7 @@ public final class DamaiActivity extends Activity {
                 });
                 break;
             case "reset":
+                discardCamera();
                 background(port, () -> { documents.close(); return true; });
                 break;
             default:
@@ -252,22 +292,92 @@ public final class DamaiActivity extends Activity {
         }
     }
 
+    // Only the dedicated, single-file Restore input uses a WebView File.
+    // Some providers report a .tar as generic binary. Validate the actual
+    // selected document instead of trusting (or requiring) a MIME mapping.
+    boolean pickJournalBackup(ValueCallback<Uri[]> callback) {
+        if (pickerCode != 0 || backup != null) return false;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        try {
+            startActivityForResult(pick, BACKUP);
+            backup = callback;
+            pendingPicker = bridge;
+            pickerCode = BACKUP;
+            return true;
+        } catch (ActivityNotFoundException | SecurityException error) {
+            Toast.makeText(this, "Unable to open the document picker.", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private void finishBackup(Uri uri) {
+        ValueCallback<Uri[]> callback = backup;
+        backup = null;
+        if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
+    }
+
     private void launchPicker(WebMessagePort port, Intent intent, int requestCode) {
         try {
-            if (pendingPicker != null) throw new IllegalStateException("A document picker is already open.");
+            if (pickerCode != 0) throw new IllegalStateException("A document picker is already open.");
             startActivityForResult(intent, requestCode);
             pendingPicker = port;
+            pickerCode = requestCode;
         } catch (RuntimeException error) {
-            reply(port, null, error);
+            if (requestCode == CAMERA) {
+                discardCamera();
+                reply(port, null, new IOException("The camera isn’t available. Choose a photo instead."));
+            } else reply(port, null, error);
         }
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (pickerCode != code || pickerCode == 0) return;
         WebMessagePort port = pendingPicker;
         pendingPicker = null;
+        pickerCode = 0;
         if (port == null || port != bridge) return;
+        if (code == BACKUP) {
+            if (result != RESULT_OK || data == null) { finishBackup(null); return; }
+            io.execute(() -> {
+                try {
+                    Uri archive = documents.journalBackup(this, data);
+                    runOnUiThread(() -> { if (bridge == port) finishBackup(archive); });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (bridge != port) return;
+                        finishBackup(null);
+                        Toast.makeText(this, "Choose one nonempty local .tar backup.", Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+            return;
+        }
+        if (code == CAMERA) {
+            // Android camera apps commonly return null data. Ignore any
+            // alternate URI or thumbnail and read only our private output.
+            Uri photo = camera;
+            if (photo != null) revokeUriPermission(photo, JournalCamera.GRANT);
+            if (result != RESULT_OK || photo == null) {
+                discardCamera();
+                reply(port, false, null);
+            } else background(port, () -> {
+                documents.photos(java.util.Collections.singletonList(photo), true);
+                return true;
+            });
+            return;
+        }
         if (result != RESULT_OK || data == null) { reply(port, false, null); return; }
+        if (code == EXPORT) {
+            try {
+                Uri destination = Documents.singleDocument(data);
+                background(port, () -> { documents.save(this, destination); return true; });
+            } catch (IOException error) {
+                reply(port, null, error);
+            }
+            return;
+        }
         ArrayList<Uri> urls = new ArrayList<>();
         ClipData clip = data.getClipData();
         if (clip != null) {
@@ -278,7 +388,7 @@ public final class DamaiActivity extends Activity {
         } else if (data.getData() != null) urls.add(data.getData());
         if (urls.isEmpty()) { reply(port, false, null); return; }
         background(port, () -> {
-            if (code == EXPORT) documents.save(urls.get(0));
+            if (code == PHOTOS) documents.photos(urls, false);
             else documents.select(urls, code == FOLDER);
             return true;
         });
@@ -349,7 +459,40 @@ public final class DamaiActivity extends Activity {
 
     @Override public void onBackPressed() { back(); }
 
+    private boolean trustedPage() {
+        String url = web.getUrl();
+        return started && !isFinishing() && !isDestroyed() && bridge != null &&
+            url != null && LocalSite.mainPage(Uri.parse(url));
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        started = true;
+    }
+
+    @Override protected void onStop() {
+        if (trustedPage()) web.evaluateJavascript("window.dispatchEvent(new Event('damai:capture-stop'))", null);
+        started = false;
+        permissions.cancel();
+        super.onStop();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        permissions.result(code);
+    }
+
+    private void discardCamera() {
+        if (camera == null) return;
+        revokeUriPermission(camera, JournalCamera.GRANT);
+        JournalCamera.discard(this, camera);
+        camera = null;
+    }
+
     private void disconnect() {
+        permissions.cancel();
+        finishBackup(null);
+        discardCamera();
         if (bridge != null) bridge.close();
         bridge = null;
         shortcuts.clear();

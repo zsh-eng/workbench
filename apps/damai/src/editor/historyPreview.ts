@@ -18,11 +18,15 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
     extensions: [
       editorTheme,
       EditorView.theme({
-        ".cm-content": { paddingBlock: "16px 32px" },
         ".cm-content [role=link]": { cursor: "text" },
       }),
       markdownSupport,
       EditorView.lineWrapping,
+      // Keep the changed line between the close button and the overlaid dial.
+      // The surrounding stage already excludes the device's safe area.
+      EditorView.scrollMargins.of(() =>
+        c.w.state.mobile ? { top: 50, bottom: window.innerHeight <= 520 ? 110 : 144 } : {},
+      ),
       EditorState.readOnly.of(true),
       EditorView.editable.of(false),
       EditorView.contentAttributes.of({ "aria-label": "Version preview", "aria-readonly": "true" }),
@@ -30,8 +34,29 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
       livePreview({ ...source, follow: () => {}, preview: undefined, invalidate: undefined }, true),
     ],
   });
+  // A history visit starts at the live reading position. The surrounding
+  // rails can change the wrap width, so preserve a text anchor and offset.
+  const live = c.w.active === entry.id ? c.view : undefined;
+  if (live && live.scrollDOM.scrollTop > 1) {
+    const top = live.scrollDOM.scrollTop;
+    const anchor = live.lineBlockAtHeight(Math.max(0, top - live.documentPadding.top));
+    const position = Math.min(anchor.from, view.state.doc.length);
+    view.dispatch({
+      effects: EditorView.scrollIntoView(position, {
+        y: "start",
+        yMargin: anchor.top + live.documentPadding.top - top,
+      }),
+    });
+  }
   let prior = entry.text;
   return {
+    // A breakpoint can replace the surrounding chrome during a history
+    // visit. Move the existing view so the chosen revision never flashes live.
+    attach(host: HTMLElement) {
+      if (view.dom.parentElement === host) return;
+      host.append(view.dom);
+      view.requestMeasure();
+    },
     destroy: () => view.destroy(),
     present(text: string) {
       if (text === prior) return;
@@ -49,7 +74,10 @@ export function historyPreview(parent: HTMLElement, c: Controller, entry: Entry)
       view.dispatch({
         changes: { from: left, to: a, insert: text.slice(left, b) },
         annotations: load.of(true),
-        effects: EditorView.scrollIntoView(left, { y: "nearest", yMargin: 54 }),
+        effects: EditorView.scrollIntoView(left, {
+          y: "nearest",
+          yMargin: c.w.state.mobile ? 18 : 54,
+        }),
       });
       prior = text;
     },

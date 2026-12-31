@@ -3,6 +3,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -36,6 +37,35 @@ class Packaging(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     prepare.hub_origin(origin, platform)
 
+    def test_separate_journal_routes(self):
+        notes, journal = "https://notes.example", "https://journal.example"
+        notes_paths = ["/api/hub", "/api/changes", "/api/config", "/api/presence", "/api/blob/"]
+        journal_paths = ["/api/journal", "/api/journal/changes", "/api/journal/events", "/api/journal/objects/"]
+        for vault, private in [("", ""), (notes, ""), ("", journal), (notes, journal), (notes, notes)]:
+            for platform in ("macos", "android", "ios"):
+                with self.subTest(platform=platform, vault=vault, journal=private), patch.dict(
+                        os.environ, DAMAI_HUB_ORIGIN=vault, DAMAI_JOURNAL_ORIGIN=private):
+                    configured = prepare.origins(platform)
+                    allowed = private if platform != "ios" else ""
+                    self.assertEqual(configured, (vault, allowed))
+                    routes = [vault + p for p in notes_paths if vault] + [allowed + p for p in journal_paths if allowed]
+                    self.assertEqual(prepare.connect_routes(*configured), routes)
+        with patch.dict(os.environ, DAMAI_HUB_ORIGIN="", DAMAI_JOURNAL_ORIGIN="http://127.0.0.1:4278"):
+            self.assertEqual(prepare.origins("macos"), ("", "http://127.0.0.1:4278"))
+            with self.assertRaisesRegex(ValueError, "DAMAI_JOURNAL_ORIGIN"):
+                prepare.origins("android")
+        with patch.dict(os.environ, DAMAI_HUB_ORIGIN="", DAMAI_JOURNAL_ORIGIN=journal + "/api/journal"):
+            with self.assertRaisesRegex(ValueError, "DAMAI_JOURNAL_ORIGIN"):
+                prepare.origins("macos")
+
+    def test_android_permission_only_when_configured(self):
+        for network in (False, True):
+            with tempfile.TemporaryDirectory() as directory, patch.object(prepare, "android_icon"):
+                root = Path(directory)
+                prepare.android_resources(root / "unused.svg", root, network)
+                manifest = (root / "AndroidManifest.xml").read_text()
+                self.assertEqual("android.permission.INTERNET" in manifest, network)
+
     def test_offline_rebuild_removes_old_origin_and_stale_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -55,10 +85,12 @@ class Packaging(unittest.TestCase):
             for folder in ["cmaps", "iccs", "standard_fonts", "wasm"]:
                 shutil.copytree(pdf / folder, source / "pdfjs" / folder)
             shutil.copyfile(pdf / "LICENSE", source / "pdfjs/LICENSE")
-            prepare.web("ios", source, output, "https://example.net")
+            prepare.web("ios", source, output, "https://example.net", "https://journal.example")
             contents = (output / "index.html").read_text()
             self.assertLess(contents.index("damai-native.js"), contents.index(entry))
             self.assertIn("https://example.net", contents)
+            self.assertNotIn("journal.example", contents)
+            self.assertNotIn("/api/journal", (output / "damai-connect.txt").read_text())
             self.assertIn("initial-scale=1, maximum-scale=1,", contents)
             self.assertEqual((source / "index.html").read_text(), html)
             self.assertFalse((output / "sw.js").exists())
@@ -70,7 +102,14 @@ class Packaging(unittest.TestCase):
             self.assertEqual((output / "damai-hub.txt").read_text(), "")
             self.assertNotIn("example.net", (output / "index.html").read_text())
             self.assertFalse((output / "unused.js").exists())
+            prepare.web("android", source, output, "", "https://journal.example")
+            self.assertIn('data-journal-origin="https://journal.example"', (output / "index.html").read_text())
+            self.assertEqual((output / "damai-connect.txt").read_text().splitlines(),
+                             prepare.connect_routes("", "https://journal.example"))
+            self.assertEqual((output / "damai-hub.txt").read_text(), "")
             prepare.web("android", source, output, "")
+            self.assertEqual((output / "damai-connect.txt").read_text(), "")
+            self.assertNotIn("journal.example", (output / "index.html").read_text())
             self.assertNotIn("maximum-scale=", (output / "index.html").read_text())
             # Rejected inputs must leave the prior staged build untouched.
             (source / entry).write_text("replacement")

@@ -12,7 +12,7 @@ import {
 } from "../src/model";
 import { preamble, readProjection } from "../src/projection";
 import { transcribed } from "../scripts/extract";
-import { articleRef } from "../src/model";
+import { articleRef, articleSource } from "../src/model";
 import { MAX_FILE, stage } from "../src/files";
 import { header, pack, unpack, validate } from "../src/archive";
 import { createSyncClientState, type SyncClientState } from "@zsh-eng/local-sync";
@@ -220,9 +220,65 @@ it("keeps the source, accepts verified versions, and restores the chosen article
   expect(current.versions).toHaveLength(1);
   expect(current.markdown).toEqual(ed.markdown);
   expect(articleRef(current)).toEqual(m);
+  expect(articleSource(current)).toBe("Helium");
   expect(readProjection(await result.files.get(m.id)!.text())?.source).toBe(ed.pdf!.id);
   await db.patch("editions", ed.id, { selectedVersion: undefined });
   expect(articleRef((await db.all()).editions[0])).toEqual(ed.markdown);
+});
+it("keeps a manual page map, original text and annotations together through import and export", async () => {
+  const { data, files } = await sample();
+  const ed = data.editions[0];
+  ed.pageCount = 2;
+  delete ed.markdown;
+  ed.text = await stage(files, new Blob(["Original\fText"]), ".zotero-ft-cache");
+  const db = await open();
+  await db.ingest(data, files);
+  const before = await db.all();
+  const header = preamble({
+    source: ed.pdf!.id,
+    model: "manual",
+    pages: 2,
+    metadata: { title: "Printed title", shortTitle: "", authors: [], year: "", doi: "", venue: "" },
+  });
+  expect(() => readProjection(header.replace('"manual"', '"unknown"'))).toThrow();
+  const article = new File(
+    [header, "<!-- page 1 -->\n\n# Printed title\n\n<!-- page 2 -->\n\n## Second part"],
+    "Reviewed.md",
+    { type: "text/markdown" },
+  );
+  expect(await importFiles(db, [article], () => {})).toBe("Article attached");
+  const result = await unpack(await pack(await db.all(), (ref) => db.file(ref)));
+  expect(result.data.papers).toEqual(before.papers);
+  expect(result.data.marks).toEqual(before.marks);
+  expect(result.data.notes).toEqual(before.notes);
+  const current = result.data.editions[0];
+  expect(current).toMatchObject({ pdf: ed.pdf, text: ed.text });
+  expect(articleSource(current)).toBe("Markdown");
+  expect(current.versions).toMatchObject([{ engine: "Markdown", suggestions: false }]);
+  const text = await result.files.get(articleRef(current)!.id)!.text();
+  expect(readProjection(text)).toMatchObject({ model: "manual", source: ed.pdf!.id, pages: 2 });
+  expect(text).toBe(await article.text());
+  await db.patch("editions", ed.id, { selectedVersion: undefined });
+  expect(await importFiles(db, [article], () => {})).toBe("Already in your library");
+  expect(articleRef((await db.all()).editions[0])).toEqual(ed.text);
+  expect(await db.db._sync_outbox.count()).toBe(0);
+});
+it("checks the selected PDF and page count before attaching a manual version", async () => {
+  const { data, files } = await sample();
+  const ed = data.editions[0];
+  ed.pageCount = 2;
+  const db = await open();
+  await db.ingest(data, files);
+  const before = await db.all();
+  const attach = async (source: string, pages: number) => {
+    const body = "<!-- page 1 -->\n\nFirst" + (pages === 2 ? "\n\n<!-- page 2 -->\n\nSecond" : "");
+    const blob = new Blob([preamble({ source, pages, model: "manual" }), body]);
+    return db.attach(ed.id, await stage(files, blob, "Reviewed.md"), blob);
+  };
+  await expect(attach("xxh64:0000000000000000", 2)).rejects.toThrow(/different PDF/);
+  await expect(attach(ed.pdf!.id, 1)).rejects.toThrow(/different PDF/);
+  expect(await db.all()).toEqual(before);
+  expect(await attach(ed.pdf!.id, 2)).toBe(true);
 });
 it("matches a dropped article to the committed PDF in either file order", async () => {
   const { data, files } = await sample();

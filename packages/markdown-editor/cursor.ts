@@ -1,12 +1,20 @@
-import { findClusterBreak, StateEffect, StateField, type Range } from "@codemirror/state";
+import {
+  findClusterBreak,
+  StateEffect,
+  StateField,
+  type Extension,
+  type Range,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
   ViewPlugin,
   type DecorationSet,
   type ViewUpdate,
+  type PluginValue,
 } from "@codemirror/view";
-import { getCM } from "@replit/codemirror-vim";
+import { getCM, vim } from "@replit/codemirror-vim";
+import { vimSearch, watchSearch } from "./vim-search";
 import { vimChangeHistory, watchGraphemes } from "./vim-grapheme";
 
 // CodeMirror and Vim draw separate cursor layers. Match the specificity of
@@ -16,12 +24,28 @@ const caretTheme = EditorView.theme({
   "&.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, &.cm-editor .cm-selectionBackground":
     {
       backgroundColor:
-        "var(--editor-selection, color-mix(in srgb, var(--accent) 22%, transparent))",
+        "var(--editor-selection, color-mix(in srgb, var(--accent, Highlight) 22%, transparent))",
     },
   ".cm-cursor": { border: "none", borderRadius: "999px", width: "2px", marginLeft: "-1px" },
   ".cm-cursor, .cm-vimCursorLayer .cm-fat-cursor": {
-    backgroundColor: "var(--editor-caret, var(--accent))",
+    backgroundColor: "var(--editor-caret, var(--accent, CanvasText))",
     transformOrigin: "left center",
+  },
+  ".yank-flash": {
+    backgroundColor:
+      "var(--editor-yank, color-mix(in srgb, var(--accent, Highlight) 21%, transparent))",
+    borderRadius: "3px",
+  },
+  "@media (prefers-reduced-motion: no-preference)": {
+    ".yank-flash": { animation: "cm-editor-yank 245ms var(--ease, ease-out) forwards" },
+  },
+  "@keyframes cm-editor-yank": {
+    "0%": {},
+    "32%": {
+      backgroundColor:
+        "var(--editor-yank, color-mix(in srgb, var(--accent, Highlight) 21%, transparent))",
+    },
+    "100%": { backgroundColor: "transparent" },
   },
   // A normal-mode block stays visible while waiting for the next command.
   "&.cm-editor.cm-focused > .cm-scroller > .cm-vimCursorLayer": { animation: "none !important" },
@@ -76,7 +100,7 @@ function measureCaret(view: EditorView) {
   return { block, start, width: Math.max(thin * 2, view.defaultCharacterWidth * 0.65) };
 }
 
-export const cursor = ViewPlugin.fromClass(
+export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.fromClass(
   class {
     private destroyed = false;
     private motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -150,8 +174,7 @@ export const cursor = ViewPlugin.fromClass(
       el.style.marginLeft = x - left + "px";
       if (block) {
         const vim = getCM(view)?.state;
-        const partial = vim?.overwrite || vim?.vim?.inputState?.operator;
-        el.style.color = partial ? "transparent" : "var(--editor-on-caret, Canvas)";
+        el.style.color = vim?.overwrite ? "transparent" : "var(--editor-on-caret, Canvas)";
         el.style.fontStyle = m.italic ?? "";
         if (m.glyph && el.textContent !== m.glyph) el.textContent = m.glyph;
       }
@@ -244,24 +267,29 @@ export const yanked = StateField.define<DecorationSet>({
     for (const effect of tr.effects) if (effect.is(yank)) return effect.value;
     return value;
   },
-  // Both apps install and remove this field with their Vim keymap.
-  provide: (field) => [EditorView.decorations.from(field), vimChangeHistory],
+  // Install and remove the decoration field with the Vim keymap.
+  provide: (field) => EditorView.decorations.from(field),
 });
+
+export function vimEditing({ groupChanges = true } = {}): Extension {
+  return [vim(), yanked, vimSearch, groupChanges ? vimChangeHistory : []];
+}
 
 export function watchVim(view: EditorView, mode: (value: string) => void) {
   const cm = getCM(view);
   mode(cm ? "normal" : "");
   if (!cm) return;
   const stopGraphemes = watchGraphemes(cm);
+  const stopSearch = watchSearch(cm);
   const change = (e: { mode: string }) => {
     mode(e.mode);
     view.plugin(cursor)?.refresh();
   };
   const key = () => {
-    // Same convention as Med. Only a pending operator is a half block.
-    // Counts, z and g are prefixes, so leave the glyph at its full height.
-    const state = cm.state.vim;
-    if (state && !state.inputState?.operator) state.status = "";
+    // The adapter derives half-height from its status text. A pending key
+    // changes neither the editing mode nor the glyph. The command itself
+    // lives in inputState, so clearing this presentation hint is safe.
+    if (cm.state.vim) cm.state.vim.status = "";
     view.plugin(cursor)?.refresh();
   };
   cm.on("vim-keypress", key);
@@ -316,6 +344,7 @@ export function watchVim(view: EditorView, mode: (value: string) => void) {
     stopped = true;
     clearTimeout(timer);
     stopGraphemes();
+    stopSearch();
     cm.openNotification = notify;
     cm.getRange = range;
     cm.off("vim-keypress", key);

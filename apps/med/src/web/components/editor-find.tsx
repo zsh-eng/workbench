@@ -7,7 +7,7 @@ import {
   setSearchQuery,
 } from "@codemirror/search";
 import { EditorView, keymap } from "@codemirror/view";
-import { Vim, type CodeMirror } from "@replit/codemirror-vim";
+import { cancelVimSearch, getCM, rememberVimSearch, Vim } from "@workbench/markdown-editor";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { FindBar, type FindCount, type FindOptions } from "./FindBar";
@@ -21,6 +21,10 @@ import { FindBar, type FindCount, type FindOptions } from "./FindBar";
 interface Opened {
   mark?: "/" | "?";
   origin: number;
+  scroll?: ReturnType<typeof EditorView.prototype.scrollSnapshot>;
+  doc?: EditorView["state"]["doc"];
+  autoCase?: boolean;
+  previous?: SearchQuery;
 }
 
 const openedBy = new WeakMap<EditorView, Opened>();
@@ -55,13 +59,23 @@ function countOf(view: EditorView): FindCount | null {
 export function jump(view: EditorView, back: boolean, from = view.state.selection.main.head) {
   const query = getSearchQuery(view.state);
   if (!query.search || !query.valid) return;
-  const starts: number[] = [];
+  let first: number | undefined, last: number | undefined, target: number | undefined;
   const cursor = query.getCursor(view.state);
-  for (let next = cursor.next(); !next.done && starts.length < 1000; next = cursor.next())
-    starts.push(next.value.from);
-  const target = back
-    ? ([...starts].reverse().find((start) => start < from) ?? starts.at(-1))
-    : (starts.find((start) => start > from) ?? starts[0]);
+  // The bar caps its count for very frequent matches. Motions must be
+  // able to reach every occurrence, including those beyond the counter.
+  for (let next = cursor.next(); !next.done; next = cursor.next()) {
+    const start = next.value.from;
+    first ??= start;
+    last = start;
+    if (back) {
+      if (start < from) target = start;
+      else if (target !== undefined) break;
+    } else if (start > from) {
+      target = start;
+      break;
+    }
+  }
+  target ??= back ? last : first;
   if (target !== undefined)
     view.dispatch({
       selection: { anchor: target },
@@ -75,20 +89,35 @@ function findPanel(view: EditorView) {
   dom.className = "med-find-panel";
   const root = createRoot(dom);
   const opened = openedOf(view);
+  // Cmd-F may start with a selection and return to the editor by click.
+  // In either case there need not have been an input or submit event.
+  dom.addEventListener("focusout", (event) => {
+    if (!opened.mark && event.relatedTarget === view.contentDOM)
+      rememberVimSearch(view, getSearchQuery(view.state));
+  });
   const render = () => {
     const query = getSearchQuery(view.state);
-    const set = (change: Partial<FindOptions> & { search?: string }) =>
-      view.dispatch({
-        effects: setSearchQuery.of(
-          new SearchQuery({
-            search: query.search,
-            caseSensitive: query.caseSensitive,
-            wholeWord: query.wholeWord,
-            regexp: query.regexp,
-            ...change,
-          }),
-        ),
+    const set = (change: Partial<FindOptions> & { search?: string }) => {
+      const query = getSearchQuery(view.state);
+      const text = change.search ?? query.search;
+      const local = getCM(view)?.state.vim?.options;
+      const option = (name: "ignorecase" | "smartcase" | "incsearch") =>
+        Boolean(local?.[name]?.value ?? Vim.getOption(name));
+      const sensitive = opened.autoCase
+        ? !option("ignorecase") || (option("smartcase") && text !== text.toLowerCase())
+        : query.caseSensitive;
+      const next = new SearchQuery({
+        search: text,
+        literal: true,
+        caseSensitive: !!sensitive,
+        wholeWord: query.wholeWord,
+        regexp: query.regexp,
+        ...change,
       });
+      view.dispatch({ effects: setSearchQuery.of(next) });
+      if (!opened.mark || option("incsearch"))
+        jump(view, back, opened.mark ? opened.origin : opened.origin - 1);
+    };
     const back = opened.mark === "?";
     const close = () => {
       closeSearchPanel(view);
@@ -99,16 +128,16 @@ function findPanel(view: EditorView) {
         query={query.search}
         // As you type, the cursor goes to the first match from where the
         // search started, as Vim's incsearch does.
-        onQuery={(search) => {
-          set({ search });
-          jump(view, back, back ? opened.origin + 1 : opened.origin - 1);
-        }}
+        onQuery={(search) => set({ search })}
         options={{
           caseSensitive: query.caseSensitive,
           wholeWord: query.wholeWord,
           regexp: query.regexp,
         }}
-        onOptions={(options) => set(options)}
+        onOptions={(options) => {
+          if (options.caseSensitive !== query.caseSensitive) opened.autoCase = false;
+          set(options);
+        }}
         count={countOf(view)}
         onNext={() => jump(view, back)}
         onPrevious={() => jump(view, !back)}
@@ -116,17 +145,26 @@ function findPanel(view: EditorView) {
         onSubmit={
           opened.mark
             ? () => {
-                jump(view, back, back ? opened.origin + 1 : opened.origin - 1);
+                const next = getSearchQuery(view.state);
+                if (!next.valid) return;
+                jump(view, back, opened.origin);
+                rememberVimSearch(view, next, back);
                 close();
               }
             : undefined
         }
         onClose={() => {
           // Vim's Escape leaves the cursor where the search started.
-          if (opened.mark)
+          if (opened.mark) {
+            const scroll = opened.doc === view.state.doc ? opened.scroll : undefined;
             view.dispatch({
               selection: { anchor: Math.min(opened.origin, view.state.doc.length) },
+              effects: [
+                ...(opened.previous ? [setSearchQuery.of(opened.previous)] : []),
+                ...(scroll ? [scroll] : []),
+              ],
             });
+          } else rememberVimSearch(view, getSearchQuery(view.state));
           close();
         }}
         placeholder="Find in file"
@@ -150,9 +188,17 @@ function findPanel(view: EditorView) {
 
 /** Opens the bar: by ⌘F, or by Vim's / or ? with an empty query, as Vim's prompt starts. */
 export function openFind(view: EditorView, mark?: "/" | "?") {
+  // Closing d/ on blur from inside CM's panel mount would dispatch recursively.
+  cancelVimSearch(view);
   const opened = openedOf(view);
   opened.mark = mark;
+  const cm = getCM(view);
+  if (cm?.state.vim?.inputState.operator) Vim.handleKey(cm, "<Esc>", "user");
   opened.origin = view.state.selection.main.head;
+  opened.doc = view.state.doc;
+  opened.scroll = view.scrollSnapshot();
+  opened.previous = getSearchQuery(view.state);
+  opened.autoCase = !!mark;
   closeSearchPanel(view);
   if (mark) {
     const query = getSearchQuery(view.state);
@@ -160,7 +206,7 @@ export function openFind(view: EditorView, mark?: "/" | "?") {
       effects: setSearchQuery.of(
         new SearchQuery({
           search: "",
-          caseSensitive: query.caseSensitive,
+          caseSensitive: false,
           wholeWord: query.wholeWord,
           regexp: query.regexp,
         }),
@@ -170,52 +216,16 @@ export function openFind(view: EditorView, mark?: "/" | "?") {
   openSearchPanel(view);
 }
 
-/** The word under the cursor, found whole, forward (*) or back (#), as in Vim. */
-function findWord(view: EditorView, back: boolean) {
-  const word = view.state.wordAt(view.state.selection.main.head);
-  if (!word) return;
-  const opened = openedOf(view);
-  opened.mark = back ? "?" : "/";
-  view.dispatch({
-    effects: setSearchQuery.of(
-      new SearchQuery({
-        search: view.state.sliceDoc(word.from, word.to),
-        caseSensitive: true,
-        wholeWord: true,
-      }),
-    ),
-  });
-  jump(view, back, back ? word.from : word.to - 1);
-}
-
-const viewOf = (cm: CodeMirror) => cm.cm6 as EditorView;
+// Keep the bar's keyboard workflow for ordinary searches. Replit handles
+// operators and every repeat, so they all see the same committed pattern.
 let mapped = false;
-/** Vim's / and ? open the bar, and n, N, *, and # go on from its query. Vim's
- * keys are global, so they are mapped once. */
 function mapVim() {
   if (mapped) return;
   mapped = true;
-  Vim.defineAction("medFindForward", (cm) => openFind(viewOf(cm), "/"));
-  Vim.defineAction("medFindBack", (cm) => openFind(viewOf(cm), "?"));
-  Vim.defineAction("medFindNext", (cm) => {
-    const view = viewOf(cm);
-    jump(view, openedBy.get(view)?.mark === "?");
-  });
-  Vim.defineAction("medFindPrevious", (cm) => {
-    const view = viewOf(cm);
-    jump(view, openedBy.get(view)?.mark !== "?");
-  });
-  Vim.defineAction("medFindWord", (cm) => findWord(viewOf(cm), false));
-  Vim.defineAction("medFindWordBack", (cm) => findWord(viewOf(cm), true));
-  for (const [keys, action] of [
-    ["/", "medFindForward"],
-    ["?", "medFindBack"],
-    ["n", "medFindNext"],
-    ["N", "medFindPrevious"],
-    ["*", "medFindWord"],
-    ["#", "medFindWordBack"],
-  ] as const)
-    Vim.mapCommand(keys, "action", action, {}, { context: "normal" });
+  Vim.defineAction("medFindForward", (cm) => openFind(cm.cm6, "/"));
+  Vim.defineAction("medFindBack", (cm) => openFind(cm.cm6, "?"));
+  Vim.mapCommand("/", "action", "medFindForward", {}, { context: "normal" });
+  Vim.mapCommand("?", "action", "medFindBack", {}, { context: "normal" });
 }
 
 /** The find bar for an editor: CodeMirror's search with FindBar as its panel,

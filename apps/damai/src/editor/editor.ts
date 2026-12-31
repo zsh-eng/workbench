@@ -21,19 +21,19 @@ import { completionStatus, closeBrackets, closeBracketsKeymap } from "@codemirro
 import {
   Decoration,
   EditorView,
-  drawSelection,
   keymap,
   lineNumbers,
   placeholder,
   type DecorationSet,
   type KeyBinding,
 } from "@codemirror/view";
-import { vim, Vim } from "@replit/codemirror-vim";
-import { cursor, watchVim, yanked } from "@workbench/markdown-editor";
+import { Vim, editorSelection, watchVim, vimEditing } from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
 import { pulse } from "../shell/navigation";
+import { appleWriteAtPoint } from "../design/platform";
+import { agentLayers } from "./agent-layer";
 import { mirrored } from "./documents";
 import { livePreview } from "./live";
 import { markdownInput, markdownSupport } from "./markdown";
@@ -122,11 +122,6 @@ const theme = EditorView.theme({
     boxShadow: "var(--shadow)",
     overflow: "hidden",
   },
-  ".yank-flash": {
-    backgroundColor: "var(--accent-soft)",
-    borderRadius: "3px",
-    animation: "dm-yank 245ms var(--ease) forwards",
-  },
   ".dm-pulse": { animation: "dm-hit 1100ms var(--ease) both", borderRadius: "3px" },
   ".cm-matchingBracket": { backgroundColor: "var(--accent-soft)", color: "var(--accent)" },
 });
@@ -147,7 +142,9 @@ const currentFlash = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-const running = new WeakMap<EditorView, { c: Controller; pane: string; file: string }>();
+type JournalCommand = "write" | "quit" | "wq";
+const journalCommands = new WeakMap<EditorView, (action: JournalCommand) => void>();
+const running = new WeakMap<EditorView, { c: Controller; pane: string; tab: string }>();
 for (const [name, short, id] of [
   ["write", "w", "editor.save"],
   ["quit", "q", "pane.close"],
@@ -159,16 +156,26 @@ for (const [name, short, id] of [
   ["bprevious", "bp", "tab.prev"],
 ] as const) {
   Vim.defineEx(name, short, (cm) => {
+    const action = journalCommands.get(cm.cm6);
+    if (action) {
+      if (name === "write" || name === "quit") queueMicrotask(() => action(name));
+      return;
+    }
     queueMicrotask(() => running.get(cm.cm6)?.c.run(id));
   });
 }
 Vim.defineEx("wq", undefined, (cm) => {
+  const action = journalCommands.get(cm.cm6);
+  if (action) {
+    queueMicrotask(() => action("wq"));
+    return;
+  }
   const source = running.get(cm.cm6);
   if (!source) return;
-  const { c, file, pane } = source;
+  const { c, tab, pane } = source;
   void c.w.documents
     .flush()
-    .then(() => c.closeTab(file, pane))
+    .then(() => c.closeTab(tab, pane))
     .catch(c.w.error);
 });
 function surround(view: EditorView, prefix: string, suffix = prefix) {
@@ -203,7 +210,6 @@ function surround(view: EditorView, prefix: string, suffix = prefix) {
 }
 const markdownKeys: KeyBinding[] = [
   { key: "Mod-i", run: (view) => surround(view, "*") },
-  { key: "Mod-Shift-b", run: (view) => surround(view, "**") },
   { key: "Mod-Shift-k", run: (view) => surround(view, "[[", "]]") },
   { key: "Mod-Shift-x", run: (view) => surround(view, "~~") },
   {
@@ -222,19 +228,34 @@ const markdownKeys: KeyBinding[] = [
   },
   { key: "Shift-Tab", run: (v) => indentLess(v) },
 ];
-function options(settings: SettingsValue): Extension {
+const writing = () => [
+  markdownInput,
+  closeBrackets(),
+  keymap.of([
+    ...markdownKeys,
+    ...closeBracketsKeymap,
+    ...historyKeymap,
+    ...foldKeymap,
+    ...defaultKeymap,
+  ]),
+];
+
+function options(settings: SettingsValue, label = "Note", native = false): Extension {
   return [
     EditorView.contentAttributes.of({
-      "aria-label": "Note",
+      "aria-label": label,
       "aria-multiline": "true",
-      "aria-readonly": String(settings.reading),
+      "aria-readonly": String(settings.reading || native),
+      ...(native && !settings.reading
+        ? { "aria-description": "Double-tap or press Return to edit this note." }
+        : {}),
       tabindex: "0",
       spellcheck: String(settings.spellcheck),
       autocapitalize: "sentences",
       "data-gramm": "false",
     }),
     EditorState.readOnly.of(settings.reading),
-    EditorView.editable.of(!settings.reading),
+    EditorView.editable.of(!settings.reading && !native),
     settings.lineNumbers ? [lineNumbers(), foldGutter()] : [],
     settings.wrap ? EditorView.lineWrapping : [],
   ];
@@ -244,17 +265,18 @@ export function writer(
   c: Controller,
   pane: string,
   file: string,
+  tab: string,
   onMode: (mode: string) => void,
 ) {
   const entry = c.w.vault.entries.get(file)!;
   const buffer = c.w.documents.get(entry);
-  const initial = c.initial(pane, file);
+  const initial = c.initial(pane, file, tab);
   const opts = new Compartment(),
     mode = new Compartment(),
     rich = new Compartment();
   const local = livePreview(c.live(entry));
+  const native = !!appleWriteAtPoint();
   const touch = matchMedia("(pointer:coarse)").matches;
-  const selection = [drawSelection({ cursorBlinkRate: 1100 }), cursor];
   // readOnly prevents browser input but individual commands and extensions
   // can still dispatch transactions. Keep incoming vault edits in sync.
   const reading = [
@@ -262,21 +284,16 @@ export function writer(
     // WebKit treats Backspace in non-editable content as browser history.
     keymap.of([...foldKeymap, { key: "Backspace", run: () => true, shift: () => true }]),
   ];
-  const writing = [
-    markdownInput,
-    closeBrackets(),
-    keymap.of([
-      ...markdownKeys,
-      ...closeBracketsKeymap,
-      ...historyKeymap,
-      ...foldKeymap,
-      ...defaultKeymap,
-    ]),
-  ];
   const input = (s: SettingsValue) =>
     s.reading
       ? reading
-      : [s.vim ? [Prec.highest(vim()), yanked] : [], touch && !s.vim ? [] : selection, writing];
+      : native
+        ? [keymap.of([...historyKeymap, ...foldKeymap])]
+        : [
+            s.vim ? Prec.highest(vimEditing()) : [],
+            touch && !s.vim ? [] : editorSelection,
+            writing(),
+          ];
   const formatted = (s: SettingsValue) => (s.live || s.reading ? local : []);
   let current = c.settings;
   let timer: number | undefined;
@@ -290,13 +307,13 @@ export function writer(
         EditorView.scrollMargins.of(() =>
           c.w.state.mobile && !c.w.state.zen ? { top: 68, bottom: 90 } : {},
         ),
-        opts.of(options(current)),
+        opts.of(options(current, "Note", native)),
         placeholder("Start writing…"),
         mode.of(input(current)),
         rich.of(formatted(current)),
         markdownSupport,
         history(),
-        c.undoMemory.resume(pane, file, buffer.doc),
+        c.undoMemory.resume(pane, tab, buffer.doc),
         bracketMatching(),
         indentUnit.of("  "),
         EditorState.tabSize.of(2),
@@ -316,6 +333,7 @@ export function writer(
           },
         }),
         currentFlash,
+        agentLayers,
         EditorView.domEventHandlers({
           paste(event, v) {
             if (v.state.readOnly || !event.clipboardData?.files.length) return false;
@@ -355,13 +373,30 @@ export function writer(
       ],
     }),
   });
-  if (initial) {
-    view.scrollDOM.scrollTop = initial.scroll;
+  if (initial?.snapshot && initial.size === buffer.doc.length)
+    view.dispatch({ effects: initial.snapshot });
+  else if (initial) {
+    const { line, offset } = initial;
+    if (line !== undefined && offset !== undefined && initial.size === buffer.doc.length) {
+      // Before the first measure, cached line heights are estimates. A
+      // 1px error per line is a completely different page in a long note.
+      const state = view.state;
+      view.requestMeasure({
+        read: (v) =>
+          v.state.doc === state.doc && v.state.selection.eq(state.selection)
+            ? v.lineBlockAt(line).top - offset
+            : undefined,
+        write: (top, v) => {
+          if (top !== undefined) v.scrollDOM.scrollTop = top;
+        },
+      });
+    } else view.scrollDOM.scrollTop = initial.scroll;
     view.scrollDOM.scrollLeft = initial.left;
   }
   const { detach, rebind } = buffer.attach(view),
-    unregister = c.register(pane, file, view);
-  running.set(view, { c, pane, file });
+    unregister = c.register(pane, file, tab, view);
+  const detachAgents = c.w.agents.attach(buffer, view);
+  running.set(view, { c, pane, tab });
   let stop = watchVim(view, onMode);
   return {
     view,
@@ -374,7 +409,7 @@ export function writer(
         next.reading !== current.reading ||
         next.wrap !== current.wrap
       )
-        effects.push(opts.reconfigure(options(next)));
+        effects.push(opts.reconfigure(options(next, "Note", native)));
       const changeMode = next.vim !== current.vim || next.reading !== current.reading;
       if (changeMode) {
         stop?.();
@@ -403,7 +438,8 @@ export function writer(
     },
     destroy() {
       clearTimeout(timer);
-      c.undoMemory.remember(pane, file, view.state);
+      c.parkUndo(pane, tab, view, file);
+      detachAgents();
       unregister();
       stop?.();
       detach();
@@ -414,3 +450,49 @@ export function writer(
 }
 
 export { theme as editorTheme };
+
+// Journal Markdown shares note editing and presentation. It is deliberately
+// detached from vault links, agent presence, wiki completion and vault undo.
+export function journalWriter(
+  parent: HTMLElement,
+  settings: SettingsValue,
+  mobile: boolean,
+  text: string,
+  changed: () => void,
+  readOnly = false,
+  command?: (action: JournalCommand) => void,
+) {
+  const vim = !mobile && !readOnly && settings.vim;
+  const opts = { ...settings, reading: readOnly, wrap: true, lineNumbers: false };
+  const rich = livePreview(
+    { embed: async () => undefined, search: async () => [], follow: () => {} },
+    true,
+  );
+  const journal = new EditorView({
+    parent,
+    doc: text,
+    extensions: [
+      theme,
+      options(opts, "Document body"),
+      placeholder("Start writing…"),
+      readOnly
+        ? [EditorState.changeFilter.of((tr) => !tr.docChanged)]
+        : [
+            vim ? Prec.highest(vimEditing()) : [],
+            mobile ? [] : editorSelection,
+            writing(),
+            EditorView.updateListener.of((u) => {
+              if (u.docChanged) changed();
+            }),
+          ],
+      settings.live || readOnly ? rich : [],
+      markdownSupport,
+      history(),
+      bracketMatching(),
+      indentUnit.of("  "),
+      EditorState.tabSize.of(2),
+    ],
+  });
+  if (vim && command) journalCommands.set(journal, command);
+  return journal;
+}

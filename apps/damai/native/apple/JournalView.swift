@@ -1,0 +1,2347 @@
+import Foundation
+import CoreGraphics
+
+// Distances include content insets and may go negative during overscroll.
+// A nil result also keeps any in-flight page alive.
+enum JournalPageEdge {
+    case top, bottom
+
+    static func approaching(up: Bool, above: CGFloat, below: CGFloat, moreAbove: Bool, moreBelow: Bool,
+                            ahead: CGFloat) -> Self? {
+        guard (up ? moreAbove : moreBelow), (up ? above : below) < ahead else { return nil }
+        // On short pages the two prefetch regions overlap. Rebounding
+        // from one edge is not a request to fetch the distant edge.
+        if moreAbove && moreBelow && (up ? above > below : below > above) { return nil }
+        return up ? .top : .bottom
+    }
+}
+
+// TextKit needs exact heights for the visible bubbles. Measure newest
+// first and keep one boundary row above the buffer, so even a message
+// taller than the screen retains its real grouping and day label.
+enum JournalViewport {
+    struct Travel {
+        let shift: CGFloat
+        let outgoing: Range<CGFloat>
+        let incoming: Range<CGFloat>
+    }
+
+    // Coordinates are relative to the stationary scroll viewport. A common
+    // row owns the join. Otherwise meet at the natural ends of two bubbles,
+    // allowing at most 1/4 of a screen of overhang on either side.
+    static func travel(height: CGFloat, before: CGRect, after: CGRect,
+                       forward: Bool, overlap: CGFloat?) -> Travel? {
+        guard height > 0, !before.isEmpty, !after.isEmpty,
+              before.minY < height, after.minY < height, before.maxY > 0, after.maxY > 0 else { return nil }
+        if let shift = overlap, abs(shift) <= height {
+            guard abs(shift) > 2 else { return nil }
+            let outgoing = shift > 0 ? 0..<max(0, min(0, after.minY) + shift)
+                                     : min(height, max(height, after.maxY) + shift)..<height
+            return Travel(shift: shift, outgoing: outgoing, incoming: after.minY..<after.maxY)
+        }
+        // Both viewports can start inside the same tall message. In that
+        // case the row order is unchanged, but its displacement has a sign.
+        let extra = height / 4
+        let towardBottom = overlap.map { $0 > 0 } ?? forward
+        if towardBottom {
+            let end = min(height + extra, max(height, before.maxY))
+            let start = max(-extra, min(0, after.minY))
+            return Travel(shift: end - start, outgoing: 0..<end, incoming: start..<after.maxY)
+        }
+        let start = max(-extra, min(0, before.minY))
+        let end = min(height + extra, max(height, after.maxY))
+        return Travel(shift: start - end, outgoing: start..<height, incoming: after.minY..<end)
+    }
+
+    static func opening<Entry, Row>(_ entries: [Entry], height: CGFloat,
+                                    layout: (Entry, Entry?, Entry?) -> (Row, CGFloat)) -> [Row] {
+        let target = height > 0 ? max(2600, 3 * height) : .infinity
+        let oldest = max(0, entries.count - 40)
+        var rows = [Row]()
+        var measured: CGFloat = 0
+        for i in (oldest..<entries.count).reversed() {
+            let first = i == oldest || measured >= target
+            let next = i + 1 < entries.count ? entries[i + 1] : nil
+            let (row, size) = layout(entries[i], first ? nil : entries[i - 1], next)
+            rows.append(row)
+            if first { break }
+            measured += size
+        }
+        return rows.reversed()
+    }
+
+    // A short transcript can open without losing the live end of the chat.
+    // If it would bury the start, leave the playback controls within reach.
+    static func transcriptOffset(bubble: CGRect, wasAt y: CGFloat, latest: CGFloat?,
+                                 top: CGFloat, foot: CGFloat) -> CGFloat {
+        if let latest, bubble.minY - latest >= top { return latest }
+        return bubble.minY - max(top, min(y, foot - bubble.height))
+    }
+
+    // Give the next page time to measure in short main-thread turns.
+    // Keep enough lead for a fast flick even in landscape.
+    static func ahead(_ height: CGFloat) -> CGFloat { max(2300, 2.5 * height) }
+}
+
+#if os(iOS)
+import UIKit
+import CoreLocation
+import Photos
+
+// Let the system shape its edge fade around the glass, including when the
+// keyboard is being pulled down. Taps between the items belong to the chat.
+private final class JournalHeader: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
+}
+
+// Core Animation moves the pixels, but UIKit hits the destination rows.
+// Keep an interrupting touch on the table so the same finger can scroll
+// without activating a control that has not reached its visible position.
+final class JournalTable: UITableView {
+    fileprivate var departing: UIView?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let hit = super.hitTest(point, with: event) else { return nil }
+        return departing == nil ? hit : self
+    }
+}
+
+@MainActor
+final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataSource, UIGestureRecognizerDelegate {
+    let store: JournalLocal
+    let playback = JournalPlayback()
+    private let link: JournalLink
+    private var deferredRefresh = false
+    let table = JournalTable(frame: .zero, style: .plain)
+    let composer = JournalComposer(frame: .zero)
+    let heading = JournalChrome.button(nil, "Journal", "journal.title")
+    private let wallpaper = JournalWallpaper()
+    private let empty = JournalEmpty(frame: .zero)
+    private var hasDocumentDraft = false
+    private var draftCheck: Task<Void, Never>?
+    private let header = JournalHeader()
+    private let pull = JournalPull()
+    private let notice = JournalNotice()
+    private let back = JournalChrome.button("chevron.backward", "Back to Notes", "journal.back", size: 18, weight: .medium)
+    private let floatingDay = JournalDatePill(floating: true)
+    private weak var mirroredDay: JournalDatePill?
+    private var dayAnchor: JournalRecord?
+    private var dayFade: Task<Void, Never>?
+    private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
+    private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 15, weight: .semibold)
+    private var initial = true
+    private var layingOut = false
+    private var width: CGFloat = 0
+    private var contentHeight: CGFloat = 0
+    private var layouts = [JournalLayout]()
+    private var measurement = 0
+    private var documents: JournalDocuments?
+    private var expanded = Set<String>()
+    private var transcripts = Set<String>()
+    private(set) var transcribing: String?
+    private var recognition: Task<Void, Never>?
+    private var rows = [JournalEntry]()
+    private var earlier = false, later = false
+    private var failedOlderEdge: String?
+    private enum Fetch { case refresh(kind: JournalKind?), page(newer: Bool) }
+    private var completedSpeech = [(String, JournalEntry, Int)]()
+    // A user's intent can change without fetching another page. Do not
+    // let an older quote lookup or delayed transcript move the new focus.
+    private var navigationIntent = 0 { didSet { cancelTravel() } }
+    private var fetch: Fetch? {
+        didSet {
+            if fetch == nil && !completedSpeech.isEmpty {
+                Task { [weak self] in self?.renderCompletedSpeech() }
+            }
+        }
+    }
+    private var fetching: Bool { fetch != nil }
+    private var request = 0
+    private var pendingComposer: Task<Void, Never>?
+    private var writer: JournalWriter {
+        willSet { webPreviews.abandonDraft() }
+    }
+    let webPreviews: JournalPreviewSession
+    private var parked: JournalWriter?
+    private var landedMessage: String?
+    private var currentKind: JournalKind? {
+        didSet { if oldValue != currentKind { landedMessage = nil } }
+    }
+    private var original = JournalBody(kind: .text, text: "")
+    private var sending = false
+    private var session: JournalSession?
+    private var locationLookup: Task<Void, Never>?
+    private var meter: Task<Void,Never>?
+    private var stoppingVoice = false
+    private var afterVoice: ((JournalView) -> Void)?
+    private var start: ContinuousClock.Instant?
+    private var samples = JournalEnvelope()
+    var switchJournal: (() -> Void)?
+    private let demo: Bool
+    private var ready = false
+    private var preparing = false
+    private var firstPage: Result<([JournalEntry], JournalDraft?), Error>?
+    private var pendingPush: (() -> Void)?
+    private let opening = UIActivityIndicatorView(style: .medium)
+    private var syncIssue = false
+    private var lastOffset: CGFloat = 0
+    private var insets = UIEdgeInsets.zero
+
+    init(store: JournalLocal, demo: Bool = false) {
+        self.store = store
+        webPreviews = JournalPreviewSession(store: store)
+        if store === JournalLocal.personal { link = .personal }
+        else if store === JournalLocal.sample { link = .sample }
+        else { link = JournalLink(store: store) }
+        writer = JournalWriter(store: store, initial: JournalDraft())
+        self.demo = demo
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        navigationItem.title = "Journal"
+        view.tintColor = JournalChrome.action
+        wallpaper.frame = view.bounds
+        wallpaper.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(wallpaper)
+        table.backgroundColor = .clear
+        table.separatorStyle = .none
+        table.accessibilityIdentifier = "journal.timeline"
+        table.contentInsetAdjustmentBehavior = .never
+        table.automaticallyAdjustsScrollIndicatorInsets = false
+        table.showsVerticalScrollIndicator = false
+        table.keyboardDismissMode = .interactive
+        table.allowsSelection = false
+        table.estimatedRowHeight = 0
+        table.estimatedSectionHeaderHeight = 0
+        table.estimatedSectionFooterHeight = 0
+        table.sectionHeaderTopPadding = 0
+        table.alwaysBounceVertical = true
+        table.register(JournalCell.self, forCellReuseIdentifier: "message")
+        table.register(JournalDocumentRow.self, forCellReuseIdentifier: "document")
+        table.delegate = self
+        table.dataSource = self
+        table.isPrefetchingEnabled = false
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        table.addGestureRecognizer(tap)
+        opening.isUserInteractionEnabled = false
+        opening.isAccessibilityElement = true
+        opening.accessibilityLabel = "Opening Journal"
+        for part in [table, empty, opening, jump, floatingDay, composer, notice.button, header] { view.addSubview(part) }
+        for part in [back, heading, write] { header.addSubview(part) }
+        floatingDay.isHidden = true
+        floatingDay.alpha = 0
+        floatingDay.accessibilityIdentifier = "journal.date"
+        floatingDay.addAction(UIAction { [weak self] _ in self?.jumpToDate(self?.dayAnchor) }, for: .touchUpInside)
+        if #available(iOS 26, *) {
+            for (container, edge) in [(header as UIView, UIRectEdge.top), (composer, .bottom)] {
+                let elements = UIScrollEdgeElementContainerInteraction()
+                elements.scrollView = table
+                elements.edge = edge
+                container.addInteraction(elements)
+            }
+            table.topEdgeEffect.style = .soft
+            table.bottomEdgeEffect.style = .soft
+        }
+        pull.install(in: view, header: header, table: table, enabled: { [weak self] in
+            guard let self else { return false }
+            return ready && session == nil && !sending && presentedViewController == nil
+                && isCurrent
+                && view.keyboardLayoutGuide.layoutFrame.minY >= view.bounds.height - view.safeAreaInsets.bottom - 8
+        }) { [weak self] in self?.search() }
+        jump.alpha = 0
+        // Keep the glass within the 44-point control so its optical size
+        // can be tuned without sacrificing the edges of the hit area.
+        heading.configuration?.background.backgroundInsets = .init(top: 1, leading: 0, bottom: 1, trailing: 0)
+        jump.configuration?.background.backgroundInsets = .init(top: 2, leading: 2, bottom: 2, trailing: 2)
+        heading.showsMenuAsPrimaryAction = true
+        heading.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { old in
+            var next = old
+            next.font = .systemFont(ofSize: 17, weight: .semibold)
+            return next
+        }
+        syncIssue = link.problem != nil
+        configureTitle()
+        back.addAction(UIAction { [weak self] _ in self?.backToNotes() }, for: .touchUpInside)
+        empty.newDocument = { [weak self] in self?.openDocument() }
+        write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
+        jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
+
+        composer.host = self
+        composer.activeWriter = { [weak self] in self?.writer }
+        composer.labelChanged = { [weak self] name in
+            guard let self, !sending, writer.draft.body.kind == .place, !journalSameText(name, writer.draft.body.label) else { return }
+            locationLookup?.cancel()
+            writer.draft.setPlaceName(name)
+            scheduleDraft()
+        }
+        composer.openTray = { [weak self] in self?.showTray() }
+        composer.album.onAdd = composer.openTray
+        composer.album.onChange = { [weak self] photos in self?.reviseSelection(photos) }
+        composer.changed = { [weak self] text in self?.typed(text) }
+        composer.picked = { [weak self] action in self?.attach(action) }
+        composer.resized = { [weak self] in self?.layoutPage() }
+        composer.onSend = { [weak self] in self?.submit() }
+        composer.stopImport = { [weak self] in
+            guard let self, session != nil else { return }
+            // Retire the session before cancelling providers. Their callbacks
+            // may complete synchronously or after a later picker opens.
+            fail(nil)
+            persist()
+        }
+        composer.remove = { [weak self] in self?.clearStage() }
+        composer.voiceStart = { [weak self] in self?.record() }
+        composer.voiceEnd = { [weak self] discard in self?.finishVoice(discard) }
+        composer.busy(true)
+        let guide = view.keyboardLayoutGuide
+        guide.followsUndockedKeyboard = false
+        // A constrained probe makes interactive keyboard frames participate
+        // in UIKit layout, including emoji dictation and cancelled drags.
+        let probe = UIView()
+        probe.isUserInteractionEnabled = false
+        probe.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(probe)
+        NSLayoutConstraint.activate([
+            probe.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            probe.heightAnchor.constraint(equalToConstant: 0),
+            probe.widthAnchor.constraint(equalToConstant: 0),
+            probe.topAnchor.constraint(equalTo: guide.topAnchor)
+        ])
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (vc: JournalView, _) in
+            vc.width = 0
+            vc.view.setNeedsLayout()
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(background),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(active),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(remote(_:)),
+                                               name: JournalLink.contentChanged, object: link)
+        NotificationCenter.default.addObserver(self, selector: #selector(connectionChanged),
+                                               name: JournalLink.stateChanged, object: link)
+        prepare()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        navigationController?.interactivePopGestureRecognizer?.delegate = self
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        if #available(iOS 26, *) { navigationController?.interactiveContentPopGestureRecognizer?.delegate = self }
+        table.scrollsToTop = true
+        if ready { checkDraft() }
+        if ready && deferredRefresh { deferredRefresh = false; refresh() }
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        installFirstPage()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        navigationIntent &+= 1
+        pull.cancel()
+        table.scrollsToTop = false
+        if pendingComposer != nil { persist() }
+        webPreviews.cancel()
+        stopAudio()
+        if composer.isRecording { finishVoice(false) }
+    }
+
+    @objc private func background() {
+        navigationIntent &+= 1
+        webPreviews.cancel()
+        recognition?.cancel()
+        persist()
+        stopAudio()
+        if composer.isRecording { finishVoice(false) }
+    }
+    @objc private func active() {
+        if ready, isCurrent {
+            checkDraft()
+            refresh()
+        }
+    }
+    @objc private func remote(_ event: Notification) {
+        guard (event.userInfo?["sender"] as? UIViewController) !== self else { return }
+        guard ready, isCurrent, !sending else {
+            deferredRefresh = true
+            return
+        }
+        refresh()
+    }
+
+    @objc private func connectionChanged() {
+        let issue = link.problem != nil
+        if syncIssue != issue {
+            syncIssue = issue
+            configureTitle()
+        }
+    }
+
+    // Only an explicit open starts the local read. A retained timeline
+    // already owns its scroll position and draft; return to it immediately.
+    func beginOpening(_ show: @escaping () -> Void) {
+        if isViewLoaded { show(); return }
+        pendingPush = show
+        loadViewIfNeeded()
+    }
+
+    private func releasePush() {
+        let show = pendingPush
+        pendingPush = nil
+        show?()
+    }
+
+    private func prepare() {
+        guard !preparing && !ready else { return }
+        preparing = true
+        heading.isEnabled = false
+        write.isEnabled = false
+        composer.isUserInteractionEnabled = false
+        // Race the local read against a short deadline. A large sample
+        // import must never leave Notes waiting for the entire transaction.
+        let deadline = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            self?.releasePush()
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard let self, preparing, notice.button.isHidden else { return }
+            opening.startAnimating()
+        }
+        Task { [self] in
+            do {
+                if store.sampleOnly { try await store.openSample() }
+                #if targetEnvironment(simulator)
+                if demo { try await store.examples() }
+                #endif
+                let recent = try await store.page()
+                let saved = try await store.draft("message:new")
+                firstPage = .success((recent, saved))
+            } catch { firstPage = .failure(error) }
+            preparing = false
+            deadline.cancel()
+            opening.stopAnimating()
+            releasePush()
+            if view.window != nil { installFirstPage() }
+        }
+    }
+
+    // UIKit has attached the destination and supplied its true width,
+    // traits and safe areas. No offscreen table layout or second query.
+    private func installFirstPage() {
+        if let result = firstPage {
+            firstPage = nil
+            do {
+                let (recent, saved) = try result.get()
+                if var saved {
+                    saved.resumeFollowing()
+                    writer = JournalWriter(store: store, initial: saved, restored: true)
+                }
+                watchWriter()
+                composer.configure(writer.draft, animated: false)
+                if width == 0 { view.layoutIfNeeded() }
+                let opening = JournalViewport.opening(recent, height: table.bounds.height) { item, before, after in
+                    let row = JournalLayout(item, before: before, after: after, width: width, traits: traitCollection)
+                    return (row, row.height)
+                }
+                // The first measured row is the paging cursor. A shorter
+                // opening still has history even if SQLite returned < 40.
+                earlier = recent.count > opening.count
+                apply(Array(recent.suffix(opening.count)), pin: true, prepared: opening)
+                ready = true
+                if switchJournal != nil { configureTitle() }
+                checkDraft()
+                composer.busy(false)
+                composer.isUserInteractionEnabled = true
+                heading.isEnabled = true
+                write.isEnabled = true
+                notice.dismiss()
+                if deferredRefresh { deferredRefresh = false; refresh() }
+            } catch {
+                // The cached controller can outlive a transient open error,
+                // including one that happens before it is on screen.
+                if switchJournal != nil { heading.isEnabled = true; configureTitle() }
+                notice.show("Can’t open Journal · Retry", image: "arrow.clockwise", persistent: true) { [weak self] in
+                    self?.prepare()
+                }
+                notice.button.accessibilityHint = error.localizedDescription
+            }
+        }
+    }
+
+    private func checkDraft() {
+        draftCheck?.cancel()
+        draftCheck = Task { [weak self, store] in
+            guard let saved = try? await store.hasDocumentDraft(), !Task.isCancelled,
+                  let self, saved != hasDocumentDraft else { return }
+            hasDocumentDraft = saved
+            write.accessibilityLabel = saved ? "Resume document draft" : "New document"
+            write.configuration?.image = JournalChrome.symbol(saved ? "doc.text" : "square.and.pencil", size: 16)
+            if rows.isEmpty && indexOpen { updateEmpty() }
+        }
+    }
+
+    private func updateEmpty() {
+        if rows.isEmpty { empty.show(currentKind, hasDraft: hasDocumentDraft) }
+        else if empty.isHidden { return }
+        else { empty.isHidden = true }
+        view.setNeedsLayout()
+    }
+
+    private func watchWriter() {
+        writer.draftStatus = { [weak self, weak owner = writer] error in
+            guard let self, owner === writer else { return }
+            guard let error else { notice.dismiss(); return }
+            guard notice.button.isHidden || notice.button.accessibilityHint != error.localizedDescription else { return }
+            // A transient write error must not steal the keyboard.
+            notice.show("Draft not saved · Retry", image: "arrow.clockwise", persistent: true) { [weak self] in
+                self?.persist()
+            }
+            notice.button.accessibilityHint = error.localizedDescription
+        }
+    }
+
+    private var isCurrent: Bool {
+        guard viewIfLoaded?.window != nil, let nav = navigationController, nav.topViewController === self else { return false }
+        return true
+    }
+
+    // A keystroke during a lookup schedules another save or already has
+    // a new token. A retained stack can remain on top while offscreen.
+    private func stillHere(_ owner: JournalWriter, _ ticket: String) -> Bool {
+        writer === owner && writer.draft.token == ticket && pendingComposer == nil
+            && !composer.composing && !sending && isCurrent
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer.view !== table, let editor = navigationController?.topViewController as? JournalDocument {
+            return editor.canSwipeBack()
+        }
+        if gestureRecognizer.view !== table && isCurrent {
+            if pendingComposer != nil { persist() }
+            guard !composer.composing, !writer.saving, writer.failed == nil,
+                  !composer.isRecording, !stoppingVoice else { return false }
+        }
+        if #available(iOS 26, *), gestureRecognizer === navigationController?.interactiveContentPopGestureRecognizer {
+            return (navigationController?.viewControllers.count ?? 0) >= 2 && !sending
+        }
+        if gestureRecognizer === navigationController?.interactivePopGestureRecognizer {
+            return (navigationController?.viewControllers.count ?? 0) >= 2 && !sending
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer.view === table else { return true }
+        if table.departing != nil {
+            cancelTravel()
+            return false
+        }
+        var hit = touch.view
+        while let view = hit {
+            if view is UIControl || view is UITextView { return false }
+            hit = view.superview
+        }
+        return true
+    }
+
+    @objc private func tapped() { composer.endEditing(true) }
+    // A page sheet, Web preview or gallery can cover Stop without calling
+    // viewWillDisappear. Wait for the audio actor, including late permission
+    // cancellation, before allowing the first requested navigation through.
+    private func waitForVoice(_ next: @escaping (JournalView) -> Void) -> Bool {
+        guard composer.isRecording || stoppingVoice else { return false }
+        if afterVoice == nil { afterVoice = next }
+        if composer.isRecording { finishVoice(false) }
+        return true
+    }
+
+    override func present(_ screen: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        if waitForVoice({ $0.present(screen, animated: animated, completion: completion) }) { return }
+        cancelTravel()
+        super.present(screen, animated: animated, completion: completion)
+    }
+
+    /// A clean draft permits a synchronous UIKit selection. A pending audio or
+    /// draft write resumes the original selection only if its owner is still active.
+    func canLeave(forNotes: Bool = true, _ resume: @escaping () -> Void) -> Bool {
+        guard isCurrent, !sending, presentedViewController == nil else { return false }
+        if waitForVoice({ if $0.canLeave(forNotes: forNotes, resume) { resume() } }) { return false }
+        composer.finishComposition()
+        if pendingComposer != nil || writer.failed != nil { persist() }
+        if !writer.saving { return true }
+        let owner = writer, ticket = owner.draft.token
+        Task { [self] in
+            await owner.flush()
+            guard stillHere(owner, ticket) else { return }
+            guard let error = owner.failed else {
+                resume()
+                return
+            }
+            guard forNotes else { journalError(error); return }
+            // Mobile retains Journal across pops. If storage stays
+            // unavailable, let the user return without destroying this copy.
+            guard presentedViewController == nil else { return }
+            let alert = UIAlertController(title: "Draft couldn’t be saved",
+                                          message: error.localizedDescription + " Closing the app could lose this draft.",
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Keep writing", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Return to Notes", style: .default) { _ in resume() })
+            present(alert, animated: true)
+        }
+        return false
+    }
+    private func stopAudio() { JournalSound.stopPlayback() }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutPage()
+    }
+
+    private var bottom: CGFloat { max(-insets.top, contentHeight - table.bounds.height + insets.bottom) }
+    // SQLite, sync and anchors stay chronological. Only the table's visual
+    // order and its paging edges flip for the newest-first document index.
+    private var indexOpen: Bool { documents != nil }
+    private var newestOffset: CGFloat { indexOpen ? -insets.top : bottom }
+    private var distanceToLatest: CGFloat { indexOpen ? table.contentOffset.y + insets.top : bottom - table.contentOffset.y }
+    private var atLatest: Bool { !later && distanceToLatest <= 6 }
+    private func oppositeIndex(_ position: Int) -> Int { indexOpen ? rows.count - 1 - position : position }
+    private var restingBottom: CGFloat {
+        view.bounds.height - max(10, view.safeAreaInsets.bottom - 5)
+    }
+
+    private var safeTop: CGFloat { max(6, view.safeAreaInsets.top + 2) }
+
+    // The index has no composer. Keep the hidden input's last valid geometry
+    // while using the bottom safe area for scroll limits and notices.
+    private var footer: CGRect {
+        guard indexOpen else { return composer.frame }
+        return CGRect(x: 0, y: min(table.bounds.height, restingBottom),
+                      width: view.bounds.width, height: 0)
+    }
+
+    // Day labels belong to the first visible item of a day. When a page
+    // crosses midnight or splits a day the label can move to another row.
+    // Preserve the content's position, independent of that leading space.
+    private typealias Anchor = (id: String, y: CGFloat)
+    private func contentTop(_ path: IndexPath) -> CGFloat {
+        let gap = documents?.heading(at: path.row) ?? layouts[path.row].bubbleFrame.minY
+        return table.rectForRow(at: path).minY + gap
+    }
+
+    private func readingAnchor() -> Anchor? {
+        guard let path = table.indexPathsForVisibleRows?.first(where: { rows.indices.contains($0.row) }) else { return nil }
+        return (rows[oppositeIndex(path.row)].id, contentTop(path) - table.contentOffset.y)
+    }
+
+    private func restore(_ anchor: Anchor) {
+        guard let position = rows.firstIndex(where: { $0.id == anchor.id }) else { return }
+        let path = IndexPath(row: oppositeIndex(position), section: 0)
+        setOffset(contentTop(path) - anchor.y)
+    }
+
+    private var jumpClearance: CGFloat { 49 }
+
+    private func layoutPage() {
+        guard !layingOut, view.bounds.width > 0, view.bounds.height > 0 else { return }
+        layingOut = true
+        defer { layingOut = false }
+        let pinned = initial || atLatest
+        let offset = table.contentOffset.y
+        let bounds = view.bounds
+        let safe = view.safeAreaInsets
+        let left = max(12, safe.left + 9), right = max(12, safe.right + 9)
+        let y = safeTop
+        header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y + 44)
+        back.frame = CGRect(x: left, y: y, width: 44, height: 44)
+        write.frame = CGRect(x: bounds.width - right - 44, y: y, width: 44, height: 44)
+        let titleWidth = max(110, min(bounds.width - left - right - 114, heading.intrinsicContentSize.width + 38))
+        heading.frame = CGRect(x: round((bounds.width - titleWidth)/2), y: y, width: titleWidth, height: 44)
+
+        let keyboardY = view.keyboardLayoutGuide.layoutFrame.minY
+        let anchor = min(bounds.height - safe.bottom, keyboardY > 0 ? keyboardY : bounds.height)
+        let typing = anchor < bounds.height - safe.bottom - 8
+        let margin = max(12, floor((bounds.width - 680) / 2), safe.left + 8, safe.right + 8)
+        if !indexOpen {
+            let foot = typing ? anchor - 7 : restingBottom
+            let height = composer.measure(width: bounds.width, inset: margin, compact: anchor < 365,
+                                          room: max(44, foot - header.frame.maxY - 8))
+            composer.frame = CGRect(x: 0, y: floor(foot - height), width: bounds.width, height: height)
+        }
+        let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
+        let mark = !pinned && width != tableFrame.width ? readingAnchor() : nil
+        if table.transform.isIdentity && table.frame != tableFrame {
+            cancelTravel()
+            table.frame = tableFrame
+        }
+        jump.frame = CGRect(x: bounds.width-right-44, y: footer.minY-jumpClearance-2, width: 44, height: 44)
+        notice.layout(in: bounds, above: footer)
+        empty.layout(between: header.frame.maxY, and: footer.minY - notice.clearance, width: bounds.width)
+        opening.center = CGPoint(x: bounds.midX, y: (header.frame.maxY + footer.minY) / 2)
+        if width != tableFrame.width {
+            width = tableFrame.width
+            measure(rows, invalidate: true)
+            table.reloadData()
+        }
+        updateInsets()
+        if pinned { setOffset(newestOffset) }
+        else if let mark {
+            table.layoutIfNeeded()
+            restore(mark)
+        } else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
+        updateDay()
+    }
+
+    private func setOffset(_ y: CGFloat) {
+        let target = min(bottom, max(-insets.top, y))
+        if abs(target - table.contentOffset.y) > 0.1 { table.contentOffset = CGPoint(x: 0, y: target) }
+    }
+
+    private func updateInsets() {
+        // In the index, Jump floats *above* the oldest entry, whose time
+        // opens History. Let that entire button scroll clear of Jump.
+        let controls = indexOpen ? max(jumpClearance, notice.clearance) + 5 : notice.clearance + 12
+        let foot = table.bounds.height - footer.minY + controls
+        let top = indexOpen ? safeTop + 49 : max(safeTop + 54, table.bounds.height - foot - contentHeight)
+        let updated = UIEdgeInsets(top: top, left: 0, bottom: foot, right: 0)
+        if insets != updated {
+            cancelTravel()
+            insets = updated
+            table.contentInset = updated
+        }
+        // A tall message can account for the entire opening window. If an
+        // edit or a resize removes it, there may be no scroll left to page.
+        if ready, earlier, !indexOpen, !fetching, rows.count < 40, top > safeTop + 54,
+           rows.first?.event.id != failedOlderEdge {
+            extend(newer: false)
+        }
+    }
+
+    private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
+        cancelTravel()
+        measurement += 1
+        if indexOpen {
+            let list = JournalDocuments(entries, traits: traitCollection)
+            documents = list
+            contentHeight = list.total
+            return
+        }
+        let cache = invalidate ? [:] : Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
+        install(entries.indices.map { layout(entries, at: $0, reusing: cache) })
+    }
+
+    private func layout(_ entries: [JournalEntry], at index: Int, reusing cache: [String: JournalLayout]) -> JournalLayout {
+        let item = entries[index]
+        let prior = index == 0 ? nil : entries[index-1]
+        let following = index + 1 == entries.count ? nil : entries[index+1]
+        let full = expanded.contains(item.event.id)
+        let speech = transcripts.contains(item.event.id) && item.body.transcript?.isEmpty == false
+        if let old = cache[item.id], old.row == item, old.transcriptVisible == speech, (!full || old.badge == nil),
+           old.previous == JournalLayout.group(prior, item),
+           old.next == JournalLayout.group(item, following),
+           (old.day == nil) == (prior?.event.day == item.event.day) { return old }
+        return JournalLayout(item, before: prior, after: following, width: width, traits: traitCollection,
+                             full: full, transcript: speech)
+    }
+
+    private func install(_ prepared: [JournalLayout]) {
+        layouts = prepared
+        if !expanded.isEmpty { expanded.formIntersection(prepared.map { $0.row.event.id }) }
+        if !transcripts.isEmpty { transcripts.formIntersection(prepared.map { $0.row.event.id }) }
+        contentHeight = prepared.reduce(CGFloat.zero) { $0 + $1.height }
+    }
+
+    // TextKit measures against the same view as the bubble. Keep it on the
+    // main actor, but prepare a page in short turns while there's still a
+    // screen of content ahead. Never expose a partially measured table.
+    private func prepareLayouts(_ entries: [JournalEntry], ticket: Int) async -> [JournalLayout]? {
+        guard !indexOpen, width > 0 else { return nil }
+        let version = measurement
+        let cache = Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
+        var result = [JournalLayout]()
+        result.reserveCapacity(entries.count)
+        var start = CACurrentMediaTime()
+        for index in entries.indices {
+            result.append(layout(entries, at: index, reusing: cache))
+            if CACurrentMediaTime() - start >= 0.0015 {
+                try? await Task.sleep(for: .milliseconds(4))
+                // A width, type size, or expanded message change retires
+                // measured heights. A newer request owns the entire window.
+                guard ticket == request, version == measurement, width > 0 else { return nil }
+                start = CACurrentMediaTime()
+            }
+        }
+        return result
+    }
+
+    static var canTranscribe: Bool {
+        #if DAMAI_EMBED_TINYASR
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    func toggleTranscript(_ event: JournalRecord) {
+        guard isCurrent, !indexOpen, event.body.kind == .voice,
+              let index = rows.firstIndex(where: { $0.event.id == event.id }) else { return }
+        if event.body.transcript != nil {
+            if !transcripts.insert(event.id).inserted { transcripts.remove(event.id) }
+            resizeEntry(index, speech: true)
+            return
+        }
+        #if DAMAI_EMBED_TINYASR
+        if let task = recognition {
+            if transcribing == event.message { task.cancel() }
+            else { notice.show("Finishing another recording", image: "waveform") {} }
+            return
+        }
+        guard let file = event.body.file, let resources = Bundle.main.resourceURL else { return }
+        if rows[index].conflict { history(rows[index]); return }
+        guard writer.draft.base != event.message else {
+            notice.show("Finish editing this recording first", image: "pencil") {}
+            return
+        }
+        let intent = navigationIntent
+        transcribing = event.message
+        updateVoiceControl(event.message)
+        recognition = Task { [weak self, store, link] in
+            defer {
+                self?.recognition = nil
+                self?.transcribing = nil
+                self?.updateVoiceControl(event.message)
+            }
+            do {
+                let bytes = try await store.bytes(file)
+                let text = try await JournalTranscriber.shared.transcribe(bytes, models: resources.appending(path: "TinyASR"))
+                try Task.checkCancellation()
+                guard let self else { return }
+                guard writer.draft.base != event.message else { throw JournalProblem.changed }
+                let saved = try await store.addTranscript(text, for: event)
+                transcribing = nil
+                link.submitted(in: self)
+                completedSpeech.append((event.id, saved, intent))
+                renderCompletedSpeech()
+            } catch is CancellationError {
+                // Cancellation leaves the original voice message untouched.
+            } catch {
+                guard let self, isCurrent else { return }
+                journalError(error)
+            }
+        }
+        #endif
+    }
+
+    // Allow a page read to finish. A recognition callback cannot supersede
+    // a search result, change the user's filter or evict the reading anchor.
+    private func renderCompletedSpeech() {
+        guard !fetching else { return }
+        let completed = completedSpeech
+        completedSpeech.removeAll()
+        guard isCurrent, !sending else { deferredRefresh = true; return }
+        guard !indexOpen else { return }
+        for (source, saved, intent) in completed {
+            guard let i = rows.firstIndex(where: { $0.id == saved.id }) else { continue }
+            guard rows[i].event.id == source || rows[i].event.id == saved.event.id else {
+                refresh()
+                continue
+            }
+            let path = IndexPath(row: i, section: 0)
+            let control = table.rectForRow(at: path).minY - table.contentOffset.y +
+                layouts[i].bubbleFrame.minY + layouts[i].mediaFrame.midY
+            let show = navigationIntent == intent && presentedViewController == nil &&
+                !table.isTracking && !table.isDecelerating &&
+                control >= header.frame.maxY && control < footer.minY - notice.clearance
+            if show { transcripts.insert(saved.event.id) }
+            // A backfill may have added a competing tip without changing the winner.
+            if rows[i].event.id != saved.event.id { rows[i] = saved }
+            resizeEntry(i, speech: show, preserveReading: !show)
+        }
+    }
+
+    private func updateVoiceControl(_ message: String) {
+        guard !indexOpen, let index = rows.firstIndex(where: { $0.id == message }),
+              let cell = table.cellForRow(at: IndexPath(row: index, section: 0)) as? JournalCell else { return }
+        cell.display(layouts[index], store: store, host: self)
+    }
+
+    private func expand(_ event: JournalRecord) {
+        guard let index = layouts.firstIndex(where: { $0.row.event.id == event.id && $0.badge != nil }) else { return }
+        expanded.insert(event.id)
+        resizeEntry(index)
+    }
+
+    private func resizeEntry(_ index: Int, speech: Bool = false, preserveReading: Bool = false) {
+        let path = IndexPath(row: index, section: 0)
+        let previous = layouts[index]
+        let start = table.contentOffset.y
+        let top = table.rectForRow(at: path).minY - start
+        let anchor = preserveReading ? readingAnchor() : nil
+        let pinned = atLatest
+        layingOut = true
+        UIView.performWithoutAnimation {
+            measure(rows)
+            (table.cellForRow(at: path) as? JournalCell)?.display(layouts[index], store: store, host: self)
+            table.beginUpdates()
+            table.endUpdates()
+            updateInsets()
+            table.layoutIfNeeded()
+            let frame = table.rectForRow(at: path)
+            if speech {
+                let bubble = layouts[index].bubbleFrame.offsetBy(dx: 0, dy: frame.minY)
+                setOffset(JournalViewport.transcriptOffset(
+                    bubble: bubble, wasAt: top + previous.bubbleFrame.minY, latest: pinned ? newestOffset : nil,
+                    top: header.frame.maxY + 4, foot: footer.minY - notice.clearance - 10))
+            } else if let anchor {
+                restore(anchor)
+            } else {
+                setOffset(frame.minY - top)
+            }
+        }
+        layingOut = false
+        lastOffset = table.contentOffset.y
+        if speech && JournalChrome.moving {
+            let growth = layouts[index].height - previous.height
+            let delta = table.contentOffset.y - start
+            for case let cell as JournalCell in table.visibleCells {
+                guard let item = table.indexPath(for: cell)?.row else { continue }
+                cell.animateTranscript(from: item == index ? previous : nil,
+                                       shift: delta - (item > index ? growth : 0))
+            }
+        }
+        updateJump()
+    }
+
+    private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false,
+                       prepared: [JournalLayout]? = nil, passage: JournalPassage? = nil) {
+        if width == 0 { view.layoutIfNeeded() }
+        cancelTravel()
+        let old = rows
+        let anchor = pin ? nil : readingAnchor()
+        let before = table.contentOffset.y
+        let wasStart = initial
+        let index = currentKind == .document
+        if index != indexOpen {
+            stopAudio()
+            documents = index ? JournalDocuments([], traits: traitCollection) : nil
+            layouts = []
+            wallpaper.isHidden = index
+            composer.isHidden = index
+            jump.configuration?.image = JournalChrome.symbol(index ? "chevron.up" : "chevron.down", size: 15, weight: .semibold)
+            view.setNeedsLayout()
+        }
+        let append = !index && animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
+        if let prepared { install(prepared) }
+        else { measure(entries) }
+        rows = entries
+        updateEmpty()
+        layingOut = true
+        initial = false
+        UIView.performWithoutAnimation {
+            if append {
+                table.insertRows(at: [IndexPath(row: rows.count-1, section: 0)], with: .none)
+                if rows.count >= 2 {
+                    let index = rows.count - 2
+                    if let cell = table.cellForRow(at: IndexPath(row: index, section: 0)) as? JournalCell {
+                        cell.display(layouts[index], store: store, host: self)
+                    }
+                }
+            } else {
+                table.reloadData()
+            }
+            // Every row height is known. Position the table before it
+            // creates cells, so the old offset never binds a second viewport.
+            updateInsets()
+            if let reveal, let index = rows.firstIndex(where: { $0.id == reveal }) {
+                let path = IndexPath(row: oppositeIndex(index), section: 0)
+                let y = contentTop(path)
+                let height = table.rectForRow(at: path).maxY - y
+                let top = safeTop + 54
+                let room = footer.minY - top
+                setOffset(y - top - max(0, (room - height) / 2))
+                if let passage, height > room, !indexOpen {
+                    // Resolve the live cell once at its start, then center the
+                    // passage within the same nonanimated layout transaction.
+                    table.layoutIfNeeded()
+                    if let cell = table.cellForRow(at: path) as? JournalCell,
+                       let midY = cell.passageCenter(passage) {
+                        setOffset(table.rectForRow(at: path).minY + midY - top - room / 2)
+                    }
+                }
+            } else if pin { setOffset(newestOffset) }
+            else if let anchor { restore(anchor) }
+            table.layoutIfNeeded()
+        }
+        lastOffset = table.contentOffset.y
+        composer.quote.retry()
+        layingOut = false
+        if append && JournalChrome.moving {
+            let dy = table.contentOffset.y - before
+            for case let cell as JournalCell in table.visibleCells {
+                let newest = table.indexPath(for: cell)?.row == rows.count-1
+                let scroll = CABasicAnimation(keyPath: "transform.translation.y")
+                scroll.fromValue = newest ? min(92, max(32, dy)) : dy
+                scroll.toValue = 0
+                scroll.duration = 0.29
+                scroll.timingFunction = CAMediaTimingFunction(controlPoints: 0.18, 0.81, 0.25, 1)
+                scroll.isAdditive = true
+                cell.layer.add(scroll, forKey: "send")
+                if newest {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = 0
+                    fade.toValue = 1
+                    fade.duration = 0.15
+                    cell.layer.add(fade, forKey: "arrive")
+                }
+            }
+        }
+        updateJump()
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        documents?.size(at: indexPath.row) ?? layouts[indexPath.row].height
+    }
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if let documents {
+            let row = rows[oppositeIndex(indexPath.row)]
+            let cell = tableView.dequeueReusableCell(withIdentifier: "document", for: indexPath) as! JournalDocumentRow
+            cell.show(row, index: indexPath.row, style: documents, open: { [weak self] in self?.openDocument(row.event) },
+                      history: { [weak self] in self?.history(row) })
+            return cell
+        }
+        let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
+        let layout = layouts[indexPath.row]
+        cell.display(layout, store: store, host: self)
+        cell.onExpand = { [weak self] event in self?.expand(event) }
+        cell.onOpen = { [weak self] row in
+            if row.body.kind == .document { self?.openDocument(row) }
+            else { self?.history(layout.row) }
+        }
+        cell.menuHost = view
+        cell.onLongPress = { [weak self] row in
+            guard let self, session == nil, !stoppingVoice else { return nil }
+            return actions(row)
+        }
+        cell.onURL = { [weak self] url in self?.present(Browser.preview(url), animated: JournalChrome.moving) }
+        return cell
+    }
+    private func updateJump() {
+        updateDay()
+        let show = later || distanceToLatest > 168
+        if show == (jump.alpha == 1) { return }
+        jump.isUserInteractionEnabled = show
+        JournalChrome.animate({
+            self.jump.alpha = show ? 1 : 0
+            self.jump.transform = show ? .identity : CGAffineTransform(translationX: 0, y: 10)
+        }, duration: 0.2)
+    }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        navigationIntent &+= 1
+        landedMessage = nil
+        dayFade?.cancel()
+        floatingDay.layer.removeAllAnimations()
+        floatingDay.alpha = 1
+        updateDay()
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { fadeDay() }
+
+    private func fadeDay() {
+        dayFade?.cancel()
+        guard !UIAccessibility.isVoiceOverRunning else { return }
+        dayFade = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(1250)) } catch { return }
+            guard let self, !floatingDay.isTracking, !table.isDragging, !table.isDecelerating else { return }
+            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0) {
+                self.floatingDay.alpha = 0
+            } completion: { [weak self] _ in
+                self?.updateDay()
+            }
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard ready, !layingOut else { return }
+        updateJump()
+        let moreAbove = indexOpen ? later : earlier
+        let moreBelow = indexOpen ? earlier : later
+        if scrollView.isDragging && !moreAbove { pull.stretch(-scrollView.contentOffset.y - insets.top) }
+        let y = scrollView.contentOffset.y
+        guard y != lastOffset, !rows.isEmpty else { return }
+        cancelTravel()
+        let up = y < lastOffset
+        lastOffset = y
+        let ahead = indexOpen ? 550 : JournalViewport.ahead(scrollView.bounds.height)
+        guard let edge = JournalPageEdge.approaching(up: up, above: y + insets.top, below: bottom - y,
+                                                      moreAbove: moreAbove, moreBelow: moreBelow,
+                                                      ahead: ahead) else { return }
+        let newer = indexOpen ? edge == .top : edge == .bottom
+        // A flick can reach the other edge before a page finishes. React
+        // to the new direction even if the gesture ends on this frame.
+        if case .page(let pending) = fetch, pending != newer { cancelPage() }
+        if !fetching { extend(newer: newer) }
+    }
+
+    private func cancelPage() {
+        if case .page = fetch {
+            request += 1
+            fetch = nil
+        }
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { fadeDay() }
+        let state = scrollView.panGestureRecognizer.state
+        pull.release(cancelled: state == .cancelled || state == .failed)
+    }
+
+    private func extend(newer: Bool) {
+        guard let edge = (newer ? rows.last : rows.first)?.event else { return }
+        fetch = .page(newer: newer)
+        let ticket = request
+        Task { [self] in
+            defer { if ticket == request { fetch = nil } }
+            do {
+                let page = try await store.page(kind: currentKind, edge: edge, newer: newer)
+                guard ticket == request else { return }
+                let combined = newer ? rows + page.prefix(40) : page.suffix(40) + rows
+                let next = Array(newer ? combined.suffix(160) : combined.prefix(160))
+                let prepared = await prepareLayouts(next, ticket: ticket)
+                guard ticket == request else { return }
+                // A resize or a programmatic scroll may also have brought
+                // the opposite edge on screen. Never evict visible rows.
+                let drop = combined.count - next.count
+                if drop > 0, table.indexPathsForVisibleRows?.contains(where: { path in
+                    let index = oppositeIndex(path.row)
+                    return newer ? index < drop : index >= rows.count - drop
+                }) == true { return }
+                if newer {
+                    later = page.count > 40
+                    if combined.count > 160 { earlier = true }
+                } else {
+                    failedOlderEdge = nil
+                    earlier = page.count > 40
+                    if combined.count > 160 { later = true }
+                }
+                apply(next, pin: false, prepared: prepared)
+            } catch {
+                guard ticket == request else { return }
+                // A presented error can cause another keyboard layout. Only
+                // an explicit scroll or refresh should retry this cursor.
+                if !newer { failedOlderEdge = edge.id }
+                journalError(error)
+            }
+        }
+    }
+
+    private typealias JumpRow = (event: JournalRecord, y: CGFloat, frame: CGRect, cell: UITableViewCell)
+    private var movingCells = [UITableViewCell]()
+    private var travelMask: CALayer?
+
+    private func cancelTravel() {
+        guard let strip = table.departing else { return }
+        table.departing = nil
+        for cell in movingCells {
+            cell.layer.removeAnimation(forKey: "journal.travel")
+            if let travelMask, cell.layer.mask === travelMask { cell.layer.mask = nil }
+        }
+        travelMask = nil
+        movingCells.removeAll(keepingCapacity: true)
+        strip.removeFromSuperview()
+    }
+
+    func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        if movingCells.contains(where: { $0 === cell }) { cancelTravel() }
+    }
+
+    private func jumpPositions() -> [JumpRow] {
+        (table.indexPathsForVisibleRows ?? []).compactMap { path in
+            guard rows.indices.contains(path.row), let cell = table.cellForRow(at: path) else { return nil }
+            let frame = table.rectForRow(at: path).offsetBy(dx: 0, dy: -table.bounds.minY)
+            return (rows[oppositeIndex(path.row)].event, contentTop(path) - table.bounds.minY, frame, cell)
+        }
+    }
+
+    // Capture just the rows, before UITableView reuses them. The scroll
+    // view's glass edge effects must never travel across the conversation.
+    private func outgoingRows(_ rows: [JumpRow], viewport: CGRect) -> [UIView] {
+        let window = viewport.insetBy(dx: 0, dy: -viewport.height / 4)
+        var images = [UIView]()
+        for row in rows {
+            let slice = row.frame.intersection(window)
+            let local = slice.offsetBy(dx: -row.frame.minX, dy: -row.frame.minY)
+            guard !slice.isEmpty,
+                  let image = row.cell.resizableSnapshotView(from: local,
+                        afterScreenUpdates: false, withCapInsets: .zero) else { return [] }
+            image.frame = slice
+            images.append(image)
+        }
+        return images
+    }
+
+    private func markLanding(_ message: String?, passage: JournalPassage?) {
+        guard let message, landedMessage == message, isCurrent, presentedViewController == nil,
+              let index = rows.firstIndex(where: { $0.id == message }) else { return }
+        let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
+        (hit as? JournalCell)?.indicate(passage)
+        (hit as? JournalDocumentRow)?.indicate()
+    }
+
+    // Install the destination immediately, even across a change of page.
+    // Keep only the outgoing strip of the old viewport. The live table
+    // supplies the overlap, so a shared bubble never scrolls past twice.
+    private func travel(to message: String?, passage: JournalPassage? = nil, _ move: () -> Void) {
+        cancelTravel()
+        if #available(iOS 17.4, *) { table.stopScrollingAndZooming() }
+        else if table.isDecelerating { table.setContentOffset(table.contentOffset, animated: false) }
+        let animate = JournalChrome.moving && UIView.areAnimationsEnabled && isCurrent &&
+            !table.isTracking && table.transform.isIdentity && !rows.isEmpty
+        let frame = table.frame
+        let old = animate ? jumpPositions() : []
+        let images = outgoingRows(old, viewport: CGRect(origin: .zero, size: frame.size))
+        move()
+        landedMessage = message
+        guard !images.isEmpty, frame == table.frame, let start = old.first, let oldLast = old.last else {
+            markLanding(message, passage: passage)
+            return
+        }
+        let now = jumpPositions()
+        guard let end = now.first, let last = now.last else { return }
+        let newer = (start.event.createdAt, start.event.message) < (end.event.createdAt, end.event.message)
+        let forward = newer != indexOpen
+        var overlap: CGFloat?
+        for item in forward ? now : Array(now.reversed()) {
+            if let anchor = old.first(where: { $0.event.message == item.event.message }) {
+                overlap = anchor.y - item.y
+                break
+            }
+        }
+        guard let plan = JournalViewport.travel(
+            height: frame.height, before: start.frame.union(oldLast.frame),
+            after: end.frame.union(last.frame), forward: forward, overlap: overlap
+        ) else { markLanding(message, passage: passage); return }
+
+        // Keep the table, status bar fade and composer fade at rest. Both
+        // sets of messages move by exactly the same distance in one commit.
+        let strip = UIView(frame: CGRect(x: 0, y: table.bounds.minY + plan.outgoing.lowerBound - plan.shift,
+                                         width: frame.width, height: plan.outgoing.upperBound - plan.outgoing.lowerBound))
+        strip.clipsToBounds = true
+        strip.isUserInteractionEnabled = false
+        strip.accessibilityElementsHidden = true
+        for image in images {
+            image.frame.origin.y -= plan.outgoing.lowerBound
+            if strip.bounds.intersects(image.frame) { strip.addSubview(image) }
+        }
+        table.insertSubview(strip, at: 0)
+        table.departing = strip
+        movingCells = now.map(\.cell)
+
+        // An exceptional multi-screen message must not cross the join.
+        // Only the offscreen part of the entering cell can need clipping.
+        let edge = plan.shift > 0 ? end : last
+        if edge.frame.minY < plan.incoming.lowerBound || edge.frame.maxY > plan.incoming.upperBound {
+            guard edge.cell.layer.mask == nil else { cancelTravel(); markLanding(message, passage: passage); return }
+            let mask = CALayer()
+            mask.backgroundColor = UIColor.black.cgColor
+            mask.frame = CGRect(x: 0, y: plan.incoming.lowerBound - edge.frame.minY,
+                                width: edge.frame.width, height: plan.incoming.upperBound - plan.incoming.lowerBound)
+            edge.cell.layer.mask = mask
+            travelMask = mask
+        }
+
+        let slide = CABasicAnimation(keyPath: "transform.translation.y")
+        slide.isAdditive = true
+        slide.fromValue = plan.shift
+        slide.toValue = 0
+        slide.duration = 0.22 + 0.10 * Double(min(1, abs(plan.shift) / frame.height))
+        slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 0.72, 0.24, 1)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak strip] in
+            guard let self, let strip, table.departing === strip else { return }
+            cancelTravel()
+            markLanding(message, passage: passage)
+        }
+        strip.layer.add(slide, forKey: "journal.travel")
+        for cell in movingCells { cell.layer.add(slide, forKey: "journal.travel") }
+        CATransaction.commit()
+    }
+
+    private func travel(toOffset y: CGFloat, message: String? = nil) {
+        travel(to: message) {
+            layingOut = true
+            setOffset(y)
+            table.layoutIfNeeded()
+            lastOffset = table.contentOffset.y
+            layingOut = false
+            updateJump()
+        }
+    }
+
+    private func latest() {
+        guard !table.isDragging else { return }
+        navigationIntent &+= 1
+        landedMessage = nil
+        cancelPage()
+        if !later && !fetching {
+            travel(toOffset: newestOffset)
+        } else { refresh(force: true, indicate: true) }
+    }
+
+    func refresh(force: Bool = false, target: JournalRecord? = nil, indicate: Bool = false) {
+        // A sync notification during a menu selection should refresh the
+        // requested filter, even while the previous one is still visible.
+        if target == nil, case .refresh(let kind) = fetch, kind != currentKind {
+            refresh(kind: kind, force: true)
+        } else {
+            refresh(kind: currentKind, force: force, target: target, indicate: indicate)
+        }
+    }
+
+    private func refresh(kind: JournalKind?, force: Bool, target: JournalRecord? = nil,
+                         indicate: Bool = false, matching query: String? = nil) {
+        if force || target != nil { navigationIntent &+= 1 }
+        let intent = navigationIntent
+        let pinned = target == nil && (force || atLatest)
+        let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
+        request += 1
+        let ticket = request
+        fetch = .refresh(kind: kind)
+        Task { [self] in
+            defer { if ticket == request { fetch = nil } }
+            do {
+                let previous = try await store.page(kind: kind, edge: center)
+                var next = [JournalEntry]()
+                if let center, let item = try await store.head(center.message) {
+                    if kind == nil || item.body.kind == kind { next = [item] }
+                    next += try await store.page(kind: kind, edge: center, newer: true)
+                }
+                guard request == ticket, (target == nil && !indicate) || navigationIntent == intent,
+                      !indicate || (!table.isDragging && presentedViewController == nil) else { return }
+                // Publish the title, menu selection and rows together. Until
+                // this read succeeds all paging belongs to the old layout.
+                if currentKind != kind {
+                    currentKind = kind
+                    configureTitle()
+                }
+                failedOlderEdge = nil
+                earlier = previous.count > 40
+                later = next.count > 41
+                let entries = Array(previous.suffix(40)) + next.prefix(41)
+                if indexOpen == (currentKind == .document) && rows == Array(entries) && target == nil {
+                    if rows.isEmpty { updateEmpty() }
+                    if pinned && !table.isDragging {
+                        if indicate { travel(toOffset: newestOffset) }
+                        else { setOffset(newestOffset) }
+                    }
+                    composer.quote.retry()
+                    for case let cell as JournalCell in table.visibleCells { cell.retryMissingContent() }
+                    updateJump()
+                    return
+                }
+                if indicate {
+                    // This is the latest revision, which can differ from the
+                    // search result. Expand only that revision before sizing.
+                    var passage: JournalPassage?
+                    if let query, let target, let live = entries.first(where: { $0.id == target.message }),
+                       let result = JournalPassage(live, query: query) {
+                        passage = result
+                        expanded.insert(result.revision)
+                        if live.body.transcript != nil { transcripts.insert(result.revision) }
+                    }
+                    travel(to: target?.message, passage: passage) {
+                        apply(Array(entries), pin: pinned, reveal: target?.message, passage: passage)
+                    }
+                } else {
+                    apply(Array(entries), pin: pinned, reveal: target?.message)
+                }
+            } catch { if ticket == request { journalError(error) } }
+        }
+    }
+
+    var canReply: Bool {
+        ready && !indexOpen && !sending && session == nil && parked == nil && !stoppingVoice &&
+            !composer.isRecording && !composer.composing && isCurrent
+    }
+
+    func reply(to event: JournalRecord) {
+        guard canReply else { return }
+        let target = JournalReply(message: event.message, revision: event.id)
+        writer.draft.reply = target
+        composer.setReply(target)
+        persist()
+        composer.field.becomeFirstResponder()
+    }
+
+    func cancelReply() {
+        guard isCurrent, !sending, session == nil, parked == nil, !composer.isRecording,
+              writer.draft.reply != nil else { return }
+        writer.draft.reply = nil
+        composer.setReply(nil)
+        persist()
+    }
+
+    func visibleQuote(_ target: JournalReply) -> JournalRecord? {
+        rows.first { $0.id == target.message && $0.event.id == target.revision }?.event
+    }
+
+    func followQuote(_ target: JournalReply) {
+        guard isCurrent, session == nil, !sending, !stoppingVoice else { return }
+        navigationIntent &+= 1
+        let intent = navigationIntent
+        Task { [weak self, store] in
+            do {
+                let event = try await store.quoted(target)
+                guard let self, isCurrent, navigationIntent == intent, session == nil,
+                      presentedViewController == nil, !sending, !table.isDragging else { return }
+                guard let event else {
+                    notice.show("Original unavailable on this device", image: "arrowshape.turn.up.left") {}
+                    return
+                }
+                // Preserve the exact quote, but navigate to the message's
+                // current place in the conversation, even across filters.
+                if let i = rows.firstIndex(where: { $0.id == target.message }), !indexOpen {
+                    cancelPage()
+                    let path = IndexPath(row: i, section: 0)
+                    let top = safeTop + 54
+                    let foot = footer.minY - notice.clearance - 10
+                    let frame = layouts[i].bubbleFrame.offsetBy(dx: 0, dy: table.rectForRow(at: path).minY)
+                    let y = frame.minY - top - max(0, (foot - top - frame.height) / 2)
+                    travel(toOffset: y, message: target.message)
+                } else {
+                    refresh(kind: nil, force: false, target: event, indicate: true)
+                }
+            } catch {
+                guard let self, isCurrent, navigationIntent == intent else { return }
+                journalError(error)
+            }
+        }
+    }
+
+    private func typed(_ text: String) {
+        guard ready else { return }
+        // Cancelling a marked replacement can leave exactly the last saved
+        // (empty) text. It still releases the thought waiting behind it.
+        if journalSameText(text, writer.draft.body.text) {
+            guard parked == nil, !composer.composing, writer.draft.canResumeFollowing else { return }
+        } else {
+            writer.draft.body.text = text
+            if text.isEmpty { writer.draft.preview = nil }
+        }
+        scheduleDraft()
+    }
+
+    private func scheduleDraft() {
+        pendingComposer?.cancel()
+        pendingComposer = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(105))
+            if !Task.isCancelled { self?.persist() }
+        }
+    }
+    private func persist() {
+        pendingComposer?.cancel()
+        pendingComposer = nil
+        guard ready, !sending else { return }
+        if composer.field.markedTextRange == nil { writer.draft.body.text = composer.field.text }
+        if !composer.composing, parked == nil, writer.draft.resumeFollowing() {
+            composer.configure(writer.draft)
+        }
+        writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1
+                    && writer.draft.following == nil && writer.draft.reply == nil && writer.draft.preview == nil)
+    }
+
+    private func clearStage() {
+        guard !sending, session == nil else { return }
+        locationLookup?.cancel()
+        composer.finishComposition()
+        guard let prior = parked else {
+            if writer.draft.body.kind == .place { writer.draft.setPlaceName(nil) }
+            writer.draft.body = JournalBody(kind: .text, text: composer.field.text)
+            writer.files.removeAll()
+            persist()
+            composer.configure(writer.draft)
+            return
+        }
+        pendingComposer?.cancel()
+        pendingComposer = nil
+        if writer.earlierDraft != nil { persist() }
+        else { writer.save(discard: true) }
+        let owner = writer, ticket = owner.draft.token
+        Task { [self] in
+            await owner.flush()
+            guard stillHere(owner, ticket), session == nil else { return }
+            if let error = owner.failed { journalError(error); return }
+            writer = prior
+            parked = nil
+            original = JournalBody(kind: .text, text: "")
+            composer.configure(writer.draft)
+        }
+    }
+
+    // Editing the current entry and picking a version in History both
+    // target a specific set of parents. An offline draft can predate either.
+    private func chosenDraft(_ initial: JournalDraft) async throws -> JournalDraft? {
+        guard let saved = try await store.draft(initial.key) else { return nil }
+        guard saved.parents != initial.parents else { return saved }
+        guard presentedViewController == nil && isCurrent else {
+            throw CancellationError()
+        }
+        let resume: Bool? = await withCheckedContinuation { choice in
+            let alert = UIAlertController(title: "Resume your draft?",
+                                          message: "This draft started from another version. Resuming keeps both versions. Replacing discards the draft.",
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Resume draft", style: .default) { _ in choice.resume(returning: true) })
+            alert.addAction(UIAlertAction(title: "Replace draft", style: .destructive) { _ in choice.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in choice.resume(returning: nil) })
+            present(alert, animated: true)
+        }
+        guard let resume else { throw CancellationError() }
+        if resume { return saved }
+        // Never discard the only editable text to open a version that has
+        // not yet downloaded or whose source is unavailable.
+        if initial.markdown != nil, let id = initial.parents.first {
+            guard let target = try await store.event(id) else { throw JournalProblem.missing }
+            _ = try await store.markdown(target)
+        }
+        try await store.discard(initial.key, token: saved.token)
+        guard try await store.draft(initial.key) == nil else { throw JournalProblem.changed }
+        return nil
+    }
+
+    private func edit(_ event: JournalRecord, parents: [String]? = nil) {
+        if event.body.kind == .document { openDocument(event, parents: parents); return }
+        guard !sending, session == nil else { return }
+        composer.finishComposition()
+        persist()
+        let owner = writer, ticket = owner.draft.token
+        Task { [self] in
+            do {
+                await owner.flush()
+                guard stillHere(owner, ticket), session == nil else { return }
+                if let error = owner.failed { throw error }
+                let initial = JournalDraft(body: event.body, parents: parents ?? [event.id], base: event.message)
+                let draft = try await chosenDraft(initial)
+                let first: JournalRecord?
+                if let base = draft?.parents.first { first = try await store.event(base) }
+                else { first = event }
+                guard stillHere(owner, ticket), session == nil, !indexOpen else { return }
+                if parked == nil { parked = writer }
+                writer = JournalWriter(store: store, initial: draft ?? initial, restored: draft != nil)
+                if let draft, draft.parents != initial.parents { writer.earlierDraft = first?.editDate }
+                original = first?.body ?? event.body
+                watchWriter()
+                composer.configure(writer.draft)
+                composer.field.becomeFirstResponder()
+            } catch is CancellationError { return }
+            catch { journalError(error) }
+        }
+    }
+
+    private func submit() {
+        guard ready, !sending, session == nil else { return }
+        writer.draft.body.text = composer.field.text
+        guard writer.draft.body.canSend else { return }
+        if parked != nil && writer.draft.body.matchesDraft(original) && writer.draft.parents.count <= 1 {
+            // A preview-only change is local. Do not publish an empty edit.
+            if let choice = writer.draft.preview, let message = writer.draft.base, let revision = writer.draft.parents.first {
+                persist()
+                let owner = writer, ticket = writer.draft.token
+                savePreview(choice, message: message, revision: revision) { [weak self] in
+                    guard let self, stillHere(owner, ticket) else { return }
+                    webPreviews.submitDraft(owner.draft)
+                    owner.draft.preview = nil
+                    clearStage()
+                }
+            } else { clearStage() }
+            return
+        }
+        persist()
+        let submitted = writer
+        if submitted.failed != nil { notice.dismiss() }
+        let editing = parked != nil
+        let before = original
+        let followUp = submitted.draft.following ?? ""
+        webPreviews.submitDraft(submitted.draft)
+        writer = parked ?? JournalWriter(store: store, initial: JournalDraft(body: JournalBody(kind: .text, text: followUp)))
+        original = JournalBody(kind: .text, text: "")
+        parked = nil
+        sending = true
+        watchWriter()
+        // The keyboard and its selection remain live. Only mutate the draft
+        // slot again after its previous owner has committed or failed.
+        composer.busy(true, allowTyping: true)
+        composer.configure(writer.draft)
+        Task { [self] in
+            do {
+                let result = try await submitted.send(continuingWith: editing ? nil : writer)
+                sending = false
+                composer.busy(false)
+                // The debounce may have fired while sending. During IME
+                // composition the writer holds the last confirmed text.
+                // Persist it now even if the candidate is later cancelled.
+                let confirmed = composer.field.markedTextRange == nil ? composer.field.text ?? "" : writer.draft.body.text
+                if editing || !journalSameText(confirmed, followUp) { persist() }
+                sent(result, edit: editing)
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
+            } catch {
+                if composer.field.markedTextRange != nil { composer.field.unmarkText() }
+                let text = composer.field.text ?? ""
+                if editing {
+                    writer.draft.body.text = text
+                    writer.save(discard: writer.draft.body.matchesDraft(original) && writer.draft.following == nil
+                                && writer.draft.reply == nil)
+                    parked = writer
+                } else {
+                    // Keep both the failed attachment/caption and the next
+                    // thought. Retrying loads the latter in a new composer.
+                    submitted.draft.following = text.isEmpty ? nil : text
+                }
+                writer = submitted
+                original = before
+                sending = false
+                watchWriter()
+                composer.busy(false)
+                composer.configure(writer.draft)
+                persist()
+                if let issue = error as? JournalPhotoIssue { composer.album.revealIssue(at: issue.index) }
+                journalError(error)
+            }
+        }
+    }
+
+    // Only a new message sent from this device opts this pin into loading
+    // map tiles. An import, remote revision or changed coordinate must not.
+    private func pinKey(for event: JournalRecord) -> String? {
+        guard event.body.kind == .place, event.source == nil, !demo, !store.sampleOnly,
+              let lat = event.body.latitude, let lon = event.body.longitude else { return nil }
+        let pin = "\(event.message):\(lat.bitPattern):\(lon.bitPattern)"
+        return "damai.pin." + JournalFile.hash(Data(pin.utf8))
+    }
+
+    func previewsPin(_ event: JournalRecord) -> Bool {
+        guard let key = pinKey(for: event) else { return false }
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
+    private func sent(_ entry: JournalEntry, edit: Bool) {
+        if !edit, let key = pinKey(for: entry.event) { UserDefaults.standard.set(true, forKey: key) }
+        link.submitted(in: self)
+        if edit && entry.conflict {
+            notice.show("Both versions saved · Review", image: "clock.arrow.circlepath") { [weak self] in
+                guard let self, presentedViewController == nil, isCurrent else { return }
+                history(entry)
+            }
+        }
+        defer { if deferredRefresh { deferredRefresh = false; refresh() } }
+        request += 1
+        fetch = nil
+        if currentKind != nil && currentKind != entry.body.kind {
+            refresh(kind: nil, force: true, target: edit ? entry.event : nil)
+        } else if edit {
+            if let index = rows.firstIndex(where: { $0.id == entry.id }) {
+                var copy = rows
+                copy[index] = entry
+                apply(copy, pin: atLatest)
+            } else { refresh(target: entry.event) }
+        } else if later || rows.count >= 160 ||
+                    (rows.last.map { ($0.event.createdAt, $0.id) > (entry.event.createdAt, entry.id) } ?? false) {
+            refresh(force: true)
+        } else if !rows.contains(where: { $0.id == entry.id }) {
+            apply(rows + [entry], pin: true, animate: atLatest)
+        }
+    }
+
+    func openDocument(_ record: JournalRecord? = nil, parents: [String]? = nil, readOnly: Bool = false) {
+        if waitForVoice({ $0.openDocument(record, parents: parents, readOnly: readOnly) }) { return }
+        guard ready, !sending, session == nil, isCurrent else { return }
+        persist()
+        Task { [self] in
+            do {
+                let initial = JournalDraft(parents: parents ?? (record.map { [$0.id] } ?? []), name: "", markdown: "", base: record?.message)
+                let saved = readOnly ? nil : try await chosenDraft(initial)
+                let base: JournalRecord?
+                if let baseID = saved?.parents.first {
+                    guard let event = try await store.event(baseID) else { throw JournalProblem.missing }
+                    base = event
+                } else { base = record }
+                let text: String?
+                do {
+                    if let base { text = try await store.markdown(base) } else { text = "" }
+                } catch {
+                    // A draft contains the entire text and still knows its
+                    // parent. Only the comparison with that parent is missing.
+                    guard saved?.markdown != nil else { throw error }
+                    text = nil
+                }
+                var value = initial
+                value.name = base?.body.title ?? ""
+                value.markdown = text
+                let author = JournalWriter(store: store, initial: saved ?? value, restored: saved != nil)
+                if let saved, saved.parents != initial.parents { author.earlierDraft = base?.editDate }
+                let editor = JournalDocument(author, record: base, name: value.name ?? "", markdown: text, readOnly: readOnly)
+                editor.sent = { [weak self] entry in self?.sent(entry, edit: record != nil) }
+                // Capture can also start while the document bytes load.
+                guard isCurrent, presentedViewController == nil,
+                      session == nil, !stoppingVoice else { return }
+                navigationController?.pushViewController(editor, animated: JournalChrome.moving)
+            } catch is CancellationError { return }
+            catch { journalError(error) }
+        }
+    }
+
+    private func configureTitle() {
+        let options: [(JournalKind?,String,String)] = [
+            (nil,"Journal","bubble.left.and.text.bubble.right"),
+            (.document,"Documents","doc.text"), (.photos,"Photos","photo"),
+            (.voice,"Voice","waveform"), (.place,"Locations","mappin.and.ellipse"), (.text,"Text","text.bubble")
+        ]
+        let kindName = options.first { $0.0 == currentKind }?.1 ?? "Journal"
+        let label = store.sampleOnly ? "Sample " + kindName : kindName
+        heading.configuration?.title = label
+        heading.accessibilityLabel = label
+        heading.configuration?.image = JournalChrome.symbol("chevron.down", size: 9, weight: .semibold)
+        heading.configuration?.imagePlacement = .trailing
+        heading.configuration?.imagePadding = 6
+        let items = options.map { kind, label, symbol in
+            UIAction(title: label, image: UIImage(systemName: symbol), state: currentKind == kind ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                guard !sending, session == nil else { return }
+                if kind == .document {
+                    composer.endEditing(true)
+                    persist()
+                }
+                refresh(kind: kind, force: true)
+            }
+        }
+        let sync = UIAction(title: "Sync & backup", image: UIImage(systemName: syncIssue ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")) { [weak self] _ in
+            guard let self else { return }
+            guard ready else { return }
+            showSheet(JournalBackupScreen(link: link, preview: demo || store.sampleOnly))
+        }
+        if syncIssue { sync.subtitle = "Needs attention" }
+        heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil
+        var children: [UIMenuElement] = [
+            UIMenu(options: .displayInline, children: [
+                UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
+                UIAction(title: "Jump to date", image: UIImage(systemName: "calendar")) { [weak self] _ in self?.jumpToDate() }
+            ]),
+            UIMenu(options: .displayInline, children: items)
+        ]
+        if !store.sampleOnly { children.append(sync) }
+        if switchJournal != nil {
+            let other = store.sampleOnly ? "My Journal" : "Sample Journal"
+            let change = UIAction(title: other, image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
+                guard let self, !sending, session == nil else { return }
+                switchJournal?()
+            }
+            // A failed open must leave the other library reachable.
+            if !ready { children = [] }
+            children.append(UIMenu(options: .displayInline, children: [change]))
+        }
+        heading.menu = UIMenu(children: children)
+        view.setNeedsLayout()
+    }
+
+    func savedPreview(for message: String?) -> JournalPreviewChoice? {
+        guard let message else { return nil }
+        return rows.first { $0.id == message }?.preview
+    }
+
+    func choosePreview(_ url: URL?, owner: JournalWriter) {
+        guard writer === owner, !sending, session == nil, !composer.composing, !composer.isRecording,
+              !indexOpen, isCurrent, UIApplication.shared.applicationState == .active,
+              owner.draft.body.kind == .text, journalSameText(owner.draft.body.text, composer.field.text)
+        else { return }
+        let choices = JournalLinkPreviews.candidates(in: owner.draft.body.text)
+        if let url {
+            // A menu may have been opened before the last committed edit.
+            guard choices.contains(url) else { return }
+            owner.draft.preview = .show(url)
+            webPreviews.request(url, owner: owner)
+        } else {
+            // A sent message may still own this URL, even if the new
+            // draft contains the same link. Discard only the draft's job.
+            webPreviews.abandonDraft()
+            owner.draft.preview = .hidden
+        }
+        persist()
+        composer.scanLinks()
+    }
+
+    private func savePreview(_ choice: JournalPreviewChoice, message: String, revision: String,
+                             done: (() -> Void)? = nil) {
+        Task { [weak self, store] in
+            do {
+                try await store.setPreview(choice, message: message, revision: revision)
+                guard let self else { return }
+                done?()
+                if isCurrent { refresh() } else { deferredRefresh = true }
+            } catch {
+                if let self, isCurrent { journalError(error) }
+            }
+        }
+    }
+
+    func offerPreview(for row: JournalEntry, urls: [URL]) {
+        guard let index = rows.firstIndex(where: { $0.event.id == row.event.id }) else { return }
+        let allowed = JournalLinkPreviews.candidates(in: row.body.text)
+        let rect = table.rectForRow(at: IndexPath(row: index, section: 0)).intersection(table.bounds)
+        previewSheet(urls.filter { allowed.contains($0) }, source: table, rect: rect) { [weak self] url in
+            guard let self, isCurrent, UIApplication.shared.applicationState == .active,
+                  rows.contains(where: { $0.event.id == row.event.id }) else { return }
+            savePreview(.show(url), message: row.id, revision: row.event.id) { [weak self] in
+                guard let self, isCurrent, UIApplication.shared.applicationState == .active else { return }
+                webPreviews.request(url)
+            }
+        }
+    }
+
+    func offerPreview(for owner: JournalWriter) {
+        guard owner === writer, !sending, session == nil, !composer.composing, !composer.isRecording,
+              owner.draft.body.kind == .text, journalSameText(owner.draft.body.text, composer.field.text)
+        else { return }
+        let urls = JournalLinkPreviews.candidates(in: owner.draft.body.text)
+        previewSheet(urls, source: composer.field, rect: composer.field.bounds) { [weak self, weak owner] url in
+            guard let owner else { return }
+            self?.choosePreview(url, owner: owner)
+        }
+    }
+
+    private func previewSheet(_ urls: [URL], source: UIView, rect: CGRect, choose: @escaping (URL) -> Void) {
+        guard isCurrent, !indexOpen, !urls.isEmpty, presentedViewController == nil else { return }
+        let sheet = UIAlertController(title: "Show Preview", message: JournalPreviewSession.disclosure, preferredStyle: .actionSheet)
+        for url in urls {
+            sheet.addAction(UIAlertAction(title: url.absoluteString, style: .default) { _ in choose(url) })
+        }
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let anchor = sheet.popoverPresentationController {
+            anchor.sourceView = source
+            anchor.sourceRect = rect
+        }
+        present(sheet, animated: true)
+    }
+
+    private func actions(_ row: JournalEntry) -> [JournalMessageAction] {
+        var items = [JournalMessageAction]()
+        if canReply {
+            items.append(JournalMessageAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] in
+                self?.reply(to: row.event)
+            })
+        }
+        if let badge = layouts.first(where: { $0.row.event.id == row.event.id })?.badge {
+            items.append(JournalMessageAction(title: badge, image: UIImage(systemName: "text.append")) { [weak self] in
+                self?.expand(row.event)
+            })
+        }
+        if row.body.kind == .voice {
+            if let transcript = row.body.transcript {
+                items.append(JournalMessageAction(title: "Copy transcript", image: UIImage(systemName: "text.quote")) {
+                    UIPasteboard.general.string = transcript
+                })
+            } else if Self.canTranscribe {
+                let running = transcribing == row.id
+                items.append(JournalMessageAction(title: running ? "Cancel transcription" : "Transcribe in English",
+                                      image: UIImage(systemName: running ? "stop" : "text.quote")) { [weak self] in
+                    self?.toggleTranscript(row.event)
+                })
+            }
+        }
+        if row.body.kind == .text {
+            // Reading and importing never trigger this. Only a held message
+            // offers destinations, and a second deliberate choice can load one.
+            let urls = JournalLinkPreviews.candidates(in: row.body.text)
+            let selected = row.preview?.selected(in: urls)
+            if let selected {
+                items.append(JournalMessageAction(title: "Hide Preview", image: UIImage(systemName: "eye.slash")) { [weak self] in
+                    self?.webPreviews.cancel(selected)
+                    self?.savePreview(.hidden, message: row.id, revision: row.event.id)
+                })
+            }
+            if !urls.isEmpty && (selected == nil || urls.count > 1) {
+                items.append(JournalMessageAction(title: selected == nil ? "Show Preview" : "Change Preview",
+                                                  image: UIImage(systemName: "link")) { [weak self] in
+                    self?.offerPreview(for: row, urls: urls)
+                })
+            }
+        }
+        if row.body.kind == .document {
+            items.append(JournalMessageAction(title: "Open", image: UIImage(systemName: "doc.text")) { [weak self] in self?.openDocument(row.event) })
+        } else {
+            items.append(JournalMessageAction(title: row.body.kind == .text ? "Edit" : "Edit caption", image: UIImage(systemName: "pencil")) {
+                [weak self] in self?.edit(row.event)
+            })
+        }
+        if !row.body.text.isEmpty || row.body.kind == .document {
+            items.append(JournalMessageAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] in
+                guard let self else { return }
+                Task { [self] in
+                    do {
+                        let text = row.body.kind == .document ? try await self.store.markdown(row.event) : row.body.text
+                        UIPasteboard.general.string = text
+                    } catch { self.journalError(error) }
+                }
+            })
+        }
+        items.append(JournalMessageAction(title: "History", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] in self?.history(row) })
+        return items
+    }
+
+    private func revealResult(_ record: JournalRecord, matching query: String? = nil) {
+        if record.body.transcript != nil { transcripts.insert(record.id) }
+        refresh(kind: currentKind, force: false, target: record, indicate: true, matching: query)
+    }
+
+    private func search() {
+        guard ready && session == nil && presentedViewController == nil else { return }
+        let results = JournalSheet(store: store, kind: currentKind)
+        results.pick = { [weak self] entry, query in self?.revealResult(entry.event, matching: query) }
+        showSheet(results)
+    }
+
+    // A date that has crossed the top of the viewport stays reachable
+    // during a flick. Stop mirroring it when the next inline pill arrives.
+    private func updateDay() {
+        var inline: JournalDatePill?
+        defer {
+            // A date crossing the sticky position should appear exactly once.
+            if inline !== mirroredDay {
+                mirroredDay?.alpha = 1
+                mirroredDay = inline
+                inline?.alpha = 0
+            }
+        }
+        let y = header.frame.maxY + 6
+        let offset = table.contentOffset.y
+        let line = y + offset
+        guard floatingDay.alpha > 0, !indexOpen, !rows.isEmpty, !table.isHidden,
+              let path = table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: line)),
+              layouts.indices.contains(path.row), rows.indices.contains(path.row) else {
+            floatingDay.isHidden = true
+            return
+        }
+        let rect = table.rectForRow(at: path)
+        if layouts[path.row].day != nil, rect.minY + 8 >= line {
+            floatingDay.isHidden = true
+            return
+        }
+        if layouts[path.row].day != nil, rect.minY + 56 >= line {
+            inline = (table.cellForRow(at: path) as? JournalCell)?.day
+        }
+        let event = rows[path.row].event
+        if dayAnchor?.day != event.day {
+            dayAnchor = event
+            floatingDay.caption = JournalChrome.dateText(event)
+        }
+        let shift = layouts.indices.contains(path.row+1) && layouts[path.row+1].day != nil
+            ? min(0, rect.maxY + 8 - line - 34) : 0
+        floatingDay.position(center: table.frame.midX, top: y + shift)
+        floatingDay.isHidden = false
+    }
+
+    private func backToNotes() {
+        guard let nav = navigationController, nav.topViewController === self,
+              nav.transitionCoordinator == nil else { return }
+        let leave: () -> Void = { [weak self, weak nav] in
+            guard let self, let nav, nav.topViewController === self, nav.transitionCoordinator == nil else { return }
+            nav.popViewController(animated: JournalChrome.moving)
+        }
+        if canLeave(leave) { leave() }
+    }
+
+    func jumpToDate(_ stamp: JournalRecord? = nil) {
+        guard ready, session == nil, presentedViewController == nil else { return }
+        let middle = (header.frame.maxY + footer.minY) / 2
+        // A result at the first or last scroll position may not be centered.
+        // Keep its month selected until the reader starts another scroll.
+        let focused = landedMessage.flatMap { message in
+            table.indexPathsForVisibleRows?.first { path in
+                guard rows.indices.contains(path.row), rows[oppositeIndex(path.row)].id == message else { return false }
+                let frame = table.rectForRow(at: path).offsetBy(dx: 0, dy: -table.contentOffset.y)
+                return frame.maxY > header.frame.maxY && frame.minY < footer.minY
+            }
+        }
+        let visible = focused ?? table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: middle + table.contentOffset.y))
+        let anchor = visible.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil }
+        let picker = JournalCalendar(store: store, kind: currentKind, anchor: stamp ?? anchor ?? rows.last?.event)
+        picker.pick = { [weak self] record in self?.revealResult(record) }
+        showSheet(picker)
+    }
+
+    private func history(_ entry: JournalEntry) {
+        let details = JournalSheet(store: store, item: entry)
+        details.pick = { [weak self] item, _ in
+            if item.body.kind == .document { self?.openDocument(item.event, readOnly: true) }
+            else { self?.edit(item.event, parents: [item.event.id]) }
+        }
+        details.resolve = { [weak self] event in
+            let parents = [event.id] + entry.tips.filter { $0 != event.id }
+            self?.edit(event, parents: parents)
+        }
+        showSheet(details)
+    }
+
+    private func showSheet(_ screen: UIViewController) {
+        let nav = UINavigationController(rootViewController: screen)
+        nav.navigationBar.tintColor = .label
+        nav.modalPresentationStyle = .pageSheet
+        if let sheet = nav.sheetPresentationController {
+            if let calendar = screen as? JournalCalendar {
+                let measured = calendar.preferredHeight(in: view.bounds.width)
+                let date = UISheetPresentationController.Detent.Identifier("journal.date")
+                sheet.detents = [.custom(identifier: date) { min(measured, $0.maximumDetentValue) }, .large()]
+                sheet.selectedDetentIdentifier = date
+            } else if let list = screen as? JournalSheet, list.item == nil {
+                // Results share the viewport with the keyboard from the first frame.
+                nav.setNavigationBarHidden(true, animated: false)
+                sheet.detents = [.large()]
+            } else {
+                sheet.detents = [.medium(), .large()]
+                sheet.selectedDetentIdentifier = .medium
+            }
+            sheet.prefersGrabberVisible = true
+        }
+        present(nav, animated: true)
+    }
+
+    private func fail(_ reason: String?) {
+        let voice = stoppingVoice || composer.isRecording
+        if let session {
+            self.session = nil
+            session.cancel()
+            JournalSound.endCapture(session)
+        }
+        start = nil
+        meter?.cancel()
+        if voice {
+            stoppingVoice = true
+            if composer.isRecording { composer.recording(false) }
+            composer.busy(true)
+            let release = JournalSession.releasingAudio
+            Task { [weak self] in
+                await release?.value
+                guard let self else { return }
+                let next = afterVoice
+                afterVoice = nil
+                stoppingVoice = false
+                heading.isEnabled = ready
+                composer.busy(false)
+                guard isCurrent, presentedViewController == nil else { return }
+                if let reason { journalError(JournalCaptureError(reason)) }
+                else { next?(self) }
+            }
+        } else {
+            composer.busy(false)
+            if let reason { journalError(JournalCaptureError(reason)) }
+        }
+    }
+
+    private func reviseSelection(_ photos: [JournalPhoto]) {
+        guard !sending, session == nil, writer.draft.body.kind == .photos, writer.draft.base == nil else { return }
+        if photos.isEmpty { clearStage(); return }
+        writer.draft.body.photos = photos
+        let remaining = Set(writer.draft.body.files.map(\.digest))
+        writer.files = writer.files.filter { remaining.contains($0.key) }
+        persist()
+        composer.configure(writer.draft, preservingInput: true)
+    }
+
+    private func showTray() {
+        guard isCurrent, ready, !sending, session == nil, presentedViewController == nil,
+              writer.draft.base == nil, !composer.isRecording else { return }
+        composer.finishComposition()
+        let tray = JournalPhotoTray(limit: 12 - (writer.draft.body.photos?.count ?? 0))
+        tray.allowsOtherKinds = writer.draft.body.kind == .text
+        // Keep the draft attached to its writer even if the sheet is interrupted.
+        let pick: (JournalAction, [PHAsset]?) -> Void = { [weak self, weak owner = writer] action, assets in
+            guard let self, owner === writer, isCurrent else { return }
+            attach(action, assets: assets)
+        }
+        tray.selected = { pick(.photos, $0) }
+        tray.useSystem = { pick(.photos, nil) }
+        tray.camera = { pick(.camera, nil) }
+        tray.location = { pick(.location, nil) }
+        tray.document = { pick(.document, nil) }
+        present(tray, animated: JournalChrome.moving)
+    }
+
+    private func attach(_ action: JournalAction, assets: [PHAsset]? = nil) {
+        guard ready, !sending, session == nil, isCurrent else { return }
+        if action == .document { openDocument(); return }
+        guard writer.draft.base == nil else { return }
+        composer.endEditing(true)
+        let session = JournalSession(UUID(), host: self)
+        if action == .location, let lat = writer.draft.body.latitude, let lng = writer.draft.body.longitude {
+            session.initialPin = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+        }
+        if action == .photos || action == .camera {
+            session.photoCapacity = 12 - (writer.draft.body.photos?.count ?? 0)
+            guard session.photoCapacity > 0 else { return }
+        }
+        self.session = session
+        if let assets {
+            guard !assets.isEmpty, assets.count <= session.photoCapacity else { fail(nil); return }
+            session.choose(assets)
+            composer.busy(true, allowTyping: true)
+            stagePhoto(session, total: assets.count)
+            return
+        }
+        composer.busy(true)
+        let op = action == .location ? "location" : action == .camera ? "camera" : "photos"
+        session.start(op) { [weak self, weak session] value, error in
+            guard let self, let session, session === self.session else { return }
+            if let pin = value as? [String: Double], let lat = pin["latitude"], let lng = pin["longitude"] {
+                setPin(latitude: lat, longitude: lng, accuracy: pin["accuracy"], name: session.placeName)
+                fail(nil)
+            } else if let count = value as? Int, count > 0 {
+                composer.busy(true, allowTyping: true)
+                stagePhoto(session, total: count)
+            } else { fail(error) }
+        }
+    }
+
+    private func setPin(latitude: Double, longitude: Double, accuracy: Double?, name: String?) {
+        locationLookup?.cancel()
+        writer.draft.movePin(latitude: latitude, longitude: longitude, accuracy: accuracy,
+                             name: name, caption: composer.field.text)
+        persist()
+        composer.configure(writer.draft)
+        guard writer.draft.body.label == nil else { return }
+        let pin = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        locationLookup = Task { [weak self, weak owner = writer] in
+            guard let label = await JournalPlace.suggest(pin), !Task.isCancelled, let self,
+                  owner === writer, !sending, writer.draft.body.kind == .place,
+                  writer.draft.body.latitude == latitude, writer.draft.body.longitude == longitude,
+                  writer.draft.body.label == nil, composer.suggestPlace(label) else { return }
+            writer.draft.setPlaceName(label, suggested: true)
+            scheduleDraft()
+        }
+    }
+
+    // Both pickers preserve selection order. Let each photo release
+    // its original before asking for the next, and keep the caption live.
+    private func stagePhoto(_ session: JournalSession, total: Int, index: Int = 0, skipped: Int = 0, reason: String? = nil) {
+        guard self.session === session else { return }
+        if index == total {
+            if skipped == 0 { fail(nil) }
+            else if total == 1 { fail(reason ?? "Couldn’t load this photo.") }
+            else { fail("Added \(total - skipped) of \(total) photos. " + (reason ?? "Check your selection.")) }
+            return
+        }
+        composer.loadingPhotos(index + 1, count: total)
+        session.receive("next", [:]) { [weak self, weak session] _, error in
+            guard let self, let session, session === self.session else { return }
+            guard let asset = session.takeAttachment() else {
+                stagePhoto(session, total: total, index: index + 1, skipped: skipped + 1, reason: reason ?? error)
+                return
+            }
+            Task { [self] in
+                do {
+                    let (photo, files) = try await self.store.preparePhoto(asset)
+                    guard session === self.session else { return }
+                    let photos = (self.writer.draft.body.photos ?? []) + [photo]
+                    self.writer.draft.body = JournalBody(kind: .photos, text: self.writer.draft.body.text, photos: photos)
+                    self.writer.files.merge(files) { _, new in new }
+                    self.persist()
+                    self.composer.configure(self.writer.draft, preservingInput: true)
+                    await self.writer.flush()
+                    guard session === self.session else { return }
+                    if self.writer.failed != nil { self.fail(nil); return }
+                    self.stagePhoto(session, total: total, index: index + 1, skipped: skipped, reason: reason)
+                } catch {
+                    self.stagePhoto(session, total: total, index: index + 1, skipped: skipped + 1,
+                                    reason: reason ?? error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func record() {
+        guard composer.canRecord, ready, !sending, session == nil, !stoppingVoice, parked == nil, writer.draft.body.kind == .text,
+              isCurrent, presentedViewController == nil else { return }
+        // A failed send may have a second thought waiting behind it. Settle
+        // the cleared draft before it can reappear under the recording meter.
+        if writer.draft.canResumeFollowing { persist(); return }
+        let session = JournalSession(UUID(), host: self)
+        guard JournalSound.beginCapture(session) else {
+            journalError(JournalCaptureError("Another recording is in progress."))
+            return
+        }
+        composer.finishComposition()
+        heading.isEnabled = false
+        composer.recording(true)
+        self.session = session
+        samples = JournalEnvelope()
+        session.start("record") { [weak self, weak session] _, error in
+            guard let self, let session, session === self.session else { return }
+            if let error { fail(error); return }
+            start = .now
+            updateMeter(session)
+        }
+    }
+
+    private func updateMeter(_ session: JournalSession) {
+        session.receive("level", [:]) { [weak self, weak session] value, _ in
+            guard let self, let session, session === self.session, let start else { return }
+            guard let level = value as? Double else { finishVoice(false); return }
+            samples.add(level)
+            composer.meter(level, time: elapsed(start))
+            meter = Task { [weak self = self, weak session = session] in
+                try? await Task.sleep(for: .milliseconds(45))
+                guard !Task.isCancelled, let self, let session, session === self.session else { return }
+                updateMeter(session)
+            }
+        }
+    }
+
+    private func elapsed(_ origin: ContinuousClock.Instant) -> Double {
+        let delta = origin.duration(to: .now).components
+        return Double(delta.seconds) + Double(delta.attoseconds) * 1e-18
+    }
+
+    private func finishVoice(_ discard: Bool) {
+        guard let session, composer.isRecording, !stoppingVoice else { return }
+        meter?.cancel()
+        stoppingVoice = true
+        guard !discard, let start else { fail(nil); return }
+        let ms = Int(elapsed(start) * 1_000)
+        self.start = nil
+        // Keep the meter in place until the preview can replace it in one
+        // transition, even if finalizing the audio takes a few frames.
+        composer.busy(true)
+        session.receive("stop", [:]) { [weak self, weak session] _, error in
+            guard let self, let session, session === self.session else { return }
+            guard let audio = session.takeAttachment() else { fail(error); return }
+            Task { [self] in
+                let file = await Task.detached { JournalFile(data: audio.data, type: audio.type) }.value
+                guard self.session === session else { return }
+                self.writer.draft.body = JournalBody(kind: .voice, text: self.composer.field.text, file: file, duration: ms, peaks: self.samples.bars())
+                self.writer.files = [file.digest: audio.data]
+                self.persist()
+                self.composer.recording(false, preview: self.writer.draft)
+                self.fail(nil)
+            }
+        }
+    }
+}
+
+private struct JournalEnvelope {
+    var samples: [UInt8] = []
+    var peak: UInt8 = 0
+    var count = 0
+    var group = 1
+    mutating func add(_ value: Double) {
+        peak = max(peak, UInt8(clamping: Int(value * 255)))
+        count += 1
+        guard count == group else { return }
+        samples.append(peak)
+        peak = 0
+        count = 0
+        guard samples.count >= 512 else { return }
+        for i in 0..<256 { samples[i] = max(samples[i*2], samples[i*2+1]) }
+        samples.removeLast(256)
+        group *= 2
+    }
+    func bars() -> [UInt8] {
+        let all = count > 0 ? samples + [peak] : samples
+        let limit = 128 // The shared Journal record format's envelope capacity.
+        if all.count <= limit { return all }
+        return (0..<limit).map { i in all[(i*all.count/limit)..<((i+1)*all.count/limit)].max() ?? 0 }
+    }
+}
+#endif
+
+#if os(iOS) && targetEnvironment(simulator)
+import AVFoundation
+
+// Only the simulator harness passes -JournalDemo. A throwaway database
+// keeps the example timeline out of personal storage and sync.
+extension JournalLocal {
+    func examples() throws {
+        guard try page(limit: 1).isEmpty else { return }
+        let base = Date().addingTimeInterval(-1620)
+        func send(_ text: String, _ offset: Double) throws {
+            _ = try self.send(JournalDraft(body: JournalBody(kind: .text, text: text)),
+                              replacing: nil, at: base.addingTimeInterval(offset))
+        }
+        try send("Found the little ferry landing again.", -86400)
+        try send("Next time, take the path behind the theatre.", -86310)
+        try send("Walked the long way home.", 0)
+        try send("Just in time for the light.", 55)
+        let imageURL = URL.documentsDirectory.appending(path: "DamaiMarina.jpg")
+        if FileManager.default.fileExists(atPath: imageURL.path) {
+            let asset = try JournalAttachment.photo(imageURL, suggestedName: "Marina.jpg")
+            let (photo, files) = try preparePhoto(asset)
+            let body = JournalBody(kind: .photos, text: "The bay at dusk", photos: [photo])
+            _ = try self.send(JournalDraft(body: body), replacing: nil, files: files, at: base.addingTimeInterval(98))
+        }
+        try send("There’s a minute when all the windows turn gold at once.", 566)
+        let clipURL = URL.documentsDirectory.appending(path: "DamaiSpeech.m4a")
+        let speech = try? JournalAttachment.read(clipURL, limit: 1_048_576)
+        let audio = speech ?? Self.chime()
+        let duration = try AVAudioPlayer(data: audio).duration
+        let clip = JournalFile(data: audio, type: speech == nil ? "audio/wav" : "audio/mp4")
+        let peaks = speech == nil ? Self.chimeEnvelope() : try Self.speechEnvelope(clipURL)
+        let sound = JournalBody(kind: .voice, text: "", file: clip, duration: Int(duration * 1_000), peaks: peaks)
+        _ = try self.send(JournalDraft(body: sound), replacing: nil, files: [clip.digest:audio], at: base.addingTimeInterval(673))
+        _ = try self.send(JournalDraft(name: "Blue hour at the marina",
+                                      markdown: "Notes for the next photo walk.\n\n## Bring along\n\n- The little tripod\n- A wide lens\n\nStay for the **last ferry**."),
+                          replacing: nil, at: base.addingTimeInterval(1135))
+        try send("Come back on Sunday, before the boats go out.", 1234)
+    }
+
+    // Use the same scale and window as microphone metering. Read the
+    // harness recording off the main actor in small native PCM buffers.
+    private static func speechEnvelope(_ url: URL) throws -> [UInt8] {
+        let file = try AVAudioFile(forReading: url)
+        let frames = AVAudioFrameCount(max(1, file.processingFormat.sampleRate * 0.045))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames) else { return [] }
+        var envelope = JournalEnvelope()
+        while file.framePosition < file.length {
+            try file.read(into: buffer, frameCount: frames)
+            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { break }
+            var sum = 0.0
+            for i in 0..<Int(buffer.frameLength) { sum += Double(samples[i] * samples[i]) }
+            let db = 10 * log10(max(1e-10, sum / Double(buffer.frameLength)))
+            envelope.add(min(1, max(0, (db + 52) / 46)))
+        }
+        return envelope.bars()
+    }
+
+    private static func chimeEnvelope() -> [UInt8] {
+        var envelope = JournalEnvelope()
+        for i in stride(from: 0, to: 32_000, by: 360) {
+            let rms = (2100.0 / 32768.0) * exp(-5 * Double(i % 8000) / 8000) / sqrt(2)
+            envelope.add(min(1, max(0, (20 * log10(rms) + 52) / 46)))
+        }
+        return envelope.bars()
+    }
+
+    private static func chime() -> Data {
+        var audio = Data()
+        func word<T: FixedWidthInteger>(_ n: T) { withUnsafeBytes(of: n.littleEndian) { audio.append(contentsOf: $0) } }
+        let count = 32_000
+        audio.append(contentsOf: "RIFF".utf8)
+        word(UInt32(36 + count * 2))
+        audio.append(contentsOf: "WAVEfmt ".utf8)
+        word(UInt32(16)); word(UInt16(1)); word(UInt16(1)); word(UInt32(8000))
+        word(UInt32(16000)); word(UInt16(2)); word(UInt16(16))
+        audio.append(contentsOf: "data".utf8)
+        word(UInt32(count * 2))
+        for i in 0..<count {
+            let t = Double(i % 8000) / 8000
+            let notes: [Double] = [440, 554.36, 659.25, 880]
+            word(Int16(2100 * sin(2 * .pi * notes[i/8000] * t) * exp(-5 * t)))
+        }
+        return audio
+    }
+}
+#endif

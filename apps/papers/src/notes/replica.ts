@@ -1,3 +1,4 @@
+import { reconcileText } from "@workbench/markdown-editor/reconcile";
 import { reference } from "../files";
 import { checked, saveBlob, type Availability, type Library } from "../library";
 import { newRow, noteFiles, type Catalog, type Note, type NoteHead } from "../model";
@@ -300,6 +301,7 @@ export async function writeText(
 ) {
   body = body.replace(/\r\n?/g, "\n");
   if (!body.trim()) throw Error("Write something before saving a note.");
+  if (!body.isWellFormed()) throw Error("This note contains an incomplete character.");
   const creating = base && !("body" in base);
   const writing = creating ? await Writing.open("") : await openWriting(library, id);
   try {
@@ -315,9 +317,13 @@ export async function writeText(
     )
       throw Error("This note changed elsewhere. Reopen it to compare.");
     if (before === body) return;
-    if (writing.text.length) writing.text.delete(0, writing.text.length);
-    writing.text.insert(0, body);
+    // Offline authors share the original character IDs. Replacing every
+    // ID would make a later merge contain two full copies of the note.
+    // Keep even short unchanged spans between two independent edits.
+    if (before.length) reconcileText(writing.text, before, body);
+    else writing.text.insert(0, body);
     writing.doc.commit();
+    if (writing.value() !== body) throw Error("Could not apply the note edit.");
     await persist(library, id, writing, creating ? base.paperId : undefined);
   } finally {
     writing.dispose();

@@ -10,6 +10,7 @@ import {
   SidebarLeft,
 } from "@workbench/workspace-icons";
 import { sortFolders } from "./model";
+import { sidebarKeys } from "./sidebars";
 import { commandKey, IconButton } from "./ui";
 import { folderPath, usePapers, type Index } from "./context";
 import type { SyncStatus } from "@zsh-eng/local-sync";
@@ -149,7 +150,11 @@ export function Navigation({
             <Magnifier />
           </IconButton>
         )}
-        <IconButton label={drawer ? "Close navigation" : "Hide sidebar"} onClick={toggle}>
+        <IconButton
+          label={drawer ? "Close navigation" : "Hide sidebar"}
+          shortcut={sidebarKeys.primary}
+          onClick={toggle}
+        >
           {drawer ? <X /> : <SidebarLeft />}
         </IconButton>
       </div>

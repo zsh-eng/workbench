@@ -50,20 +50,27 @@ on [port 5291](http://localhost:5291) without the production service worker.
 
 Use the **Commands** button in the sidebar or paper menu to jump to a folder by any part of its path. Type words from both the parent and the child folder to tell similar names apart.
 
-| Keys                      | In the library           | When reading                         |
-| ------------------------- | ------------------------ | ------------------------------------ |
-| `⌘ ⇧ P` or `Ctrl Shift P` | Commands and folders     | Commands and folders                 |
-| `⌘ ⇧ L` or `Ctrl Shift L` | Go to Library            | Go to Library                        |
-| `⌘ K` or `Ctrl K`         | Search this view         | Switch papers                        |
-| `↑` `↓` and `Enter`       | Choose and open a result | Choose a paper or section            |
-| `O`                       |                          | Go to a section or numbered PDF page |
-| `Shift N`                 | Start a standalone note  | Write beside this paper              |
-| `G` and `N`               |                          | Focus the page field or toggle notes |
-| `⌘ F` or `Ctrl F`         |                          | Find in the open paper               |
-| `⌘ +`, `⌘ −` and `⌘ 0`    |                          | Zoom in, zoom out and reset          |
-| `⌘ Z` or `Ctrl Z`         | Undo an archive          | Undo a removal while shown           |
-| `⌘ Enter` or `Ctrl Enter` |                          | Save a note or comment               |
-| `?`                       | Keyboard help            | Keyboard help                        |
+| Keys                      | In the library            | When reading                         |
+| ------------------------- | ------------------------- | ------------------------------------ |
+| `⌘ ⇧ P` or `Ctrl Shift P` | Commands and folders      | Commands and folders                 |
+| `⌘ ⇧ L` or `Ctrl Shift L` | Go to Library             | Go to Library                        |
+| `⌘ K` or `Ctrl K`         | Search this view          | Switch papers                        |
+| `⌘ B` or `Ctrl B`         | Toggle library navigation | Toggle the page navigator            |
+| `⌘ ⇧ B` or `Ctrl Shift B` |                           | Toggle notes, details or the editor  |
+| `↑` `↓` and `Enter`       | Choose and open a result  | Choose a paper or section            |
+| `O`                       |                           | Go to a section or numbered PDF page |
+| `Shift N`                 | Start a standalone note   | Write beside this paper              |
+| `G` and `N`               |                           | Focus the page field or toggle notes |
+| `⌘ F` or `Ctrl F`         |                           | Find in the open paper               |
+| `⌘ +`, `⌘ −` and `⌘ 0`    |                           | Zoom in, zoom out and reset          |
+| `⌘ Z` or `Ctrl Z`         | Undo an archive           | Undo a removal while shown           |
+| `⌘ Enter` or `Ctrl Enter` |                           | Save a note or comment               |
+| `?`                       | Keyboard help             | Keyboard help                        |
+
+Hiding a note beside a paper keeps the draft, cursor, undo history and Vim
+mode. Use the same shortcut or **Resume note** to return. Dialogs keep their
+own keyboard focus. If your browser reserves a shortcut, use **Commands** or
+the sidebar buttons.
 
 ### Reading and zoom
 
@@ -322,6 +329,22 @@ a temporary directory with a restricted environment and removes common
 annotation and metadata objects before copying pages. This is a remote
 inference request and these measures cannot guarantee redaction.
 
+Keep the original PDF and the private `article.md.helium` directory next
+to the article. The directory stores the source hash, prompts, models and
+individual replies. Resume an incomplete run with the same command and
+output path. **Changing `--out` on layout extraction can spend quota again.**
+Papers verifies every recorded answer before requesting any missing pages.
+For an offline replay, specify that directory and a fresh destination.
+
+```sh
+bun run papers replay "$PUBLIC_PDF" --layout "$DEST/article.md.helium" --out "$DEST/replay.md"
+```
+
+Replay uses the recorded metadata choice. Keep the matching Workbench
+version because changed prompts or models invalidate saved answers. The
+checksums detect changes in your local copy. They do not authenticate the
+provider or prove the transcription is accurate.
+
 Missing page delimiters, empty responses and detected refusals fail the
 conversion. Read the output against the original, particularly tables, math
 and figures. Use **Paper information → Attach Markdown** on the matching PDF.
@@ -346,6 +369,65 @@ keep its source PDF alongside it.
 wide tables room beyond the body text. On narrow screens, only the table
 scrolls sideways. [Article ink](src/reader/articlePen.ts) uses the shared
 highlighter geometry and animation along the text’s actual line breaks.
+
+### Repair a text layer against a scan
+
+Use this for a single-column paper with existing OCR. Tables, figures,
+complex layouts and scans without a text layer need the regular extraction
+path. The local preparation step requires Poppler (`pdftotext` and
+`pdftoppm`). Choose a new folder on private local storage.
+
+```sh
+bun run papers scan "$PUBLIC_PDF" --out "$SCAN"
+```
+
+Inspect **every JPEG and ocr.txt** before continuing. Text hidden in the
+PDF may be present in the OCR. To exclude a right margin, prepare a fresh
+folder with `--width <points>` on the scan command. It keeps that width
+from the left edge of each sheet for both text and image. Confirm no
+content was lost and no private material remains. Stop if uncertain.
+
+```sh
+bun run papers extract "$PUBLIC_PDF" --repair-ocr "$SCAN" --public --out "$DEST/article.md"
+bun run papers replay "$PUBLIC_PDF" --repair-ocr "$SCAN" --out "$DEST/replay.md"
+```
+
+Only the first command above can contact Google. For each missing reply
+it gives Helium Low one reviewed raster page and the matching numbered
+OCR. It never gives the agent the input folder. This mode does not request
+metadata. [Scan preparation](scripts/scan.ts) records the source ID and
+input hashes. Keep the entire folder with the original PDF for replay.
+The local reply files contain prompts, responses or errors and may include
+the paper text. Replay requires no model, network or Poppler. A fresh run
+in a new folder may give different results.
+
+[OCR checks](scripts/ocr.ts) require exact, unambiguous local corrections
+and retain the original line order. Only short edge lines with a separate
+page number may be dropped. Check the reported omissions, word joins,
+continued notes, number changes, names, punctuation and emphasis against
+the scan. A numbering warning may be a legitimate chapter restart. A word
+split across two sheets goes on the second sheet. A refusal, damaged
+record or invalid patch stops conversion. Inspect the reported sheet and
+its reply file. Never treat a partial run as a completed article.
+
+Both extraction modes leave `request.pending` while a request is in
+progress. An interrupted request can still count toward quota. Check
+that both Papers and `agy` have stopped. Inspect the named reply and any
+`<filename>.<uuid>.tmp` siblings before moving a stale marker outside the
+directory. Keep a private backup. A failed or invalid reply stops the run.
+Papers never automatically retries a refusal.
+
+If only a temporary reply exists, Papers stops before sending any more
+pages. With the final name still free, restore a single complete temporary
+record to its original name (for example, `reply-4.json`). Keep its bytes
+unchanged. Use offline replay to check a complete set. If the outcome
+is uncertain, stop and retain the evidence.
+
+If the layout reader reports multiple links, first confirm that no
+process is working in that directory. Use
+`ls -li` to verify that the temporary sibling and the final file in that
+directory share the same inode. Remove only that redundant temporary
+link. Keep all other files intact.
 
 ## Verification and dependencies
 
@@ -428,6 +510,10 @@ across 25 packages. These are file sizes before shared-store deduplication.
   [replica.ts](src/notes/replica.ts) stores Loro updates inside Workbench’s
   existing sync rules. A second editor document format would require another
   round trip for every imported or downloaded Markdown note.
+  [Note simulations](tests/note-convergence.test.ts) cover offline writers,
+  duplicate heads and archive restore. To replay a schedule, run
+  `PAPERS_NOTE_SEED=8501 bun run heavy bun run test:papers tests/note-convergence.test.ts`
+  from the repository root. Use `PAPERS_NOTE_CASES=64` for a wider sweep.
 - Keep Marked, DOMPurify and KaTeX for parsing, sanitizing and typesetting.
   The tests cover inert HTML, text offsets and offline math. Reading order in
   a raw PDF text layer can still be imperfect.

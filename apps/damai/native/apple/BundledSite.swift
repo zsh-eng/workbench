@@ -15,12 +15,12 @@ final class BundledSite {
     static let host = "127.0.0.1"
     static let address = "\(host):\(port)"
     static let origin = URL(string: "http://\(address)/")!
-    private static func policy(hub: String) -> String {
+    private static func policy(routes: String) -> String {
         [
             "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'",
             "worker-src 'self' blob:", "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob:", "media-src 'self' data: blob:",
-            "font-src 'self' data:", "connect-src 'self' blob: data: \(hub)", "manifest-src 'self'",
+            "font-src 'self' data:", "connect-src 'self' blob: data: \(routes)", "manifest-src 'self'",
             "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'",
         ].joined(separator: "; ")
     }
@@ -60,8 +60,8 @@ final class BundledSite {
         }
         assets["/"] = index
         files = assets
-        let hub = try String(contentsOf: root.appendingPathComponent("damai-hub.txt"), encoding: .utf8)
-        policy = Self.policy(hub: hub)
+        let routes = try String(contentsOf: root.appendingPathComponent("damai-connect.txt"), encoding: .utf8)
+        policy = Self.policy(routes: routes.split(separator: "\n").joined(separator: " "))
         let settings = NWParameters.tcp
         settings.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .init(rawValue: Self.port)!)
         listener = try NWListener(using: settings)

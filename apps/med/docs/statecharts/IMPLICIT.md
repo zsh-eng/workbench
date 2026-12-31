@@ -46,13 +46,12 @@ enough to read whole.
 
 ## One from a library
 
-`@replit/codemirror-vim` draws the half-block cursor whenever `vim.status`
-is not empty, which also holds the keys typed so far. Pressing `g` or a count
-set it, so the cursor shrank while Vim waited for the next key. Vim shows the
-half block only while an operator waits for its motion; the fix in
-`FileEditor.tsx` clears the status on each key unless an operator waits
-(`inputState.operator`). The state that decides the cursor was implicit in a
-string meant for display.
+`@replit/codemirror-vim` used the pending command text to shrink the
+cursor. A count, the first `g` and the first `d` could all change its
+shape. The [shared editor](../../../../packages/markdown-editor/cursor.ts)
+keeps the block at full height in Normal mode, including while an operator
+waits for a motion. The command still waits for the next key. Med owns
+commands such as `gd` and file-specific navigation.
 
 ## Next
 

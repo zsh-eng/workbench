@@ -1,6 +1,6 @@
 // Packaged ahead of the app module. Never included in the browser build.
 (() => {
-  const { platform, hubOrigin } = document.currentScript.dataset;
+  const { platform, hubOrigin, journalOrigin } = document.currentScript.dataset;
   if (window !== window.top || !["macos", "ios", "android"].includes(platform)) return;
 
   // Android sends a private MessagePort to the exact packaged origin once loaded.
@@ -77,11 +77,15 @@
     busy = true;
   }
 
-  async function* pick(folder, signal) {
+  async function* pick(folder, signal, camera) {
     signal?.throwIfAborted();
     begin();
     try {
-      if (!(await request("pick", { folder }))) return;
+      const journal = camera !== undefined;
+      const opened = journal
+        ? await request("journalPhotos", { camera })
+        : await request("pick", { folder });
+      if (!opened) return;
       let chunks = [];
       let batch = [];
       let bytes = 0;
@@ -90,6 +94,7 @@
         const packet = await request("read");
         signal?.throwIfAborted();
         for (const part of packet.parts) {
+          if (journal && part.error) throw new Error(part.error);
           if (part.data) chunks.push(decode(part.data));
           if (part.more) continue;
           const file = new File(part.error ? [] : chunks, part.path.split("/").pop(), {
@@ -115,7 +120,19 @@
           chunks = [];
           Object.defineProperty(file, "webkitRelativePath", { value: folder ? part.path : "" });
           bytes += file.size;
-          batch.push(file);
+          batch.push(
+            journal
+              ? {
+                  file,
+                  preview: part.preview
+                    ? new Blob([decode(part.preview)], { type: "image/jpeg" })
+                    : undefined,
+                  takenAt: part.takenAt,
+                  width: part.width,
+                  height: part.height,
+                }
+              : file,
+          );
           if (batch.length >= 128 || bytes >= 2 * 1024 * 1024) {
             yield batch;
             batch = [];
@@ -137,26 +154,78 @@
     }
   }
 
-  async function collect(folder) {
+  async function collect(folder, camera) {
     const files = [];
-    for await (const batch of pick(folder)) files.push(...batch);
+    for await (const batch of pick(folder, undefined, camera)) files.push(...batch);
     return files;
   }
 
-  async function saveBlob(blob, filename, signal) {
+  const backupName = (name) => !name.includes("\0") && /^[^./\\][^/\\]*\.tar$/i.test(name);
+
+  // Keep the WebView's disk-backed File. Large backups must be sliceable
+  // without first sending the entire archive over the document bridge.
+  async function pickJournalBackup(signal) {
     signal?.throwIfAborted();
+    if (!window.navigator.userActivation?.isActive)
+      throw new Error("Tap Restore to choose a Journal backup.");
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/x-tar";
+    input.hidden = true;
     begin();
     try {
-      await request("begin", { filename });
+      const event = await new Promise((resolve) => {
+        input.onchange = input.oncancel = resolve;
+        signal?.addEventListener("abort", resolve);
+        window.addEventListener("pagehide", resolve);
+        document.body.append(input);
+        input.click();
+      });
+      signal?.throwIfAborted();
+      if (event.type !== "change") return;
+      const files = input.files;
+      if (!files?.length) return;
+      const file = files[0];
+      if (
+        files.length !== 1 ||
+        !backupName(file.name) ||
+        !Number.isSafeInteger(file.size) ||
+        file.size <= 0
+      )
+        throw new Error("Choose one nonempty .tar Journal backup.");
+      return file;
+    } finally {
+      signal?.removeEventListener("abort", input.onchange);
+      window.removeEventListener("pagehide", input.onchange);
+      input.onchange = input.oncancel = null;
+      input.remove();
+      busy = false;
+    }
+  }
+
+  async function save(blob, filename, signal, journalBackup, publishing) {
+    signal?.throwIfAborted();
+    const size = blob.size;
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error("Invalid export size.");
+    if (journalBackup && (!backupName(filename) || !size))
+      throw new Error("Choose one nonempty .tar Journal backup.");
+    begin();
+    try {
+      await request("begin", journalBackup ? { filename, journalBackup } : { filename });
       const step = 192 * 1024;
-      for (let offset = 0; offset < blob.size; offset += step) {
+      for (let offset = 0; offset < size; offset += step) {
         signal?.throwIfAborted();
-        const bytes = new Uint8Array(await blob.slice(offset, offset + step).arrayBuffer());
+        const end = Math.min(size, offset + step);
+        const bytes = new Uint8Array(await blob.slice(offset, end).arrayBuffer());
         signal?.throwIfAborted();
+        if (bytes.byteLength !== end - offset) throw new Error("The export was interrupted.");
         await request("write", { data: encode(bytes) });
       }
       signal?.throwIfAborted();
-      return await request("save");
+      // After this point the native picker and file provider own the write.
+      // Keep the result visible, including failures during partial-file cleanup.
+      publishing?.();
+      return await request("save", { size });
     } finally {
       try {
         await request("reset");
@@ -170,6 +239,7 @@
     value: Object.freeze({
       platform,
       ...(hubOrigin ? { hubOrigin } : {}),
+      ...(platform !== "ios" && journalOrigin ? { journalOrigin } : {}),
       async openWeb(text) {
         // No navigation or prefetched links while rendering untrusted Markdown.
         if (!window.navigator.userActivation.isActive || !/^https?:\/\//i.test(text)) return false;
@@ -201,11 +271,23 @@
           port.postMessage(JSON.stringify({ op: "bindings", bindings }));
         } else await request("bindings", { bindings });
       },
+      ...(connection && {
+        async pickJournalPhotos(camera) {
+          if (!window.navigator.userActivation?.isActive)
+            throw new Error("Tap the photo button to continue.");
+          return collect(false, !!camera);
+        },
+      }),
+      ...(platform !== "ios" && {
+        pickJournalBackup,
+        saveJournalBackup: (blob, name, signal, publishing) =>
+          save(blob, name, signal, true, publishing),
+      }),
       pickFolder: () => collect(true),
       pickFiles: () => collect(false),
       pickFolderBatches: (signal) => pick(true, signal),
       pickFileBatches: (signal) => pick(false, signal),
-      saveBlob,
+      saveBlob: (blob, name, signal) => save(blob, name, signal, false),
     }),
   });
 })();

@@ -10,9 +10,10 @@ extension Browser {
         done(folder ? [url] : [url.appendingPathComponent("nested/test.md")])
     }
 
-    func save(_ file: URL, _ done: @escaping @MainActor (Any?, String?) -> Void) {
-        let data = try? Data(contentsOf: file)
-        done(file.lastPathComponent == "native-export.zip" && data == NativeSmoke.sample, nil)
+    func save(_ file: Documents.Export, _ done: @escaping @MainActor (Any?, String?) -> Void) {
+        let data = try? Data(contentsOf: file.url)
+        let expected = file.journalBackup ? "Journal.tar" : "native-export.zip"
+        done(file.url.lastPathComponent == expected && data == NativeSmoke.sample, nil)
     }
 }
 
@@ -90,12 +91,121 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func testChangedBackup(_ staged: Documents.Export, in root: URL) throws {
+        let manager = FileManager.default
+        let url = root.appendingPathComponent("changed.tar")
+        func preserved(_ approved: Documents.BackupVersion, _ bytes: Data) throws {
+            do {
+                try Documents.publish(staged, to: url, approved: approved, privateFolders: [Self.folder])
+                fail("changed backup was overwritten")
+            } catch TransferError.backupChanged {}
+            check(try Data(contentsOf: url) == bytes, "changed backup was damaged")
+        }
+        let missing = try Documents.BackupVersion(url)
+        try Data([1]).write(to: url)
+        try preserved(missing, Data([1]))
+
+        // A distinct file with the same length and timestamp must be caught
+        // by identity, even when Foundation has cached the original URL.
+        let date = Date(timeIntervalSince1970: 1_600_000_000)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        let first = try Documents.BackupVersion(url)
+        try Data([2]).write(to: url, options: .atomic)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        try preserved(first, Data([2]))
+
+        let second = try Documents.BackupVersion(url)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Data([3]))
+        try handle.close()
+        try manager.setAttributes([.modificationDate: date.addingTimeInterval(10)], ofItemAtPath: url.path)
+        try preserved(second, Data([3]))
+    }
+
+    private func testJournalSelection() throws {
+        let manager = FileManager.default
+        let root = Self.folder.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let archive = root.appendingPathComponent("Journal.TAR")
+        let alias = root.appendingPathComponent("link.tar")
+        let directory = root.appendingPathComponent("folder.tar")
+        try Data().write(to: archive, options: .withoutOverwriting)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: archive)
+        func accepted(_ urls: [URL]) -> Bool {
+            Documents.isJournalBackup(urls, privateFolders: [Self.folder])
+        }
+        check(!accepted([URL(fileURLWithPath: archive.path)]), "empty backup")
+        let handle = try FileHandle(forWritingTo: archive)
+        try handle.truncate(atOffset: 2_147_483_649) // Sparse. Never read the payload.
+        try handle.close()
+        check(accepted([archive]), "large Journal backup")
+        check(!accepted([archive, archive]) && !accepted([directory]) && !accepted([alias]), "unsafe backup")
+        check(!Documents.isJournalBackup([archive], privateFolders: [root]), "private backup")
+
+        let writer = Documents()
+        defer { writer.reset() }
+        try writer.begin("Journal.tar")
+        try writer.write("YQ==")
+        do {
+            _ = try writer.finish(expected: 2_147_483_649)
+            fail("truncated Journal backup accepted")
+        } catch TransferError.invalid {}
+        let destination = root.appendingPathComponent("saved.tar")
+        func mode(_ url: URL) throws -> Int {
+            let values = try manager.attributesOfItem(atPath: url.path)
+            return (values[.posixPermissions] as? NSNumber)?.intValue ?? -1
+        }
+        let directoryMode = try mode(root)
+        for byte: UInt8 in [0x61, 0x62] {
+            if byte == 0x62 {
+                try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: destination.path)
+            }
+            try writer.begin("Journal.tar", journalBackup: true)
+            let data = Data([byte])
+            try writer.write(data.base64EncodedString())
+            let staged = try writer.finish(expected: data.count)
+            check(try mode(staged.url) == 0o600, "Journal staging permissions")
+            let approved = try Documents.BackupVersion(destination)
+            try Documents.publish(staged, to: destination, approved: approved, privateFolders: [Self.folder])
+            let result = try Data(contentsOf: destination)
+            check(result == data, "Journal backup replacement")
+            check(try mode(destination) == 0o600, "Journal backup permissions")
+            check(accepted([destination]), "saved backup rejected by picker")
+            if byte == 0x61 { try testChangedBackup(staged, in: root) }
+            for url in [alias, root.appendingPathComponent(".hidden.tar"), root.appendingPathComponent("other.zip"),
+                        Self.folder.appendingPathComponent("private.tar")] {
+                do {
+                    let version = try Documents.BackupVersion(url)
+                    try Documents.publish(staged, to: url, approved: version, privateFolders: [Self.folder])
+                    fail("unrestorable destination accepted")
+                } catch {}
+            }
+        }
+        check(try mode(root) == directoryMode, "destination directory permissions changed")
+        check(try manager.destinationOfSymbolicLink(atPath: alias.path) == archive.path, "backup replaced a link")
+        do {
+            let missing = Documents.Export(url: root.appendingPathComponent("missing.tar"), journalBackup: true)
+            let approved = try Documents.BackupVersion(destination)
+            try Documents.publish(missing, to: destination, approved: approved, privateFolders: [Self.folder])
+            fail("missing backup accepted")
+        } catch {
+            let intact = try Data(contentsOf: destination)
+            check(intact == Data([0x62]), "failed copy replaced existing backup")
+        }
+        try writer.begin("ordinary.tar")
+        let ordinary = try writer.finish(expected: 0)
+        try Documents.publish(ordinary, to: root.appendingPathComponent("ordinary.bin"), privateFolders: [root])
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let file = Self.folder.appendingPathComponent("nested/test.md")
         do {
             let manager = FileManager.default
             try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try testCoordinatedReads()
+            try testJournalSelection()
             try Self.sample.write(to: file)
             let oversize = Self.folder.appendingPathComponent("oversize.md")
             try Data().write(to: oversize)
@@ -124,10 +234,15 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             let server = try BundledSite(root: Bundle.main.resourceURL!.appendingPathComponent("Web"))
             func request(_ path: String, _ host: String = BundledSite.address) -> String {
                 let header = "GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n"
-                return String(decoding: server.response(to: header).prefix(900), as: UTF8.self)
+                let response = server.response(to: header)
+                let end = response.range(of: Data("\r\n\r\n".utf8))?.lowerBound ?? response.endIndex
+                return String(decoding: response[..<end], as: UTF8.self)
             }
             check(request("/").contains("200 OK"), "bundle missing")
             check(request("/").contains("frame-ancestors 'none'"), "CSP absent")
+            let routeFile = Bundle.main.resourceURL!.appendingPathComponent("Web/damai-connect.txt")
+            let routes = try String(contentsOf: routeFile, encoding: .utf8).split(separator: "\n").joined(separator: " ")
+            check(request("/").contains("connect-src 'self' blob: data: \(routes);"), "wrong sync routes")
             check(request("/", "untrusted.invalid").contains("404"), "foreign host")
             check(request("/%2e%2e/Info.plist").contains("404"), "directory traversal")
             check(request("/unknown.js").contains("404"), "unlisted path")
@@ -145,6 +260,8 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
             check(bindings.contains { $0.id == "view.commands" && $0.chord == "Mod+k" }, "missing Commands key")
             check(bindings.contains { $0.id == "vault.import" && $0.shift && $0.key == "o" }, "shifted key")
             check(bindings.contains { $0.id == "view.outline" && $0.option && $0.key == "o" }, "option key")
+            check(bindings.filter { $0.chord == "Mod+b" }.map(\.id) == ["view.sidebar"], "primary sidebar key")
+            check(bindings.filter { $0.chord == "Mod+Shift+b" }.map(\.id) == ["view.inspector"], "secondary sidebar key")
             browser.onBindings = nil
             testPage()
         }
@@ -206,6 +323,7 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
         const file = received.find(f => f.webkitRelativePath === "Synthetic/nested/test.md");
         check(file?.size === 3145747 && file.name === "test.md", "input bytes or path");
         check(await native.saveBlob(file, "native-export.zip"), "native export bytes");
+        check(await native.saveJournalBackup(file, "Journal.tar"), "native Journal export bytes");
         let refused = false;
         try { await native.saveBlob(file, "../outside.md"); } catch { refused = true; }
         check(refused, "unsafe filename accepted");

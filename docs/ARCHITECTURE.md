@@ -23,7 +23,10 @@ and local development files. Shared packages must not import app code.
 - **Damai** owns Markdown vaults, split panes, file import and export, full-text
   search and native companions. Browser data lives in IndexedDB. Its optional
   local hub uses SQLite for files, revisions and agent access. Loro merges
-  note text. The hub is independent of hosted Workbench accounts and sync.
+  note text. All open views of a note in a workspace share its buffer.
+  The hub holds [agent positions](../apps/damai/HUB.md#live-selections)
+  in memory with a short expiry. These positions use Loro character IDs.
+  The hub is independent of hosted Workbench accounts and sync.
   See [Damai](../apps/damai/README.md) and [local hub](../apps/damai/HUB.md).
 - **Spaced** owns flashcards, FSRS, review UI, and local operation storage
   (`apps/spaced2`, static Cloudflare Worker at `spaced2.zsheng.app`). Read
@@ -49,9 +52,11 @@ and local development files. Shared packages must not import app code.
 - **local-sync** (`packages/local-sync`) owns the generic record protocol,
   HLC, sync engine, and IndexedDB/Hono adapters. See
   [local-sync README](../packages/local-sync/README.md).
-- **markdown-editor** shares CodeMirror cursor motion, Vim yank feedback,
-  list and heading marker alignment, task checkboxes, and Markdown table
-  sizing between Damai and Papers. Each app owns document storage, parsing and preview behavior.
+- **markdown-editor** shares CodeMirror selection, cursor motion and Vim
+  search across Damai, Papers and Med’s Classic editor. Damai and Papers
+  also share list and heading marker alignment and task checkboxes. Med V2
+  uses the same table sizing and styles as Damai and Papers. Each app owns
+  document storage, parsing and preview behavior.
 - **pdf-runtime** bundles the PDF.js parser, renderer, compatibility code
   and offline resources for Damai and Papers. The readers own page layout.
 - **text-highlighter** (`packages/text-highlighter`) owns DOM selection,

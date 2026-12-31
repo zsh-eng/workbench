@@ -5,6 +5,47 @@ umask 077
 base=$(cd "$(dirname "$0")/.." && pwd)
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 test=$(mktemp -d "$out/apple-test.XXXXXX")
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/NoteTypography.swift" "$base/tests/NoteTypographyTests.swift" -o "$test/Typography"
+"$test/Typography"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalCapture.swift" "$base/tests/JournalCaptureTests.swift" -o "$test/JournalCapture"
+"$test/JournalCapture"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalView.swift" "$base/apple/JournalReply.swift" "$base/apple/JournalComposer.swift" \
+    "$base/apple/JournalCell.swift" "$base/apple/JournalMessageMenu.swift" \
+    "$base/tests/JournalPagingTests.swift" -o "$test/JournalPaging"
+"$test/JournalPaging"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" \
+    "$base/tests/JournalLocalTests.swift" -o "$test/JournalLocal"
+"$test/JournalLocal"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" \
+    "$base/apple/JournalCapture.swift" "$base/apple/JournalLinkPreviews.swift" \
+    "$base/tests/JournalLinkPreviewTests.swift" -o "$test/JournalLinkPreview"
+"$test/JournalLinkPreview"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" "$base/apple/JournalSearch.swift" \
+    "$base/tests/JournalSearchTests.swift" -o "$test/JournalSearch"
+"$test/JournalSearch"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" "$base/apple/JournalSync.swift" \
+    "$base/tests/JournalSyncTests.swift" -o "$test/JournalSync"
+"$test/JournalSync"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" "$base/apple/JournalSync.swift" \
+    "$base/apple/JournalBackup.swift" "$base/tests/JournalBackupTests.swift" -o "$test/JournalBackup"
+"$test/JournalBackup"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/WritingEdits.swift" "$base/tests/WritingEditsTests.swift" -o "$test/WritingEdits"
+"$test/WritingEdits"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/SidebarTravel.swift" "$base/tests/SidebarTravelTests.swift" -o "$test/SidebarTravel"
+"$test/SidebarTravel"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/HistoryDial.swift" "$base/tests/HistoryDialTests.swift" -o "$test/HistoryDial"
+"$test/HistoryDial"
 app="$test/Smoke.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 cat > "$app/Info.plist" <<'PLIST'

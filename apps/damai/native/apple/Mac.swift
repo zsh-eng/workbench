@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 @MainActor
 extension Browser {
@@ -17,16 +18,32 @@ extension Browser {
         }
     }
 
-    func save(_ file: URL, _ done: @escaping @MainActor (Any?, String?) -> Void) {
+    func save(_ file: Documents.Export, _ done: @escaping @MainActor (Any?, String?) -> Void) {
         guard let window = web.window, window.attachedSheet == nil else { done(false, nil); return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = file.lastPathComponent
+        panel.nameFieldStringValue = file.url.lastPathComponent
+        if file.journalBackup {
+            guard let tar = UTType(filenameExtension: "tar") else {
+                done(nil, TransferError.backupDestination.localizedDescription)
+                return
+            }
+            panel.allowedContentTypes = [tar]
+            panel.allowsOtherFileTypes = false
+            panel.isExtensionHidden = false
+        }
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let destination = panel.url else { done(false, nil); return }
+            let approved: Documents.BackupVersion?
+            do {
+                approved = file.journalBackup ? try Documents.BackupVersion(destination) : nil
+            } catch {
+                done(nil, error.localizedDescription)
+                return
+            }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     // Replacement happens only after the native save sheet confirms it.
-                    try Data(contentsOf: file, options: .mappedIfSafe).write(to: destination, options: .atomic)
+                    try Documents.publish(file, to: destination, approved: approved)
                     DispatchQueue.main.async { done(true, nil) }
                 } catch {
                     DispatchQueue.main.async { done(nil, error.localizedDescription) }
@@ -123,6 +140,8 @@ final class MacApp: NSObject, NSApplicationDelegate {
         if !window.isVisible { window.makeKeyAndOrderFront(nil) }
         if let event = NSApp.currentEvent, event.type == .keyDown, event.modifierFlags.contains(.command),
            let chord = sender.representedObject as? String {
+            // The menu bridge replays only the chord, without key repeat.
+            if event.isARepeat && (id == "view.sidebar" || id == "view.inspector") { return }
             browser.shortcut(chord)
         } else {
             // Explicit menu selections still work when their key was removed.
@@ -173,7 +192,8 @@ final class MacApp: NSObject, NSApplicationDelegate {
         }
         let view = menu("View", commands: [
             ("Quick Open", "view.quickOpen"), ("Commands", "view.commands"), ("Search Vault", "view.search"),
-            ("Toggle Sidebar", "view.sidebar"), ("Split Right", "pane.right"), ("Split Down", "pane.down"),
+            ("Toggle Primary Sidebar", "view.sidebar"), ("Toggle Secondary Sidebar", "view.inspector"),
+            ("Split Right", "pane.right"), ("Split Down", "pane.down"),
         ])
         view.addItem(.separator())
         for (title, key, step) in [("Actual Size", "0", 0), ("Zoom In", "=", 1), ("Zoom Out", "-", -1)] {

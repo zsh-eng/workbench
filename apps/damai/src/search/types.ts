@@ -23,7 +23,7 @@ export interface SearchHit extends Span {
   /** 1-based. Name-only matches open the start of the note. */
   line: number;
   snippet: string;
-  /** Relative to snippet. The hit's own from and to refer to the note. */
+  /** Snippet-relative. For text hits the first mark starts at the editor target. */
   highlights: Span[];
 }
 export interface NoteMetadata {

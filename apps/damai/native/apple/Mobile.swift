@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @MainActor
 extension Browser: UIDocumentPickerDelegate {
     private func present(_ picker: UIDocumentPickerViewController, done: @escaping ([URL]) -> Void) {
-        guard let host, host.presentedViewController == nil, pickerResult == nil else { done([]); return }
+        guard let host = activeHost, host.presentedViewController == nil, pickerResult == nil else { done([]); return }
         pickerResult = done
         picker.delegate = self
         host.present(picker, animated: true)
@@ -49,6 +49,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     private var menuFile: String?
     private var menuRows: [[[String: String]]] = []
     private var showing: Bool?
+    var openJournal: (() -> Void)?
     private var editing = false
     private var insets = UIEdgeInsets.zero
 
@@ -57,6 +58,7 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         super.init()
         let web = browser.web
         web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "damaiChrome")
+        web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "damaiJournal")
         for bar in [navigation, tools] as [UIView] {
             bar.isHidden = true
             bar.translatesAutoresizingMaskIntoConstraints = false
@@ -77,18 +79,21 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         forward.primaryAction = action("history.forward", "Forward", "chevron.forward")
         back.isEnabled = false
         forward.isEnabled = false
-        item.leftBarButtonItems = [button("view.sidebar", "Show files", "sidebar.left")]
-        item.rightBarButtonItems = [
-            more,
-            button("view.inspector", "Note details", "info.circle"),
-        ]
+        item.leftBarButtonItems = [button("view.sidebar", "Show files", "sidebar.left"), back, forward]
+        let journal = UIBarButtonItem(primaryAction: UIAction(title: "Journal", image: journalSymbol()) { [weak self] _ in
+            self?.openJournal?()
+        })
+        journal.accessibilityIdentifier = "journal.open"
+        journal.accessibilityLabel = "Journal"
+        item.rightBarButtonItems = [more, button("note.new", "New note", "square.and.pencil"), journal]
         navigation.items = [item]
-        tools.items = readingItems
+        tools.items = writingItems
     }
 
     private func action(_ id: String, _ title: String, _ symbol: String) -> UIAction {
-        UIAction(title: title, image: UIImage(systemName: symbol)) { [weak browser] _ in
-            browser?.command(id)
+        UIAction(title: title, image: UIImage(systemName: symbol)) { [weak self] _ in
+            guard let browser = self?.browser, browser.activeHost != nil else { return }
+            browser.command(id)
         }
     }
 
@@ -106,20 +111,27 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         menuFile = file
         menuRows = groups
         let icons = [
-            "editor.find": "doc.text.magnifyingglass", "note.history": "clock.arrow.circlepath",
+            "editor.native": "pencil.line", "editor.find": "doc.text.magnifyingglass", "note.history": "clock.arrow.circlepath",
             "editor.read": "book", "note.pin": "pin", "note.rename": "pencil",
             "note.attach": "paperclip", "note.link": "link", "note.export": "square.and.arrow.up",
-            "view.commands": "command", "pane.close": "xmark", "note.trash": "trash",
+            "view.inspector": "info.circle", "view.tabs": "square.on.square", "view.commands": "command", "pane.close": "xmark", "note.trash": "trash",
             "note.new": "square.and.pencil", "vault.import": "folder.badge.plus", "view.settings": "gearshape",
         ]
-        let submenus = groups.compactMap { rows -> UIMenu? in
+        var menus = groups
+        if file.isEmpty {
+            menus.insert([["id": "view.tabs", "title": "Open tabs"]], at: 0)
+        } else if let first = menus.indices.first {
+            menus[first].insert(["id": "view.inspector", "title": "Note details"], at: 0)
+        }
+        let submenus = menus.compactMap { rows -> UIMenu? in
             let actions = rows.compactMap { row -> UIAction? in
-                guard let id = row["id"], let title = row["title"], let icon = icons[id] else { return nil }
+                guard let id = row["id"], id != "note.new", let title = row["title"], let icon = icons[id] else { return nil }
                 let label = id == "note.export" ? "Save to Files" : title
                 let symbol = id == "note.pin" && title == "Unpin" ? "pin.slash" : icon
                 return UIAction(title: label, image: UIImage(systemName: symbol),
                                 attributes: id == "note.trash" ? .destructive : []) { [weak browser] _ in
-                    browser?.command(id, target: file)
+                    guard let browser, browser.activeHost != nil else { return }
+                    browser.command(id, target: file)
                 }
             }
             return actions.isEmpty ? nil : UIMenu(options: .displayInline, children: actions)
@@ -127,32 +139,24 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         more.menu = UIMenu(children: submenus)
     }
 
-    private func presentBars(_ visible: Bool) {
-        guard showing != visible else { return }
+    private func presentBars(_ visible: Bool, writing: Bool) {
+        guard showing != visible || editing != writing else { return }
         let animate = showing != nil && !UIAccessibility.isReduceMotionEnabled
         showing = visible
-        let bars: [UIView] = [navigation, tools]
-        for bar in bars {
+        editing = writing
+        for (bar, shown) in [(navigation as UIView, visible), (tools as UIView, visible && writing)] {
+            guard bar.isHidden || bar.isUserInteractionEnabled != shown else { continue }
             bar.isHidden = false
-            bar.isUserInteractionEnabled = visible
-            bar.accessibilityElementsHidden = !visible
-        }
-        UIView.animate(withDuration: animate ? (visible ? 0.18 : 0.10) : 0, delay: 0,
-                       options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
-            for bar in bars { bar.alpha = visible ? 1 : 0 }
-        } completion: { [weak self] _ in
-            guard self?.showing == false else { return }
-            for bar in bars { bar.isHidden = true }
+            bar.isUserInteractionEnabled = shown
+            bar.accessibilityElementsHidden = !shown
+            UIView.animate(withDuration: animate ? (shown ? 0.18 : 0.10) : 0, delay: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
+                bar.alpha = shown ? 1 : 0
+            } completion: { _ in
+                if !bar.isUserInteractionEnabled { bar.isHidden = true }
+            }
         }
     }
-
-    private lazy var readingItems = [
-        back, forward, UIBarButtonItem.flexibleSpace(),
-        button("view.quickOpen", "Quick open", "magnifyingglass"),
-        button("view.tabs", "Open tabs", "square.on.square"),
-        UIBarButtonItem.flexibleSpace(),
-        button("note.new", "New note", "square.and.pencil"),
-    ]
 
     private lazy var writingItems: [UIBarButtonItem] = {
         let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak browser] _ in
@@ -173,6 +177,12 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
+        if message.name == "damaiJournal" {
+            guard let browser, browser.accepts(message), let openJournal else { reply(nil, "Journal is unavailable."); return }
+            openJournal()
+            reply(true, nil)
+            return
+        }
         guard let browser, browser.accepts(message),
               let state = message.body as? [String: Any],
               let visible = state["visible"] as? Bool, let dark = state["dark"] as? Bool,
@@ -188,22 +198,18 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         }
         configureMenu(file: state["file"] as? String ?? "",
                       groups: state["actions"] as? [[[String: String]]] ?? [])
-        presentBars(visible)
+        presentBars(visible, writing: focused || keyboard)
         item.title = title
         back.isEnabled = canGoBack
         forward.isEnabled = state["forward"] as? Bool == true
-        if editing != (focused || keyboard) {
-            editing = focused || keyboard
-            tools.setItems(editing ? writingItems : readingItems, animated: visible && !UIAccessibility.isReduceMotionEnabled)
-        }
         updateInsets()
         reply(true, nil)
     }
 
     func updateInsets(force: Bool = false) {
         guard let web = browser?.web, BundledSite.isMainPage(web.url) else { return }
-        let top = navigation.bounds.height, bottom = tools.bounds.height
-        guard top > 0, bottom > 0, force || top != insets.top || bottom != insets.bottom else { return }
+        let top = navigation.bounds.height, bottom = editing ? tools.bounds.height : 0
+        guard top > 0, (!editing || bottom > 0), force || top != insets.top || bottom != insets.bottom else { return }
         insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
         web.callAsyncJavaScript("""
             const root = document.documentElement.style;
@@ -214,9 +220,17 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
 }
 
 private final class WorkspaceController: UIViewController {
+    var openJournal: (() -> Void)?
     let browser = Browser()
     private var shortcuts: [UIKeyCommand] = []
     private var bars: WorkspaceBars?
+    private let page = UIView()
+    private var sidebar: SidebarBridge?
+    private var pan: NotePan?
+    private var palette: PaletteBridge?
+    private var history: HistoryBridge?
+    private var writing: WritingBridge?
+    private var capture: JournalCapture?
     private var colorObserver: NSKeyValueObservation?
     private var status: UIStatusBarStyle = .default
     override var preferredStatusBarStyle: UIStatusBarStyle { status }
@@ -224,11 +238,16 @@ private final class WorkspaceController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        page.frame = view.bounds
+        page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        page.backgroundColor = .systemBackground
+        page.layer.cornerCurve = .continuous
+        view.addSubview(page)
         let web = browser.web
         browser.host = self
         colorObserver = web.observe(\.themeColor, options: [.new]) { [weak self] web, _ in
             guard let self, let color = web.themeColor else { return }
-            view.backgroundColor = color
+            self.page.backgroundColor = color
             var white: CGFloat = 0
             if color.getWhite(&white, alpha: nil) {
                 status = white < 0.5 ? .lightContent : .darkContent
@@ -236,28 +255,82 @@ private final class WorkspaceController: UIViewController {
             }
         }
         web.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(web)
+        page.addSubview(web)
         let safe = view.safeAreaLayoutGuide
+        let typing = web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        let resting = web.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: safe.topAnchor),
             web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-            web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            typing,
         ])
-        bars = WorkspaceBars(browser, in: view)
+        bars = WorkspaceBars(browser, in: page)
+        bars?.openJournal = { [weak self] in self?.openJournal?() }
+        let files = SidebarBridge(browser, in: view, page: page)
+        sidebar = files
+        pan = NotePan(browser, sidebar: files)
+        history = HistoryBridge(browser)
+        palette = PaletteBridge(browser)
+        writing = WritingBridge(browser)
+        capture = JournalCapture(browser)
+        // A sheet owns its keyboard. Keep the underlying note at rest while
+        // changing input modes, expanding, or dragging the sheet away.
+        let adjustPage: (Bool) -> Void = { presenting in
+            if presenting {
+                typing.isActive = false
+                resting.isActive = true
+            } else {
+                resting.isActive = false
+                typing.isActive = true
+            }
+        }
+        palette?.onPresentation = adjustPage
+        writing?.onPresentation = adjustPage
         browser.onBindings = { [weak self] in self?.updateShortcuts($0) }
-        browser.onReady = { [weak self] in self?.bars?.updateInsets(force: true) }
+        browser.onReset = { [weak self] in
+            self?.capture?.reset()
+            self?.sidebar?.reset()
+            self?.history?.clear(animated: false)
+        }
+        browser.onReady = { [weak self] in
+            self?.bars?.updateInsets(force: true)
+        }
         browser.onFailure = { [weak self] message in
+            guard let self, browser.activeHost != nil else { return }
             let alert = UIAlertController(title: "Damai couldn’t open", message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
-            self?.present(alert, animated: true)
+            self.present(alert, animated: true)
         }
         browser.start()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        pan?.allowNotes(true)
+        browser.web.scrollView.scrollsToTop = true
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Disabling this in viewWillAppear can cancel the active edge pan
+        // while UIKit reveals the notes behind a partially popped Journal.
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = false
+    }
+
+    func prepareForJournal() -> Bool {
+        guard browser.activeHost != nil, presentedViewController == nil else { return false }
+        browser.web.endEditing(true)
+        pan?.allowNotes(false)
+        browser.web.scrollView.scrollsToTop = false
+        return true
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         bars?.updateInsets()
+        sidebar?.layout()
     }
 
     private func updateShortcuts(_ bindings: [Shortcut]) {
@@ -279,15 +352,125 @@ private final class WorkspaceController: UIViewController {
     }
 }
 
+// An outline on the same 24pt canvas as the neighboring system symbols.
+@MainActor
+private func journalSymbol() -> UIImage {
+    UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+        let ink = context.cgContext
+        ink.setStrokeColor(UIColor.black.cgColor)
+        ink.setFillColor(UIColor.black.cgColor)
+        ink.setLineWidth(1.65)
+        ink.setLineJoin(.round)
+        ink.setLineCap(.round)
+        // The tail runs into the rim as one unbroken curve.
+        ink.move(to: CGPoint(x: 12.1, y: 3))
+        ink.addCurve(to: CGPoint(x: 22, y: 11.45),
+                     control1: CGPoint(x: 17.95, y: 3), control2: CGPoint(x: 22, y: 6.55))
+        ink.addCurve(to: CGPoint(x: 12.1, y: 20),
+                     control1: CGPoint(x: 22, y: 16.45), control2: CGPoint(x: 17.95, y: 20))
+        ink.addCurve(to: CGPoint(x: 8.5, y: 19.47),
+                     control1: CGPoint(x: 10.75, y: 20), control2: CGPoint(x: 9.58, y: 19.82))
+        ink.addCurve(to: CGPoint(x: 3.35, y: 20.94),
+                     control1: CGPoint(x: 6.7, y: 20.7), control2: CGPoint(x: 4.95, y: 21.06))
+        ink.addCurve(to: CGPoint(x: 4.25, y: 16.94),
+                     control1: CGPoint(x: 4.19, y: 19.54), control2: CGPoint(x: 4.49, y: 18.34))
+        ink.addCurve(to: CGPoint(x: 2, y: 11.45),
+                     control1: CGPoint(x: 2.88, y: 15.47), control2: CGPoint(x: 2, y: 13.66))
+        ink.addCurve(to: CGPoint(x: 12.1, y: 3),
+                     control1: CGPoint(x: 2, y: 6.61), control2: CGPoint(x: 6.18, y: 3))
+        ink.closePath()
+        ink.strokePath()
+        for x: CGFloat in [7.8, 12, 16.2] {
+            ink.fillEllipse(in: CGRect(x: x - 1.1, y: 10.5, width: 2.2, height: 2.2))
+        }
+    }.withRenderingMode(.alwaysTemplate)
+}
+
+/// Retain each timeline across pops without keeping a bottom bar or a
+/// second navigation controller. UIKit owns the push and interactive pop.
+private final class WorkspaceStack: UINavigationController {
+    private let notes = WorkspaceController()
+    private var personal: JournalView?
+    private var sample: JournalView?
+    private var opening = false
+    private static let preferPersonal = "Journal.preferPersonalOverSample"
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        setNavigationBarHidden(true, animated: false)
+        navigationBar.tintColor = .label
+        notes.openJournal = { [weak self] in self?.showJournal() }
+        setViewControllers([notes], animated: false)
+    }
+
+    private func showJournal() {
+        let useSample = JournalLocal.sampleAvailable && !UserDefaults.standard.bool(forKey: Self.preferPersonal)
+        open(sample: useSample, from: notes)
+    }
+
+    private func canOpen(from source: UIViewController) -> Bool {
+        topViewController === source && transitionCoordinator == nil && presentedViewController == nil &&
+            source.presentedViewController == nil && source.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive
+    }
+
+    private func open(sample useSample: Bool, from source: UIViewController) {
+        guard !opening, canOpen(from: source) else { return }
+        opening = true
+        let next = timeline(sample: useSample)
+        next.beginOpening { [weak self, weak source, weak next] in
+            guard let self else { return }
+            opening = false
+            guard let source, let next, canOpen(from: source) else { return }
+            if let previous = source as? JournalView {
+                let change = { [weak self, weak previous, weak next] in
+                    guard let self, let previous, let next, canOpen(from: previous) else { return }
+                    UserDefaults.standard.set(!useSample, forKey: Self.preferPersonal)
+                    setViewControllers([notes, next], animated: false)
+                }
+                if previous.canLeave(forNotes: false, change) { change() }
+            } else if notes.prepareForJournal() {
+                pushViewController(next, animated: JournalChrome.moving)
+            }
+        }
+    }
+
+    private func timeline(sample useSample: Bool) -> JournalView {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-JournalDemo") {
+            if let personal { return personal }
+            let store = JournalLocal(home: URL.temporaryDirectory.appending(path: UUID().uuidString))
+            let demo = JournalView(store: store, demo: true)
+            personal = demo
+            return demo
+        }
+        #endif
+        let next: JournalView
+        if useSample {
+            next = sample ?? JournalView(store: .sample)
+            sample = next
+        } else {
+            next = personal ?? JournalView(store: .personal)
+            personal = next
+        }
+        if JournalLocal.sampleAvailable {
+            next.switchJournal = { [weak self, weak next] in
+                if let next { self?.open(sample: !useSample, from: next) }
+            }
+        }
+        return next
+    }
+}
+
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = WorkspaceController()
+        window.rootViewController = WorkspaceStack()
         self.window = window
         window.makeKeyAndVisible()
+        DispatchQueue.global(qos: .utility).async { _ = JournalStaging.live }
     }
 }
 

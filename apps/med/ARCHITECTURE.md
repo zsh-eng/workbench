@@ -77,7 +77,7 @@ flowchart TB
 | Diff rendering, line virtualization, context | `@pierre/diffs` uses one CodeView for rendering and virtualization                     |
 | File trees                                   | `@pierre/trees`                                                                        |
 | Syntax tokens                                | `@pierre/highlights` ([syntax highlighting](#syntax-highlighting))                     |
-| Editing                                      | CodeMirror 6 and `@replit/codemirror-vim`, loaded on demand                            |
+| Editing                                      | CodeMirror 6 and `@workbench/markdown-editor`, loaded on demand                        |
 | Selectors, menus, dialogs, tooltips          | `@base-ui/react`                                                                       |
 | Layout, themes, focus, density               | StyleX and a small CSS reset                                                           |
 | Markdown                                     | Shared Pierre Words tree, rendered by V2 or Classic's worker. KaTeX and Pele on demand |
@@ -739,6 +739,9 @@ follows the agent live. A host that closes leaves the holders running. See
 ## Editing and file writes
 
 Eligible worktree and local files open in CodeMirror in Vim Normal mode.
+The [shared editor](../../packages/markdown-editor) supplies Vim input,
+incremental search, selection and caret motion. Med owns file commands,
+syntax highlighting and draft history.
 Commit snapshots, dropped files, and files above the edit limit use Pierre.
 Opening a file never writes it. Drafts and undo history live in a bounded
 store for each `App` (`web/data/editor-drafts.ts`), and closing a dirty editor

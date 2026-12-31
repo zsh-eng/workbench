@@ -124,47 +124,43 @@ try {
     );
   });
   assert.ok((await editor.textContent()).includes(source.split("\n")[0]));
-  // Observe the real Vim cursor after keyboard input. Pause the CSS transition
-  // to sample its rendered positions without depending on frame timing.
+  // Pause the compositor animation so a loaded test machine still
+  // samples the block's real position at the start, midpoint and end.
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const motion = async (key, property) => {
     const result = await page.evaluate(
-      ({ key, property }) =>
-        new Promise((resolve, reject) => {
-          const caret = document.querySelector(".cm-vimCursorLayer .cm-fat-cursor");
-          const timeout = setTimeout(() => {
-            caret.removeEventListener("transitionrun", onTransition);
-            reject(new Error(`No ${property} cursor transition for ${key}`));
-          }, 3000);
-          function onTransition(event) {
-            if (event.propertyName !== property) return;
-            clearTimeout(timeout);
-            caret.removeEventListener("transitionrun", onTransition);
-            const animation = caret
-              .getAnimations()
-              .find((item) => item.transitionProperty === property);
-            animation.pause();
-            const timing = animation.effect.getTiming();
-            const positions = [0, timing.duration / 2, timing.duration].map((time) => {
-              animation.currentTime = time;
-              return parseFloat(getComputedStyle(caret)[property]);
-            });
-            animation.finish();
-            resolve({ positions, duration: timing.duration, easing: timing.easing });
-          }
-          caret.addEventListener("transitionrun", onTransition);
-          document.querySelector(".cm-content").dispatchEvent(
-            new KeyboardEvent("keydown", {
-              key,
-              bubbles: true,
-              cancelable: true,
-            }),
-          );
-        }),
+      async ({ key, property }) => {
+        const caret = () =>
+          document.querySelector(".cm-vimCursorLayer .cm-fat-cursor.cm-cursor-primary");
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const start = caret().getBoundingClientRect()[property];
+        document
+          .querySelector(".cm-content")
+          .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        const until = performance.now() + 2200;
+        do {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const node = caret();
+          const animation = node
+            ?.getAnimations()
+            .find((item) => item.effect.getKeyframes().some((frame) => !!frame.transform));
+          if (!animation) continue;
+          animation.pause();
+          const { duration, easing } = animation.effect.getTiming();
+          const positions = [0, duration / 2, duration].map((time) => {
+            animation.currentTime = time;
+            return node.getBoundingClientRect()[property];
+          });
+          animation.finish();
+          return { positions, duration, easing, start };
+        } while (performance.now() < until);
+        throw new Error(`No ${property} cursor movement for ${key}`);
+      },
       { key, property },
     );
     assert.equal(result.duration, 65);
-    assert.equal(result.easing, "ease-out");
+    assert.equal(result.easing.replaceAll(" ", ""), "cubic-bezier(0.2,0.75,0.22,1)");
+    assert.ok(Math.abs(result.start - result.positions[0]) < 1.1, JSON.stringify(result));
     const [start, middle, end] = result.positions;
     const progress = (middle - start) / (end - start);
     assert.ok(progress > 0.5 && progress < 1, JSON.stringify(result));
@@ -177,10 +173,11 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.keyboard.press("l");
   assert.equal(
-    await page
-      .locator(".cm-vimCursorLayer .cm-fat-cursor")
-      .evaluate((caret) => getComputedStyle(caret).transitionDuration),
-    "0s",
+    await page.locator(".cm-vimCursorLayer .cm-fat-cursor").evaluate(async (caret) => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return caret.getAnimations().length;
+    }),
+    0,
   );
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.keyboard.type("gg0");
@@ -214,6 +211,7 @@ try {
   await page.keyboard.type("// retained draft");
   await page.keyboard.press("Escape");
   await page.getByRole("radio", { name: "Changes", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("radio", { name: "Files", exact: true }).filter({ visible: true }).click();
   await page.getByRole("tab", { name: /http2.ts/ }).click();
   await editor.waitFor();
   assert.ok((await editor.textContent()).includes("retained draft"));

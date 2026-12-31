@@ -6,6 +6,7 @@ import { Button, Icon, ui } from "../design/ui";
 import { TouchKey } from "../design/TouchKey";
 import { android } from "../design/platform";
 import { displayName } from "../vault/records";
+import type { Entry } from "../vault/types";
 import { fileSize } from "./Asset";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
@@ -108,7 +109,7 @@ const s = stylex.create({
     paddingInline: 18,
   },
 });
-type InfoSet = { id: string; meta?: NoteMetadata; from: LinkHit[]; to: LinkHit[] };
+type InfoSet = { entry: Entry; meta?: NoteMetadata; from: LinkHit[]; to: LinkHit[] };
 export function Inspector({ c, state }: { c: Controller; state: State }) {
   const { w } = c,
     entry = w.current;
@@ -119,7 +120,7 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
     const { id } = entry;
     void Promise.all([w.index.metadata(id), w.index.backlinks(id), w.index.outgoing(id)])
       .then(([meta, from, to]) => {
-        if (!stale) set({ id, meta, from, to });
+        if (!stale) set({ entry, meta, from, to });
       })
       .catch(w.error);
     return () => {
@@ -135,7 +136,7 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
     ["links", Link2, "Links"],
     ["properties", Info, "Properties"],
   ] as const;
-  const view = info?.id === entry?.id ? info : undefined;
+  const view = info?.entry.id === entry?.id ? info : undefined;
   return (
     <aside {...stylex.props(s.panel)} aria-label="Note details">
       <header {...stylex.props(ui.row, s.head, mobile && s.phoneHead)}>
@@ -183,7 +184,12 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
               />
             ))}
             <span {...stylex.props(ui.fill)} />
-            <Icon label="Close details" icon={X} onClick={() => c.run("view.inspector")} />
+            <Icon
+              label="Close details"
+              icon={X}
+              shortcut={c.key("view.inspector")}
+              onClick={() => c.run("view.inspector")}
+            />
           </>
         )}
       </header>
@@ -198,7 +204,7 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
                   key={h.from}
                   {...stylex.props(linkStyle, h.level === 1 && ui.strong)}
                   style={{ paddingInlineStart: (h.level - 1) * 12 + 8 }}
-                  onClick={() => c.open(entry.id, { seek: h })}
+                  onClick={() => void c.openHeading(view.entry, h).catch(w.error)}
                 >
                   {h.title}
                 </button>

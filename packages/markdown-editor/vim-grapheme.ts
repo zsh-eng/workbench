@@ -63,7 +63,8 @@ Vim.defineAction("replace", (cm, { selectedCharacter: key, repeat, keepCursor },
       }
       return key.repeat(count);
     };
-    cm.replaceSelections(cm.getSelections().map((text) => text.replace(/[^\n]+/g, replaceLine)));
+    // getSelections returns the host's line endings, including CRLF.
+    cm.replaceSelections(cm.getSelections().map((text) => text.replace(/[^\r\n]+/g, replaceLine)));
     cm.setCursor(start);
     Vim.exitVisualMode(cm, false);
     return;

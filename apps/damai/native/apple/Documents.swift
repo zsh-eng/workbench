@@ -1,9 +1,18 @@
 import Foundation
 import UniformTypeIdentifiers
+#if os(macOS)
+import Darwin
+#endif
 
 enum TransferError: LocalizedError {
-    case invalid
-    var errorDescription: String? { "The file transfer could not continue. Choose your files again." }
+    case invalid, backupDestination, backupChanged
+    var errorDescription: String? {
+        switch self {
+        case .invalid: return "The file transfer could not continue. Choose your files again."
+        case .backupDestination: return "Choose a visible .tar file outside Damai’s private storage."
+        case .backupChanged: return "The selected file changed. Choose where to save the backup again."
+        }
+    }
 }
 
 /// Owned by a serial queue. User-granted URLs are released when the iterator
@@ -18,7 +27,11 @@ final class Documents: @unchecked Sendable {
     private var pending: [(url: URL, path: String)] = []
     private var reading: (handle: FileHandle, path: String, type: String, modified: Double, expected: Int?, limit: Int)?
     private var received = 0
-    private var output: (url: URL, handle: FileHandle)?
+    struct Export: Sendable {
+        let url: URL
+        let journalBackup: Bool
+    }
+    private var output: (file: Export, handle: FileHandle)?
 
     private func endImport() {
         try? reading?.handle.close()
@@ -32,12 +45,93 @@ final class Documents: @unchecked Sendable {
         endImport()
         if let output {
             try? output.handle.close()
-            try? FileManager.default.removeItem(at: output.url.deletingLastPathComponent())
+            try? FileManager.default.removeItem(at: output.file.url.deletingLastPathComponent())
             self.output = nil
         }
     }
 
     deinit { reset() }
+
+    #if os(macOS)
+    private static let restrictedFolders: [URL] = [
+        .libraryDirectory, .temporaryDirectory, Bundle.main.bundleURL,
+    ]
+    private static func backupLocation(_ url: URL, _ privateFolders: [URL]) -> Bool {
+        let name = url.lastPathComponent
+        guard url.isFileURL, !name.hasPrefix("."), !name.contains("\\"), !name.contains("\0"),
+              url.pathExtension.lowercased() == "tar" else { return false }
+        // A new file has no inode to resolve. Check its containing folder,
+        // including a shortcut into the app's own storage.
+        let path = url.deletingLastPathComponent().resolvingSymlinksInPath().path + "/"
+        return !privateFolders.contains { path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
+    }
+    static func isJournalBackup(_ urls: [URL], privateFolders: [URL] = restrictedFolders) -> Bool {
+        guard urls.count == 1, let url = urls.first, backupLocation(url, privateFolders),
+              let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey, .fileSizeKey]),
+              info.isRegularFile == true, info.isSymbolicLink != true, info.isAliasFile != true,
+              let size = info.fileSize, size > 0 else { return false }
+        return true
+    }
+
+    // Capture the confirmation before queuing a potentially large copy.
+    // lstat reads the current directory entry without following a final link.
+    enum BackupVersion: Equatable, Sendable {
+        case absent
+        case file(device: dev_t, inode: ino_t, size: off_t, seconds: time_t, nanos: Int)
+
+        init(_ url: URL) throws {
+            var info = stat()
+            guard lstat(url.path, &info) == 0 else {
+                guard errno == ENOENT else { throw TransferError.backupDestination }
+                self = .absent
+                return
+            }
+            guard info.st_mode & S_IFMT == S_IFREG else { throw TransferError.backupDestination }
+            self = .file(device: info.st_dev, inode: info.st_ino, size: info.st_size,
+                         seconds: info.st_mtimespec.tv_sec, nanos: info.st_mtimespec.tv_nsec)
+        }
+    }
+
+    // Copy on disk to the destination volume before replacing anything.
+    // A failed copy (including running out of space) leaves the original intact.
+    static func publish(_ file: Export, to destination: URL, approved: BackupVersion? = nil,
+                        privateFolders: [URL] = restrictedFolders) throws {
+        let manager = FileManager.default
+        let original: BackupVersion?
+        if file.journalBackup {
+            guard let approved, backupLocation(destination, privateFolders) else { throw TransferError.backupDestination }
+            original = approved
+        } else { original = nil }
+        let replacing = original.map { $0 != .absent } ?? manager.fileExists(atPath: destination.path)
+        let directory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                        appropriateFor: destination, create: true)
+        defer { try? manager.removeItem(at: directory) }
+        let copy = directory.appendingPathComponent(file.url.lastPathComponent)
+        guard let expected = try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw TransferError.invalid }
+        try manager.copyItem(at: file.url, to: copy)
+        guard try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize == expected else { throw TransferError.invalid }
+        let target = file.journalBackup ? URL(fileURLWithPath: destination.path, isDirectory: false) : destination
+        if let original {
+            // Set mode on the private copy, never on a user-selected path.
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path)
+            if replacing, try target.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile == true {
+                throw TransferError.backupDestination
+            }
+            guard backupLocation(target, privateFolders), try BackupVersion(target) == original else {
+                throw TransferError.backupChanged
+            }
+        } else if replacing {
+            let info = try destination.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true else { throw TransferError.invalid }
+        }
+        if replacing {
+            _ = try manager.replaceItemAt(target, withItemAt: copy,
+                                          options: file.journalBackup ? .usingNewMetadataOnly : [])
+        } else {
+            try manager.moveItem(at: copy, to: target)
+        }
+    }
+    #endif
 
     func select(_ urls: [URL]) throws {
         reset()
@@ -154,7 +248,7 @@ final class Documents: @unchecked Sendable {
         return parts
     }
 
-    func begin(_ name: String) throws {
+    func begin(_ name: String, journalBackup: Bool = false) throws {
         guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains("\\"),
               !name.contains(":"), !name.contains("\0") else { throw TransferError.invalid }
         reset()
@@ -164,7 +258,10 @@ final class Documents: @unchecked Sendable {
         do {
             let file = dir.appendingPathComponent(name)
             try Data().write(to: file, options: .withoutOverwriting)
-            output = (file, try FileHandle(forWritingTo: file))
+            if journalBackup {
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            }
+            output = (Export(url: file, journalBackup: journalBackup), try FileHandle(forWritingTo: file))
         } catch {
             try? FileManager.default.removeItem(at: dir)
             throw error
@@ -178,9 +275,11 @@ final class Documents: @unchecked Sendable {
         try output.handle.write(contentsOf: data)
     }
 
-    func finish() throws -> URL {
+    func finish(expected: Int) throws -> Export {
         guard let output else { throw TransferError.invalid }
         try output.handle.close()
-        return output.url
+        guard !output.file.journalBackup || expected > 0,
+              try output.file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize == expected else { throw TransferError.invalid }
+        return output.file
     }
 }

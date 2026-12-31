@@ -23,7 +23,6 @@
     "@fontsource/inter": "5.2.8",
     "@lezer/common": "1.5.3",
     "@lezer/markdown": "1.8.3",
-    "@replit/codemirror-vim": "6.4.0",
     "@stylexjs/stylex": "0.19.1",
     "@workbench/markdown-editor": "workspace:*",
     "@workbench/pdf-runtime": "workspace:*",

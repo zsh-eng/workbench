@@ -3,6 +3,13 @@
     package="app.zsheng.damai" android:versionCode="1" android:versionName="0.1">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
     <!-- DAMAI_HUB_PERMISSION -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.network" android:required="false"/>
     <application
         android:label="Damai"
         android:icon="@mipmap/ic_launcher"
@@ -10,6 +17,9 @@
         android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Damai">
+        <provider android:name=".JournalCamera"
+            android:authorities="app.zsheng.damai.journal-camera"
+            android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".DamaiActivity" android:exported="true"
             android:configChanges="orientation|keyboard|keyboardHidden|screenSize|smallestScreenSize|uiMode|screenLayout"
             android:windowSoftInputMode="adjustResize">

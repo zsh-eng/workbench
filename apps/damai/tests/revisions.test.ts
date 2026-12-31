@@ -1,5 +1,5 @@
 import { it, expect } from "vite-plus/test";
-import { labels, waveform, seek } from "../src/shell/revisions";
+import { labels, phoneLabels, waveform, seek } from "../src/shell/revisions";
 import type { HistoryRow } from "../src/vault/history";
 const row = (at?: number, magnitude = 0): HistoryRow => ({
   at,
@@ -15,20 +15,20 @@ it("disambiguates the repeated autumn hour without inventing a date for undated 
     "en-US",
     "America/New_York",
   );
-  expect(times[0].title).toBe("01:15:03");
+  expect(times[0].title).toMatch(/^1:15\sAM$/);
   expect(times[0].title).toBe(times[1].title);
   expect(times[0].caption).toContain("EDT");
   expect(times[1].caption).toContain("EST");
   expect(times[2].caption).toBe("Time not recorded");
-  expect(times[3].caption).toBe("Fieldwork sample");
+  expect(times[3].caption).toBe("Time not recorded");
 });
 it("honors local midnight and spring-forward", () => {
   const start = Date.parse("2026-03-08T06:59:59Z");
-  const series = labels([row(start), row(start + 1000)], "en-US", "America/New_York");
-  expect(series.map((r) => r.title)).toEqual(["01:59:59", "03:00:00"]);
+  const series = labels([row(start), row(start + 1000)], "en-GB", "America/New_York");
+  expect(series.map((r) => r.title)).toEqual(["01:59", "03:00"]);
   expect(
-    labels([row(Date.parse("2026-03-07T16:00:00Z"))], "en-US", "Asia/Singapore")[0].title,
-  ).toBe("00:00:00");
+    labels([row(Date.parse("2026-03-07T16:00:00Z"))], "en-GB", "Asia/Singapore")[0].title,
+  ).toBe("00:00");
 });
 it("keeps the peak in a crowded timeline and selects exact endpoints", () => {
   const revisions = Array.from({ length: 512 }, (_, i) => row(i, i === 29 ? 4096 : 0));
@@ -43,4 +43,24 @@ it("keeps the peak in a crowded timeline and selects exact endpoints", () => {
       for (let i = 0; i <= n; i++) expect(seek((i * w) / Math.max(1, n), w, n)).toBe(i);
     }
   }
+});
+
+it("qualifies the earliest phone stop only if the history was capped", () => {
+  const revisions = [row(1000), row(2000)];
+  expect(phoneLabels(revisions, false)).toEqual(labels(revisions));
+  const shown = phoneLabels(revisions, true);
+  expect(shown[0].caption).toEqual(labels(revisions)[0].caption + " · Recent only");
+  expect(shown[1]).toEqual(labels(revisions)[1]);
+});
+
+it("uses a consistent, localized clock for close edits and labels only fixture dates as samples", () => {
+  const at = Date.parse("2026-04-07T09:31:15Z");
+  expect(
+    labels([row(at), row(at + 5000), row(at + 120000)], "en-GB", "UTC").map((s) => s.title),
+  ).toEqual(["09:31:15", "09:31:20", "09:33:15"]);
+  const samples: HistoryRow[] = [{ ...row(), source: "sample", exampleAt: at }, row(at + 60000)];
+  expect(labels(samples, "en-GB", "UTC").map((s) => s.title)).toEqual(["09:31", "09:32"]);
+  const stamps = phoneLabels(samples, false);
+  expect(stamps[0].caption).toContain("Sample");
+  expect(stamps[1].caption).not.toContain("Sample");
 });

@@ -1,12 +1,16 @@
 import { VaultIndex } from "./index";
+import { parseNote } from "./links";
 import type { NoteLink, SearchEntry, SearchOptions } from "./types";
 
+// The sidebar can stay open while Quick open or link completion is searching.
+export type SearchChannel = "interactive" | "sidebar";
 export type Operation =
   | { type: "write"; reset: boolean; entries: SearchEntry[]; removed: readonly string[] }
-  | { type: "search"; query: string; options: SearchOptions }
+  | { type: "search"; query: string; options: SearchOptions; channel?: SearchChannel }
   | { type: "metadata" | "outgoing" | "backlinks"; id: string }
+  | { type: "draftHeadings"; text: string }
   | { type: "resolve"; id: string; destination: string; syntax: NoteLink["syntax"] }
-  | { type: "cancel" };
+  | { type: "cancel"; channel?: SearchChannel };
 
 interface Stamp {
   request: number;
@@ -38,7 +42,7 @@ export function createIndexHandler(
   now = () => performance.now(),
 ) {
   const index = new VaultIndex();
-  let latest = 0;
+  const latest = { interactive: 0, sidebar: 0 };
   let revision = 0;
   let tail = Promise.resolve();
   let start = now();
@@ -61,6 +65,10 @@ export function createIndexHandler(
     switch (op.type) {
       case "metadata":
         return index.metadata(op.id);
+      case "draftHeadings":
+        // A draft can change Markdown structure without touching the heading's
+        // characters. Inspect it without publishing the draft to vault search.
+        return parseNote("", op.text).metadata.headings;
       case "outgoing":
         return index.outgoing(op.id);
       case "backlinks":
@@ -69,7 +77,7 @@ export function createIndexHandler(
         return index.resolve(op.id, op.destination, op.syntax);
       case "search": {
         const iterator = index.steps(op.query, op.options);
-        while (op.request === latest) {
+        while (op.request === latest[op.channel ?? "interactive"]) {
           const result = iterator.next();
           if (result.done) return result.value;
           if (now() - start >= 6) {
@@ -83,7 +91,8 @@ export function createIndexHandler(
   }
 
   return (op: Request) => {
-    if (op.type === "search" || op.type === "cancel") latest = op.request;
+    if (op.type === "search" || op.type === "cancel")
+      latest[op.channel ?? "interactive"] = op.request;
     if (op.type === "cancel") return;
     const { request, revision } = op;
     tail = tail.then(async () => {

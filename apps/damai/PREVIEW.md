@@ -11,6 +11,19 @@ browser profile. To start fresh, choose **Settings → Vaults → New vault**.
 Under **Import**, choose **Folder** to copy files into the selected vault. The
 originals stay where they are.
 
+## Journal
+
+Switch from **Notes** to **Journal** to write a message or attach a photo,
+recording or location. Choose **Document** to write a longer Markdown entry
+with its own title. Find it again in **Documents** or on the day you sent it.
+
+All vaults on this installation share one Journal. It has its own storage.
+The vault ZIP and the Notes hub leave it out. To keep a copy, choose
+**Sync & backup → Back up to file**. The unencrypted `.tar` includes original
+files and earlier versions. It excludes unsent drafts. Keep it private.
+Verify the file in an empty, unpaired Journal in a second browser profile
+before clearing any data.
+
 ## Keep your work
 
 Damai saves notes and attachments in this browser profile on this Mac.

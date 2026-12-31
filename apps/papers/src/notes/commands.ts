@@ -121,8 +121,16 @@ export const commands = {
   task: prefix("- [ ] "),
   strike: surround("~~"),
 };
-export function insertQuote(view: EditorView, mark: Mark, pdf?: FileRef, title?: string) {
-  const { from, to } = view.state.selection.main;
+export function insertQuote(
+  view: EditorView,
+  mark: Mark,
+  pdf?: FileRef,
+  { title, append = false }: { title?: string; append?: boolean } = {},
+) {
+  // An invisible selection in a parked note is never consent to replace it.
+  const { from, to } = append
+    ? { from: view.state.doc.length, to: view.state.doc.length }
+    : view.state.selection.main;
   const page = mark.pageLabel || mark.anchors[0]?.page;
   const pageName = page ? "Page " + String(page).replace(/[\\[\]\r\n]/g, "") : "Passage";
   const label = title
@@ -267,7 +275,6 @@ function libraryLinks({ papers, notes, visits }: ReturnType<Links>) {
 }
 export const shortcuts = (links: Links, pick: () => void) => [
   keymap.of([
-    { key: "Mod-b", run: commands.bold },
     { key: "Mod-i", run: commands.italic },
     { key: "Mod-k", run: commands.link },
     { key: "Mod-Shift-x", run: commands.strike },

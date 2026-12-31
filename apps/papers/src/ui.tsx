@@ -63,11 +63,13 @@ export function Modal({
   close,
   children,
   className = "",
+  header = true,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   className?: string;
+  header?: boolean;
 }) {
   const el = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -103,12 +105,14 @@ export function Modal({
         }
       }}
     >
-      <div className="modal-head">
-        <h2>{title}</h2>
-        <IconButton label="Close" onClick={close}>
-          <X />
-        </IconButton>
-      </div>
+      {header && (
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <IconButton label="Close" onClick={close}>
+            <X />
+          </IconButton>
+        </div>
+      )}
       {children}
     </dialog>
   );

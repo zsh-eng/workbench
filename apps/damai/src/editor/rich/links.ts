@@ -14,6 +14,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { directory } from "../../vault/records";
 import { escapeWiki } from "../../search/links";
 import type { LiveApi } from "../live";
+import { editOnPhone } from "../phone-writing";
 
 export type Reference = {
   syntax: "wiki" | "markdown";
@@ -194,6 +195,7 @@ export const linkAttrs = (ref: Reference, reading: boolean): Record<string, stri
 
 export function editAt(view: EditorView, pos: number) {
   if (view.state.readOnly || view.composing) return;
+  if (editOnPhone(view, pos)) return;
   view.dispatch({
     selection: { anchor: Math.min(pos, view.state.doc.length) },
     userEvent: "select.pointer",
@@ -278,7 +280,7 @@ export function navigation(api: LiveApi) {
       keydown(event, view) {
         const el = linkElement(event);
         if (
-          !view.state.readOnly ||
+          (!view.state.readOnly && view.state.facet(EditorView.editable)) ||
           !el ||
           event.key !== "Enter" ||
           event.altKey ||

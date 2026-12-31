@@ -11,43 +11,57 @@ export function labels(rows: HistoryRow[], locale?: string, timeZone?: string) {
     year: "numeric",
     timeZone,
   });
+  const time = (row: HistoryRow) => (row.source === "sample" ? row.exampleAt : row.at);
+  // Keep the clock's width and precision steady while scrubbing. Use
+  // seconds throughout a run only when minutes would hide a quick edit.
+  const minutes = new Set<number>();
+  const seconds = rows.some((row) => {
+    const at = time(row);
+    if (at === undefined) return false;
+    const minute = Math.floor(at / 60000);
+    if (minutes.has(minute)) return true;
+    minutes.add(minute);
+    return false;
+  });
   const clock = new Intl.DateTimeFormat(locale, {
-    hourCycle: "h23",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
+    timeStyle: seconds ? "medium" : "short",
     timeZone,
   });
   const zone = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" });
   const seen = new Map<string, number>();
   const ambiguous = new Set<string>();
   const parts = rows.map((row, i) => {
-    if (row.source === "sample")
-      return {
-        title: "Draft " + String(i + 1).padStart(2, "0"),
-        caption: "Fieldwork sample",
-        id: "",
-      };
-    if (row.at === undefined)
+    const at = time(row);
+    if (at === undefined)
       return {
         title: row.source === "current" ? "Latest" : "Version " + (i + 1),
         caption: "Time not recorded",
         id: "",
       };
-    const title = clock.format(row.at),
-      caption = day.format(row.at);
+    const title = clock.format(at),
+      caption = day.format(at);
     const id = caption + " " + title;
     const first = seen.get(id);
-    if (first !== undefined && Math.abs(row.at - first) > 1000) ambiguous.add(id);
-    else if (first === undefined) seen.set(id, row.at);
+    if (first !== undefined && Math.abs(at - first) > 1000) ambiguous.add(id);
+    else if (first === undefined) seen.set(id, at);
     return { title, caption, id };
   });
   return parts.map(({ title, caption, id }, i) => {
     const suffix = ambiguous.has(id)
-      ? zone.formatToParts(rows[i].at).find((p) => p.type === "timeZoneName")?.value
+      ? zone.formatToParts(time(rows[i])).find((p) => p.type === "timeZoneName")?.value
       : undefined;
     return { title, caption: suffix ? caption + " · " + suffix : caption };
   });
+}
+
+// Both phone dials describe the boundary on the oldest available stop.
+export function phoneLabels(rows: HistoryRow[], limited: boolean) {
+  const stamps = labels(rows);
+  stamps.forEach((stamp, i) => {
+    if (rows[i].source === "sample") stamp.caption += " · Sample";
+  });
+  if (limited && stamps.length) stamps[0].caption += " · Recent only";
+  return stamps;
 }
 
 // Limit work on narrow screens. Each stroke represents the largest change
