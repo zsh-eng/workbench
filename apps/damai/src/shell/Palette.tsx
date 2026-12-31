@@ -43,19 +43,22 @@ const s = stylex.create({
     width: "min(620px,calc(100vw - 28px))",
     // The dialog has intrinsic height. A percentage max-height on its child
     // resolves to zero in WebKit, even when a viewport limit is available.
-    // Header + footer + list padding + group + eight compact rows.
-    height: "min(var(--palette-height,444px),calc(var(--screen,100dvh) - 90px))",
+    // 46px header + 34px footer + 12px list padding + 22px heading.
+    "--palette-row": d.row,
+    "@media(pointer:coarse)": { "--palette-row": "47px" },
+    height:
+      "min(calc(114px + var(--palette-rows,10) * var(--palette-row)),calc(var(--screen,100dvh) - 90px))",
     display: "flex",
     flexDirection: "column",
   },
   header: {
-    height: 56,
+    height: 46,
     flexShrink: 0,
     display: "flex",
     alignItems: "center",
-    gap: 10,
-    paddingInlineStart: 20,
-    paddingInlineEnd: 14,
+    gap: 8,
+    paddingInlineStart: 16,
+    paddingInlineEnd: 8,
     color: t.faint,
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
@@ -190,6 +193,7 @@ const s = stylex.create({
     color: t.muted,
     height: 38,
     paddingInlineStart: 14,
+    paddingInlineEnd: 12,
     fontWeight: 580,
     marginTop: 3,
   },
@@ -206,6 +210,7 @@ const s = stylex.create({
     paddingBottom: "max(12px,env(safe-area-inset-bottom))",
     paddingInline: 9,
     paddingTop: 0,
+    scrollPaddingBlock: 8,
   },
   mobileSnippet: { fontSize: "14px", marginTop: 4 },
 
@@ -216,14 +221,14 @@ const s = stylex.create({
     flexGrow: 1,
     color: t.ink,
     outlineStyle: "none",
-    fontSize: d.title,
+    fontSize: "15px",
     letterSpacing: "-.015em",
     caretColor: t.accent,
   },
   tabs: { gap: 2, flexShrink: 0 },
   mode: {
-    height: 28,
-    paddingInline: 10,
+    height: 26,
+    paddingInline: 8,
     fontSize: d.small,
     fontWeight: 500,
     borderRadius: d.m,
@@ -232,28 +237,28 @@ const s = stylex.create({
     "@media(pointer:coarse)": { height: 38, paddingInline: 13 },
   },
   group: {
-    paddingInline: 12,
-    height: 28,
+    paddingInline: 10,
+    height: 22,
     display: "flex",
     alignItems: "center",
     color: t.faint,
     fontWeight: 500,
     fontSize: d.small,
   },
-  nextGroup: { marginTop: 8 },
+  nextGroup: { marginTop: 5 },
   pinnedHeading: {
     position: "sticky",
     top: 0,
-    height: 36,
-    paddingBlockStart: 8,
+    height: 28,
+    paddingBlockStart: 6,
     zIndex: 1,
     backgroundColor: t.pop,
   },
-  pinnedList: { paddingBlockStart: 0, scrollPaddingBlockStart: 36 },
+  pinnedList: { paddingBlockStart: 0, scrollPaddingBlockStart: 28 },
   list: {
-    paddingInline: 8,
-    paddingBlock: 8,
-    scrollPaddingBlock: 8,
+    paddingInline: 6,
+    paddingBlock: 6,
+    scrollPaddingBlock: 6,
     flexGrow: 1,
     flexBasis: 0,
     overscrollBehavior: "contain",
@@ -263,22 +268,26 @@ const s = stylex.create({
   result: {
     display: "flex",
     width: "100%",
-    minHeight: 38,
+    minHeight: "var(--palette-row)",
     borderRadius: d.m,
     alignItems: "center",
-    gap: 10,
-    paddingInline: 12,
-    paddingBlock: 6,
-    fontSize: "14px",
+    gap: 8,
+    paddingInline: 10,
+    paddingBlock: 4,
+    fontSize: d.ui,
     color: t.ink,
   },
   // Offscreen desktop rows already have a minimum height. Their contents can
   // wait until the browser brings them near the scrolling viewport.
   offscreen: { contentVisibility: "auto", containIntrinsicBlockSize: "auto 0px" },
-  touch: { "@media(pointer:coarse)": { minHeight: 47, fontSize: "15px" } },
-  preview: { minHeight: 62 },
+  touch: { "@media(pointer:coarse)": { fontSize: "15px" } },
+  preview: { minHeight: 50 },
   hover: { "@media (hover:hover)": { ":hover": { backgroundColor: t.hover } } },
   active: { backgroundColor: t.chosen },
+  desktopActive: {
+    backgroundColor: t.accentSoft,
+    "@media (forced-colors:active)": { outline: "2px solid Highlight", outlineOffset: -2 },
+  },
   info: { gap: 12, alignItems: "baseline" },
   icon: { color: t.muted, flexShrink: 0 },
   name: { fontWeight: 500, lineHeight: 1.4 },
@@ -316,11 +325,11 @@ const s = stylex.create({
     flexShrink: 0,
     display: "flex",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     backgroundColor: t.panel,
-    height: 40,
-    paddingInlineStart: 20,
-    paddingInlineEnd: 14,
+    height: 34,
+    paddingInlineStart: 16,
+    paddingInlineEnd: 10,
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: t.border,
@@ -472,7 +481,7 @@ const Result = memo(function Result({
         !mobile && !selected && s.hover,
         mobile && s.resultMobile,
         material && s.resultMaterial,
-        selected && showSelection && s.active,
+        selected && showSelection && (mobile ? s.active : s.desktopActive),
       )}
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => choose(row, e.metaKey || e.ctrlKey || e.altKey)}
@@ -799,9 +808,7 @@ export function Palette({
   const bounds =
     mobile || capacity === undefined
       ? undefined
-      : ({
-          "--palette-height": Math.min(444, 140 + Math.max(1, capacity) * 38) + "px",
-        } as React.CSSProperties);
+      : ({ "--palette-rows": Math.max(1, Math.min(10, capacity)) } as React.CSSProperties);
   const hasModes = mode === "open" || mode === "search" || mode === "commands";
   const grouped = mode === "commands" && !query.trim();
   const switcher = hasModes && (
@@ -913,7 +920,7 @@ export function Palette({
           </>
         ) : (
           <>
-            <Symbol size={18} aria-hidden />
+            <Symbol size={16} aria-hidden />
             {input}
             {switcher}
           </>

@@ -72,7 +72,11 @@ const s = stylex.create({
     animationName: "none",
     "::backdrop": { backgroundColor: "transparent", animationName: "none" },
   },
-  high: { marginTop: "min(14dvh,104px)" },
+  high: {
+    marginTop: "min(14dvh,104px)",
+    animationName: "none",
+    "::backdrop": { animationName: "none", opacity: 0.6 },
+  },
   floating: {
     position: "fixed",
     marginBlock: 0,
