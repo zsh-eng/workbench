@@ -334,6 +334,18 @@ export async function continuity({ page, world, row, origin, check }) {
   try {
     const label = page.getByText("Loading earlier messages…", { exact: true });
     const bounds = await earlier.boundingBox();
+    check(
+      "history: the full reading column opens earlier messages",
+      await earlier.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const column = el.parentElement.getBoundingClientRect();
+        return (
+          box.height >= 44 &&
+          Math.abs(box.width - column.width) < 1 &&
+          getComputedStyle(el).justifyContent === "center"
+        );
+      }),
+    );
     await earlier.click();
     await started;
     check("history: no flash on the first frame of a page read", await label.isHidden());

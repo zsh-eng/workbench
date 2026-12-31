@@ -13,7 +13,7 @@ import type { ReadingFile } from "@/v2/app/use-file-window";
 import { ThreadFiles } from "@/v2/primitives/markdown/ThreadFile";
 import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Thread } from "@/shared/threads";
 import { SessionAgents, agentsOf } from "@/v2/app/SessionAgents";
 import { ComposerBanner } from "@/v2/app/ComposerBanner";
@@ -110,6 +110,7 @@ export function ThreadWorkspace({
     drafts.queued,
     onNotice,
   );
+  const panelId = useId();
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
   const activeAgent = agents.find((agent) => agent.id === agentId);
@@ -214,13 +215,19 @@ export function ThreadWorkspace({
     <div {...stylex.props(styles.workspace, hidden && styles.hidden)}>
       <main {...stylex.props(styles.main, rightExpanded && styles.hidden)}>
         <SessionAgents
+          panelId={panelId}
           agents={agents}
           active={activeAgent}
           select={selectAgent}
           now={now}
           seq={streamState.seq}
         />
-        <div {...stylex.props(styles.main, activeAgent && styles.hidden)}>
+        <div
+          {...(agents.length && !activeAgent
+            ? { id: panelId, role: "tabpanel", "aria-labelledby": panelId + "-tab" }
+            : {})}
+          {...stylex.props(styles.main, activeAgent && styles.hidden)}
+        >
           <ThreadFiles value={references}>
             <SessionThreadView
               positions={positions}

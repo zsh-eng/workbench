@@ -1,12 +1,11 @@
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
 import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
-import { Button } from "@/v2/primitives/controls";
+import { tooltip } from "@/v2/primitives/Tooltip";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
-import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
-import { tokens } from "@/v2/theme/tokens.stylex";
+import { font, tokens } from "@/v2/theme/tokens.stylex";
 import type { SessionItem } from "@/web/data/session-store";
 
 type Agent = Extract<SessionItem, { kind: "tool" }> & { parentId: string | null };
@@ -27,18 +26,21 @@ export function agentsOf(
 
 /** A child is read-only. Its parent stays mounted with the draft and scroll position. */
 export function SessionAgents({
+  panelId,
   agents,
   active,
   select,
   seq,
   now,
 }: {
+  panelId: string;
   agents: Agent[];
   active: Agent | undefined;
   select: (id: string | null) => void;
   seq: number;
   now: number;
 }) {
+  const list = useRef<HTMLDivElement>(null);
   const [positions] = useState<ReadingPositions>(() => new Map());
   const child = useMemo(
     () =>
@@ -56,63 +58,166 @@ export function SessionAgents({
     [active, seq],
   );
   if (!agents.length) return null;
+  // Main stays reachable while long agent names scroll. One Tab stop for the row.
+  function tab(agent: Agent | null, index: number) {
+    const id = agent?.id ?? null;
+    const selected = id === (active?.id ?? null);
+    const status = agent?.call.status;
+    const working = status === "pending" || status === "in_progress";
+    const failed = status === "failed";
+    const state = failed ? "Failed" : working ? "Working" : "Done";
+    const title = agent?.call.title ?? "Main";
+    return (
+      <button
+        key={id ?? "main"}
+        type="button"
+        role="tab"
+        ref={agent && selected ? revealSelected : undefined}
+        id={selected ? panelId + "-tab" : undefined}
+        aria-controls={panelId}
+        aria-selected={selected}
+        aria-label={agent ? title + ", " + state : undefined}
+        tabIndex={selected ? 0 : -1}
+        {...tooltip(agent ? title + " · " + state : undefined)}
+        onClick={() => select(id)}
+        onKeyDown={(event) => {
+          if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing)
+            return;
+          const count = agents.length + 1;
+          let next;
+          switch (event.key) {
+            case "ArrowRight":
+              next = (index + 1) % count;
+              break;
+            case "ArrowLeft":
+              next = (index + count - 1) % count;
+              break;
+            case "Home":
+              next = 0;
+              break;
+            case "End":
+              next = count - 1;
+              break;
+            case "Escape":
+              if (!agent) return;
+              next = agents.findIndex((a) => a.id === agent.parentId) + 1;
+              break;
+            default:
+              return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          select(agents[next - 1]?.id ?? null);
+          list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+        }}
+        {...stylex.props(styles.tab, selected && styles.selected)}
+      >
+        {agent && (
+          <span
+            aria-hidden="true"
+            {...stylex.props(styles.dot, working && styles.live, failed && styles.failed)}
+          />
+        )}
+        <span {...stylex.props(text.truncate)}>{title}</span>
+      </button>
+    );
+  }
   return (
     <>
-      <nav aria-label="Session and subagents" {...stylex.props(styles.bar)}>
-        {active ? (
-          <>
-            <Button variant="ghost" onClick={() => select(active.parentId)} xstyle={styles.button}>
-              <V2Icon name="arrow-left" size={14} /> Back to parent
-            </Button>
-            <span {...stylex.props(text.truncate)}>{active.call.title}</span>
-          </>
-        ) : (
-          <>
-            <span>Subagents</span>
-            {agents.map((agent) => (
-              <Button
-                key={agent.id}
-                variant="ghost"
-                title={agent.call.title}
-                onClick={() => select(agent.id)}
-                xstyle={styles.button}
-              >
-                <V2Icon name="fork" size={13} />
-                <span {...stylex.props(text.truncate)}>{agent.call.title}</span>
-              </Button>
-            ))}
-          </>
-        )}
-      </nav>
+      <div
+        ref={list}
+        role="tablist"
+        aria-label="Session and subagents"
+        {...stylex.props(styles.bar)}
+      >
+        {tab(null, 0)}
+        <div {...stylex.props(styles.strip)}>
+          {agents.map((agent, index) => tab(agent, index + 1))}
+        </div>
+      </div>
       {child && (
-        <SessionThreadView
-          key={child.threadId}
-          positions={positions}
-          height="100%"
-          store={child}
-          now={now}
-          hideComposer
-          triggerOptions={[]}
-        />
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={panelId + "-tab"}
+          {...stylex.props(styles.child)}
+        >
+          <SessionThreadView
+            key={child.threadId}
+            positions={positions}
+            height="100%"
+            store={child}
+            now={now}
+            hideComposer
+            triggerOptions={[]}
+          />
+        </div>
       )}
     </>
   );
 }
 
+// Keep the selected child visible on narrow layouts. Scrolling just the strip
+// leaves Main, the transcript and the page in place.
+function revealSelected(tab: HTMLButtonElement | null) {
+  const strip = tab?.parentElement;
+  if (!tab || !strip) return;
+  const reveal = () => {
+    const bounds = tab.getBoundingClientRect();
+    const box = strip.getBoundingClientRect();
+    if (bounds.left < box.left) strip.scrollLeft += bounds.left - box.left;
+    else if (bounds.right > box.right) strip.scrollLeft += bounds.right - box.right;
+  };
+  reveal();
+  const observer = new ResizeObserver(reveal);
+  observer.observe(strip);
+  return () => observer.disconnect();
+}
+
 const styles = stylex.create({
   bar: {
     display: "flex",
-    alignItems: "center",
-    gap: 6,
-    paddingInline: 16,
-    paddingBlock: 4,
-    overflowX: "auto",
-    color: tokens.muted,
-    fontSize: 12,
     flexShrink: 0,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: tokens.line,
+    minWidth: 0,
+    paddingInlineStart: 10,
+    boxShadow: `inset 0 -1px 0 ${tokens.line}`,
   },
-  button: { maxWidth: 240, flexShrink: 0, color: tokens.text, fontSize: 12 },
+  strip: {
+    display: "flex",
+    minWidth: 0,
+    overflowX: "auto",
+    scrollbarWidth: "none",
+    overscrollBehaviorX: "contain",
+    paddingInlineEnd: 10,
+  },
+  tab: {
+    display: "flex",
+    alignItems: "center",
+    gap: 7,
+    paddingInline: 11,
+    paddingBlock: 0,
+    flexShrink: 0,
+    height: { default: 36, "@media (pointer: coarse)": 44 },
+    maxWidth: "min(232px, 100%)",
+    fontFamily: font.ui,
+    fontSize: 12.5,
+    fontWeight: 500,
+    color: { default: tokens.muted, ":hover": tokens.text },
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    cursor: "pointer",
+    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
+    outlineOffset: -3,
+  },
+  selected: { boxShadow: `inset 0 -2px 0 ${tokens.text}`, color: tokens.text },
+  dot: {
+    width: 6,
+    height: 6,
+    flexShrink: 0,
+    borderRadius: "50%",
+    backgroundColor: tokens.lineStrong,
+  },
+  live: { backgroundColor: tokens.accent },
+  failed: { backgroundColor: tokens.red },
+  child: { display: "flex", flexDirection: "column", flex: "1", minHeight: 0 },
 });

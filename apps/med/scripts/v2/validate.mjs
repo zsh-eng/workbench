@@ -292,18 +292,60 @@ const groups = {
     if (!opened.ok()) throw new Error("Could not open the glossary fixture: " + opened.status());
     const { thread } = await opened.json();
     await page.locator(`[data-sidebar-row="${thread.id}"]`).click({ timeout: 8000 });
-    const nav = page.getByRole("navigation", { name: "Session and subagents" });
-    await nav.getByRole("button").first().click({ timeout: 10000 });
+    const nav = page.getByRole("tablist", { name: "Session and subagents" });
+    const tabs = nav.getByRole("tab");
+    const main = nav.getByRole("tab", { name: "Main", exact: true });
+    await main.waitFor({ timeout: 10000 });
+    await input.fill("Keep this glossary draft.");
+    await tabs.nth(1).click();
     await page
       .getByText(/Only src.tides.ts names/)
       .first()
       .waitFor({ timeout: 5000 });
     await page.screenshot({ path: join(out, "subagent.png") });
-    await nav.getByRole("button", { name: "Back to parent" }).click();
+    const transcript = page.getByRole("tabpanel").getByRole("region", { name: "Conversation" });
+    check("the child transcript has room to read", (await transcript.boundingBox())?.height > 100);
     check(
-      "a child returns to its parent session",
-      (await input.isVisible()) && (await selected()).includes(thread.title),
+      "the child is read-only and its siblings stay visible",
+      !(await input.isVisible()) && (await tabs.count()) === 3,
     );
+    await tabs.nth(1).press("ArrowRight");
+    const current = nav.getByRole("tab", { selected: true });
+    check(
+      "arrow selects and focuses a sibling",
+      (await tabs.nth(2).getAttribute("aria-selected")) === "true" &&
+        (await current.evaluate((el) => el === document.activeElement && el.tabIndex === 0)),
+    );
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    const visible = await current.boundingBox();
+    const home = await main.boundingBox();
+    check(
+      "narrowing keeps Main and the selected child in view",
+      !!home &&
+        !!visible &&
+        home.x >= 0 &&
+        visible.x >= home.x + home.width - 1 &&
+        visible.x + visible.width <= 321,
+    );
+    await page.setViewportSize(size);
+    await current.press("Home");
+    check(
+      "Main restores the draft",
+      (await main.getAttribute("aria-selected")) === "true" &&
+        (await input.inputValue()) === "Keep this glossary draft." &&
+        (await selected()).includes(thread.title),
+    );
+    await main.press("End");
+    await current.press("Escape");
+    check(
+      "Escape returns from the last agent",
+      (await main.getAttribute("aria-selected")) === "true",
+    );
+    await input.fill("");
   },
   async links({ page, origin, check, selected, cli, world }) {
     // Use an agent's real handoff, including a file no section names.

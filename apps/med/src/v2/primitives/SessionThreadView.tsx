@@ -342,6 +342,7 @@ export function SessionThreadView({
                 variant="ghost"
                 aria-busy={earlier.state === "loading"}
                 disabled={earlier.state === "loading"}
+                xstyle={styles.earlier}
                 onClick={earlier.load}
               >
                 <ActionLabel
@@ -511,6 +512,11 @@ const styles = stylex.create({
     marginInline: "auto",
     paddingTop: 20,
     paddingBottom: 20 + FADE,
+  },
+  earlier: {
+    width: "100%",
+    height: 44,
+    transform: { default: "none", ":active:not(:disabled)": "none" },
   },
   // The height that the column keeps after a fold closed near its end.
   held: (minHeight: number) => ({ minHeight }),

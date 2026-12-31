@@ -26,9 +26,10 @@ open are **tabs**. All other threads are **archived**.
 
 The sidebar lists the tabs, one row each: **Pinned**, in the order you
 pinned them, then **Recent**, newest activity first. There is no grouping by
-repository. The sidebar lists the sessions that Med started or that you
-kept, the sessions that handed off a review, and those that worked in a
-registered repository in the last 7 days. A session that handed off several
+repository. The sidebar lists sessions started or kept in Med and sessions
+that handed off a review. A newly discovered session opens once if Med
+sees it working. Look in **Archived** for other recent sessions.
+A session that handed off several
 reviews, such as one for each branch, is one row; its session rail's
 **Reviews** lists them, newest first, and opens each one. The caret after
 the review's name in the review's header lists them too, also while the
@@ -64,6 +65,35 @@ as in Claude's desktop app.
 
 Tabs stay loaded and Med follows their agents. Archived threads are cold: Med
 does not load them or read their agents until you open one again.
+
+## Return to a desktop session
+
+On this Mac, Med can read local Codex and Claude Code transcripts. Register
+the checkout under **Sources**. With discovery on, Med looks for recent
+activity in registered repositories and worktrees over the last seven days.
+Up to 40 recent matches are considered at a time. A session that was already
+idle when Med found it can be in **Archived** even if you never archived it.
+Choose **Restore** to open it. A custom state folder starts with discovery
+off. Classic’s command palette can show or hide sessions not kept in Med.
+
+Use `med thread find "part of the title"` to look beyond this window.
+`med thread adopt <session-id> --open` keeps the session in Med without
+sending anything. A new message can resume a local Codex session through
+Codex when it is available. Check the notice above the composer if another
+app still has the session open. Ordinary ChatGPT chats do not provide a
+local Codex transcript.
+
+### Read subagents and earlier messages
+
+When a session has child transcripts, switch between **Main** and the
+agent tabs above the conversation. A blue dot means working. A red dot
+means failed. Child transcripts are read-only. **Main** keeps the draft
+and the reading position. With a tab focused, use the left and right
+arrows to switch, Home or End to reach the first or last tab, and Escape
+to go up one level.
+
+At the top of a long conversation, press anywhere on the **Load earlier
+messages** row to load the preceding page in place.
 
 ## Start a thread or return to a draft
 
