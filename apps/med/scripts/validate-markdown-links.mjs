@@ -81,6 +81,9 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(launch);
+  // Launch exchanges its fragment for a cookie. An immediate second
+  // navigation can cancel the request before the file gets that cookie.
+  await page.waitForURL((url) => !new URLSearchParams(url.hash.slice(1)).has("token"));
   await page.goto(`${origin}/file?${new URLSearchParams({ repo, path: "docs/note.md" })}`);
   // A Markdown file opens rendered, unless it showed its source before.
   const showPreview = async () => {

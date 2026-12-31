@@ -139,7 +139,7 @@ try {
     await context.addInitScript((name) => localStorage.setItem("med:theme:v1", name), theme);
     const page = await context.newPage();
     page.on("pageerror", (error) => pageErrors.push(error.message));
-    await page.goto(`${origin}/review/${id}${hash}`);
+    await page.goto(`${origin}/review/${id}?view=classic${hash}`);
     await page.locator('[data-review-status="ready"]').filter({ visible: true }).waitFor();
     await page.getByRole("radio", { name: "Pull request" }).click();
     return { page, view: page.getByRole("region", { name: "Pull request", exact: true }) };

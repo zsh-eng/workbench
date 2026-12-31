@@ -136,8 +136,16 @@ try {
 
   // A server with nothing registered opens on Sources, with what Med found.
   await page.goto(`${origin}/${new URL(url).hash}`);
-  await page.waitForURL("**/sources");
+  await page.waitForURL((address) => address.pathname === "/sources");
   await page.getByRole("heading", { name: "Sources", level: 1 }).waitFor();
+  const sources = page.getByRole("main", { name: "Sources" });
+  await sources.getByText("Found on this computer", { exact: true }).waitFor();
+  await sources.getByText("med", { exact: true }).waitFor();
+  await sources.getByText("Notes", { exact: true }).waitFor();
+
+  // The grouped discovery list and bulk Add below belong to Classic.
+  // Exercise both windows against the same initially empty service.
+  await page.goto(`${origin}/sources?view=classic`);
   const found = page.getByRole("region", { name: "Found on this computer" });
   const registered = page.getByRole("list", { name: "Sources" });
   await found.getByRole("listitem").first().waitFor();
@@ -176,7 +184,7 @@ try {
   const narrow = await context.newPage();
   narrow.on("pageerror", (error) => pageErrors.push(error.message));
   await narrow.setViewportSize({ width: 390, height: 844 });
-  await narrow.goto(`${origin}/sources`);
+  await narrow.goto(`${origin}/sources?view=classic`);
   const narrowFound = narrow.getByRole("region", { name: "Found on this computer" });
   await narrowFound.getByRole("listitem").first().waitFor();
   const overflow = await narrow.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -213,7 +221,7 @@ try {
   await page.getByRole("heading", { name: "Add a repository to start" }).waitFor();
   await run("add", join(home, "Projects", "old-blog"));
   await page.goBack();
-  await page.waitForURL("**/sources");
+  await page.waitForURL((address) => address.pathname === "/sources");
   await registered.getByText("old-blog", { exact: true }).waitFor();
   assert.deepEqual(await rows(registered), [{ name: "old-blog", place: "~/Projects", branch: "" }]);
   assert.equal(await found.count(), 0);
@@ -223,7 +231,7 @@ try {
   await page.waitForURL((address) => address.pathname === "/");
   await page.locator('[data-review-status="ready"]:visible').waitFor();
   await page.goBack();
-  await page.waitForURL("**/sources");
+  await page.waitForURL((address) => address.pathname === "/sources");
 
   // Add sources… shows the section and gives it the focus.
   await page.getByRole("button", { name: "Add sources…" }).click();
@@ -300,14 +308,19 @@ try {
   await registered.getByText("med", { exact: true }).click();
   await page.waitForURL((address) => address.pathname === "/");
   await page.locator('[data-review-status="ready"]:visible').waitFor();
+  // A reload without a view selection opens the default window.
+  await page.goto(`${origin}/?view=classic`);
+  await page.locator('[data-review-status="ready"]:visible').waitFor();
   await page.reload();
   await page.locator('[data-review-status="ready"]:visible').waitFor();
   assert.equal(new URL(page.url()).pathname, "/");
-  assert.equal(await page.evaluate(() => localStorage.getItem("med:welcomed")), "1");
+  await page.goto(origin);
+  await page.waitForFunction(() => localStorage.getItem("med:welcomed") === "1");
+  assert.equal(new URL(page.url()).pathname, "/");
 
   // Open at login is in Settings. The login item goes to the fixture home's
   // LaunchAgents and nowhere else.
-  await page.goto(`${origin}/settings/sources`);
+  await page.goto(`${origin}/settings/sources?view=classic`);
   const agents = join(home, "Library", "LaunchAgents");
   if (process.platform === "darwin") {
     const toggle = page.getByRole("switch", { name: "Open at login" });

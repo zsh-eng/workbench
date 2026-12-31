@@ -84,6 +84,9 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(launch);
+  // Launch exchanges its fragment for a cookie. An immediate second
+  // navigation can cancel the request before the file gets that cookie.
+  await page.waitForURL((url) => !new URLSearchParams(url.hash.slice(1)).has("token"));
   await page.goto(
     `${new URL(launch).origin}/file?${new URLSearchParams({ repo, path: "sample.ts" })}`,
   );
