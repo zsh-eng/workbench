@@ -563,6 +563,8 @@
       },
       "devDependencies": {
         "@types/hast": "3.0.4",
+        "hast-util-to-html": "9.0.5",
+        "linkedom": "0.18.13",
       },
     },
     "packages/markdown-words": {

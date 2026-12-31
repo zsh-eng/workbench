@@ -12,11 +12,16 @@
     "./math": "./math.ts",
     "./marks.css": "./marks.css"
   },
+  "scripts": {
+    "test": "bun test"
+  },
   "dependencies": {
     "@workbench/markdown-words": "workspace:*",
     "marked": "18.4.5"
   },
   "devDependencies": {
-    "@types/hast": "3.0.4"
+    "@types/hast": "3.0.4",
+    "hast-util-to-html": "9.0.5",
+    "linkedom": "0.18.13"
   }
 }

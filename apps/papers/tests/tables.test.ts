@@ -78,6 +78,10 @@ it("uses the selected source column, even with escaped pipes and partial rows", 
   expect(cellOffset(source, 0, 2)).toBe(source.indexOf("Third"));
   expect(cellOffset(source, 1, 2)).toBe(source.lastIndexOf("5 ms"));
   expect(cellOffset(source, 2, 1)).toBe(source.indexOf("second"));
-  expect(cellOffset(source, 3, 2)).toBe(source.length);
+  expect(cellOffset(source, 3, 2)).toBe(source.indexOf("short"));
+  expect(cellOffset(source + " | ", 3, 2)).toBe(source.length + 3);
+  expect(cellOffset(source.replace("short | row", "a || b"), 3, 1)).toBe(
+    source.indexOf("short") + 3,
+  );
   expect(cellOffset(source, 4, 0)).toBe(0);
 });

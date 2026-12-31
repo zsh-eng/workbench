@@ -1,10 +1,11 @@
 import type { Element, ElementContent, Root, RootContent } from "hast";
 import { formatWords } from "@workbench/markdown-words/format";
-export { isUnclosedFence } from "./fences";
 import { details } from "./details";
 import { parseWords, rawHtml, renderWords, wordsRoot } from "@workbench/markdown-words";
 import { prepareMath } from "./math";
 import { escapeWiki, wikiLinks } from "./wiki";
+
+export { isUnclosedFence } from "./fences";
 
 /** Promotes standalone single-line `$$...$$` / `\[...\]` paragraphs to display math
  * without shifting source line numbers. */

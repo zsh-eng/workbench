@@ -1,4 +1,4 @@
-import { Marked, type TokenizerAndRendererExtension } from "marked";
+import { Marked, type Token, type TokenizerAndRendererExtension } from "marked";
 
 // Tokenize TeX before Markdown can eat its escapes, subscripts and emphasis.
 // Code spans and fences stay literal. Display math can contain blank lines.
@@ -77,8 +77,10 @@ export function linksTo(text: string, path: string) {
 // Stable documents and CodeMirror previews use the same lexer. Keep note
 // hard breaks and TeX separate from plain article and excerpt semantics.
 const article = new Marked({ gfm: true });
-export function documentTokens(source: string) {
-  return article.lexer(source);
+export function documentTokens(source: string, visit?: (token: Token) => void) {
+  const tokens = article.lexer(source);
+  if (visit) void article.walkTokens(tokens, visit);
+  return tokens;
 }
 
 // The host must resolve its assets and sanitize even when the source was

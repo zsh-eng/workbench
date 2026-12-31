@@ -1,4 +1,4 @@
-import { marked } from "marked";
+import { documentTokens } from "@workbench/markdown-reader/document";
 import { z } from "zod/mini";
 
 // Inputs are the nonblank lines produced by pdftotext -layout, preserving indent.
@@ -80,8 +80,7 @@ function distance(old: string, replacement: string) {
 // Separate edits and line joins can form markup that no fragment contains.
 // Use the reader's Markdown grammar. Printed URLs may remain unchanged.
 function checkMarkup(body: string, original: string) {
-  const tokens = marked.lexer(body);
-  void marked.walkTokens(tokens, (token) => {
+  documentTokens(body, (token) => {
     if (
       (token.type === "html" && !/^<\/?sup>$/.test(token.raw)) ||
       (token.type === "link" && (token.raw.startsWith("[") || !original.includes(token.raw))) ||

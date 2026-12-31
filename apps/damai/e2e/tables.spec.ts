@@ -5,7 +5,7 @@ const sample = `# Request times
 
 | Tier | P95 | Result |
 | --- | --- | --- |
-| Cold | 18.4 ms | Miss |
+| Cold | 18.4 ms | <kbd>Esc</kbd> |
 | Warm | 5.3 ms | Hit |
 
 ## By region
@@ -30,6 +30,9 @@ test("tables use spare space on desktop and stay inside a split, with exact cell
     wide = tables.last();
   expect((await small.boundingBox())!.width).toBeLessThan(width * 0.8);
   expect((await wide.boundingBox())!.width).toBeGreaterThan(width + 100);
+  const shortcut = small.locator("kbd");
+  await expect(shortcut).toHaveText("Esc");
+  await expect(shortcut).toHaveCSS("border-bottom-width", "2px");
   const values = wide.locator("tbody tr").first().locator("td");
   await expect(values.nth(1)).toHaveCSS("text-align", "center");
   await expect(values.nth(3)).toHaveCSS("text-align", "right");

@@ -318,6 +318,13 @@ describe("Safe local preview DOM", () => {
     expect(host.querySelector("code")?.textContent).toBe("<kbd>Tax</kbd>");
     expect(host.querySelector("[onclick]")).toBeNull();
   });
+  it("keeps a truncated formatting pair literal without losing a nested reference", async () => {
+    browser();
+    const excerpt = await noteExcerpt("Look at <kbd/> and <kbd>the [[Journal]]", api);
+    expect(excerpt.querySelector("kbd")).toBeNull();
+    expect(excerpt.textContent).toContain("Look at <kbd/> and <kbd>the Journal");
+    expect(excerpt.querySelector("button")?.textContent).toBe("Journal");
+  });
   it("reserves known sizes before loading and adopts a late hint without reloading the image", async () => {
     const host = browser(),
       controller = new AbortController();

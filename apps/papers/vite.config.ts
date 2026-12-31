@@ -46,7 +46,7 @@ export default defineConfig({
   worker: { format: "es", plugins: () => [pdfParserFallback()] },
   build: { target: "es2023", chunkSizeWarningLimit: 800 },
   optimizeDeps: {
-    include: ["pdfjs-dist/legacy/build/pdf.mjs", "textglide", "dompurify", "marked", "katex"],
+    include: ["pdfjs-dist/legacy/build/pdf.mjs", "textglide", "dompurify", "katex"],
   },
   test: { include: ["tests/**/*.test.ts"], environment: "node" },
 });

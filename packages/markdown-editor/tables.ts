@@ -150,7 +150,10 @@ export function cellOffset(source: string, row: number, column: number) {
     else if (char === "|") column--;
   }
   while (pos < end && (source[pos] === " " || source[pos] === "\t")) pos++;
-  return Math.min(end, pos);
+  // Marked pads short rows with empty cells. A missing separator means
+  // there is no cell to place the caret in. Open the row at its start so
+  // typing never appends to the last value by accident.
+  return column > 0 ? start : Math.min(end, pos);
 }
 
 export function tableEditOffset(source: string, target: Element) {

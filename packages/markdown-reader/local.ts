@@ -18,7 +18,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
 // Render a small subset of parsed inline tokens. Never parse user HTML into
 // a live DOM, including HTML or Markdown images inside a table or transclusion.
 function inline(parent: HTMLElement, tokens: Token[], api: LocalContent) {
-  const stack: { name: string; parent: HTMLElement }[] = [];
+  let stack: { name: string; parent: HTMLElement; raw: string }[] | undefined;
   for (const token of tokens) {
     switch (token.type) {
       case "em":
@@ -58,15 +58,15 @@ function inline(parent: HTMLElement, tokens: Token[], api: LocalContent) {
           break;
         }
         if (pair.closing) {
-          if (stack.at(-1)?.name === pair.name) parent = stack.pop()!.parent;
+          if (stack?.at(-1)?.name === pair.name) parent = stack.pop()!.parent;
           else parent.append(token.raw);
         } else if (pair.mark === "br" || pair.mark === "wbr") {
           parent.append(document.createElement(pair.mark));
-        } else if (stack.length < 32) {
+        } else if ((stack?.length ?? 0) < 32) {
           const node = document.createElement(pair.mark);
           if (pair.mark === "kbd" || pair.mark === "sub" || pair.mark === "sup")
             node.setAttribute("data-md-mark", "");
-          stack.push({ name: pair.name, parent });
+          (stack ??= []).push({ name: pair.name, parent, raw: token.raw });
           parent.append(node);
           parent = node;
         }
@@ -78,6 +78,16 @@ function inline(parent: HTMLElement, tokens: Token[], api: LocalContent) {
       default:
         parent.append(token.raw);
     }
+  }
+  // A clipped excerpt can stop in the middle of a pair. Retain the
+  // literal opener and its original children, including local links.
+  while (stack?.length) {
+    const top = stack.pop()!;
+    const fragment = document.createDocumentFragment();
+    fragment.append(top.raw);
+    while (parent.firstChild) fragment.append(parent.firstChild);
+    parent.replaceWith(fragment);
+    parent = top.parent;
   }
 }
 

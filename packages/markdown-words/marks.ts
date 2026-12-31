@@ -19,5 +19,6 @@ export function inlineMark(html: string) {
   const tag = /^<(\/?)([a-z]+)\s*\/?>$/i.exec(html);
   const name = tag?.[2]?.toLowerCase() ?? "";
   const mark = marks.get(name);
-  return mark ? { name, mark, closing: Boolean(tag?.[1]) } : undefined;
+  if (!mark || (html.endsWith("/>") && mark !== "br" && mark !== "wbr")) return;
+  return { name, mark, closing: Boolean(tag?.[1]) };
 }
