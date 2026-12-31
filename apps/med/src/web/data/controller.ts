@@ -1184,13 +1184,23 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     }
     const abort = new AbortController();
     driftAbort = abort;
+    const generation = workspaceGeneration;
+    const selected = snapshot.savedTargetId;
     try {
       const { changed } = await api.json(
         `/api/reviews/${encodeURIComponent(saved.id)}/targets/${encodeURIComponent(target.id)}/drift`,
         driftSchema,
         { signal: abort.signal },
       );
-      if (abort.signal.aborted || disposed || snapshot.savedReview?.id !== saved.id) return;
+      if (
+        abort.signal.aborted ||
+        disposed ||
+        generation !== workspaceGeneration ||
+        !snapshot.savedView ||
+        snapshot.savedReview?.id !== saved.id ||
+        snapshot.savedTargetId !== selected
+      )
+        return;
       const next = changed ? target.id : null;
       if (snapshot.savedDrift !== next) update({ savedDrift: next });
     } catch {
@@ -1464,6 +1474,9 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       // `/api/branches` when the session response did not populate them.
       if (!session.repositories?.length) tasks.push(loadBranches());
       await Promise.all(tasks);
+      // Opening a checkout (including a fallback worktree) owns its own
+      // generation. A guard from before openWorkspace would always be stale.
+      if (savedTarget) await finishSavedSelection(savedTarget.id, generation);
     } catch (error) {
       if (disposed || generation !== workspaceGeneration) return;
       if (savedTarget && path) {
@@ -1758,6 +1771,17 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     }
   }
 
+  async function finishSavedSelection(id: string, generation: number) {
+    const current = () =>
+      !disposed &&
+      workspaceGeneration === generation &&
+      snapshot.savedView &&
+      snapshot.savedTargetId === id;
+    if (current() && performance.now() - savedReadAt > SAVED_FRESH_MS)
+      await refreshSavedMetadata().catch(() => {});
+    if (current()) void checkDrift();
+  }
+
   async function selectSavedTarget(id: string, preserveCheckout = false): Promise<void> {
     const target = snapshot.savedReview?.targets.find((entry) => entry.id === id);
     if (!target || disposed) return;
@@ -1767,16 +1791,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     // switcher back to the old branch.
     if (preserveCheckout && view) {
       await loadSavedTarget(target, false, true);
-      if (
-        !disposed &&
-        workspaceGeneration === gen &&
-        snapshot.savedTargetId === id &&
-        performance.now() - savedReadAt > SAVED_FRESH_MS
-      )
-        await refreshSavedMetadata().catch(() => {});
-      if (!disposed && workspaceGeneration === gen && snapshot.savedTargetId === id)
-        void checkDrift();
-      return;
+      return finishSavedSelection(id, gen);
     }
     // A review leads from the moment it is explicitly chosen, before its checkout loads.
     if (view) choose(undefined);
@@ -1818,19 +1833,11 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       snapshot.session?.repository.path === checkout &&
       snapshot.activeRepositoryId === target.repositoryId &&
       (!branch || snapshot.activeBranch === branch.name)
-    )
+    ) {
       await loadSavedTarget(target);
-    else await openWorkspace(checkout, branch, target.repositoryId, target);
-    // The review that the window just read needs no second read.
-    if (
-      !disposed &&
-      workspaceGeneration === gen &&
-      snapshot.savedTargetId === id &&
-      performance.now() - savedReadAt > SAVED_FRESH_MS
-    )
-      await refreshSavedMetadata().catch(() => {});
-    if (!disposed && workspaceGeneration === gen && snapshot.savedTargetId === id)
-      void checkDrift();
+      return finishSavedSelection(id, gen);
+    }
+    await openWorkspace(checkout, branch, target.repositoryId, target);
   }
 
   function preloadSources(path: string) {
