@@ -109,6 +109,10 @@ private final class WritingMarks: UIView {
         }
     }
 
+    func image(at point: CGPoint) -> UIImage? {
+        previews.first { $0.frame.contains(point) }?.image
+    }
+
     func marker(at point: CGPoint) -> Int? {
         for image in previews where image.frame.contains(point) { return image.tag }
         for box in boxes {
@@ -159,7 +163,10 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     var onScroll: ((CGFloat) -> Void)?
     var onLink: ((String, String, NSRange) -> Void)?
 
-    private let typography: NoteTypography
+    var onImage: ((UIImage) -> Void)?
+
+    private let reading: Bool
+    private var typography: NoteTypography
     private let font: String
     private let size, lineHeight: CGFloat
     private var live: Bool
@@ -168,17 +175,19 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     private var openingInset: CGFloat = 0
     private enum Tap {
         case link(String, String, NSRange)
+        case image(UIImage)
         case caret(Int)
     }
     private var pendingTap: Tap?
 
     init(text: String, selection: NSRange, font: String, size: CGFloat, lineHeight: CGFloat, live: Bool,
-         illustrations: [NoteTypography.Illustration] = []) {
+         illustrations: [NoteTypography.Illustration] = [], reading: Bool = false) {
         // A nil container creates a TextKit 2 stack. Accessing layoutManager
         // anywhere on this view would switch it to TextKit 1.
         let editor = WritingTextView(frame: .zero, textContainer: nil)
         self.typography = NoteTypography(drawsBullets: true, illustrations: illustrations)
         editor.marks.images = illustrations.map(\.image)
+        self.reading = reading
         self.textView = editor
         self.font = font
         self.size = size
@@ -186,8 +195,9 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         self.live = live
         super.init(frame: .zero)
 
-        editor.accessibilityIdentifier = "note.writing"
-        editor.accessibilityLabel = "Note"
+        editor.isEditable = !reading
+        editor.accessibilityIdentifier = reading ? "history.preview" : "note.writing"
+        editor.accessibilityLabel = reading ? "Read-only preview" : "Note"
         editor.backgroundColor = .clear
         editor.tintColor = UIColor { traits in
             traits.userInterfaceStyle == .dark
@@ -235,6 +245,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
                   self.typography.needsViewport(in: self.textView) else { return }
             self.scheduleRefresh()
         }
+        guard !reading else { return }
         NotificationCenter.default.addObserver(
             self, selector: #selector(storageChanged(_:)),
             name: NSTextStorage.didProcessEditingNotification, object: editor.textStorage
@@ -254,6 +265,25 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         }
         let caret = start < text.length ? text.rangeOfComposedCharacterSequence(at: start).location : start
         return NSRange(location: caret, length: 0)
+    }
+
+    // Keep the scroll view and TextKit stack alive while scrubbing. A
+    // preview is not an edit and cannot enter the writer's undo or save path.
+    func showPreview(_ text: String, illustrations: [NoteTypography.Illustration]) {
+        guard reading else { return }
+        pendingTap = nil
+        let y = textView.contentOffset.y
+        let storage = textView.textStorage
+        typography = NoteTypography(drawsBullets: true, illustrations: illustrations)
+        (textView as? WritingTextView)?.marks.images = illustrations.map(\.image)
+        UIView.performWithoutAnimation {
+            textView.selectedRange = NSRange()
+            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+            refresh()
+            textView.layoutIfNeeded()
+            let end = textView.contentSize.height - textView.bounds.height + textView.contentInset.bottom
+            textView.contentOffset.y = max(-textView.contentInset.top, min(end, y))
+        }
     }
 
     func setLive(_ enabled: Bool) {
@@ -304,7 +334,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         let edit = dirty
         dirty = nil
         typography.apply(to: textView, font: font, size: size, lineHeight: lineHeight,
-                         live: live, reading: false, editedRange: edit)
+                         live: live, reading: reading, editedRange: edit)
         if openingInset != typography.openingInset {
             textView.textContainerInset.top += typography.openingInset - openingInset
             openingInset = typography.openingInset
@@ -331,14 +361,19 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
               textView.selectedRange.length == 0, !textView.isDecelerating, !textView.isDragging,
               !UIAccessibility.isVoiceOverRunning else { return false }
         let point = touch.location(in: textView)
-        if let index = (textView as? WritingTextView)?.marks.marker(at: point), index < textView.textStorage.length {
+        let marks = (textView as? WritingTextView)?.marks
+        if onImage != nil, !textView.isFirstResponder, let image = marks?.image(at: point) {
+            pendingTap = .image(image)
+            return true
+        }
+        if !reading, let index = marks?.marker(at: point), index < textView.textStorage.length {
             pendingTap = .caret(index)
             return true
         }
         guard let hit = typography.tap(at: point, in: textView) else { return false }
         if onLink != nil, let link = typography.link(at: hit.index, in: textView) {
             pendingTap = .link(link.target, link.syntax, link.range)
-        } else if let caret = hit.caret {
+        } else if !reading, let caret = hit.caret {
             pendingTap = .caret(caret)
         }
         return pendingTap != nil
@@ -357,6 +392,8 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         switch pendingTap {
         case .link(let target, let syntax, let range):
             onLink?(target, syntax, range)
+        case .image(let image):
+            onImage?(image)
         case .caret(let index):
             if textView.becomeFirstResponder() {
                 textView.selectedRange = NSRange(location: index, length: 0)
