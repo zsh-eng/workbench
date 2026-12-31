@@ -14,8 +14,14 @@ API leave Journal out.
 - Choose **Document** for a longer piece. Give it a title, then write in
   Markdown. Its card stays at the original point in the day. **Documents**
   lists these pieces separately. Search also looks inside the saved text.
-- Use the date picker to revisit a day. Each entry remembers the local
-  offset at capture so crossing a time zone doesn't move it to a different day.
+- Use the date picker to revisit a day. On iPhone, tap a date while
+  scrolling. Each entry remembers the local offset at capture so crossing
+  a time zone doesn't move it to a different day.
+- In an iPhone text message, use **Add preview** to load a website's
+  title and image. Only choose links you want to share with the site.
+  A long press on the message offers **Hide Preview** or **Show Preview**.
+  This choice stays on this device. The saved link text travels with
+  the message even if you hide the preview.
 - Choose **Reply** from an entry's menu. On iPhone, you can also swipe
   left on a message. The quote keeps the wording you saw, even if you
   edit the original later. Tap the quote in a sent reply to return to the

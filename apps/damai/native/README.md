@@ -80,10 +80,11 @@ and images from a hub remain blocked.
 
 ## Journal
 
-On iPhone the system tab bar switches between Notes and Journal. Each
-destination keeps its own navigation stack. Tap Notes again to see open
-notes. Back and Forward stay in the note header, and the writing tools
-only appear while editing. The Journal calendar opens Jump to date.
+On iPhone, tap the message bubble in Notes to open Journal. Go back with
+the arrow or swipe from the left edge. The note stays open underneath.
+Tap a date in the timeline to jump to a day, or choose **Search** from
+the Journal title menu. Filter by photos, voice, documents or locations.
+Selecting a result moves to the entry in its original context.
 
 Swipe left on a message and release after the feedback to reply, or
 choose **Reply** from its menu. Dragging the waveform still seeks.
@@ -95,7 +96,8 @@ Recents requests access for local thumbnails. Limited access works. Selecting
 a photo can download its full-size version from iCloud. Up to 12 photos
 are copied in selection order. Tap a thumbnail to preview it, tap its
 top-right corner to select it, or drag across photos to select several.
-Use the microphone by the message field to record a voice message.
+Use the microphone beside an empty message field to record a voice
+message. Once you start typing, Send takes its place.
 
 With the optional [TinyASR build](tinyasr/README.md), tap the transcript
 button on a saved voice message to recognize English on-device. Tap again
@@ -107,7 +109,22 @@ includes the transcript. Other builds can display saved transcripts.
 A selected Apple Maps place supplies its name. Otherwise iOS can look up
 a suggested name or address after you confirm the pin. This sends the
 confirmed coordinates to Apple's geocoder when connected. You can type
-a name or send the pin without waiting for a result.
+a name or send the pin without waiting for a result. **Use Pin** also
+requests an Apple Maps snapshot. A new pin sent on this device can
+refresh its map when visible. Older or imported pins need a tap to
+request a map. Saved text and coordinates remain available offline.
+
+For a web link in a text message, choose **Add preview**, then select
+the site. The app uses Apple's Link Presentation framework. The site
+can redirect or request images from other hosts. Opening an existing
+conversation only reads the local preview cache. A long press on the
+message lets you hide, change or show its preview. The selection and
+cached images stay on the device and are excluded from Journal sync
+and file exports. Long-press the draft text for **Add Preview…** if
+you dismissed the offer before sending.
+
+Links open in Safari's in-app sheet. Its Reader option depends on the
+page and the OS. Pull up on the grabber to expand the sheet.
 
 The native iPhone and iPad timeline and TextKit document editor are separate
 from the Notes browser. The Journal database lives in Application Support.
