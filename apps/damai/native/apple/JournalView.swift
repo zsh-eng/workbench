@@ -83,6 +83,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private let back = JournalChrome.button("chevron.backward", "Back to Notes", "journal.back", size: 18, weight: .medium)
     private let floatingDay = JournalDatePill()
     private var dayAnchor: JournalRecord?
+    private var dayFade: Task<Void, Never>?
     private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
     private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 15, weight: .semibold)
     private var initial = true
@@ -181,6 +182,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         for part in [table, empty, jump, floatingDay, composer, notice.button, header] { view.addSubview(part) }
         for part in [back, heading, write] { header.addSubview(part) }
         floatingDay.isHidden = true
+        floatingDay.alpha = 0
         floatingDay.accessibilityIdentifier = "journal.date"
         floatingDay.addAction(UIAction { [weak self] _ in self?.jumpToDate(self?.dayAnchor) }, for: .touchUpInside)
         if #available(iOS 26, *) {
@@ -921,6 +923,22 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         navigationIntent &+= 1
         landedMessage = nil
+        dayFade?.cancel()
+        floatingDay.layer.removeAllAnimations()
+        floatingDay.alpha = 1
+        updateDay()
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { fadeDay() }
+
+    private func fadeDay() {
+        dayFade?.cancel()
+        guard !UIAccessibility.isVoiceOverRunning else { return }
+        dayFade = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(1250)) } catch { return }
+            guard let self, !floatingDay.isTracking, !table.isDragging, !table.isDecelerating else { return }
+            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0) { self.floatingDay.alpha = 0 }
+        }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -952,6 +970,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { fadeDay() }
         let state = scrollView.panGestureRecognizer.state
         pull.release(cancelled: state == .cancelled || state == .failed)
     }
@@ -1496,7 +1515,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let y = header.frame.maxY + 6
         let offset = table.contentOffset.y
         let line = y + offset
-        guard !indexOpen, !rows.isEmpty, !table.isHidden,
+        guard floatingDay.alpha > 0, !indexOpen, !rows.isEmpty, !table.isHidden,
               let path = table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: line)),
               layouts.indices.contains(path.row), rows.indices.contains(path.row) else {
             floatingDay.isHidden = true

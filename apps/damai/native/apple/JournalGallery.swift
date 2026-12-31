@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 // A cell only reads the visible mosaic's small, local previews. Keep both
 // ImageIO decompression and the original file's integrity check off the UI.
-private actor JournalImages {
+actor JournalImages {
     static let shared = JournalImages()
     private let previews: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -14,9 +14,9 @@ private actor JournalImages {
         return cache
     }()
 
-    func image(_ file: JournalFile, in store: JournalLocal, preview: Bool) async throws -> UIImage {
+    func image(_ file: JournalFile, in store: JournalLocal, preview: Bool, diameter: Int = 900) async throws -> UIImage {
         try Task.checkCancellation()
-        let key = (store.home.path + "/" + file.digest) as NSString
+        let key = (store.home.path + "/" + file.digest + "/" + String(diameter)) as NSString
         if preview, let image = previews.object(forKey: key) { return image }
         let data = try await store.bytes(file)
         try Task.checkCancellation()
@@ -25,7 +25,7 @@ private actor JournalImages {
             let thumbnail: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: preview ? 900 : 3072,
+                kCGImageSourceThumbnailMaxPixelSize: preview ? diameter : 3072,
                 kCGImageSourceShouldCacheImmediately: true
             ]
             guard let source = CGImageSourceCreateWithData(data as CFData, options),
