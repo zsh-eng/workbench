@@ -50,20 +50,27 @@ on [port 5291](http://localhost:5291) without the production service worker.
 
 Use the **Commands** button in the sidebar or paper menu to jump to a folder by any part of its path. Type words from both the parent and the child folder to tell similar names apart.
 
-| Keys                      | In the library           | When reading                         |
-| ------------------------- | ------------------------ | ------------------------------------ |
-| `⌘ ⇧ P` or `Ctrl Shift P` | Commands and folders     | Commands and folders                 |
-| `⌘ ⇧ L` or `Ctrl Shift L` | Go to Library            | Go to Library                        |
-| `⌘ K` or `Ctrl K`         | Search this view         | Switch papers                        |
-| `↑` `↓` and `Enter`       | Choose and open a result | Choose a paper or section            |
-| `O`                       |                          | Go to a section or numbered PDF page |
-| `Shift N`                 | Start a standalone note  | Write beside this paper              |
-| `G` and `N`               |                          | Focus the page field or toggle notes |
-| `⌘ F` or `Ctrl F`         |                          | Find in the open paper               |
-| `⌘ +`, `⌘ −` and `⌘ 0`    |                          | Zoom in, zoom out and reset          |
-| `⌘ Z` or `Ctrl Z`         | Undo an archive          | Undo a removal while shown           |
-| `⌘ Enter` or `Ctrl Enter` |                          | Save a note or comment               |
-| `?`                       | Keyboard help            | Keyboard help                        |
+| Keys                      | In the library            | When reading                         |
+| ------------------------- | ------------------------- | ------------------------------------ |
+| `⌘ ⇧ P` or `Ctrl Shift P` | Commands and folders      | Commands and folders                 |
+| `⌘ ⇧ L` or `Ctrl Shift L` | Go to Library             | Go to Library                        |
+| `⌘ K` or `Ctrl K`         | Search this view          | Switch papers                        |
+| `⌘ B` or `Ctrl B`         | Toggle library navigation | Toggle the page navigator            |
+| `⌘ ⇧ B` or `Ctrl Shift B` |                           | Toggle notes, details or the editor  |
+| `↑` `↓` and `Enter`       | Choose and open a result  | Choose a paper or section            |
+| `O`                       |                           | Go to a section or numbered PDF page |
+| `Shift N`                 | Start a standalone note   | Write beside this paper              |
+| `G` and `N`               |                           | Focus the page field or toggle notes |
+| `⌘ F` or `Ctrl F`         |                           | Find in the open paper               |
+| `⌘ +`, `⌘ −` and `⌘ 0`    |                           | Zoom in, zoom out and reset          |
+| `⌘ Z` or `Ctrl Z`         | Undo an archive           | Undo a removal while shown           |
+| `⌘ Enter` or `Ctrl Enter` |                           | Save a note or comment               |
+| `?`                       | Keyboard help             | Keyboard help                        |
+
+Hiding a note beside a paper keeps the draft, cursor, undo history and Vim
+mode. Use the same shortcut or **Resume note** to return. Dialogs keep their
+own keyboard focus. If your browser reserves a shortcut, use **Commands** or
+the sidebar buttons.
 
 ### Reading and zoom
 

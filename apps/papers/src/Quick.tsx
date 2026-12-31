@@ -16,6 +16,8 @@ import {
   Star,
   Sun,
 } from "lucide-react";
+import { SidebarLeft, SidebarRight } from "@workbench/workspace-icons";
+import { sidebarCommands, sidebarKeys } from "./sidebars";
 import { Modal } from "./ui";
 import { Cover } from "./Cover";
 import { labelFor, sortFolders } from "./model";
@@ -40,6 +42,7 @@ export function Shortcuts({ close }: { close: () => void }) {
   return (
     <Modal close={close} title="Keyboard shortcuts" className="shortcuts">
       {group("Library", [
+        ["Toggle primary sidebar", sidebarKeys.primary],
         ["Search the current view", mod + " K   /"],
         ["New standalone note", "⇧ N"],
         ["Move through results", "↑ ↓ ← →"],
@@ -55,6 +58,8 @@ export function Shortcuts({ close }: { close: () => void }) {
         ["Zoom in or out", mod + " +   " + mod + " −"],
         ["Reset zoom", mod + " 0"],
         ["Undo annotation removal", mod + " Z"],
+        ["Toggle page navigator", sidebarKeys.primary],
+        ["Toggle secondary sidebar", sidebarKeys.secondary],
         ["Show or hide notes", "N"],
         ["New note for this paper", "⇧ N"],
         ["Save a note or comment", mod + " Enter"],
@@ -309,6 +314,27 @@ export function Commands({ close }: { close: () => void }) {
       );
     });
   }
+  const { primary, secondary } = sidebarCommands();
+  if (primary)
+    action(
+      "Toggle primary sidebar",
+      <SidebarLeft />,
+      () => {
+        close();
+        primary();
+      },
+      sidebarKeys.primary,
+    );
+  if (secondary)
+    action(
+      "Toggle secondary sidebar",
+      <SidebarRight />,
+      () => {
+        close();
+        secondary();
+      },
+      sidebarKeys.secondary,
+    );
   if (!paper) action("New note", <SquarePen />, () => show({ type: "write" }), "⇧ N");
   action("Add files", <FileUp />, () => show({ type: "add" }), mod + " O");
   action("New folder", <FolderPlus />, () =>

@@ -109,8 +109,8 @@ test("keyboard formatting, command insertion, basic Vim, and undo leave no key e
   await begin(page);
   await page.keyboard.type("Important");
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.press("ControlOrMeta+b");
-  expect(await markdown(page)).toBe("**Important**");
+  await page.keyboard.press("ControlOrMeta+i");
+  expect(await markdown(page)).toBe("*Important*");
   await edit(page).focus();
   await page.keyboard.press("ControlOrMeta+z");
   expect(await markdown(page)).toBe("Important");

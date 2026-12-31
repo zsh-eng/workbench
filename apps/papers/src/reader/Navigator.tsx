@@ -4,6 +4,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { X } from "lucide-react";
 import { Magnifier } from "@workbench/workspace-icons";
 import { IconButton } from "../ui";
+import { sidebarKeys } from "../sidebars";
 import { Contents, type Source } from "./Contents";
 import type { Navigation } from "./types";
 import "./outline.css";
@@ -144,7 +145,12 @@ export function Navigator({ nav, source }: { nav: Navigation; source: Source }) 
         >
           <Magnifier />
         </IconButton>
-        <IconButton className="end" label="Close navigator" onClick={nav.close}>
+        <IconButton
+          className="end"
+          label="Close navigator"
+          shortcut={sidebarKeys.primary}
+          onClick={nav.close}
+        >
           <X />
         </IconButton>
       </div>
