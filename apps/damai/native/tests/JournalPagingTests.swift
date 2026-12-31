@@ -250,6 +250,36 @@ enum JournalPagingTests {
         precondition(requests([24, 0, 4799, 4800, 4795], span: 4800) == [.top, .bottom])
         precondition(requests([550, 551, 1300], span: 1850, ahead: 550).isEmpty)
         precondition(requests([400, 0, 475], span: 475, ahead: 550) == [.top, .bottom])
+        // On short timelines the entire viewport fits inside the prefetch
+        // distance. A spring back to the live edge must not reload the list.
+        // The document index has the opposite physical order.
+        for span: CGFloat in [0, 10, 803, 1950] {
+            let spring: [CGFloat] = [0, 24, 96, 123, 83, 30, 8, 1, 0.25, 0, -0.33]
+            let down = spring.map { span + $0 }
+            let up = spring.map { -$0 }
+            precondition(requests(down, span: span, ahead: 2300, bottom: false).isEmpty)
+            precondition(requests(up, span: span, ahead: 2300, top: false).isEmpty)
+            precondition(requests(down + [span - 8], span: span, ahead: 2300, bottom: false) == [.top])
+            precondition(requests(up + [8], span: span, ahead: 2300, top: false) == [.bottom])
+            for y in down + up {
+                // UIKit owns every sample, even if the keyboard changes
+                // height mid-gesture or the last layout follows release.
+                for resized in [true, false] {
+                    precondition(JournalViewport.layoutOffset(previous: y, latest: span, reflow: false,
+                                                              resized: resized, moving: true) == nil)
+                }
+                precondition(JournalViewport.layoutOffset(previous: y, latest: span, reflow: false,
+                                                          resized: false, moving: false) == nil)
+            }
+        }
+        // Real keyboard resizes while stationary and rotation (fresh
+        // measurements) must still pin or preserve a reading position.
+        for pin: CGFloat? in [nil, 240] {
+            precondition(JournalViewport.layoutOffset(previous: 123, latest: pin, reflow: false,
+                                                      resized: true, moving: false) == (pin ?? 123))
+            precondition(JournalViewport.layoutOffset(previous: 123, latest: pin, reflow: true,
+                                                      resized: false, moving: true) == (pin ?? 123))
+        }
         // Vary the height, the scroll buffer and the number of rows
         // offered by the store. The oldest measured row is the only one
         // that loses a neighbor. No partially loaded page skips history.

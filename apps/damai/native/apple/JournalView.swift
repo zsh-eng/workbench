@@ -9,6 +9,9 @@ enum JournalPageEdge {
     static func approaching(up: Bool, above: CGFloat, below: CGFloat, moreAbove: Bool, moreBelow: Bool,
                             ahead: CGFloat) -> Self? {
         guard (up ? moreAbove : moreBelow), (up ? above : below) < ahead else { return nil }
+        // The spring is still outside the opposite edge, even when only
+        // one end has more history and its buffer spans the whole screen.
+        if (up ? below : above) <= 0.5 { return nil }
         // On short pages the two prefetch regions overlap. Rebounding
         // from one edge is not a request to fetch the distant edge.
         if moreAbove && moreBelow && (up ? above > below : below > above) { return nil }
@@ -68,6 +71,16 @@ enum JournalViewport {
             measured += size
         }
         return rows.reversed()
+    }
+
+    // Relayouts can run every frame of a rubber-band return. Near the
+    // latest message even negative distances count as pinned. Only a real
+    // resize needs a correction, and UIKit owns the offset during motion
+    // unless the text itself reflows and the old row positions are gone.
+    static func layoutOffset(previous: CGFloat, latest: CGFloat?, reflow: Bool,
+                             resized: Bool, moving: Bool) -> CGFloat? {
+        guard reflow || (resized && !moving) else { return nil }
+        return latest ?? previous
     }
 
     // A short transcript can open without losing the live end of the chat.
@@ -657,6 +670,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         defer { layingOut = false }
         let pinned = initial || atLatest
         let offset = table.contentOffset.y
+        let oldHeight = table.bounds.height
+        let oldInsets = insets
+        let moving = table.isTracking || table.isDragging || table.isDecelerating
         let bounds = view.bounds
         let safe = view.safeAreaInsets
         let left = max(12, safe.left + 9), right = max(12, safe.right + 9)
@@ -678,26 +694,35 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             composer.frame = CGRect(x: 0, y: floor(foot - height), width: bounds.width, height: height)
         }
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
-        let mark = !pinned && width != tableFrame.width ? readingAnchor() : nil
+        let reflow = width != tableFrame.width
+        let mark = !pinned && reflow ? readingAnchor() : nil
         if table.transform.isIdentity && table.frame != tableFrame {
             cancelTravel()
             table.frame = tableFrame
         }
-        jump.frame = CGRect(x: bounds.width-right-44, y: footer.minY-jumpClearance-2, width: 44, height: 44)
+        // The jump button may still be translating as the last row arrives.
+        jump.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        jump.center = CGPoint(x: bounds.width - right - 22, y: footer.minY - jumpClearance + 20)
         notice.layout(in: bounds, above: footer)
         empty.layout(between: header.frame.maxY, and: footer.minY - notice.clearance, width: bounds.width)
         opening.center = CGPoint(x: bounds.midX, y: (header.frame.maxY + footer.minY) / 2)
-        if width != tableFrame.width {
+        if reflow {
             width = tableFrame.width
             measure(rows, invalidate: true)
             table.reloadData()
         }
         updateInsets()
-        if pinned { setOffset(newestOffset) }
-        else if let mark {
+        let resized = oldHeight != table.bounds.height || oldInsets != insets
+        if let mark {
             table.layoutIfNeeded()
             restore(mark)
-        } else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
+        } else if let target = JournalViewport.layoutOffset(
+            previous: offset, latest: pinned ? newestOffset : nil, reflow: reflow,
+            resized: resized, moving: moving
+        ) {
+            setOffset(target)
+        }
+        if reflow || resized { lastOffset = table.contentOffset.y }
         updateDay()
     }
 
@@ -1118,6 +1143,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let next = Array(newer ? combined.suffix(160) : combined.prefix(160))
                 let prepared = await prepareLayouts(next, ticket: ticket)
                 guard ticket == request else { return }
+                // The user may have reversed while we measured. Installing
+                // a distant page here would clamp a live overscroll as the
+                // reading anchor is restored. Let the next inward drag retry.
+                let above = table.contentOffset.y + insets.top
+                let below = bottom - table.contentOffset.y
+                if (newer == indexOpen ? below : above) < -0.5 { return }
                 // A resize or a programmatic scroll may also have brought
                 // the opposite edge on screen. Never evict visible rows.
                 let drop = combined.count - next.count
@@ -1916,8 +1947,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             if inline !== mirroredDay {
                 mirroredDay?.alpha = 1
                 mirroredDay = inline
-                inline?.alpha = 0
             }
+            // A page install can reuse the very same cell and reset alpha.
+            if let inline, inline.alpha != 0 { inline.alpha = 0 }
         }
         let y = header.frame.maxY + 6
         let offset = table.contentOffset.y
