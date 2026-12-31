@@ -11,6 +11,23 @@ export async function newThread({ page, check, dialog, origin, count }) {
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     });
+  // Native selects hide their text overflow. Measure one with only the
+  // default worktree label, without a long branch affecting its width.
+  const worktreeFits = () =>
+    page.getByLabel("Where to work").evaluate(async (select) => {
+      await document.fonts.ready;
+      const sample = select.cloneNode(false);
+      sample.append(select.querySelector('option[value="new"]').cloneNode(true));
+      Object.assign(sample.style, {
+        position: "fixed",
+        visibility: "hidden",
+        width: "max-content",
+      });
+      select.after(sample);
+      const fits = sample.offsetWidth <= select.clientWidth;
+      sample.remove();
+      return fits;
+    });
   const first = "Read the station guide.\n  Keep the local crossing times.  ";
   await page.locator('[data-slot="bar-repo"]').click();
   await page.getByRole("menuitem", { name: /New thread in/ }).click();
@@ -27,6 +44,7 @@ export async function newThread({ page, check, dialog, origin, count }) {
     await focused(page.locator('[data-slot="bar-repo"]')),
   );
   await button("New").click();
+  check("New worktree fits in the desktop row", await worktreeFits());
   await page.getByLabel("Where to work").selectOption("local");
   await editor.click();
   await editor.evaluate((el) => (window.originalTask = el));
@@ -128,6 +146,7 @@ export async function newThread({ page, check, dialog, origin, count }) {
     }),
   );
   const initial = await bounds();
+  check("New worktree fits at 320px", await worktreeFits());
   gate.resolve();
   await status.waitFor({ state: "detached" });
   check(

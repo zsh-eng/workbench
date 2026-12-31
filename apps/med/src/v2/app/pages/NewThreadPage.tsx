@@ -351,8 +351,10 @@ const styles = stylex.create({
   actions: {
     display: "grid",
     gridTemplateColumns: {
-      default: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.16fr) minmax(0, 1.57fr) 44px 44px",
-      [narrow]: "minmax(0, 1fr) minmax(0, 1.14fr) 44px",
+      // Reserve the width of “New worktree” including its native arrow.
+      // Below 582px it shares the first column with the repository.
+      default: "minmax(0, 1fr) minmax(0, 1fr) 144px minmax(0, 1.5fr) 44px 44px",
+      [narrow]: "minmax(min(144px, 49%), 1fr) minmax(0, 1.14fr) 44px",
     },
     alignItems: "center",
     gap: 2,
@@ -384,7 +386,7 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 5,
-    paddingInline: 9,
+    paddingInline: { default: 9, "@container (max-width: 319px)": 4 },
     minWidth: 0,
     maxWidth: "100%",
     height: { default: 34, "@media (pointer: coarse)": 42 },
