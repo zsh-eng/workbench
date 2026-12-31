@@ -26,6 +26,27 @@ struct JournalAudioTests {
                 previous = x
             }
         }
+        // Packet delivery on the simulator ran ~6% behind audio time.
+        // A fixed origin would run dry and stick at packet cadence.
+        for skew in [0.096, 0.106] {
+            var clock = JournalWaveClock()
+            var time = 0.0
+            for packet in 0..<6000 {
+                let n = packet.isMultiple(of: 2) ? 3 : 2
+                let before = clock.offset(at: time)
+                clock.append(n, at: time)
+                if packet > 0 {
+                    precondition(abs(clock.offset(at: time) - before - Double(n)) < 0.00001)
+                }
+                time += skew + [0.007, -0.004, -0.003][packet % 3]
+                let reserve = clock.offset(at: time)
+                precondition(reserve > 0 && reserve < 7)
+            }
+            time += 2
+            precondition(clock.offset(at: time) == 0)
+            clock.append(2, at: time)
+            precondition(clock.offset(at: time + 0.01) < 2)
+        }
         var meter = JournalVoiceMeter()
         var last = 0.0
         for volume: Float in [0, 0.001, 0.01, 0.1, 0.5] {

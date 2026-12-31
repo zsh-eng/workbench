@@ -206,19 +206,28 @@ final class JournalAudioWriter: @unchecked Sendable {
     }
 }
 
-// Offset from the newest bar in units of 40 ms. Keep a small buffer so
-// a 100 ms audio callback doesn't make the drawing stop between packets.
+// Advance in audio time, leaving a small margin for batched callbacks.
+// Rebase on the *displayed* position, never on the total sample count.
+// Otherwise a late packet can exhaust the margin for the entire recording.
 struct JournalWaveClock {
-    private var origin: Double?
-    private var count = 0
+    private var anchor: Double?
+    private var queued = 0.0
+    private var speed = 1.0
 
     mutating func append(_ bars: Int, at time: Double) {
-        count += bars
-        if origin == nil { origin = time - Double(bars) * JournalVoiceMeter.interval + 0.12 }
+        let available = offset(at: time)
+        queued = anchor == nil ? 4 : available + Double(bars)
+        anchor = time
+        // Two- and three-bar packets alternate at 100 ms. Leave that
+        // variation alone. Outside it, correct drift by changing speed
+        // gradually instead of jumping back a bar to refill the buffer.
+        let error = queued - min(4.25, max(3.4, queued))
+        let target = 1 + min(0.16, max(-0.2, error * 0.22))
+        speed += 0.42 * (target - speed)
     }
 
     func offset(at time: Double) -> Double {
-        guard let origin else { return 0 }
-        return max(0, Double(count) - (time - origin) / JournalVoiceMeter.interval)
+        guard let anchor else { return 0 }
+        return max(0, queued - speed * (time - anchor) / JournalVoiceMeter.interval)
     }
 }
