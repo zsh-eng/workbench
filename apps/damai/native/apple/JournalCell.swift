@@ -280,13 +280,51 @@ private final class JournalText: UITextView {
     }
 }
 
+// Keep the visible date compact. The surrounding air belongs to its
+// button so a moving date is still easy to tap with a thumb.
+final class JournalDatePill: UIControl {
+    private let label = UILabel()
+    var caption: String? {
+        didSet {
+            label.text = caption
+            accessibilityLabel = caption
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        label.backgroundColor = JournalChrome.dayFill
+        label.layer.cornerRadius = 11
+        label.clipsToBounds = true
+        label.textColor = JournalChrome.dayInk
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        label.textAlignment = .center
+        addSubview(label)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityHint = "Jump to date"
+        accessibilityIdentifier = "journal.day"
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    func position(center: CGFloat, top: CGFloat) {
+        let width = ceil(label.intrinsicContentSize.width + 21)
+        let target = CGRect(x: floor(center - width/2) - 6, y: top - 8, width: width + 12, height: 38)
+        if frame != target { frame = target }
+        label.frame = CGRect(x: 6, y: 8, width: width, height: 22)
+    }
+    override var isHighlighted: Bool {
+        didSet { label.alpha = isHighlighted ? 0.55 : 1 }
+    }
+}
+
 final class JournalCell: UITableViewCell, UITextViewDelegate {
     let bubble = UIView()
     private let shape = CAShapeLayer()
     private lazy var swipe = JournalSwipe(bubble)
     private var quote: JournalQuoteButton?
     private weak var mark: CAShapeLayer?
-    private let day = UILabel()
+    private let day = JournalDatePill()
+    private weak var timeline: JournalView?
     private let stamp = UILabel()
     private let label = JournalText.message()
     private var media: UIView?
@@ -303,12 +341,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         backgroundColor = .clear
         contentView.backgroundColor = .clear
         selectionStyle = .none
-        day.backgroundColor = JournalChrome.dayFill
-        day.layer.cornerRadius = 11
-        day.clipsToBounds = true
-        day.textColor = JournalChrome.dayInk
-        day.font = .systemFont(ofSize: 13, weight: .semibold)
-        day.textAlignment = .center
+        day.addAction(UIAction { [weak self] _ in
+            guard let self, let event = layout?.row.event else { return }
+            timeline?.jumpToDate(event)
+        }, for: .touchUpInside)
         contentView.addSubview(day)
         contentView.addSubview(bubble)
         bubble.layer.addSublayer(shape)
@@ -347,6 +383,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         super.prepareForReuse()
         lifted?.cancel()
         menuHost = nil
+        timeline = nil
         mark?.removeFromSuperlayer()
         layout = nil
         swipe.clear()
@@ -431,11 +468,11 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         if !reuse || layout.bubbleFrame != self.layout?.bubbleFrame { mark?.removeFromSuperlayer() }
         self.layout = layout
         let body = event.body
-        day.text = layout.day
+        timeline = host
+        day.caption = layout.day
         day.isHidden = layout.day == nil
         if layout.day != nil {
-            let width = ceil(day.intrinsicContentSize.width + 21)
-            day.frame = CGRect(x: floor((layout.columnWidth - width) / 2), y: 8, width: width, height: 22)
+            day.position(center: layout.columnWidth/2, top: 8)
         }
         swipe.bind(event, to: host)
         bubble.bounds = CGRect(origin: .zero, size: layout.bubbleFrame.size)

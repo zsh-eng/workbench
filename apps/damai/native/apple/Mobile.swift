@@ -80,10 +80,12 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         back.isEnabled = false
         forward.isEnabled = false
         item.leftBarButtonItems = [button("view.sidebar", "Show files", "sidebar.left"), back, forward]
-        item.rightBarButtonItems = [
-            more,
-            button("note.new", "New note", "square.and.pencil"),
-        ]
+        let journal = UIBarButtonItem(primaryAction: UIAction(title: "Journal", image: journalSymbol()) { [weak self] _ in
+            self?.openJournal?()
+        })
+        journal.accessibilityIdentifier = "journal.open"
+        journal.accessibilityLabel = "Journal"
+        item.rightBarButtonItems = [more, button("note.new", "New note", "square.and.pencil"), journal]
         navigation.items = [item]
         tools.items = writingItems
     }
@@ -204,13 +206,6 @@ private final class WorkspaceBars: NSObject, WKScriptMessageHandlerWithReply {
         reply(true, nil)
     }
 
-    func openTabs() {
-        // Re-selecting Notes must respect the same in-progress sheets and
-        // stale target guard as choosing Open Tabs from the pane menu.
-        guard showing == true, let file = menuFile else { return }
-        browser?.command("view.tabs", target: file)
-    }
-
     func updateInsets(force: Bool = false) {
         guard let web = browser?.web, BundledSite.isMainPage(web.url) else { return }
         let top = navigation.bounds.height, bottom = editing ? tools.bounds.height : 0
@@ -326,11 +321,6 @@ private final class WorkspaceController: UIViewController {
         return true
     }
 
-    func openTabs() {
-        guard browser.activeHost != nil, presentedViewController == nil else { return }
-        bars?.openTabs()
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         bars?.updateInsets()
@@ -356,126 +346,74 @@ private final class WorkspaceController: UIViewController {
     }
 }
 
-// A shared 24-point canvas keeps the outline and selected silhouettes
-// registered. The paper's spine and the three dots punch through to the
-// system selection material in light, dark and high-contrast appearances.
+// An outline on the same 24pt canvas as the neighboring system symbols.
 @MainActor
-private enum WorkspaceMark {
-    case notes, journal
-
-    func image(selected: Bool, size: CGFloat = 24) -> UIImage {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
-        return renderer.image { context in
-            let ink = context.cgContext
-            ink.scaleBy(x: size / 24, y: size / 24)
-            ink.setStrokeColor(UIColor.black.cgColor)
-            ink.setFillColor(UIColor.black.cgColor)
-            ink.setLineWidth(1.65)
-            ink.setLineJoin(.round)
-            ink.setLineCap(.round)
-            switch self {
-            case .notes:
-                // A bound notebook with a short title line.
-                let cover = CGRect(x: 3.65, y: 2.5, width: 16.7, height: 19)
-                ink.addPath(UIBezierPath(roundedRect: cover, cornerRadius: 4.1).cgPath)
-                ink.drawPath(using: selected ? .fillStroke : .stroke)
-                if selected { ink.setBlendMode(.clear) }
-                ink.setLineWidth(1.5)
-                ink.move(to: CGPoint(x: 8.1, y: 3))
-                ink.addLine(to: CGPoint(x: 8.1, y: 21))
-                ink.move(to: CGPoint(x: 11.5, y: 8.1))
-                ink.addLine(to: CGPoint(x: 16.55, y: 8.1))
-                ink.strokePath()
-            case .journal:
-                // The tail runs into the rim as one unbroken curve.
-                ink.move(to: CGPoint(x: 12.1, y: 3))
-                ink.addCurve(to: CGPoint(x: 22, y: 11.45),
-                             control1: CGPoint(x: 17.95, y: 3), control2: CGPoint(x: 22, y: 6.55))
-                ink.addCurve(to: CGPoint(x: 12.1, y: 20),
-                             control1: CGPoint(x: 22, y: 16.45), control2: CGPoint(x: 17.95, y: 20))
-                ink.addCurve(to: CGPoint(x: 8.5, y: 19.47),
-                             control1: CGPoint(x: 10.75, y: 20), control2: CGPoint(x: 9.58, y: 19.82))
-                ink.addCurve(to: CGPoint(x: 3.35, y: 20.94),
-                             control1: CGPoint(x: 6.7, y: 20.7), control2: CGPoint(x: 4.95, y: 21.06))
-                ink.addCurve(to: CGPoint(x: 4.25, y: 16.94),
-                             control1: CGPoint(x: 4.19, y: 19.54), control2: CGPoint(x: 4.49, y: 18.34))
-                ink.addCurve(to: CGPoint(x: 2, y: 11.45),
-                             control1: CGPoint(x: 2.88, y: 15.47), control2: CGPoint(x: 2, y: 13.66))
-                ink.addCurve(to: CGPoint(x: 12.1, y: 3),
-                             control1: CGPoint(x: 2, y: 6.61), control2: CGPoint(x: 6.18, y: 3))
-                ink.closePath()
-                ink.drawPath(using: selected ? .fillStroke : .stroke)
-                if selected { ink.setBlendMode(.clear) }
-                for x: CGFloat in [7.8, 12, 16.2] {
-                    ink.fillEllipse(in: CGRect(x: x - 1.1, y: 10.5, width: 2.2, height: 2.2))
-                }
-            }
-        }.withRenderingMode(.alwaysTemplate)
-    }
+private func journalSymbol() -> UIImage {
+    UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+        let ink = context.cgContext
+        ink.setStrokeColor(UIColor.black.cgColor)
+        ink.setFillColor(UIColor.black.cgColor)
+        ink.setLineWidth(1.65)
+        ink.setLineJoin(.round)
+        ink.setLineCap(.round)
+        // The tail runs into the rim as one unbroken curve.
+        ink.move(to: CGPoint(x: 12.1, y: 3))
+        ink.addCurve(to: CGPoint(x: 22, y: 11.45),
+                     control1: CGPoint(x: 17.95, y: 3), control2: CGPoint(x: 22, y: 6.55))
+        ink.addCurve(to: CGPoint(x: 12.1, y: 20),
+                     control1: CGPoint(x: 22, y: 16.45), control2: CGPoint(x: 17.95, y: 20))
+        ink.addCurve(to: CGPoint(x: 8.5, y: 19.47),
+                     control1: CGPoint(x: 10.75, y: 20), control2: CGPoint(x: 9.58, y: 19.82))
+        ink.addCurve(to: CGPoint(x: 3.35, y: 20.94),
+                     control1: CGPoint(x: 6.7, y: 20.7), control2: CGPoint(x: 4.95, y: 21.06))
+        ink.addCurve(to: CGPoint(x: 4.25, y: 16.94),
+                     control1: CGPoint(x: 4.19, y: 19.54), control2: CGPoint(x: 4.49, y: 18.34))
+        ink.addCurve(to: CGPoint(x: 2, y: 11.45),
+                     control1: CGPoint(x: 2.88, y: 15.47), control2: CGPoint(x: 2, y: 13.66))
+        ink.addCurve(to: CGPoint(x: 12.1, y: 3),
+                     control1: CGPoint(x: 2, y: 6.61), control2: CGPoint(x: 6.18, y: 3))
+        ink.closePath()
+        ink.strokePath()
+        for x: CGFloat in [7.8, 12, 16.2] {
+            ink.fillEllipse(in: CGRect(x: x - 1.1, y: 10.5, width: 2.2, height: 2.2))
+        }
+    }.withRenderingMode(.alwaysTemplate)
 }
 
-/// Each destination owns one navigation stack for the lifetime of the scene.
-/// Never use a navigation push to switch workspaces or reload the Notes web view.
-@MainActor
-private final class WorkspaceTabs: UITabBarController, UITabBarControllerDelegate {
+/// Retain each timeline across pops without keeping a bottom bar or a
+/// second navigation controller. UIKit owns the push and interactive pop.
+private final class WorkspaceStack: UINavigationController {
     private let notes = WorkspaceController()
-    private lazy var files = UINavigationController(rootViewController: notes)
-    private let journal = UINavigationController()
     private var personal: JournalView?
     private var sample: JournalView?
     private static let preferPersonal = "Journal.preferPersonalOverSample"
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        delegate = self
-        for stack in [files, journal] {
-            stack.setNavigationBarHidden(true, animated: false)
-            stack.navigationBar.tintColor = .label
-        }
-        files.tabBarItem = destination("Notes", id: "journal.notes", mark: .notes)
-        journal.tabBarItem = destination("Journal", id: "journal.open", mark: .journal)
-        notes.openJournal = { [weak self] in
-            guard let self, selectedViewController === files, prepareJournal() else { return }
-            selectedViewController = journal
-        }
-        if #available(iOS 26, *) { tabBarMinimizeBehavior = .never }
-        tabBar.tintColor = .label
-        tabBar.unselectedItemTintColor = .secondaryLabel
-        setViewControllers([files, journal], animated: false)
+        setNavigationBarHidden(true, animated: false)
+        navigationBar.tintColor = .label
+        notes.openJournal = { [weak self] in self?.showJournal() }
+        setViewControllers([notes], animated: false)
     }
 
-    private func destination(_ title: String, id: String, mark: WorkspaceMark) -> UITabBarItem {
-        let item = UITabBarItem(title: "", image: mark.image(selected: false),
-                                selectedImage: mark.image(selected: true))
-        item.largeContentSizeImage = mark.image(selected: false, size: 60)
-        item.accessibilityIdentifier = id
-        item.accessibilityLabel = title
-        return item
+    private func showJournal() {
+        guard transitionCoordinator == nil, presentedViewController == nil,
+              topViewController === notes, notes.prepareForJournal() else { return }
+        let useSample = JournalLocal.sampleAvailable && !UserDefaults.standard.bool(forKey: Self.preferPersonal)
+        let next = timeline(sample: useSample)
+        pushViewController(next, animated: JournalChrome.moving)
     }
 
-    private func prepareJournal() -> Bool {
-        guard presentedViewController == nil, notes.prepareForJournal() else { return false }
-        // Keep photo, audio and wallpaper work out of a Notes-only launch.
-        if journal.viewControllers.isEmpty {
-            #if targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("-JournalDemo") {
-                let store = JournalLocal(home: URL.temporaryDirectory.appending(path: UUID().uuidString))
-                journal.setViewControllers([JournalView(store: store, demo: true)], animated: false)
-                return true
-            }
-            #endif
-            if JournalLocal.sampleAvailable {
-                selectSample(!UserDefaults.standard.bool(forKey: Self.preferPersonal))
-            } else {
-                journal.setViewControllers([JournalView(store: .personal)], animated: false)
-            }
+    private func timeline(sample useSample: Bool) -> JournalView {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-JournalDemo") {
+            if let personal { return personal }
+            let store = JournalLocal(home: URL.temporaryDirectory.appending(path: UUID().uuidString))
+            let demo = JournalView(store: store, demo: true)
+            personal = demo
+            return demo
         }
-        return true
-    }
-
-    // There is still only one Journal tab. A privately staged test library
-    // gets its own store, drafts, history and scroll anchor. No vault reads.
-    private func selectSample(_ useSample: Bool) {
+        #endif
         let next: JournalView
         if useSample {
             next = sample ?? JournalView(store: .sample)
@@ -484,31 +422,18 @@ private final class WorkspaceTabs: UITabBarController, UITabBarControllerDelegat
             next = personal ?? JournalView(store: .personal)
             personal = next
         }
-        next.switchJournal = { [weak self, weak next] in
-            guard let self, let next, selectedViewController === journal, journal.topViewController === next else { return }
-            let change = { [weak self, weak next] in
-                guard let self, let next, selectedViewController === journal, journal.topViewController === next else { return }
-                UserDefaults.standard.set(useSample, forKey: Self.preferPersonal)
-                selectSample(!useSample)
+        if JournalLocal.sampleAvailable {
+            next.switchJournal = { [weak self, weak next] in
+                guard let self, let next, topViewController === next else { return }
+                let change = { [weak self, weak next] in
+                    guard let self, let next, topViewController === next, transitionCoordinator == nil else { return }
+                    UserDefaults.standard.set(useSample, forKey: Self.preferPersonal)
+                    setViewControllers([notes, timeline(sample: !useSample)], animated: false)
+                }
+                if next.canLeave(forNotes: false, change) { change() }
             }
-            if next.canLeave(forNotes: false, change) { change() }
         }
-        journal.setViewControllers([next], animated: false)
-    }
-
-    func tabBarController(_ tabBarController: UITabBarController, shouldSelect target: UIViewController) -> Bool {
-        guard presentedViewController == nil else { return false }
-        if target === selectedViewController {
-            if target === files { notes.openTabs() }
-            return false
-        }
-        if target === journal { return prepareJournal() }
-        guard target === files, let timeline = journal.topViewController as? JournalView else { return false }
-        return timeline.canLeave { [weak self, weak timeline] in
-            guard let self, let timeline, selectedViewController === journal,
-                  journal.topViewController === timeline else { return }
-            selectedViewController = files
-        }
+        return next
     }
 }
 
@@ -518,7 +443,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = WorkspaceTabs()
+        window.rootViewController = WorkspaceStack()
         self.window = window
         window.makeKeyAndVisible()
         DispatchQueue.global(qos: .utility).async { _ = JournalStaging.live }

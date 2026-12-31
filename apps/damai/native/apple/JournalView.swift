@@ -80,7 +80,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private let header = JournalHeader()
     private let pull = JournalPull()
     private let notice = JournalNotice()
-    private let dateButton = JournalChrome.button("calendar", "Jump to date", "journal.date", size: 16, weight: .regular)
+    private let back = JournalChrome.button("chevron.backward", "Back to Notes", "journal.back", size: 18, weight: .medium)
+    private let floatingDay = JournalDatePill()
+    private var dayAnchor: JournalRecord?
     private let write = JournalChrome.button("square.and.pencil", "New document", "journal.document", size: 16, weight: .regular)
     private let jump = JournalChrome.button("chevron.down", "Go to latest", "journal.jump", size: 15, weight: .semibold)
     private var initial = true
@@ -149,7 +151,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        // UIViewController.title would also repopulate the icon-only tab.
         navigationItem.title = "Journal"
         view.tintColor = JournalChrome.action
         wallpaper.frame = view.bounds
@@ -177,8 +178,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         tap.cancelsTouchesInView = false
         tap.delegate = self
         table.addGestureRecognizer(tap)
-        for part in [table, empty, jump, composer, notice.button, header] { view.addSubview(part) }
-        for part in [dateButton, heading, write] { header.addSubview(part) }
+        for part in [table, empty, jump, floatingDay, composer, notice.button, header] { view.addSubview(part) }
+        for part in [back, heading, write] { header.addSubview(part) }
+        floatingDay.isHidden = true
+        floatingDay.accessibilityIdentifier = "journal.date"
+        floatingDay.addAction(UIAction { [weak self] _ in self?.jumpToDate(self?.dayAnchor) }, for: .touchUpInside)
         if #available(iOS 26, *) {
             for (container, edge) in [(header as UIView, UIRectEdge.top), (composer, .bottom)] {
                 let elements = UIScrollEdgeElementContainerInteraction()
@@ -208,7 +212,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         syncIssue = link.problem != nil
         configureTitle()
-        dateButton.addAction(UIAction { [weak self] _ in self?.jumpToDate() }, for: .touchUpInside)
+        back.addAction(UIAction { [weak self] _ in self?.backToNotes() }, for: .touchUpInside)
         empty.newDocument = { [weak self] in self?.openDocument() }
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
         jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
@@ -403,7 +407,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private var isCurrent: Bool {
         guard viewIfLoaded?.window != nil, let nav = navigationController, nav.topViewController === self else { return false }
-        return tabBarController.map { $0.selectedViewController === nav } ?? true
+        return true
     }
 
     // A keystroke during a lookup schedules another save or already has
@@ -474,7 +478,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 return
             }
             guard forNotes else { journalError(error); return }
-            // Mobile retains Journal across tab changes. If storage stays
+            // Mobile retains Journal across pops. If storage stays
             // unavailable, let the user return without destroying this copy.
             guard presentedViewController == nil else { return }
             let alert = UIAlertController(title: "Draft couldn’t be saved",
@@ -502,11 +506,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var atLatest: Bool { !later && distanceToLatest <= 6 }
     private func oppositeIndex(_ position: Int) -> Int { indexOpen ? rows.count - 1 - position : position }
     private var restingBottom: CGFloat {
-        let safe = view.safeAreaInsets.bottom
-        let home = view.window?.safeAreaInsets.bottom ?? 0
-        // UIKit has already removed the bar height in the safe area.
-        let hasBottomBar = tabBarController != nil && safe > home + 8
-        return view.bounds.height - (hasBottomBar ? safe + 6 : max(10, safe - 5))
+        view.bounds.height - max(10, view.safeAreaInsets.bottom - 5)
     }
 
     private var safeTop: CGFloat { max(6, view.safeAreaInsets.top + 2) }
@@ -552,7 +552,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let left = max(12, safe.left + 9), right = max(12, safe.right + 9)
         let y = safeTop
         header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y + 44)
-        dateButton.frame = CGRect(x: left, y: y, width: 44, height: 44)
+        back.frame = CGRect(x: left, y: y, width: 44, height: 44)
         write.frame = CGRect(x: bounds.width - right - 44, y: y, width: 44, height: 44)
         let titleWidth = max(110, min(bounds.width - left - right - 114, heading.intrinsicContentSize.width + 38))
         heading.frame = CGRect(x: round((bounds.width - titleWidth)/2), y: y, width: titleWidth, height: 44)
@@ -584,6 +584,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             table.layoutIfNeeded()
             restore(mark)
         } else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
+        updateDay()
     }
 
     private func setOffset(_ y: CGFloat) {
@@ -908,6 +909,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return cell
     }
     private func updateJump() {
+        updateDay()
         let show = later || distanceToLatest > 168
         if show == (jump.alpha == 1) { return }
         jump.isUserInteractionEnabled = show
@@ -1369,7 +1371,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 // Capture can also start while the document bytes load.
                 guard isCurrent, presentedViewController == nil,
                       session == nil, !stoppingVoice else { return }
-                editor.hidesBottomBarWhenPushed = true
                 navigationController?.pushViewController(editor, animated: JournalChrome.moving)
             } catch is CancellationError { return }
             catch { journalError(error) }
@@ -1409,7 +1410,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         heading.accessibilityHint = syncIssue ? "Journal sync needs attention" : nil
         var children: [UIMenuElement] = [
             UIMenu(options: .displayInline, children: [
-                UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() }
+                UIAction(title: "Search", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.search() },
+                UIAction(title: "Jump to date", image: UIImage(systemName: "calendar")) { [weak self] _ in self?.jumpToDate() }
             ]),
             UIMenu(options: .displayInline, children: items)
         ]
@@ -1488,7 +1490,45 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         showSheet(results)
     }
 
-    private func jumpToDate() {
+    // A date that has crossed the top of the viewport stays reachable
+    // during a flick. Stop mirroring it when the next inline pill arrives.
+    private func updateDay() {
+        let y = header.frame.maxY + 6
+        let offset = table.contentOffset.y
+        let line = y + offset
+        guard !indexOpen, !rows.isEmpty, !table.isHidden,
+              let path = table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: line)),
+              layouts.indices.contains(path.row), rows.indices.contains(path.row) else {
+            floatingDay.isHidden = true
+            return
+        }
+        let rect = table.rectForRow(at: path)
+        if layouts[path.row].day != nil, rect.minY + 8 >= line {
+            floatingDay.isHidden = true
+            return
+        }
+        let event = rows[path.row].event
+        if dayAnchor?.day != event.day {
+            dayAnchor = event
+            floatingDay.caption = JournalChrome.dateText(event)
+        }
+        let shift = layouts.indices.contains(path.row+1) && layouts[path.row+1].day != nil
+            ? min(0, rect.maxY + 8 - line - 34) : 0
+        floatingDay.position(center: table.frame.midX, top: y + shift)
+        floatingDay.isHidden = false
+    }
+
+    private func backToNotes() {
+        guard let nav = navigationController, nav.topViewController === self,
+              nav.transitionCoordinator == nil else { return }
+        let leave: () -> Void = { [weak self, weak nav] in
+            guard let self, let nav, nav.topViewController === self, nav.transitionCoordinator == nil else { return }
+            nav.popViewController(animated: JournalChrome.moving)
+        }
+        if canLeave(leave) { leave() }
+    }
+
+    func jumpToDate(_ stamp: JournalRecord? = nil) {
         guard ready, session == nil, presentedViewController == nil else { return }
         let middle = (header.frame.maxY + footer.minY) / 2
         // A result at the first or last scroll position may not be centered.
@@ -1502,7 +1542,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         let visible = focused ?? table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: middle + table.contentOffset.y))
         let anchor = visible.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil }
-        let picker = JournalCalendar(store: store, kind: currentKind, anchor: anchor ?? rows.last?.event)
+        let picker = JournalCalendar(store: store, kind: currentKind, anchor: stamp ?? anchor ?? rows.last?.event)
         picker.pick = { [weak self] record in self?.revealResult(record) }
         showSheet(picker)
     }
