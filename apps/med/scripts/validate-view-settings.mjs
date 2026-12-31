@@ -107,7 +107,7 @@ async function open(server) {
   });
   const page = context.pages()[0] ?? (await context.newPage());
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.goto(`${server.origin}/review/${reviewId}${server.hash}`);
+  await page.goto(`${server.origin}/review/${reviewId}?view=classic${server.hash}`);
   // The review's link opens its session's thread, on the session alone
   // until the Review page shows the review beside it; a restart keeps it.
   await page.getByRole("radiogroup", { name: "Page" }).waitFor();
@@ -239,7 +239,7 @@ try {
   // A second window on the same profile, to see which choices follow.
   const other = await context.newPage();
   other.on("pageerror", (error) => pageErrors.push(error.message));
-  await other.goto(`${server.origin}/review/${reviewId}${server.hash}`);
+  await other.goto(`${server.origin}/review/${reviewId}?view=classic${server.hash}`);
   await other.locator("[data-diff-type]").first().waitFor();
 
   // The reader changes them. A shared setting reaches the other window at once.

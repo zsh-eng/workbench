@@ -103,6 +103,8 @@ interface Stored {
   zoom: string | null;
   /** The layout is the initial one, untouched, not one that the reader left. */
   fresh?: boolean;
+  /** This window has made a change. Loading another window's layout isn't an edit. */
+  edited?: boolean;
 }
 
 function load(key: string | undefined, initial: () => PaneNode | null): Stored {
@@ -289,17 +291,29 @@ export function usePaneTree({
     setMounted(new Set([...mounted, ...open]));
   }
 
+  // Only flush an outstanding edit. A second, idle window must not write
+  // its old split over a newer one when it closes.
+  const pending = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    // Never persist an untouched default (`fresh`) layout: adoptPanes still owns it.
-    if (!storageKey || current.fresh) return;
-    const persist = () => write(STORAGE + storageKey, root ? JSON.stringify({ root, zoom }) : null);
-    const timer = setTimeout(persist, 150);
-    window.addEventListener("pagehide", persist);
+    if (!storageKey) return;
+    const flush = () => pending.current?.();
+    window.addEventListener("pagehide", flush);
     return () => {
-      clearTimeout(timer);
-      window.removeEventListener("pagehide", persist);
+      window.removeEventListener("pagehide", flush);
+      flush();
     };
-  }, [storageKey, root, zoom, current.fresh]);
+  }, [storageKey]);
+  useEffect(() => {
+    if (!storageKey || !current.edited) return;
+    const persist = () => {
+      clearTimeout(timer);
+      pending.current = undefined;
+      write(STORAGE + storageKey, root ? JSON.stringify({ root, zoom }) : null);
+    };
+    const timer = setTimeout(persist, 150);
+    pending.current = persist;
+    return () => clearTimeout(timer);
+  }, [storageKey, root, zoom, current.edited]);
 
   // A change that leaves the layout as it was keeps the same state, so no
   // pane renders again for it.
@@ -311,7 +325,7 @@ export function usePaneTree({
         const zoom = "zoom" in next ? (next.zoom ?? null) : value.zoom;
         return root === value.root && zoom === value.zoom
           ? value
-          : { ...value, root, zoom, fresh: false };
+          : { ...value, root, zoom, fresh: false, edited: true };
       }),
     [],
   );
