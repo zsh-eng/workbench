@@ -1,3 +1,4 @@
+#if os(iOS) || NATIVE_NOTES_TEST
 import CryptoKit
 import Foundation
 import Loro
@@ -207,3 +208,4 @@ enum NoteHistory {
         }
     }
 }
+#endif
