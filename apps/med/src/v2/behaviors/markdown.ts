@@ -1,12 +1,11 @@
 import { isPipeTable } from "@/web/markdown/copy";
-import { isUnclosedFence } from "@/web/markdown/words/fences";
 import type { Element, ElementContent, RootContent } from "hast";
 // The one parser that Med has: Pierre Words, GitHub's Markdown, with classic
 // Med's steps for math, wiki links, folds and a description's images. It is
 // pure, so it runs here and in a test.
 import { frontMatter } from "@/shared/front-matter";
 import { hasPromptMarkdown, keepLineBreaks } from "@/web/markdown/user-markdown";
-import { wordsTree } from "@/web/markdown/words/tree";
+import { isUnclosedFence, wordsTree } from "@workbench/markdown-reader/words";
 import { MARK, readComments, type CommentThread } from "@/v2/behaviors/markdown-comments";
 
 export { frontMatter };

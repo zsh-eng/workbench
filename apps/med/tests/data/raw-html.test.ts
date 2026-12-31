@@ -1,6 +1,6 @@
 import type { Element, Root, RootContent } from "hast";
 import { expect, test } from "vite-plus/test";
-import { wordsTree } from "../../src/web/markdown/words/tree";
+import { wordsTree } from "@workbench/markdown-reader/words";
 
 const read = (markdown: string, htmlImages = true) => wordsTree(markdown, { htmlImages });
 /** What shows, in order. */

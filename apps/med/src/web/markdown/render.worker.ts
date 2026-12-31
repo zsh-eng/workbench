@@ -1,4 +1,3 @@
-import { isUnclosedFence } from "./words/fences";
 import { breakPieces } from "./breaks";
 import { unified } from "unified";
 import rehypeStringify from "rehype-stringify";
@@ -7,7 +6,7 @@ import { loadTheme, tokenLines, type SyntaxThemeData } from "../highlighting/hig
 import { codeHtml } from "./code-html";
 import type { MarkdownBlock, MarkdownHeading } from "./model";
 import { siteIcon } from "./site-icons";
-import { wordsTree } from "./words/tree";
+import { isUnclosedFence, wordsTree } from "@workbench/markdown-reader/words";
 const stringify = unified().use(rehypeStringify);
 const toHtml = (children: ElementContent[]) => stringify.stringify({ type: "root", children });
 

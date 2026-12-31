@@ -3,7 +3,7 @@ import type { Element, Root, RootContent } from "hast";
 import { unified } from "unified";
 import rehypeStringify from "rehype-stringify";
 import { parseWords, renderWords } from "@workbench/markdown-words";
-import { wordsTree } from "../../src/web/markdown/words/tree";
+import { wordsTree } from "@workbench/markdown-reader/words";
 import {
   closeOpenFence,
   hasPromptMarkdown,

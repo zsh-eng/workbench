@@ -1,4 +1,4 @@
-import { hasMathSyntax } from "./words/math";
+import { hasMathSyntax } from "@workbench/markdown-reader/math";
 
 /**
  * Keeps the line breaks that the reader typed, as a comment or prompt box shows

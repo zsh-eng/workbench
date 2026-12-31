@@ -5,6 +5,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./index.ts",
+    "./marks": "./marks.ts",
     "./format": "./format.ts"
   },
   "scripts": {

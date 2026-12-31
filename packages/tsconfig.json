@@ -9,5 +9,12 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["activity-time", "agent-kit", "arctic-links", "file-batch", "markdown-words"]
+  "include": [
+    "activity-time",
+    "agent-kit",
+    "arctic-links",
+    "file-batch",
+    "markdown-reader",
+    "markdown-words"
+  ]
 }

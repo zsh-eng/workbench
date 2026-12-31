@@ -1,0 +1,22 @@
+{
+  "name": "@workbench/markdown-reader",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "./marks.css"
+  ],
+  "exports": {
+    "./local": "./local.ts",
+    "./document": "./document.ts",
+    "./words": "./words.ts",
+    "./math": "./math.ts",
+    "./marks.css": "./marks.css"
+  },
+  "dependencies": {
+    "@workbench/markdown-words": "workspace:*",
+    "marked": "18.4.5"
+  },
+  "devDependencies": {
+    "@types/hast": "3.0.4"
+  }
+}

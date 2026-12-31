@@ -25,9 +25,9 @@ export async function articleSections(
   const meta = readProjection(raw);
   if (meta && (meta.source !== edition.pdf.id || meta.pages !== doc.numPages)) return [];
   const pages = meta ? pageSections(raw, meta) : [raw];
-  const { marked } = await import("marked");
+  const { documentTokens } = await import("@workbench/markdown-reader/document");
   const headings = pages.flatMap((page, i) =>
-    marked.lexer(page).flatMap((token) =>
+    documentTokens(page).flatMap((token) =>
       token.type === "heading" && token.text.trim()
         ? [
             {

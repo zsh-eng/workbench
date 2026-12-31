@@ -1,23 +1,10 @@
+import { marks, inlineMark } from "./marks";
 import type { Element, ElementContent, Properties, Root, RootContent } from "hast";
 import { Parser } from "htmlparser2";
 import { htmlOf, isHtml } from "./raw-html";
 
 // Words leaves HTML inert. Recover familiar formatting by constructing
 // new HAST nodes. No raw fragments or arbitrary attributes reach an app.
-const marks = new Map([
-  ["b", "strong"],
-  ["strong", "strong"],
-  ["i", "em"],
-  ["em", "em"],
-  ["del", "del"],
-  ["s", "del"],
-  ["kbd", "kbd"],
-  ["sup", "sup"],
-  ["sub", "sub"],
-  ["code", "code"],
-  ["br", "br"],
-  ["wbr", "wbr"],
-]);
 const element = (
   tagName: string,
   children: ElementContent[] = [],
@@ -145,12 +132,13 @@ export function formatWords(root: Root, images = false) {
         result.push(block);
         continue;
       }
-      const tag = /^<(\/?)([a-z]+)\s*\/?>$/i.exec(html);
-      const name = tag?.[2]?.toLowerCase() ?? "";
-      const mark = marks.get(name);
-      if (!mark) {
+      const pair = inlineMark(html);
+      if (!pair) {
         result.push(child);
-      } else if (tag?.[1]) {
+        continue;
+      }
+      const { name, mark, closing } = pair;
+      if (closing) {
         const last = open.at(-1);
         if (last?.name === name) {
           open.pop();

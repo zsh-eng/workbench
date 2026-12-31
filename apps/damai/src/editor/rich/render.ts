@@ -1,6 +1,6 @@
-import type { Token, Tokens } from "marked";
 import { fitTable } from "@workbench/markdown-editor/tables";
 import "@workbench/markdown-editor/tables.css";
+import "@workbench/markdown-reader/marks.css";
 import { canFollow, wikiTokens, type Reference } from "./links";
 import type { LiveApi } from "../live";
 
@@ -84,105 +84,33 @@ function localButton(api: LiveApi, ref: Reference) {
   return button;
 }
 
-// Render a small subset of parsed inline tokens. Never parse user HTML into
-// a live DOM, including HTML or Markdown images inside a table or transclusion.
-function inline(parent: HTMLElement, tokens: Token[], api: LiveApi) {
-  function plain(text: string) {
-    let index = 0;
-    for (const ref of wikiTokens(text)) {
-      parent.append(text.slice(index, ref.from), localButton(api, ref));
-      index = ref.to;
-    }
-    parent.append(text.slice(index));
-  }
-  for (const token of tokens) {
-    switch (token.type) {
-      case "em":
-      case "strong":
-      case "del": {
-        const mark = element(token.type);
-        inline(mark, token.tokens ?? [], api);
-        parent.append(mark);
-        break;
+function content(api: LiveApi) {
+  return {
+    text(parent: HTMLElement, text: string) {
+      let index = 0;
+      for (const ref of wikiTokens(text)) {
+        parent.append(text.slice(index, ref.from), localButton(api, ref));
+        index = ref.to;
       }
-      case "codespan":
-        parent.append(element("code", "dm-code", String(token.text)));
-        break;
-      case "br":
-        parent.append(document.createElement("br"));
-        break;
-      case "image":
-      case "link": {
-        const target = String(token.href).split("|", 1)[0];
-        parent.append(
-          localButton(api, {
-            target,
-            label: String(token.text) || target,
-            image: token.type === "image",
-            syntax: "markdown",
-          }),
-        );
-        break;
-      }
-      case "text":
-        if (token.tokens) inline(parent, token.tokens, api);
-        else plain(String(token.text));
-        break;
-      case "escape":
-        parent.append(String(token.text));
-        break;
-      default:
-        parent.append(token.raw);
-    }
-  }
+      parent.append(text.slice(index));
+    },
+    link(ref: Omit<Reference, "syntax">) {
+      return localButton(api, { ...ref, syntax: "markdown" });
+    },
+  };
 }
 
 export async function table(host: HTMLElement, source: string, api: LiveApi) {
-  const { marked } = await import("marked");
-  const token = marked.lexer(source, { gfm: true })[0];
-  if (token?.type !== "table") throw Error("Invalid table");
-  const data = token as Tokens.Table;
-  const el = element("table", "dm-table");
-  function row(cells: Tokens.TableCell[]) {
-    const row = element("tr");
-    for (const cell of cells) {
-      const td = element(cell.header ? "th" : "td");
-      if (cell.align) td.style.textAlign = cell.align;
-      inline(td, cell.tokens, api);
-      row.append(td);
-    }
-    return row;
-  }
-  const header = element("thead"),
-    body = element("tbody");
-  el.append(header, body);
-  header.append(row(data.header));
-  for (const cells of data.rows) body.append(row(cells));
+  const { localTable } = await import("@workbench/markdown-reader/local");
+  const el = localTable(source, content(api));
+  el.className = "dm-table";
   host.replaceChildren(el);
   fitTable(el, host);
 }
 
 export async function noteExcerpt(text: string, api: LiveApi) {
-  const { marked } = await import("marked");
-  const host = element("div", "dm-excerpt");
-  const parts = marked.lexer(text.slice(0, 4096), { gfm: true });
-  for (const part of parts.slice(0, 12)) {
-    if (part.type === "space") continue;
-    if (part.type === "list") {
-      const list = part as Tokens.List;
-      const el = element(list.ordered ? "ol" : "ul");
-      for (const item of list.items.slice(0, 8)) {
-        const li = element("li");
-        inline(li, item.tokens, api);
-        el.append(li);
-      }
-      host.append(el);
-    } else if (part.type === "code") host.append(element("pre", "", String(part.text)));
-    else if (part.type === "heading" || part.type === "paragraph") {
-      const el = element(part.type === "heading" ? "strong" : "p");
-      inline(el, part.tokens ?? [], api);
-      host.append(el);
-    } else host.append(element("p", "", part.raw));
-  }
+  const { localExcerpt } = await import("@workbench/markdown-reader/local");
+  const host = localExcerpt(text, content(api));
+  host.className = "dm-excerpt";
   return host;
 }

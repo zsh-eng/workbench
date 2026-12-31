@@ -1,0 +1,15 @@
+/* Opt in only on generated Markdown. Controls and literal code keep
+   their own metrics. Host themes can supply the face, ink and hairline. */
+kbd[data-md-mark] {
+  padding: 0.08em 0.38em;
+  border: 1px solid var(--md-key-line, color-mix(in srgb, currentColor 27%, transparent));
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font-family: var(--md-key-font, system-ui, sans-serif);
+  font-size: 0.86em;
+  color: var(--md-key-ink, inherit);
+}
+:is(sub, sup)[data-md-mark] {
+  font-size: 0.78em;
+  line-height: 0;
+}

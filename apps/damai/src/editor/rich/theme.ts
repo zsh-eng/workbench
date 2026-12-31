@@ -45,7 +45,7 @@ export const previewTheme = EditorView.baseTheme({
   ".dm-strong": { fontWeight: "600", color: "var(--ink)" },
   ".dm-em": { fontStyle: "italic" },
   ".dm-strike": { textDecoration: "line-through", textDecorationColor: "var(--muted)" },
-  ".dm-code,.dm-math-source": {
+  ".dm-code,.dm-math-source,.dm-table code,.dm-excerpt :not(pre) > code": {
     ...mono,
     color: "var(--ink)",
     background: "var(--hover)",

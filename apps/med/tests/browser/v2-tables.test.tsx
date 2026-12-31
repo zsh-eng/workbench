@@ -157,3 +157,15 @@ test("only bare horizontal keys in the focused scroll area move the table", asyn
   expect(key(box, "ArrowLeft")).toBe(false);
   expect(box.scrollLeft).toBe(0);
 });
+
+test("reply marks keep the shared reading metrics and leave code alone", () => {
+  const root = frame({ width: "340px" });
+  const markdown = "Use <kbd>Esc</kbd> for H<sub>2</sub>O and x<sup>3</sup>. `<kbd>raw</kbd>`";
+  flushSync(() => root.render(<MarkdownSurface markdown={markdown} kind="reply" />));
+  const key = mount!.querySelector("kbd")!;
+  expect(mount!.querySelectorAll("kbd")).toHaveLength(1);
+  expect(getComputedStyle(key).borderBottomWidth).toBe("2px");
+  expect(getComputedStyle(key).borderRadius).toBe("5px");
+  expect(getComputedStyle(mount!.querySelector("sup")!).lineHeight).toBe("0px");
+  expect(getComputedStyle(mount!.querySelector("sub")!).lineHeight).toBe("0px");
+});

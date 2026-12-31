@@ -298,6 +298,26 @@ describe("Safe local preview DOM", () => {
     host.append(excerpt);
     expect(host.querySelector("img,script,[src],[href],[onerror]")).toBeNull();
   });
+  it("renders exact inline marks without importing attributes or formatting code samples", async () => {
+    const host = browser();
+    await table(
+      host,
+      [
+        "| Shortcut | Notes |",
+        "| --- | --- |",
+        "| <kbd>Esc</kbd> | O<sub>2</sub><br>x<sup>3</sup> |",
+        "| `<kbd>Tax</kbd>` | <kbd onclick=run()>Text</kbd> |",
+      ].join("\n"),
+      api,
+    );
+    expect(host.querySelectorAll("kbd")).toHaveLength(1);
+    expect(host.querySelector("kbd")?.textContent).toBe("Esc");
+    expect(host.querySelector("sup")?.textContent).toBe("3");
+    expect(host.querySelector("sub")?.textContent).toBe("2");
+    expect(host.querySelector("br")).not.toBeNull();
+    expect(host.querySelector("code")?.textContent).toBe("<kbd>Tax</kbd>");
+    expect(host.querySelector("[onclick]")).toBeNull();
+  });
   it("reserves known sizes before loading and adopts a late hint without reloading the image", async () => {
     const host = browser(),
       controller = new AbortController();

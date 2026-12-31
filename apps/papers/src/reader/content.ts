@@ -1,6 +1,7 @@
+import "@workbench/markdown-reader/marks.css";
 import DOMPurify from "dompurify";
 import { proseBlocks, pdfParagraphs, textParagraphs, markdownParagraphs } from "./paragraphs";
-import { marked } from "marked";
+import { renderDocument } from "@workbench/markdown-reader/document";
 import { articleRef, version, type Edition } from "../model";
 import { prepareTable } from "./tables";
 import { prepareFigures } from "./figures";
@@ -242,18 +243,20 @@ export async function articleContent(
             "\n\n$1\n\n",
           );
           section.append(
-            clean(marked.parse(blocks, { async: false }), images, false, false, bound),
+            renderDocument(blocks, "article", (value) => clean(value, images, false, false, bound)),
           );
           if (bound) prepareFigures(section, header, i);
           body.append(section);
         });
       } else {
         body.append(
-          clean(
-            markdown ? marked.parse(text, { async: false }) : text,
-            images,
-            preferred === e.html &&
-              (e.projection === "Zotero snapshot" || e.projection === "Recovered web page"),
+          renderDocument(text, markdown ? "article" : "html", (value) =>
+            clean(
+              value,
+              images,
+              preferred === e.html &&
+                (e.projection === "Zotero snapshot" || e.projection === "Recovered web page"),
+            ),
           ),
         );
       }

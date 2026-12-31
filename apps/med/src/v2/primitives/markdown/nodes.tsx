@@ -1,3 +1,4 @@
+import "@workbench/markdown-reader/marks.css";
 import { ThreadFile } from "@/v2/primitives/markdown/ThreadFile";
 import * as stylex from "@stylexjs/stylex";
 import { createElement, Fragment, type ReactNode } from "react";
@@ -348,11 +349,13 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
     case "s":
       return plain("del", styles.deleted);
     case "kbd":
-      return plain("kbd", styles.key);
     case "sub":
-      return plain("sub", styles.small);
     case "sup":
-      return plain("sup", styles.small);
+      return createElement(
+        tagName,
+        { key, "data-md-mark": "", ...stylex.props(tagName === "kbd" && styles.inlineMark) },
+        ...renderNodes(node.children, context),
+      );
     case "hr":
       return plain("hr", styles.rule, undefined, []);
     case "br":
@@ -503,18 +506,10 @@ const styles = stylex.create({
   strong: { fontWeight: 600 },
   emphasis: { fontStyle: "italic" },
   deleted: { color: tokens.muted, textDecorationLine: "line-through" },
-  small: { fontSize: "0.78em", lineHeight: 0 },
-  key: {
-    paddingBlock: "0.08em",
-    paddingInline: "0.38em",
-    borderRadius: 5,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.lineStrong,
-    borderBottomWidth: 2,
-    fontFamily: font.ui,
-    fontSize: "0.86em",
-    color: tokens.muted,
+  inlineMark: {
+    "--md-key-font": font.ui,
+    "--md-key-line": tokens.lineStrong,
+    "--md-key-ink": tokens.muted,
   },
   // Inline code follows the size of its prose: 0.867em is 12.6px in a thread.
   inlineCode: {

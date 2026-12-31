@@ -2,7 +2,7 @@ import type { Element } from "hast";
 import rehypeStringify from "rehype-stringify";
 import { unified } from "unified";
 import { expect, test } from "vite-plus/test";
-import { wordsTree } from "../../src/web/markdown/words/tree";
+import { wordsTree } from "@workbench/markdown-reader/words";
 
 const stringify = unified().use(rehypeStringify);
 const tree = (markdown: string) => wordsTree(markdown, {});

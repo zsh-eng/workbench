@@ -110,7 +110,7 @@ test("a cell opens at its own source even after escaped pipes and repeated words
   const source = [
     "Location | Reading | Repeat",
     "--- | --- | ---",
-    "Cape 🌊 \\| east | 5 ms | 5 ms",
+    "Cape 🌊 \\| east <kbd>Esc</kbd> | 5 ms | 5 ms",
     "West | 5 ms | 5 ms",
     "",
     "End",
@@ -118,6 +118,7 @@ test("a cell opens at its own source even after escaped pipes and repeated words
   await page.keyboard.insertText(source);
   const cell = page.locator(".live-block table tbody tr").first().getByRole("cell").last();
   await expect(cell).toHaveText("5 ms");
+  await expect(page.locator(".live-block table kbd")).toHaveCSS("border-bottom-width", "2px");
   await cell.click();
   await expect(edit(page)).toBeFocused();
   await page.keyboard.insertText("Check ");
