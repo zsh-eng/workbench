@@ -5,7 +5,7 @@ import Darwin
 
 // Match the web importer: drop the selected directory itself, preserve
 // nested paths, and never replace a file or create a file/folder collision.
-private struct ImportedPaths {
+struct ImportedPaths {
     var files = Set<String>()
     var folders = Set<String>()
 
@@ -108,8 +108,6 @@ private enum PickedFile {
 
 extension NativeVault {
     func ingest(_ urls: [URL]) throws -> (Library, Int) {
-        var paths = ImportedPaths()
-        for item in library.notes where !item.deleted { paths.reserve(item.path) }
         var skipped = 0
         for url in urls {
             guard url.isFileURL else { skipped += 1; continue }
@@ -173,12 +171,15 @@ extension NativeVault {
                     } else {
                         let staging = profile.appending(path: UUID().uuidString)
                         defer { try? fm.removeItem(at: staging) }
+                        #if os(iOS)
                         try content.write(to: staging, options: [.withoutOverwriting, .completeFileProtection])
+                        #else
+                        try content.write(to: staging, options: .withoutOverwriting)
+                        #endif
                         try fm.moveItem(at: staging, to: object)
                     }
                     _ = try create(path: path, at: time, asset: asset)
                 }
-                paths.reserve(path)
             }
         }
         return (library, skipped)
@@ -196,7 +197,11 @@ extension NativeVault {
                                attributes: [.posixPermissions: 0o700])
         do {
             let data = try note.asset.map { try bytes($0) } ?? note.exported
+            #if os(iOS)
             try data.write(to: file, options: [.withoutOverwriting, .completeFileProtection])
+            #else
+            try data.write(to: file, options: .withoutOverwriting)
+            #endif
             let modified = Date(timeIntervalSince1970: Double(note.updatedAt) / 1000)
             try fm.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
             return file

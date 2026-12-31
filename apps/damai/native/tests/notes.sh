@@ -1,0 +1,24 @@
+#!/bin/sh
+# Use the exact bindings and checksum-verified artifact resolved by the iOS build.
+set -eu
+base=$(cd "$(dirname "$0")/.." && pwd)
+packages="$1/ios/SourcePackages"
+lib="$packages/artifacts/loro-swift/LoroFFI/loroFFI.xcframework/macos-arm64_x86_64"
+if [ ! -d "$lib" ]; then
+    echo "Build ios into the same output directory first." >&2
+    exit 1
+fi
+out=$(mktemp -d "$1/native-notes.XXXXXX")
+headers="$lib/Headers/loroFFI"
+xcrun swiftc -swift-version 5 -module-name Loro -emit-module -emit-library \
+    -I "$headers" -L "$lib" -lloro_swift -o "$out/libLoro.dylib" \
+    -emit-module-path "$out/Loro.swiftmodule" "$packages"/checkouts/loro-swift/Sources/Loro/*.swift
+for test in NoteHistory NoteIndex NativeTransfer; do
+    set --
+    if [ "$test" = NoteIndex ]; then set -- "$base/apple/NoteIndex.swift"; fi
+    xcrun swiftc -swift-version 5 -warnings-as-errors -D NATIVE_NOTES_TEST \
+        -I "$headers" -I "$out" -L "$out" -lLoro "$base/apple/NoteHistory.swift" \
+        "$base/apple/NativeVault.swift" "$base/apple/NativeTransfer.swift" "$@" \
+        "$base/tests/${test}Tests.swift" -o "$out/$test"
+    "$out/$test"
+done

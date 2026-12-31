@@ -81,6 +81,17 @@ enum NativeTransferTests {
         precondition(Set(copies.map(\.text)) == ["draft", "most recent"])
         precondition(result.notes.first { $0.id == note.id }?.snapshot == changed.snapshot)
         precondition(fm.fileExists(atPath: migratedHome.appending(path: "0/history/0.json").path))
+        for name in ["Folder", "Folder/Greek.md/child", "C:/outside", "nOde_Modules/index", "Folder/Greek.MD"] {
+            do {
+                if name == "Folder" { _ = try await vault.create(path: name, asset: picture.asset) }
+                else { _ = try await vault.create(path: name) }
+                preconditionFailure("Accepted conflicting path")
+            } catch is NativeVault.Problem {}
+        }
+        let next = try await migrated.newVault("Personal")
+        precondition(next.notes.isEmpty)
+        let originalAgain = try await migrated.select(result.manifest.active)
+        precondition(originalAgain.notes.count == result.notes.count)
         print("PASS native import, exact export, duplicate and private skips, durable saves, restart and migration")
     }
 }
