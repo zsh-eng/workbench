@@ -1,7 +1,8 @@
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CornerDownLeft,
+  X,
   FileUp,
   Folder,
   FolderInput,
@@ -108,6 +109,7 @@ export function SwitchPaper({ close }: { close: () => void }) {
     <Picker
       close={close}
       title={current ? "Switch paper" : "Quick open"}
+      kind="papers"
       label="Switch to paper"
       placeholder="Title, author, year or tag"
       query={query}
@@ -133,7 +135,53 @@ type Option = {
   depth?: number;
 } & ({ href: string } | { choose: () => void });
 
+// Keyboard repeats update only the rows leaving and entering the selection.
+const PickerOption = memo(function PickerOption({
+  option,
+  id,
+  selected,
+}: {
+  option: Option;
+  id: string;
+  selected: boolean;
+}) {
+  const props = {
+    role: "option",
+    "aria-selected": selected,
+    tabIndex: -1,
+    id,
+    title: option.title,
+    // Hover is visual. Crossing the list to reach the footer must
+    // never retarget the keyboard selection or steal input focus.
+    onMouseDown: (e: React.MouseEvent) => {
+      if (e.button === 0) e.preventDefault();
+    },
+  };
+  const text = (
+    <>
+      {option.icon}
+      <span
+        style={option.depth ? { marginInlineStart: Math.min(option.depth, 4) * 14 } : undefined}
+      >
+        {option.preview ?? <span className="quick-label">{option.title}</span>}
+        {option.detail && <small>{option.detail}</small>}
+      </span>
+      {option.hint && <kbd>{option.hint.replace(/([⌘⇧]) /g, "$1")}</kbd>}
+    </>
+  );
+  return "href" in option ? (
+    <a href={option.href} {...props}>
+      {text}
+    </a>
+  ) : (
+    <button onClick={option.choose} {...props}>
+      {text}
+    </button>
+  );
+});
+
 export function Picker<T extends string>({
+  kind,
   close,
   title,
   label,
@@ -146,6 +194,7 @@ export function Picker<T extends string>({
   filters,
   more,
 }: {
+  kind: "papers" | "commands" | "sections" | "highlights";
   close: () => void;
   title: string;
   label: string;
@@ -171,12 +220,32 @@ export function Picker<T extends string>({
   const id = useId();
   const active = () => options.current?.querySelector<HTMLElement>('[aria-selected="true"]');
   useLayoutEffect(() => {
-    active()?.scrollIntoView({ block: "nearest" });
+    if (row <= 0 && options.current) options.current.scrollTop = 0;
+    else active()?.scrollIntoView({ block: "nearest" });
   }, [row, query]);
+  const run = () => {
+    // A wheel gesture can move the active option outside the visible list.
+    // Bring it back into view before performing an otherwise invisible action.
+    const item = active();
+    const box = options.current;
+    if (!item || !box) return;
+    // Tolerate fractional scroll positions and results taller than the viewport.
+    const clipped = Math.min(item.offsetHeight, Math.max(0, box.clientHeight - 12));
+    const visible =
+      Math.min(item.offsetTop + item.offsetHeight, box.scrollTop + box.clientHeight) -
+      Math.max(item.offsetTop, box.scrollTop);
+    if (visible + 1 < clipped) {
+      item.scrollIntoView({ block: "nearest" });
+      input.current?.focus({ preventScroll: true });
+      return;
+    }
+    item.click();
+  };
+  const action = { commands: "Run", sections: "Jump", highlights: "Insert", papers: "Open" }[kind];
   return (
-    <Modal title={title} className="quick" close={close}>
+    <Modal title={title} className={"quick quick-" + kind} close={close} header={false}>
       <div className="quick-field">
-        <Search />
+        <Search aria-hidden="true" />
         <input
           data-focus
           ref={input}
@@ -187,6 +256,9 @@ export function Picker<T extends string>({
           aria-expanded="true"
           aria-controls={id}
           autoComplete="off"
+          aria-autocomplete="list"
+          autoCapitalize="off"
+          spellCheck={false}
           aria-activedescendant={row >= 0 ? id + "-" + row : undefined}
           placeholder={placeholder}
           onChange={(e) => {
@@ -194,17 +266,36 @@ export function Picker<T extends string>({
             select(0);
           }}
           onKeyDown={(e) => {
-            if (!list.length || e.nativeEvent.isComposing) return;
+            if (!list.length || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
             if (e.key === "Enter") {
               e.preventDefault();
-              active()?.click();
+              if (!e.repeat) run();
+              return;
             }
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               select((row + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length);
             }
+            if (e.key === "PageDown" || e.key === "PageUp") {
+              e.preventDefault();
+              const size = Math.max(
+                1,
+                Math.floor((options.current?.clientHeight ?? 0) / (active()?.offsetHeight || 1)) -
+                  1,
+              );
+              select(
+                e.key === "PageDown"
+                  ? Math.min(list.length - 1, row + size)
+                  : Math.max(0, row - size),
+              );
+            }
           }}
         />
+        <button type="button" className="quick-close" aria-label="Close" onClick={close}>
+          <kbd aria-hidden="true">esc</kbd>
+          <X aria-hidden="true" />
+        </button>
       </div>
       {filters && (
         <div className="picked-filters">
@@ -231,58 +322,45 @@ export function Picker<T extends string>({
           </small>
         </div>
       )}
-      <div
-        ref={options}
-        className="quick-options"
-        id={id}
-        role="listbox"
-        aria-label={title}
-        onScroll={
-          more &&
-          (({ currentTarget: el }) => {
-            if (el.scrollHeight - el.scrollTop - el.clientHeight < 145) more();
-          })
-        }
-      >
-        {list.map((option, i) => {
-          const props = {
-            role: "option",
-            "aria-selected": row === i,
-            tabIndex: -1,
-            id: id + "-" + i,
-            title: option.title,
-            onPointerMove: (e: React.PointerEvent) => {
-              if (e.pointerType === "mouse" && (e.movementX || e.movementY)) select(i);
-            },
-          };
-          const text = (
-            <>
-              {option.icon}
-              <span
-                style={
-                  option.depth ? { marginInlineStart: Math.min(option.depth, 4) * 14 } : undefined
-                }
-              >
-                {option.preview ?? option.title}
-                {option.detail && <small>{option.detail}</small>}
-              </span>
-              {option.hint && <kbd>{option.hint}</kbd>}
-              {row === i && <CornerDownLeft />}
-            </>
-          );
-          return "href" in option ? (
-            <a key={option.key} href={option.href} {...props}>
-              {text}
-            </a>
-          ) : (
-            <button key={option.key} onClick={option.choose} {...props}>
-              {text}
-            </button>
-          );
-        })}
+      <div className="quick-results">
+        <div
+          ref={options}
+          className="quick-options"
+          id={id}
+          role="listbox"
+          aria-label={title}
+          onScroll={
+            more &&
+            (({ currentTarget: el }) => {
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 145) more();
+            })
+          }
+        >
+          {list.map((option, i) => (
+            <PickerOption key={option.key} id={id + "-" + i} option={option} selected={row === i} />
+          ))}
+        </div>
+        {!list.length && <p role="status">{empty}</p>}
       </div>
-      {!list.length && <p role="status">{empty}</p>}
       {message && <p role="alert">{message}</p>}
+      <footer className="quick-footer">
+        <span>{title}</span>
+        <span aria-hidden="true">
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> Navigate
+        </span>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={run}
+          disabled={row < 0}
+        >
+          {action}
+          <kbd>
+            <CornerDownLeft aria-hidden="true" />
+          </kbd>
+        </button>
+      </footer>
     </Modal>
   );
 }
@@ -388,6 +466,7 @@ export function Commands({ close }: { close: () => void }) {
     <Picker
       close={close}
       title="Commands"
+      kind="commands"
       label="Find a command or folder"
       placeholder="Find a command or folder"
       query={query}

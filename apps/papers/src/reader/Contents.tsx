@@ -421,6 +421,7 @@ export function Contents({
   return (
     <Picker
       title="Go to section"
+      kind="sections"
       label="Find a section"
       close={close}
       type={(q) => {

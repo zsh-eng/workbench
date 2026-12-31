@@ -662,22 +662,22 @@ svg.lucide[size] {
 }
 /* No entry motion on hotkeys or initial load. Pointer actions describe
    where a surface came from. Reduced motion retains just the short fade. */
-:root[data-pointer] :is(.menu-options, .modal[open], .toast) {
+:root[data-pointer] :is(.menu-options, .modal[open]:not(.quick), .toast) {
   transition:
     opacity 150ms var(--ease),
     transform 150ms var(--ease);
 }
-:root[data-pointer] .modal[open] {
+:root[data-pointer] .modal[open]:not(.quick) {
   transition-duration: 200ms;
 }
 @starting-style {
-  :root[data-pointer] :is(.menu-options, .modal[open], .toast) {
+  :root[data-pointer] :is(.menu-options, .modal[open]:not(.quick), .toast) {
     opacity: 0;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   @starting-style {
-    :root[data-pointer] :is(.menu-options, .modal[open]) {
+    :root[data-pointer] :is(.menu-options, .modal[open]:not(.quick)) {
       transform: scale(0.97);
     }
     :root[data-pointer] .toast {
@@ -839,74 +839,243 @@ svg.lucide[size] {
   background: var(--subtle);
   box-shadow: inset 0 -1px 0 var(--line);
 }
+/* Keep the field, leading edge and keyboard hints in place even when
+   filtering collapses hundreds of rows to one. No entrance transition. */
 .modal.quick {
-  width: min(540px, calc(100vw - 26px));
-  padding: 18px 17px 14px;
-  max-height: 80dvh;
-  margin: min(14dvh, 135px) auto auto;
+  --row: 30px;
+  width: min(620px, calc(100vw - 28px));
+  height: min(392px, 78dvh);
+  max-height: none;
+  padding: 0;
+  margin: min(14dvh, 132px) auto auto;
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--shadow),
+    0 16px 80px -18px #10141533;
+  overflow: hidden;
 }
-.quick .modal-head {
-  margin: 0 0 10px 4px;
+.modal.quick[open] {
+  display: flex;
+  flex-direction: column;
+}
+.modal.quick::backdrop {
+  background: light-dark(#12171a29, #08090b6b);
+  backdrop-filter: none;
+}
+.quick-field,
+.quick-footer,
+.quick-footer > span,
+.quick-footer button,
+.quick-close {
+  display: flex;
+  align-items: center;
 }
 .quick-field {
-  position: relative;
+  flex: 0 0 46px;
+  gap: 10px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
 }
 .quick-field > svg {
-  position: absolute;
-  top: 12px;
-  left: 12px;
+  width: var(--icon-ui);
+  height: var(--icon-ui);
   color: var(--muted);
 }
+.quick-field:has(input:focus-visible) {
+  border-bottom-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+}
+.quick-field:has(input:focus-visible) > svg {
+  color: var(--accent);
+}
 .modal.quick .quick-field > input[type="text"] {
-  padding-left: 39px;
-  height: 42px;
+  flex: 1;
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: 0;
+  letter-spacing: -0.012em;
+}
+.quick-close {
+  flex: 0 0 40px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  justify-content: center;
+}
+.quick-close > svg {
+  display: none;
+}
+.quick-results {
+  flex: 1;
+  min-height: 0;
+  position: relative;
 }
 .quick-options {
-  margin-top: 12px;
-  max-height: min(415px, 51dvh);
+  position: relative;
+  height: 100%;
+  padding: 6px;
+  scroll-padding: 6px;
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .quick-options [role="option"] {
+  width: 100%;
+  min-height: var(--row);
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px;
-  border-radius: 11px;
-  font-size: var(--type-body);
-  font-weight: 500;
-  letter-spacing: -0.015em;
+  gap: 10px;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--type-ui);
+  letter-spacing: -0.012em;
+  text-align: start;
+}
+@media (hover: hover) {
+  .quick-options [role="option"]:hover {
+    background: var(--hover);
+  }
 }
 .quick-options [role="option"][aria-selected="true"] {
   background: var(--select);
 }
-.quick-options button[role="option"] {
-  width: 100%;
-  min-height: 42px;
-  text-align: left;
-  padding-inline: 12px;
+.quick-options [role="option"] > svg {
+  width: var(--icon-ui);
+  height: var(--icon-ui);
+  color: var(--muted);
 }
 .quick-options .cover.tiny {
-  width: 31px;
+  width: 24px;
+  flex: none;
 }
-.quick-options [role="option"] > span,
+.quick-options [role="option"] > span {
+  flex: 1;
+  min-width: 0;
+}
+.quick-label,
 .quick-options small {
   display: block;
-  flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.quick-options [role="option"] > svg {
-  color: var(--muted);
-  width: 15px;
-}
-.quick-options [role="option"] small {
-  margin: 2px 0 0;
-  font-weight: 400;
+.quick-options small {
   font-size: var(--type-caption);
-  letter-spacing: 0;
+  letter-spacing: normal;
+  line-height: 1.35;
+  color: var(--muted);
+  margin: 0;
+}
+:is(.quick-commands, .quick-sections) [role="option"] > span {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+:is(.quick-commands, .quick-sections) [role="option"] small {
+  margin-inline-start: auto;
+  max-width: 42%;
+  flex-shrink: 0;
+}
+.quick-highlights [role="option"] {
+  padding-block: 6px;
+}
+.quick-highlights .quick-options small {
+  margin-top: 2px;
+}
+.quick .quick-results > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: var(--space-3);
+  text-align: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.quick > p[role="alert"] {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+}
+.quick-footer {
+  flex: 0 0 34px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  gap: var(--space-3);
+  padding: 0 7px 0 var(--space-4);
+}
+.quick-footer > span:first-child {
+  margin-right: auto;
+}
+.quick-footer > span {
+  gap: 4px;
+}
+.quick-footer button {
+  gap: 6px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  height: 26px;
+  font-weight: var(--weight-label);
+  color: var(--text);
+}
+.quick-footer button:hover:not(:disabled),
+.quick-close:hover {
+  background: var(--hover);
+}
+.quick kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--icon-lg);
+  padding: 0 var(--space-1);
+  border-radius: 4px;
+  font: var(--weight-label) var(--type-micro)/18px var(--font-ui);
+  color: var(--secondary);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.quick-footer kbd {
+  height: 18px;
+}
+.quick-footer kbd svg {
+  height: 11px;
+  width: 11px;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .modal.quick {
+    --row: 44px;
+    margin-top: max(env(safe-area-inset-top), 10px);
+    height: min(440px, calc(100dvh - env(safe-area-inset-top) - 28px));
+  }
+  .modal.quick .quick-field > input[type="text"] {
+    font-size: var(--type-lead);
+  }
+  .quick-field {
+    flex-basis: 50px;
+    padding-right: 3px;
+  }
+  .quick-close {
+    flex-basis: 44px;
+    height: 44px;
+    color: var(--muted);
+  }
+  .quick-close > svg {
+    display: block;
+  }
+  .quick-close kbd,
+  .quick-footer,
+  .quick-options kbd {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .quick-field:focus-within,
+  .quick-options [aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* Inputs belong to their toolbar, section or form. Focus changes contrast,

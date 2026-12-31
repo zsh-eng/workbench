@@ -86,6 +86,7 @@ export function HighlightPicker({
   return (
     <Picker
       title="Insert from highlights"
+      kind="highlights"
       label="Search highlights"
       placeholder="Passage, paper, comment or page"
       query={query}
