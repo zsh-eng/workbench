@@ -26,6 +26,7 @@ your layout. Scrolling cancels a pending jump into older messages.
 | Window            | Toggle the thread list                                | `⌘B`                                                |
 | Thread list       | Filter, then open the first match                     | `/` then Enter                                      |
 | Thread list       | Move, choose, open actions, pin or unpin              | `↑` `↓`, Enter, `⇧F10`, `P`                         |
+| Sidebar pages     | Focus, move, jump to either end, open                 | Tab, arrows, Home or End, Enter or Space            |
 | Focused divider   | Move left or right, reset                             | `←` or `→`, Enter                                   |
 | New               | Start the thread or leave the draft                   | `⌘↵` or Escape in the task                          |
 | Thread            | Find text, review the latest hand-off                 | `⌘F`, `⌥↵` when offered                             |

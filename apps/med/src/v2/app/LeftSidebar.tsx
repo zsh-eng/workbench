@@ -3,7 +3,13 @@ import { newThreadKeys } from "@/web/data/title-bar";
 import { Keycaps } from "@/v2/primitives/Keycaps";
 import { newThreadButton } from "@/v2/theme/markers.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
+} from "react";
 import type { ReplyDrafts } from "@/v2/app/reply-drafts";
 import { draftTitle, type ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
@@ -107,31 +113,41 @@ export function LeftSidebar({
         </span>
       </div>
 
-      {/* The top actions: rows like the threads under them. */}
-      <Button
-        variant="ghost"
-        data-slot="new-thread"
-        keys={newThreadKeys()}
-        marker={newThreadButton}
-        aria-current={page === "new" ? "page" : undefined}
-        xstyle={[styles.navRow, page === "new" && styles.navRowActive]}
-        onClick={onNewThread}
-      >
-        <V2Icon name="plus" size={14} xstyle={styles.navIcon} />
-        <span>New</span>
-        <span {...stylex.props(styles.navShortcut)}>
-          <Keycaps chord={newThreadKeys()} />
-        </span>
-      </Button>
-      <Button
-        variant="ghost"
-        xstyle={[styles.navRow, view === "notifications" && styles.navRowActive]}
-        onClick={() => onViewChange((v) => (v === "notifications" ? "threads" : "notifications"))}
-      >
-        <V2Icon name="bell" size={14} xstyle={styles.navIcon} />
-        <span {...stylex.props(styles.navLabel)}>Notifications</span>
-        {notifications.unreadNotifCount > 0 && <span {...stylex.props(styles.unreadDot)} />}
-      </Button>
+      <div {...stylex.props(styles.actions)}>
+        <Button
+          variant="ghost"
+          data-slot="new-thread"
+          keys={newThreadKeys()}
+          marker={newThreadButton}
+          aria-current={page === "new" ? "page" : undefined}
+          xstyle={[
+            styles.navRow,
+            styles.newThread,
+            compact && styles.touchAction,
+            page === "new" && styles.navRowActive,
+          ]}
+          onClick={onNewThread}
+        >
+          <V2Icon name="plus" size={15} xstyle={styles.navIcon} />
+          <span>New</span>
+          <span {...stylex.props(styles.navShortcut)}>
+            <Keycaps chord={newThreadKeys()} />
+          </span>
+        </Button>
+        <IconButton
+          aria-label="Notifications"
+          aria-description={
+            notifications.unreadNotifCount ? `${notifications.unreadNotifCount} unread` : undefined
+          }
+          aria-pressed={view === "notifications"}
+          active={view === "notifications"}
+          xstyle={[styles.bell, compact && styles.touchAction]}
+          onClick={() => onViewChange((v) => (v === "notifications" ? "threads" : "notifications"))}
+        >
+          <V2Icon name="bell" size={16} />
+          {notifications.unreadNotifCount > 0 && <span {...stylex.props(styles.unreadDot)} />}
+        </IconButton>
+      </div>
 
       {/* Sidebar body: Threads or Notifications */}
       <div {...stylex.props(styles.body)}>
@@ -178,20 +194,88 @@ export function LeftSidebar({
         )}
       </div>
 
-      {/* The bottom links, as in classic Med: rows too, but quieter. */}
-      {FOOTER_PAGES.map((row) => (
-        <Button
-          key={row.page}
-          variant="ghost"
-          aria-current={page === row.page ? "page" : undefined}
-          xstyle={[styles.navRow, styles.linkRow, page === row.page && styles.navRowActive]}
-          onClick={() => onTogglePage(row.page)}
-        >
-          <V2Icon name={row.icon} size={15} />
-          <span>{row.label}</span>
-        </Button>
-      ))}
+      <SidebarPages compact={compact} page={page} onTogglePage={onTogglePage} />
     </WindowColumn>
+  );
+}
+
+/** One Tab stop for the whole strip. Arrow keys explore names without
+ * leaving the thread. On a phone the six pages also have visible names. */
+function SidebarPages({
+  compact,
+  page,
+  onTogglePage,
+}: Pick<LeftSidebarProps, "compact" | "page" | "onTogglePage">) {
+  const [stop, setStop] = useState(() =>
+    Math.max(
+      0,
+      FOOTER_PAGES.findIndex((row) => row.page === page),
+    ),
+  );
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    )
+      return;
+    const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+    const index = buttons.findIndex((button) => button === event.target);
+    if (index < 0) return;
+    let next;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = index - 1;
+        break;
+      case "ArrowRight":
+        next = index + 1;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = buttons.length - 1;
+        break;
+      case "ArrowDown":
+      case "ArrowUp": {
+        const columns = buttons.findIndex((button) => button.offsetTop !== buttons[0]!.offsetTop);
+        if (columns < 1) return;
+        next = index + (event.key === "ArrowDown" ? columns : -columns);
+        break;
+      }
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    buttons[(next + buttons.length) % buttons.length]?.focus();
+  }
+  return (
+    <div
+      role="toolbar"
+      tabIndex={-1}
+      aria-label="Workspace pages"
+      onKeyDown={move}
+      {...stylex.props(styles.pages, compact && styles.namedPages)}
+    >
+      {FOOTER_PAGES.map(({ page: destination, icon, label }, index) => (
+        <IconButton
+          key={destination}
+          aria-label={label}
+          tabIndex={index === stop ? 0 : -1}
+          active={page === destination}
+          aria-current={page === destination ? "page" : undefined}
+          onFocus={() => setStop(index)}
+          xstyle={[styles.page, compact && styles.namedPage]}
+          onClick={() => onTogglePage(destination)}
+        >
+          <V2Icon name={icon} size={16} />
+          {compact && <span {...stylex.props(styles.name, text.truncate)}>{label}</span>}
+        </IconButton>
+      ))}
+    </div>
   );
 }
 
@@ -291,20 +375,43 @@ const styles = stylex.create({
   },
   navRowActive: { backgroundColor: tokens.fillStrong },
   navIcon: { color: tokens.muted },
-  navLabel: { flex: "1", textAlign: "left" },
-  // Its right edge is 13px from the row's, as a thread row's dot is.
+  actions: { display: "flex", alignItems: "center", gap: 2, flexShrink: 0 },
+  newThread: { flex: "1", minWidth: 0 },
+  bell: { position: "relative", width: 36, height: 32, borderRadius: radius.row },
+  touchAction: { minWidth: 44, height: 44 },
   unreadDot: {
-    flexShrink: 0,
-    width: 7,
-    height: 7,
-    marginRight: 3,
+    position: "absolute",
+    top: "calc(50% - 9px)",
+    left: "calc(50% + 2px)",
+    width: 6,
+    height: 6,
     borderRadius: "50%",
     backgroundColor: tokens.accent,
+    boxShadow: `0 0 0 1.5px ${tokens.panel}`,
   },
+  pages: {
+    flexShrink: 0,
+    display: "grid",
+    gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
+    gap: 2,
+    paddingTop: 5,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: tokens.line,
+  },
+  namedPages: {
+    gridTemplateColumns: {
+      default: "repeat(6, minmax(0, 1fr))",
+      "@media (max-width: 579px)": "repeat(3, minmax(0, 1fr))",
+    },
+  },
+  page: { width: "100%", minWidth: 0, height: 34, borderRadius: radius.row },
+  namedPage: { height: 48, flexDirection: "column", gap: 3 },
+  name: { maxWidth: "100%", fontSize: 11.5, lineHeight: 1.25, fontWeight: 500 },
   // The scrollbar is at the sidebar's edge; the rows keep the 8px inset.
   body: {
     flex: "1",
-    minHeight: { default: 0, "@media (max-height: 520px)": 150 },
+    minHeight: 96,
     overflowY: "auto",
     marginInline: -8,
     paddingBlock: 0,
@@ -327,5 +434,4 @@ const styles = stylex.create({
     lineHeight: 1.5,
     color: tokens.muted,
   },
-  linkRow: { color: tokens.muted },
 });

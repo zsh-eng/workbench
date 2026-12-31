@@ -93,6 +93,80 @@ export async function windowChecks({ page, check }) {
       (await page.evaluate(() => document.documentElement.dataset.theme === "codex-dark")),
   );
   await button("Settings").click();
+
+  // The page buttons share one tab stop and never replace the thread list.
+  const pages = page.getByRole("toolbar", { name: "Workspace pages" });
+  const link = (name) => pages.getByRole("button", { name, exact: true });
+  const focused = (name) => link(name).evaluate((el) => el === document.activeElement);
+  const geometry = async () =>
+    pages.evaluate((el) => {
+      const side = el.closest('[data-slot="v2-left-sidebar"]');
+      const body = side.querySelector('[data-slot="thread-list"]').parentElement;
+      const controls = [...el.querySelectorAll("button")];
+      return {
+        count: controls.length,
+        stops: controls.filter((button) => button.tabIndex === 0).length,
+        width: Math.min(...controls.map((button) => button.offsetWidth)),
+        height: Math.min(...controls.map((button) => button.offsetHeight)),
+        list: body.clientHeight,
+        fits: side.scrollWidth <= side.clientWidth && side.scrollHeight <= side.clientHeight,
+        named: controls.every(
+          (button) => button.innerText.trim() && button.scrollWidth <= button.clientWidth,
+        ),
+      };
+    });
+  await viewport(1220, 720);
+  if (!(await pages.isVisible())) await button("Show sidebar").click();
+  const desktop = await geometry();
+  check(
+    "a single strip leaves at least 580px of a 720px sidebar for threads",
+    desktop.count === 6 &&
+      desktop.stops === 1 &&
+      desktop.height >= 32 &&
+      desktop.width >= 32 &&
+      desktop.fits &&
+      desktop.list >= 580,
+    JSON.stringify(desktop),
+  );
+  const address = page.url();
+  await link("Archived").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("tooltip").filter({ hasText: "Pull requests" }).waitFor();
+  check(
+    "arrows name the destination without navigating",
+    (await focused("Pull requests")) && page.url() === address,
+  );
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowRight");
+  check("the page strip wraps", await focused("Archived"));
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.locator('main[aria-label="Settings"]').waitFor();
+  check(
+    "Enter marks the active page",
+    (await link("Settings").getAttribute("aria-current")) === "page",
+  );
+  await link("Settings").click();
+  await viewport(320, 568);
+  if (!(await pages.isVisible())) await button("Show sidebar").click();
+  const phone = await geometry();
+  check(
+    "a phone keeps the names, finger targets, and space for threads",
+    phone.named &&
+      phone.fits &&
+      phone.count === 6 &&
+      phone.width >= 44 &&
+      phone.height >= 44 &&
+      phone.stops === 1 &&
+      phone.list >= 340,
+    JSON.stringify(phone),
+  );
+  await link("Archived").focus();
+  await page.keyboard.press("ArrowDown");
+  check("Down follows the visual column on a phone", await focused("Usage"));
+  await page.keyboard.press("ArrowUp");
+  check("Up returns to the first row", await focused("Archived"));
+  await button("Hide sidebar").click();
   for (const [width, left, right, height] of [
     [1440, 86, 78, 38],
     [900, 86, 184, 38],

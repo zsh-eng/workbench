@@ -7,6 +7,14 @@ open, `⌘E` gives it the workspace. Escape returns to the split view.
 On a phone the list, conversation, and open panel each have the full width.
 The desktop layout returns when the window widens.
 
+The bell beside **New** opens Notifications. The six buttons below the
+threads open Archived, Pull requests, Dashboards, Usage, Sources and Settings.
+Hover or focus a button for its name. On a phone the names stay visible.
+
+Tab reaches the whole strip in one stop. Use the arrow keys to move between
+buttons, Home or End to jump to either end, and Enter or Space to open a page.
+Press the same button again to return to the thread.
+
 Drag the edge of the thread list or right panel to resize it. With the
 divider focused, use the left and right arrows. Double-click or press Enter
 to reset its width. Escape cancels a drag. Each panel keeps its own width
