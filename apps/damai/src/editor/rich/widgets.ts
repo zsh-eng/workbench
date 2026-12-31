@@ -1,3 +1,4 @@
+import { tableEditOffset } from "@workbench/markdown-editor/tables";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import type { LiveApi } from "../live";
 import { editAt, localTarget, type Reference } from "./links";
@@ -90,8 +91,7 @@ export class Preview extends WidgetType {
         open(e);
         return;
       }
-      const cell = target.closest<HTMLElement>("[data-offset]");
-      edit(Number(cell?.dataset.offset ?? 0));
+      edit(content.kind === "table" ? tableEditOffset(content.source, target) : 0);
     };
     const tools = element("span", "dm-tools");
     if (block) {

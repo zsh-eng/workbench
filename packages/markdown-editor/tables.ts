@@ -126,3 +126,35 @@ export function fitTable(table: HTMLTableElement, wrapper: HTMLElement) {
     }
   };
 }
+
+// A live CodeMirror block has LF line endings. Compute just the clicked
+// cell on demand, without decorating every preview cell or searching for
+// its rendered text. The delimiter line has no corresponding DOM row.
+export function cellOffset(source: string, row: number, column: number) {
+  if (row < 0 || column < 0) return 0;
+  let start = 0;
+  for (let line = 0; line < (row ? row + 1 : 0); line++) {
+    const newline = source.indexOf("\n", start);
+    if (newline < 0) return 0;
+    start = newline + 1;
+  }
+  const newline = source.indexOf("\n", start);
+  const end = newline < 0 ? source.length : newline;
+  let pos = start;
+  while (pos < end && (source[pos] === " " || source[pos] === "\t")) pos++;
+  if (source[pos] === "|") pos++;
+  // Pairs of backslashes escape each other, so only an odd run quotes a pipe.
+  while (column > 0 && pos < end) {
+    const char = source[pos++];
+    if (char === "\\") pos++;
+    else if (char === "|") column--;
+  }
+  while (pos < end && (source[pos] === " " || source[pos] === "\t")) pos++;
+  return Math.min(end, pos);
+}
+
+export function tableEditOffset(source: string, target: Element) {
+  const cell = target.closest<HTMLTableCellElement>("th,td");
+  const row = cell?.closest("tr");
+  return cell && row ? cellOffset(source, row.rowIndex, cell.cellIndex) : 0;
+}

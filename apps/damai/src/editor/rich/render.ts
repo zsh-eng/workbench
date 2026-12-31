@@ -143,29 +143,21 @@ export async function table(host: HTMLElement, source: string, api: LiveApi) {
   if (token?.type !== "table") throw Error("Invalid table");
   const data = token as Tokens.Table;
   const el = element("table", "dm-table");
-  const lines = source.split("\n");
-  let offset = 0;
-  function row(cells: Tokens.TableCell[], number: number) {
-    const row = element("tr"),
-      line = lines[number] ?? "";
-    const starts = [...line.matchAll(/(?<!\\)\|[ \t]*/g)].map((m) => m.index + m[0].length);
-    if (!line.trimStart().startsWith("|")) starts.unshift(0);
-    for (const [i, cell] of cells.entries()) {
+  function row(cells: Tokens.TableCell[]) {
+    const row = element("tr");
+    for (const cell of cells) {
       const td = element(cell.header ? "th" : "td");
-      td.dataset.offset = String(offset + (starts[i] ?? 0));
       if (cell.align) td.style.textAlign = cell.align;
       inline(td, cell.tokens, api);
       row.append(td);
     }
-    offset += line.length + 1;
     return row;
   }
   const header = element("thead"),
     body = element("tbody");
   el.append(header, body);
-  header.append(row(data.header, 0));
-  offset += (lines[1]?.length ?? 0) + 1;
-  for (const [i, cells] of data.rows.entries()) body.append(row(cells, i + 2));
+  header.append(row(data.header));
+  for (const cells of data.rows) body.append(row(cells));
   host.replaceChildren(el);
   fitTable(el, host);
 }

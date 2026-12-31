@@ -2,6 +2,7 @@ import { syntaxTree } from "@codemirror/language";
 import { Facet, StateField, type EditorState, type Range } from "@codemirror/state";
 import { EditorView, Decoration, WidgetType, type DecorationSet } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { tableEditOffset } from "@workbench/markdown-editor/tables";
 import { liveSyntax, inlinePresentation } from "@workbench/markdown-editor/syntax";
 import { formula, decorate } from "./embeds";
 import { noteContent } from "./render";
@@ -44,9 +45,10 @@ class Block extends WidgetType {
     el.className = "live-block prose";
     el.title = "Click to edit source";
     el.onmousedown = (e) => {
-      if (e.target instanceof HTMLElement && e.target.closest("a,details,button")) return;
+      if (view.composing || view.state.readOnly || !(e.target instanceof Element)) return;
+      if (e.target.closest("a,details,button")) return;
       e.preventDefault();
-      const pos = view.posAtDOM(el);
+      const pos = view.posAtDOM(el) + tableEditOffset(this.source, e.target);
       view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
       view.focus();
     };

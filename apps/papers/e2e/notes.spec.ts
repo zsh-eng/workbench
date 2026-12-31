@@ -102,6 +102,28 @@ test("live Markdown, tasks, table columns, inline and display math, and Pele rem
   await expect(page.locator(".note-window .note-diagram svg").first()).toBeAttached();
   expect(errors).toEqual([]);
 });
+test("a cell opens at its own source even after escaped pipes and repeated words", async ({
+  page,
+}) => {
+  await start(page);
+  await begin(page);
+  const source = [
+    "Location | Reading | Repeat",
+    "--- | --- | ---",
+    "Cape 🌊 \\| east | 5 ms | 5 ms",
+    "West | 5 ms | 5 ms",
+    "",
+    "End",
+  ].join("\n");
+  await page.keyboard.insertText(source);
+  const cell = page.locator(".live-block table tbody tr").first().getByRole("cell").last();
+  await expect(cell).toHaveText("5 ms");
+  await cell.click();
+  await expect(edit(page)).toBeFocused();
+  await page.keyboard.insertText("Check ");
+  expect(await markdown(page)).toBe(source.replace("5 ms | 5 ms", "5 ms | Check 5 ms"));
+});
+
 test("keyboard formatting, command insertion, basic Vim, and undo leave no key events in the reader", async ({
   page,
 }) => {

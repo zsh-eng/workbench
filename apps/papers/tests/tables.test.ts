@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { isQuantity, tableColumns } from "@workbench/markdown-editor/tables";
+import { cellOffset, isQuantity, tableColumns } from "@workbench/markdown-editor/tables";
 
 const row = (values: string[], localName = "td") => ({
   cells: values.map((textContent) => ({ localName, textContent })),
@@ -64,4 +64,20 @@ it("bounds the sample and includes the first and last body rows", () => {
   expect(columns?.[0].numeric).toBe(false);
   expect(tableColumns([row(["A", "B"]), row(["C"])], measure)).toBeUndefined();
   expect(tableColumns([], measure)).toBeUndefined();
+});
+
+it("uses the selected source column, even with escaped pipes and partial rows", () => {
+  const source = [
+    "  First | Second | Third",
+    " --- | --- | ---",
+    "| 🌊 \\| west | 5 ms | 5 ms |",
+    "  first \\\\|  second | last",
+    "short | row",
+  ].join("\n");
+  expect(cellOffset(source, 0, 0)).toBe(2);
+  expect(cellOffset(source, 0, 2)).toBe(source.indexOf("Third"));
+  expect(cellOffset(source, 1, 2)).toBe(source.lastIndexOf("5 ms"));
+  expect(cellOffset(source, 2, 1)).toBe(source.indexOf("second"));
+  expect(cellOffset(source, 3, 2)).toBe(source.length);
+  expect(cellOffset(source, 4, 0)).toBe(0);
 });
