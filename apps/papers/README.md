@@ -354,6 +354,45 @@ wide tables room beyond the body text. On narrow screens, only the table
 scrolls sideways. [Article ink](src/reader/articlePen.ts) uses the shared
 highlighter geometry and animation along the text’s actual line breaks.
 
+### Repair a text layer against a scan
+
+Use this for a single-column paper with existing OCR. Tables, figures,
+complex layouts and scans without a text layer need the regular extraction
+path. The local preparation step requires Poppler (`pdftotext` and
+`pdftoppm`). Choose a new folder on private local storage.
+
+```sh
+bun run papers scan "$PUBLIC_PDF" --out "$SCAN"
+```
+
+Inspect **every JPEG and ocr.txt** before continuing. Text hidden in the
+PDF may be present in the OCR. To exclude a right margin, prepare a fresh
+folder with `--width <points>` on the scan command. It keeps that width
+from the left edge of each sheet for both text and image. Confirm no
+content was lost and no private material remains. Stop if uncertain.
+
+```sh
+bun run papers extract "$PUBLIC_PDF" --repair-ocr "$SCAN" --public --out "$DEST/article.md"
+bun run papers replay "$PUBLIC_PDF" --repair-ocr "$SCAN" --out "$DEST/replay.md"
+```
+
+Only the first command above can contact Google. For each missing reply
+it gives Helium Low one reviewed raster page and the matching numbered
+OCR. It never gives the agent the input folder. This mode does not request
+metadata. [Scan preparation](scripts/scan.ts) records the source ID and
+input hashes. Keep the entire folder with the original PDF for replay.
+The local reply files contain prompts, responses or errors and may include
+the paper text. Replay requires no model, network or Poppler. A fresh run
+in a new folder may give different results.
+
+[OCR checks](scripts/ocr.ts) require exact, unambiguous local corrections
+and retain the original line order. Only short edge lines with a separate
+page number may be dropped. Check the reported omissions, word joins,
+continued notes, names, punctuation and emphasis against the scan. A word
+split across two sheets goes on the second sheet. A refusal, damaged
+record or invalid patch stops conversion. Inspect the reported sheet and
+its reply file. Never treat a partial run as a completed article.
+
 ## Verification and dependencies
 
 Run the following from the Workbench root. The shared tests need the local

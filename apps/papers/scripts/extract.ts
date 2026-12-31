@@ -1,7 +1,8 @@
-import { mkdtemp, realpath, open, rm, writeFile } from "node:fs/promises";
+import { link, mkdtemp, realpath, open, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { PDFDocument, PDFName } from "pdf-lib";
+import { low, pathEntry, repairScan } from "./scan";
 import { fileId } from "../src/files";
 import { checkFigures, preamble, metadataSchema, type Metadata } from "../src/projection";
 
@@ -86,7 +87,7 @@ async function ask(dir: string, high: boolean, prompt: string) {
     "--sandbox",
     "--disable-slash-commands",
     "--model",
-    high ? "gemini-helium-high" : "gemini-helium-low",
+    high ? "gemini-helium-high" : low,
     "--settings",
     JSON.stringify(settings),
     "--print-timeout",
@@ -129,10 +130,33 @@ async function ask(dir: string, high: boolean, prompt: string) {
     throw Error("No response from Antigravity. Check your subscription and try again.");
   return obj.response.trim() as string;
 }
-export async function extract(input: string, dest: string, metadata: boolean) {
+// Only publish complete articles. A competing writer keeps its own file.
+export async function publishArticle(path: string, text: string) {
+  const temp = path + "." + crypto.randomUUID() + ".tmp";
+  const file = await open(temp, "wx", 0o600);
+  try {
+    try {
+      await file.writeFile(text);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await link(temp, path);
+  } finally {
+    await unlink(temp);
+  }
+}
+
+export async function extract(
+  input: string,
+  dest: string,
+  metadata: boolean,
+  repair?: { folder: string; replay: boolean },
+) {
   if (!input.toLowerCase().endsWith(".pdf") || !dest.toLowerCase().endsWith(".md"))
     throw Error("Choose a public .pdf file and a new .md destination.");
-  if (await Bun.file(dest).exists()) throw Error("Choose a new output file.");
+  const path = resolve(dest);
+  if (await pathEntry(path)) throw Error("Choose a new output file.");
   const original = Bun.file(resolve(input));
   const source = await fileId(original);
   const pdf = await PDFDocument.load(await original.bytes(), { updateMetadata: false });
@@ -142,6 +166,33 @@ export async function extract(input: string, dest: string, metadata: boolean) {
     const aspect = page.getRotation().angle % 180 === 0 ? width / height : height / width;
     return Number(aspect.toFixed(6));
   });
+  let output: string[];
+  let meta: Metadata | undefined;
+  if (repair) {
+    const bodies = await repairScan(repair.folder, source, pages, repair.replay ? undefined : ask);
+    output = bodies.map(
+      (body, i) => transcribed("<!-- page " + (i + 1) + " -->\n\n" + body, [i + 1])[0],
+    );
+  } else {
+    ({ output, meta } = await transcribe(pdf, pages, metadata));
+  }
+  await publishArticle(
+    path,
+    preamble({ source, pages, pageAspect, metadata: meta, model: low }) +
+      "\n" +
+      output.join("\n\n") +
+      "\n",
+  );
+  console.log(
+    "Saved " +
+      pages +
+      " pages to " +
+      path +
+      ". Review against the PDF, then attach it in Paper information.",
+  );
+}
+
+async function transcribe(pdf: PDFDocument, pages: number, metadata: boolean) {
   const output: string[] = [];
   let meta: Metadata | undefined;
   for (const page of pdf.getPages()) {
@@ -193,23 +244,5 @@ export async function extract(input: string, dest: string, metadata: boolean) {
       await rm(dir, { recursive: true, force: true });
     }
   }
-  const file = await open(resolve(dest), "wx", 0o600);
-  try {
-    await file.writeFile(
-      preamble({ source, pages, pageAspect, metadata: meta, model: "gemini-helium-low" }) +
-        "\n" +
-        output.join("\n\n") +
-        "\n",
-    );
-    await file.sync();
-  } finally {
-    await file.close();
-  }
-  console.log(
-    "Saved " +
-      pages +
-      " pages to " +
-      resolve(dest) +
-      ". Review against the PDF, then attach it in Paper information.",
-  );
+  return { output, meta };
 }
