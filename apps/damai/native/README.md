@@ -194,6 +194,14 @@ damaged cache triggers a fresh parse. The in-memory search index checks
 candidates against the source and pages excerpts 24 at a time. Note bodies
 and Loro snapshots remain authoritative.
 
+With live preview enabled, iOS uses TextKit paragraphs and a horizontal
+scroll view to display Markdown pipe tables in Notes, Journal documents
+and history. Tap a cell to edit its Markdown, then move the caret out of
+the table to see the preview again. Tap a link to follow it. Table sizing
+follows the web editor in `packages/markdown-editor/tables.ts`. Only the
+Markdown is saved. Code fences and tables over 64 columns, 4,096 cells
+or 65,536 UTF-16 units stay in source form.
+
 Journal pairing is independent. A crash can lose typing since the most
 recent local checkpoint. Renaming a file does not rewrite Markdown links.
 
@@ -311,6 +319,14 @@ Before releasing, verify native dialogs, keyboard opening and dismissal,
 rotation, hardware shortcuts, IME composition, dark mode, process restart
 and export cancellation on each target device. Confirm offline reading
 after a restart with a synthetic vault and inspect the resulting ZIP.
+
+### Check native table editing
+
+Set `SIM` to the UDID of a booted iPhone simulator. From the repository
+root, run `bun run heavy sh apps/damai/native/tests/note-tables.sh`.
+An isolated app checks preview, link and cell hit testing, search,
+resizing, editing, undo and history with synthetic Markdown. The Apple
+suite also checks parsing, column sizing and incremental invalidation.
 
 ### Reproduce Journal scrolling and voice playback
 
