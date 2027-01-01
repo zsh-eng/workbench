@@ -21,6 +21,7 @@ beforeEach(async () => {
   folder = await realpath(await mkdtemp(join(tmpdir(), "med-dashboard-cli-")));
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   process.exitCode = undefined;
   await host?.close();
@@ -183,9 +184,11 @@ panels:
   );
 
   // Without a dashboard named, open takes the one on screen and keeps its other values.
+  // Yesterday needs a year when the clock crosses January 1.
+  vi.spyOn(Date, "now").mockReturnValue(new Date(2027, 0, 1, 12).getTime());
   const said = await run("open", "--range", "yesterday 14:00 to 16:30");
   expect(said).toMatch(
-    /^Med shows Checkout: env=staging {2}service=checkout {2}\w{3} \d+, 14:00 – 16:30\./,
+    /^Med shows Checkout: env=staging {2}service=checkout {2}Dec 31, 2026, 14:00 – 16:30\./,
   );
   await expect.poll(() => shows.length).toBe(1);
   const path = JSON.parse(shows[0]!).path as string;

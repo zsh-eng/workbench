@@ -286,6 +286,7 @@ function superagentThread(turn?: Thread["turn"]): Thread {
 }
 
 test("a dashboard keeps what it drew while it reads again, picks a range from words, searches its choices, zooms to a drag, and Back undoes each", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(new Date(2027, 0, 1, 12).getTime());
   vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
   const asked: { link: string; meta?: Record<string, string> }[] = [];
   const reports: { values: Record<string, string>; showing: boolean }[] = [];
@@ -396,11 +397,9 @@ test("a dashboard keeps what it drew while it reads again, picks a range from wo
     .toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect
-    .element(page.getByRole("button", { name: /^Time range: \w{3} \d+, 14:00 – 16:30$/ }))
+    .element(page.getByRole("button", { name: /^Time range: Dec 31, 2026, 14:00 – 16:30$/ }))
     .toBeVisible();
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  yesterday.setHours(14, 0, 0, 0);
+  const yesterday = new Date(2026, 11, 31, 14);
   expect(new URLSearchParams(location.search).get("from")).toBe(String(yesterday.getTime()));
   // A source reads a moment as an ISO time, in MED_CHART_FROM.
   await expect.poll(() => asked.at(-1)?.meta?.from).toBe(yesterday.toISOString());
@@ -443,7 +442,7 @@ test("a dashboard keeps what it drew while it reads again, picks a range from wo
   // Back undoes the zoom, then the range, then the service.
   history.back();
   await expect
-    .element(page.getByRole("button", { name: /^Time range: \w{3} \d+, 14:00 – 16:30$/ }))
+    .element(page.getByRole("button", { name: /^Time range: Dec 31, 2026, 14:00 – 16:30$/ }))
     .toBeVisible();
   history.back();
   await expect
