@@ -42,6 +42,37 @@ export function foldTurn(turn: SessionTurn, live: boolean): FoldedTurn {
   return work.length > 0 ? { work, shown } : { work: [], shown: turn.blocks };
 }
 
+type Tool = Extract<TurnBlock, { kind: "tool" }>;
+
+/** Codex uses exec for both scripts and other tools, including edits. */
+export function isCommand(block: Tool) {
+  return (
+    ["shell", "local_shell", "exec_command", "Bash", "bash", "execute"].includes(block.name) ||
+    (block.name === "exec" &&
+      (block.summary === "Run a script" ||
+        block.summary === "Write to a running command" ||
+        block.command))
+  );
+}
+
+/** Adjacent commands share a disclosure. Never bury a failure or group
+ * across commentary, a file edit or a question. Keep IDs for Find. */
+export function groupCommands(blocks: readonly TurnBlock[]) {
+  const rows: (TurnBlock | { kind: "commands"; id: string; calls: Tool[] })[] = [];
+  for (const block of blocks) {
+    if (block.kind !== "tool" || block.status === "error" || !isCommand(block)) {
+      rows.push(block);
+      continue;
+    }
+    const last = rows.at(-1);
+    if (last?.kind === "commands") last.calls.push(block);
+    else if (last?.kind === "tool" && last.status !== "error" && isCommand(last))
+      rows[rows.length - 1] = { kind: "commands", id: last.id, calls: [last, block] };
+    else rows.push(block);
+  }
+  return rows;
+}
+
 /** Find counts turns, newest first. Prefer a visible answer to the same
  * words in its work. Only open tool output if the title didn't match. */
 export function findInTurn(turn: SessionTurn, query: string, live: boolean) {

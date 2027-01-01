@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
+import { isCommand } from "@/v2/behaviors/turn-work";
 import type { TurnBlock } from "@/v2/behaviors/stream-store";
 import { V2Icon } from "@/v2/theme/icons";
 import { motion, text } from "@/v2/theme/shared";
@@ -13,46 +14,97 @@ export interface WorkMatch {
   target: { readonly turnId: string };
 }
 
-/** One step of a turn's work: a tool call or a thought. It opens to show its detail. */
-export function WorkRow({ block, find }: { block: ToolBlock; find?: WorkMatch }) {
-  const reveal = find?.detail ? find.target : undefined;
+function useDisclosure(reveal?: WorkMatch["target"], initiallyOpen = false) {
   // Find opens the row once. It stays readable on Escape and the
   // disclosure can still close it while Find is open.
-  const [open, setOpen] = useState(Boolean(reveal));
+  const [open, setOpen] = useState(initiallyOpen || Boolean(reveal));
   const [revealed, setRevealed] = useState(reveal);
   if (revealed !== reveal) {
     setRevealed(reveal);
     if (reveal) setOpen(true);
   }
+  return { open, toggle: () => setOpen(!open) };
+}
+
+export function WorkRow({
+  block,
+  find,
+  number,
+  calls,
+  initiallyOpen,
+}: {
+  block: ToolBlock;
+  find?: WorkMatch;
+  number?: number;
+  calls?: readonly ToolBlock[];
+  initiallyOpen?: boolean;
+}) {
+  // The first call keeps the same button, focus and disclosure state as
+  // streamed commands arrive. Keep its detail open inside the new group.
+  const { open, toggle } = useDisclosure(
+    calls || find?.detail ? find?.target : undefined,
+    initiallyOpen,
+  );
+  const [inspecting, setInspecting] = useState(false);
+  const running = calls
+    ? calls.some((call) => call.status === "running")
+    : block.status === "running";
+  const expandable = Boolean(calls || block.detail);
+  const command = isCommand(block);
   // "Read" and "Read src/search.ts" say the verb once.
   const target = block.summary.startsWith(`${block.name} `)
     ? block.summary.slice(block.name.length + 1)
     : block.summary;
+  function commandLabel() {
+    if (calls) {
+      const noun = calls.every((call) => call.summary === "Run a script") ? "scripts" : "commands";
+      return `${running ? "Running" : "Ran"} ${calls.length} ${noun}`;
+    }
+    if (!command || find) return;
+    if (block.summary === "Run a script") {
+      if (number) return `Script ${number}`;
+      if (block.status === "error") return "Script failed";
+      return running ? "Running a script" : "Ran a script";
+    }
+    if (block.summary === "Write to a running command") return "Command input";
+    if (block.status === "error") return `Failed · ${target}`;
+    return `${running ? "Running" : "Ran"} ${target}`;
+  }
   return (
     <>
       <button
         type="button"
-        data-slot="tool-summary"
-        disabled={!block.detail}
-        aria-expanded={block.detail ? open : undefined}
-        onClick={() => setOpen(!open)}
-        {...stylex.props(styles.row)}
+        data-slot={calls ? "command-group" : "tool-summary"}
+        disabled={!expandable}
+        aria-expanded={expandable ? open : undefined}
+        onClick={() => {
+          setInspecting(!calls && !open);
+          toggle();
+        }}
+        {...stylex.props(styles.row, command && styles.command)}
       >
         <span
           {...stylex.props(
             styles.rowIcon,
-            block.status === "running" && styles.rowIconRunning,
+            running && styles.rowIconRunning,
             block.status === "error" && styles.rowIconError,
           )}
         >
           <V2Icon name={block.name === "Thought" ? "review" : "terminal"} size={14} />
         </span>
         <span
-          {...stylex.props(find && !find.detail ? styles.wrap : text.truncate, styles.rowLabel)}
+          {...stylex.props(
+            find && !find.detail ? styles.wrap : text.truncate,
+            !command && styles.rowLabel,
+          )}
         >
-          <span {...stylex.props(styles.rowVerb)}>{block.name}</span> {target}
+          {commandLabel() ?? (
+            <>
+              <span {...stylex.props(styles.rowVerb)}>{block.name}</span> {target}
+            </>
+          )}
         </span>
-        {block.detail && (
+        {expandable && (
           <V2Icon
             name="chevron"
             size={12}
@@ -60,7 +112,21 @@ export function WorkRow({ block, find }: { block: ToolBlock; find?: WorkMatch })
           />
         )}
       </button>
-      {open && block.detail && (
+      {open && calls && (
+        <div {...stylex.props(styles.nested)}>
+          {calls.map((call, index) => (
+            <div key={call.id} data-turn-block-id={call.id}>
+              <WorkRow
+                block={call}
+                initiallyOpen={index === 0 && inspecting}
+                number={index + 1}
+                find={find?.id === call.id ? find : undefined}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      {open && !calls && block.detail && (
         <pre data-slot="tool-detail" {...stylex.props(text.mono, styles.rowDetail)}>
           {block.detail}
         </pre>
@@ -135,7 +201,19 @@ const styles = stylex.create({
     cursor: { default: "pointer", ":disabled": "default" },
     outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
   },
-  // A finished turn's work in one quiet row, with a hairline to the column's edge.
+  command: {
+    gap: 6,
+    color: { default: tokens.faint, ":hover:not(:disabled)": tokens.muted },
+    minHeight: { default: 28, "@media (pointer: coarse)": 40 },
+  },
+  nested: {
+    borderLeftWidth: 1,
+    borderLeftStyle: "solid",
+    borderLeftColor: tokens.line,
+    marginLeft: 8,
+    paddingLeft: 14,
+    marginBlock: 3,
+  },
   fold: {
     gap: 6,
     color: { default: tokens.faint, ":hover": tokens.muted },

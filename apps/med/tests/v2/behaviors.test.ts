@@ -33,6 +33,7 @@ import { type SessionTurn } from "@/v2/behaviors/stream-store";
 import {
   findInTurn,
   foldTurn,
+  groupCommands,
   formatWorked,
   relativeTime,
   replyIndex,
@@ -703,6 +704,29 @@ describe("v2 turn work fold", () => {
     expect(findInTurn(log, " FLAGS ", false)).toEqual({ id: "read", folded: true, detail: true });
     expect(findInTurn(log, "flags", true)).toEqual({ id: "read", folded: false, detail: true });
     expect(findInTurn(log, "  ", true)).toBeUndefined();
+  });
+
+  it("groups adjacent commands while keeping failures, edits and commentary visible", () => {
+    const script = {
+      kind: "tool",
+      name: "exec",
+      id: "one",
+      summary: "Run a script",
+      status: "done",
+    } as const;
+    const second = { ...script, id: "two", status: "running", detail: "found a match" } as const;
+    const failed = { ...script, id: "error", status: "error" } as const;
+    const edit = { ...script, id: "edit", summary: "Edit ferry.ts" };
+    const reply = { kind: "markdown", id: "reply", text: "Checking the pier." } as const;
+    expect(groupCommands([script, second, failed, script, edit, second, reply, second])).toEqual([
+      { kind: "commands", id: "one", calls: [script, second] },
+      failed,
+      script,
+      edit,
+      second,
+      reply,
+      second,
+    ]);
   });
 
   it("folds a finished turn's work and keeps the reply, failures and review cards in view", () => {

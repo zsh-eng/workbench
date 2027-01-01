@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile, utimes } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, writeFile, utimes } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 // An older transcript from a local CLI, missing from Recent and never opened
@@ -57,8 +57,12 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
     await dialog.getByRole("combobox", { name: "Resume thread" }).waitFor({ timeout: 4000 });
   };
   check("the ordinary thread list doesn't scan all transcripts", finds() === 0);
+  const start = Date.now();
   await enter();
+  await dialog.getByRole("option").first().waitFor({ timeout: 8000 });
+  const first = Date.now() - start;
   await option.waitFor({ timeout: 8000 });
+  console.log("Resume from command, first option and older file (ms)", first, Date.now() - start);
   check(
     "an older session shows project, agent and activity",
     /Claude Code.*tide.*1 mo ago/s.test(await option.innerText()),
@@ -74,8 +78,10 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
   await key("Escape");
   check("searching and dismissing never keeps a session", adopts() === 0);
   await enter();
+  const queryStart = Date.now();
   await field.fill("claude tide autumn");
   await option.waitFor({ timeout: 4000 });
+  const openStart = Date.now();
   await key("Enter");
   await page
     .getByRole("listbox", { name: "Threads" })
@@ -84,6 +90,11 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
     .waitFor({ timeout: 6000 });
   const text = page.getByText("Verify the autumn sailing window", { exact: false }).first();
   await text.waitFor({ timeout: 5000 });
+  console.log(
+    "Typed search to option, Enter to conversation (ms)",
+    openStart - queryStart,
+    Date.now() - openStart,
+  );
   check("Enter keeps the selected thread once", adopts() === 1);
   await row("Forgiving station search").click();
   await text.waitFor({ state: "hidden", timeout: 5000 });
@@ -131,6 +142,145 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
     forked.id !== "claude-" + world.sessions.search.id &&
       (await row("Forgiving station search").isVisible()),
   );
+  // Stream a real local Codex transcript. Hold a synthetic writer lock in
+  // this process so the test never needs a live Desktop session.
+  const feet = world.sessions.feet;
+  const folder = join(world.home, ".codex/thread-writer-locks");
+  await mkdir(folder, { recursive: true });
+  const lock = await open(join(folder, feet.id + ".lock"), "w");
+  const append = async (items) => {
+    const lines = items.map((payload) =>
+      JSON.stringify({ type: "response_item", timestamp: new Date().toISOString(), payload }),
+    );
+    await appendFile(feet.path, "\n" + lines.join("\n") + "\n");
+  };
+  const script = (i) => [
+    { type: "custom_tool_call", name: "exec", input: "text(" + i + ")", call_id: "sample" + i },
+    { type: "custom_tool_call_output", call_id: "sample" + i, output: "Gauge " + i + " verified" },
+  ];
+  const input = page.getByLabel("Prompt input with tokens");
+  const send = page.locator('[data-slot="send-btn"]');
+  const group = page.locator('[data-slot="command-group"]').last();
+  try {
+    await append([
+      {
+        type: "message",
+        role: "assistant",
+        content: [
+          { type: "output_text", text: "I’ll check the conversion against the harbour gauges." },
+        ],
+      },
+      ...script(1),
+    ]);
+    await enter();
+    await field.fill(feet.id);
+    await dialog.getByRole("option").first().click({ timeout: 5000 });
+    const step = page.getByRole("button", { name: "Ran a script", exact: true });
+    await step.waitFor({ timeout: 6000 });
+    await step.focus();
+    await key("Enter");
+    const output = page.getByText("Gauge 1 verified", { exact: false }).first();
+    await output.waitFor({ timeout: 4000 });
+    await append(Array.from({ length: 13 }, (_, i) => script(i + 2)).flat());
+    await group.waitFor({ timeout: 6000 });
+    check(
+      "streaming more scripts keeps the first detail and focus",
+      (await output.isVisible()) &&
+        (await group.evaluate((node) => node === document.activeElement)),
+    );
+    await group.click();
+    check(
+      "14 scripts collapse to one line",
+      (await group.innerText()).includes("14 scripts") && !(await output.isVisible()),
+    );
+    await page.getByText("Close it there to send", { exact: false }).waitFor({ timeout: 5000 });
+    await input.fill("Keep the default in metres.");
+    check("the active writer permits drafts but disables Send", await send.isDisabled());
+    const hide = page.getByRole("button", { name: "Hide right panel" });
+    if (await hide.isVisible()) await hide.click();
+    await page.mouse.move(12, 450);
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: join(out, "commands.png"), scale: "css" });
+    await key("Meta+f");
+    await page.getByRole("textbox", { name: "Find from newest" }).fill("Gauge 12 verified");
+    await page
+      .locator('[data-slot="tool-detail"]')
+      .filter({ hasText: "Gauge 12 verified" })
+      .waitFor({ timeout: 4000 });
+    check(
+      "Find opens nested script output",
+      (await group.getAttribute("aria-expanded")) === "true",
+    );
+    await key("Escape");
+    await group.click();
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: join(out, "commands-phone.png"), scale: "css" });
+  } finally {
+    await lock.close();
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.locator('[data-slot="send-btn"]:enabled').waitFor({ timeout: 6500 });
+  check(
+    "release restores Send and preserves the draft",
+    (await input.inputValue()) === "Keep the default in metres.",
+  );
+  // A late Desktop page can move a keyboard selection, even beyond
+  // the visible result limit. It must never retarget Enter by index.
+  const now = new Date().toISOString();
+  const results = Array.from({ length: 52 }, (_, index) => ({
+    agent: "codex",
+    id: "mock-session-" + index,
+    title: "Sailing " + index,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  const middle = Promise.withResolvers();
+  const last = Promise.withResolvers();
+  await page.route("**/api/sessions/find", async (route) => {
+    const { stage } = route.request().postDataJSON();
+    if (stage === "recent")
+      return route.fulfill({ json: { sessions: results.slice(2), more: "local" } });
+    if (stage === "local") {
+      await middle.promise;
+      return route.fulfill({ json: { sessions: results.slice(1), more: "full" } });
+    }
+    await last.promise;
+    return route.fulfill({ json: { sessions: results } });
+  });
+  try {
+    await page.setViewportSize({ width: 1180, height: 800 });
+    await enter();
+    const selected = dialog.locator('[role="option"][aria-selected="true"]');
+    await selected.waitFor({ timeout: 4000 });
+    await key("ArrowDown");
+    middle.resolve();
+    await dialog
+      .getByRole("option")
+      .first()
+      .filter({ hasText: "Sailing 1" })
+      .waitFor({ timeout: 4000 });
+    check(
+      "selection follows a session across refreshes",
+      (await selected.innerText()).includes("Sailing 3"),
+    );
+    await key("End");
+    last.resolve();
+    await dialog
+      .getByRole("option")
+      .first()
+      .filter({ hasText: "Sailing 0" })
+      .waitFor({ timeout: 4000 });
+    await key("Enter");
+    check(
+      "Enter cannot adopt a replacement for a displaced result",
+      (await selected.count()) === 0 && (await dialog.isVisible()),
+    );
+    await key("Escape");
+  } finally {
+    middle.resolve();
+    last.resolve();
+  }
   check(
     "resuming and forking never send a message",
     count((r) => r.method === "POST" && r.path.endsWith("/messages")) === 0,

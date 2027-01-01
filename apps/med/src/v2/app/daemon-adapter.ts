@@ -129,6 +129,12 @@ export function threadsToSidebarItems(threads: readonly Thread[]): SidebarItem[]
   return items;
 }
 
+function commandOf(call: ToolCallState) {
+  if (call.kind === "edit" || !call.rawInput || typeof call.rawInput !== "object") return;
+  if ("command" in call.rawInput && typeof call.rawInput.command === "string")
+    return call.rawInput.command.trim();
+}
+
 function extractToolDetail(call: ToolCallState): string | undefined {
   const parts: string[] = [];
   for (const entry of call.content) {
@@ -137,6 +143,12 @@ function extractToolDetail(call: ToolCallState): string | undefined {
     } else if (entry.type === "diff") {
       parts.push(`Modified ${entry.path}`);
     }
+  }
+  const command = commandOf(call);
+  if (command) {
+    const output =
+      parts.join("\n\n") || (typeof call.rawOutput === "string" ? call.rawOutput.trim() : "");
+    return [command.slice(0, 1200), output.slice(0, 4000)].filter(Boolean).join("\n\n");
   }
   if (parts.length > 0) return parts.join("\n\n").slice(0, 4000);
   if (call.rawOutput && typeof call.rawOutput === "string" && call.rawOutput.trim()) {
@@ -362,6 +374,7 @@ export function sessionSnapshotToStreamStore(
           kind: "tool",
           name: item.call.tool ?? item.call.kind,
           summary: item.call.title || item.call.kind,
+          ...(commandOf(item.call) && { command: true }),
           detail: extractToolDetail(item.call),
           status: mapToolStatus(item.call.status),
         });

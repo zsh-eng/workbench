@@ -23,6 +23,7 @@ export type TurnBlock =
       readonly name: string;
       readonly summary: string;
       readonly detail?: string;
+      readonly command?: boolean;
       readonly status: "running" | "done" | "error";
     }
   | {

@@ -5,7 +5,13 @@ import { memo, useCallback } from "react";
 import { splitInlineQuotes } from "@/v2/behaviors/reply-quote";
 import { promptMarkdown } from "@/v2/behaviors/markdown";
 import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
-import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
+import {
+  groupCommands,
+  foldTurn,
+  formatWorked,
+  relativeTime,
+  replyIndex,
+} from "@/v2/behaviors/turn-work";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
@@ -183,7 +189,22 @@ export function PureTurnItem({
         </div>
       )}
 
-      {blocks.map((block) => {
+      {groupCommands(blocks).map((block) => {
+        if (block.kind === "commands") {
+          return (
+            <div key={block.id} {...stylex.props(styles.unit)}>
+              <WorkRow
+                block={block.calls[0]!}
+                calls={block.calls}
+                find={
+                  findHit && block.calls.some((call) => call.id === findHit.id)
+                    ? findHit
+                    : undefined
+                }
+              />
+            </div>
+          );
+        }
         if (block.kind === "markdown") {
           const isReply = !live && block.id === reply?.id;
           return (
