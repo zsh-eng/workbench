@@ -127,39 +127,19 @@ flowchart LR
    For a Mermaid diagram, choose **Full screen** and then **Copy** →
    **Copy as image**. Escape dismisses one layer at a time.
 
-### File tabs in Classic
+### Edit a note
 
-- Each file opens in a tab of its own, with its language icon, and stays
-  until you close it. The gutter marks lines that changed; `⌥B` shows blame.
-- Right-click a file in a tree or a tab for **Open on GitHub**, **Open in
-  Sourcegraph** (set its address in Settings › Open in), **Reveal in Finder**,
-  and the paths.
-- A vault of Markdown notes opens on its files, with backlinks and wiki
-  links; a note reads rendered, and **Edit source** (`⌘⇧V`) opens it to
-  edit.
-
-| A file that the agent named                                   | A note in a vault                                          |
-| ------------------------------------------------------------- | ---------------------------------------------------------- |
-| ![A file tab beside the session](screenshots/flows/file.webp) | ![A note with its backlinks](screenshots/flows/notes.webp) |
+Choose **Open note** in `⌘K`, press Tab and type part of the title.
+The note opens in the main column. Click a task to check it off or use
+`i` to type. Escape returns to Normal mode. Med saves as you work.
+Use `:w` to save now, `:q` to return to your thread, and **Comments**
+to annotate a passage. See [Markdown](usage/markdown.md).
 
 ## Browse a repository
 
-In Classic, use the workspace commands below.
-
-1. **Open a repository** (`⌘⌥O`) ranks your repositories by how often and how
-   recently you opened them. `↵` opens the repository's own checkout; `Tab`
-   searches its branches and worktrees first.
-2. It opens on **Changes**: what the checkout's branch changed. The menu at
-   the top of the files picks branch, working, staged, or unstaged changes;
-   **Base branch…** picks the base, and **Compare revisions…** in **⋯** picks
-   a range of commits.
-3. **Files** (`⌥4`), or **Show files sidebar** in `⌘K`, walks the whole tree;
-   any file opens in a tab of that page, as above.
-4. In a review whose range has two or more commits, the rail's **All files**
-   lists them; each opens alone, with its message, and **Whole range** goes
-   back.
-
-![The review alone: its header is one row in the title band, with the totals](screenshots/flows/changes.webp)
+Choose a checkout in the file picker. A working file and a commit can
+have the same name, so check the source above the result. A commit
+stays read-only. See [Find files and code](usage/find.md).
 
 ## How agents use Med
 

@@ -73,13 +73,13 @@ Both answered offline RPC state, model and fork-message queries. Only
 
 Installed 1.6.7 matched [Google’s macOS arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json).
 An isolated `agy acp` initialization advertised list, load, resume, close,
-fork and additional directories. This was a capability check only.
+fork and additional directories. A signed-in listing also returned unique IDs and absolute working directories. Opening and adoption were tested with a disposable ACP fixture.
 
 - Med uses ACP for interactive approvals and can continue a known ID with a
   registered checkout via the host API. It reads an externally held
   conversation using a [version-sensitive transcript parser](../src/host/agy-transcript.ts).
   Resume queries the paginated ACP session list when enabled. It uses the original checkout and reuses an existing Med tab.
-- Prototype ACP listing and loading before relying on more transcript formats.
+- Check ACP loading before relying on more transcript formats.
   Preserve the conversation's [original project](https://antigravity.google/docs/projects/?app=cli).
   Verify fork boundaries, history replay and permission prompts against
   synthetic conversations before enabling a visible fork action.

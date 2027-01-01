@@ -72,22 +72,22 @@ flowchart TB
   end
 ```
 
-| Responsibility                               | Implementation                                                                         |
-| -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Diff rendering, line virtualization, context | `@pierre/diffs` uses one CodeView for rendering and virtualization                     |
-| File trees                                   | `@pierre/trees`                                                                        |
-| Syntax tokens                                | `@pierre/highlights` ([syntax highlighting](#syntax-highlighting))                     |
-| Editing                                      | CodeMirror 6 and `@workbench/markdown-editor`, loaded on demand                        |
-| Selectors, menus, dialogs, tooltips          | `@base-ui/react`                                                                       |
-| Layout, themes, focus, density               | StyleX and a small CSS reset                                                           |
-| Markdown                                     | Shared Pierre Words tree, rendered by V2 or Classic's worker. KaTeX and Pele on demand |
-| Separators and status elements               | Local React, HTML, and SVG                                                             |
-| Browser state                                | Local controllers and React external-store subscriptions                               |
-| Review semantics                             | Pinned Hunk source ([Hunk provenance](#hunk-provenance))                               |
-| Runtime schemas                              | Zod                                                                                    |
-| Git and processes                            | Node subprocess API and the installed Git CLI                                          |
-| Watch hints                                  | Native recursive watch on macOS and Windows; bounded Chokidar fallback, reconciliation |
-| HTTP and SSE                                 | Native Node HTTP and browser fetch                                                     |
+| Responsibility                               | Implementation                                                                                 |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Diff rendering, line virtualization, context | `@pierre/diffs` uses one CodeView for rendering and virtualization                             |
+| File trees                                   | `@pierre/trees`                                                                                |
+| Syntax tokens                                | `@pierre/highlights` ([syntax highlighting](#syntax-highlighting))                             |
+| Editing                                      | CodeMirror 6 and `@workbench/markdown-editor`, loaded on demand                                |
+| Selectors, menus, dialogs, tooltips          | `@base-ui/react`                                                                               |
+| Layout, themes, focus, density               | StyleX and a small CSS reset                                                                   |
+| Markdown                                     | Shared Pierre Words tree, rendered by the window or a preview worker. KaTeX and Pele on demand |
+| Separators and status elements               | Local React, HTML, and SVG                                                                     |
+| Browser state                                | Local controllers and React external-store subscriptions                                       |
+| Review semantics                             | Pinned Hunk source ([Hunk provenance](#hunk-provenance))                                       |
+| Runtime schemas                              | Zod                                                                                            |
+| Git and processes                            | Node subprocess API and the installed Git CLI                                                  |
+| Watch hints                                  | Native recursive watch on macOS and Windows; bounded Chokidar fallback, reconciliation         |
+| HTTP and SSE                                 | Native Node HTTP and browser fetch                                                             |
 
 Med needs no Hono, Express, query framework, router, generic state store,
 splitter or pane library, daemon broker, or desktop framework. The installed app serves
@@ -284,28 +284,19 @@ uses the original `/review/<id>` form for an older server. The default window
 keeps the address through reloads and resizes, then restores the thread on
 dismissal. Thread and session links keep their existing paths.
 
-In Classic, the address follows the active workspace, `/review/<id>`, `/vault/<id>`, or `/`
-with the workspace ID in `history.state`. Each step the reader takes is a
-history entry, as routes have them, without a router (`data/navigation.ts`):
-another workspace, a page that covers them, and in a workspace its page,
-file, and review, which the entry holds as its `screen`. Back and Forward,
-the browser's or Med's (shell/HistoryArrows.tsx, after the sidebar's toggle),
-show an entry's screen again. A window
-that starts at `/` opens the workspace and screen that showed last.
+`src/web/main.tsx` selects the window and authorizes it before mounting.
+Repository file links go to `useFileWindow`, and a vault link with a file
+opens `NoteView`. Direct local files load `StandaloneFiles`. They share
+`LiveMarkdown`, which adapts the host's checked writes and local image
+routes to `@workbench/markdown-live`. The live package also supplies Damai's
+language, visual blocks, links, completion and editor theme.
 
-Search is a tab of each workspace (`components/SearchView.tsx`), after Commit
-in the row. The file workspace store keeps its query with the workspace's
-other tabs, so a reload keeps it. The tab's label (`searchLabel`) follows
-typing 600 ms after the last key and any other change at once, so the row
-does not move with each key. The view stays mounted while the tab is
-open, so its results and scroll survive a switch to another tab. A match in
-the workspace's repository opens as a file tab there, in the files that the
-search read. A match in another repository goes to the workspaces
-(`med:search-open`), which open it in that repository's workspace when it
-reads its files (`data/file-opens.ts`). An old `/search?q=…` link opens the
-Search tab of the workspace on screen with that query. Each repository's
-search is its own `X-Med-Latest` stream, so the searches of one query do not
-cancel each other, and four run at once.
+`markdown-buffer.ts` keeps pending text per file and serializes writes.
+The expected identity always comes from the read or successful save on which
+the draft is based. A conflict blocks further saves across reloads until the
+reader explicitly resolves it. Switching to inline comments waits for a
+successful save. Code, Git commits and agent transcript rendering keep their
+respective read and edit paths.
 
 A checkout's search reads its working files (`searchBrowse` in
 `host/repository/inspect.ts`): one `git grep --untracked -l` lists the files
@@ -759,7 +750,7 @@ or the file read again differs. After a save, Med reads the file again. A dispos
 decorations; a generation number stops an older result from coloring newer
 text.
 
-The Classic file editor shares [selection handling](../../packages/markdown-editor/selection.ts)
+The file editor shares [selection handling](../../packages/markdown-editor/selection.ts)
 with Papers and Damai. When restoring a column or previewing a symbol, an
 offset inside an emoji or accented letter moves to the start of that
 character. V2 shows the source read-only.
@@ -793,7 +784,7 @@ no checkout file. Blame reads 1,000-line chunks, keeps 32, and shares one
 Med and Spaced share the [Pierre Words renderer](../../packages/markdown-words/README.md)
 and its [patched WebAssembly](../../packages/markdown-words/upstream/PIERRE-WORDS.md).
 The [shared reader](../../packages/markdown-reader/README.md) builds the source-aware tree once. V2 renders
-that tree as React blocks for replies, documents and guides. Classic runs
+that tree as React blocks for replies, documents and guides. File preview runs
 the same steps in a worker and serializes with rehype-stringify. The lines
 of a block stay attached for comment placement and scroll mapping. The
 comment writer and browser selection agree on cell and line boundaries.
@@ -905,5 +896,5 @@ merge editing, and branch changes other than the Commit tab are out of scope.
 2. `src/host/repository/` and `src/host/server.ts`: Git semantics, source
    lifetime, authentication, and limits.
 3. `src/web/data/`: response guards, cache policy, projection, and note sync.
-4. `src/web/App.tsx`, `components/`, and `theme.stylex.ts`: layout and controls.
+4. `src/v2/app/MedV2App.tsx`, `components/`, and `theme.stylex.ts`: layout and controls.
 5. `tests/` and `scripts/`: behavior and reproducible measurements.

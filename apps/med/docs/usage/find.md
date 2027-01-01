@@ -21,82 +21,12 @@ vault in the picker to narrow the search.
   Press Escape to return to your line or Enter to stay there. Choose
   **Project** for other files. From a thread or draft, project search opens
   directly. [Universal Ctags](#symbols-and-vim-navigation) supplies symbols.
-- `⌘F` finds text in the reader. `⌘⇧V` switches between rendered Markdown
-  and its source. Both are read-only in this window.
+- `⌘F` finds text. [Markdown](markdown.md) opens directly in the live editor.
 - `⌥R` outside a text field resumes the last file search on this page.
   Escape dismisses a picker or Find first. Use Back or `⌥W` to close the
   file and return to your place. The draft stays open underneath.
 - On a narrow screen, results fill the picker. Choose a row to read the
   whole file. Widen the window and the preview comes back.
-
-## Classic workspaces
-
-These sections cover Classic's Files page, tabs, and editor.
-
-**Find file** (`⌘O`) searches the current repository. Type part of another
-registered repository's name and press **Tab** to search that one; the scope
-shows its full path, so clones and worktrees stay distinct. Backspace in an
-empty field, **Clear filters**, or the scope button goes back.
-
-Vault notes need no scope. Type part of a note's name, and up to three notes
-whose names hold each word show at the top, marked **Note** with the vault's
-name and folder; `↵` opens one. A vault is also a scope: its chip beside
-**Code**, **Tests**, and **Docs**, or its name and **Tab**, searches only its
-notes, such as a plan that an agent works from. The note opens on this
-workspace's **Files** page, beside the thread, rendered to read; its wiki links stay in
-the vault, and `⌘⇧V` edits and saves it in place. With spaces, a query matches
-each of its words, so `study plan` finds `study-plan.md`.
-
-Combine **Code**, **Tests**, and **Docs**, or type filters such as
-`type:tests ext:java,kt`. Values in one filter match any; the two filters must
-both match. Test files follow each language's conventions, such as `.test.ts`,
-`_test.go`, `test_*.py`, `*Test.java`, and `src/test/`. In Find file, `↵` opens
-the file.
-
-Every open shows the **Files** page, a page of the review beside Review,
-Changes, and Commit, and makes a tab there that stays until you close it:
-Find file, a click in the tree at the page's side, a link, a file name in a
-diff, a search result, and Go to definition. The other pages have no tabs, so
-a file does not stay over the review; **Files**, or `⌥4`, shows it again. A file that is
-open already shows its tab, at the line when the open names one. In the tree,
-the arrow keys move without opening files, and `↵` opens the selected one.
-`⌘`-click opens a file in the background. A middle click on a tab closes
-it. A workspace holds 24 file tabs; when the row is full, a new file takes the
-place of the oldest tab without an unsaved draft. The tabs are the page's last
-row, under the file, as the title band names the checkout. A tab's icon gives
-way to its × while the pointer is on it, and an unsaved file's dot sits on the
-icon. A file's own row, the page's first, names its path and its tools; a file
-of a commit also names the commit.
-
-Files come from what the workspace shows. On **Changes**, they are the
-checkout's working files, to edit. On a saved review, they are the reviewed
-commit's, read-only, as the review shows them; when the checkout has that
-commit checked out, its working files. This holds for Find file, the tree
-of Files, and a file name in the diff. A deleted file opens as it was.
-When Med could not load the checkout, Find file and the file names say why in
-a message at the bottom of the window.
-
-Right-click a file in a tree or tab for **Open on GitHub** (the code host's
-page of the branch, once it is pushed), **Open in Sourcegraph** and the other
-links of Settings › Open in, then **Reveal in Finder**, **Copy path**, and
-**Copy relative path**.
-
-**Open in**, above a working-tree file, opens it elsewhere at the cursor's
-line, each item with a letter while the menu is open:
-
-- The code host by its address, such as `github.acme.build` (`G`): the file
-  at the same line on the branch's page. Med reads the host from the remote
-  that the branch pushes to, or origin. github.com is GitHub; Med asks any
-  other host once, through `/api/v3/meta`, and a host that answers is GitHub
-  Enterprise. A branch that is not pushed has no page, so the item reads
-  **Push to open**.
-- The editors on this Mac, each with the first free letter of its name:
-  VS Code (`code -g`), Cursor (`cursor -g`), Zed (`zed path:line`), and
-  IntelliJ IDEA (`idea --line`). Med finds each one's tool on `PATH`, or in
-  its app in /Applications.
-- **Reveal in Finder** (`R`), **Copy path** (`P`), and **Copy link** (`L`),
-  the code host's link. The eye button at the end of the search field, or
-  **Hide file preview in Find file**, hides the preview in every picker and window.
 
 ## Search file contents
 

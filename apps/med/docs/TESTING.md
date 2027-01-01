@@ -8,9 +8,9 @@ helper test, controller mock, component mock, and browser test.
 From the Workbench root:
 
 ```sh
-bun run test:med
-bun run --cwd apps/med test:e2e
-bun run check:med
+bun run heavy bun run test:med
+bun run heavy bun run --cwd apps/med test:e2e
+bun run heavy bun run check:med
 ```
 
 `test:med` runs host integrations with the remaining focused unit regressions
@@ -79,18 +79,18 @@ is what it makes the host or the browser do.
 
 ## Test boundaries
 
-| Behavior                                                                | Test path                                           | What remains real                                                                         |
-| ----------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Review links, cross-tab comments, copy, clear, push, and base selection | `scripts/validate-review-links.mjs`                 | Built CLI, browser, controller, HTTP host, Git, saved files, and local remote             |
-| Repository and worktree navigation                                      | `scripts/validate-multi-repo.mjs`                   | Built app, repository discovery, and file/search requests                                 |
-| The Pull request tab in each state of a pull request, and Create        | `scripts/validate-pull-request-live.mjs`            | Built CLI, browser, HTTP host, Git, and a local remote, on gh's output as GitHub gives it |
-| First run on Sources, discovery, adds, CLI adds, and the login item     | `scripts/validate-setup.mjs`                        | Built CLI, browser, fixture home folder, Git, and the service registry                    |
-| View settings after the browser closes and the server restarts          | `scripts/validate-view-settings.mjs`                | Built CLI and server, a browser profile on disk, the same port, and a fixture session     |
-| Comment races and failed writes                                         | `tests/integration/saved-review-controller.test.ts` | Controller, parser, HTTP host, Git, and disk; delay only the external response boundary   |
-| CLI discovery, authentication, and saved capture                        | `tests/integration/review-cli.test.ts`              | CLI command implementation, HTTP peers, and local state files                             |
-| Git authorization, merge bases, hooks, and push rejection               | `tests/host/git-actions.test.ts`                    | HTTP routes, Git commands, hooks, and temporary repositories                              |
-| Vim selection and copy                                                  | `tests/browser/full-file.test.tsx`                  | File renderer, key handlers, selection, and clipboard                                     |
-| Commit time and hover display                                           | `tests/browser/history.test.tsx`                    | Rendered history and Base UI; advance the clock instead of calling timer callbacks        |
+| Behavior                                                      | Test path                                           | What remains real                                                                       |
+| ------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Review links, feedback and reopening                          | `scripts/v2/validate.mjs --only links,flows`        | Built app, host and saved comparisons                                                   |
+| Repositories, standalone files, working files and vault links | `scripts/v2/validate.mjs --only combinations,files` | Browser, temporary checkout and vault                                                   |
+| Live editing, conflicts and diagram actions                   | `scripts/v2/validate.mjs --only editor,diagrams`    | Browser and file contents on disk                                                       |
+| Sources, pull requests, usage and preferences                 | `scripts/v2/validate.mjs --only pages`              | Browser and service with fixture data                                                   |
+| Service registration, actual note edits, restart              | `scripts/validate-service.mjs`                      | Built CLI or compiled binary                                                            |
+| Comment races and failed writes                               | `tests/integration/saved-review-controller.test.ts` | Controller, parser, HTTP host, Git, and disk; delay only the external response boundary |
+| CLI discovery, authentication, and saved capture              | `tests/integration/review-cli.test.ts`              | CLI command implementation, HTTP peers, and local state files                           |
+| Git authorization, merge bases, hooks, and push rejection     | `tests/host/git-actions.test.ts`                    | HTTP routes, Git commands, hooks, and temporary repositories                            |
+| Vim selection and copy                                        | `tests/browser/full-file.test.tsx`                  | File renderer, key handlers, selection, and clipboard                                   |
+| Commit time and hover display                                 | `tests/browser/history.test.tsx`                    | Rendered history and Base UI; advance the clock instead of calling timer callbacks      |
 
 Browser tests may supply file bytes or a response outside the tested path. They
 must not replace the selection, tooltip, copy, or other mechanism they test.

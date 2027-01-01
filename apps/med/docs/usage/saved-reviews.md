@@ -13,37 +13,8 @@ to the page that linked here.
 
 When you open **Review** inside a thread, [File and
 Guide](review-changes.md#in-a-thread) keep feedback in different places.
-Use the Classic review link to browse every comparison in a multi-repository
-review.
-
-## Classic review links
-
-A saved review keeps its diff when the agent makes more changes. An agent that
-names its task with a key adds a version for each round of work. The Review
-opens on the latest one, on what is new since you looked, and is marked new
-again; comments on earlier versions stay. Med names no versions. A hand-off
-with more than one comparison, such as one for each repository, has a menu
-above the diff that lists each one by its repository, and so does a commit
-that you commented on while browsing.
-
-**Copy comments** copies the comments of all targets, with paths, revisions,
-line numbers, and nearby source, for any agent. The review's own agent gets
-them from its session's message box; see
-[sending comments](review-changes.md#send-comments-to-the-agent). **Clear**
-clears the review's comments after you confirm. Copying does not clear them.
-Beside a thread, the review's header keeps its pages and one action, **Copy
-comments** with their number; **Clear all comments** and **Files** are in
-`⌘K`.
-
-The review's bar shows its title, or its pull request's title as a link. Hover
-the title for the time Med saved the review and its repository. Beside a
-thread, a pull request is the thread's title in the window's title band: its number and title, which open it on GitHub, its state
-(**Open**, **Draft**, **Merged**, or **Closed**), and its author, then the
-repository and branch in quieter text, and its comments at the band's end. A
-long title is cut at its end; in a narrow band, the repository and branch go
-first. The review card keeps its header, with the review's own title, as its
-first row. See
-[titles and pull requests](../AGENT_INTEGRATION.md#titles-and-pull-requests).
+Guide shows the first comparison. For separate repository reviews, ask
+the agent for a link per repository.
 
 ## Set up agents
 

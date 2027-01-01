@@ -28,7 +28,7 @@ _Bun · Vitesse Dark_
 
 Med opens a conversation at the latest reply. Switch threads and come back in the same window to resume reading. At the top of a long conversation, choose **Load earlier messages** to read older pages. **Jump to latest** returns to the end. The button says **New output below** when a reply arrives out of view.
 
-For Git workspaces, the vault editor, or media diffs, open the command palette and choose **Open workspace in Classic**. Classic opens in a separate tab so the original thread and draft stay in place.
+Press `⌘⇧K` to find a file in a repository or choose **Open note** in `⌘K` for a vault. Markdown opens directly in the [live editor](docs/usage/markdown.md). The conversation and its draft stay in place underneath.
 
 Open an agent's review link, leave line comments, then copy comments from all its repositories back to the agent. Comments appear immediately and stay attached to the captured code.
 
@@ -96,8 +96,6 @@ node apps/med/dist/cli.js review create --title "Agent changes" \
 ```
 
 The command prints a named link such as **Review · Agent changes**. It opens the saved document across the window. **Copy review link** copies the short address. Use **Restore the thread** or `Esc` to return to the conversation. See [saved reviews](docs/usage/saved-reviews.md) for first-time browser access. Use `--working` instead of `--base` and `--head` to capture current working changes.
-
-In Classic, the review bar has **Copy comments** and **Clear** side by side; beside an agent's thread, they are in the review's **⋯** menu. A checkmark confirms a successful copy. The bar shows the review title, the compared branch, and whole-review totals when the review has more than one comparison. Hover the title for the save time and repository.
 
 To compare a feature branch with its base branch, use `--base main --head HEAD --merge-base` (or `develop`, `origin/main`, or another local Git ref): it compares their common ancestor with the branch, as a pull request does. When the base has commits that the branch lacks, Med uses the merge base by itself; `--no-merge-base` compares the two tips. See [branch comparisons](docs/AGENT_INTEGRATION.md#compare-with-a-base-branch). Saved links capture exact commits. Create a new link after a merge or new commits.
 
@@ -192,13 +190,11 @@ See [file workspace usage](docs/usage/edit-files.md#standalone-files-and-dropped
 
 ### Read and edit Markdown
 
-Markdown files open rendered. Select **Edit source** or press `⌘⇧V` to edit the
-source in Vim in the same place, and again to read it; each view opens where
-the other one was. GFM, math, Mermaid, code colors, images, and a table of
-contents on the left of a wide pane are included. Try the
-[reading queue design note](docs/examples/reading-queue.md).
-
-![A Markdown design note rendered to read, with its contents, in Graphite Light](docs/validation/markdown-preview-light.png)
+Open Markdown to write directly on the page. Med and Damai share the editor,
+including Vim navigation, task lists, formatted tables, code blocks, Mermaid,
+relative images and `<details>` sections. Edits autosave. Press `⌘S` or `:w`
+to save immediately. A changed file on disk keeps your draft separate.
+Try the [reading queue design note](docs/examples/reading-queue.md).
 
 ### Repositories and Obsidian vaults
 

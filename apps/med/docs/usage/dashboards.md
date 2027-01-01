@@ -179,37 +179,6 @@ out again. A panel with its own range zooms only itself. A chart source's
 command reads a fixed time as an ISO time, and a relative one as Grafana
 writes it (`now-6h`, `now-1d/d`), with `MED_CHART_AT` as now.
 
-### Asking instead of clicking
-
-The bar at the foot of a dashboard sends what you type to the
-[Superagent](threads.md#the-superagent), with what the page shows: "staging,
-yesterday afternoon", "payments since 9:00", "why did 5xx jump at 14:10?".
-The Superagent changes the page in place with `med dashboard open`, or reads
-it with `med dashboard check` and answers in words; its answer shows above the
-bar, and **Open thread** shows the whole of it. You stay on the page, and Back
-undoes what it changed. You can also ask in the Superagent's thread: it knows
-the dashboard your window shows, or showed last.
-
-### A dashboard beside a thread
-
-An agent hands over a dashboard with the values it chose: `med dashboard
-link` prints a Markdown link, and a reply whose line is only that link shows
-it as a card, with the values in words (`prod-sg · Yesterday, 22:00 – 23:30`).
-**Open beside** opens the dashboard in a pane beside the conversation, as a
-review opens; a link inside a sentence opens there too. The session rail's
-**Dashboards** lists each dashboard the thread's replies linked to, newest
-first, and while the pane leaves no room for the rail, the pane's header
-lists them (**2 in this thread**). **Open as a page** shows it as its own
-page.
-
-The pane works as the page does: its inputs, its range, its History, and
-the shared cursor. Each change is a step that Back undoes, and Back past the
-first closes the pane. The thread keeps the dashboard and its values, so it
-is beside the thread again when you come back or reload, and each thread has
-its own. While the window shows the thread, its agent's
-`med dashboard open` changes the dashboard in the pane in place, and
-`med dashboard check` without a dashboard reads what the pane shows.
-
 ### Checking a dashboard
 
 An agent can't see the page, so `med dashboard check` reads every panel

@@ -1,73 +1,33 @@
 # Read and edit Markdown
 
-In the current window, open a file with `⌘⇧K`. Use `⌘⇧V` to switch
-between the rendered Markdown and its read-only source. Escape brings
-you back to the conversation or draft. In a thread, note or file, open
-**Full screen** on a diagram to zoom or pan. [Copy as image](#copy)
-produces a PNG.
+Press `⌘⇧K` to find a file, or use `⌘K` → **Open note** for a vault.
+The rendered page is the editor. Start typing in place with Vim's `i`,
+press Escape to return to Normal mode and use `⌘F` to find text.
+On a touchscreen, tap to edit directly. Choose **Comments** on a vault
+note to leave inline feedback and **Edit note** to return.
 
-## Edit a file in Classic
+Med saves after a short pause. Use `⌘S` or `:w` to save now and `:wq` to
+save and close. If another writer changed the file, Med stops saving.
+Copy your draft before discarding it. Compare your copy with the latest
+file and reapply the changes you need. A draft stays in the current tab
+when browser storage is available. Commits, dropped previews, truncated
+files and files over 1 MiB are read-only.
 
-A `.md`, `.markdown`, `.mdown`, or `.mkd` file opens rendered, to read. To edit
-it, select **Edit source** (the pencil, at the page's top corner) or press
-`⌘⇧V`: the source opens in the
-Vim editor in the same place, at the first line that was in view. **Read** or
-`⌘⇧V` renders it again, at the source's cursor. A file with unsaved changes
-opens as source, and Med keeps each file's view until you reload. A file you
-come back to, as by its tab, shows its page at once. The rendered view shows
-unsaved edits; it does not save them.
+## Live blocks
 
-A document with three or more headings below its title lists them on the left
-when its pane is 760 pixels wide or more; select one to go to it. The heading
-you are reading is in the text's color and the ones above it are fainter. The
-text stays centered in the pane while there is room beside the list. Previews,
-vault notes, and review notes share one type scale, which a theme can scale
-for its fonts.
-
-- GFM tables, task lists, strikethrough, autolinks, and footnotes; LaTeX with
-  KaTeX; Mermaid diagrams; [charts](#charts); colored code; and images. A
-  single newline stays in the paragraph, and a blank line starts a new one.
-- In a reply, review or file, use `<br>` for a line break inside a cell,
-  `<kbd>` for a key and `<sub>` or `<sup>` for an index or power. A complete
-  `<table>` or `<p>` can stand alone between blank lines. A table keeps its
-  caption and grouped headers. Scripts, styles and form controls stay out.
-  Use a code fence when the tags themselves are the example.
-- `<details>` and `<summary>` fold Markdown, as on GitHub: the summary shows,
-  and a click opens the fold. `<details open>` starts open. Put a blank line
-  after `</summary>` and before `</details>`, so that the Markdown between
-  renders; text in the same HTML block as the tags stays plain text. A fold
-  stays open or closed while you edit. Going to a heading in a fold, from the
-  list on the left or a link, opens it, and so does the source's cursor in it.
-- Relative images resolve in the same repository or commit. A standalone
-  file's images must be in its folder or below it. PNG, JPEG, GIF, WebP, AVIF,
-  and SVG load up to 8 MiB each. Remote images load directly, with no referrer.
-- A relative link opens its file in a tab, from the Markdown file's folder, in
-  the same worktree, commit, file workspace, or vault. `#L42` selects a line.
-  Heading, web, and mail links work as usual. A dropped file has no folder, so
-  its relative links do not work.
-- The preview takes up to 512 KiB of Markdown. A diagram takes up to 20,000
-  characters and 500 edges. An invalid diagram keeps its source with a notice,
-  and invalid math stays visible.
+- Toggle a task by clicking its checkbox. Move the cursor into a block
+  or choose **Edit Markdown** to edit the underlying syntax in place.
+- Use a relative image path such as `![Map](maps/coast.png)`. In a vault
+  you can also use `![[coast.png]]`. External resources stay unloaded.
+- Use a complete `<details>` block with a `<summary>` on its own or
+  following line. Add `open` to expand it initially. The body displays
+  Markdown without executing HTML. Keep images and diagrams outside
+  disclosures for interactive previews.
+- Fenced code shows its language and a copy action. Pipe tables, math
+  and links share Damai's live formatting.
 
 ## Copy
 
-- In Classic, **Copy page** beside **Edit source** copies the
-  file's Markdown as written, with unsaved edits. The rendered page has no bar
-  above it, and while the file loads it stays empty.
-- A code block's **Copy** button sits on its first line while the pointer or
-  the focus is on it, as in a session's replies. It copies the code as its
-  fence holds it.
-- In the current window, comparable numbers line up by column. A wide
-  table scrolls inside the page. Use Tab to reach it and the left and
-  right arrow keys to see more columns. A table that fits needs no stop.
-- Hover or focus a table to reveal **Copy table**. Touchscreens show it
-  alongside the table. Copy supplies rich cells to a spreadsheet or editor.
-  Plain text keeps a standalone pipe table's Markdown. An HTML table or a
-  table with comments copies as tab-separated cells, with a space for a
-  line break and empty fields under grouped headings.
-- Right-click an image for **Copy image** (as PNG), its address or path, and
-  **Open image in new tab**. A remote image that does not allow reading copies
-  as its address.
 - In a thread, note, or file, a Mermaid diagram becomes interactive when
   its fence is complete. Touchscreens show the controls without hovering.
   If the diagram cannot render, **Copy source** keeps the original text

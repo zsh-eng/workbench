@@ -89,6 +89,10 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
   Codex session. You can read and draft. Med cannot queue or send to that
   process. After it releases the session, send explicitly. Antigravity
   requires a known conversation ID and registered checkout to adopt.
+- For an editable Markdown file, use `⌘⇧K` or **Open note** in `⌘K`.
+  The live editor autosaves. Use `:w` to flush a save. If the disk version
+  changed, keep both copies until the user decides which edits to apply.
+  Use ordinary code fences, local images and complete `<details>` sections.
 - **New** saves drafts in the browser. A draft has no session or CLI thread
   ID until the user starts it. Unsent replies, including image references,
   survive reload in that tab. Never turn a draft into a message.

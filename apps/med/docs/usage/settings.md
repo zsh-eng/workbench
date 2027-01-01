@@ -220,7 +220,7 @@ A Med with another state folder (`--state-dir`), such as a trial or a test,
 keeps its own `settings.json` in that folder, so it never changes your Med.
 
 Med also keeps each setting but Open in's in the browser's storage for its
-address, as it does the other [view settings](layout.md#view-settings), and
+address, as it does the other [view settings](layout.md), and
 the two stay the same. Med reads Open in's on its server. A choice from before the file goes to it once, the first time Med reads
 the file.
 
