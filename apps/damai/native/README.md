@@ -172,10 +172,27 @@ same app identity. The original IndexedDB is left in place. An older
 build sees that database as it was at upgrade time. Export new or changed
 files before downgrading.
 
-Native Notes is local to the device. It keeps the portable entry format,
+Native Notes saves on the device first. It keeps the portable entry format,
 attachments by digest and Loro snapshots. Old hub bindings, upload queues
-and legacy restore points remain in the migration copy. They are not
-replayed or sent. Use the web or Mac workspace for Notes hub sync.
+and legacy restore points remain in the migration copy. Opening an upgraded
+vault never contacts the previous hub. To exchange a personal vault with
+a trusted hub, use **More → Sync Notes…** and follow
+[Pair native Notes](../HUB.md#pair-native-notes). Each sync is explicit.
+The device keeps the hub identity and progress between sessions. The
+pairing key lasts only while the sheet stays open. A partial transfer can
+apply some changes. Run sync again to continue.
+
+When reopening a text-only page, the editor can show the committed note
+before scanning the rest of its profile. Editing starts once the loaded
+vault confirms that page. Image references need the file index first.
+Raster images reserve space based on their dimensions. The editor asks
+for thumbnails as their text comes into view. The file list and image
+references use a lightweight path index before backlinks finish loading. An optional, checksummed `outline.cache` in the
+profile stores derived headings, links, tags and counts. A missing or
+damaged cache triggers a fresh parse. The in-memory search index checks
+candidates against the source and pages excerpts 24 at a time. Note bodies
+and Loro snapshots remain authoritative.
+
 Journal pairing is independent. A crash can lose typing since the most
 recent local checkpoint. Renaming a file does not rewrite Markdown links.
 
@@ -293,3 +310,18 @@ Before releasing, verify native dialogs, keyboard opening and dismissal,
 rotation, hardware shortcuts, IME composition, dark mode, process restart
 and export cancellation on each target device. Confirm offline reading
 after a restart with a synthetic vault and inspect the resulting ZIP.
+
+### Measure interaction latency
+
+Record the Damai process on a ProMotion phone using Instruments with
+Animation Hitches and Points of Interest. Compare opening and closing each
+drawer, reversing the history ruler at both edges without lifting, scrolling
+a media-rich Journal and making a recording. Check frame presentation
+intervals and hitch time during each marked gesture. Keep device, refresh
+rate, thermal state and power mode consistent. Verify the timestamp and
+preview change together on release.
+
+A Debug build launched with `DAMAI_TRACE_FRAMES=1` also logs aggregate
+display-link callback intervals at the end of each interaction. The probe
+includes no text, file names or audio. Callback intervals alone cannot
+establish displayed frame rates. Leave the probe off for the device baseline.
