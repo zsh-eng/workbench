@@ -18,33 +18,35 @@ function nextAddress(text: string, start: number) {
 }
 const addresses = new WeakMap<InlineContext, ReturnType<typeof nextAddress>>();
 
-const parser = (base.parser as MarkdownParser).configure({
-  parseInline: [
-    {
-      name: "Prose",
-      before: "Escape",
-      parse(cx, _next, pos) {
-        const index = pos - cx.offset;
-        if (
-          index === 0 &&
-          cx.text.length >= 32 &&
-          (ParseContext.get()?.state.doc.length ?? 0) >= 64_000
-        )
-          addresses.set(cx, nextAddress(cx.text, 0));
-        let address = addresses.get(cx);
-        if (!address) return -1;
-        if (index >= address.to) {
-          address = nextAddress(cx.text, index);
-          addresses.set(cx, address);
-        }
-        if (index >= address.from) return -1;
-        opener.lastIndex = index;
-        const end = Math.min(opener.exec(cx.text)?.index ?? cx.text.length, address.from);
-        return end === index ? -1 : cx.offset + end;
+export function proseParser(minDocumentLength: number) {
+  return (base.parser as MarkdownParser).configure({
+    parseInline: [
+      {
+        name: "Prose",
+        before: "Escape",
+        parse(cx, _next, pos) {
+          const index = pos - cx.offset;
+          if (
+            index === 0 &&
+            cx.text.length >= 32 &&
+            (ParseContext.get()?.state.doc.length ?? 0) >= minDocumentLength
+          )
+            addresses.set(cx, nextAddress(cx.text, 0));
+          let address = addresses.get(cx);
+          if (!address) return -1;
+          if (index >= address.to) {
+            address = nextAddress(cx.text, index);
+            addresses.set(cx, address);
+          }
+          if (index >= address.from) return -1;
+          opener.lastIndex = index;
+          const end = Math.min(opener.exec(cx.text)?.index ?? cx.text.length, address.from);
+          return end === index ? -1 : cx.offset + end;
+        },
       },
-    },
-  ],
-});
+    ],
+  });
+}
 
 // Preserve the GFM language data used by CodeMirror's Markdown keymap.
-export const markdownLanguage = new Language(base.data, parser, [], base.name);
+export const markdownLanguage = new Language(base.data, proseParser(64_000), [], base.name);

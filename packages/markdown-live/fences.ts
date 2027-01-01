@@ -13,8 +13,8 @@ import { Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import type { Parser, SyntaxNode } from "@lezer/common";
 import { tagHighlighter, tags as t } from "@lezer/highlight";
-import { parseCode, type MarkdownParser } from "@lezer/markdown";
-import { markdownLanguage } from "@workbench/markdown-editor/language";
+import { parseCode } from "@lezer/markdown";
+import { markdownLanguage, proseParser } from "@workbench/markdown-editor/language";
 import { fenceEditing, sections } from "./markdown";
 
 // Mount just the grammar over Lezer's CodeText ranges. No second document,
@@ -54,7 +54,9 @@ register("sql", async () => (await import("@codemirror/lang-sql")).StandardSQL.l
 register("css", async () => (await import("@codemirror/lang-css")).cssLanguage);
 register("html htm", async () => (await import("@codemirror/lang-html")).htmlLanguage);
 
-const parser = (markdownLanguage.parser as MarkdownParser).configure(
+// A whole-note format can invalidate prose between every pair of
+// fences, even in short notes. Skip token-free spans on these edits too.
+const parser = proseParser(0).configure(
   parseCode({
     codeParser: (info) => grammars.get(info.split(/\s/, 1)[0].toLowerCase())?.() ?? null,
   }),
