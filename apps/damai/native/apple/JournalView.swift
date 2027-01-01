@@ -154,6 +154,19 @@ final class JournalTable: UITableView {
         set { super.contentOffset = CGPoint(x: newValue.x, y: pagingOffset ?? newValue.y) }
     }
 
+    // Equal-height swaps still commit a size but skip UIKit's usual
+    // offset update. Move to the retained rows before UIKit requests
+    // cells at the old offset. Outside the batch, defer entirely to UIKit.
+    override var contentSize: CGSize {
+        get { super.contentSize }
+        set {
+            super.contentSize = newValue
+            if let pagingOffset, super.contentOffset.y != pagingOffset {
+                super.contentOffset.y = pagingOffset
+            }
+        }
+    }
+
     // Deliver a press immediately, but let a vertical pan cancel it
     // before touch-up can play a clip or open a document.
     override func touchesShouldCancel(in view: UIView) -> Bool {
