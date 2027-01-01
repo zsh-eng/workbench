@@ -2050,7 +2050,15 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         scrollTrace.end()
         let results = JournalSheet(store: store, kind: currentKind)
         results.pick = { [weak self] entry, query in self?.revealResult(entry.event, matching: query) }
-        showSheet(results)
+        // Search has its own header and no navigation stack. Hand off
+        // directly to its field, including when the composer has focus.
+        results.modalPresentationStyle = .pageSheet
+        if let sheet = results.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.prefersGrabberVisible = true
+        }
+        results.focusTrace.begin(in: view)
+        present(results, animated: true)
     }
 
     // A date that has crossed the top of the viewport stays reachable
@@ -2146,10 +2154,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let date = UISheetPresentationController.Detent.Identifier("journal.date")
                 sheet.detents = [.custom(identifier: date) { min(measured, $0.maximumDetentValue) }, .large()]
                 sheet.selectedDetentIdentifier = date
-            } else if let list = screen as? JournalSheet, list.item == nil {
-                // Results share the viewport with the keyboard from the first frame.
-                nav.setNavigationBarHidden(true, animated: false)
-                sheet.detents = [.large()]
             } else {
                 sheet.detents = [.medium(), .large()]
                 sheet.selectedDetentIdentifier = .medium
