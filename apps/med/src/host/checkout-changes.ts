@@ -89,7 +89,7 @@ export function createCheckoutChanges(
   let reading: string | undefined;
 
   const run = () => {
-    if (counting || !due.size) return;
+    if (abort.signal.aborted || counting || !due.size) return;
     counting = (async () => {
       while (due.size && !abort.signal.aborted) {
         const [key, entry] = due.entries().next().value!;
@@ -98,6 +98,7 @@ export function createCheckoutChanges(
         const at = now();
         // The token comes before the read, so a change during it reads again.
         const token = await options.state?.(entry.path).catch(() => undefined);
+        if (abort.signal.aborted) return;
         const last = known.get(key);
         if (last && token !== undefined && token === last.token && at - last.at < SAFETY_MS) {
           last.checked = at;
@@ -107,6 +108,7 @@ export function createCheckoutChanges(
         const value = await countChanges(entry.path, entry.base, abort.signal).catch(
           () => undefined,
         );
+        if (abort.signal.aborted) return;
         known.set(key, { at, checked: at, token, ...(value ? { value } : {}) });
         reading = undefined;
         if (JSON.stringify(value) !== JSON.stringify(last?.value)) options.onChange?.();
@@ -127,6 +129,7 @@ export function createCheckoutChanges(
     get(path: string, base: string | undefined, changedAt = 0) {
       const key = `${path}\0${base ?? ""}`;
       const last = known.get(key);
+      if (abort.signal.aborted) return last?.value;
       const age = last ? now() - last.checked : Infinity;
       if (key !== reading && (age > CHANGES_MS || (changedAt > last!.checked && age > RECOUNT_MS)))
         due.set(key, { path, ...(base ? { base } : {}) });
@@ -138,6 +141,9 @@ export function createCheckoutChanges(
       while (counting) await counting;
     },
     close() {
+      // The finalizer would otherwise keep rescheduling work that the
+      // aborted loop cannot consume, starving the rest of shutdown.
+      due.clear();
       abort.abort();
     },
   };
