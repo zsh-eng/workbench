@@ -50,6 +50,10 @@ const port = Number(option("port", "6433"));
 const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
 const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
 const groups = {
+  async resume(args) {
+    const { resumeThreads } = await import("./validate-resume.mjs");
+    await resumeThreads(args);
+  },
   tables: tableChecks,
   replies,
   replyDrafts,

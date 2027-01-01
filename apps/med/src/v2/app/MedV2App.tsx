@@ -42,6 +42,8 @@ import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { CommandPalette } from "@/v2/primitives/CommandPalette";
 import { TooltipLayer } from "@/v2/primitives/Tooltip";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
+import { keepSession } from "@/web/data/found-threads";
+import { openThread } from "@/web/data/tabs";
 import { browserFetch } from "@/web/data/live";
 import { useThreads } from "@/web/data/threads";
 
@@ -465,6 +467,23 @@ export default function MedV2App() {
         threads: sidebar.items,
         onResumeDraft: newThread.resume,
         onSelectThread: selectThread,
+        onResumeSession: (session) => {
+          // Reuse the canonical tab, including sessions held through ACP.
+          const opening = session.thread
+            ? openThread(session.thread.id, true, browserFetch)
+            : keepSession({ session: session.agent + ":" + session.id });
+          void opening.then(
+            (opened) => {
+              if ("superagent" in opened && opened.superagent)
+                setStatusNotice("This thread is not available in this window.");
+              else selectThread(opened.id, true);
+            },
+            (error: unknown) =>
+              setStatusNotice(
+                error instanceof Error ? error.message : "Could not resume this thread.",
+              ),
+          );
+        },
         leftSidebarOpen,
         onToggleLeftSidebar: toggleThreads,
         onShowSidebarView: (view) => {

@@ -11,6 +11,8 @@ export interface PaletteCommandItem<Icon extends string = string> {
   readonly icon?: Icon;
   /** Quiet text at the row's end, such as a note's folder. */
   readonly aside?: string;
+  /** Secondary line for a result whose title alone is ambiguous. */
+  readonly detail?: string;
   /** A shortcut in the window’s shared key notation, such as "Mod+K". */
   readonly shortcut?: string;
   /** A second binding for this same action. */
@@ -36,6 +38,8 @@ export interface PalettePlugin<Icon extends string = string> {
   /** What a row is, plural, for "No notes match …". */
   readonly noun: string;
   items(): readonly PaletteCommandItem<Icon>[];
+  /** Already filtered by the host, in its own ranking order. */
+  load?(query: string, signal: AbortSignal): Promise<readonly PaletteCommandItem<Icon>[]>;
   /** Rows also found by typing, without filling the initial command list. */
   matches?(): readonly PaletteCommandItem<Icon>[];
 }

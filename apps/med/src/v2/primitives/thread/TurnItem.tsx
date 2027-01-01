@@ -220,7 +220,7 @@ export function PureTurnItem({
                   {onForkTurn && (turn.forkId === undefined || turn.forkId.length > 0) && (
                     <IconButton
                       aria-label="Fork thread from here"
-                      title="Fork thread"
+                      title="Fork thread from here"
                       xstyle={styles.turnAction}
                       onClick={() => onForkTurn(turn.forkId ?? turn.id)}
                     >

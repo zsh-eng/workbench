@@ -1,3 +1,4 @@
+import { useRemoteRows } from "@/v2/effects/use-palette-rows";
 import { Keycaps } from "@/v2/primitives/Keycaps";
 import { spokenKeys, primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
@@ -46,6 +47,7 @@ export function CommandPalette({
   const id = useId();
 
   const plugin = plugins.find((entry) => entry.id === scopeId) ?? root;
+  const remote = useRemoteRows(plugin, query);
   const inScope = plugin !== root;
   const searching = Boolean(query.trim());
   const items = useMemo(() => {
@@ -53,7 +55,13 @@ export function CommandPalette({
     const base = plugin.items();
     return searching && plugin.matches ? [...base, ...plugin.matches()] : base;
   }, [plugin, searching]);
-  const results = useMemo(() => searchPalette(items, query), [items, query]);
+  const results = useMemo(
+    () =>
+      plugin?.load
+        ? searchPalette(remote.answerForQuery?.rows ?? [], "")
+        : searchPalette(items, query),
+    [items, query, plugin, remote.answerForQuery],
+  );
   const rows = results.rows;
   const safeActive = Math.min(active, Math.max(0, rows.length - 1));
 
@@ -64,6 +72,7 @@ export function CommandPalette({
   };
 
   const openScope = (next: string | undefined) => {
+    remote.reset();
     setScopeId(next);
     onScopeChange?.(next);
     setQuery("");
@@ -128,7 +137,10 @@ export function CommandPalette({
         aria-modal="true"
         aria-label={plugin?.title ?? "Commands"}
         aria-describedby={`${id}-help`}
-        {...stylex.props(styles.palette)}
+        {...stylex.props(
+          styles.palette,
+          !!plugin?.load && !remote.answerForQuery && styles.pending(remote.lastCount),
+        )}
       >
         <p id={`${id}-help`} {...stylex.props(styles.srOnly)}>
           {inScope
@@ -145,6 +157,7 @@ export function CommandPalette({
             spellCheck={false}
             autoComplete="off"
             onChange={(event) => {
+              if (event.target.value !== query) remote.reset();
               setQuery(event.target.value);
               showFirst();
             }}
@@ -229,7 +242,11 @@ export function CommandPalette({
                   aria-describedby={item.shortcut ? `${id}-keys-${index}` : undefined}
                   onMouseMove={() => setActive(index)}
                   onClick={() => run(index)}
-                  {...stylex.props(styles.row, selected && styles.rowOn)}
+                  {...stylex.props(
+                    styles.row,
+                    !!item.detail && styles.detailedRow,
+                    selected && styles.rowOn,
+                  )}
                 >
                   {item.shortcut && (
                     <span hidden id={`${id}-keys-${index}`}>
@@ -242,6 +259,7 @@ export function CommandPalette({
                   </span>
                   <span {...stylex.props(styles.rowText)}>
                     <Matched text={item.title} ranges={ranges} />
+                    {item.detail && <span {...stylex.props(styles.detail)}>{item.detail}</span>}
                   </span>
                   {selected && item.opens && !item.shortcut ? (
                     <span aria-hidden="true" {...stylex.props(styles.action)}>
@@ -288,13 +306,22 @@ export function CommandPalette({
         <p role="status" {...stylex.props(rows.length ? styles.srOnly : styles.empty)}>
           {rows.length
             ? ""
-            : query.trim()
-              ? `No ${plugin?.noun ?? "rows"} match “${query.trim()}”`
-              : `No ${plugin?.noun ?? "rows"}`}
+            : plugin?.load && !remote.answerForQuery?.rows
+              ? (remote.answerForQuery?.status ?? "")
+              : query.trim()
+                ? `No ${plugin?.noun ?? "rows"} match “${query.trim()}”`
+                : `No ${plugin?.noun ?? "rows"}`}
         </p>
         {results.total > rows.length && (
           <p {...stylex.props(styles.capped)}>
-            The first {rows.length} of {results.total.toLocaleString()}. Type to narrow the list.
+            {plugin?.load ? (
+              "Showing the latest 50 matches. Type to narrow the list."
+            ) : (
+              <>
+                The first {rows.length} of {results.total.toLocaleString()}. Type to narrow the
+                list.
+              </>
+            )}
           </p>
         )}
       </div>
@@ -447,6 +474,17 @@ const styles = stylex.create({
     textAlign: "start",
     cursor: "default",
     outline: "none",
+  },
+  // Keep the previous list's space while its replacement is in flight.
+  pending: (rows: number) => ({ height: 66 + Math.min(8, Math.max(1, rows)) * 50 }),
+  detailedRow: { minHeight: 50 },
+  detail: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: tokens.muted,
+    fontSize: 12,
   },
   rowOn: { backgroundColor: tokens.palettePick },
   rowIcon: {

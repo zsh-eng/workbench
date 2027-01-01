@@ -1,7 +1,9 @@
+import { z } from "zod";
 import { useSyncExternalStore } from "react";
 import {
   foundSettingsSchema,
   sessionAdoptedSchema,
+  sessionEntrySchema,
   type FoundUpdate,
   type SessionAdopt,
 } from "../../shared/found-sessions";
@@ -53,6 +55,21 @@ export function useFoundCommands(fetcher: typeof fetch = browserFetch) {
       run: () => void updateFound({ shown: !listed }, fetcher).catch(() => {}),
     },
   ];
+}
+
+/** Search the host's transcript index only while Resume thread is open. */
+export async function findSessions(text: string, signal: AbortSignal) {
+  const result = await createApi(browserFetch, readBrowserToken()).json(
+    "/api/sessions/find",
+    z.object({ sessions: z.array(sessionEntrySchema) }),
+    {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, interactive: true, limit: 51 }),
+    },
+  );
+  return result.sessions;
 }
 
 /** Keep in Med: keeps a session in the list, as `med thread adopt` does. */

@@ -1,3 +1,6 @@
+import type { SessionEntry } from "@/shared/found-sessions";
+import { findSessions } from "@/web/data/found-threads";
+import { relativeTime } from "@/v2/behaviors/turn-work";
 import { isMarkdownPath } from "@/shared/local-file";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
 import { draftTitle, type ThreadDrafts } from "@/v2/app/thread-drafts";
@@ -61,6 +64,7 @@ interface PalettePluginOptions {
   threads: readonly SidebarItem[];
   onResumeDraft: (page: DraftPage) => void;
   onSelectThread: (id: string) => void;
+  onResumeSession: (session: SessionEntry) => void;
   leftSidebarOpen: boolean;
   onToggleLeftSidebar: () => void;
   onShowSidebarView: (view: SidebarView) => void;
@@ -104,6 +108,7 @@ export function createPalettePlugins({
   threads,
   onResumeDraft,
   onSelectThread,
+  onResumeSession,
   leftSidebarOpen,
   onToggleLeftSidebar,
   onShowSidebarView,
@@ -135,9 +140,16 @@ export function createPalettePlugins({
       id: "switch-thread",
       icon: "thread",
       title: "Switch thread",
-      keywords: "resume draft recent",
+      keywords: "draft recent",
       opens: "threads",
       shortcut: isInstalledApp() ? "Ctrl+Tab" : undefined,
+    },
+    {
+      id: "resume-thread",
+      icon: "thread",
+      title: "Resume thread",
+      keywords: "session history local Claude Code Codex Pi",
+      opens: "resume",
     },
     {
       id: "find-file",
@@ -450,6 +462,29 @@ export function createPalettePlugins({
       placeholder: "Find a thread or draft…",
       noun: "threads or drafts",
       items: switcher,
+    },
+    {
+      id: "resume",
+      title: "Resume thread",
+      placeholder: "Search local sessions by title, project or agent…",
+      noun: "local sessions",
+      items: () => [],
+      async load(query, signal) {
+        const sessions = await findSessions(query, signal);
+        const agents = { claude: "Claude Code", codex: "Codex", pi: "Pi" };
+        const now = Date.now();
+        return sessions.map((session) => {
+          const folder = session.repository || session.cwd?.split("/").filter(Boolean).at(-1);
+          return {
+            id: session.agent + ":" + session.id,
+            title: session.title,
+            detail: [agents[session.agent], folder].filter(Boolean).join(" · "),
+            aside: relativeTime(Date.parse(session.updatedAt), now),
+            icon: "thread" as const,
+            run: () => onResumeSession(session),
+          };
+        });
+      },
     },
     {
       id: "shortcuts",
