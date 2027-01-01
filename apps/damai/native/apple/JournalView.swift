@@ -1031,16 +1031,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 table.deleteRows(at: page.deleted.map(path), with: .none)
                 table.insertRows(at: page.inserted.map(path), with: .none)
                 table.endUpdates()
-                // Keep the cell (and any active playback) alive. Only
-                // refresh visible boundaries with a changed neighbor.
-                func refreshBoundary(_ index: Int) {
-                    let key = path(index)
-                    if let cell = table.cellForRow(at: key) as? JournalCell {
-                        cell.display(layouts[index], store: store, host: self)
-                    } else if let cell = table.cellForRow(at: key) as? JournalDocumentRow, let documents {
-                        showDocument(cell, at: index, in: documents)
-                    }
-                }
                 if let first = page.retained.first, let last = page.retained.last {
                     let changesTop = page.inserted.lowerBound == 0 || !page.deleted.isEmpty
                     let changesBottom = page.inserted.lowerBound != 0 || !page.deleted.isEmpty
@@ -1111,6 +1101,16 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         documents?.size(at: indexPath.row) ?? layouts[indexPath.row].height
     }
+    // Preserve the cell and its playback when a neighbor changes.
+    private func refreshBoundary(_ index: Int) {
+        let cell = table.cellForRow(at: IndexPath(row: index, section: 0))
+        if let message = cell as? JournalCell {
+            message.display(layouts[index], store: store, host: self)
+        } else if let document = cell as? JournalDocumentRow, let documents {
+            showDocument(document, at: index, in: documents)
+        }
+    }
+
     private func showDocument(_ cell: JournalDocumentRow, at index: Int, in documents: JournalDocuments) {
         let row = rows[oppositeIndex(index)]
         cell.show(row, index: index, style: documents, open: { [weak self] in self?.openDocument(row.event) },
