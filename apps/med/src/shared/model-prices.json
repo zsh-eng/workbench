@@ -1,19 +1,20 @@
 {
-  "version": 1,
+  "version": 2,
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "readAt": "2026-11-13",
+  "readAt": "2027-01-01",
   "currency": "USD",
   "unit": "per million tokens",
   "notes": "Claude API list prices. Model IDs follow https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions. dataResidency multiplies every token price of a request with inference_geo \"us\" (Claude 4.6 and later). fast is fast mode's input and output price; cache prices keep the model's own multipliers on top of it. longContext is a request whose prompt (input, cache reads and cache writes) is over its threshold.",
   "openai": {
     "source": "https://developers.openai.com/api/docs/pricing",
-    "readAt": "2026-12-15",
+    "readAt": "2027-01-01",
     "notes": "OpenAI API list prices, Standard tier. longContext is a request with more than 272K input tokens (input, cached input and cache writes). OpenAI lists cache writes for the gpt-6 and gpt-5.6 models at a 30-minute and a 12-hour rate; Codex's usage does not name the lifetime, so Med prices Codex's cache writes at the 30-minute rate (cacheWrite5m) and keeps the 12-hour rate in cacheWrite1h. A model without a cached-input or cache-write price has its input price there. Fast (Priority) mode, Batch and Flex are not used."
   },
   "google": {
     "source": "https://aistudio.google.com/docs/pricing",
-    "readAt": "2026-11-24",
-    "notes": "Gemini API list prices, Standard (paid) tier. The Gemini 4 and 3.x models cache implicitly only, so a cache write costs the input price and Med prices it so. changes are prices from a date on: Carbon and Argon's introductory prices end on 30 November 2026, and the 3.8 and 3.6 Flash prices double from 1 January 2027. longContext is a request with more than 200K prompt tokens. Antigravity's models are these models by the same IDs."
+    "readAt": "2027-01-01",
+    "notes": "Gemini API Standard paid tier. Dated changes preserve earlier prices, including the Flash increase on January 1 and Gemini 4 cache writes at 1.25x input starting January 12, 2027. Only reported writes are priced. Antigravity uses the same model IDs.",
+    "caching": "https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes"
   },
   "webSearchPerThousand": 10,
   "dataResidency": 1.1,
@@ -67,6 +68,17 @@
       "cacheWrite1h": 20,
       "cacheRead": 1,
       "output": 50
+    },
+    "claude-opus-5-6": {
+      "input": 4,
+      "cacheWrite5m": 5,
+      "cacheWrite1h": 8,
+      "cacheRead": 0.2,
+      "output": 20,
+      "fast": {
+        "input": 8,
+        "output": 40
+      }
     },
     "claude-opus-5-5": {
       "input": 4,
@@ -135,6 +147,13 @@
       "cacheWrite1h": 30,
       "cacheRead": 1.5,
       "output": 75
+    },
+    "claude-sonnet-5-6": {
+      "input": 2,
+      "cacheWrite5m": 2.5,
+      "cacheWrite1h": 4,
+      "cacheRead": 0.1,
+      "output": 10
     },
     "claude-sonnet-5-5": {
       "input": 2,
@@ -535,7 +554,14 @@
       "cacheWrite5m": 3,
       "cacheWrite1h": 3,
       "cacheRead": 0.15,
-      "output": 15
+      "output": 15,
+      "changes": [
+        {
+          "from": "2027-01-12",
+          "cacheWrite5m": 3.75,
+          "cacheWrite1h": 3.75
+        }
+      ]
     },
     "gemini-4-carbon": {
       "input": 2,
@@ -551,6 +577,11 @@
           "cacheWrite1h": 4,
           "cacheRead": 0.2,
           "output": 20
+        },
+        {
+          "from": "2027-01-12",
+          "cacheWrite5m": 5.0,
+          "cacheWrite1h": 5.0
         }
       ]
     },
@@ -568,15 +599,34 @@
           "cacheWrite1h": 4,
           "cacheRead": 0.2,
           "output": 20
+        },
+        {
+          "from": "2027-01-12",
+          "cacheWrite5m": 5.0,
+          "cacheWrite1h": 5.0
         }
       ]
+    },
+    "gemini-helium": {
+      "input": 1.5,
+      "cacheWrite5m": 1.5,
+      "cacheWrite1h": 1.5,
+      "cacheRead": 0.075,
+      "output": 7.5
     },
     "gemini-4-hydrogen": {
       "input": 1.5,
       "cacheWrite5m": 1.5,
       "cacheWrite1h": 1.5,
       "cacheRead": 0.075,
-      "output": 7.5
+      "output": 7.5,
+      "changes": [
+        {
+          "from": "2027-01-12",
+          "cacheWrite5m": 1.875,
+          "cacheWrite1h": 1.875
+        }
+      ]
     },
     "gemini-3.8-flash": {
       "input": 0.75,

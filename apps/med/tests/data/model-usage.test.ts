@@ -113,11 +113,20 @@ test("GPT-6.3, GPT-6.2 and the Gemini models have their list prices, a price tha
   expect(requestCost("gemini-4-neon", million("cacheRead"))).toBeCloseTo(0.15);
   expect(requestCost("gemini-4-neon", million("output"))).toBeCloseTo(15);
   expect(requestCost("gemini-4-hydrogen", million("output"))).toBeCloseTo(7.5);
+  expect(requestCost("claude-opus-5-6", million("cacheRead"))).toBeCloseTo(0.2);
+  expect(requestCost("claude-opus-5-6", { ...million("output"), speed: "fast" })).toBeCloseTo(40);
+  expect(requestCost("claude-sonnet-5-6", million("input"))).toBeCloseTo(2);
+  expect(requestCost("gemini-helium", million("output"))).toBeCloseTo(7.5);
   // Carbon's introductory price ends with November.
   const day = (date: string) => ({ at: Date.parse(`${date}T12:00:00Z`) });
   expect(requestCost("gemini-4-carbon", million("input"), day("2026-11-30"))).toBeCloseTo(2);
   expect(requestCost("gemini-4-carbon", million("input"), day("2026-12-02"))).toBeCloseTo(4);
   expect(requestCost("gemini-3.8-flash", million("output"), day("2027-01-02"))).toBeCloseTo(7.5);
+  expect(requestCost("gemini-4-carbon", million("cacheWrite5m"), day("2027-01-11"))).toBeCloseTo(4);
+  expect(requestCost("gemini-4-carbon", million("cacheWrite5m"), day("2027-01-12"))).toBeCloseTo(5);
+  expect(requestCost("gemini-4-neon", million("cacheWrite1h"), day("2027-01-12"))).toBeCloseTo(
+    3.75,
+  );
   // A turn's sum of its requests is no one request over 200K.
   expect(requestCost("gemini-3.1-pro-preview", { ...none, input: 300_000 })).toBeCloseTo(1.2);
   expect(
