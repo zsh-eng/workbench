@@ -1,3 +1,5 @@
+import { agentExchange } from "./agent-session";
+import { codexInput } from "./codex-input";
 import type {
   MedMeta,
   PlanEntry,
@@ -426,6 +428,18 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
       calls.set(id, { kind: "other", name });
       const target = text(args.target) ?? text(args.task_name);
       const targets = list(args.targets).map(String);
+      const exchange = ["send_message", "send_input", "followup_task"].includes(name)
+        ? agentExchange(
+            "to",
+            target === "/root" && options.parentToolCallId
+              ? "parent"
+              : target
+                ? agentName(target)
+                : "agent",
+            text(args.message),
+            target ?? text(args.id) ?? "",
+          )
+        : undefined;
       const title =
         name === "spawn_agent"
           ? target
@@ -453,6 +467,7 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
           _meta: {
             med: {
               tool: name,
+              ...(exchange && { exchange }),
               ...(name === "spawn_agent" ? { background: { id, kind: "agent" as const } } : {}),
             },
           },
@@ -679,6 +694,24 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
         const author = text(payload.author);
         const { type, payload: body } = agentReport(payload.content);
         const call = spawnOf(author);
+        // Intermediate reports are distinct events. Updating the spawn call
+        // for each report would overwrite all but the last one.
+        if (type === "MESSAGE" && author && body) {
+          const peer =
+            author === "/root" && options.parentToolCallId ? "parent" : agentName(author);
+          return [
+            {
+              sessionUpdate: "tool_call",
+              toolCallId: `report-${text(payload.id) ?? `${at}-${++sequence}`}`,
+              title: `Message from ${peer}`,
+              kind: "other",
+              status: "completed",
+              _meta: {
+                med: { tool: "agent_message", exchange: agentExchange("from", peer, body, author) },
+              },
+            },
+          ];
+        }
         if (call && body)
           return [
             {
@@ -688,7 +721,7 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
               content: [{ type: "content", content: { type: "text", text: body } }],
             },
           ];
-        if (options.parentToolCallId && type === "NEW_TASK" && body)
+        if (options.parentToolCallId && type === "NEW_TASK" && body && !body.startsWith("gAAAA"))
           return [
             {
               sessionUpdate: "user_message_chunk",
@@ -701,21 +734,22 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
       case "message": {
         const role = payload.role;
         if (role !== "user" && role !== "assistant") return [];
-        const body = list(payload.content)
-          .map((part) => text(record(part)?.text) ?? "")
-          .join("");
-        if (!body.trim() || (role === "user" && CONTEXT.test(body))) return [];
-        if (role === "assistant") return assistant(body, payload, false);
+        const parts = list(payload.content);
+        if (role === "assistant") {
+          const body = parts.map((part) => text(record(part)?.text) ?? "").join("");
+          return body.trim() ? assistant(body, payload, false) : [];
+        }
+        const blocks = codexInput(parts);
+        const first = blocks[0];
+        if (!first || (first.type === "text" && CONTEXT.test(first.text))) return [];
         echo = undefined;
         hasReply = false;
         const messageId = text(payload.id) ?? `message-${at}-${++sequence}`;
-        return [
-          {
-            sessionUpdate: "user_message_chunk",
-            content: { type: "text", text: body },
-            messageId,
-          },
-        ];
+        return blocks.map((content) => ({
+          sessionUpdate: "user_message_chunk" as const,
+          content,
+          messageId,
+        }));
       }
       case "reasoning": {
         const summary = list(payload.summary)

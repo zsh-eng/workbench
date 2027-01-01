@@ -1,5 +1,6 @@
 import {
   taskCallId,
+  type AgentExchange,
   type ContentBlock,
   type PlanEntry,
   type SessionEvent,
@@ -23,6 +24,7 @@ export interface ToolCallState {
   rawOutput?: unknown;
   /** The agent's own name for the tool, such as Bash. */
   tool?: string;
+  exchange?: AgentExchange;
   background?: { id: string; kind: "shell" | "agent" };
   /** A restart cut the call before it ended. */
   interrupted?: boolean;
@@ -183,6 +185,7 @@ function sameItem(a: SessionItem, b: SessionItem): boolean {
         ca.kind !== cb.kind ||
         ca.status !== cb.status ||
         ca.tool !== cb.tool ||
+        !sameJson(ca.exchange, cb.exchange) ||
         ca.interrupted !== cb.interrupted ||
         ca.background?.id !== cb.background?.id ||
         ca.background?.kind !== cb.background?.kind ||
@@ -386,6 +389,7 @@ export function createSessionStore() {
             ? { rawOutput: update.rawOutput }
             : {}),
           ...(meta?.tool ? { tool: meta.tool } : {}),
+          ...(meta?.exchange && { exchange: meta.exchange }),
           ...(meta?.background ? { background: meta.background } : {}),
           ...(meta?.interrupted ? { interrupted: true } : {}),
           ...(meta?.schedule ? { schedule: meta.schedule } : {}),

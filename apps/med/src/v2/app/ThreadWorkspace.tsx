@@ -1,3 +1,4 @@
+import { isDesktopAgy } from "@/shared/found-sessions";
 import { forgetImages, promptImages } from "@/v2/effects/use-prompt-images";
 import { AgentBar, SettingProblem } from "@/v2/app/ComposerSettings";
 import {
@@ -175,6 +176,7 @@ export function ThreadWorkspace({
     onSelectRightPanel("review", streamState.turns.length === 0);
   };
 
+  const desktopHistory = thread.agent === "acp" && isDesktopAgy(thread.session?.id ?? "");
   const latestReview = thread.reviews[0];
   const reviewDock = latestReview
     ? {
@@ -255,9 +257,9 @@ export function ThreadWorkspace({
                 pending: settings.pending,
                 follow,
               }}
-              hideComposer={!isSession}
+              hideComposer={!isSession || desktopHistory}
               onSend={async (payload, id, original) => {
-                if (!isSession) return;
+                if (!isSession || desktopHistory) return;
                 const attachments = payload.tokens.map((tok) => ({
                   label: tok.label,
                   text: tok.value,
@@ -287,7 +289,7 @@ export function ThreadWorkspace({
                     }
                   : undefined
               }
-              onForkTurn={isSession ? onFork : undefined}
+              onForkTurn={isSession && !desktopHistory ? onFork : undefined}
               onOpenReview={openReview}
               onWikiLink={(target) => {
                 const match = vaultNotes.find(
@@ -303,6 +305,9 @@ export function ThreadWorkspace({
               }}
             />
           </ThreadFiles>
+          {desktopHistory && (
+            <div {...stylex.props(styles.readOnly)}>Antigravity Desktop · Read only</div>
+          )}
         </div>
       </main>
 
@@ -328,7 +333,7 @@ export function ThreadWorkspace({
                 comments={comments}
                 onAs={onReviewAs}
                 expanded={rightExpanded}
-                isSession={isSession}
+                isSession={isSession && !desktopHistory}
                 agentLabel={agentLabel}
                 inbox={inbox}
                 onNotice={onNotice}
@@ -357,7 +362,7 @@ export function ThreadWorkspace({
                   onOpenReview={openReview}
                   usage={usage}
                   onCompact={
-                    isSession
+                    isSession && !desktopHistory
                       ? () => {
                           void inbox
                             .send({
@@ -389,6 +394,7 @@ export function ThreadWorkspace({
 }
 
 const styles = stylex.create({
+  readOnly: { textAlign: "center", fontSize: 12.5, paddingBlock: 12, color: tokens.muted },
   workspace: {
     flex: "1",
     minHeight: 0,

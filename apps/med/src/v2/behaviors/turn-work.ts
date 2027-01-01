@@ -48,6 +48,10 @@ export function foldTurn(turn: SessionTurn, live: boolean): FoldedTurn {
       (final >= 0 && index > final);
     (stays ? shown : work).push(block);
   });
+  // Messages already have one disclosure. A second “Worked” row would
+  // mislabel reports as tools and require two clicks for the same group.
+  if (work.length && work.every((b) => b.kind === "tool" && b.exchange))
+    return { work: [], shown: turn.blocks };
   return work.length > 0 ? { work, shown } : { work: [], shown: turn.blocks };
 }
 
@@ -64,18 +68,27 @@ export function isCommand(block: Tool) {
   );
 }
 
-/** Adjacent commands share a disclosure. Never bury a failure or group
+function sameGroup(a: Tool, b: Tool) {
+  if (a.exchange || b.exchange) return a.exchange === b.exchange && a.summary === b.summary;
+  return isCommand(a) && isCommand(b);
+}
+
+/** Adjacent commands or messages to the same peer share a disclosure. Never bury a failure or group
  * across commentary, a file edit or a question. Keep IDs for Find. */
 export function groupCommands(blocks: readonly TurnBlock[]) {
   const rows: (TurnBlock | { kind: "commands"; id: string; calls: Tool[] })[] = [];
   for (const block of blocks) {
-    if (block.kind !== "tool" || block.status === "error" || !isCommand(block)) {
+    if (
+      block.kind !== "tool" ||
+      block.status === "error" ||
+      !(block.exchange || isCommand(block))
+    ) {
       rows.push(block);
       continue;
     }
     const last = rows.at(-1);
-    if (last?.kind === "commands") last.calls.push(block);
-    else if (last?.kind === "tool" && last.status !== "error" && isCommand(last))
+    if (last?.kind === "commands" && sameGroup(last.calls[0]!, block)) last.calls.push(block);
+    else if (last?.kind === "tool" && last.status !== "error" && sameGroup(last, block))
       rows[rows.length - 1] = { kind: "commands", id: last.id, calls: [last, block] };
     else rows.push(block);
   }

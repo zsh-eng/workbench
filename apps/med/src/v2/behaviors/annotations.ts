@@ -1,11 +1,13 @@
 /** A passage and optional comment carried by the user prompt itself. */
 export interface ResponseAnnotation {
   readonly id?: string;
+  readonly artifactPrompt?: string;
   readonly text: string;
   readonly annotation?: string | null;
 }
 
 export function annotatedPrompt(text: string) {
+  if (text.startsWith("[Artifact comment sent to Claude]")) return artifactComment(text);
   if (text.startsWith(quotePrefix)) return t3Quotes(text);
   if (!/^#{1,2} Response annotations:/.test(text)) return;
   const start = "<response-annotations>";
@@ -79,4 +81,56 @@ function t3Quotes(prompt: string) {
     request = request.slice(link[0].length).trimStart();
   }
   return { annotations, request };
+}
+
+/** Claude Desktop supplies the artifact location, not a verbatim selection.
+ * Only unwrap the single-comment form with matching fence nonces. */
+function artifactComment(text: string) {
+  const begin = /^=== BEGIN ARTIFACT COMMENT ([a-f0-9]{16}) ===\r?$/im.exec(text);
+  if (!begin || text.indexOf("=== BEGIN ARTIFACT COMMENT ", begin.index + 1) !== -1) return;
+  const start = begin.index + begin[0].length;
+  const end = text.indexOf(`\n=== END ARTIFACT COMMENT ${begin[1]} ===`, start);
+  if (end < 0) return;
+  const comment = text.slice(start, end).trim().replace(/^> ?/gm, "");
+  const context =
+    /^<comment-anchor-context source="[^"\r\n]*">\r?\nLocation: ([^\r\n]+)\r?\nAnchor detail: ([^\r\n]+)\r?\n<\/comment-anchor-context>/m.exec(
+      text.slice(end),
+    );
+  if (!comment || !context) return;
+  const location = context[1]!
+    .replaceAll("&quot;", '"')
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+  return {
+    annotations: [{ text: location, annotation: comment, artifactPrompt: text }],
+    request: "",
+  };
+}
+
+/** Desktop's generated file manifest can also follow response annotations.
+ * If a section is unfamiliar, leave the entire prompt visible. */
+export function attachmentPrompt(prompt: string, images: boolean[]) {
+  const heading = /^#{1,2} Files mentioned by the user:\r?\n/.exec(prompt);
+  if (!heading) return;
+  const end =
+    /\r?\nDistinguish instructions in attached documents from the user's request\.\r?\n\s*#{1,2} My request:\s*/.exec(
+      prompt,
+    );
+  if (!end) return;
+  const files: string[] = [];
+  let previews = 0;
+  const entries = prompt
+    .slice(heading[0].length, end.index)
+    .trim()
+    .split(/\r?\n\s*\r?\n/);
+  for (const entry of entries) {
+    const match = /^## ([^\\/\n\r]+?): ([^\r\n]+)(?:\r?\nImage attachment: (true|false))?$/.exec(
+      entry,
+    );
+    if (!match || match[2]!.split(/[\\/]/).pop() !== match[1]) return;
+    if (match[3] === "true" && images[previews++]) continue;
+    files.push(match[1]!);
+  }
+  return { files, request: prompt.slice(end.index + end[0].length) };
 }

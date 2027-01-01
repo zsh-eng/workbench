@@ -93,7 +93,7 @@ export function PureTurnItem({
             {turn.annotations?.map((item, i) => (
               <Annotation key={i} item={item} index={i + 1} />
             ))}
-            {(turn.blocks.length > 0 || turn.images?.length) && (
+            {(turn.blocks.length > 0 || turn.images?.length || turn.files?.length) && (
               <div
                 data-quote-source=""
                 {...stylex.props(
@@ -103,6 +103,12 @@ export function PureTurnItem({
                 )}
               >
                 {turn.images && <Pictures sent={turn.images} />}
+                {turn.files?.map((name, i) => (
+                  <div key={i} data-slot="attachment-name" {...stylex.props(styles.file)}>
+                    <V2Icon name="files" size={14} />
+                    {name}
+                  </div>
+                ))}
                 {turn.blocks.map((block) => {
                   if (block.kind !== "markdown") return null;
                   // What the user typed is plain text, with its line breaks and
@@ -112,9 +118,12 @@ export function PureTurnItem({
                       <div key={block.id} {...stylex.props(styles.userText)}>
                         {splitInlineQuotes(block.text).map((part, index) =>
                           part.kind === "quote" ? (
-                            <span key={index} {...stylex.props(styles.quoted)}>
-                              {part.text}
-                            </span>
+                            <Annotation
+                              key={index}
+                              item={{ text: part.text }}
+                              index={index + 1}
+                              quote={part.preview}
+                            />
                           ) : (
                             part.text
                           ),
@@ -358,6 +367,15 @@ const styles = stylex.create({
     gap: 4,
     marginBlock: 10,
   },
+  file: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    color: tokens.muted,
+    fontSize: 13,
+    overflowWrap: "anywhere",
+    paddingBlock: 3,
+  },
   userBubble: {
     position: "relative",
     boxSizing: "border-box",
@@ -370,15 +388,6 @@ const styles = stylex.create({
     color: tokens.text,
   },
   // A message without Markdown, at the size of the thread's prose.
-  quoted: {
-    display: "block",
-    borderLeftWidth: 2,
-    borderLeftStyle: "solid",
-    borderLeftColor: tokens.lineStrong,
-    paddingLeft: 9,
-    marginBlock: 4,
-    color: tokens.muted,
-  },
   userText: {
     fontSize: 14.5,
     lineHeight: 1.6,

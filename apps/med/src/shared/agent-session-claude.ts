@@ -1,5 +1,6 @@
 import { scalarText } from "./scalar-text";
 import {
+  agentExchange,
   taskCallId,
   type ContentBlock,
   type MedMeta,
@@ -220,7 +221,17 @@ export function createClaudeTranscriptReader(options: ClaudeReaderOptions = {}) 
       rawInput: input,
       ...(diff ? { content: [diff] } : {}),
       ...(locations ? { locations } : {}),
-      ...meta({ tool: name, ...scheduled(name, input) }),
+      ...meta({
+        tool: name,
+        ...scheduled(name, input),
+        ...(name === "SendMessage" && {
+          exchange: agentExchange(
+            "to",
+            text(input.recipient) ?? text(input.to) ?? "team",
+            text(input.content) ?? text(input.message),
+          ),
+        }),
+      }),
     });
     // A stopped background task sends no notification; the stop ends its call.
     if (name === "TaskStop" || name === "KillShell") {

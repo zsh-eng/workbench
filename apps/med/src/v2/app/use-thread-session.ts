@@ -174,7 +174,7 @@ function useEarlierPage(
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a first view invalidates any in-flight history page.
   }, [generation, store]);
-  if (!store || conn?.status !== "live" || thread.agent === "acp") return;
+  if (!store || conn?.status !== "live") return;
   if (!start) return;
   return {
     state,

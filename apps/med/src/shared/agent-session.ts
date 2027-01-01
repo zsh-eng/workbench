@@ -63,6 +63,28 @@ export interface PlanEntry {
 export const taskCallId = (task: string) => `task:${task}`;
 
 /** Med's additions, under ACP's reserved `_meta` key. */
+export type AgentExchange = {
+  direction: "to" | "from";
+  peer: string;
+  route?: string;
+  body?: string;
+};
+
+export function agentExchange(
+  direction: AgentExchange["direction"],
+  peer: string,
+  body?: string,
+  route = peer,
+): AgentExchange {
+  // A client may persist an opaque encrypted argument instead of prose.
+  const visible = body?.trim();
+  return {
+    direction,
+    ...(route && route !== "agent" && route !== "team" && route.length <= 512 && { route }),
+    peer: peer.trim().slice(0, 120) || "agent",
+    ...(visible && !visible.startsWith("gAAAA") ? { body: visible.slice(0, 65536) } : {}),
+  };
+}
 export interface MedMeta {
   med?: {
     /** The tool call that started the subagent this update belongs to. */
@@ -73,6 +95,7 @@ export interface MedMeta {
     durationMs?: number;
     /** The tool's own name, such as Bash or apply_patch. */
     tool?: string;
+    exchange?: AgentExchange;
     /** A user message that waited in the queue while the agent worked. */
     queued?: boolean;
     /** The agent's message ended its turn (Claude Code's `end_turn`). */

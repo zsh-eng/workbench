@@ -4,7 +4,7 @@
  * behavior states with zero React or DOM coupling.
  */
 
-import { annotatedPrompt } from "@/v2/behaviors/annotations";
+import { annotatedPrompt, attachmentPrompt } from "@/v2/behaviors/annotations";
 import { PROMPT_IMAGE_TYPES } from "@/shared/agent-inbox";
 import type { z } from "zod";
 import type { OwnedState } from "@/shared/owned-session";
@@ -336,12 +336,29 @@ export function sessionSnapshotToStreamStore(
         const raw = userTextOf(item).trim();
         // The client that wrote the prompt can differ from the agent running it.
         const parsed = annotatedPrompt(raw);
-        const text = parsed?.request ?? raw;
+        const request = parsed?.request ?? raw;
         if (!parked) annotations = parsed?.annotations;
         const images = item.content.flatMap((block) =>
           block.type === "image" && displayImage(block) ? [block] : [],
         );
-        if (!text && !parsed && !images.length) break;
+        const manifest = attachmentPrompt(
+          request,
+          item.content
+            .filter(
+              (b) =>
+                b.type === "image" ||
+                (b.type === "resource_link" && b.name === "Image unavailable"),
+            )
+            .map((b) => b.type === "image" && displayImage(b)),
+        );
+        const text = manifest?.request ?? request;
+        const files = [...(manifest?.files ?? [])];
+        for (const block of item.content) {
+          if (block.type !== "resource_link" || (manifest && block.name === "Image unavailable"))
+            continue;
+          if (!files.includes(block.name)) files.push(block.name);
+        }
+        if (!text && !parsed && !images.length && !files.length) break;
         (parked ? waiting : turns).push({
           id: item.id,
           role: "user",
@@ -355,6 +372,7 @@ export function sessionSnapshotToStreamStore(
           ...(timed(item.at) ? { at: item.at } : {}),
           ...(delivery ? { delivery } : {}),
           ...(images.length ? { images } : {}),
+          ...(files.length ? { files } : {}),
           blocks: text ? [{ id: `${item.id}:md`, kind: "markdown", text }] : [],
         });
         break;
@@ -387,9 +405,15 @@ export function sessionSnapshotToStreamStore(
           id: item.id,
           kind: "tool",
           name: item.call.tool ?? item.call.kind,
-          summary: item.call.title || item.call.kind,
+          summary: item.call.exchange
+            ? `Messages ${item.call.exchange.direction} ${item.call.exchange.peer}`
+            : item.call.title || item.call.kind,
+          ...(item.call.exchange && { exchange: item.call.exchange.route ?? `unknown:${item.id}` }),
           ...(commandOf(item.call) && { command: true }),
-          detail: extractToolDetail(item.call),
+          detail:
+            item.call.exchange && item.call.status !== "failed"
+              ? item.call.exchange.body
+              : extractToolDetail(item.call),
           status: mapToolStatus(item.call.status),
         });
         break;

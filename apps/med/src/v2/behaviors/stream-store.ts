@@ -27,6 +27,7 @@ export type TurnBlock =
       readonly summary: string;
       readonly detail?: string;
       readonly command?: boolean;
+      readonly exchange?: string;
       readonly status: "running" | "done" | "error";
     }
   | {
@@ -49,6 +50,7 @@ export interface SessionTurn {
   /** When the turn's last item came, in epoch milliseconds: the thread shows its age. */
   readonly at?: number;
   readonly annotations?: readonly ResponseAnnotation[];
+  readonly files?: readonly string[];
   readonly images?: readonly { data: string; mimeType: string }[];
   readonly agentLabel?: string;
   /** Transcript message ID valid for `POST /api/sessions/:id/fork`; empty string if non-forkable. */
@@ -91,5 +93,5 @@ export function extractTurnSearchText(turn: SessionTurn): string {
     turn.role === "user"
       ? turn.annotations?.map((a) => [a.text, a.annotation].join("\n"))
       : undefined;
-  return [...(prompt ?? []), ...turn.blocks.map(blockSearchText)].join("\n");
+  return [...(turn.files ?? []), ...(prompt ?? []), ...turn.blocks.map(blockSearchText)].join("\n");
 }
