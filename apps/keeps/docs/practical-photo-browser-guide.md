@@ -40,7 +40,7 @@ This guide builds that rule in order:
 
 Examples with invented photos, page sizes, or timings are explicitly marked.
 Protocol constants are kept close to the explanation that needs them. The
-[research archive](reverse-engineering-findings.md) holds the detailed traces.
+[research archive](migration.md#research-archive) holds the detailed traces.
 
 ## 1. Two connections with different jobs
 
@@ -103,7 +103,7 @@ independent Internet path, such as Ethernet, is a separate networking setup;
 this guide does not claim simultaneous association with two Wi-Fi networks.
 
 Evidence: [protocol sequence and transport map](xapp-protocol.md),
-[separate PC-backup path](reverse-engineering-findings.md#263-named-pc-backup-caller-and-existing-libfuji-counterpart).
+[separate PC-backup path](migration.md#research-archive).
 
 ## 2. Pair once, open a session when needed
 
@@ -170,7 +170,7 @@ camera has advertised while its power switch was off. Remote wake-up is a
 separate, unverified product feature.
 
 Evidence: [pairing state and sequence](xapp-protocol.md#pairing-specific-and-reusable-state),
-[helper implementation](../tools/fuji-bt-probe/main.swift).
+[helper implementation](../Mac/Bluetooth/main.swift).
 
 ## 3. Connected is not one state
 
@@ -240,7 +240,7 @@ For example, a proposed log record is more useful than a spinner:
 
 Keep passwords, bond data, and raw pairing identifiers out of routine logs.
 Evidence: [source-level failure boundaries](xapp-protocol.md#connection-states-and-failure-boundaries),
-[access polling and empty stores, §324](reverse-engineering-findings.md#324-prototype-access-polling-and-empty-object-handling-are-separate-failures).
+[access polling and empty stores, §324](migration.md#research-archive).
 
 ## 4. The camera offers objects, not a mounted folder
 
@@ -330,10 +330,10 @@ The traced date-group backend requests metadata for each candidate before
 forming the date groups. Treat a date summary as potentially expensive;
 measure it instead of assuming a constant-time database count.
 
-Evidence: [search, date groups, and D621, §§6–8](reverse-engineering-findings.md#6-native-search-records-and-date-filters),
-[date-group work, §339](reverse-engineering-findings.md#339-firmware-date-groups-are-formed-from-per-object-metadata),
-[range units, §340](reverse-engineering-findings.md#340-date-group-ranges-select-database-file-path-groups-not-dates),
-[current list helper](../lib/fuji.c), [offline search models](../scripts/fuji_search.py).
+Evidence: [search, date groups, and D621, §§6–8](migration.md#research-archive),
+[date-group work, §339](migration.md#research-archive),
+[range units, §340](migration.md#research-archive),
+[current list helper](../CameraWorker/vendor/libfuji/lib/fuji.c), [offline search models](../scripts/fuji_search.py).
 
 ## 5. Make visible work small and urgent
 
@@ -406,8 +406,8 @@ own protocol handling or a deliberate connection close and reset.
 prefetch for images 25–72. Finish or cancel the current transaction safely,
 then serve the new visible range. Do not open ten camera connections to catch up.
 
-Evidence: [thumbnail scheduling, §§269–270](reverse-engineering-findings.md#269-thumbnail-prefetch-admission-and-viewport-sized-queue),
-[Swift app](../tools/fuji-gallery-app/main.swift), [CLI lifecycle](../lib/cli.c).
+Evidence: [thumbnail scheduling, §§269–270](migration.md#research-archive),
+[Swift app](../Mac/main.swift), [CLI lifecycle](../CameraWorker/cli.c).
 
 ## 6. Cache photo data, not old camera addresses
 
@@ -496,10 +496,10 @@ completeness are known. An empty page or interrupted query is not an empty card.
 metadata is available. That does not prove the row is exposed to our mode,
 but it is another reason to preserve “unknown” separately from actual zero.
 
-Evidence: [XApp cache-key construction, §269](reverse-engineering-findings.md#269-thumbnail-prefetch-admission-and-viewport-sized-queue),
-[database rebuilds, §342](reverse-engineering-findings.md#342-database-identity-checks-can-lead-to-table-rebuilds),
-[weak consistency checks, §343](reverse-engineering-findings.md#343-folder-consistency-compares-weak-byte-sums),
-[minimal metadata rows, §346](reverse-engineering-findings.md#346-refresh-can-insert-a-minimal-row-before-complete-metadata).
+Evidence: [XApp cache-key construction, §269](migration.md#research-archive),
+[database rebuilds, §342](migration.md#research-archive),
+[weak consistency checks, §343](migration.md#research-archive),
+[minimal metadata rows, §346](migration.md#research-archive).
 
 ## 7. Downloads need their own completion rule
 
@@ -585,10 +585,10 @@ change only our cache. An invalid or zero-sized object should produce a
 diagnostic, not an automatic deletion. Necessary session/property writes are
 different from deleting photos or changing user camera settings.
 
-Evidence: [chunking, §§14–15](reverse-engineering-findings.md#14-partial-image-transfer-caller-and-large-file-parameters),
-[receive versus save, §24](reverse-engineering-findings.md#24-receive-completion-precedes-the-final-save-operation),
-[reservation behavior, §§349–351](reverse-engineering-findings.md#349-transfer-status-writes-occur-in-reservation-paths-not-proven-receipt-paths),
-[delete-path caveat, §§19–20](reverse-engineering-findings.md#19-image-refresh-is-a-fixed-handle-check-with-a-delete-branch).
+Evidence: [chunking, §§14–15](migration.md#research-archive),
+[receive versus save, §24](migration.md#research-archive),
+[reservation behavior, §§349–351](migration.md#research-archive),
+[delete-path caveat, §§19–20](migration.md#research-archive).
 
 ## 8. A small architecture that fits the protocol
 
@@ -713,11 +713,11 @@ Read these only when you need the next level of detail:
 | --- | --- |
 | Which sequence and constants did we use? | [XApp protocol map](xapp-protocol.md) |
 | How do I build and run the prototype? | [README](../README.md) |
-| Where are BLE and Wi-Fi setup implemented? | [Bluetooth helper](../tools/fuji-bt-probe/main.swift) |
-| Where are session setup and image reads implemented? | [Fuji library](../lib/fuji.c), [CLI](../lib/cli.c) |
-| Where are UI state, caching, and progress implemented? | [SwiftUI app](../tools/fuji-gallery-app/main.swift) |
+| Where are BLE and Wi-Fi setup implemented? | [Bluetooth helper](../Mac/Bluetooth/main.swift) |
+| Where are session setup and image reads implemented? | [Fuji library](../CameraWorker/vendor/libfuji/lib/fuji.c), [CLI](../CameraWorker/cli.c) |
+| Where are UI state, caching, and progress implemented? | [SwiftUI app](../Mac/main.swift) |
 | Which packet and queue rules have offline reference tests? | [Search tests](../scripts/test-fuji-search.py), [thumbnail queue tests](../scripts/test-fuji-thumbnail-queue.py) |
-| Where is the original static evidence? | [Numbered research findings](reverse-engineering-findings.md) |
+| Where is the original static evidence? | [Numbered research findings](migration.md#research-archive) |
 
 Physical-run evidence used here is the local app log pair
 `2026-09-01T20-57-23+0800-24095.log` and

@@ -1,4 +1,4 @@
-# How fast could Frame Link feel?
+# How fast could Keeps feel?
 
 **A frame in 150 ms is a useful design target.** Our measured cold connection took
 14.955 seconds. Getting close to a 100× reduction in the wait means having the
@@ -49,7 +49,7 @@ historical transfers requires 2.2–2.8 Gb/s of payload. Fujifilm lists 2.4 GHz
 802.11b/g/n for this model and gives no maximum JPEG transfer rate.
 [Fujifilm X-T30 III specifications](https://app.fujifilm-dsc.com/en-int/manual/x-t30-iii/technical_notes/spec/index.html)
 
-## What Frame Link can do with stock firmware
+## What Keeps can do with stock firmware
 
 - On foreground entry while disconnected, listen for a paired camera for up
   to three seconds if Bluetooth permission already exists. A positive hint

@@ -1,4 +1,4 @@
-# Frame Link · X-T30 III
+# Keeps · X-T30 III
 
 The iPhone prototype has two data sources. Offline mode shows the most recent
 preview index. On a phone, Connect starts a new session with the camera. A Mac
@@ -6,14 +6,14 @@ is only needed for development. The phone runs the protocol in process.
 
 ## Try it now
 
-From the repository root with one booted iPhone simulator, run
+From `apps/keeps` with one booted iPhone simulator, run
 
 ```sh
 bash scripts/run-ios-simulator.sh
 ```
 
 Use `FUJI_SIMULATOR=<device UUID>` to choose a specific booted simulator.
-The script builds and installs Frame Link. It copies the Mac gallery's indexed
+The script builds and installs Keeps. It copies the Mac gallery's indexed
 JPEG previews and metadata to the simulator's cache. Those copies stay on
 that simulator until removed or evicted. No photos or pairing files belong in
 the Xcode target. If no Mac cache exists, the app opens with an empty sheet.
@@ -81,23 +81,23 @@ To change the model, edit
 `bash scripts/render-camera.sh --turntable` for the 96 views used by
 the guide. These scripts need Xcode and ImageMagick 7 on a Mac. The app
 bundles the results. If the rear layout changes, check the LCD and tap
-targets in [CameraModel.swift](../ios/FrameLink/CameraModel.swift).
+targets in [CameraModel.swift](../Shared/CameraModel.swift).
 
 Real connection attempts produce [local timing traces](connection-tracing.md)
-in Files → On My iPhone → Frame Link → Traces. Simulator walkthroughs skip
+in Files → On My iPhone → Keeps → Traces. Simulator walkthroughs skip
 the radio stack and don't create a live connection trace.
 
 ## First physical test
 
-1. Open [the project](../ios/FrameLink.xcodeproj) in Xcode. Select an iPhone
+1. Open [the project](../ios/Keeps.xcodeproj) in Xcode. Select an iPhone
    with iOS 18 or later. Choose your signing team and a unique bundle ID.
    The default build supports a Personal Team and leaves Wi-Fi selection to
    Settings. If Xcode still lists Hotspot Configuration after pulling changes,
-   reopen the project and check that the app target uses FrameLink/FrameLink.entitlements.
+   reopen the project and check that the app target uses Keeps/Keeps.entitlements.
    Free provisioning requires periodic renewal. [Apple account overview](https://developer.apple.com/help/account/basics/about-your-developer-account/)
 2. Close other camera clients. From the X-T30 III shooting display, press
    DISP/BACK. Highlight Bluetooth and press MENU/OK. Highlight PAIRING
-   and press MENU/OK again. Tap Find my camera in Frame Link, or Already in
+   and press MENU/OK again. Tap Find my camera in Keeps, or Already in
    pairing to skip the walkthrough. The guide follows the Bluetooth, Wi-Fi and camera
    session callbacks. On later visits Connect starts the saved-camera
    connection directly. Without a saved camera the client targets the first
@@ -105,15 +105,15 @@ the radio stack and don't create a live connection trace.
    Check the confirmation number on both devices. The phone has its own bond.
    The name `FrameLink-iOS` must be consistent across Bluetooth and PTP.
 3. Wait for **Join camera Wi-Fi**. Tap Copy if you need the password. Open
-   **Settings → Wi-Fi**, join the displayed network, return to Frame Link
+   **Settings → Wi-Fi**, join the displayed network, return to Keeps
    and tap **I’ve joined**. Allow Local Network access. The manual step has
    a 90-second app timeout. The camera may time out sooner. If it does,
-   return to shooting mode and reconnect. Frame Link keeps the network
+   return to shooting mode and reconnect. Keeps keeps the network
    details in memory only. A copied password expires on the local clipboard
    after 90 seconds. iOS may remember the network. The app stores the paired
    peripheral ID in preferences and the local preview index. Keep the app in front during transfers.
 4. Check that previews appear. Scroll beyond the initial window. Select two
-   JPEGs and tap Import. Check Files → On My iPhone → Frame Link → Originals.
+   JPEGs and tap Import. Check Files → On My iPhone → Keeps → Originals.
    Compare file sizes and open both. Scroll again and import one more JPEG.
    This checks the return from original mode to browsing. The share sheet
    receives complete local files. There is no automatic Photos library write.
@@ -128,8 +128,8 @@ the radio stack and don't create a live connection trace.
 The default device build excludes the automatic join API and uses an empty
 entitlements dictionary. With a team and profile supporting Apple's
 [Hotspot Configuration entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.networking.hotspotconfiguration),
-pass `-xcconfig ios/AutoJoin.xcconfig` to xcodebuild from the repository root.
-It selects FrameLink/AutoJoin.entitlements and FRAME_LINK_AUTO_JOIN together.
+pass `-xcconfig ios/AutoJoin.xcconfig` to xcodebuild from `apps/keeps`.
+It selects Keeps/AutoJoin.entitlements and FRAME_LINK_AUTO_JOIN together.
 The camera network then uses the system approval prompt. Simulator mode
 can show the manual step with `bash scripts/run-ios-simulator.sh --review-wifi`.
 It uses fictional credentials and does not establish a Bluetooth or Wi-Fi link.
@@ -164,27 +164,27 @@ D621 parsing and validation went from 8.2 ms to 2.7 ms after reserving the
 uniqueness set and reading the table in one buffer access. This Mac test
 excludes camera response time, rendering and file transfers.
 
-The old two-argument [libpict logger](../libpict/src/lib.c) prints parameter
-zero twice. The command log's `9053(0,0)` is ambiguous. The [C sender](../lib/fuji.c)
+The old two-argument [libpict logger](../CameraWorker/vendor/libpict/src/lib.c) prints parameter
+zero twice. The command log's `9053(0,0)` is ambiguous. The [C sender](../CameraWorker/vendor/libfuji/lib/fuji.c)
 and [offline SDK model](../scripts/fuji_search.py) support `(0, 30000)`.
 The original Mac log shows a D621 request but does not include the response
 bytes. The new phone client validates count, length and uniqueness. It uses
 the camera's order live and sorts cached frames by capture time offline.
 
-The phone uses [CoreBluetooth and Network](../ios/FrameLink/CameraLink.swift),
-a [Swift PTP implementation](../ios/FrameLink/FujiPTP.swift), and the
-[shared work queue](../tools/fuji-gallery-app/GalleryModels.swift).
+The phone uses [CoreBluetooth and Network](../ios/Keeps/CameraLink.swift),
+a [Swift PTP implementation](../Shared/FujiPTP.swift), and the
+[shared work queue](../Shared/GalleryModels.swift).
 It follows the [existing protocol observations](xapp-protocol.md) and
-[initialization research](reverse-engineering-findings.md#106-initialization-acceptance-checks-protocol-prefix-and-optional-client-name).
+[initialization research](migration.md#research-archive).
 No new firmware is required for the observed operations.
 
 ## Offline verification
 
 ```sh
 bash scripts/test-ios-ptp.sh
-xcrun swiftc -parse-as-library -module-cache-path build/swift-module-cache ios/FrameLink/Crop.swift tests/CropTests.swift -o build/test-crop
+xcrun swiftc -parse-as-library -module-cache-path build/swift-module-cache ios/Keeps/Crop.swift tests/CropTests.swift -o build/test-crop
 build/test-crop
-cmake -S . -B build/gallery -DLIBFUJI_INCLUDE_CLI=ON
+cmake -S . -B build/gallery
 cmake --build build/gallery
 ctest --test-dir build/gallery --output-on-failure
 FUJI_BUILD_DIR=build/gallery python3 scripts/test-gallery-session.py
@@ -192,7 +192,7 @@ FUJI_BUILD_DIR=build/gallery bash scripts/test-gallery-app.sh
 FUJI_BUILD_DIR=build/gallery bash scripts/build-gallery-app.sh
 ```
 
-Run the [UI walkthrough](../ios/FrameLinkUITests.swift) with Product → Test
+Run the [UI walkthrough](../ios/KeepsUITests.swift) with Product → Test
 in Xcode on the same seeded iPhone 17 simulator with at least 70 cached
 previews and a three-column grid for the rapid-scroll regression. Disable parallel testing to keep the cache.
 The test opens the share sheet without choosing a recipient.

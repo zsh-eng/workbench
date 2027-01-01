@@ -1,4 +1,4 @@
-# Measuring Frame Link connections
+# Measuring Keeps connections
 
 The everyday target is one action from a saved camera to a usable photo.
 For the first round, aim for a visible response within 100 ms, a median
@@ -9,7 +9,7 @@ the exact display refresh. Measure tap feedback separately by screen recording.
 
 ## Capture a few real attempts
 
-1. Leave other camera apps closed. Start Frame Link on one device. Keep the
+1. Leave other camera apps closed. Start Keeps on one device. Keep the
    camera powered on and in shooting mode. Keep the app in front.
 2. Press Connect. On a new device follow the pairing guide first. Only
    confirm matching numbers. Timing starts at Find my camera or Connect.
@@ -22,7 +22,7 @@ the exact display refresh. Measure tap feedback separately by screen recording.
    camera Wi-Fi, or just switched on. These are different starting conditions.
    Note any manual Wi-Fi intervention. The app cannot infer these reliably.
 
-Mac connects may interrupt internet access. Frame Link does not restore the
+Mac connects may interrupt internet access. Keeps does not restore the
 previous network. On this Mac the sidebar's **Connection traces** button opens
 the local folder. Read all recent Mac attempts from the repository with
 
@@ -30,7 +30,7 @@ the local folder. Read all recent Mac attempts from the repository with
 python3 scripts/connection-report.py --detail
 ```
 
-On iPhone open **Files → On My iPhone → Frame Link → Traces**. Copy only the
+On iPhone open **Files → On My iPhone → Keeps → Traces**. Copy only the
 desired run files to the Mac. Pass their paths or a directory to the same
 script. Use `--demo` for the Mac simulation instead. The iPhone Simulator
 walkthrough doesn't make a connection. The app never uploads traces.

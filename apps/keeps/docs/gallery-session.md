@@ -10,11 +10,11 @@ HD transfers have passed offline tests. See [timings and next tests](camera-spee
 
 ## 1. Try the UI without the camera
 
-From the repository root:
+From `apps/keeps`:
 
 ```sh
 bash scripts/build-gallery-app.sh
-open -n build/FujiGallery.app --args --demo
+open -n build/Keeps.app --args --demo
 ```
 
 Select **Start demo**. Scroll down, select two loaded frames, then select
@@ -180,7 +180,7 @@ bash scripts/test-gallery-app.sh
 ctest --test-dir build/mac-worker --output-on-failure
 FUJI_BUILD_DIR=build/mac-worker python3 scripts/test-gallery-session.py
 bash scripts/build-gallery-app.sh
-codesign --verify --deep --strict build/FujiGallery.app
+codesign --verify --deep --strict build/Keeps.app
 ```
 
 The tests cover actual-handle decoding; malformed commands; UTF-8 line splits;
@@ -194,7 +194,7 @@ previews, scrolling, selection, transfer progress, and disconnect.
 
 When the camera is available, run only one camera client:
 
-1. Quit the demo first, then open the app normally: `open build/FujiGallery.app`.
+1. Quit the demo first, then open the app normally: `open build/Keeps.app`.
    The normal app must not say **Demo**.
 2. Switch the paired X-T30 III on. Select **Connect**.
 3. Confirm a D621 handle list and a first preview. Stop on an error and inspect
@@ -214,7 +214,7 @@ For low-level debugging, the new command channel is also available directly:
 build/fuji-bt-probe session /private/tmp/fuji-session-previews /private/tmp/fuji-session-originals --timeout 90
 
 # Or, only if this Mac already owns the active camera handoff and Wi-Fi link:
-build/libfuji-cli --probe-ip 192.168.0.1 --session /private/tmp/fuji-session-previews /private/tmp/fuji-session-originals
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac --session /private/tmp/fuji-session-previews /private/tmp/fuji-session-originals
 ```
 
 Wait for `FUJI_EVENT {"event":"ready",...}`. Suppose its handle list includes
@@ -235,13 +235,13 @@ fallback for a persistent gallery.
 
 ## Suggested code review order
 
-1. [Models and queue](../tools/fuji-gallery-app/GalleryModels.swift): local IDs,
+1. [Models and queue](../Shared/GalleryModels.swift): local IDs,
    generations, command ordering, and visibility-based work.
-2. [Controller](../tools/fuji-gallery-app/GalleryController.swift): process
+2. [Controller](../Mac/GalleryController.swift): process
    ownership, ordered stream reader, request validation, cache, and progress.
-3. [Native session](../lib/gallery_session.c) and
-   [handle decoder](../lib/gallery_handles.c): identity checks and file safety.
-4. [UI](../tools/fuji-gallery-app/main.swift): lazy cards, smooth bars, image
+3. [Native session](../CameraWorker/gallery_session.c) and
+   [handle decoder](../CameraWorker/gallery_handles.c): identity checks and file safety.
+4. [UI](../Mac/main.swift): lazy cards, smooth bars, image
    decoding away from the UI thread, and Reduce Motion.
 5. [App integration tests](../tests/GalleryAppTests.swift) and
    [native tests](../scripts/test-gallery-session.py): the offline evidence.

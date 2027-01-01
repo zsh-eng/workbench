@@ -90,7 +90,7 @@ not prove that the next step is ready.
 | Object list available | Handle enumeration or the library's local list construction succeeds | Every listed object is still available or cached data is current |
 | Transfer complete | Expected object bytes are received and local file handling succeeds | The next session will reuse the same object handles |
 
-**Library:** `fuji_probe_ip` in `lib/cli.c` calls `ptpip_connect`, then
+**Library:** `fuji_probe_ip` in `CameraWorker/cli.c` calls `ptpip_connect`, then
 `fuji_setup`, then `ptp_fuji_get_object_handles`. It prints
 `PTP/IP handshake succeeded.` only inside the successful object-list branch.
 Do not use that line's timestamp as the end of initialization alone. The
@@ -98,7 +98,7 @@ separate errors `TCP connection failed`, `Fuji PTP/IP handshake failed`, and
 `Failed to list object handles` identify different boundaries.
 
 There is an important prototype limit: the non-USB branch of
-`ptp_fuji_get_object_handles` in `lib/fuji.c` does not send GetObjectHandles.
+`ptp_fuji_get_object_handles` in `CameraWorker/vendor/libfuji/lib/fuji.c` does not send GetObjectHandles.
 It builds handles `1..num_objects` from the count already obtained during
 setup. It rejects count zero and -1 as a runtime error. Therefore this
 particular listing error need not mean a new camera request timed out;
@@ -112,14 +112,14 @@ for `DF00` to leave zero/unknown, independently of `D222`. That loop has no
 local deadline; repeated event response errors can be treated as empty
 progress. The helper's 20-second retry window is checked before launching
 the CLI and after it exits, not as a running-child timer. A separate overall
-helper timeout requests termination. See [the source-level distinction](reverse-engineering-findings.md#324-prototype-access-polling-and-empty-object-handling-are-separate-failures)
+helper timeout requests termination. See [the source-level distinction](migration.md#research-archive)
 before diagnosing an empty gallery as a blocked camera object store.
 
 **XApp:** CameraConnectModel limits its outer open loop to six calls with
 argument 5000. Its 30000 budget is reduced per call rather than measured
 against a clock. A cancellation flag can also reach its open-success
 analytics branch without a successful open. These are app behaviors, not
-camera timing guarantees. See [the DEX trace](reverse-engineering-findings.md#325-xapp-camera-open-retries-count-attempts-and-cancellation-can-report-success-analytics).
+camera timing guarantees. See [the DEX trace](migration.md#research-archive).
 
 The current Swift app sets `Opening the camera object store over PTP/IP.`
 on Wi-Fi association or a PTP-attempt line, before socket success. Treat that
@@ -144,9 +144,9 @@ Do not wait exactly 1.6 seconds and assume the camera has recovered. Use a
 separate client deadline and report the phase that exceeded it. Avoid parallel
 connection attempts against the same camera while its session state is unknown.
 
-For the underlying evidence, read [peer selection](reverse-engineering-findings.md#233-outer-readiness-dispatch-accepts-first-and-resolves-the-peer-mac)
+For the underlying evidence, read [peer selection](migration.md#research-archive)
 in section 233, controller policy in section 236, and command handling
-in sections 315–323 of the [firmware findings](reverse-engineering-findings.md).
+in sections 315–323 of the [firmware findings](migration.md#research-archive).
 This guide does not turn those static paths into physical-camera guarantees.
 
 ## Pairing-specific and reusable state
@@ -267,7 +267,7 @@ This is a low-bandwidth file channel. It is separate from WiFi image import.
   sequence `0xFFFF` marks the final chunk: the declared size includes its last
   two bytes, which contain the whole-file unsigned byte sum modulo 65536.
   Non-final declared regions contain data, not a per-packet checksum. See
-  [the DEX evidence and offline decoder](reverse-engineering-findings.md#4-ble-auxiliary-file-receive-path).
+  [the DEX evidence and offline decoder](migration.md#research-archive).
 - Transaction notifications contain a 16-bit state and 16-bit sequence. The
   states are error, start, transferring, file finished, file processing
   finished, all transfers finished, and none.
@@ -318,7 +318,7 @@ available in an XApp WiFi session.
   settings backup/restore, and firmware-related paths exist in libfuji, but they
   are different camera modes and are not all available during XApp gallery mode.
 
-Treat the property list in `lib/fujiptp.h` as a capability dictionary, not as a
+Treat the property list in `CameraWorker/vendor/libfuji/lib/fujiptp.h` as a capability dictionary, not as a
 claim that the X-T30 III permits every property in every transport mode.
 
 ### Separate PC-backup protocol
@@ -326,7 +326,7 @@ claim that the X-T30 III permits every property in every transport mode.
 The supplied firmware links its `IMPORT /guest HTTP/1.1` sequence to a
 caller that logs `wifi_pc_backup_start()`. This is evidence of a PC-backup
 path, not a missing XApp gallery handshake step. The existing
-`lib/discovery.c` also names ports 51540, 51541, and 51542 as PC AutoSave
+The archived `lib/discovery.c` also names ports 51540, 51541, and 51542 as PC AutoSave
 notify, connect, and register ports. It implements the matching `NOTIFY`,
 `IMPORTER`, and invite-server response fields.
 
@@ -334,7 +334,7 @@ Keep this text protocol separate from the XApp PTP command port 55740.
 The PC-backup request can advertise `DSCPORT:55740`, but shared use of
 that port does not make the discovery or setup sequences interchangeable.
 No live PC-backup test was performed. See
-[firmware caller evidence](reverse-engineering-findings.md#263-named-pc-backup-caller-and-existing-libfuji-counterpart).
+[firmware caller evidence](migration.md#research-archive).
 
 ## Supplied firmware artifact
 
@@ -348,7 +348,7 @@ No live PC-backup test was performed. See
 - XOR each byte with `0xff` to obtain a useful analysis view. This exposes
   ARM64 code, ThreadX and Linux banners, a kernel configuration, and a compressed
   Linux filesystem. This does not establish the transform for the container
-  header or produce an installable image. See [offline findings](reverse-engineering-findings.md)
+  header or produce an installable image. See [offline findings](migration.md#research-archive)
   for offsets, extraction commands, and limits of the evidence.
 - The segment table, load addresses, and integrity/signature fields still need
   analysis.
