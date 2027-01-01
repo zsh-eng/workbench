@@ -173,6 +173,9 @@ final class JournalSound: UIView {
         button.configuration?.baseForegroundColor = .systemBackground
         button.accessibilityTraits.insert(.startsMediaSession)
         JournalButtonPress.playback.install(on: button)
+        button.addAction(UIAction { [weak self] _ in self?.track?.prime() }, for: .touchDown)
+        button.addAction(UIAction { [weak self] _ in self?.track?.cancelPrime() },
+                         for: [.touchUpOutside, .touchCancel])
         button.addAction(UIAction { [weak self] _ in
             if let self { track?.play(from: self) }
         }, for: .touchUpInside)
@@ -295,8 +298,8 @@ final class JournalSound: UIView {
         let failed = track.failed
         let name = wave.compact ? "voice preview" : "recording"
         var config = button.configuration
-        config?.showsActivityIndicator = loading != nil
-        config?.image = JournalChrome.symbol(active ? "pause.fill" : "play.fill", size: 14, weight: .medium)
+        config?.showsActivityIndicator = track.waiting
+        config?.image = JournalChrome.symbol(active || loading != nil ? "pause.fill" : "play.fill", size: 14, weight: .medium)
         config?.contentInsets = .init(top: 0, leading: active || loading != nil ? 0 : 2, bottom: 0, trailing: 0)
         button.configuration = config
         button.accessibilityLabel = loading != nil ? "Cancel loading" : (active ? "Pause " : "Play ") + name
@@ -446,6 +449,9 @@ fileprivate final class JournalTrack: NSObject {
     private(set) var position: CGFloat = 0
     private(set) var dragging: CGFloat?
     private(set) var loading: Task<Void, Never>?
+    private var primed: Task<Data, Error>?
+    private var indicator: Task<Void, Never>?
+    private(set) var waiting = false
     private(set) var failed = false
     private var player: JournalPlayer?
     private lazy var startup = MotionTrace("Voice playback start")
@@ -467,6 +473,8 @@ fileprivate final class JournalTrack: NSObject {
     }
 
     deinit {
+        primed?.cancel()
+        indicator?.cancel()
         loading?.cancel()
         timer?.invalidate()
         player?.stop()
@@ -480,6 +488,7 @@ fileprivate final class JournalTrack: NSObject {
 
     func detach(_ sound: JournalSound) {
         guard output === sound else { return }
+        cancelPrime()
         output = nil
         timer?.invalidate()
         timer = nil
@@ -506,7 +515,30 @@ fileprivate final class JournalTrack: NSObject {
         JournalSound.capture == nil && scene?.activationState == .foregroundActive
     }
 
+    // File reads and integrity checks can overlap the press. Keep audio
+    // session activation behind touch-up so scrolling over a play button
+    // never interrupts music. Limit speculative work on large recordings.
+    func prime() {
+        guard loading == nil, player == nil, primed == nil, JournalSound.capture == nil,
+              let source, source.size <= 2_097_152, let store else { return }
+        let staged = writer?.files[source.digest]
+        primed = Task { try await store.audioBytes(source, staged: staged) }
+    }
+
+    func cancelPrime() {
+        primed?.cancel()
+        primed = nil
+    }
+
+    private func finishWaiting() {
+        indicator?.cancel()
+        indicator = nil
+        waiting = false
+        startup.end()
+    }
+
     func play(from sound: JournalSound) {
+        defer { cancelPrime() }
         guard output === sound, !sound.isHidden, JournalSound.capture == nil, dragging == nil,
               let scene = sound.window?.windowScene, scene.activationState == .foregroundActive else { return }
         if loading != nil { stop(); return }
@@ -530,9 +562,19 @@ fileprivate final class JournalTrack: NSObject {
         startup.begin(in: sound)
         let staged = writer?.files[source.digest]
         let needsData = player == nil
+        let pending = primed
+        primed = nil
+        indicator = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
+            guard let self, loading != nil else { return }
+            waiting = true
+            output?.controlsChanged()
+        }
         loading = Task { [weak self] in
             do {
-                let data = needsData ? try await store.audioBytes(source, staged: staged) : nil
+                let data: Data?
+                if let pending { data = try await pending.value }
+                else { data = needsData ? try await store.audioBytes(source, staged: staged) : nil }
                 guard !Task.isCancelled, let self, Self.current === self else { return }
                 guard canPlay else { stop(); return }
                 let device = player ?? JournalPlayer(track: self)
@@ -551,7 +593,7 @@ fileprivate final class JournalTrack: NSObject {
     fileprivate func didStart(_ device: JournalPlayer, duration: TimeInterval) {
         guard player === device else { return }
         guard canPlay else { stop(); return }
-        startup.end()
+        finishWaiting()
         self.duration = duration
         loading = nil
         playing = true
@@ -647,10 +689,11 @@ fileprivate final class JournalTrack: NSObject {
         if owner?.active === self { owner?.active = nil }
         scene = nil
         resumeAfterDrag = false
+        cancelPrime()
         if let loading {
             loading.cancel()
             self.loading = nil
-            startup.end()
+            finishWaiting()
         }
         playing = false
         player?.stop()
