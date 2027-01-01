@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test"
 import { EditorState } from "@codemirror/state";
 import { markdownSupport } from "@workbench/markdown-live/markdown";
 import { formatSource } from "../src/editor/format-source";
+import { loadOxfmt } from "../src/editor/oxfmt";
 import { codeTarget } from "../src/editor/format";
 
 beforeAll(async () => {
@@ -18,7 +19,7 @@ function target(doc: string, anchor: number) {
 }
 
 async function formatted(source: string, language: string, prefix = "", tabWidth = 2) {
-  const result = await formatSource({ source, language, prefix, tabWidth });
+  const result = formatSource(await loadOxfmt(), { source, language, prefix, tabWidth });
   if ("error" in result) throw Error(result.error);
   return EditorState.create({ doc: source }).update({ changes: result.edits }).state.doc.toString();
 }
@@ -99,7 +100,7 @@ test("Markdown preserves opaque fenced literals, diff context, markers and metad
 
 test("Markdown inside Markdown cannot close the outer fence", async () => {
   const source = "~~~ts\nconst a=2\n~~~\n";
-  const result = await formatSource({
+  const result = formatSource(await loadOxfmt(), {
     source,
     language: "md",
     prefix: "",
@@ -123,7 +124,12 @@ test("format 400 functions without replacing their identifiers or braces", async
     { length: 400 },
     (_, i) => "export function level" + i + "(x:number){return x>" + i + "}",
   ).join("\n");
-  const result = await formatSource({ source: code, language: "ts", prefix: "", tabWidth: 2 });
+  const result = formatSource(await loadOxfmt(), {
+    source: code,
+    language: "ts",
+    prefix: "",
+    tabWidth: 2,
+  });
   if ("error" in result) throw Error(result.error);
   expect(result.edits).toHaveLength(2400);
   expect(result.edits.every((e) => e.from === e.to && /^[\s;]+$/.test(e.insert))).toBe(true);
@@ -132,4 +138,22 @@ test("format 400 functions without replacing their identifiers or braces", async
     .state.doc.toString();
   expect(output).toContain("return x > 399;");
   expect(await formatted(output, "ts")).toBe(output);
+});
+
+test.each(["9. Q\n2. Text\n\n       x=1\n", "-  text\n\n       x=1\n"])(
+  "declines list indentation changes that would reinterpret literal code in %s",
+  async (source) => {
+    await expect(formatted(source, "markdown")).rejects.toThrow("safely");
+  },
+);
+test("nested examples stay literal even when a supported language is named", async () => {
+  const source = "- Text\n\n  ~~~js\n  const x=1\n  ~~~";
+  expect(await formatted(source, "markdown")).toBe(source);
+});
+test("a second format still checks code when Markdown is already clean", async () => {
+  const source =
+    "Text with *emphasis* and a [link](https://example.org).\n\n~~~js\nconst x=1\n~~~\n";
+  const output = await formatted(source, "markdown");
+  expect(output).toContain("const x = 1;");
+  expect(await formatted(output, "markdown")).toBe(output);
 });

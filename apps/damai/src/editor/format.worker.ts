@@ -8,7 +8,7 @@ self.onmessage = async ({ data }: MessageEvent<FormatRequest>) => {
   let result: FormatResult;
   try {
     const engine = await loadOxfmt();
-    result = await formatSource(data);
+    result = formatSource(engine, data);
     // Linear memory can grow but cannot shrink between commands.
     if (engine.memory.buffer.byteLength > 8 * 1024 * 1024) result.recycle = true;
   } catch {

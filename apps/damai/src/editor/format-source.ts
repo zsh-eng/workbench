@@ -1,6 +1,13 @@
 import { parsers } from "./format-languages";
 import { formatEdits, type Edit } from "./format-edits";
-import { format, loadOxfmt } from "./oxfmt";
+import { parser as markdown } from "@lezer/markdown";
+import { format, type Engine } from "./oxfmt";
+
+// Only the block grammar determines the boundaries of code examples.
+// Skip inline tokenization of prose, including links and emphasis.
+const blocksOnly = markdown.configure({
+  parseInline: [{ name: "SkipInline", before: "Escape", parse: (cx) => cx.end }],
+});
 
 export type FormatRequest = {
   source: string;
@@ -11,13 +18,10 @@ export type FormatRequest = {
 };
 export type FormatResult = ({ edits: Edit[] } | { error: string }) & { recycle?: boolean };
 
-export async function formatSource({
-  source,
-  language,
-  marker,
-  prefix,
-  tabWidth,
-}: FormatRequest): Promise<FormatResult> {
+export function formatSource(
+  engine: Engine,
+  { source, language, marker, prefix, tabWidth }: FormatRequest,
+): FormatResult {
   const parser = parsers.get(language);
   if (!parser)
     return {
@@ -25,10 +29,9 @@ export async function formatSource({
         ? "No formatter for this language."
         : "Add a language to the opening fence first.",
     };
-  await loadOxfmt();
   let output;
   try {
-    output = await print(source, parser, tabWidth, prefix);
+    output = print(engine, source, parser, tabWidth, prefix);
     if (marker && closesFence(output, marker))
       return { error: "Formatting would close the surrounding code block." };
   } catch (error) {
@@ -52,12 +55,12 @@ function closesFence(text: string, marker: string) {
   });
 }
 
-async function print(source: string, parser: string, tabWidth: number, prefix: string) {
+function print(engine: Engine, source: string, parser: string, tabWidth: number, prefix: string) {
   const input = prefix
     ? source.replace(/^ {1,3}/gm, (spaces) => spaces.slice(prefix.length))
     : source;
-  let output = format(await loadOxfmt(), parser, input, tabWidth);
-  if (parser === "markdown") output = await preserveExamples(input, output, tabWidth);
+  let output = format(engine, parser, input, tabWidth);
+  if (parser === "markdown") output = preserveExamples(engine, input, output, tabWidth);
   if (prefix) output = output.replace(/^(?=.)/gm, prefix);
   if (!source.endsWith("\n")) output = output.replace(/\n$/, "");
   return output;
@@ -66,8 +69,11 @@ async function print(source: string, parser: string, tabWidth: number, prefix: s
 // Even with embedded formatting disabled, a Markdown printer may change
 // delimiters or trim significant whitespace in a diff or multiline string.
 // Keep the original fences and format only explicitly supported bodies.
-async function preserveExamples(input: string, output: string, tabWidth: number) {
-  const { parser } = await import("@lezer/markdown");
+function preserveExamples(engine: Engine, input: string, output: string, tabWidth: number) {
+  // Indented code requires at least four spaces or a tab. A fence
+  // requires at least three backticks or tildes. Check both versions.
+  const possible = /\t| {4}|```|~~~/;
+  if (!possible.test(input) && !possible.test(output)) return output;
   function examples(text: string) {
     const blocks: {
       from: number;
@@ -77,8 +83,9 @@ async function preserveExamples(input: string, output: string, tabWidth: number)
       prefix: string;
       language: string;
       marker: string;
+      nested: boolean;
     }[] = [];
-    parser.parse(text).iterate({
+    blocksOnly.parse(text).iterate({
       enter(ref) {
         if (ref.name === "CodeBlock") {
           // Indented code has no language marker. Keep the complete lines,
@@ -92,6 +99,7 @@ async function preserveExamples(input: string, output: string, tabWidth: number)
             prefix: text.slice(from, ref.from),
             language: "",
             marker: "",
+            nested: ref.node.parent?.name !== "Document",
           });
           return false;
         }
@@ -110,6 +118,7 @@ async function preserveExamples(input: string, output: string, tabWidth: number)
           prefix: text.slice(from, node.from),
           language: info ? text.slice(info.from, info.to).split(/\s+/)[0].toLowerCase() : "",
           marker: text.slice(node.from, node.firstChild!.to),
+          nested: node.parent?.name !== "Document",
         });
         return false;
       },
@@ -117,7 +126,7 @@ async function preserveExamples(input: string, output: string, tabWidth: number)
     return blocks;
   }
   const before = examples(input),
-    after = examples(output);
+    after = input === output ? before : examples(output);
   if (before.length !== after.length) throw Error("Example count changed");
   const result: string[] = [];
   let at = 0;
@@ -128,14 +137,22 @@ async function preserveExamples(input: string, output: string, tabWidth: number)
     result.push(output.slice(at, next.from));
     const original = input.slice(block.from, block.to);
     const printer = parsers.get(block.language);
-    if (!block.marker && /^\s+$/.test(block.prefix) && /^\s+$/.test(next.prefix))
-      result.push(original);
-    else if (!/^ {0,3}$/.test(block.prefix) || !/^ {0,3}$/.test(next.prefix)) {
-      if (original !== output.slice(next.from, next.to)) throw Error("Nested example changed");
-      result.push(original);
-    } else if (!printer || printer === "markdown") result.push(original);
+    // A renumbered list can change how much indentation belongs to
+    // its item. Restoring the old bytes could turn code into prose.
+    if (
+      (block.nested || next.nested) &&
+      (block.nested !== next.nested || block.prefix !== next.prefix)
+    )
+      throw Error("Nested example indentation changed");
+    if (block.nested || !block.marker || !printer || printer === "markdown") result.push(original);
     else {
-      const code = await print(input.slice(block.body, block.end), printer, tabWidth, block.prefix);
+      const code = print(
+        engine,
+        input.slice(block.body, block.end),
+        printer,
+        tabWidth,
+        block.prefix,
+      );
       if (closesFence(code, block.marker)) throw Error("Example delimiter collision");
       result.push(input.slice(block.from, block.body), code, input.slice(block.end, block.to));
     }

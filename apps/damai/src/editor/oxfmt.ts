@@ -1,5 +1,5 @@
 // One instance per worker. A worker handles only one command at a time.
-type Engine = {
+export type Engine = {
   memory: WebAssembly.Memory;
   reserve(bytes: number): number;
   format(width: number): number;
