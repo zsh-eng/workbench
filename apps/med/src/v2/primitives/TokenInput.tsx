@@ -39,6 +39,7 @@ const TOKEN_ICON: Record<PromptToken["kind"], V2IconName> = {
 };
 
 export interface AgentTools {
+  external?: boolean;
   controls: ReactNode;
   problem?: ReactNode;
   pending?: string;
@@ -120,6 +121,7 @@ export function TokenInput({
   const menuOpen = !agentTools?.optionsOpen && Boolean(state.trigger) && filtered.length > 0;
   const serialized = useMemo(() => serializeTokenInput(state), [state]);
   const canSend =
+    !agentTools?.external &&
     !agentTools?.pending &&
     !pictures?.blocked &&
     Boolean(serialized.text || serialized.tokens.length || pictures?.images.length);

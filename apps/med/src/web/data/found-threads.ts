@@ -58,18 +58,22 @@ export function useFoundCommands(fetcher: typeof fetch = browserFetch) {
 }
 
 /** Search the host's transcript index only while Resume thread is open. */
-export async function findSessions(text: string, signal: AbortSignal) {
+export async function findSessions(
+  text: string,
+  signal: AbortSignal,
+  stage: "recent" | "local" | "full",
+) {
   const result = await createApi(browserFetch, readBrowserToken()).json(
     "/api/sessions/find",
-    z.object({ sessions: z.array(sessionEntrySchema) }),
+    z.object({ sessions: z.array(sessionEntrySchema), more: z.enum(["local", "full"]).optional() }),
     {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, interactive: true, limit: 51 }),
+      body: JSON.stringify({ text, interactive: true, stage, limit: 51 }),
     },
   );
-  return result.sessions;
+  return result;
 }
 
 /** Keep in Med: keeps a session in the list, as `med thread adopt` does. */

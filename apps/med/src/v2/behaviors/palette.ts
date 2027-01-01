@@ -39,7 +39,11 @@ export interface PalettePlugin<Icon extends string = string> {
   readonly noun: string;
   items(): readonly PaletteCommandItem<Icon>[];
   /** Already filtered by the host, in its own ranking order. */
-  load?(query: string, signal: AbortSignal): Promise<readonly PaletteCommandItem<Icon>[]>;
+  load?(
+    query: string,
+    signal: AbortSignal,
+    preview: (rows: readonly PaletteCommandItem<Icon>[]) => void,
+  ): Promise<readonly PaletteCommandItem<Icon>[]>;
   /** Rows also found by typing, without filling the initial command list. */
   matches?(): readonly PaletteCommandItem<Icon>[];
 }

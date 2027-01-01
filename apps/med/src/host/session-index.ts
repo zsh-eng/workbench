@@ -693,6 +693,20 @@ export function createSessionIndex(options: {
     settings: () => ({ shown: settings.shown }),
     /** Scans now, or joins the scan that runs, for measurements. */
     scan: () => refresh(true) ?? Promise.resolve(),
+    /** The last completed scan, including recent sessions outside registered projects.
+     * Reading the preview must never trigger another scan. */
+    recentSessions: () =>
+      recent.map(({ agent, id, path, cwd, title, prompt, summary, createdAt, mtimeMs }) => ({
+        agent,
+        id,
+        path,
+        cwd,
+        title,
+        text: prompt,
+        summary,
+        createdAt,
+        mtimeMs,
+      })),
     /** Match project names in the palette, including linked worktrees.
      * Only results need a full filesystem check via locate(). */
     projectNames() {

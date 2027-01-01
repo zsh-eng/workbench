@@ -88,6 +88,58 @@ export function useAgentInbox(
     );
     return () => controller.abort();
   }, [threadId, fetcher]);
+  // A process releasing its writer lock produces no inbox event. Only
+  // recheck while this externally held conversation is on screen.
+  const external = state?.id === threadId && Object.keys(state.value.elsewhere).length > 0;
+  useEffect(() => {
+    if (!threadId || !external) return;
+    const controller = new AbortController();
+    let checking = false;
+    let delay = 4000;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      const version = revision.current;
+      try {
+        const value = await createApi(fetcher, readBrowserToken()).json(
+          `/api/sessions/${encodeURIComponent(threadId)}/agent?presence`,
+          agentInboxStateSchema.pick({ elsewhere: true, resumable: true }),
+          { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) },
+        );
+        if (
+          !controller.signal.aborted &&
+          revision.current === version &&
+          !Object.keys(value.elsewhere).length
+        ) {
+          revision.current++;
+          setState((current) =>
+            current?.id === threadId
+              ? { id: threadId, value: { ...current.value, ...value } }
+              : current,
+          );
+        }
+      } catch {
+        // Keep the draft and retry while visible.
+      } finally {
+        checking = false;
+      }
+    };
+    const tick = async () => {
+      await check();
+      delay = Math.min(delay * 2, 30000);
+      if (!controller.signal.aborted) timer = setTimeout(tick, delay);
+    };
+    timer = setTimeout(tick, delay);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [external, threadId, fetcher]);
   const send = useCallback(
     async (input: AgentMessageInput, signal?: AbortSignal) => {
       if (!threadId) throw new Error("This thread has no agent session.");

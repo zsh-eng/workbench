@@ -479,21 +479,31 @@ export function createPalettePlugins({
       placeholder: "Search local sessions by title, project or agent…",
       noun: "local sessions",
       items: () => [],
-      async load(query, signal) {
-        const sessions = await findSessions(query, signal);
+      async load(query, signal, preview) {
         const agents = { claude: "Claude Code", codex: "Codex", pi: "Pi" };
         const now = Date.now();
-        return sessions.map((session) => {
-          const folder = session.repository || session.cwd?.split("/").filter(Boolean).at(-1);
-          return {
-            id: session.agent + ":" + session.id,
-            title: session.title,
-            detail: [agents[session.agent], folder].filter(Boolean).join(" · "),
-            aside: relativeTime(Date.parse(session.updatedAt), now),
-            icon: "thread" as const,
-            run: () => onResumeSession(session),
-          };
-        });
+        const render = (sessions: SessionEntry[]) =>
+          sessions.map((session) => {
+            const folder = session.repository || session.cwd?.split("/").filter(Boolean).at(-1);
+            return {
+              id: session.agent + ":" + session.id,
+              title: session.title,
+              detail: [agents[session.agent], folder].filter(Boolean).join(" · "),
+              aside: relativeTime(Date.parse(session.updatedAt), now),
+              icon: "thread" as const,
+              run: () => onResumeSession(session),
+            };
+          });
+        let result = await findSessions(query, signal, "recent");
+        if (result.more === "local") {
+          preview(render(result.sessions));
+          result = await findSessions(query, signal, "local");
+        }
+        if (result.more === "full") {
+          preview(render(result.sessions));
+          result = await findSessions(query, signal, "full");
+        }
+        return render(result.sessions);
       },
     },
     {

@@ -67,6 +67,7 @@ function eventsFor(turn: Turn): SessionEvent[] {
           sessionUpdate: "tool_call",
           toolCallId: messageId,
           title: item.command.slice(0, 512),
+          kind: "execute",
           status: item.status === "failed" ? "failed" : "completed",
           rawInput: { command: item.command.slice(0, 65536) },
         },
@@ -192,6 +193,24 @@ export function createCodexHistory(agent: () => Promise<RunnableAgent | undefine
     if (!result) throw unavailable();
     return result;
   }
+  // Adoption verifies an index-only thread before keeping it. Hand that
+  // first page to the immediately following stream exactly once, so opening
+  // it does not start another Codex process to repeat the same read.
+  let verified: { id: string; page: Awaited<ReturnType<typeof page>> } | undefined;
+  async function verify(id: string) {
+    const entry = { id, page: await page(id) };
+    verified = entry;
+    setTimeout(() => {
+      if (verified === entry) verified = undefined;
+    }, 2000).unref();
+  }
+  async function firstPage(id: string) {
+    if (verified?.id !== id) return page(id);
+    const first = verified.page;
+    verified = undefined;
+    return first;
+  }
+
   async function fork(id: string, at: string) {
     const forked = await run(async (rpc) => {
       const { thread } = await rpc.request<{ thread: { id: string; turns: Turn[] } }>(
@@ -213,5 +232,5 @@ export function createCodexHistory(agent: () => Promise<RunnableAgent | undefine
       );
     return forked;
   }
-  return { list, page, fork };
+  return { list, page, verify, firstPage, fork };
 }

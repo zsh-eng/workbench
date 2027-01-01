@@ -127,7 +127,9 @@ to open one. Backspace with an empty search returns to commands. Escape
 dismisses the palette without keeping a session.
 
 **Switch thread** lists open threads and drafts. **Resume thread** searches
-local Claude Code, Codex and Pi conversations of any age. Med also asks
+local Claude Code, Codex and Pi conversations of any age. Antigravity
+sessions are not listed here. Recent matches appear while Med searches
+older files. Med also asks
 the local Codex app server for active and archived threads. This includes
 Desktop history available through that server, even when Med cannot find
 a transcript file. It does not sync your account. Open a result to restore
@@ -731,8 +733,9 @@ Med can run it:
   prompt. Med then runs the session, with the pickers and **Stop**, also
   after a restart. The session goes on with the model and effort of its last
   reply, which the pickers show, so it reads the prompt cache that it wrote.
-- When Claude Code has it open elsewhere, v2 shows a notice above the
-  composer. Messages you send will wait. In classic Med,
+- While Claude Code or Codex holds the session elsewhere, v2 lets you
+  read and draft. Med cannot send into the other app and does not queue
+  the draft. Release the session there, then press Send in Med. In classic Med,
   one line takes the message box's place: Claude's mark and "In a terminal"
   ("In the Claude app", "In another app"); its tooltip says Med can't type
   there. Copy the comments into that session, or fork it here.

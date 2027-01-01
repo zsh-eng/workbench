@@ -223,67 +223,95 @@ export function createSessionSearch(options: {
     return [...newest.values()].sort((a, b) => b.mtimeMs - a.mtimeMs);
   };
 
-  // Share one listing across a burst of palette queries. A CLI lookup or
-  // adoption still resolves against the files on disk, even during a search.
-  let snapshot: Promise<SessionInfo[]> | undefined;
-  function listing(interactive: boolean) {
-    const scan = async () => {
-      const [local, indexed] = await Promise.all([
-        listTranscripts(home()).then(sessions),
-        options.indexed?.().catch(() => []) ?? [],
-      ]);
-      const byId = new Map(local.map((row) => [sessionKey(row), row]));
-      for (const row of indexed) {
+  // Start both sources once per search burst. The palette can use recent
+  // results and the on-disk listing while Desktop is still paging its index.
+  function scan() {
+    const local = listTranscripts(home()).then(sessions);
+    const indexed = options.indexed?.().catch(() => []) ?? [];
+    const full = Promise.all([local, indexed]).then(([files, desktop]) => {
+      if (!desktop.length) return files;
+      const byId = new Map(files.map((row) => [sessionKey(row), row]));
+      for (const row of desktop) {
         const key = sessionKey(row);
         if (!byId.has(key)) byId.set(key, row);
       }
       return [...byId.values()].sort((a, b) => b.mtimeMs - a.mtimeMs);
+    });
+    return {
+      local,
+      full,
+      filesReady: false,
+      ready: false,
     };
-    if (!interactive) return scan();
+  }
+  let snapshot: ReturnType<typeof scan> | undefined;
+  function listing() {
     if (snapshot) return snapshot;
-    snapshot = scan();
+    const current = scan();
+    snapshot = current;
     const forget = () => {
-      snapshot = undefined;
+      if (snapshot === current) snapshot = undefined;
     };
-    void snapshot.then(() => setTimeout(forget, 10_000).unref(), forget);
-    return snapshot;
+    void current.local.then(() => {
+      current.filesReady = true;
+    }, forget);
+    void current.full.then(() => {
+      current.ready = true;
+      setTimeout(forget, 10_000).unref();
+    }, forget);
+    return current;
+  }
+
+  type Palette = { project: (cwd: string) => string | undefined; exclude?: string };
+  function match(rows: readonly SessionInfo[], text: string, limit: number, palette?: Palette) {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches: SessionInfo[] = [];
+    for (const session of rows) {
+      // Guardian reviews and subagents show in their parents.
+      if (session.automatic || palette?.exclude === sessionKey(session)) continue;
+      if (words.length) {
+        const haystack = [
+          session.agent === "claude" ? "Claude Code" : session.agent,
+          session.title,
+          session.summary,
+          session.text,
+          session.cwd,
+          session.id,
+          session.cwd && palette?.project(session.cwd),
+        ]
+          .filter(Boolean)
+          .join("\n")
+          .toLowerCase();
+        if (!words.every((word) => haystack.includes(word))) continue;
+      }
+      matches.push(session);
+      if (matches.length === limit) break;
+    }
+    return matches;
   }
 
   return {
-    /** Sessions whose title, first prompt, folder, or ID has each word of
-     * `text`, ignoring case; newest first. No words lists the newest. */
-    async find(
+    async find(text: string, limit = 20, palette?: Palette) {
+      return match(await (palette ? listing() : scan()).full, text, limit, palette);
+    },
+    async progress(
       text: string,
-      limit = 20,
-      palette?: {
-        project: (cwd: string) => string | undefined;
-        exclude?: string;
-      },
+      limit: number,
+      palette: Palette,
+      stage: "recent" | "local",
+      recent: () => SessionInfo[],
     ) {
-      const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-      const matches: SessionInfo[] = [];
-      for (const session of await listing(!!palette)) {
-        // Guardian reviews and subagents show in their parents.
-        if (session.automatic || palette?.exclude === sessionKey(session)) continue;
-        if (words.length) {
-          const haystack = [
-            session.agent === "claude" ? "Claude Code" : session.agent,
-            session.title,
-            session.summary,
-            session.text,
-            session.cwd,
-            session.id,
-            session.cwd && palette?.project(session.cwd),
-          ]
-            .filter(Boolean)
-            .join("\n")
-            .toLowerCase();
-          if (!words.every((word) => haystack.includes(word))) continue;
-        }
-        matches.push(session);
-        if (matches.length === limit) break;
+      const current = listing();
+      if (!current.filesReady && stage === "recent") {
+        const sessions = match(recent(), text, limit, palette);
+        if (sessions.length) return { sessions, more: "local" as const };
       }
-      return matches;
+      const local = await current.local;
+      if (!current.ready) {
+        const sessions = match(local, text, limit, palette);
+        if (sessions.length) return { sessions, more: "full" as const };
+      }
+      return { sessions: match(await current.full, text, limit, palette) };
     },
     /**
      * The sessions that `input` names: the path of a transcript in the
@@ -311,7 +339,7 @@ export function createSessionSearch(options: {
       const local = await sessions(exact.length ? exact : listed);
       if (!options.indexed || (agent && agent !== "codex") || local.some((row) => row.id === id))
         return local;
-      const indexed = (await listing(true)).filter((row) => !row.path && row.id.startsWith(id));
+      const indexed = (await listing().full).filter((row) => !row.path && row.id.startsWith(id));
       const full = indexed.find((row) => row.id === id);
       return full ? [full] : [...local, ...indexed];
     },

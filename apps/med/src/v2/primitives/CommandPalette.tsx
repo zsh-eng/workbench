@@ -43,7 +43,7 @@ export function CommandPalette({
   }, []);
   const [scopeId, setScopeId] = useState(initialPluginId);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  const [active, select] = useState<{ index: number; key?: string }>({ index: 0 });
   const id = useId();
 
   const plugin = plugins.find((entry) => entry.id === scopeId) ?? root;
@@ -63,11 +63,19 @@ export function CommandPalette({
     [items, query, plugin, remote.answerForQuery],
   );
   const rows = results.rows;
-  const safeActive = Math.min(active, Math.max(0, rows.length - 1));
+  // Keep a navigated result selected when older or indexed matches arrive.
+  const pinned = active.key ? rows.findIndex((row) => row.item.id === active.key) : -1;
+  // A pinned row can fall beyond the 50-result limit. Enter must not
+  // accidentally adopt its replacement at the same index.
+  const safeActive = active.key ? pinned : Math.min(active.index, Math.max(0, rows.length - 1));
+  function setActive(index: number) {
+    const key = plugin?.load ? rows[index]?.item.id : undefined;
+    if (active.index !== index || active.key !== key) select({ index, key });
+  }
 
   // A new query or list starts at its top.
   const showFirst = () => {
-    setActive(0);
+    select({ index: 0 });
     document.getElementById(`${id}-results`)?.scrollTo({ top: 0 });
   };
 
@@ -210,7 +218,9 @@ export function CommandPalette({
             role="combobox"
             aria-expanded="true"
             aria-controls={`${id}-results`}
-            aria-activedescendant={rows.length ? `${id}-opt-${safeActive}` : undefined}
+            aria-activedescendant={
+              rows.length && safeActive >= 0 ? `${id}-opt-${safeActive}` : undefined
+            }
             {...stylex.props(styles.field)}
           />
         </div>

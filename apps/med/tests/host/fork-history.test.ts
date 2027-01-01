@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCodexHistory } from "../../src/host/codex-history";
@@ -61,6 +61,66 @@ test("resume follows both Codex indexes, merges duplicates and uses the configur
   expect(await search.lookup("codex:second")).toMatchObject([{ id: "second", cwd: "/repo" }]);
   expect(lockFolders().codex).toBe(join(home, "desktop", "thread-writer-locks"));
 });
+test("Resume shows recent and older files before a blocked Desktop probe and shares it while typing", async () => {
+  const { home } = await fixture();
+  const folder = join(home, ".claude/projects/harbor");
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    join(folder, "autumn.jsonl"),
+    JSON.stringify({
+      type: "user",
+      cwd: "/repo",
+      message: { role: "user", content: "Autumn timetable" },
+    }) + "\n",
+  );
+  const row = {
+    agent: "codex" as const,
+    id: "desktop",
+    title: "Desktop only",
+    cwd: "/repo",
+    mtimeMs: 1,
+    createdAt: 1,
+  };
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const indexed = vi.fn<() => Promise<(typeof row)[]>>(async () => {
+    await gate;
+    return [row];
+  });
+  const search = createSessionSearch({
+    home: () => home,
+    codexNames: async () => new Map(),
+    indexed,
+  });
+  const recent = () => [{ ...row, id: "recent1", title: "Current tide" }];
+  const scope = { project: () => "Harbor" };
+  expect(await search.progress("", 51, scope, "recent", recent)).toMatchObject({
+    more: "local",
+    sessions: [{ id: "recent1" }],
+  });
+  expect(await search.progress("claude autumn", 51, scope, "local", recent)).toMatchObject({
+    more: "full",
+    sessions: [{ id: "autumn" }],
+  });
+  const pending = search.progress("desktop only", 51, scope, "recent", recent);
+  release();
+  expect(await pending).toEqual({ sessions: [row] });
+  expect((await search.progress("harbor", 51, scope, "recent", recent)).sessions).toHaveLength(2);
+  expect(indexed).toHaveBeenCalledTimes(1);
+});
+
+test("a verified Desktop page feeds just the next matching stream", async () => {
+  const { history } = await fixture();
+  await history.verify("first1");
+  const different = await history.firstPage("second");
+  const first = await history.firstPage("first1");
+  // Only a fresh read allocates another, decreasing cursor handle.
+  expect(first.start).toBeGreaterThan(different.start);
+  expect((await history.firstPage("first1")).start).toBeLessThan(different.start);
+});
+
 test("indexed pages are thread scoped, compact, ordered and terminate on a bad cursor", async () => {
   const { history } = await fixture();
   const first = await history.page("first1");

@@ -1890,7 +1890,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           let revision = ownedSessions.changedAt(session.id);
           const indexed =
             !path && session.agent === "codex"
-              ? await codexHistory.page(session.id).catch((error) => {
+              ? await codexHistory.firstPage(session.id).catch((error) => {
                   if (!runner) throw error;
                   return undefined;
                 })
@@ -2257,17 +2257,23 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         // that an ID or a transcript path names (`med thread find`).
         if (url.pathname === "/api/sessions/find" && request.method === "POST") {
           const input = sessionFindSchema.parse(await readBody(request));
-          const sessions =
-            input.session === undefined
-              ? await sessionSearch.find(
-                  input.text ?? "",
-                  input.limit ?? 20,
-                  input.interactive
-                    ? { project: found.projectNames(), exclude: threads.superagent() }
-                    : undefined,
-                )
-              : (await sessionSearch.lookup(input.session)).slice(0, input.limit ?? 20);
-          send({ sessions: await sessionEntries(sessions) });
+          const limit = input.limit ?? 20;
+          const palette = input.interactive
+            ? { project: found.projectNames(), exclude: threads.superagent() }
+            : undefined;
+          const result =
+            input.session !== undefined
+              ? { sessions: (await sessionSearch.lookup(input.session)).slice(0, limit) }
+              : palette && input.stage && input.stage !== "full"
+                ? await sessionSearch.progress(
+                    input.text ?? "",
+                    limit,
+                    palette,
+                    input.stage,
+                    found.recentSessions,
+                  )
+                : { sessions: await sessionSearch.find(input.text ?? "", limit, palette) };
+          send({ ...result, sessions: await sessionEntries(result.sessions) });
           return;
         }
         if (url.pathname === "/api/agents" && request.method === "GET") {
@@ -2454,6 +2460,11 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           const threadId = canonicalOwned ? sessionKey(canonicalOwned) : rawThreadId;
           const action = agentRoute[2];
           const inboxState = () => threadInbox(threadId);
+          if (!action && request.method === "GET" && url.searchParams.has("presence")) {
+            const session = await requireSession(threadId);
+            send(await sessionPlaces([session], 0));
+            return;
+          }
           if (!action && request.method === "GET") {
             send(await inboxState());
             return;
@@ -3013,7 +3024,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               );
             const info = matches[0]!;
             // A stale index entry must not leave an empty permanent tab.
-            if (info.agent === "codex" && !info.path) await codexHistory.page(info.id);
+            if (info.agent === "codex" && !info.path) await codexHistory.verify(info.id);
             const [entry] = await sessionEntries([info]);
             const key = entry?.thread?.id ?? sessionKey(info);
             const known = store.known(key);

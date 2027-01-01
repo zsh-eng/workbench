@@ -5,7 +5,10 @@ import type { CommandPalettePlugin } from "@/v2/primitives/CommandPalette";
  * become the target of Enter after the reader has typed something else. */
 export function useRemoteRows(plugin: CommandPalettePlugin | undefined, query: string) {
   const scope = plugin?.load ? plugin.id : undefined;
-  const load = useEffectEvent((signal: AbortSignal) => plugin!.load!(query, signal));
+  const load = useEffectEvent(
+    (signal: AbortSignal, preview: (rows: ReturnType<CommandPalettePlugin["items"]>) => void) =>
+      plugin!.load!(query, signal, preview),
+  );
   const [lastCount, setLastCount] = useState(0);
   const [answer, setAnswer] = useState<{
     scope: string;
@@ -21,24 +24,21 @@ export function useRemoteRows(plugin: CommandPalettePlugin | undefined, query: s
       () => setAnswer({ scope, query, status: "Searching local sessions…" }),
       400,
     );
+    const publish = (rows: ReturnType<CommandPalettePlugin["items"]>) => {
+      clearTimeout(slow);
+      if (signal.aborted) return;
+      setLastCount(rows.length);
+      setAnswer({ scope, query, rows });
+    };
     const start = setTimeout(
       () => {
-        void load(signal).then(
-          (rows) => {
-            clearTimeout(slow);
-            if (!signal.aborted) {
-              setLastCount(rows.length);
-              setAnswer({ scope, query, rows });
-            }
-          },
-          () => {
-            clearTimeout(slow);
-            if (!signal.aborted)
-              setAnswer({ scope, query, status: "Could not search local sessions. Try again." });
-          },
-        );
+        void load(signal, publish).then(publish, () => {
+          clearTimeout(slow);
+          if (!signal.aborted)
+            setAnswer({ scope, query, status: "Could not search local sessions. Try again." });
+        });
       },
-      query ? 100 : 0,
+      query ? 24 : 0,
     );
     return () => {
       controller.abort();

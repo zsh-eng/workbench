@@ -39,6 +39,8 @@ export const sessionFindSchema = z.object({
   text: z.string().max(1000).optional(),
   /** Consecutive keystrokes may share a short-lived transcript listing. */
   interactive: z.boolean().optional(),
+  /** Opt into partial results. Omit for a complete listing. */
+  stage: z.enum(["recent", "local", "full"]).optional(),
   session: z.string().trim().min(1).max(4096).optional(),
   limit: z.number().int().min(1).max(500).optional(),
 });

@@ -72,7 +72,7 @@ export function ComposerBanner({
       )}
       {elsewherePlace && (
         <div {...stylex.props(styles.hint, styles.external)}>
-          <span>Open {SESSION_PLACES[elsewherePlace].open}. Messages here will wait.</span>
+          <span>Open {SESSION_PLACES[elsewherePlace].open}. Close it there to send from Med.</span>
           {onFork && (
             <Button
               variant="ghost"

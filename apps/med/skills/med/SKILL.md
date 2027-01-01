@@ -85,6 +85,10 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
   the selected Claude or completed Codex reply. **Edit in new thread** turns
   a saved Pi text prompt into an unsent draft. The checkout stays shared.
   Leave queued messages and drafts with their original thread.
+- **Open in another app** means another writer holds the Claude Code or
+  Codex session. You can read and draft. Med cannot queue or send to that
+  process. After it releases the session, send explicitly. Antigravity
+  requires a known conversation ID and registered checkout to adopt.
 - **New** saves drafts in the browser. A draft has no session or CLI thread
   ID until the user starts it. Unsent replies, including image references,
   survive reload in that tab. Never turn a draft into a message.
