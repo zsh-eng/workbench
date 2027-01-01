@@ -7,7 +7,44 @@ enum NoteTableTests {
         boundaries()
         limits()
         randomized()
+        incremental()
         print("Native tables passed alignment, escaped pipes, block boundaries and UTF-16 source checks")
+    }
+
+    private static func incremental() {
+        let grid = "A | B\n---|---\na | b\n"
+        let large = String(repeating: "An ordinary line of prose.\n", count: 12_000)
+        for suffix in ["[[note|alias]]", grid] {
+            var changes = NoteTableChanges()
+            let text = NSMutableString(string: large + "\n" + suffix)
+            changes.reset(text)
+            let boundary = large.utf16.count
+            let now = Date()
+            for i in 0..<200 {
+                let offset = 11 + i
+                text.insert("a", at: offset)
+                precondition(changes.canShift(text, edit: NSRange(location: offset, length: 1), delta: 1,
+                                               touching: { NSMaxRange($0) >= boundary }))
+            }
+            print("Table invalidation, 200 plain edits, ms", Date().timeIntervalSince(now) * 1000)
+        }
+        for (prefix, suffix) in [("# ", grid), ("prefix", "```md\n" + grid)] {
+            var index = NoteTableChanges()
+            index.reset((prefix + suffix) as NSString)
+            let split = (prefix + "\n" + suffix) as NSString
+            let edit = NSRange(location: prefix.utf16.count, length: 1)
+            precondition(!index.canShift(split, edit: edit, delta: 1, touching: { _ in false }))
+        }
+        let fenced = "x\n\n```\n" + grid + "```"
+        var changes = NoteTableChanges()
+        changes.reset(fenced as NSString)
+        let shifted = ("🎉" + fenced) as NSString
+        precondition(changes.canShift(shifted, edit: NSRange(location: 0, length: 2), delta: 2, touching: { _ in false }))
+        let marker = shifted.range(of: "```")
+        let opened = shifted.replacingCharacters(in: marker, with: "") as NSString
+        precondition(!changes.canShift(opened, edit: NSRange(location: marker.location, length: 0), delta: -3, touching: { _ in false }))
+        precondition(!changes.canShift(grid as NSString, edit: NSRange(location: 2, length: 1), delta: 1, touching: { _ in false }))
+        precondition(!changes.canShift("a" as NSString, edit: NSRange(location: 0, length: 1), delta: 1, touching: { _ in true }))
     }
 
     private static func only(_ value: String) -> NoteTable {

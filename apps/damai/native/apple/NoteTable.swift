@@ -214,3 +214,38 @@ private extension NoteTable {
         }
     }
 }
+
+// Keep the common prose edit proportional to the touched lines. A deletion
+// can remove a fence without leaving any marker behind, so remember where
+// potential openers and closers lived in the previous version as well.
+struct NoteTableChanges {
+    private var fences = IndexSet()
+    private static let markers = CharacterSet(charactersIn: "|`~")
+    private static let fence = try! NSRegularExpression(pattern: "(?:`{3,}|~{3,})")
+
+    mutating func reset(_ text: NSString) {
+        fences.removeAll()
+        var marks = IndexSet()
+        Self.fence.enumerateMatches(in: text as String, range: NSRange(location: 0, length: text.length)) { match, _, _ in
+            if let range = match?.range { marks.insert(integersIn: range.location..<NSMaxRange(range)) }
+        }
+        fences = marks
+    }
+
+    mutating func canShift(_ text: NSString, edit: NSRange, delta: Int, touching: (NSRange) -> Bool) -> Bool {
+        let oldEnd = NSMaxRange(edit) - delta
+        guard oldEnd >= edit.location, NSMaxRange(edit) <= text.length,
+              !fences.intersects(integersIn: edit.location..<oldEnd) else { return false }
+        // After Return, the suffix of the split line can become a table
+        // header or fence even though the inserted newline has no marker.
+        var lines = text.lineRange(for: edit)
+        if NSMaxRange(edit) == NSMaxRange(lines), NSMaxRange(lines) < text.length {
+            lines = NSUnionRange(lines, text.lineRange(for: NSRange(location: NSMaxRange(lines), length: 0)))
+        }
+        let previous = NSRange(location: lines.location, length: lines.length - delta)
+        guard !touching(previous),
+              text.rangeOfCharacter(from: Self.markers, options: [], range: lines).location == NSNotFound else { return false }
+        if delta != 0 { fences.shift(startingAt: oldEnd, by: delta) }
+        return true
+    }
+}

@@ -11,6 +11,11 @@ xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modul
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/NoteTypography.swift" "$base/tests/NoteTypographyTests.swift" -o "$test/Typography"
 "$test/Typography"
+for suite in NoteTable NoteTableSizing; do
+    xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+        "$base/apple/$suite.swift" "$base/tests/${suite}Tests.swift" -o "$test/$suite"
+    "$test/$suite"
+done
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/JournalCapture.swift" "$base/tests/JournalCaptureTests.swift" -o "$test/JournalCapture"
 "$test/JournalCapture"
