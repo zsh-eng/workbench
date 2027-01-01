@@ -1013,7 +1013,7 @@ test("a History-only link opens in the shelf reader without saving it", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await addText(context.request, item, paragraphs(16), { byline: "Nora Lee" });
   await page.goto("/history");
-  await page.locator(TITLE, { hasText: "Across the sound" }).click();
+  await page.getByRole("button", { name: /Across the sound/ }).click();
   await expect(page).toHaveURL("/read/" + item.id);
   await expect(page.locator(".study-sheet .prose")).toContainText(
     "Paragraph 16.",

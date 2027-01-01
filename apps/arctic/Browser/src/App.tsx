@@ -99,7 +99,11 @@ const router = createBrowserRouter([
       { path: "library", element: null, handle: { folder: "saved" } },
       { path: "favourites", element: null, handle: { folder: "favourites" } },
       { path: "archive", element: null, handle: { folder: "archive" } },
-      { path: "history", element: null, handle: { folder: "history" } },
+      {
+        path: "history",
+        hydrateFallbackElement: <></>,
+        lazy: () => import("./typography/LibraryStudy"),
+      },
       {
         path: "read/:id",
         lazy: () => import("./typography/LibraryStudy"),

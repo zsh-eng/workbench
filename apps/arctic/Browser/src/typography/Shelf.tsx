@@ -69,6 +69,7 @@ import { shouldWaitForMore, type SearchHit } from "@workbench/search";
 import { Excerpt, MatchCase, type Jump } from "./ArticleFind";
 import { capturePlace, type Position } from "../place";
 import { StudyReader, useStudyPreferences, type Sample } from "./Study";
+import { ShelfHistory } from "./ShelfHistory";
 import { ShelfSettings } from "./ShelfSettings";
 import {
   ReadingMenu,
@@ -317,6 +318,7 @@ export function Shelf({
     tag?: string;
     find?: { query: string; sensitive: boolean };
     findOnShelf?: (query: string, sensitive: boolean) => void;
+    historyBack?: () => void;
     returnToArticle?: () => void;
     reader?: {
       article: Article;
@@ -367,7 +369,7 @@ export function Shelf({
       run: () => preferences.change({ mode: dark ? "Light" : "Dark" }),
     },
   ]);
-  const inSettings = current === "settings";
+  const inSettings = current === "settings" || !!account?.historyBack;
   const gear = useRef<HTMLButtonElement>(null);
   const mobileGear = useRef<HTMLButtonElement>(null);
   const [origin, setOrigin] = useState<"library" | "article">();
@@ -944,6 +946,7 @@ export function Shelf({
     navigate(book, false, resume?.passage);
   }
   function settings() {
+    if (account?.historyBack) return navigate("settings");
     if (inSettings) return;
     suspend();
     setOrigin(active ? "article" : "library");
@@ -1181,6 +1184,18 @@ export function Shelf({
       <>
         {tabs}
         {magazines.view}
+      </>
+    );
+  if (account?.historyBack)
+    return (
+      <>
+        {tabs}
+        <ShelfHistory
+          articles={account.library}
+          records={account.records}
+          prefs={prefs}
+          back={account.historyBack}
+        />
       </>
     );
   if (inSettings)

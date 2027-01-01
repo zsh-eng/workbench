@@ -58,7 +58,12 @@ function Account() {
         <span className="pref-value">{status.label}</span>
       </button>
       {links.map(([name, path, icon]) => (
-        <Link key={path} className="preference-row" to={path}>
+        <Link
+          key={path}
+          className="preference-row"
+          to={path}
+          state={path === "/history" ? { fromSettings: true } : undefined}
+        >
           <PreferenceIcon icon={icon} />
           <span className="pref-label">{name}</span>
           <ChevronRight aria-hidden size={16} />

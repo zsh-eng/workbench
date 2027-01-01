@@ -59,7 +59,9 @@ export function ShelfLink({
                   ) : (
                     <Menu.Item
                       key={item.label}
-                      className="menu-item"
+                      className={
+                        item.destructive ? "menu-item danger" : "menu-item"
+                      }
                       onClick={item.onSelect}
                     >
                       {item.icon && <item.icon />}

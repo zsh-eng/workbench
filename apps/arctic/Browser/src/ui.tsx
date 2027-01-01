@@ -282,7 +282,14 @@ function useArticleActions(
   actions: ReturnType<typeof useActions>,
 ) {
   const record = useDerived(useSession().reading, shelfRecords).get(article.id);
-  const queued = record && "rank" in record;
+  return articleActions(article, actions, !!record && "rank" in record);
+}
+
+export function articleActions(
+  article: Article,
+  actions: ReturnType<typeof useActions>,
+  queued: boolean,
+) {
   const reading: ArticleAction[] =
     article.saved && !article.archived
       ? [

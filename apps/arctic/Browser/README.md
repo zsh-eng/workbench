@@ -77,6 +77,13 @@ Each run replaces the previous preview.
 
 Arctic opens **Reading shelf** at `/`. Existing `/shelf` bookmarks still work.
 Settings includes sync, account controls and **Classic library** (`/library`).
+
+Open **Settings → History** (`/history`, or **G** then **4**) to find articles
+you’ve opened, including archived articles and links you haven’t saved. Each
+article appears once, grouped by the day you last opened it. Search by title,
+site or tag. **J** and **K** follow the order you started with while you read.
+Back returns to the filtered list with your most recent visit first.
+
 Long press an article or right-click it for queue, favourite and reading actions.
 Tap an article image, including a linked image, to browse the pictures in
 order. Swipe or use the arrow keys. Links without text stay open while Arctic fetches a copy.
