@@ -111,18 +111,18 @@ struct NoteLine {
             : NSIntersectionRange(selection, range).length > 0
     }
 
-    init(_ text: String, selection: NSRange? = nil, live: Bool = true) {
+    init(_ text: String, selection: NSRange? = nil, live: Bool = true, inlineOnly: Bool = false) {
         self.selection = selection
         let raw = text as NSString
         guard live, raw.length > 0, raw.length <= Self.maximumLength else { return }
         let all = NSRange(location: 0, length: raw.length)
-        if let match = Self.heading.firstMatch(in: text, range: all) {
+        if !inlineOnly, let match = Self.heading.firstMatch(in: text, range: all) {
             level = match.range(at: 1).length
             markers.append((match.range, active(match.range)))
-        } else if let match = Self.quote.firstMatch(in: text, range: all) {
+        } else if !inlineOnly, let match = Self.quote.firstMatch(in: text, range: all) {
             quoted = true
             markers.append((match.range, active(match.range)))
-        } else if let match = Self.list.firstMatch(in: text, range: all) {
+        } else if !inlineOnly, let match = Self.list.firstMatch(in: text, range: all) {
             let marker = match.range(at: 2)
             let indent = raw.substring(with: match.range(at: 1)).reduce(0) { $0 + ($1 == "\t" ? 4 - $0 % 4 : 1) }
             hanging = 0.66 * CGFloat(indent) + 1.32 + 0.64 * CGFloat(max(0, marker.length - 2))
@@ -311,7 +311,7 @@ struct NoteWindow {
     }
 
     mutating func plan(_ text: NSString, edit: NSRange?, old: NSRange?, selection: NSRange?,
-                       caret: Int, viewport: NSRange?, reset: Bool, live: Bool) -> [NSRange] {
+                       caret: Int, viewport: NSRange?, reset: Bool, live: Bool, blocks: [NSRange] = []) -> [NSRange] {
         let delta = text.length - count
         count = text.length
         targets.removeAll()
@@ -328,6 +328,10 @@ struct NoteWindow {
         }
         guard live, count > 0 else { return [] }
         let invalid = NotePaint.regions(text, edit: edit, old: old, selection: selection, force: reset)
+        // Forget folded or revealed blocks, then bring back only the
+        // paragraphs near the caret and viewport. A single focus change
+        // must not measure an entire spreadsheet.
+        for range in blocks { painted.remove(integersIn: range.location..<NSMaxRange(range)) }
         for range in invalid { painted.remove(integersIn: range.location..<NSMaxRange(range)) }
 
         func include(_ position: Int) {
@@ -444,6 +448,7 @@ import UIKit
 private extension NSAttributedString.Key {
     static let noteBullet = Self("dev.damai.bullet")
     static let noteCallout = Self("dev.damai.callout")
+    static let noteTable = Self("dev.damai.table")
     static let noteImage = Self("dev.damai.image")
 }
 
@@ -451,7 +456,7 @@ private extension NSAttributedString.Key {
 final class NoteTypography {
     private struct Style: Equatable {
         let font: String
-        let size, lineHeight, imageWidth: CGFloat
+        let size, lineHeight, imageWidth, tableWidth: CGFloat
         let live: Bool
     }
 
@@ -492,21 +497,22 @@ final class NoteTypography {
     private var lastSelection: NSRange?
     private var composing: NSRange?
     private var window = NoteWindow()
+    private let tables = NoteTableIndex()
     private var body: NotePaint.Attributes = [:]
     private var applying = false
     private(set) var openingInset: CGFloat = 0
     private static let owned: Set<NSAttributedString.Key> = [
         .font, .kern, .paragraphStyle, .foregroundColor, .backgroundColor,
-        .underlineStyle, .underlineColor, .strikethroughStyle, .strikethroughColor, .link, .noteBullet, .noteCallout, .noteImage
+        .underlineStyle, .underlineColor, .strikethroughStyle, .strikethroughColor, .link, .noteBullet, .noteCallout, .noteImage, .noteTable
     ]
     private static let action = URL(string: "damai://link")!
-    private static let prose = color(0x353b3c, 0xd6d9d8)
+    static let prose = color(0x353b3c, 0xd6d9d8)
     static let ink = color(0x191d1e, 0xeceeed)
-    private static let muted = color(0x515758, 0xb8bebd)
+    static let muted = color(0x515758, 0xb8bebd)
     private static let faint = color(0x6b7172, 0xa1a6a7)
-    private static let accent = color(0x136c65, 0x75c7b5)
+    static let accent = color(0x136c65, 0x75c7b5)
     private static let linkRule = color(0x136c65, 0x75c7b5, alpha: 0.35, darkAlpha: 0.35)
-    private static let code = color(0x18221f, 0xf1f6f4, alpha: 0.052, darkAlpha: 0.085)
+    static let code = color(0x18221f, 0xf1f6f4, alpha: 0.052, darkAlpha: 0.085)
 
     private let drawsMarks: Bool
     private struct Mark: Hashable {
@@ -543,6 +549,7 @@ final class NoteTypography {
     // UIKit owns the text layout delegate. An edit can invalidate a fragment
     // during this layout pass. Resolve only the visible range before drawing.
     static func paintMarks(in view: UITextView, on layer: CAShapeLayer,
+                           table: (NoteTableBand) -> Void,
                            image: ((Int, Int, CGRect) -> Void)? = nil) -> [CalloutBox] {
         guard let manager = view.textLayoutManager,
               let viewport = manager.textViewportLayoutController.viewportRange else { return [] }
@@ -555,6 +562,14 @@ final class NoteTypography {
                   fragment.rangeInElement.location.compare(viewport.endLocation) == .orderedAscending else { return false }
             guard frame.maxY + inset.top > view.bounds.minY,
                   let text = (fragment.textElement as? NSTextParagraph)?.attributedString, text.length > 0 else { return true }
+            if let mark = text.attribute(.noteTable, at: 0, effectiveRange: nil) as? NoteTableMark,
+               let content = manager.textContentManager {
+                let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+                let rect = CGRect(x: max(0, inset.left - mark.layout.padding), y: inset.top + frame.minY,
+                                  width: mark.layout.width, height: frame.height)
+                table(NoteTableBand(mark: mark, frame: rect, start: start - mark.offset))
+                return true
+            }
             if let picture = text.attribute(.noteImage, at: 0, effectiveRange: nil) as? Picture,
                let content = manager.textContentManager {
                 let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
@@ -813,8 +828,15 @@ final class NoteTypography {
         return NSRange(location: start, length: end - start)
     }
 
+    private func tableWidth(_ view: UITextView, size: CGFloat) -> CGFloat {
+        // Let tables borrow their side padding from the prose gutters.
+        let inset = view.textContainerInset
+        return max(0, view.bounds.width - inset.left - inset.right + 2 * min(inset.left, inset.right, 0.45 * size))
+    }
+
     func needsViewport(in view: UITextView) -> Bool {
         guard !applying, view.markedTextRange == nil else { return false }
+        if let style, style.tableWidth != tableWidth(view, size: style.size) { return true }
         if !illustrations.isEmpty && style?.imageWidth != imageWidth(in: view) { return true }
         guard let visible = viewport(in: view) else { return false }
         return window.missing(in: visible) != nil
@@ -856,15 +878,17 @@ final class NoteTypography {
         }
         applying = true
         defer { applying = false }
-        let next = Style(font: font, size: size, lineHeight: lineHeight, imageWidth: imageWidth(in: view), live: live)
+        let next = Style(font: font, size: size, lineHeight: lineHeight, imageWidth: imageWidth(in: view),
+                         tableWidth: tableWidth(view, size: size), live: live)
         let reset = force || owner !== view || style != next
         let selected = !reading && live && view.isFirstResponder ? view.selectedRange : nil
         let storage = view.textStorage
         let text = storage.mutableString
         let edit = composing.map { NSUnionRange($0, editedRange ?? $0) } ?? editedRange
+        let blocks = tables.update(text, edit: edit, selection: selected, enabled: live && drawsMarks, reset: reset)
         let regions = window.plan(text, edit: edit, old: lastSelection, selection: selected,
                                   caret: view.selectedRange.location, viewport: viewport(in: view),
-                                  reset: reset, live: live)
+                                  reset: reset, live: live, blocks: blocks)
         if reset || text.length == 0 { openingInset = 0 }
         composing = nil
         owner = view
@@ -900,6 +924,24 @@ final class NoteTypography {
                 var end = 0, contentEnd = 0
                 text.getLineStart(nil, end: &end, contentsEnd: &contentEnd, for: NSRange(location: start, length: 0))
                 let range = NSRange(location: start, length: end - start)
+                if let row = tables.line(text, at: start, width: next.tableWidth, size: size) {
+                    if start == 0 { openingInset = 0 }
+                    previousQuote = false
+                    previousKind = nil
+                    var attributes = body
+                    if row.height > 0 {
+                        let p = NSMutableParagraphStyle()
+                        p.minimumLineHeight = row.height
+                        p.maximumLineHeight = row.height
+                        p.lineBreakMode = .byClipping
+                        attributes = [.font: UIFont.systemFont(ofSize: 0.001), .foregroundColor: UIColor.clear,
+                                      .paragraphStyle: p]
+                        if let mark = row.mark { attributes[.noteTable] = mark }
+                    }
+                    NotePaint.appendChanges(attributes, range: range, in: storage, owning: Self.owned, to: &changes)
+                    start = end
+                    continue
+                }
                 if contentEnd - start > NoteLine.maximumLength {
                     if start == 0 { openingInset = 0 }
                     previousQuote = false
@@ -964,6 +1006,7 @@ final class NoteTypography {
            text.length == 0 || (caret.location > 0 && text.character(at: caret.location - 1) == 10)
             || view.typingAttributes[.noteBullet] != nil
             || view.typingAttributes[.noteCallout] != nil
+            || view.typingAttributes[.noteTable] != nil
             || view.typingAttributes[.noteImage] != nil
             || (view.typingAttributes[.foregroundColor] as? UIColor)?.cgColor.alpha == 0
             || ((view.typingAttributes[.font] as? UIFont)?.pointSize ?? size) < 1 {

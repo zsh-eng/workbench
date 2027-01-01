@@ -127,6 +127,11 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
         guard let context = context?(), let origin, sidebar?.isShowing != true, details?.isShowing != true else { return false }
         let text = context.text
         let atEdge = min(origin.x, size.width - origin.x) <= 24
+        // A swipe inside a wide table belongs to its columns. The screen
+        // edge remains available to open either workspace drawer.
+        if !atEdge, let table = touch.view as? NoteTableView, table.contentSize.width > table.bounds.width {
+            return false
+        }
         guard text?.markedTextRange == nil, (text?.selectedRange.length ?? 0) == 0 else { return false }
         if !atEdge && text?.isFirstResponder == true { return false }
         let top = (text?.contentOffset.y ?? 0) <= 1

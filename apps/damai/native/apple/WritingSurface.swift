@@ -73,12 +73,30 @@ private final class WritingMarks: UIView {
     private var boxes: [CalloutView] = []
     var images: [NoteArtwork] = []
     private var previews: [NotePreview] = []
+    private var tables = [ObjectIdentifier: NoteTableView]()
+
+    func reveal(_ range: NSRange, in editor: UITextView) -> CGRect? {
+        for table in tables.values {
+            if let frame = table.reveal(range) { return table.convert(frame, to: editor) }
+        }
+        return nil
+    }
+
+    func cell(at point: CGPoint, in editor: UITextView) -> NoteTableHit? {
+        for table in tables.values where table.frame.contains(point) {
+            return table.cell(at: table.convert(point, from: editor))
+        }
+        return nil
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let editor = superview as? UITextView, let dots = layer as? CAShapeLayer else { return }
         var count = 0
-        let visible = NoteTypography.paintMarks(in: editor, on: dots) { [self] index, start, frame in
+        var bands = [ObjectIdentifier: [NoteTableBand]]()
+        let visible = NoteTypography.paintMarks(in: editor, on: dots, table: { band in
+            bands[ObjectIdentifier(band.mark.layout), default: []].append(band)
+        }) { [self] index, start, frame in
             guard images.indices.contains(index) else { return }
             if count == previews.count {
                 let image = NotePreview()
@@ -96,6 +114,18 @@ private final class WritingMarks: UIView {
             count += 1
         }
         UIView.performWithoutAnimation {
+            for (key, table) in tables where bands[key] == nil {
+                table.removeFromSuperview()
+                tables[key] = nil
+            }
+            for (key, visibleRows) in bands {
+                let table = tables[key] ?? NoteTableView(visibleRows[0].mark.layout)
+                if table.superview == nil {
+                    editor.addSubview(table)
+                    tables[key] = table
+                }
+                table.display(visibleRows)
+            }
             while previews.count > count { previews.removeLast().removeFromSuperview() }
             while boxes.count > visible.count { boxes.removeLast().removeFromSuperview() }
             for (index, box) in visible.enumerated() {
@@ -286,6 +316,18 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         }
     }
 
+    func tableHighlight(_ range: NSRange) -> CGRect? {
+        guard live, range.length > 0, let editor = textView as? WritingTextView else { return nil }
+        editor.layoutIfNeeded()
+        if typography.needsViewport(in: editor) {
+            refresh()
+            editor.scrollRangeToVisible(range)
+            editor.layoutIfNeeded()
+        }
+        editor.marks.layoutIfNeeded()
+        return editor.marks.reveal(range, in: editor)
+    }
+
     func setLive(_ enabled: Bool) {
         guard enabled != live else { return }
         pendingTap = nil
@@ -362,6 +404,15 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
               !UIAccessibility.isVoiceOverRunning else { return false }
         let point = touch.location(in: textView)
         let marks = (textView as? WritingTextView)?.marks
+        if let cell = marks?.cell(at: point, in: textView) {
+            guard cell.range.location >= 0, NSMaxRange(cell.range) <= textView.textStorage.length else { return false }
+            if onLink != nil, let link = cell.link {
+                pendingTap = .link(link.target, link.syntax, cell.range)
+            } else if !reading && textView.isEditable {
+                pendingTap = .caret(cell.range.location)
+            }
+            return pendingTap != nil
+        }
         if onImage != nil, !textView.isFirstResponder, let (image, file) = marks?.image(at: point) {
             pendingTap = .image(image, file)
             return true
@@ -397,6 +448,8 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         case .caret(let index):
             if textView.becomeFirstResponder() {
                 textView.selectedRange = NSRange(location: index, length: 0)
+                refresh()
+                textView.scrollRangeToVisible(textView.selectedRange)
             }
         }
     }
