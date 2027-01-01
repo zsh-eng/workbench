@@ -445,6 +445,7 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
     private let tools = UIView()
     private let zoom = UIButton(type: .system)
     var diagram = false
+    private var hostBackground = UIColor.black
     var edit: (() -> Void)?
     private let actionButton = UIButton(type: .system)
     private let exit = UIButton(type: .system)
@@ -453,6 +454,7 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
 
     func open(from host: UIViewController, source: UIView?) {
         guard host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return }
+        hostBackground = host.traitCollection.userInterfaceStyle == .dark ? .black : .white
         modalPresentationStyle = .fullScreen
         modalTransitionStyle = .crossDissolve
         overrideUserInterfaceStyle = .dark
@@ -489,7 +491,7 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = name == "Equation" && diagram ? hostBackground : .black
         view.accessibilityIdentifier = "note.lightbox"
         scroll.delegate = self
         scroll.maximumZoomScale = 6
@@ -522,7 +524,7 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
         exit.addTarget(self, action: #selector(close), for: .touchUpInside)
         if let edit {
             actionButton.configuration?.image = UIImage(systemName: "chevron.left.forwardslash.chevron.right")
-            actionButton.accessibilityLabel = "Edit diagram source"
+            actionButton.accessibilityLabel = name == "Equation" ? "Edit equation source" : "Edit diagram source"
             actionButton.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
                 dismiss(animated: moving, completion: edit)

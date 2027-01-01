@@ -66,6 +66,10 @@ private final class CalloutView: UIView {
     }
 }
 
+private final class TypesetPreview: UIImageView {
+    var art: NoteTypeset?
+}
+
 // These marks live in the scrolling content, behind UIKit's caret and
 // selection. Lay them out after UIKit updates this frame's text fragments.
 private final class WritingMarks: UIView {
@@ -74,9 +78,9 @@ private final class WritingMarks: UIView {
     var images: [NoteArtwork] = []
     private var previews: [NotePreview] = []
     private var tables = [ObjectIdentifier: NoteTableView]()
-    private var diagrams = [UIImageView]()
+    private var diagrams = [TypesetPreview]()
 
-    func diagram(at point: CGPoint) -> UIImageView? {
+    func diagram(at point: CGPoint) -> TypesetPreview? {
         diagrams.first { $0.frame.contains(point) }
     }
 
@@ -105,15 +109,16 @@ private final class WritingMarks: UIView {
         }, diagram: { [self] diagram, start, frame in
             guard let image = diagram.image() else { return }
             if charts == diagrams.count {
-                let preview = UIImageView()
+                let preview = TypesetPreview()
                 preview.contentMode = .scaleAspectFit
                 preview.isAccessibilityElement = true
-                preview.accessibilityIdentifier = "note.diagram"
-                preview.accessibilityLabel = "Mermaid diagram"
                 addSubview(preview)
                 diagrams.append(preview)
             }
             let preview = diagrams[charts]
+            preview.art = diagram
+            preview.accessibilityIdentifier = diagram.math ? (diagram.inline ? "note.inlineMath" : "note.equation") : "note.diagram"
+            preview.accessibilityLabel = diagram.math ? "Equation, " + diagram.source : "Mermaid diagram"
             preview.frame = frame
             preview.image = image
             preview.tag = start
@@ -230,7 +235,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     private enum Tap {
         case link(String, String, NSRange)
         case image(UIImage, NativeNote)
-        case diagram(UIImageView)
+        case diagram(TypesetPreview)
         case caret(Int)
     }
     private var pendingTap: Tap?
@@ -438,7 +443,8 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         let point = touch.location(in: textView)
         let marks = (textView as? WritingTextView)?.marks
         if let diagram = marks?.diagram(at: point), diagram.tag < textView.textStorage.length {
-            pendingTap = reading || !textView.isFirstResponder ? .diagram(diagram) : .caret(diagram.tag)
+            let edit = !reading && (textView.isFirstResponder || diagram.art?.inline == true)
+            pendingTap = edit ? .caret(diagram.tag) : .diagram(diagram)
             return true
         }
         if let cell = marks?.cell(at: point, in: textView) {
@@ -496,7 +502,9 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
                               self.live, self.dirty == nil else { return }
                         self.placeCaret(target)
                     }
-                    NoteMedia.present(from: host, name: "Diagram", image: image, source: preview, diagram: true, edit: edit)
+                    let math = preview.art?.math == true
+                    NoteMedia.present(from: host, name: math ? "Equation" : "Diagram", image: image,
+                                      source: preview, diagram: true, edit: edit)
                     return
                 }
                 responder = current.next

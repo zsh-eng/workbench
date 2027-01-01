@@ -224,6 +224,19 @@ def main():
             pele = APP / "node_modules/pele"
             shutil.copyfile(pele / "dist/pele.global.js", args.output / "pele.js")
             shutil.copyfile(pele / "LICENSE", args.output / "pele-LICENSE.txt")
+            katex = APP / "node_modules/katex"
+            shutil.copyfile(katex / "dist/katex.min.js", args.output / "katex.js")
+            shutil.copyfile(katex / "LICENSE", args.output / "katex-LICENSE.txt")
+            metrics = (katex / "src/fontMetricsData.js").read_text(encoding="utf-8")
+            if "export default " not in metrics:
+                raise SystemExit("Unexpected KaTeX font metrics")
+            adapter = (ROOT / "apple/MathLayout.js").read_text(encoding="utf-8")
+            (args.output / "MathLayout.js").write_text(
+                metrics.replace("export default ", "const katexMetrics = ", 1) + "\n" + adapter, encoding="utf-8")
+            fonts = args.output / "KaTeX"
+            fonts.mkdir(exist_ok=True)
+            for font in (katex / "dist/fonts").glob("KaTeX_*.ttf"):
+                shutil.copyfile(font, fonts / font.name)
             fieldwork(args.output)
             voice_models(args.output)
 

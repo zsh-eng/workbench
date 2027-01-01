@@ -215,6 +215,22 @@ CSS colors. Unsupported graphics, invalid syntax and oversized diagrams
 stay editable as text. Limits include 20,000 UTF-16 units of diagram
 source, 500 edges and a 4-megapixel drawing budget.
 
+For math, enclose inline TeX in `$…$` or `\(…\)`. Put display equations
+on their own lines using `$$…$$` or `\[…\]`. Tap inline math to edit.
+Tap a display equation to zoom or open its source. With the keyboard
+open, tapping either form edits it directly. Moving the caret outside
+restores the preview. Only the original Markdown goes into history and sync.
+
+The native build stages the web editor’s pinned KaTeX, font metrics,
+TTFs and license. JavaScriptCore runs KaTeX in the background without
+a browser. `MathLayout.js` reads KaTeX’s internal HTML tree to position
+glyphs and rules for Core Text and Core Graphics. Check the native math
+fixtures when updating KaTeX. The adapter supports common fractions,
+radicals, scripts, large operators and matrices. Unrecognized layouts,
+custom colors, tags, unsafe commands and invalid expressions stay as
+source. Inline previews use the editor’s 4,096 UTF-16 unit paragraph
+limit. Display blocks are limited to 16,384 units and 160 line breaks.
+
 Journal pairing is independent. A crash can lose typing since the most
 recent local checkpoint. Renaming a file does not rewrite Markdown links.
 
@@ -333,13 +349,13 @@ rotation, hardware shortcuts, IME composition, dark mode, process restart
 and export cancellation on each target device. Confirm offline reading
 after a restart with a synthetic vault and inspect the resulting ZIP.
 
-### Check native table and diagram editing
+### Check native tables, diagrams and math
 
 Set `SIM` to the UDID of a booted iPhone simulator. From the repository
 root, run `bun run heavy sh apps/damai/native/tests/note-tables.sh`.
 An isolated app checks preview, link and cell hit testing, search,
 resizing, editing, undo and history with synthetic Markdown. It exercises
-the bundled diagram renderer, theme changes and edits in long notes. The Apple
+the bundled diagram and equation renderers, themes and edits in long notes. The Apple
 suite also checks parsing, column sizing and incremental invalidation.
 
 ### Reproduce Journal scrolling and voice playback

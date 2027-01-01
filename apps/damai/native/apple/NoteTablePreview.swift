@@ -337,16 +337,38 @@ final class NoteBlockIndex {
         case literal
         case code
         case table(CGFloat, NoteTableMark?)
-        case diagram(CGFloat, NoteDiagram?)
+        case diagram(CGFloat, NoteTypeset?)
     }
     var onChange: (() -> Void)?
-    var search: NSRange?
+    var search: NSRange? {
+        didSet {
+            guard search != oldValue else { return }
+            if let oldValue { changedSearch.append(oldValue) }
+            if let search { changedSearch.append(search) }
+        }
+    }
+    private var changedSearch: [NSRange] = []
+    private struct Pending {
+        weak var preview: NoteTypeset?
+        var position: Int
+    }
+    private var waiting = [ObjectIdentifier: Pending]()
+
+    func watch(_ preview: NoteTypeset, at position: Int) {
+        let key = ObjectIdentifier(preview)
+        waiting[key] = Pending(preview: preview, position: position)
+        preview.onChange = { [weak self] in
+            self?.completed.insert(key)
+            self?.onChange?()
+        }
+    }
+
     private var completed = Set<ObjectIdentifier>()
-    private static let markers = CharacterSet(charactersIn: "|`~")
+    private static let markers = NoteTableChanges.markers
 
     private struct Block {
         var content: NoteTable.Block
-        var diagram: NoteDiagram?
+        var diagram: NoteTypeset?
         var range: NSRange
         var folded: Bool
         var layout: NoteTableLayout?
@@ -361,11 +383,23 @@ final class NoteBlockIndex {
         if edit != nil || selection != nil || !enabled { search = nil }
         let delta = text.length - length
         length = text.length
-        if reset { blocks.removeAll() }
+        if reset { blocks.removeAll(); waiting.removeAll() }
         guard enabled, length > 0 else { blocks.removeAll(); return [] }
 
-        var repaint = [NSRange]()
-        if let edit, !reset, !hasMarkers, NSMaxRange(edit) <= length,
+        var repaint = changedSearch.filter { NSMaxRange($0) <= length }
+        changedSearch.removeAll()
+        for (key, pending) in waiting {
+            if pending.preview == nil { waiting[key] = nil; continue }
+            guard let edit, pending.position >= edit.location else { continue }
+            if pending.position >= NSMaxRange(edit) - delta { waiting[key]?.position += delta }
+            else { waiting[key] = nil }
+        }
+        for key in completed {
+            if let position = waiting.removeValue(forKey: key)?.position, position >= 0 && position < length {
+                repaint.append(text.lineRange(for: NSRange(location: position, length: 0)))
+            }
+        }
+        if let edit, !reset, !hasMarkers, repaint.isEmpty, NSMaxRange(edit) <= length,
            text.rangeOfCharacter(from: Self.markers, options: [], range: edit).location == NSNotFound { return [] }
         var labelEdit: (Int, NSRange)?
         if let edit, !reset, changes.canShift(text, edit: edit, delta: delta, touching: { lines in
@@ -404,25 +438,27 @@ final class NoteBlockIndex {
                         old[range.location] = block
                     } else if range.location >= end {
                         old[range.location + delta] = block
-                    } else if block.folded {
+                    } else {
                         let first = min(range.location, edit.location)
                         let last = min(length, max(NSMaxRange(edit), NSMaxRange(range) + delta))
                         if last > first { repaint.append(NSRange(location: first, length: last - first)) }
                     }
                 }
             }
-            blocks = NoteTable.blocks(text).map { content in
+            let parsed = hasMarkers ? NoteTable.blocks(text, includeFences: true) : []
+            blocks = parsed.map { content in
                 // A matching, untouched block can reuse its relative cell
                 // positions. Adjacent changes can still add or remove rows.
                 if let prior = old.removeValue(forKey: content.range.location) {
                     if prior.range.length == content.range.length {
                         return Block(content: content, diagram: prior.diagram, range: content.range, folded: prior.folded, layout: prior.layout)
                     }
-                    if prior.folded { repaint.append(NSRange(location: content.range.location, length: prior.range.length)) }
+                    repaint.append(NSRange(location: content.range.location, length: prior.range.length))
                 }
+                if !reset { repaint.append(content.range) }
                 return Block(content: content, range: content.range, folded: reset)
             }
-            for (start, prior) in old where prior.folded {
+            for (start, prior) in old {
                 repaint.append(NSRange(location: start, length: prior.range.length))
             }
         }
@@ -432,9 +468,11 @@ final class NoteBlockIndex {
                 repaint.append(range)
             }
             let searching: Bool
-            if case .diagram = blocks[i].content, let search {
-                searching = NSIntersectionRange(range, search).length > 0
-            } else { searching = false }
+            switch blocks[i].content {
+            case .diagram, .math:
+                searching = search.map { NSIntersectionRange(range, $0).length > 0 } ?? false
+            case .table, .fence: searching = false
+            }
             let editing = selection.map { cursor in
                 if cursor.length > 0 { return NSIntersectionRange(range, cursor).length > 0 }
                 if NSLocationInRange(cursor.location, range) { return true }
@@ -460,16 +498,20 @@ final class NoteBlockIndex {
         }
         guard lo < blocks.count, start >= blocks[lo].range.location else { return nil }
         if !blocks[lo].folded {
-            if case .diagram = blocks[lo].content { return .code }
-            return .literal
+            if case .table = blocks[lo].content { return .literal }
+            return .code
         }
         switch blocks[lo].content {
-        case .diagram(let original, let body):
+        case .fence: return .code
+        case .diagram(let original, let body), .math(let original, let body):
             let offset = body.location - original.location
             let first = blocks[lo].range.location
             if blocks[lo].diagram == nil {
                 let code = source.substring(with: NSRange(location: first + offset, length: body.length))
-                let diagram = NoteDiagram(source: code, offset: offset, width: width, dark: dark)
+                let kind: NoteTypeset.Kind
+                if case .math = blocks[lo].content { kind = .formula(display: true, size: size * 1.1) }
+                else { kind = .diagram }
+                let diagram = NoteTypeset(source: code, offset: offset, width: width, dark: dark, kind: kind)
                 diagram.onChange = { [weak self, weak diagram] in
                     guard let self, let diagram else { return }
                     self.completed.insert(ObjectIdentifier(diagram))

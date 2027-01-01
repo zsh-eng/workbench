@@ -5,7 +5,7 @@ import UIKit
 @MainActor
 enum NoteTablePreviewTests {
     static func launch(in window: UIWindow) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { exit(2) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { exit(2) }
         let controller = UIViewController()
         window.rootViewController = controller
         let markdown = """
@@ -94,7 +94,7 @@ enum NoteTablePreviewTests {
             controller.view.addSubview(writer)
             writer.frame = CGRect(x: 0, y: 0, width: 360, height: 680)
             @MainActor func charts(_ view: UIView) -> [UIImageView] {
-                if let picture = view as? UIImageView, picture.accessibilityIdentifier == "note.diagram" {
+                if let picture = view as? UIImageView, ["note.diagram", "note.inlineMath", "note.equation"].contains(picture.accessibilityIdentifier ?? "") {
                     return [picture]
                 }
                 return view.subviews.flatMap { charts($0) }
@@ -159,6 +159,73 @@ enum NoteTablePreviewTests {
             history.showPreview("Latest", illustrations: [])
             try? await Task.sleep(for: .milliseconds(250))
             precondition(charts(history).isEmpty && history.textView.text == "Latest")
+            let equations = #"""
+            🌱 The value $x_i^2$ and \(\alpha + \beta\) are defined.
+
+            $$
+            \frac{1}{n}\sum_{i=1}^n x_i
+            $$
+
+            `$ignored$` and $\brokenCommand{x}$.
+
+            $$1\\2$$
+            $$x\tag{2}$$
+            $$x\mathrlap{+y}$$
+            $$x+\smash{y^2}$$
+
+            ~~~js
+            $ignored$
+            ~~~
+            """#
+            history.removeFromSuperview()
+            let maths = WritingSurface(text: equations, selection: NSRange(), font: "sans", size: 17,
+                                       lineHeight: 1.5, live: true)
+            controller.view.addSubview(maths)
+            maths.frame = CGRect(x: 0, y: 0, width: 360, height: 680)
+            let view = maths.textView
+            await wait(maths, count: 3)
+            let inline = (equations as NSString).range(of: "x_i^2")
+            let block = (equations as NSString).range(of: #"\frac"#)
+            try? await Task.sleep(for: .milliseconds(250))
+            let rendered = charts(maths)
+            precondition(rendered.count == 3, "Unsupported commands must stay as source")
+            precondition(rendered[0].tag == inline.location && rendered[2].tag == block.location)
+            precondition(rendered.allSatisfy { $0.image != nil && $0.frame.minX >= 0 && $0.frame.maxX <= 360 })
+            precondition(view.text == equations)
+            maths.revealDiagramSource(inline)
+            await wait(maths, count: 2)
+            precondition(!charts(maths).contains { $0.tag == inline.location })
+            maths.revealDiagramSource(block)
+            await wait(maths, count: 2)
+            precondition(!charts(maths).contains { $0.tag == block.location })
+            view.becomeFirstResponder()
+            view.selectedRange = NSRange(location: inline.location, length: 0)
+            try? await Task.sleep(for: .milliseconds(200))
+            precondition(!charts(maths).contains { $0.tag == inline.location })
+            view.insertText("y")
+            view.selectedRange = NSRange()
+            await wait(maths, count: 3)
+            precondition(view.text == equations.replacingOccurrences(of: "x_i^2", with: "yx_i^2"))
+            view.undoManager?.undo()
+            view.selectedRange = NSRange()
+            await wait(maths, count: 3)
+            precondition(view.text == equations)
+            view.resignFirstResponder()
+            maths.setLive(false)
+            await wait(maths, count: 0)
+            maths.frame.size.width = 315
+            maths.overrideUserInterfaceStyle = .dark
+            maths.setLive(true)
+            await wait(maths, count: 3)
+            precondition(view.text == equations)
+            maths.removeFromSuperview()
+            controller.view.addSubview(history)
+            history.showPreview(equations, illustrations: [])
+            await wait(history, count: 3)
+            precondition(!history.textView.isEditable && history.textView.text == equations)
+            history.showPreview("Another revision", illustrations: [])
+            await wait(history, count: 0)
+            print("PASS native KaTeX, inline and display, search, code fences, source, editing, undo and history")
             // A label edit may shift the following table but must not
             // reparse the untouched paragraphs above it on each keypress.
             let long = NSMutableString(string: String(repeating: "A line of ordinary prose.\n", count: 12000)

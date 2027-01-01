@@ -22,18 +22,57 @@ struct NoteTable: Equatable {
     enum Block {
         case table(NoteTable)
         case diagram(range: NSRange, body: NSRange)
+        case math(range: NSRange, body: NSRange)
+        case fence(range: NSRange)
         var range: NSRange {
             switch self {
             case .table(let table): return table.range
-            case .diagram(let range, _): return range
+            case .diagram(let range, _), .math(let range, _), .fence(let range): return range
             }
         }
     }
 
     // Tables and diagrams must agree about fence boundaries. One scan
     // also handles longer outer fences used to document Markdown examples.
-    static func blocks(_ source: NSString) -> [Block] {
-        Scanner(source: source).blocks()
+    static func blocks(_ source: NSString, includeFences: Bool = false) -> [Block] {
+        Scanner(source: source).blocks(includeFences: includeFences)
+    }
+
+    // Keep the web editor's dollar, trailing digit and backslash rules.
+    // Regex ranges are UTF-16, exactly the coordinate space of TextKit.
+    private static let inlineMath = try! NSRegularExpression(pattern:
+        #"(?<!\$)\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\$(?![$0-9])|\\\((.+?)\\\)"#)
+    private static let inlineCode = try! NSRegularExpression(pattern: #"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)"#)
+
+    static func formulas(_ text: String) -> [(range: NSRange, body: NSRange)] {
+        guard !text.hasPrefix("    "), !text.hasPrefix("\t") else { return [] }
+        guard text.utf8.contains(36) || text.contains(#"\("#) else { return [] }
+        let source = text as NSString
+        guard source.length <= 16_384 else { return [] }
+        let all = NSRange(location: 0, length: source.length)
+        func escaped(_ i: Int) -> Bool {
+            var start = i
+            while start > 0 && source.character(at: start - 1) == 92 { start -= 1 }
+            return (i - start) % 2 == 1
+        }
+        var result = [(NSRange, NSRange)]()
+        func collect(_ start: Int, _ end: Int) {
+            guard end > start else { return }
+            for match in inlineMath.matches(in: text, range: NSRange(location: start, length: end - start)) {
+                guard !escaped(match.range.location) else { continue }
+                let dollar = match.range(at: 1)
+                result.append((match.range, dollar.location == NSNotFound ? match.range(at: 2) : dollar))
+            }
+        }
+        var start = 0
+        if text.utf8.contains(96) {
+            for code in inlineCode.matches(in: text, range: all) where !escaped(code.range.location) {
+                collect(start, code.range.location)
+                start = NSMaxRange(code.range)
+            }
+        }
+        collect(start, source.length)
+        return result
     }
 }
 
@@ -62,10 +101,10 @@ private extension NoteTable {
             return Line(start: start, first: first, end: end, next: next)
         }
 
-        func blocks() -> [Block] {
+        func blocks(includeFences: Bool) -> [Block] {
             var result = [Block]()
             var previous: Line?
-            var fence: (marker: unichar, length: Int, diagram: Line?)?
+            var fence: (marker: unichar, length: Int, open: Line, diagram: Bool)?
             var offset = 0
             while offset < source.length {
                 let line = line(at: offset)
@@ -78,16 +117,20 @@ private extension NoteTable {
                     let count = end - line.first
                     if let active = fence {
                         if first == active.marker, count >= active.length, skipSpace(end, line.end) == line.end {
-                            if let open = active.diagram, line.start > open.next {
+                            let open = active.open
+                            let span = NSRange(location: open.start, length: line.next - open.start)
+                            var block: Block?
+                            if active.diagram, line.start > open.next {
                                 var last = 0
                                 source.getLineStart(nil, end: nil, contentsEnd: &last,
                                                     for: NSRange(location: line.start - 1, length: 0))
                                 let body = NSRange(location: open.next, length: last - open.next)
                                 if (1...20_000).contains(body.length) {
-                                    result.append(.diagram(range: NSRange(location: open.start, length: line.next - open.start),
-                                                           body: body))
+                                    block = .diagram(range: span, body: body)
                                 }
                             }
+                            if let block { result.append(block) }
+                            else if includeFences { result.append(.fence(range: span)) }
                             fence = nil
                         }
                         continue
@@ -100,12 +143,18 @@ private extension NoteTable {
                             stop += 1
                         }
                         let lang = source.substring(with: NSRange(location: info, length: stop - info)).lowercased()
-                        fence = (first, count, lang == "mermaid" || lang == "pele" ? line : nil)
+                        fence = (first, count, line, lang == "mermaid" || lang == "pele")
                         previous = nil
                         continue
                     }
                 }
                 guard fence == nil else { continue }
+                if first == 36 || first == 92, let block = displayMath(line) {
+                    result.append(block)
+                    offset = NSMaxRange(block.range)
+                    previous = nil
+                    continue
+                }
                 // Most lines are prose. Wait for a delimiter candidate before
                 // splitting the previous line or allocating any cell strings.
                 if let header = previous, first == 124 || first == 58 || first == 45,
@@ -117,7 +166,49 @@ private extension NoteTable {
                     previous = interrupts(line) ? nil : line
                 }
             }
+            if includeFences, let open = fence?.open {
+                result.append(.fence(range: NSRange(location: open.start, length: source.length - open.start)))
+            }
             return result
+        }
+
+        // Match rich/blocks.ts: same-line pair, or a standalone closer.
+        // Do not swallow a table, fenced example or embedded image while
+        // looking ahead for the end of an incomplete formula.
+        private func displayMath(_ open: Line) -> Block? {
+            guard open.first == open.start, open.end - open.start >= 2, open.end - open.start <= 8192 else { return nil }
+            let token = source.substring(with: NSRange(location: open.start, length: 2))
+            guard token == "$$" || token == #"\["# else { return nil }
+            let close = token == "$$" ? "$$" : #"\]"#
+            var current = open
+            for i in 0...160 {
+                let first = i == 0 ? open.start + 2 : current.start
+                guard current.end - open.start <= 16_384 else { return nil }
+                let span = NSRange(location: first, length: current.end - first)
+                let marker = source.range(of: close, options: .literal, range: span)
+                if marker.location != NSNotFound {
+                    guard (i == 0 || marker.location == current.start),
+                          skipSpace(NSMaxRange(marker), current.end) == current.end else { return nil }
+                    let body = NSRange(location: open.start + 2, length: marker.location - open.start - 2)
+                    let ink = CharacterSet.whitespacesAndNewlines.inverted
+                    let start = source.rangeOfCharacter(from: ink, options: [], range: body).location
+                    guard start != NSNotFound else { return nil }
+                    let end = source.rangeOfCharacter(from: ink, options: .backwards, range: body)
+                    return .math(range: NSRange(location: open.start, length: current.next - open.start),
+                                 body: NSRange(location: start, length: NSMaxRange(end) - start))
+                }
+                guard current.next < source.length else { return nil }
+                let next = line(at: current.next)
+                if next.first < next.end {
+                    let char = source.character(at: next.first)
+                    if [96, 126].contains(char) && interrupts(next) { return nil }
+                    if char == 33 && next.first + 1 < next.end && source.character(at: next.first + 1) == 91 { return nil }
+                    if [124, 58, 45].contains(char), next.end - open.start <= 16_384,
+                       let columns = alignments(next), fields(current)?.count == columns.count { return nil }
+                }
+                current = next
+            }
+            return nil
         }
 
         private func table(_ header: Line, _ titles: [NSRange], _ columns: [Alignment], end: inout Int) -> NoteTable? {
@@ -253,22 +344,33 @@ private extension NoteTable {
 // potential openers and closers lived in the previous version as well.
 struct NoteTableChanges {
     private var fences = IndexSet()
-    private static let markers = CharacterSet(charactersIn: "|`~")
-    private static let fence = try! NSRegularExpression(pattern: "(?:`{3,}|~{3,})")
+    private var mathMarkers = IndexSet()
+    static let markers = CharacterSet(charactersIn: "|`~$\\")
+    private static let structural = CharacterSet(charactersIn: "|`~")
+    private static let fence = try! NSRegularExpression(pattern: #"(?:`{3,}|~{3,}|\$\$+|\\[\[\]])"#)
 
     mutating func reset(_ text: NSString) {
         fences.removeAll()
-        var marks = IndexSet()
+        var marks = IndexSet(), math = IndexSet()
         Self.fence.enumerateMatches(in: text as String, range: NSRange(location: 0, length: text.length)) { match, _, _ in
-            if let range = match?.range { marks.insert(integersIn: range.location..<NSMaxRange(range)) }
+            guard let range = match?.range else { return }
+            marks.insert(integersIn: range.location..<NSMaxRange(range))
+            if [36, 92].contains(text.character(at: range.location)) { math.insert(range.location) }
         }
         fences = marks
+        mathMarkers = math
     }
 
     mutating func canShift(_ text: NSString, edit: NSRange, delta: Int, touching: (NSRange) -> Bool) -> Bool {
         let oldEnd = NSMaxRange(edit) - delta
         guard oldEnd >= edit.location, NSMaxRange(edit) <= text.length,
               !fences.intersects(integersIn: edit.location..<oldEnd) else { return false }
+        // A blank or previously invalid equation can become valid by
+        // changing just its body, without touching either delimiter.
+        if let left = mathMarkers.integerLessThan(edit.location),
+           let right = mathMarkers.integerGreaterThanOrEqualTo(oldEnd), right + delta - left <= 16_384 {
+            return false
+        }
         // After Return, the suffix of the split line can become a table
         // header or fence even though the inserted newline has no marker.
         var lines = text.lineRange(for: edit)
@@ -277,8 +379,14 @@ struct NoteTableChanges {
         }
         let previous = NSRange(location: lines.location, length: lines.length - delta)
         guard !touching(previous),
-              text.rangeOfCharacter(from: Self.markers, options: [], range: lines).location == NSNotFound else { return false }
-        if delta != 0 { fences.shift(startingAt: oldEnd, by: delta) }
+              text.rangeOfCharacter(from: Self.structural, options: [], range: lines).location == NSNotFound,
+              text.range(of: "$$", options: .literal, range: lines).location == NSNotFound,
+              text.range(of: #"\["#, options: .literal, range: lines).location == NSNotFound,
+              text.range(of: #"\]"#, options: .literal, range: lines).location == NSNotFound else { return false }
+        if delta != 0 {
+            fences.shift(startingAt: oldEnd, by: delta)
+            mathMarkers.shift(startingAt: oldEnd, by: delta)
+        }
         return true
     }
 }

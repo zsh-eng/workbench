@@ -3,13 +3,69 @@ import Foundation
 @main
 enum NoteTableTests {
     static func main() {
+        formulas()
         diagramFences()
         offsets()
         boundaries()
         limits()
         randomized()
         incremental()
-        print("Native tables passed alignment, escaped pipes, block boundaries and UTF-16 source checks")
+        print("Native tables and math passed alignment, escaping, code exclusion, block boundaries and UTF-16 checks")
+    }
+
+    private static func formulas() {
+        let note = #"🎼 $x_i^2$, \(\alpha + \beta\) and $\text{cost }\$5$."#
+        let matches = NoteTable.formulas(note)
+        precondition(matches.map { (note as NSString).substring(with: $0.body) } ==
+                     ["x_i^2", #"\alpha + \beta"#, #"\text{cost }\$5"#])
+        precondition(matches.first?.range == (note as NSString).range(of: "$x_i^2$"))
+        for sample in ["    $x$", "\t$x$", #"$5 to $10"#, #"$5.00 and $3.20"#, #"\$x$"#, #"\\(x\)"#, "$ x$", "$x $", "$x$3",
+                       "$$x$$", "unfinished $x", "a `$x$` b", #"``\(x\) `$a$` ``"#] {
+            precondition(NoteTable.formulas(sample).isEmpty, sample)
+        }
+        let mixed = #"`$no$` $yes$ ``\(no\)``"#
+        precondition(NoteTable.formulas(mixed).map(\.range) == [(mixed as NSString).range(of: "$yes$")])
+
+        for (start, end) in [("$$", "$$"), (#"\["#, #"\]"#)] {
+            let tex = #"\frac{🪶}{2}"#
+            for join in ["", "\n", "\r\n"] {
+                let equation = start + join + tex + join + end + "  \r\n"
+                let value = ("🌲\n" + equation + "Home") as NSString
+                let blocks = NoteTable.blocks(value)
+                guard blocks.count == 1, case .math(let range, let body) = blocks[0] else {
+                    fatalError("Missing math block")
+                }
+                precondition(range == value.range(of: equation) && body == value.range(of: tex))
+            }
+            for invalid in [start + end, start + "\n  \n" + end, start + "x", "    " + start + "x" + end,
+                            start + "\n" + String(repeating: "a\n", count: 160) + end,
+                            start + "\n" + String(repeating: "a", count: 16_384) + "\n" + end,
+                            start + "\n![pic](x)\n" + end, start + "x" + end + " text"] {
+                precondition(NoteTable.blocks(invalid as NSString).isEmpty)
+            }
+            let protected = ("\n~~~md\n" + start + "x" + end + "\n$a$\n~~~\n") as NSString
+            let literal = NoteTable.blocks(protected, includeFences: true)
+            guard literal.count == 1, case .fence(let range) = literal[0] else { fatalError("Lost fence") }
+            precondition(range == NSRange(location: 1, length: protected.length - 1))
+            var open = NoteTableChanges()
+            open.reset((start + "\n\n" + end) as NSString)
+            precondition(!open.canShift((start + "\nx\n" + end) as NSString,
+                edit: NSRange(location: 3, length: 1), delta: 1, touching: { _ in false }))
+            for marker in [start, end] {
+                var changes = NoteTableChanges()
+                changes.reset(("🎛️\n" + marker) as NSString)
+                let text = "🎛️\n" as NSString
+                precondition(!changes.canShift(text, edit: NSRange(location: text.length, length: 0), delta: -2,
+                                               touching: { _ in false }))
+            }
+        }
+        let example = "~~~md\n$x$" as NSString
+        guard case .fence(let range) = NoteTable.blocks(example, includeFences: true).first,
+              NSMaxRange(range) == example.length else { fatalError("Unclosed fence") }
+        let aroundTable = "$$\nA | B\n--- | ---\n\n$$" as NSString
+        guard case .table = NoteTable.blocks(aroundTable).first else { fatalError("Swallowed table") }
+        let aroundGraph = "$$\n~~~mermaid\ngraph TD\nA-->B\n~~~\n$$" as NSString
+        guard case .diagram = NoteTable.blocks(aroundGraph).first else { fatalError("Swallowed diagram") }
     }
 
     private static func diagramFences() {
