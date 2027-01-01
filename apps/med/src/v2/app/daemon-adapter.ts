@@ -325,6 +325,11 @@ export function sessionSnapshotToStreamStore(
         (parked ? waiting : turns).push({
           id: item.id,
           role: "user",
+          ...((threadId.startsWith("pi-") || threadId.startsWith("acp-")) &&
+          !parked &&
+          item.id.startsWith("pi-prompt:")
+            ? { forkId: item.id.slice("pi-prompt:".length) }
+            : {}),
           createdAt: formatTurnTime(item.at),
           ...(timed(item.at) ? { at: item.at } : {}),
           ...(delivery ? { delivery } : {}),
@@ -338,7 +343,11 @@ export function sessionSnapshotToStreamStore(
         const turn = ensureAssistant(item.id, item.at);
         // Only real transcript agent message IDs (not tool/thought/stream IDs) are valid fork targets.
         if (!item.id.startsWith("stream:")) {
-          turn.forkId = item.id;
+          turn.forkId = threadId.startsWith("codex-")
+            ? (item.completedTurnId ?? "")
+            : threadId.startsWith("pi-") || threadId.startsWith("acp-")
+              ? ""
+              : item.id;
         }
         turn.repliedAt = item.at;
         turn.blocks.push({ id: `${item.id}:md`, kind: "markdown", text: item.text });

@@ -64,6 +64,7 @@ interface PalettePluginOptions {
   threads: readonly SidebarItem[];
   onResumeDraft: (page: DraftPage) => void;
   onSelectThread: (id: string) => void;
+  onFork?: () => void;
   onResumeSession: (session: SessionEntry) => void;
   leftSidebarOpen: boolean;
   onToggleLeftSidebar: () => void;
@@ -108,6 +109,7 @@ export function createPalettePlugins({
   threads,
   onResumeDraft,
   onSelectThread,
+  onFork,
   onResumeSession,
   leftSidebarOpen,
   onToggleLeftSidebar,
@@ -216,6 +218,14 @@ export function createPalettePlugins({
       title: "Go forward",
       shortcut: "Mod+]",
       run: history.goForward,
+    });
+  if (onFork)
+    go.push({
+      id: "fork",
+      title: "Fork in Med",
+      icon: "fork",
+      keywords: "branch Claude Code copy conversation",
+      run: onFork,
     });
   const view: Command[] = [
     {

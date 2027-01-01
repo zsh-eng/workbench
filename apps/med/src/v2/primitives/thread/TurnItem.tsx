@@ -7,7 +7,7 @@ import { promptMarkdown } from "@/v2/behaviors/markdown";
 import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
 import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
-import { IconButton } from "@/v2/primitives/controls";
+import { Button, IconButton } from "@/v2/primitives/controls";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
 import { ReviewCard } from "@/v2/primitives/thread/ReviewCard";
 import { FoldRow, type WorkMatch, WorkRow } from "@/v2/primitives/thread/WorkRow";
@@ -82,7 +82,7 @@ export function PureTurnItem({
         {...stylex.props(styles.turn)}
       >
         <div {...stylex.props(styles.unit)}>
-          <div {...stylex.props(styles.userRow)}>
+          <div {...stylex.props(styles.userRow, threadReply)}>
             <div
               data-quote-source=""
               {...stylex.props(
@@ -127,6 +127,19 @@ export function PureTurnItem({
                 );
               })}
             </div>
+            {onForkTurn && turn.forkId && (
+              <div {...stylex.props(styles.turnActions)}>
+                <Button
+                  variant="ghost"
+                  aria-label="Edit in new thread"
+                  xstyle={styles.turnAction}
+                  onClick={() => onForkTurn(turn.forkId!)}
+                >
+                  <V2Icon name="fork" size={13} />
+                  <span {...stylex.props(styles.edit)}>Edit in new thread</span>
+                </Button>
+              </div>
+            )}
             {turn.delivery && (
               <span
                 role={turn.delivery.failed ? "alert" : undefined}
@@ -219,8 +232,8 @@ export function PureTurnItem({
                   )}
                   {onForkTurn && (turn.forkId === undefined || turn.forkId.length > 0) && (
                     <IconButton
-                      aria-label="Fork thread from here"
-                      title="Fork thread from here"
+                      aria-label="Fork from here"
+                      title="Fork from here"
                       xstyle={styles.turnAction}
                       onClick={() => onForkTurn(turn.forkId ?? turn.id)}
                     >
@@ -369,6 +382,7 @@ const styles = stylex.create({
     transitionProperty: "opacity",
     transitionDuration: { default: "120ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
   },
+  edit: { fontSize: 12, marginLeft: 5 },
   turnActionsShown: { opacity: 1 },
   turnAction: {
     width: "auto",

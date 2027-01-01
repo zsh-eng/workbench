@@ -32,8 +32,7 @@ import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
 import { tokens } from "@/v2/theme/tokens.stylex";
 import { openIn } from "@/web/data/agent-inbox";
-import { browserFetch } from "@/web/data/live";
-import { forkSession } from "@/web/data/owned-session";
+
 import { useMinuteClock } from "@/web/data/relative-time";
 
 interface ThreadWorkspaceProps {
@@ -58,7 +57,7 @@ interface ThreadWorkspaceProps {
   vaultNotes: readonly VaultNote[];
   onOpenVaultNote: (vaultId: string, vaultName: string, path: string) => Promise<void>;
   onOpenObsidianPalette: () => void;
-  onSelectThread: (id: string) => void;
+  onFork: (at?: string) => void;
   /** When set from a review link, selects that review on this thread. */
   requestedReview?: { readonly id: string } | null;
   onNotice: (message: string | null) => void;
@@ -83,7 +82,7 @@ export function ThreadWorkspace({
   vaultNotes,
   onOpenVaultNote,
   onOpenObsidianPalette,
-  onSelectThread,
+  onFork,
   requestedReview,
   onNotice,
 }: ThreadWorkspaceProps) {
@@ -207,6 +206,7 @@ export function ThreadWorkspace({
           owned.act({ action: "permission", id, option, ...reply })
         }
         elsewherePlace={elsewherePlace}
+        onFork={thread.agent === "claude" ? onFork : undefined}
         isSession={isSession}
       />
     ) : undefined;
@@ -286,19 +286,7 @@ export function ThreadWorkspace({
                     }
                   : undefined
               }
-              onForkTurn={
-                isSession && thread.agent === "claude"
-                  ? (turnId) => {
-                      void forkSession(thread.id, { at: turnId }, browserFetch)
-                        .then((forked) => {
-                          if (forked.id) onSelectThread(forked.id);
-                        })
-                        .catch((err: unknown) => {
-                          onNotice(err instanceof Error ? err.message : "Could not fork turn.");
-                        });
-                    }
-                  : undefined
-              }
+              onForkTurn={isSession ? onFork : undefined}
               onOpenReview={openReview}
               onWikiLink={(target) => {
                 const match = vaultNotes.find(

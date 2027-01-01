@@ -81,7 +81,7 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
   await page.setViewportSize({ width: 1180, height: 800 });
   await row("Forgiving station search").click();
   await page.getByText("Accents still fail", { exact: false }).first().waitFor({ timeout: 5000 });
-  const fork = page.getByRole("button", { name: "Fork thread from here" }).last();
+  const fork = page.getByRole("button", { name: "Fork from here" }).last();
   await fork.scrollIntoViewIfNeeded({ timeout: 4000 });
   await fork.hover();
   await page.screenshot({ path: join(out, "fork.png"), scale: "css" });

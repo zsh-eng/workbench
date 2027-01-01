@@ -168,9 +168,8 @@ export function sendOwnedAction(
 }
 
 /**
- * Fork from here: a new thread on the session's checkout, whose Claude Code
- * session starts from this one's history up to reply `at`, with its model and
- * effort. It answers with the new thread, which the caller opens.
+ * Create a separate conversation on this checkout. A Pi fork also returns
+ * the prompt for the new thread's unsent draft.
  */
 export function forkSession(
   threadId: string,

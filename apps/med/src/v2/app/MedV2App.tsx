@@ -7,6 +7,7 @@ import { focusSidebarToggle } from "@/v2/effects/focus";
 import { platform } from "@/web/data/keys";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
+import { useThreadFork } from "@/v2/app/use-thread-fork";
 import { Activity, useCallback, useMemo, useState } from "react";
 import { createSettingWrites } from "@/v2/app/use-composer-settings";
 import { createReplyDrafts } from "@/v2/app/reply-drafts";
@@ -111,7 +112,14 @@ export default function MedV2App() {
       setSidebarView("threads");
       setMainMode((current) => pageOver(current, page));
     },
-    [compact, setLeftSidebarOpen, setSidebarView],
+    [
+      compact,
+      setLeftSidebarOpen,
+      setSidebarView,
+      setMainMode,
+      setPendingReviewId,
+      setRequestedReview,
+    ],
   );
   const backToThread = () => {
     if (compact) setLeftSidebarOpen(false);
@@ -441,6 +449,14 @@ export default function MedV2App() {
     }
   });
 
+  const fork = useThreadFork(
+    threadShown ? activeThread?.id : undefined,
+    compact,
+    drafts,
+    (id) => selectThread(id, true),
+    setStatusNotice,
+  );
+
   const customPalettes = useCustomPalettes(Boolean(palette), setStatusNotice);
 
   // The switcher and shortcut guide only collect rows when the palette is open.
@@ -467,6 +483,10 @@ export default function MedV2App() {
         threads: sidebar.items,
         onResumeDraft: newThread.resume,
         onSelectThread: selectThread,
+        onFork:
+          threadShown && activeThread?.agent === "claude" && activeThread.kind === "session"
+            ? () => void fork()
+            : undefined,
         onResumeSession: (session) => {
           // Reuse the canonical tab, including sessions held through ACP.
           const opening = session.thread
@@ -650,7 +670,7 @@ export default function MedV2App() {
               vaultNotes={vaultNotes}
               onOpenVaultNote={openVaultNote}
               onOpenObsidianPalette={() => openPalette("obsidian")}
-              onSelectThread={(id) => selectThread(id, true)}
+              onFork={fork}
               requestedReview={requestedReview}
               onNotice={setStatusNotice}
             />
