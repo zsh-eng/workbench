@@ -94,6 +94,7 @@ struct JournalLocalTests {
             try await movedPin(root.appendingPathComponent("places"))
             try await replies(root.appendingPathComponent("replies"))
             try await transcription(JournalLocal(home: root.appendingPathComponent("speech")))
+            try await automaticSpeech(JournalLocal(home: root.appendingPathComponent("automatic")))
             try await damagedDraft(JournalLocal(home: root.appendingPathComponent("draft")))
             try await damagedAlbum(JournalLocal(home: root.appendingPathComponent("album")))
             try await calendar(JournalLocal(home: root.appendingPathComponent("calendar")))
@@ -236,6 +237,73 @@ struct JournalLocalTests {
         try await db.deliver([replaced, edit(8, [replaced], text("Replaced"))])
         try await rejects(.changed) { _ = try await db.addTranscript("Unrelated", for: replaced) }
         try check(try await db.value("SELECT count(*) FROM pending") == "1")
+    }
+
+    static func automaticSpeech(_ db: JournalLocal) async throws {
+        let bytes = Data([8, 13, 21]), otherBytes = Data([5, 8, 13])
+        let file = JournalFile(data: bytes, type: "audio/mp4")
+        let voice = JournalBody(kind: .voice, text: "Dinner", file: file, duration: 400, peaks: [])
+        let original = root(21, voice)
+        try await db.deliver([original])
+        try await rejects(.missing) { _ = try await db.recognize(original) { _ in "not available" } }
+        try await db.receiveFile(file, bytes)
+        try await rejects(.corrupt) { _ = try await db.recognize(original) { _ in throw JournalProblem.corrupt } }
+        try check(try await db.head(original.id)?.needsSpeech == true)
+        var changed = voice
+        changed.text = "Late dinner"
+        let caption = edit(22, [original], changed)
+        let result = try await db.recognize(original) { verified in
+            try check(verified == bytes)
+            try await db.deliver([caption])
+            return "  On the river  "
+        }
+        try check(result?.event == caption && result?.transcript == "On the river")
+        try check(result?.body.transcript == nil && result?.count == 2)
+        try check(try await db.history(original.id).count == 2)
+        try check(try await db.page(query: "river").first == result)
+        let reopened = JournalLocal(home: db.home)
+        try check(try await reopened.recognize(caption) { _ in throw JournalProblem.invalid } == result)
+        let later = edit(23, [caption], voice)
+        try await db.deliver([later])
+        try check(try await db.page(query: "river").first?.event == later)
+        var existing = voice
+        existing.transcript = "Saved words"
+        let authored = edit(24, [later], existing)
+        try await db.deliver([authored])
+        try check(try await db.page(query: "river").isEmpty)
+        try check(try await db.head(original.id)?.transcript == "Saved words")
+
+        // A replacement during recognition must not receive the old audio's words.
+        let second = root(25, voice)
+        var replacement = voice
+        let newFile = JournalFile(data: otherBytes, type: "audio/mp4")
+        replacement.file = newFile
+        let swapped = edit(26, [second], replacement)
+        try await db.receiveFile(newFile, otherBytes)
+        try await db.deliver([second])
+        let stale = try await db.recognize(second) { _ in
+            try await db.deliver([swapped])
+            return "stale"
+        }
+        try check(stale == nil)
+        try check(try await db.page(query: "stale").isEmpty)
+        let silent = try await db.recognize(swapped) { _ in "  \n" }
+        try check(silent?.transcript == nil && silent?.needsSpeech == false)
+        try check(try await reopened.recognize(swapped) { _ in throw JournalProblem.invalid } == silent)
+        // Sweep past a full page of unavailable audio. Tied timestamps
+        // exercise the message-id cursor, including a skipped decoder failure.
+        let older = root(31, voice), newer = root(32, voice), offline = root(33, voice)
+        try await db.deliver([older, newer, offline])
+        var unavailable = voice
+        unavailable.file = JournalFile(data: Data([9, 8]), type: "audio/mp4")
+        let missing = unavailable
+        try await db.deliver((40...60).map { root($0, missing) })
+        let first = try await db.nextSpeech(before: nil, skipping: [offline.id])
+        try check(first == newer)
+        let secondClip = try await db.nextSpeech(before: first, skipping: [])
+        try check(secondClip == older)
+        try check(try await db.nextSpeech(before: secondClip, skipping: []) == nil)
+        try check(try await db.value("SELECT count(*) FROM pending") == "0")
     }
 
     static func delayedFile(_ db: JournalLocal) async throws {

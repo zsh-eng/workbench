@@ -69,7 +69,7 @@ import UIKit
 
 @MainActor
 struct JournalLayout {
-    let row: JournalEntry
+    var row: JournalEntry
     let day: String?
     let time: String
     let text: NSAttributedString
@@ -107,7 +107,7 @@ struct JournalLayout {
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
         self.font = font
         clockFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11.5), maximumPointSize: 18, compatibleWith: traits)
-        let speech = transcript ? item.body.transcript ?? "" : ""
+        let speech = transcript ? item.transcript ?? "" : ""
         transcriptVisible = !speech.isEmpty
         let caption = kind == .document ? "" : item.body.text
         let source = transcriptVisible ? speech + (caption.isEmpty ? "" : "\n\n" + caption) : caption
@@ -713,7 +713,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         }
         focus.accessibilityCustomActions = (focus.accessibilityCustomActions ?? []) + [replyAction, actions]
         if let player = media as? JournalSound {
-            player.setTranscription(event, host: host, expanded: layout.transcriptVisible)
+            player.setTranscription(layout.row, host: host, expanded: layout.transcriptVisible)
             // UITableView caches the controls of a captionless recording.
             // Rebuild the VoiceOver order when its transcript appears.
             var reading: [UIView] = day.isHidden ? [] : [day]

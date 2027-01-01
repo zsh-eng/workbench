@@ -157,7 +157,6 @@ final class JournalSound: UIView {
     private let wave = JournalWave(frame: .zero)
     private var transcription: UIButton?
     private var tapTranscript: (() -> Void)?
-    private var indicatorTask: Task<Void, Never>?
     private let time = UILabel()
     private var track: JournalTrack?
     private var displayedSecond: Int?
@@ -196,12 +195,23 @@ final class JournalSound: UIView {
         return controls
     }
 
-    func setTranscription(_ event: JournalRecord, host: JournalView, expanded: Bool) {
-        guard event.body.transcript != nil || JournalView.canTranscribe else { return }
+    func setTranscription(_ entry: JournalEntry, host: JournalView, expanded: Bool) {
+        // Reused cells must give the waveform all its space back, including
+        // the old button's touch target and VoiceOver slot.
+        guard entry.transcript != nil else {
+            if let control = transcription {
+                control.removeFromSuperview()
+                transcription = nil
+                tapTranscript = nil
+                setNeedsLayout()
+            }
+            return
+        }
+        let event = entry.event
         let control: UIButton
         if let transcription { control = transcription }
         else {
-            control = JournalChrome.button("text.quote", "Transcribe", "journal.transcribe", size: 15, glass: false)
+            control = JournalChrome.button("chevron.down", "Show transcript", "journal.transcribe", size: 15, glass: false)
             JournalButtonPress.transcript.install(on: control)
             control.configuration?.baseForegroundColor = JournalChrome.action
             control.configuration?.background.backgroundInsets = .init(top: 4, leading: 7, bottom: 14, trailing: 1)
@@ -213,31 +223,8 @@ final class JournalSound: UIView {
             setNeedsLayout()
         }
         tapTranscript = { [weak host] in host?.toggleTranscript(event) }
-        let exists = event.body.transcript != nil
-        let active = !exists && host.transcribing == event.message
-        let glyph = active ? "stop.fill" : (exists ? (expanded ? "chevron.up" : "chevron.down") : "text.quote")
-        control.configuration?.image = JournalChrome.symbol(glyph, size: active ? 10 : (exists ? 12 : 14), weight: .medium)
-        control.accessibilityLabel = active ? "Cancel transcription" :
-            (exists ? (expanded ? "Hide transcript" : "Show transcript") : "Transcribe in English")
-        control.accessibilityHint = exists || active ? nil : "Runs on this device"
-        indicatorTask?.cancel()
-        control.imageView?.layer.removeAnimation(forKey: "speech")
-        // Most short clips finish quickly. Longer clips get a quiet pulse
-        // behind the Stop glyph, with no repeating motion under Reduce Motion.
-        if active && JournalChrome.moving {
-            indicatorTask = Task { [weak control] in
-                do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
-                guard let control, control.window != nil else { return }
-                let pulse = CABasicAnimation(keyPath: "opacity")
-                pulse.fromValue = 1
-                pulse.toValue = 0.42
-                pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                pulse.duration = 0.56
-                pulse.autoreverses = true
-                pulse.repeatCount = .infinity
-                control.imageView?.layer.add(pulse, forKey: "speech")
-            }
-        }
+        control.configuration?.image = JournalChrome.symbol(expanded ? "chevron.up" : "chevron.down", size: 12, weight: .medium)
+        control.accessibilityLabel = expanded ? "Hide transcript" : "Show transcript"
     }
 
     // A draft preview belongs to the composer, never to a timeline row.

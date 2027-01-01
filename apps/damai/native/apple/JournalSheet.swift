@@ -506,7 +506,7 @@ private final class JournalHitCell: UITableViewCell {
         case .voice:
             let seconds = Int((Double(body.duration ?? 0) / 1000).rounded())
             title = String(format: "Voice message · %d:%02d", seconds / 60, seconds % 60)
-            if text.isEmpty { text = body.transcript ?? "" }
+            if text.isEmpty { text = hit.entry.transcript ?? "" }
             icon = "waveform"
         case .place:
             title = body.label?.isEmpty == false ? body.label : "Location"

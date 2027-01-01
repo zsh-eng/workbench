@@ -196,11 +196,14 @@ actor JournalLocal {
         }
     }
 
-    // Only explicitly chosen previews have a local setting. One indexed
-    // lookup per text row, no URL parsing, thumbnail reads or wire changes.
+    // Local projections use indexed settings lookups for the relevant
+    // rows only. A changed caption can reuse speech, a replaced clip cannot.
+    private static let speechKey = "speech:tinyasr10:en:"
     private static let heads = """
         SELECT r.payload,h.n,h.tips,CASE WHEN h.kind='text' THEN
-            (SELECT value FROM settings WHERE key='preview:' || h.message) END
+            (SELECT value FROM settings WHERE key='preview:' || h.message) END,
+            CASE WHEN h.kind='voice' THEN (SELECT value FROM settings
+                WHERE key='\(speechKey)' || h.message || ':' || json_extract(CAST(r.payload AS TEXT),'$.body.file.digest')) END
         FROM heads h JOIN revisions r ON r.id=h.id
         """
 
@@ -209,7 +212,9 @@ actor JournalLocal {
                          count: Int(sqlite3_column_int64(statement, 1)),
                          tips: decoder.decode([String].self, from: JournalSQL.bytes(statement, 2)),
                          preview: sqlite3_column_type(statement, 3) == SQLITE_NULL ? nil :
-                            JournalPreviewChoice(key: JournalSQL.string(statement, 3)))
+                            JournalPreviewChoice(key: JournalSQL.string(statement, 3)),
+                         localSpeech: sqlite3_column_type(statement, 4) == SQLITE_NULL ? nil :
+                            JournalSQL.string(statement, 4))
     }
 
     func head(_ message: String) throws -> JournalEntry? {
@@ -377,7 +382,12 @@ actor JournalLocal {
 
     private func index(_ db: JournalSQL, _ event: JournalRecord, verified: Data? = nil) throws {
         let body = event.body
-        var text = [body.title, body.text, body.label, body.transcript].compactMap { $0 }.joined(separator: "\n")
+        var transcript = body.transcript
+        if body.kind == .voice, let file = body.file, transcript?.trimmingCharacters(in: .journalSpaces).isEmpty != false {
+            transcript = try db.one("SELECT value FROM settings WHERE key=?",
+                                    [.s(Self.speechKey + event.message + ":" + file.digest)])
+        }
+        var text = [body.title, body.text, body.label, transcript?.isEmpty == false ? transcript : nil].compactMap { $0 }.joined(separator: "\n")
         if let photos = body.photos { for photo in photos { text += "\n" + photo.name } }
         if body.kind == .document, let file = body.file,
            try db.one("SELECT 1 FROM search WHERE message=?", [.s("doc:" + file.digest)]) == nil {
@@ -595,6 +605,52 @@ actor JournalLocal {
         if indexWinner && winner.id == record.id { try index(db, winner) }
         if local && !sampleOnly { try db.run("INSERT INTO pending VALUES(?,?)", [.i(record.clock), .s(record.id)]) }
         return true
+    }
+
+    /// Seek over voice heads only, newest first. Skip unavailable recordings
+    /// without scheduling network fetches. Yield the store between short
+    /// indexed reads so a long archive never monopolizes foreground queries.
+    func nextSpeech(before edge: JournalRecord?, skipping failed: Set<String>) async throws -> JournalRecord? {
+        var cursor = edge
+        while true {
+            try Task.checkCancellation()
+            let page = try page(kind: .voice, edge: cursor, limit: 16)
+            for entry in page.reversed() where entry.needsSpeech && !failed.contains(entry.event.id) {
+                guard let file = entry.body.file,
+                      try database().one("SELECT 1 FROM objects WHERE digest=? AND length(content)=?",
+                                         [.s(file.digest), .i(Int64(file.size))]) != nil else { continue }
+                return entry.event
+            }
+            guard page.count == 16 else { return nil }
+            cursor = page.first?.event
+            await Task.yield()
+        }
+    }
+
+    /// Automatic recognition produces device-local search data. It neither
+    /// competes with offline edits nor adds a new revision while browsing.
+    /// A successful empty result caches silence. Failed reads and cancelled
+    /// inference remain retryable when the file arrives or the app resumes.
+    func recognize(_ event: JournalRecord, using infer: @Sendable (Data) async throws -> String) async throws -> JournalEntry? {
+        guard event.body.kind == .voice, let file = event.body.file,
+              let current = try head(event.message), current.body.file == file else { return nil }
+        guard current.needsSpeech else { return current }
+        try Task.checkCancellation()
+        // Use verified local bytes only. Recognition cannot request a download.
+        let audio = try readObject(database(), file).get()
+        let result = try await infer(audio).trimmingCharacters(in: .journalSpaces)
+        try Task.checkCancellation()
+        guard result.utf16.count <= 32_768 else { throw JournalProblem.tooLarge }
+        let db = try database()
+        return try db.transaction {
+            guard let latest = try head(event.message), latest.body.file == file else { return nil }
+            guard latest.needsSpeech else { return latest }
+            try Task.checkCancellation()
+            try db.run("INSERT INTO settings VALUES(?,?)",
+                       [.s(Self.speechKey + event.message + ":" + file.digest), .s(result)])
+            try index(db, latest.event)
+            return try head(event.message)
+        }
     }
 
     /// Recognition may finish after a caption edit or a sync. Add the text to

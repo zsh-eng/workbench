@@ -106,12 +106,13 @@ as you record. Words can change as you speak. These on-device previews
 are discarded when you stop or cancel. If recognition falls behind, the
 audio continues recording. Stop to listen before sending.
 
-Tap the transcript button on a sent voice message to run full recognition
-on the saved audio in the same build. Tap again
-to cancel a running job or fold a finished transcript. Long-press the
-message to copy the transcript. It is a searchable revision of the same
-message, with the original audio and caption intact. Sync, if enabled,
-includes the transcript. Other builds can display saved transcripts.
+The TinyASR build transcribes saved voice messages automatically on this
+device. New sends and visible clips go first. While Journal is open it
+works through older recordings one at a time. A chevron appears
+only when there are words to show. Tap to expand or fold, or long-press
+the message to copy the transcript. Automatic results are searchable on
+this device. They stay out of synced edits and Journal exports. Existing
+transcripts saved as revisions still travel with their messages.
 
 A selected Apple Maps place supplies its name. Otherwise iOS can look up
 a suggested name or address after you confirm the pin. This sends the
