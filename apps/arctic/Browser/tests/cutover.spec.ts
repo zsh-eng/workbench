@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { article, addText, paragraphs, phone, signUp } from "./phone";
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
@@ -135,6 +135,12 @@ test("linked images open at the tapped index and swipe without following the pub
   await lake.tap();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toHaveAccessibleName("Image 2 of 3");
+  await expect(dialog).toBeFocused();
+  await expect(dialog).toHaveCSS("outline-style", "none");
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeFocused();
+  await expect(close).toHaveCSS("outline-style", "solid");
   const current = dialog.locator("[data-current] img");
   await expect(current).toHaveAttribute("alt", "Lake");
   await page.screenshot({
@@ -162,6 +168,8 @@ test("linked images open at the tapped index and swipe without following the pub
   await expect(current).toHaveAttribute("alt", "Lake");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(lake).toBeFocused();
+  await expect(lake).toHaveCSS("outline-style", "none");
   expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThan(3);
   await page.getByRole("button", { name: "Enlarge Map" }).tap();
   await expect(dialog).toHaveAccessibleName("Image 3 of 3");
@@ -201,4 +209,39 @@ test("opening a row before its first text sync stays in the new reader", async (
     "Paragraph 24.",
   );
   await expect(page).toHaveURL("/?article=" + story.id);
+  await swipeHome(page);
 });
+
+test("a right swipe from Classic opens the shelf shown behind the article", async ({
+  page,
+}) => {
+  await page.goto("/library");
+  await page.locator(".card[data-copy] .card-title").first().tap();
+  await expect(page).toHaveURL("/read/" + story.id);
+  await swipeHome(page);
+  await expect(page).toHaveURL("/");
+});
+
+async function swipeHome(page: Page) {
+  // WebKit has no native touch-drag API in Playwright.
+  await page
+    .locator(".prose p")
+    .first()
+    .evaluate((target) => {
+      for (const [type, clientX] of [
+        ["touchstart", 90],
+        ["touchmove", 265],
+        ["touchend", 265],
+      ] as const) {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", {
+          value: type === "touchend" ? [] : [{ clientX, clientY: 310 }],
+        });
+        target.dispatchEvent(event);
+      }
+    });
+  await expect(page.locator(".shelf-tabs")).toHaveAttribute(
+    "data-page",
+    "inbox",
+  );
+}

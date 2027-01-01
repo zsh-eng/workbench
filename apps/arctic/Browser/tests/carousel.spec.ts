@@ -42,9 +42,9 @@ test("Continue reading scrolls between covers without changing the queue", async
     await page.goto("/shelf");
     const strip = page.locator(".resume-strip");
     await expect(strip.locator(".resume-art img[data-loaded]")).toHaveCount(3);
-    await expect(strip.locator(".shelf-current").nth(1)).toHaveAttribute(
-      "data-peek",
-      "",
+    await expect(strip.locator(".shelf-current strong").nth(1)).toHaveCSS(
+      "opacity",
+      "1",
     );
     const checkAxes = async () => {
       const dimensions = await strip.evaluate((el) => ({
@@ -85,6 +85,14 @@ test("Continue reading scrolls between covers without changing the queue", async
           }),
         )
         .toBeLessThan(1);
+      await expect(strip.locator(".shelf-current strong").first()).toHaveCSS(
+        "opacity",
+        "0",
+      );
+      await expect(strip.locator(".shelf-current strong").last()).toHaveCSS(
+        "opacity",
+        "1",
+      );
       expect(await page.evaluate(() => scrollY)).toBe(0);
       await page.screenshot({ path: info.outputPath("middle.png") });
       const left = await strip.evaluate((el) => el.scrollLeft);

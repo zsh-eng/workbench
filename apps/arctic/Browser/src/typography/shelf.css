@@ -528,7 +528,7 @@ body:has(.shelf-study, .shelf-settings) {
 .shelf-study[data-search] .shelf-switch {
   display: none;
 }
-@media (width<810px) {
+@media (width < 810px) {
   .shelf-study[data-search] header h1 {
     display: none;
   }
@@ -1131,9 +1131,10 @@ body:has(.shelf-study[data-colour="Dark"]) {
       .toaster .toast
     )
     .shelf-tabs:not(:has(:focus-visible)) {
-    opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(100%);
     visibility: hidden;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
   }
   main.preferences.shelf-settings,
   main.shelf-study,
@@ -1147,9 +1148,8 @@ body:has(.shelf-study[data-colour="Dark"]) {
 @media (width < 810px) and (prefers-reduced-motion: no-preference) {
   .shelf-tabs {
     transition:
-      opacity 0.15s,
-      transform 0.17s,
-      visibility 0.15s;
+      transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 260ms;
   }
   .shelf-tabs::before {
     transition: transform 0.23s cubic-bezier(0.22, 0.84, 0.26, 1.08);
@@ -1344,5 +1344,148 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
       scale: 1.12;
       rotate: -6deg;
     }
+  }
+}
+
+/* The leading button stays inside the same surface as it opens. */
+@media (width < 810px) {
+  body:has(.shelf-study) {
+    --dock-width: min(360px, 100vw - 32px);
+    --dock-side: calc((100vw - var(--dock-width)) / 2);
+    --dock-floor: max(12px, env(safe-area-inset-bottom));
+    --dock-glass: color-mix(
+      in srgb,
+      light-dark(white, #333436) 84%,
+      transparent
+    );
+    --dock-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--fg) 12%, transparent),
+      inset 0 1px 0 #ffffff19, 0 3px 14px #0002;
+    --dock-settle: cubic-bezier(0.2, 0.86, 0.24, 1.04);
+  }
+  .shelf-tabs[data-page="inbox"] {
+    --step: calc(var(--dock-width) / 3);
+    z-index: 17;
+    background: none;
+    padding: 0 0 var(--dock-floor);
+  }
+  .shelf-tabs[data-page="inbox"]::after,
+  .shelf-study header .shelf-find :is(label, .quick-paste) {
+    background: var(--dock-glass);
+    backdrop-filter: blur(22px) saturate(1.45);
+    -webkit-backdrop-filter: blur(22px) saturate(1.45);
+    box-shadow: var(--dock-shadow);
+    border-radius: 40px;
+  }
+  .shelf-tabs[data-page="inbox"]::after {
+    inset: auto auto var(--dock-floor) var(--dock-side);
+    width: var(--dock-width);
+    height: 56px;
+    z-index: -2;
+  }
+  .shelf-tabs[data-page="inbox"]::before {
+    top: 7px;
+    height: 42px;
+    z-index: -1;
+    background: color-mix(in srgb, var(--fg) 9%, transparent);
+  }
+  .shelf-tabs[data-page="inbox"] button {
+    height: 56px;
+    color: color-mix(in srgb, var(--fg) 72%, var(--bg));
+    outline-offset: -5px;
+  }
+  .shelf-tabs[data-page="inbox"] button:first-child {
+    width: var(--step);
+    color: var(--fg);
+  }
+  .shelf-tabs[data-compact]::after {
+    width: 48px;
+    height: 48px;
+  }
+  .shelf-tabs[data-compact]::before {
+    opacity: 0;
+  }
+  .shelf-tabs[data-compact] button:first-child {
+    width: 48px;
+    height: 48px;
+    align-self: end;
+  }
+  .shelf-tabs[data-compact] button:not(:first-child) {
+    visibility: hidden;
+    pointer-events: none;
+    opacity: 0;
+    scale: 0.78;
+    translate: -10px 3px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shelf-tabs[data-page="inbox"]::after {
+      transition:
+        width 370ms var(--dock-settle) 48ms,
+        height 300ms var(--dock-settle);
+    }
+    .shelf-tabs[data-compact]::after {
+      transition:
+        width 265ms cubic-bezier(0.42, 0, 0.25, 1),
+        height 265ms ease;
+    }
+    .shelf-tabs[data-page="inbox"]:not([data-sliding])::before {
+      transition:
+        opacity 160ms ease 180ms,
+        transform 230ms var(--dock-settle);
+    }
+    .shelf-tabs[data-compact]:not([data-sliding])::before {
+      transition-delay: 0ms;
+    }
+    .shelf-tabs[data-page="inbox"] button:first-child {
+      transition:
+        width 320ms var(--dock-settle),
+        height 280ms ease;
+    }
+    .shelf-tabs[data-page="inbox"] button:not(:first-child) {
+      transition:
+        opacity 155ms,
+        scale 250ms var(--dock-settle),
+        translate 250ms var(--dock-settle),
+        visibility 150ms;
+      transition-delay: 117ms;
+    }
+    .shelf-tabs[data-page="inbox"] button:last-child {
+      transition-delay: 186ms;
+    }
+    .shelf-tabs[data-compact] button:not(:first-child) {
+      transition-delay: 0ms;
+      transition-duration: 100ms;
+    }
+    .shelf-tabs[data-compact] button:nth-child(2) {
+      transition-delay: 50ms;
+    }
+  }
+}
+.shelf-underlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  transform: translateX(calc((var(--back-x) - 100vw) * 0.22));
+}
+.shelf-underlay .shelf-find {
+  display: none;
+}
+/* Clip the moving page before its overflow can enlarge the
+   layout viewport and reflow the shelf behind it. */
+html[data-swipe-home] #root {
+  overflow-x: clip;
+}
+html[data-swipe-home] .type-study {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  background: var(--bg);
+  transform: translateX(var(--back-x));
+  box-shadow: -5px 0 24px #0002;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-swipe-home="settle"] :is(.type-study, .shelf-underlay) {
+    transition: transform 200ms cubic-bezier(0.22, 0.7, 0.26, 1);
   }
 }

@@ -103,8 +103,8 @@ export function ContinueStrip({
     const resize = new ResizeObserver(measure);
     const root = track.current!;
     resize.observe(root);
-    // The next image hints that the strip scrolls. Fade its clipped title
-    // until enough of the card is in view to read it.
+    // Only the opening title fades as it returns from the left.
+    // Incoming cards carry their text throughout the swipe.
     const visible = new IntersectionObserver(
       (entries) => {
         for (const entry of entries)
@@ -115,7 +115,7 @@ export function ContinueStrip({
       },
       { root, threshold: 0.48 },
     );
-    for (const card of root.children) visible.observe(card);
+    if (root.firstElementChild) visible.observe(root.firstElementChild);
     return () => {
       resize.disconnect();
       visible.disconnect();

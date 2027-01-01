@@ -310,6 +310,7 @@ export function ShelfPaste({ onShow }: { onShow: () => void }) {
       <button
         type="button"
         className="quick-paste"
+        aria-label={quick.available ? "Paste" : "Add link"}
         disabled={quick.waiting}
         aria-busy={quick.waiting}
         onClick={quick.paste}
@@ -317,12 +318,12 @@ export function ShelfPaste({ onShow }: { onShow: () => void }) {
         {quick.available ? (
           <>
             <Clipboard size={16} />
-            Paste
+            <span>Paste</span>
           </>
         ) : (
           <>
             <Plus size={16} />
-            Add link
+            <span>Add link</span>
           </>
         )}
       </button>
