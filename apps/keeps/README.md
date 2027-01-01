@@ -15,6 +15,7 @@ Projects using this:
 
 For the photo-browser project, start with [the practical protocol guide](docs/practical-photo-browser-guide.md):
 connection diagrams, caching examples, transfer rules, and the next prototype steps.
+The [Frame Link extraction plan](docs/frame-link-extraction.md) maps the native apps' dependencies and the proposed move to Workbench.
 
 ## Frame Link for iPhone
 
