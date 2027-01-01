@@ -71,6 +71,9 @@ struct HistoryDialTests {
         }
         precondition(target(500) == nil && target(1078) == nil)
         precondition(target(1079) == 862 && target(499) == 282)
+        // A nearly fitting note may need its last few points of travel.
+        precondition(HistoryViewport.destination(line: CGRect(x: 22, y: 570, width: 1, height: 20),
+                                                 start: 0, height: 564, limit: 30) == 30)
         precondition(target(230) == 0 && target(272) == 55)
         precondition(target(30) == 0 && target(3000) == 2400)
         precondition(HistoryViewport.destination(line: .null, start: 0, height: 600, limit: 900) == nil)
