@@ -58,16 +58,11 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
     }).records,
   ]);
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
 
   const archive = async (title: string) => {
-    await page.getByRole("button", { name: `More for ${title}` }).click();
-    const sheet = page.getByRole("dialog", { name: `Actions for ${title}` });
-    // It takes focus once it rests.
-    await eventually(() =>
-      page.evaluate(() => !!document.activeElement?.closest("[role=dialog]")),
-    ).toBe(true);
-    await sheet.getByRole("button", { name: "Archive" }).click();
+    await page.locator(TITLE, { hasText: title }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
     await expect(page.locator(TITLE, { hasText: title })).toHaveCount(0);
   };
 
@@ -75,13 +70,13 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
   const toast = page.getByRole("status", { name: "Notifications" });
   await expect(toast).toContainText("Archived");
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
 
   // ⌘Z or Ctrl+Z undoes while Undo is on offer.
   await archive("Brash ice");
   await expect(toast).toContainText("Archived");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
   await expect(toast).toContainText("Back in Inbox");
 
   // Two archives share one toast, which counts them. Its Undo takes both
@@ -93,8 +88,9 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
   await archive("Brash ice");
   const same = toast.locator(".toast[data-probe]");
   await expect(same).toContainText("2 archived");
-  await same.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".card")).toHaveCount(2);
+  // Hover holds a toast open. Complete the phone gesture with a tap.
+  await same.getByRole("button", { name: "Undo" }).tap();
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
   await expect(same).toContainText("Back in Inbox");
   await expect(same.getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(toast.locator(".toast")).toHaveCount(0);
@@ -107,7 +103,7 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
 test("a sheet closes every way, from each place it rests, without an error", async ({
   page,
   context,
-}, info) => {
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   const floe = article("https://example.com/floe", {
@@ -166,35 +162,7 @@ test("a sheet closes every way, from each place it rests, without an error", asy
     expect(errors, `closed by ${way}${from}`).toEqual([]);
   };
 
-  // A sheet that fits its content.
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(2);
-  const more = page.getByRole("button", { name: "More for Brash ice" });
-  for (const way of Object.keys(ways))
-    await close(await open(more, "Actions for Brash ice"), way);
-  const actions = await open(more, "Actions for Brash ice");
-  await page.screenshot({ path: info.outputPath("article-tray.png") });
-  const centres = await actions
-    .locator(".action-group")
-    .last()
-    .evaluate((group) => {
-      const bottomLeft = (el: Element) => {
-        const box = el.getBoundingClientRect();
-        const radius = parseFloat(getComputedStyle(el).borderBottomLeftRadius);
-        return { x: box.left + radius, y: box.bottom - radius };
-      };
-      return [
-        bottomLeft(group),
-        bottomLeft(group.closest(".detent-sheet-content")!),
-      ] as const;
-    });
-  expect(centres[0].x).toBeCloseTo(centres[1].x, 0);
-  expect(centres[0].y).toBeCloseTo(centres[1].y, 0);
-  await actions.getByRole("button", { name: "Archive" }).click();
-  await expect(actions).toHaveCount(0);
-  await expect(page.locator(TITLE, { hasText: "Brash ice" })).toHaveCount(0);
-  expect(errors, "closed by Archive").toEqual([]);
-
   // A sheet with a detent, from the detent and from full height.
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");

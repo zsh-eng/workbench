@@ -1,8 +1,7 @@
 # Magazine: the library for wide touch screens
 
-A third library layout, beside Cards and List, where each link's og:image
-carries the card. Status: built (October 2026); the default on touch
-screens wider than a phone.
+This design record describes the retired Magazine layout for saved links.
+See [Magazines](../README.md#magazines) for the current issue browser.
 
 ## What an iPad shows today
 

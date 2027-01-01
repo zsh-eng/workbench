@@ -14,9 +14,11 @@ import { typing } from "../Palette";
 
 export function ReaderKeys({
   article,
+  step,
   back,
 }: {
   article: Article;
+  step: (by: 1 | -1) => boolean;
   back: () => void;
 }) {
   const desk = useDesk();
@@ -36,10 +38,15 @@ export function ReaderKeys({
         return;
       const key = event.key.toLowerCase();
       if (key === "escape") back();
+      else if (!desk && (key === "j" || key === "k" || key === "n"))
+        step(key === "k" ? -1 : 1);
       else if (key === "f" && article.saved) void actions.favourite(article);
       else if (key === "e" && article.saved) {
         void actions.archive(article);
-        if (!article.archived) (desk?.afterLeave ?? back)();
+        if (!article.archived) {
+          if (desk) desk.afterLeave();
+          else if (!step(1)) back();
+        }
       } else if (key === "n" && desk?.next) desk.step(1);
       else if (key === "o")
         window.open(article.url, "_blank", "noopener,noreferrer");
@@ -48,7 +55,7 @@ export function ReaderKeys({
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [article, back, desk, actions]);
+  }, [article, back, desk, actions, step]);
   return null;
 }
 

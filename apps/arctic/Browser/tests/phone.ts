@@ -7,15 +7,10 @@ import {
 import { createHash } from "node:crypto";
 import { xxh64 } from "../src/sync/xxh64";
 
-/** An article's title in the library: a card's, or a row's in the wide list. */
-export const TITLE = ":is(.card-title, .row-title)";
+export const TITLE = ".shelf-main .shelf-link strong";
 
-/**
- * Saves a link from the wide library's one field: typed, then Enter.
- * A phone saves from its Save a link button instead.
- */
 export async function saveInField(page: Page, url: string) {
-  const field = page.getByPlaceholder("Search or paste a link");
+  const field = page.getByRole("searchbox", { name: "Search articles" });
   await field.fill(url);
   await field.press("Enter");
 }

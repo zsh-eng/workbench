@@ -100,11 +100,6 @@
 
 /* Let the moving row and colour reach the glass. Keep the text on its
    original grid, including the wider margin on a single-column tablet. */
-.grid[data-layout="list"] .swipe-track {
-  --swipe-inset: var(--gutter);
-  --action-gap: 0px;
-  border-radius: 0;
-}
 @media (width < 810px) {
   :is(.shelf-main, .shelf-queue) .swipe-track {
     --swipe-inset: max(20px, 50vw - 290px);

@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
-import { useSession, useStatusText } from "../state";
+import { countKept, downloadAll, stopDownload, useOffline } from "../offline";
+import { useArticles, useSession, useStatusText } from "../state";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   BookOpen,
-  Library,
+  CloudDownload,
   History,
   Clock,
   FileText,
@@ -44,7 +45,6 @@ function Account() {
     ["History", "/history", History],
     ["Reading time", "/reading", Clock],
     ["Article text", "/copies", FileText],
-    ["Classic library", "/library", Library],
   ] as const;
   return (
     <PreferenceGroup title="Account" caption={session.account.email}>
@@ -58,7 +58,12 @@ function Account() {
         <span className="pref-value">{status.label}</span>
       </button>
       {links.map(([name, path, icon]) => (
-        <Link key={path} className="preference-row" to={path}>
+        <Link
+          key={path}
+          className="preference-row"
+          to={path}
+          state={path === "/history" ? { fromSettings: true } : undefined}
+        >
           <PreferenceIcon icon={icon} />
           <span className="pref-label">{name}</span>
           <ChevronRight aria-hidden size={16} />
@@ -224,6 +229,7 @@ export function ShelfSettings({
           change={(compact) => change({ compact })}
         />
       </PreferenceGroup>
+      {connected && <OfflineSection />}
       {connected && <Account />}
     </main>
   );
@@ -287,3 +293,69 @@ export function ReaderPreferences({
     </PreferenceGroup>
   );
 }
+
+function OfflineSection() {
+  const session = useSession();
+  const articles = useArticles();
+  const offline = useOffline();
+  const missing = offline.total - offline.kept;
+  useEffect(() => {
+    if (!offline.running) void countKept(session, articles);
+  }, [session, articles, offline.running]);
+  return (
+    <PreferenceGroup
+      title="Offline"
+      caption="Article text downloads after each sync. Images need an internet connection."
+    >
+      <div className="offline">
+        <PreferenceIcon icon={CloudDownload} />
+        <div className="offline-status">
+          <strong>
+            {offline.kept.toLocaleString()} of {offline.total.toLocaleString()}
+          </strong>{" "}
+          {offline.total === 1 ? "text" : "texts"} on this device
+          {offline.bytes > 0 && <span> · {megabytes(offline.bytes)}</span>}
+          {offline.failed > 0 && (
+            <span> · {offline.failed} could not download</span>
+          )}
+        </div>
+        {(offline.running || missing > 0) && (
+          <progress
+            max={offline.total || 1}
+            value={offline.kept}
+            aria-label="Texts on this device"
+          />
+        )}
+        <div className="row-actions">
+          {!offline.running && !missing ? (
+            <button
+              type="button"
+              disabled
+              className="download-ready"
+              aria-label="All text is on this device"
+            >
+              {offline.total ? "Ready offline" : "No saved articles"}
+            </button>
+          ) : offline.running ? (
+            <button type="button" className="button" onClick={stopDownload}>
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => void downloadAll(session, articles)}
+            >
+              {`Download ${missing.toLocaleString()} ${missing === 1 ? "text" : "texts"}`}
+            </button>
+          )}
+        </div>
+      </div>
+    </PreferenceGroup>
+  );
+}
+
+const megabytes = (bytes: number) =>
+  bytes < 1_000_000
+    ? `${Math.max(1, Math.round(bytes / 1000))} kB`
+    : `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`;

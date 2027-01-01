@@ -301,7 +301,7 @@ async function open(context: BrowserContext, page: Page, offline: boolean) {
   const navigation = page
     .goto(APP, { waitUntil: "commit", timeout: CAP_MS })
     .catch(() => {});
-  const cardTitle = page.locator(".card-title").first();
+  const cardTitle = page.locator(".shelf-main .shelf-link strong").first();
   const cards = await time(
     cardTitle.waitFor({ state: "visible", timeout: CAP_MS }),
     started,
@@ -376,16 +376,18 @@ async function main() {
           const page = context.pages()[0] ?? (await context.newPage());
           await page.goto(APP);
           await page.evaluate(() => navigator.serviceWorker.ready);
-          await page.locator(".card-title").first().waitFor();
+          await page
+            .locator(".shelf-main .shelf-link strong")
+            .first()
+            .waitFor();
           await page.goto(`${APP}/settings`);
-          await page.getByRole("button", { name: /^Download/ }).click();
-          await page
-            .locator(".offline-status")
-            .getByText(/of \d+ texts/)
-            .waitFor();
-          await page
-            .getByRole("button", { name: "All text is on this device" })
-            .waitFor();
+          const download = page.getByRole("button", { name: /^Download/ });
+          const ready = page.getByRole("button", {
+            name: "All text is on this device",
+          });
+          await download.or(ready).waitFor();
+          if (await download.isVisible()) await download.click();
+          await ready.waitFor();
           // The worker keeps the shell after each page: let it finish.
           await sleep(1_000);
           await page.goto("about:blank");

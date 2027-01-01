@@ -97,6 +97,11 @@ export async function publisher(options: { delayMs?: number } = {}) {
     /** A paywall's teaser: 8 paragraphs, marked `isAccessibleForFree: false`. */
     teaser: `${origin}/stories/teaser`,
     hits,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        // A browser can leave a speculative connection open after a reload.
+        server.closeAllConnections();
+      }),
   };
 }

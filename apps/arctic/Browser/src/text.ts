@@ -84,12 +84,7 @@ export function articleText(session: Session, article: Article) {
   return work;
 }
 
-/**
- * Reads, cleans, and decodes ahead of a likely open, so the page appears with
- * its text and cover in the first frame. A pointer that rests on a card, a
- * touch that starts on it, or a card on screen while the browser is idle all
- * start it; a second start is free.
- */
+/** Start text and cover together when opening an article by URL. */
 export function prefetch(session: Session, article: Article) {
   if (article.copy && !pending.has(keyOf(article)))
     void articleText(session, article);
@@ -104,26 +99,6 @@ export function prefetch(session: Session, article: Article) {
     });
     for (const old of [...images.keys()].slice(0, -KEEP)) images.delete(old);
   }
-}
-
-/**
- * What idle time may prefetch: the texts this browser keeps, and the first
- * few on screen from the network, as the phone preloads its visible rows.
- * With Save-Data on, the network waits for a sign of intent.
- */
-export async function idlePrefetchable(session: Session, articles: Article[]) {
-  const saveData =
-    (navigator as Navigator & { connection?: { saveData?: boolean } })
-      .connection?.saveData === true;
-  const kept = await session.keptFiles();
-  let fetched = 0;
-  return articles.filter(
-    (article) =>
-      !article.copy ||
-      kept.has(article.copy.file) ||
-      pending.has(keyOf(article)) ||
-      (!saveData && fetched++ < 6),
-  );
 }
 
 /**

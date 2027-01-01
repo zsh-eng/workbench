@@ -72,25 +72,16 @@ async function swipeDown(page: Page, sheet: Locator) {
   await expect(sheet).toHaveCount(0);
 }
 
-const more = (page: Page) =>
-  page.getByRole("button", { name: "More for A floe at dawn" });
 const textAndTheme = (page: Page) =>
   page
     .getByRole("navigation", { name: "Reading controls" })
     .getByRole("button", { name: "Typography" });
 
-test("In a 500 px window, sheets stay phone sheets, and a swipe down closes each", async ({
+test("In a 500 px window, swiping down closes the phone typography sheet", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 500, height: 1024 });
   await page.goto("/library");
-  const actions = await open(page, more(page), "Actions for A floe at dawn");
-  const box = await measure(actions);
-  expect(box.layout).toBe("phone");
-  // Within its phone width, on the bottom edge.
-  expect(box.width).toBeLessThan(500);
-  await swipeDown(page, actions);
-
   // Text and theme rests at a detent, part of it below the screen.
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
@@ -104,30 +95,36 @@ for (const size of [
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
 ])
-  test(`An iPad window at ${size.width}×${size.height} gets the article menu by its button, not a sheet`, async ({
+  test(`An iPad window at ${size.width}×${size.height} can open the shelf context menu`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
     await page.goto("/library");
-    await more(page).click();
+    await page.locator(TITLE).click({ button: "right" });
     await expect(page.getByRole("menu")).toBeVisible();
     await expect(page.locator(".detent-sheet-overlay")).toHaveCount(0);
   });
 
-// The wide library's masthead and field need an expanded width (840 px)
-// and a window taller than a phone on its side (480 px);
-// packages/elements/docs/SIZE_CLASSES.md.
-for (const [width, height, wide] of [
-  [820, 1180, false],
-  [1024, 1366, true],
-  [1008, 532, true],
-  [844, 390, false],
+for (const [width, height] of [
+  [768, 1024],
+  [820, 1180],
+  [1024, 1366],
+  [1008, 532],
+  [844, 390],
 ] as const)
-  test(`At ${width}×${height} the library ${wide ? "has" : "has no"} masthead`, async ({
+  test(`At ${width}×${height} the shelf keeps the queue and settings accessible`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/library");
-    await expect(page.getByText("A floe at dawn")).toBeVisible();
-    await expect(page.locator(".masthead")).toHaveCount(wide ? 1 : 0);
+    await expect(page.locator(TITLE)).toHaveText("A floe at dawn");
+    await expect(
+      page.locator(width < 810 ? ".shelf-switch" : ".shelf-queue"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Settings", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
   });

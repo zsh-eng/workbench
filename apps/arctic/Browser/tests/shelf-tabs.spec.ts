@@ -131,11 +131,9 @@ test("desktop settings expose adjustments in place and narrow windows use sheets
   await expect(button("Georgia")).toHaveAttribute("aria-pressed", "true");
   await page.goto("/settings");
   await expect(page.locator(".pref-inline")).toHaveCount(3);
-  await page.getByRole("radio", { name: "Flexoki" }).check({ force: true });
+  await expect(page.locator(".shelf-settings")).toBeVisible();
   await button("Larger text").click();
-  await page
-    .getByRole("radio", { name: "List", exact: true })
-    .check({ force: true });
+  await page.getByRole("switch", { name: "Compact list" }).click();
   await expect(page.locator("dialog")).toHaveCount(0);
 });
 

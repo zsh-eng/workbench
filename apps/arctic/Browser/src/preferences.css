@@ -302,9 +302,6 @@ body:has(.pref-sheet[open]) {
   .preferences .pref-sheet {
     margin: auto auto max(12px, env(safe-area-inset-bottom));
   }
-  .preference-caption:has(.layout-hint) {
-    display: none;
-  }
 }
 @media (width<370px) {
   main.preferences {

@@ -29,8 +29,7 @@ test("queue, conflicting moves, offline DNF and progress travel between two brow
   for (const item of [first, second])
     await addText(context.request, item, paragraphs(80));
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(2);
-  await page.getByRole("link", { name: "Reading shelf" }).click();
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(2);
   for (const name of ["The open sea", "Notes on paper"])
     await page.getByRole("button", { name: "Add to queue: " + name }).click();
   await page.getByRole("button", { name: "Queue 2" }).click();
@@ -163,7 +162,9 @@ test("swipe reveals, reverses, cancels and commits only on release", async ({
     ),
   );
   await page.goto("/library");
-  await expect(page.locator(".card[data-id]")).toHaveCount(titles.length);
+  await expect(page.locator(".shelf-main .swipe-track[data-id]")).toHaveCount(
+    titles.length,
+  );
   const client = await context.newCDPSession(page);
   const touch = async (
     type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
@@ -233,9 +234,13 @@ test("swipe reveals, reverses, cancels and commits only on release", async ({
   await touch("touchEnd");
   await expect(row).toHaveAttribute("data-open", "-1");
   await expectOpaqueExit(() => row.locator(".swipe-action.archive").tap());
-  await expect(page.locator(".card[data-id]")).toHaveCount(titles.length - 1);
+  await expect(page.locator(".shelf-main .swipe-track[data-id]")).toHaveCount(
+    titles.length - 1,
+  );
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".card[data-id]")).toHaveCount(titles.length);
+  await expect(page.locator(".shelf-main .swipe-track[data-id]")).toHaveCount(
+    titles.length,
+  );
   await page.evaluate(() =>
     Promise.all(
       document
@@ -251,13 +256,14 @@ test("swipe reveals, reverses, cancels and commits only on release", async ({
   await swipe(76, 208);
   await expect(row).toHaveAttribute("data-armed", "");
   await touch("touchEnd");
-  await expect(page.getByText("Added to queue", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Reading shelf" }).click();
+  await expect(page.locator(".shelf-feedback")).toContainText("queue");
   const queue = (n: number) =>
     page.getByRole("button", { name: "Queue " + n, exact: true });
   await expect(queue(1)).toBeVisible();
   await fullWidth();
-  expect((await row.locator(".shelf-link").boundingBox())!.x).toBe(20);
+  await expect
+    .poll(async () => (await row.locator(".shelf-link").boundingBox())!.x)
+    .toBe(20);
   await swipe(76, 216);
   await touch("touchEnd");
   await expect(queue(0)).toBeVisible();

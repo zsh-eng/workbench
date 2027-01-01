@@ -5,7 +5,6 @@ import {
   useMatch,
   useParams,
   useLocation,
-  Navigate,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
@@ -18,6 +17,7 @@ import {
   useCopiesRestored,
   useDerived,
   useSession,
+  useLinksRestored,
   useSyncing,
   useRestoring,
   reportError,
@@ -67,6 +67,7 @@ function Tracking({
 export function Component() {
   const session = useSession();
   const shelf = !useMatch("/typography");
+  const linksReady = useLinksRestored();
   const copiesReady = useCopiesRestored();
   const syncing = useSyncing();
   const waitingForCopies = !copiesReady && syncing && navigator.onLine;
@@ -76,7 +77,8 @@ export function Component() {
   );
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const notebook = params.get("view") === "highlights";
+  const historyPage = !!useMatch("/history");
+  const notebook = !historyPage && params.get("view") === "highlights";
   const { id } = useParams();
   const desk = useDesk();
   const actions = useActions();
@@ -87,7 +89,7 @@ export function Component() {
     tag?: string;
     find?: { query: string; sensitive: boolean };
   };
-  const current = id ?? params.get("article") ?? "";
+  const current = historyPage ? "" : (id ?? params.get("article") ?? "");
   const back = () => {
     if (from && location.key !== "default") void navigate(-1);
     else void navigate(from ?? "/");
@@ -118,7 +120,13 @@ export function Component() {
   );
   usePageTitle(
     active?.title ??
-      (notebook ? "Highlights" : shelf ? "Reading shelf" : "Typography"),
+      (historyPage
+        ? "History"
+        : notebook
+          ? "Highlights"
+          : shelf
+            ? "Reading shelf"
+            : "Typography"),
   );
   const read = async (id: string) => {
     const article = library.find((a) => a.id === id)!;
@@ -126,12 +134,20 @@ export function Component() {
     if (!text || "error" in text) throw new Error("Missing copy");
     return text.html;
   };
-  // Bookmarks created by the classic library include folder filters.
-  if (shelf && !id && (params.has("topic") || params.has("q")))
-    return <Navigate replace to={"/library?" + params.toString()} />;
+  // Existing bookmarks seed the same view and filters as the shelf controls.
+  const view = params.get("view");
+  const folder = view === "kept" || view === "archived" ? view : undefined;
+  const query = historyPage ? undefined : params.get("q") || undefined;
+  const topic = historyPage ? undefined : params.get("topic") || undefined;
+  const bookmark = {
+    ...(query && { q: query }),
+    ...(topic && { topic }),
+    ...(folder && { view: folder }),
+  };
   if (shelf) sortFolder(articles, "saved");
   const samples = articles.map(
-    ({ id, title, url, copy, tags, image, favicon }) => ({
+    ({ id, title, subtitle, url, copy, tags, image, favicon }) => ({
+      subtitle,
       image,
       favicon,
       id,
@@ -149,7 +165,7 @@ export function Component() {
     ) : (
       <p className="quiet-page">No saved articles with text yet.</p>
     );
-  if (restoring && !articles.length)
+  if (restoring && historyPage && !library.length)
     return (
       <p className="quiet-page" role="status">
         Opening library…
@@ -179,12 +195,13 @@ export function Component() {
       { status: outcome(a, records.get(a.id)), kept: a.favourite },
     ]),
   );
-  const onMagazines = !current && params.get("view") === "magazines";
+  const onMagazines =
+    !historyPage && !current && params.get("view") === "magazines";
   const home = () => void setParams({});
   const magazines = editions.length
     ? {
         open: () =>
-          id
+          id || historyPage
             ? void navigate("/shelf?view=magazines")
             : void setParams({ view: "magazines" }),
         view: onMagazines ? (
@@ -208,7 +225,35 @@ export function Component() {
       account={{
         session,
         library,
+        folder,
+        query,
+        linksReady,
+        clearBookmark:
+          folder || query || topic
+            ? (keepFolder) =>
+                void setParams(keepFolder && folder ? { view: folder } : {}, {
+                  replace: true,
+                  preventScrollReset: true,
+                })
+            : undefined,
+        restoring: restoring && (syncing || !library.length),
+        copiesReady,
+        archive: (id) => {
+          const article = library.find((a) => a.id === id);
+          if (article && !article.archived) void actions.archive(article);
+        },
+        remove: (id) => {
+          const article = library.find((a) => a.id === id);
+          if (article) void actions.remove(article);
+        },
         pending,
+        historyBack: historyPage
+          ? () =>
+              location.state?.fromSettings
+                ? void navigate(-1)
+                : void navigate("/")
+          : undefined,
+        topic,
         tag,
         find,
         returnToArticle:
@@ -229,7 +274,7 @@ export function Component() {
             void actions.remove(active);
             if (desk) desk.afterLeave();
             else
-              void setParams(notebook ? { view: "highlights" } : {}, {
+              void setParams(notebook ? { view: "highlights" } : bookmark, {
                 replace: true,
               });
           },
@@ -264,13 +309,17 @@ export function Component() {
               }
             : undefined,
           step: desk ? () => desk.step(1) : undefined,
-          keys: (
+          keys: (step) => (
             <ReaderKeys
+              step={step}
               article={active}
               back={
                 id
                   ? back
-                  : () => void setParams(notebook ? { view: "highlights" } : {})
+                  : () =>
+                      void setParams(
+                        notebook ? { view: "highlights" } : bookmark,
+                      )
               }
             />
           ),
@@ -310,6 +359,13 @@ export function Component() {
       current={current}
       passage={passage}
       navigate={(id, replace, passage, keepNotebook = notebook) => {
+        if (historyPage) {
+          if (id === "settings" && location.state?.fromSettings)
+            void navigate(-1);
+          else if (id === "settings") void navigate("/shelf?article=settings");
+          else void navigate(id ? "/read/" + id : "/");
+          return;
+        }
         if (desk) {
           if (!id) back();
           else if (id === "settings")
@@ -322,6 +378,7 @@ export function Component() {
         }
         void setParams(
           {
+            ...bookmark,
             ...(keepNotebook && { view: "highlights" }),
             ...(id && { article: id }),
           },

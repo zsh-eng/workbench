@@ -1,4 +1,3 @@
-import { isTabletScreen, widthClass } from "@workbench/elements/size-class";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -15,7 +14,6 @@ export type Settings = {
   width: "narrow" | "normal" | "wide";
   align: "left" | "justify";
   autoHide: boolean;
-  layout: "cards" | "list" | "magazine";
   /** Download every saved text after each sync. */
   offline: boolean;
 };
@@ -31,15 +29,6 @@ const DEFAULT_SETTINGS: Settings = {
   width: "normal",
   align: "left",
   autoHide: true,
-  // A phone shows more of the library as a list; a tablet, such as an
-  // iPad, shows each link's picture (docs/MAGAZINE.md). The shared size
-  // classes decide (@workbench/elements/size-class).
-  layout:
-    widthClass() === "compact"
-      ? "list"
-      : isTabletScreen()
-        ? "magazine"
-        : "cards",
   offline: false,
 };
 

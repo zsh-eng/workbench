@@ -2,6 +2,14 @@ import { useState, type ComponentProps } from "react";
 import { coverSource, keepCover } from "./coverCache";
 import { isCover } from "./text";
 
+// WebKit can report the rendered dimensions of an SVG thumbnail.
+function sizedByBox(image: HTMLImageElement) {
+  return (
+    image.naturalWidth === image.clientWidth ||
+    image.naturalHeight === image.clientHeight
+  );
+}
+
 export function Cover({
   src,
   eager,
@@ -28,14 +36,36 @@ export function Cover({
       referrerPolicy="no-referrer"
       // A cover already in memory shows at once; one from the network fades in.
       ref={(image) => {
-        // A picture already in memory shows, or gives way, before paint.
-        if (!image?.complete || !image.naturalWidth) return;
+        // Reject known icons before paint. Leave ambiguous sizes to onLoad.
+        // Reattaching the ref during a resize must not reclassify a cover
+        // whose intrinsic size we already checked.
+        if (
+          !image?.complete ||
+          !image.naturalWidth ||
+          image.hasAttribute("data-loaded")
+        )
+          return;
         if (isCover(image)) loaded(image);
-        else onFail();
+        else if (image.clientWidth && !sizedByBox(image)) onFail();
       }}
       onLoad={(event) => {
         const image = event.currentTarget;
-        if (!isCover(image)) return onFail();
+        if (!isCover(image)) {
+          // Check its intrinsic size before rejecting it as a publisher icon.
+          if (!sizedByBox(image)) return onFail();
+          const probe = new Image();
+          probe.referrerPolicy = "no-referrer";
+          probe.onload = () => {
+            if (!image.isConnected || image.src !== probe.src) return;
+            if (!isCover(probe)) return onFail();
+            loaded(image);
+            if (failed !== src)
+              void keepCover(image, src, kind).catch(() => {});
+          };
+          probe.onerror = onFail;
+          probe.src = image.src;
+          return;
+        }
         loaded(image);
         if (failed !== src) void keepCover(image, src, kind).catch(() => {});
       }}
@@ -47,10 +77,7 @@ export function Cover({
   );
 }
 
-/** A picture that arrived; a square or tall one shows whole in a magazine. */
 function loaded(image: HTMLImageElement) {
-  if (image.naturalWidth / image.naturalHeight < 1.6)
-    image.dataset.shape = "upright";
   image.dataset.loaded = "";
 }
 

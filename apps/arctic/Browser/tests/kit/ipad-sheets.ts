@@ -48,19 +48,13 @@ async function swipeAway(page: Page, context: BrowserContext, name: string) {
 }
 
 /**
- * agent-kit `--steps`, after `account.ts`: opens the article's menu and
- * swipes it away, then opens the article and its Typography sheet, and
- * swipes that away. A window narrower than 600 px shows them as sheets.
+ * Check the reader typography sheet on a narrow iPad.
  */
 export default async function ipadSheets({ page, context }: KitContext) {
-  await page.locator(".card").first().waitFor();
+  await page.locator(".shelf-row").first().waitFor();
   await page.waitForTimeout(400);
-  await page.getByRole("button", { name: "More for A floe at dawn" }).click();
-  await rested(page);
-  await page.waitForTimeout(500);
-  await swipeAway(page, context, "Actions for A floe at dawn");
   await page
-    .locator(":is(.card-title, .row-title)", { hasText: "A floe at dawn" })
+    .locator(".shelf-main .shelf-link strong", { hasText: "A floe at dawn" })
     .click();
   await page.locator(".prose").getByText("Paragraph 12.").waitFor();
   await page

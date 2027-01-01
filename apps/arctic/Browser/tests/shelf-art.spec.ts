@@ -136,7 +136,7 @@ test("reduced motion keeps a static title and a failed preview clears the reserv
   await expect(row.locator("strong")).toHaveCSS("animation-name", "none");
   await expect(row.locator("small")).toHaveText("example.com · Fetching…");
   await route.abort("internetdisconnected");
-  await expect(row.locator("small")).toHaveText("example.com");
+  await expect(row.locator("small")).toHaveText("example.com · No text");
   await expect(row).not.toHaveAttribute("data-fetching");
   await expect(row.locator(".shelf-favicon, .shelf-thumb")).toHaveCount(0);
   await expect(row.locator("strong")).toHaveText("A quiet shore");
@@ -179,14 +179,14 @@ test("the phone dock pastes directly and ignores a duplicate", async ({
     navigator.clipboard.writeText("https://example.com/quiet-towns"),
   );
   await paste.tap();
-  await expect(page.locator(".card[data-id] .card-title")).toHaveText(
+  await expect(page.locator(".shelf-row strong")).toHaveText(
     "Quiet towns",
   );
-  await expect(page.locator(".dock-scrim")).toHaveCount(0);
+  await expect(page.locator(".shelf-url")).toHaveCount(0);
   await expect(page.locator("input:focus")).toHaveCount(0);
   await paste.tap();
   await expect(page.locator(".toast")).toContainText("Already in Inbox");
-  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(1);
 });
 
 test("Useful thumbnails survive search and filtering", async ({

@@ -76,7 +76,16 @@ Each run replaces the previous preview.
 ### Library and queue
 
 Arctic opens **Reading shelf** at `/`. Existing `/shelf` bookmarks still work.
-Settings includes sync, account controls and **Classic library** (`/library`).
+Settings includes sync, offline downloads and account controls. Existing
+`/library`, `/favourites`, `/archive` and `/settings` bookmarks open the
+corresponding shelf views. Library bookmarks keep their search and topic.
+
+Open **Settings → History** (`/history`, or **G** then **4**) to find articles
+you’ve opened, including archived articles and links you haven’t saved. Each
+article appears once, grouped by the day you last opened it. Search by title,
+site or tag. **J** and **K** follow the order you started with while you read.
+Back returns to the filtered list with your most recent visit first.
+
 Long press an article or right-click it for queue, favourite and reading actions.
 Tap an article image, including a linked image, to browse the pictures in
 order. Swipe or use the arrow keys. Links without text stay open while Arctic fetches a copy.
@@ -289,8 +298,13 @@ stays, whether its article is saved or not. `tests/releases.spec.ts` and
 
 ## Saving links
 
-**Save a link** (the **+** button, or `⌘V` with a link anywhere in the
-library) writes the phone's three records for a new article
+Use **Paste** in Inbox or paste a full address outside a text field.
+In Search, enter an address and choose **Save link**. Enter also saves a
+full HTTP or HTTPS address. A bare domain stays a search until you choose
+**Save link**. These controls wait for the first link sync so the shelf can
+recognise articles you already have.
+
+A new save writes the phone's three records
 (`ArticleSyncCodec.values`): `article/<id>` with the title and an empty
 description, `library/<id>` saved now, and `tags/<id>` with empty lists and the
 phone's generation for the id (`src/links.ts`, with the codec in
@@ -321,14 +335,9 @@ Arctic on iPhone still fetches its own preview and topics when it next opens.
 A link already in the library is pointed out; one from History is saved again. Undo
 removes a new link with tombstones.
 
-While its preview loads, a new link without a picture keeps a picture's
-place, as the phone's cards do while metadata is pending: an empty cover in
-Cards and List, and a lead or a tile in Magazine. The picture is decoded
-before the record changes, so it fills that place in one change and nothing
-below moves for it (`tests/preview.spec.ts`, and the iPad check in
-`tests/magazine.spec.ts`); a page without a picture gives the place up with
-the list's motion. A new title or description can still change a card's
-height by a line.
+The shelf reserves a thumbnail while the preview loads. If the publisher
+has no usable image, the text takes the space. See `tests/preview.spec.ts`
+and `tests/shelf-migration.spec.ts`.
 
 **From the terminal**, `bun run wb arctic save <url…>` (Workbench Backup,
 `apps/sync-backup`) writes the same records from the same package, and then
@@ -422,65 +431,18 @@ sign-in page reports "X asks to sign in".
 
 ## Design
 
-Calm, with few things on screen: a soft ground (the desk), white sheets on
-it, and Med's type: Geist for words and the small facts beside them (a site,
-minutes, a date), and Paper Mono only for code. The fonts and their tokens come from
-`@workbench/elements/type.css`. Hierarchy is weight and ink, not boxes;
-publisher images stay untreated. Glacier blue marks only small details, such
-as the minutes left in a started article. Each width gets the layout that
-suits its hands:
+[Reading shelf](src/typography/Shelf.tsx) presents the library on phones,
+tablets and desktops. **Compact list** hides thumbnails. Older Cards, List
+and Magazine layout preferences are ignored. The [Magazines tab](#magazines)
+is for publication issues and their archives.
 
-- **Phone** (narrower than 600 px, Android's compact width class; see
-  `packages/elements/docs/SIZE_CLASSES.md`). The top holds the folders on
-  one line, the current one on a capsule that slides, and the account.
-  Search and **+** sit at the bottom, in thumb reach; search turns the top line into the field.
-  **Paste** saves a copied address directly. For manual entry, tap **+**. The search capsule
-  becomes a link field above the keyboard, with Paste while it is empty and
-  Save once it is not; the **+** turns to × and the list waits under a light
-  scrim (`LinkDock` in `src/AddLink.tsx`). On iPhone, Safari shows its own
-  Paste button above ours, and the link saves when you tap it. The dock's
-  controls keep the field focused on mousedown, because Safari on iOS sends a
-  mousedown for each tap, even when pointerdown is cancelled. Chromium does
-  not, so check changes to the dock in the iOS Simulator.
-  The library is a list by default. The reader has the same controls as the
-  shelf. Aa opens a sheet so type changes are visible above it.
-- **Wide** (840 px and wider, the expanded class, in a window 480 px or
-  taller, so not a phone on its side). The library is one column on the
-  desk (`src/Index.tsx`, `src/calm.css`): a top line with Inbox, Favourites
-  and Archive and the account; one field that searches as you type or saves
-  a link (an address pasted into it saves at once, a typed one offers Save),
-  with the shelf's topics in a tray under it while it has focus; and the
-  articles as titles, grouped by the day or month they were saved, each with
-  its site's name and minutes in quiet Geist. A started article shows the minutes
-  left; one whose text is on its way says Fetching, and one whose page gave
-  none says No text. History, Highlights, Reading time, Article text and
-  Settings are in the account menu and ⌘K.
-- Between the two, the large folder tabs and the top bar remain.
-
-A card is a 2:1 cover, the source line and the title. An article without a
-usable image (none, a blank spacer, or a site icon under 300 px) is a text
-card: its title and the start of its description. A description that the text
-repeats in its opening shows once.
-
-**Layouts.** Below 840 px the library is Magazine, Cards or List (the switch
-beside the title, and Settings). A wide window shows the list of titles, or
-Magazine under its top line and field when that layout is chosen. Magazine is the default on a touch screen wider than a
-phone, such as an iPad; Cards on a screen without touch; List on a phone. A choice this
-browser saved stays. Magazine gives each link's og:image the card: 1.91:1
-pictures in two columns on every iPad (one below 600 px of list, three from
-1,420 px), a lead when the first link has a picture, and links without one as
-site covers (the title on the site's colour) or, in longer runs, a band of
-headlines in whole rows. Its pictures show how far this browser has read
-each article. [docs/MAGAZINE.md](docs/MAGAZINE.md) has the design, its
-references and its sizes.
-
-**Reading.** The shelf, Classic library, History, search, highlights and
+**Reading.** The shelf, History, search, highlights and
 bookmarks at `/read/:id` use [the same reader](src/typography/Study.tsx).
 [LibraryStudy](src/typography/LibraryStudy.tsx) supplies the account, article,
 notes and reading position. Opening a History entry leaves it unsaved until
 you choose **Save to library**.
 
-From a Classic folder, [Desk](src/Desk.tsx) keeps the folder order and
+From History, [Desk](src/Desk.tsx) keeps the visit order and
 filters. **Finish & next** advances within that list. From the shelf it
 advances through the queue. **Back** returns to the originating view.
 
@@ -545,9 +507,8 @@ their places and the card fades (`src/motion.ts`); only on-screen cards take
 part. Bars slide away while reading down. With reduced motion, changes are
 instant.
 
-The reader uses the shelf's Daily preset by default. Both settings pages
-and Aa share the same typography preferences. The Classic library keeps
-its own layout and appearance. The reader shows each cover once, keeping
+The reader uses the shelf's Daily preset by default. Settings and
+Aa share the same typography preferences. Each cover appears once, keeping
 the article's own image and caption when the text opens with the cover.
 
 Shortcuts: `⌘K` finds an article or runs a command, `/` searches, `G` then
@@ -559,48 +520,10 @@ selection, `-` and `=` change the text size (also in the Aa panel), and
 `Escape` returns. In a note, `⌘↵` or `Escape` closes it. While a sheet, menu
 or popover is open, the keys are its.
 
-A library of 600 or more articles stays quick:
-
-- A returning visit opens this browser's copy at once, as Reader does, and
-  checks the account in the background. The first cards paint about 55 ms
-  after the page starts (140 ms with a 4× CPU slowdown and 150 ms latency),
-  where the account check first made it 300 ms. The performance marks
-  `arctic:script`, `arctic:open` and `arctic:cards` time each step.
-- A new device's first sync runs the four sync clients at once; the links
-  commit to IndexedDB first, and the account check brings their scope. Until
-  every link is in, the library shows placeholder cards, then all the cards
-  at once, in order. On a production-like link (medium library, SIN colo)
-  every link is listed at 0.8 s and the sync ends at 0.9 s (3.0 s before).
-  `arctic:account`, `arctic:sync:<namespace>`, `arctic:commit` and
-  `arctic:synced` time it; [docs/FIRST_SYNC.md](docs/FIRST_SYNC.md) has the
-  lab and the numbers.
-- A long folder renders 36 cards first (12 on a phone), then 72 more each
-  frame. Back and Forward render all cards at once, so the scroll position
-  returns.
-- An article's text and cover load before it opens: when the pointer rests on
-  its card for 60 ms, when a touch or click starts, when the card takes focus,
-  and, while the browser is idle, for the cards on screen (texts this browser
-  keeps, and six more from the network unless Save-Data is on). The loader
-  then waits at most 100 ms, usually not at all, so the page appears with its
-  text and a decoded cover. The last 24 cleaned texts and covers stay in
-  memory. `arctic:load`, `arctic:loaded` and `arctic:text` time an open.
-- The library stays mounted, hidden with React `Activity`, while an article
-  or another page is open. Back shows it again without a new render.
-- One menu serves every card; a card has a plain button, and one set of
-  listeners on the list prefetches for every card.
-- A sync keeps the object of each article whose records did not change, so
-  its card does not render again. A status change alone renders no cards.
-
-On a production build with 603 saved articles (M-series Mac, Chromium), a click
-on a card shows the article's text in 60 ms (median of 8; 73 ms before
-prefetching), or 148 ms on a phone-sized window with a 4× CPU slowdown (177 ms
-before). The first cards of any folder paint 14–36 ms after the click, and
-Back from the reader takes 56 ms.
-
-The first load is 697 kB of JavaScript (229 kB gzip): React, React Router,
-Base UI menus, popovers and tooltips, DOMPurify, zod/mini (through local-sync),
-the file-batch downloader and the app. The sheet (22 kB, 7.6 kB gzip) and
-Defuddle (309 kB, 87 kB gzip, only to extract a page) load separately.
+On a new device the Arctic mark shows progress while saved links arrive.
+The shelf waits for the initial link list before displaying it in order.
+Returning devices can open their local copy while syncing. The list renders
+in batches of 28 as you scroll.
 
 ## Magazines
 

@@ -50,27 +50,29 @@ test("shows the phone's library, with topics, search and folders", async ({
   page,
 }) => {
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
   // The publisher suffix is display noise, as on the phone.
   await expect(page.locator(TITLE).first()).toHaveText(
     "How sea ice keeps time",
   );
-  await expect(page.locator(".shelf-count")).toHaveText("2");
+  await expect(page.locator(".shelf-main .shelf-heading > span")).toHaveText(
+    "2",
+  );
 
   // In a wide window the topics wait under the field until it has focus.
-  const topics = page.getByRole("group", { name: "Topics" });
+  const topics = page.getByRole("group", { name: "Filter by tag" });
   await expect(topics).toBeHidden();
-  await page.getByPlaceholder("Search or paste a link").focus();
+  await page.getByRole("searchbox").focus();
   await topics.getByRole("button", { name: /^Nature/ }).click();
   await expect(page.locator(TITLE)).toHaveText(["The tundra in winter"]);
-  await page.getByRole("button", { name: /^Show all topics/ }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
 
   await page.keyboard.press("/");
   await page.keyboard.type("floe");
   await expect(page.locator(TITLE)).toHaveText(["How sea ice keeps time"]);
   await page.keyboard.press("Escape");
 
-  await page.getByRole("link", { name: "Archive", exact: true }).click();
+  await page.goto("/archive");
   await expect(page.locator(TITLE)).toHaveText(["A finished story"]);
 });
 
@@ -154,12 +156,12 @@ test("archive and favourite write records in the phone's format and keep its fie
 }) => {
   await page.goto("/library");
   await page
-    .getByRole("button", { name: "More for How sea ice keeps time" })
-    .click();
+    .locator(TITLE, { hasText: "How sea ice keeps time" })
+    .click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Archive/ }).click();
-  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(1);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
 
   await page.locator(TITLE, { hasText: "How sea ice keeps time" }).click();
   await expect(page.locator(".study-sheet > h1")).toHaveText(
@@ -211,13 +213,14 @@ test("an edit made offline merges with a later change from the phone", async ({
   context,
 }) => {
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
   await context.setOffline(true);
   await page
-    .getByRole("button", { name: "More for The tundra in winter" })
-    .click();
+    .locator(TITLE, { hasText: "The tundra in winter" })
+    .click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Favourite/ }).click();
-  await expect(page.locator(".status-note")).toContainText("Offline", {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.locator(".shelf-settings")).toContainText("Offline", {
     timeout: 10_000,
   });
 
@@ -238,7 +241,7 @@ test("an edit made offline merges with a later change from the phone", async ({
     const fields = await library(context, tundra.id);
     return [fields.archived, fields.favourite];
   }).toEqual([true, true]);
-  await page.getByRole("link", { name: "Favourites", exact: true }).click();
+  await page.goto("/favourites");
   await expect(page.locator(TITLE)).toHaveText(["The tundra in winter"]);
   await iphone.dispose();
 });
@@ -249,17 +252,17 @@ test("remove writes tombstones for the article; Undo restores it", async ({
 }) => {
   await page.goto("/library");
   await page
-    .getByRole("button", { name: "More for The tundra in winter" })
-    .click();
+    .locator(TITLE, { hasText: "The tundra in winter" })
+    .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove from library" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
 
   await page
-    .getByRole("button", { name: "More for How sea ice keeps time" })
-    .click();
+    .locator(TITLE, { hasText: "How sea ice keeps time" })
+    .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove from library" }).click();
-  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(1);
   await eventually(async () => {
     const records = await phone(context.request).records();
     return ["article", "library", "tags"].map(
@@ -268,4 +271,27 @@ test("remove writes tombstones for the article; Undo restores it", async ({
   }).toEqual([true, true, true]);
   const records = await phone(context.request).records();
   expect(records.get(`library/${tundra.id}`)!.isDeleted).toBe(false);
+});
+
+test("folder bookmarks keep their filters until dismissed", async ({
+  page,
+}) => {
+  await page.goto("/library?q=example");
+  await expect(page.locator(TITLE)).toHaveCount(2);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await page.goto("/archive?q=finished");
+  await expect(page.locator(TITLE)).toHaveText(["A finished story"]);
+  await page.locator(TITLE).click();
+  await page.goBack();
+  await expect(page.getByRole("searchbox")).toHaveValue("finished");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page).toHaveURL("/?view=archived");
+  await page.getByRole("button", { name: "View, Archive" }).click();
+  await page.locator(".shelf-view-menu").getByText("Inbox").click();
+  await expect(page).toHaveURL("/");
+  await page.reload();
+  await expect(page.locator(TITLE)).toHaveCount(2);
+  await page.goto("/library?topic=Science");
+  await expect(page.locator(TITLE)).toHaveText(["How sea ice keeps time"]);
 });

@@ -182,8 +182,7 @@ test("a page without text says why, and waits a day before it is asked for again
 
 test("a link saved here gets its text right away", async ({ page }) => {
   await page.goto("/library");
-  // The library's one field saves an address (src/Index.tsx).
-  const field = page.getByPlaceholder("Search or paste a link");
+  const field = page.getByRole("searchbox");
   await field.fill(site.longRead);
   await field.press("Enter");
   await expect(page.locator(".toast")).toContainText("Saved");

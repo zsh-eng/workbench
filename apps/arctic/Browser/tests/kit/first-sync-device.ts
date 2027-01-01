@@ -54,7 +54,7 @@ function recordMilestones(expected: { origin: string; saved: number }) {
   const screen: [number, number][] = [];
   const lab = { marks, screen };
   (window as { __firstSync?: typeof lab }).__firstSync = lab;
-  const listed = `${expected.saved.toLocaleString()} articles`;
+  const listed = String(expected.saved);
   let last = "";
   const tick = () => {
     const now = Math.round(performance.now());
@@ -62,10 +62,10 @@ function recordMilestones(expected: { origin: string; saved: number }) {
     if (!root || root.childElementCount === 0) marks.blankUntil = now;
     else marks.shell ??= now;
     const onScreen: HTMLElement[] = [];
-    if (document.querySelector(".waiting")) marks.placeholder ??= now;
+    if (document.querySelector(".shelf-restoring")) marks.placeholder ??= now;
     // Real cards name their article; placeholder cards do not.
     for (const card of document.querySelectorAll<HTMLElement>(
-      ".card[data-id]",
+      ".shelf-main .swipe-track[data-id]",
     )) {
       const box = card.getBoundingClientRect();
       if (box.top >= innerHeight) break;
@@ -77,15 +77,15 @@ function recordMilestones(expected: { origin: string; saved: number }) {
       screen.push([now, onScreen.length]);
       last = ids;
     }
-    const count = document.querySelector(".shelf-count")?.textContent;
+    const count = document.querySelector(".shelf-main .shelf-heading > span")?.textContent;
     if (count === listed) marks.allListed ??= now;
     if (
       marks.allListed !== undefined &&
       onScreen.length > 0 &&
       onScreen.every(
         (card) =>
-          !card.matches("[data-image]") ||
-          card.querySelector(".cover img[data-loaded]"),
+          !card.querySelector(".shelf-thumb") ||
+          card.querySelector(".shelf-thumb img[data-loaded]"),
       )
     )
       marks.screenImages ??= now;

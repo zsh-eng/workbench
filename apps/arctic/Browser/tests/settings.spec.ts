@@ -14,9 +14,6 @@ test("theme, reading type and layout stay with this browser", async ({
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/settings");
   await page.getByRole("radio", { name: "Dark" }).check({ force: true });
-  await page.getByRole("button", { name: /^Theme/ }).click();
-  await page.getByRole("radio", { name: "Flexoki" }).check({ force: true });
-  await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: /^Typography/ }).click();
   await page.getByRole("button", { name: "Typeface" }).click();
   await page
@@ -24,15 +21,12 @@ test("theme, reading type and layout stay with this browser", async ({
     .click();
   await page.getByRole("button", { name: "Larger text" }).click();
   await page.getByRole("button", { name: "Done" }).click();
-  await page.getByRole("button", { name: /^Layout/ }).click();
-  await page.getByRole("radio", { name: "List" }).check({ force: true });
+  await page.getByRole("switch", { name: "Compact list" }).click();
 
-  // public/appearance.js sets the theme before the app runs.
   await page.goto("/library");
-  const root = page.locator("html");
-  await expect(root).toHaveAttribute("data-theme", "flexoki");
-  await expect(root).toHaveAttribute("data-mode", "dark");
-  await expect(page.locator(".grid")).toHaveAttribute("data-layout", "list");
+  const root = page.locator(".shelf-study");
+  await expect(root).toHaveAttribute("data-colour", "Dark");
+  await expect(root).toHaveAttribute("data-compact", "true");
 
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   const prose = page.locator(".prose");
@@ -97,7 +91,9 @@ test("a phone can keep reading controls visible and change the preview without l
   await toggle.click();
   await page.reload();
   await expect(toggle).not.toBeChecked();
-  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Back to library", exact: true })
+    .click();
   await page.locator(TITLE, { hasText: "Notes by the river" }).click();
   await page.locator(".prose").waitFor();
   await page.evaluate(() => scrollBy(0, 680));

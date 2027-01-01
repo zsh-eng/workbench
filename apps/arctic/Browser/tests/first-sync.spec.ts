@@ -53,12 +53,12 @@ test("a new device shows its library once, in order, then its texts and highligh
     const seen = { count: "", top: "" };
     (window as { __first?: typeof seen }).__first = seen;
     const look = () => {
-      const top = document.querySelector(
-        ".card[data-id] :is(.card-title, .row-title)",
-      );
+      const top = document.querySelector(".shelf-row strong");
       if (top) {
         seen.top = top.textContent ?? "";
-        seen.count = document.querySelector(".shelf-count")?.textContent ?? "";
+        seen.count =
+          document.querySelector(".shelf-main .shelf-heading > span")
+            ?.textContent ?? "";
       } else requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
@@ -69,7 +69,9 @@ test("a new device shows its library once, in order, then its texts and highligh
       requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
   });
   await page.goto("/library");
-  await expect(page.locator(".card[data-id]").first()).toBeVisible();
+  await expect(
+    page.locator(".shelf-main .swipe-track[data-id]").first(),
+  ).toBeVisible();
   expect(
     await page.evaluate(
       () => (window as { __first?: { count: string; top: string } }).__first,
@@ -78,10 +80,10 @@ test("a new device shows its library once, in order, then its texts and highligh
 
   // Texts and highlights arrive after the links.
   await expect(
-    page.locator(".card", { hasText: "Floe 299" }).locator(".row-time"),
+    page.locator(".shelf-row", { hasText: "Floe 299" }).locator("small"),
   ).toContainText("min");
-  await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Highlights" }).click();
+  await page.getByRole("button", { name: "View, Inbox" }).click();
+  await page.locator(".shelf-view-menu").getByText("Highlights").click();
   await expect(page.getByText("Paragraph 3. Sea ice forms")).toBeVisible();
 
   // The account check brought the links' scope, and nothing was pushed.
@@ -103,20 +105,41 @@ async function holdLinks(page: Page) {
   return release;
 }
 
-test("on a phone, the restore island says what it waits for, and folds into the account button", async ({
+test("on a phone, the restore island says what it waits for, and folds into the Arctic mark", async ({
   page,
   context,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const release = await holdLinks(page);
   await page.goto("/library");
-  const island = page.locator(".strip .ba-island-slot");
+  const island = page.locator("h1 .ba-island-slot");
   await expect(island.getByRole("status")).toHaveText("Getting your library…");
   await expect(page.locator(".ba-island")).toHaveText("Getting your library");
-  await expect(page.locator(".grid.waiting")).toHaveAttribute(
+  await expect(page.locator(".shelf-restoring")).toHaveAttribute(
     "aria-busy",
     "true",
   );
+  const paste = page.locator(".quick-paste");
+  await expect(paste).toBeDisabled();
+  const before = await paste.boundingBox();
+  // The document paste shortcut must also leave the link alone until the
+  // shelf knows this article already exists on the phone.
+  const intercepted = await page.evaluate((url) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", url);
+    const event = new ClipboardEvent("paste", {
+      clipboardData,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+  }, newest.url);
+  expect(intercepted).toBe(false);
+  const search = page.getByRole("searchbox");
+  await search.fill(newest.url);
+  await expect(page.getByRole("button", { name: "Save link" })).toHaveCount(0);
+  await search.press("Escape");
   await context.setOffline(true);
   await expect(page.locator(".ba-island")).toHaveText(
     "Waiting for a connection",
@@ -143,50 +166,40 @@ test("on a phone, the restore island says what it waits for, and folds into the 
       ),
   );
   release();
-  await expect(page.locator(".card[data-id]").first()).toBeVisible();
+  await expect(
+    page.locator(".shelf-main .swipe-track[data-id]").first(),
+  ).toBeVisible();
   await expect(island.getByRole("status")).toHaveText("Library ready");
-  // It folds up and right, into the account button at the strip's end.
-  const travel = await fold;
-  expect(travel.dx).toBeGreaterThan(100);
-  expect(travel.dy).toBeLessThan(-30);
-  await expect(island).toHaveAttribute("data-island", "rest");
-  // The account button keeps its place in the strip.
-  const strip = await page.locator(".strip").boundingBox();
-  const avatar = await page
-    .getByRole("button", { name: "Account" })
-    .boundingBox();
-  expect(avatar!.y).toBeGreaterThanOrEqual(strip!.y);
-  expect(avatar!.y + avatar!.height).toBeLessThanOrEqual(
-    strip!.y + strip!.height,
+  await expect(paste).toBeEnabled();
+  await expect(page.locator(".shelf-row strong").first()).toHaveText(
+    "Floe 299",
   );
+  expect(await paste.boundingBox()).toEqual(before);
+  expect((await fold).dx).toBeLessThan(-100);
+  await expect(island).toHaveAttribute("data-island", "rest");
 });
 
-test("with room, the restore island folds away by the count", async ({
+test("with room, the restore island folds away by the Arctic mark", async ({
   page,
 }) => {
   const release = await holdLinks(page);
   await page.goto("/library");
-  const island = page.locator(".one-field .ba-island-slot");
+  const island = page.locator("h1 .ba-island-slot");
   await expect(island.getByRole("status")).toHaveText("Getting your library…");
   release();
   await expect(island.getByRole("status")).toHaveText("Library ready");
   await expect(island).toHaveAttribute("data-island", "rest");
-  await expect(island.locator(".shelf-count")).toHaveText("300");
+  await expect(page.locator(".shelf-main .shelf-heading > span")).toHaveText(
+    "300",
+  );
 });
 
-/**
- * The controls of the library's bars that the island covers (the phone's
- * strip, the bar and the shelf's tabs, or the wide masthead and its
- * field), and its distance from the window's centre line.
- */
 function underIsland(page: Page) {
   return page.evaluate(() => {
     const open = document.querySelector(".ba-island[data-settled]");
     if (!open) return null;
     const island = open.getBoundingClientRect();
-    const bars = document.querySelectorAll(
-      ".strip, .bar, .shelf, .masthead, .one-field, .library-dock",
-    );
+    const bars = document.querySelectorAll(".shelf-study header, .shelf-tabs");
     const covered = [...bars]
       .flatMap((bar) => [...bar.querySelectorAll("a, button, input")])
       .filter((control) => {
@@ -220,73 +233,11 @@ test("at every width, the restore island floats at the top centre, below the bar
   const release = await holdLinks(page);
   await page.goto("/library");
   try {
-    // The top below which it floats: under the phone's strip, the bar and
-    // the shelf's tabs, or at the top of a wide window, in the masthead's
-    // middle, clear of its shelves and account button.
-    for (const [width, height, top] of [
-      [320, 640, 61],
-      [390, 844, 61],
-      [600, 900, 142],
-      [768, 1024, 142],
-      // At 960 the Reading shelf link still occupies the top centre.
-      // With the shorter Inbox label the island fits beside it at 1024.
-      [960, 768, 72],
-      [1024, 768, 8],
-      [1280, 800, 8],
-      [1920, 1080, 8],
-    ] as const) {
-      await page.setViewportSize({ width, height });
+    for (const width of [320, 390, 600, 768, 960, 1024, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 844 });
       await expect
-        .poll(() => underIsland(page), { message: `${width} px` })
+        .poll(() => underIsland(page))
         .toEqual({ covered: [], offCentre: 0 });
-      await expect
-        .poll(async () => (await page.locator(".ba-island").boundingBox())?.y, {
-          message: `${width} px`,
-        })
-        .toBeCloseTo(top, 0);
-      if (width === 1024) {
-        const link = await page
-          .getByRole("link", { name: "Reading shelf" })
-          .boundingBox();
-        const island = await page.locator(".ba-island").boundingBox();
-        expect(island!.x - link!.x - link!.width).toBeGreaterThanOrEqual(8);
-      }
-      // The account menu drops from the bar's end across the island, and
-      // opens over it.
-      if (width === 600) {
-        await page.getByRole("button", { name: "Account" }).click();
-        const menu = page.getByRole("menu");
-        await expect(menu).toBeVisible();
-        const onTop = await menu.evaluate((menu) => {
-          const island = document.querySelector<HTMLElement>(".ba-island")!;
-          const a = menu.getBoundingClientRect();
-          const b = island.getBoundingClientRect();
-          const x = (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2;
-          const y = (Math.max(a.top, b.top) + Math.min(a.bottom, b.bottom)) / 2;
-          const overlap =
-            a.left < b.right &&
-            b.left < a.right &&
-            a.top < b.bottom &&
-            b.top < a.bottom;
-          // The island takes no taps: let the hit test see it.
-          island.style.pointerEvents = "auto";
-          const top = document.elementFromPoint(x, y);
-          island.style.pointerEvents = "";
-          return overlap && menu.contains(top);
-        });
-        expect(onTop).toBe(true);
-        await page.keyboard.press("Escape");
-        await expect(menu).toBeHidden();
-      }
-      // Below the shelf's tabs, it rises with them as the page scrolls, up
-      // to the bar, which stays (61 px with its hairline).
-      if (width === 768) {
-        await page.evaluate(() => window.scrollTo(0, 200));
-        await expect
-          .poll(async () => (await page.locator(".ba-island").boundingBox())?.y)
-          .toBeCloseTo(69, 0);
-        await page.evaluate(() => window.scrollTo(0, 0));
-      }
     }
   } finally {
     release();

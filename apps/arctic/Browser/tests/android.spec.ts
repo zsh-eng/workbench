@@ -60,17 +60,10 @@ async function swipeDown(page: Page, sheet: Locator) {
 }
 
 // Text and theme rests at a partial detent.
-test("A fast swipe closes the article menu and Text and theme", async ({
+test("A fast swipe closes Text and theme", async ({
   page,
 }) => {
   await page.goto("/library");
-  const menu = await open(
-    page,
-    page.getByRole("button", { name: "More for A floe at dawn" }),
-    "Actions for A floe at dawn",
-  );
-  await swipeDown(page, menu);
-
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = await open(

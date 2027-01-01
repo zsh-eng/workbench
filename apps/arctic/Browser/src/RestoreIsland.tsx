@@ -12,9 +12,7 @@ const links = (count: number) =>
  * activity/docs/MODEL.md) at the top centre. It says "Getting your
  * library" with the links on this device so far (the library's size is
  * not known until the last page), waits for a connection or a sign-in,
- * says "Library ready" once the links are in, and folds away by the mark
- * it wraps: the count by the title, or a phone's account button
- * (docs/FIRST_SYNC.md).
+ * then folds into the Arctic mark once the links are ready.
  */
 export function RestoreIsland({
   count,

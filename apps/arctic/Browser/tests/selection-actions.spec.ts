@@ -27,7 +27,7 @@ test("adjusted selection acts on the new passage for highlight, copy, note, and 
   );
 
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   await page
     .locator(TITLE, { hasText: "Adjusted selection and quotes" })
     .click();

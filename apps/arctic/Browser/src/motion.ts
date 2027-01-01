@@ -5,13 +5,8 @@
  * a long library costs no more than a short one. Without view transitions,
  * or with reduced motion, the change simply happens.
  */
-export async function listMotion<T>(
-  update: () => Promise<T>,
-  shelf = false,
-): Promise<T> {
-  const grid = document.querySelector<HTMLElement>(
-    shelf ? ".shelf-main" : ".grid",
-  );
+export async function listMotion<T>(update: () => Promise<T>): Promise<T> {
+  const grid = document.querySelector<HTMLElement>(".shelf-main");
   if (
     !grid?.checkVisibility() ||
     !document.startViewTransition ||
@@ -20,21 +15,15 @@ export async function listMotion<T>(
     return update();
   const named: HTMLElement[] = [];
   const name = () => {
-    for (const card of grid.querySelectorAll<HTMLElement>(
-      shelf ? ".swipe-track" : ".card",
-    )) {
+    for (const card of grid.querySelectorAll<HTMLElement>(".swipe-track")) {
       const box = card.getBoundingClientRect();
       if (box.top > innerHeight) break;
       if (box.bottom < 0 || !card.dataset.id) continue;
-      // On phones the action is a sibling of the card's content. Capture
-      // both in one layer so the label travels with the departing row.
-      const layer =
-        card.closest<HTMLElement>(".swipe-track[data-archiving]") ?? card;
-      layer.style.setProperty(
+      card.style.setProperty(
         "view-transition-name",
         `card-${card.dataset.id.slice(0, 20)}`,
       );
-      named.push(layer);
+      named.push(card);
     }
   };
   name();

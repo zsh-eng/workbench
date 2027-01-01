@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { article, eventually, identity, phone, signUp, TITLE } from "./phone";
+import { article, eventually, identity, phone, signUp } from "./phone";
 import { publisher } from "./publisher";
 
 /**
@@ -7,8 +7,6 @@ import { publisher } from "./publisher";
  * page's title, description, image and icon follow from the shared API's
  * preview route, which fetches a publisher on this machine.
  */
-// Cards with pictures: a window narrower than the wide list, which shows
-// none.
 test.use({ viewport: { width: 768, height: 1024 } });
 
 let site: Awaited<ReturnType<typeof publisher>>;
@@ -24,7 +22,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 async function save(page: Page, url: string) {
-  await page.getByRole("button", { name: "Save a link" }).click();
+  await page.getByRole("button", { name: "Paste" }).click();
   await page.getByPlaceholder("Paste a link").fill(url);
   await page.getByRole("button", { name: "Save", exact: true }).click();
 }
@@ -39,11 +37,11 @@ const watchCard = (page: Page, id: string) =>
     (window as unknown as { states: string[] }).states = states;
     new MutationObserver(() => {
       const card = document.querySelector<HTMLElement>(
-        `.card[data-id="${id}"]`,
+        `.swipe-track[data-id="${id}"]`,
       );
       if (!card) return;
-      const image = card.querySelector<HTMLImageElement>(".cover img");
-      const state = `${card.querySelector(".cover") ? "cover" : "none"} ${image ? (image.complete && image.naturalWidth ? "decoded" : "loading") : "empty"}`;
+      const image = card.querySelector<HTMLImageElement>(".shelf-thumb img");
+      const state = `${card.querySelector(".shelf-thumb") ? "cover" : "none"} ${image ? (image.complete && image.naturalWidth ? "decoded" : "loading") : "empty"}`;
       if (states.at(-1) !== state) states.push(state);
     }).observe(document.body, {
       subtree: true,
@@ -56,7 +54,7 @@ const states = (page: Page) =>
 
 /** Each card's top and height, in the list's order. */
 const boxes = (page: Page) =>
-  page.locator(".card").evaluateAll((cards) =>
+  page.locator(".shelf-main .shelf-link").evaluateAll((cards) =>
     cards.map((card) => {
       const { top, height } = card.getBoundingClientRect();
       return { top: Math.round(top), height: Math.round(height) };
@@ -82,30 +80,30 @@ test("a link is saved at once, and its page's title, picture, description and ic
     ),
   );
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(4);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(4);
   const id = identity(site.story);
   await watchCard(page, id);
 
   await save(page, site.story);
-  const card = page.locator(`.card[data-id="${id}"]`);
+  const card = page.locator(`.swipe-track[data-id="${id}"]`);
   // At once: the title from the address, and the picture's place kept
   // empty while the page loads.
-  await expect(card.locator(TITLE)).toHaveText("How sea ice keeps time");
+  await expect(card.locator("strong")).toHaveText("How sea ice keeps time");
   await expect(page.locator(".toast")).toContainText("Saved");
-  await expect(card.locator(".cover")).toBeVisible();
+  await expect(card.locator(".shelf-thumb")).toBeVisible();
   expect(site.hits).not.toContain("/cover.svg");
   // Once the insert's motion has settled.
   await page.waitForTimeout(600);
   const before = await boxes(page);
 
   // Then the page's own: the picture fills its place, decoded, in one change.
-  await expect(card.locator(TITLE)).toHaveText("The quiet clock of sea ice");
-  await expect(card).toHaveAttribute("data-image", "");
-  await expect(card.locator(".cover img")).toHaveAttribute(
+  await expect(card.locator("strong")).toHaveText("The quiet clock of sea ice");
+  await expect(card.locator(".shelf-thumb img")).toBeVisible();
+  await expect(card.locator(".shelf-thumb img")).toHaveAttribute(
     "src",
     `${site.origin}/cover.svg`,
   );
-  await expect(card.locator("img.favicon")).toHaveAttribute(
+  await expect(card.locator("img.shelf-favicon")).toHaveAttribute(
     "src",
     `${site.origin}/icon.svg`,
   );
@@ -131,13 +129,11 @@ test("a link is saved at once, and its page's title, picture, description and ic
   });
 });
 
-test("in List, the links below do not move when a new link's picture arrives", async ({
+test("on a phone, the links below do not move when a new link's picture arrives", async ({
   page,
   context,
 }) => {
-  await context.addInitScript(() =>
-    localStorage.setItem("arctic:settings", JSON.stringify({ layout: "list" })),
-  );
+  await page.setViewportSize({ width: 390, height: 844 });
   await phone(context.request).push(
     ["A floe at dawn", "Harbour towns, revisited", "Paper maps"].flatMap(
       (title, index) =>
@@ -148,16 +144,16 @@ test("in List, the links below do not move when a new link's picture arrives", a
     ),
   );
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(3);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(3);
   const id = identity(site.story);
   await watchCard(page, id);
   await save(page, site.story);
-  const card = page.locator(`.card[data-id="${id}"]`);
-  await expect(card.locator(TITLE)).toHaveText("How sea ice keeps time");
+  const card = page.locator(`.swipe-track[data-id="${id}"]`);
+  await expect(card.locator("strong")).toHaveText("How sea ice keeps time");
   await page.waitForTimeout(600);
   const before = await boxes(page);
   // The page answers after 1.5 s: wait for its title and picture.
-  await expect(card.locator(TITLE)).toHaveText("The quiet clock of sea ice");
+  await expect(card.locator("strong")).toHaveText("The quiet clock of sea ice");
   expect(await states(page)).toEqual(["cover empty", "cover decoded"]);
   await page.waitForTimeout(600);
   expect(await boxes(page)).toEqual(before);
@@ -171,11 +167,9 @@ test("a page whose og:image is its icon gives up the picture's place in one chan
   const id = identity(url);
   await watchCard(page, id);
   await save(page, url);
-  const card = page.locator(`.card[data-id="${id}"]`);
-  await expect(card.locator(TITLE)).toHaveText("Only an icon");
-  await expect(card.locator(".card-excerpt")).toHaveText(
-    "This page shares its icon.",
-  );
+  const card = page.locator(`.swipe-track[data-id="${id}"]`);
+  await expect(card.locator("strong")).toHaveText("Only an icon");
+  await expect(card.locator(".shelf-thumb")).toHaveCount(0);
   // The icon, already decoded, never shows as a cover.
   expect(await states(page)).toEqual(["cover empty", "none empty"]);
 });

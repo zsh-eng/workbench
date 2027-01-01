@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { useLocation, useMatches, useNavigate } from "react-router-dom";
@@ -74,6 +75,8 @@ function RunFrame({ id, children }: { id: string; children: ReactNode }) {
   const navigate = useNavigate();
   const articles = useArticles();
   const source = useSource();
+  const location = useLocation();
+  const popHistory = source.folder === "history" && location.key !== "default";
 
   // The run as it was when the article opened keeps an archived one in
   // place until another is opened, so the next is where it was.
@@ -90,8 +93,19 @@ function RunFrame({ id, children }: { id: string; children: ReactNode }) {
       ),
     [articles, source],
   );
+  // Opening a story updates lastVisitedAt. Keep the History order we
+  // stepped into while still accepting edits and removals from sync.
+  const [historyOrder] = useState(() =>
+    source.folder === "history"
+      ? new Map(live.map((article, i) => [article.id, i]))
+      : undefined,
+  );
   const kept = useRef<Article[]>(live);
   const list = useMemo(() => {
+    if (historyOrder && source.folder === "history") {
+      const rank = (a: Article) => historyOrder.get(a.id) ?? historyOrder.size;
+      return [...live].sort((a, b) => rank(a) - rank(b));
+    }
     if (live.some((article) => article.id === id)) return live;
     const before = kept.current.findIndex((article) => article.id === id);
     if (before < 0) return live;
@@ -100,7 +114,7 @@ function RunFrame({ id, children }: { id: string; children: ReactNode }) {
     const next = [...live];
     next.splice(Math.min(before, next.length), 0, current);
     return next;
-  }, [live, id, articles]);
+  }, [live, id, articles, source.folder, historyOrder]);
   useEffect(() => {
     kept.current = list;
   }, [list]);
@@ -110,7 +124,8 @@ function RunFrame({ id, children }: { id: string; children: ReactNode }) {
   const open = useCallback(
     (article: Article | undefined) => {
       if (!article) {
-        navigate(source.from);
+        if (popHistory) void navigate(-1);
+        else void navigate(source.from);
         return;
       }
       navigate(`/read/${article.id}`, {
@@ -118,7 +133,7 @@ function RunFrame({ id, children }: { id: string; children: ReactNode }) {
         state: { from: source.from },
       });
     },
-    [navigate, source.from],
+    [navigate, source.from, popHistory],
   );
   const step = useCallback(
     (by: 1 | -1) => {

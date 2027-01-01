@@ -1,0 +1,32 @@
+.shelf-study.shelf-history {
+  max-width: 690px;
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+}
+.shelf-history .history-title {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  gap: 6px;
+}
+.shelf-history .history-title .shelf-icon {
+  margin-left: -12px;
+}
+.shelf-history .history-title .shelf-icon svg {
+  color: var(--fg);
+}
+.shelf-history .shelf-row[data-illustrated] .shelf-link small {
+  padding-right: 0;
+}
+.shelf-history .shelf-link time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.shelf-history .shelf-empty button,
+.shelf-history .search-close,
+.shelf-history .history-topic {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--ink);
+}
