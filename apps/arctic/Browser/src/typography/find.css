@@ -211,7 +211,7 @@
 }
 @media (width < 600px) {
   .type-study .study-bar:has(.running-title) {
-    grid-template-columns: min(132px, 20vw) minmax(0, 1fr) 132px;
+    grid-template-columns: 44px minmax(0, 1fr) max-content;
   }
   .study-bar:has(.running-title) .study-pick span {
     display: none;

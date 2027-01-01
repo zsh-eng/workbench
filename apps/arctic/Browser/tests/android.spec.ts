@@ -76,9 +76,9 @@ test("A fast swipe closes the article menu and Text and theme", async ({
   const text = await open(
     page,
     page
-      .getByRole("toolbar", { name: "Article" })
-      .getByRole("button", { name: "Text and theme" }),
-    "Text and theme",
+      .getByRole("navigation", { name: "Reading controls" })
+      .getByRole("button", { name: "Typography" }),
+    "Typography",
   );
   await swipeDown(page, text);
 });

@@ -180,7 +180,7 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
 
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 30.");
-  const toolbar = page.getByRole("toolbar", { name: "Article" });
+  const toolbar = page.getByRole("navigation", { name: "Reading controls" });
   await expect(toolbar).toBeVisible();
 
   // A touch scroll ends in pointercancel, not pointerup. A passage selected
@@ -216,12 +216,12 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
   await expect(toolbar).toBeInViewport();
 
   // Text and theme leaves the page in view and changes it as it goes.
-  await toolbar.getByRole("button", { name: "Text and theme" }).click();
-  const text = page.getByRole("dialog", { name: "Text and theme" });
+  await toolbar.getByRole("button", { name: "Typography" }).click();
+  const text = page.getByRole("dialog", { name: "Typography" });
   await expect(text).toBeVisible();
   const size = () =>
     page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue(
+      getComputedStyle(document.querySelector(".type-study")!).getPropertyValue(
         "--reading-size",
       ),
     );
@@ -232,18 +232,13 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
   await page.keyboard.press("Escape");
   await expect(text).toBeHidden();
 
-  // More holds what the toolbar does not.
-  await toolbar.getByRole("button", { name: "More", exact: true }).click();
-  const more = page.getByRole("dialog", { name: /^Actions for A floe/ });
+  await toolbar.getByRole("button", { name: "Article actions" }).click();
+  const more = page.locator(".decision-menu");
   await expect(
     more.getByRole("button", { name: "Open original" }),
   ).toBeVisible();
-  await settled(page);
-  await page.keyboard.press("Escape");
+  await more.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(more).toBeHidden();
-
-  // Archive returns to the library, which no longer shows the article.
-  await toolbar.getByRole("button", { name: "Archive" }).click();
   await expect(page.locator(".toast")).toContainText("Archived");
   await expect(page.locator(TITLE).first()).toHaveText("Sea smoke");
   await expect(page.getByText("A floe at dawn")).toHaveCount(0);

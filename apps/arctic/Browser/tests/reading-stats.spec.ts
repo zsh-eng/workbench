@@ -42,7 +42,9 @@ test("counts nearby returns and skips accidental opens in article totals", async
   await expect(page.locator(".week-total")).toHaveText("1 min");
   await expect(page.locator(".metrics dd").last()).toHaveText("1 min");
   await page.getByRole("link", { name: "Sea ice" }).click();
-  await expect(page.locator(".byline")).toContainText("Read for 1 min");
+  await page.getByRole("button", { name: "Article actions" }).click();
+  await expect(page.locator(".reader-details")).toContainText("Read for 1 min");
+  await page.keyboard.press("Escape");
   const saved = await reading.records();
   for (const { key, value } of records)
     expect(saved.get(key)?.value).toBe(value);

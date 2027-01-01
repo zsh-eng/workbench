@@ -53,13 +53,13 @@ export interface PaletteCommand {
   run: () => void;
 }
 
-let extra: PaletteCommand[] = [];
+const extra = new Set<PaletteCommand[]>();
 /** Commands for the page in view, first in the list while it is shown. */
 export function usePaletteCommands(commands: PaletteCommand[]) {
   useEffect(() => {
-    extra = commands;
+    extra.add(commands);
     return () => {
-      if (extra === commands) extra = [];
+      extra.delete(commands);
     };
   }, [commands]);
 }
@@ -123,8 +123,8 @@ function PalettePanel() {
       settings.appearance === "dark" ||
       (settings.appearance === "system" &&
         matchMedia("(prefers-color-scheme: dark)").matches);
-    return [
-      ...extra,
+    const pageCommands = [...extra].flat();
+    const defaults: PaletteCommand[] = [
       ...folders.map((folder, index) => ({
         id: `go-${folder.id}`,
         label: `Go to ${folder.title}`,
@@ -162,6 +162,12 @@ function PalettePanel() {
         icon: <SettingsIcon size={15} />,
         run: () => navigate("/settings"),
       },
+    ];
+    return [
+      ...pageCommands,
+      ...defaults.filter(
+        ({ id }) => !pageCommands.some((command) => command.id === id),
+      ),
     ];
   }, [navigate, settings.appearance]);
 

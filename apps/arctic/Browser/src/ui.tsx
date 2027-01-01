@@ -36,7 +36,6 @@ import {
 import { Toast } from "@workbench/elements/toast";
 import "@workbench/elements/toast.css";
 import {
-  cloneElement,
   createContext,
   useContext,
   useEffect,
@@ -62,7 +61,7 @@ import {
   useToast,
 } from "./state";
 import { updateSettings, useSettings } from "./settings";
-import { Choice } from "./SettingsPage";
+import { Choice } from "./Preferences";
 import { Sheet, useCompact, useWide } from "./surface";
 import { listMotion } from "./motion";
 import type { Session } from "./sync/session";
@@ -241,37 +240,6 @@ export function useActions() {
   };
 }
 
-export function ArticleMenu({
-  article,
-  trigger,
-  onRemoved,
-}: {
-  article: Article;
-  trigger: ReactElement<{ onClick?: () => void }>;
-  onRemoved?: () => void;
-}) {
-  const compact = useCompact();
-  const [open, setOpen] = useState(false);
-  if (compact)
-    return (
-      <>
-        {cloneElement(trigger, { onClick: () => setOpen(true) })}
-        <ActionSheet
-          article={open ? article : null}
-          onClose={() => setOpen(false)}
-          onRemoved={onRemoved}
-          inToolbar
-        />
-      </>
-    );
-  return (
-    <Menu.Root modal={false}>
-      <Menu.Trigger render={trigger} />
-      <ArticleMenuPopup article={article} onRemoved={onRemoved} />
-    </Menu.Root>
-  );
-}
-
 /**
  * A phone's article menu: a sheet that names the article, with rows a thumb
  * can reach. It keeps its article while it closes.
@@ -279,14 +247,9 @@ export function ArticleMenu({
 function ActionSheet({
   article,
   onClose,
-  onRemoved,
-  inToolbar = false,
 }: {
   article: Article | null;
   onClose: () => void;
-  onRemoved?: () => void;
-  /** Favourite and Archive are already in the reader's toolbar. */
-  inToolbar?: boolean;
 }) {
   const [shown, setShown] = useState(article);
   if (article && article !== shown) setShown(article);
@@ -296,14 +259,7 @@ function ActionSheet({
       onOpenChange={(open) => !open && onClose()}
       title={shown ? `Actions for ${shown.title}` : "Actions"}
     >
-      {shown && (
-        <ActionRows
-          article={shown}
-          onClose={onClose}
-          onRemoved={onRemoved}
-          inToolbar={inToolbar}
-        />
-      )}
+      {shown && <ActionRows article={shown} onClose={onClose} />}
     </Sheet>
   );
 }
@@ -324,7 +280,6 @@ type ArticleAction = {
 function useArticleActions(
   article: Article,
   actions: ReturnType<typeof useActions>,
-  onRemoved?: () => void,
 ) {
   const record = useDerived(useSession().reading, shelfRecords).get(article.id);
   const queued = record && "rank" in record;
@@ -339,10 +294,7 @@ function useArticleActions(
           {
             icon: BookX,
             label: "Didn’t finish",
-            run: () =>
-              void actions.archive(article, "dnf").then((ok) => {
-                if (ok) onRemoved?.();
-              }),
+            run: () => void actions.archive(article, "dnf"),
           },
         ]
       : [];
@@ -388,7 +340,6 @@ function useArticleActions(
     danger: true,
     run: () => {
       void actions.remove(article);
-      onRemoved?.();
     },
   };
   return { library, reading, original, copyLink, remove };
@@ -397,18 +348,13 @@ function useArticleActions(
 function ActionRows({
   article,
   onClose,
-  onRemoved,
-  inToolbar,
 }: {
   article: Article;
   onClose: () => void;
-  onRemoved?: () => void;
-  inToolbar: boolean;
 }) {
   const { library, reading, original, copyLink, remove } = useArticleActions(
     article,
     useActions(),
-    onRemoved,
   );
   // A phone shares the link where it can.
   const share: ArticleAction | undefined =
@@ -442,9 +388,7 @@ function ActionRows({
         <span className="action-host">{article.host}</span>
         <strong>{article.title}</strong>
       </header>
-      <div className="action-group" hidden={inToolbar && article.saved}>
-        {library.map(row)}
-      </div>
+      <div className="action-group">{library.map(row)}</div>
       <div className="action-group">
         {reading.map(row)}
         {row(original)}
@@ -531,17 +475,14 @@ export function CardMenuButton({ article }: { article: Article }) {
 function ArticleMenuPopup({
   article,
   anchor,
-  onRemoved,
 }: {
   article: Article;
   /** Positions a menu that has no trigger; focus returns here after a key closes it. */
   anchor?: HTMLElement;
-  onRemoved?: () => void;
 }) {
   const { library, reading, original, copyLink, remove } = useArticleActions(
     article,
     useActions(),
-    onRemoved,
   );
   const item = (action: ArticleAction) => (
     <Item

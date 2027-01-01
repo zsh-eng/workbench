@@ -95,7 +95,7 @@ test("standalone images reach phone edges while captions keep the text inset", a
   await page.goto("/shelf");
   await page.setViewportSize({ width: 320, height: 720 });
   await page.locator(".shelf-row .shelf-link").first().click();
-  await checkPhone(320, 2);
+  await checkPhone(320, 3);
 });
 
 test("shows the cover image once when the text starts with it", async ({
@@ -217,10 +217,13 @@ test("shows article published date, hides profile-pic covers, and cleans Beehiiv
 
   await page.locator(TITLE, { hasText: "Nathan Fielder" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
-  // Shows the article's published date alongside the author and saved date.
-  await expect(page.locator(".byline")).toContainText("Jack Moore");
-  await expect(page.locator(".byline")).toContainText("2024");
-  await expect(page.locator(".byline")).toContainText("Saved");
+  // Dates and time belong in the actions menu on every route.
+  await expect(page.locator(".study-source")).toContainText("Jack Moore");
+  await expect(page.locator(".study-source")).not.toContainText("Saved");
+  await page.getByRole("button", { name: "Article actions" }).click();
+  await expect(page.locator(".reader-details")).toContainText("2024");
+  await expect(page.locator(".reader-details")).toContainText("Saved");
+  await page.keyboard.press("Escape");
   // No duplicate OG hero, no inline avatar, no header/footer chrome.
   await expect(page.locator(".hero")).toHaveCount(0);
   await expect(page.locator(".prose img")).toHaveCount(1);
@@ -263,8 +266,11 @@ test("counts reading time as the phone does and syncs it in the phone's format",
   await act();
   await page.clock.runFor(20_000);
   await act();
-  await expect(page.locator(".byline")).toContainText("Read for 1 min");
+  await page.getByRole("button", { name: "Article actions" }).click();
+  await expect(page.locator(".reader-details")).toContainText("Read for 1 min");
+  await page.keyboard.press("Escape");
 
+  await expect(page.locator(".decision-menu")).toHaveCount(0);
   // Leaving the article ends the visit. Back online, it uploads: 70 s and
   // the moments around the actions, without the pause.
   await page.keyboard.press("Escape");
@@ -454,8 +460,8 @@ test("reading down hides the desktop header and phone toolbar until a short upwa
   await page.locator(TITLE, { hasText: "The crossing" }).click();
   await page.locator(".prose p").last().waitFor();
   for (const [width, selector] of [
-    [1280, ".reader-bar"],
-    [390, ".dock"],
+    [1280, ".study-bar"],
+    [390, ".study-bar"],
   ] as const) {
     await page.setViewportSize({ width, height: 820 });
     const bar = page.locator(selector);
@@ -505,16 +511,8 @@ test("a long read opens as a feature, under its site's name, with an initial, an
   await page.goto("/library");
   await expect(page.locator(".row-host")).toHaveText("Example");
   await page.locator(TITLE, { hasText: "The long floe" }).click();
-  await expect(page.locator(".article")).toHaveAttribute(
-    "data-opening",
-    "feature",
-  );
-  await expect(page.locator(".article-title")).toHaveText("The long floe");
-  await expect(page.locator(".article-title")).toHaveAttribute(
-    "data-length",
-    "short",
-  );
-  await expect(page.locator(".article-source")).toHaveText("Example");
+  await expect(page.locator(".study-sheet > h1")).toHaveText("The long floe");
+  await expect(page.locator(".study-source a")).toHaveText("example.com");
   await expect(page.locator(".prose p[data-drop]")).toContainText(
     "Sea ice keeps time",
   );
@@ -715,7 +713,7 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
 
   // Open full-screen pushed Stream Notebook from the phone dock.
   await page
-    .getByRole("toolbar", { name: "Article" })
+    .getByRole("navigation", { name: "Reading controls" })
     .getByRole("button", { name: "Notes" })
     .click();
   const notebook = page.getByRole("dialog", { name: "Notebook", exact: true });
@@ -987,13 +985,92 @@ test("stepping to the next article flushes a recent scroll before resetting the 
     window.scrollBy(0, node.getBoundingClientRect().top - 64),
   );
   await page.keyboard.press("j");
-  await expect(page.locator(".article-title")).toHaveText("Next ice");
+  await expect(page.locator(".study-sheet > h1")).toHaveText("Next ice");
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.keyboard.press("k");
-  await expect(page.locator(".article-title")).toHaveText("First ice");
+  await expect(page.locator(".study-sheet > h1")).toHaveText("First ice");
   await expect
     .poll(() =>
       place.evaluate((node) => Math.abs(node.getBoundingClientRect().top - 64)),
     )
     .toBeLessThan(2);
+});
+
+test("a History-only link opens in the shelf reader without saving it", async ({
+  page,
+  context,
+}) => {
+  const item = article("https://example.com/history-only", {
+    title: "Across the sound",
+    saved: false,
+    lastVisitedAt: 790000000,
+  });
+  const library = phone(context.request);
+  const other = article("https://example.com/saved", {
+    title: "Another story",
+  });
+  await library.push([...item.records, ...other.records]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await addText(context.request, item, paragraphs(16), { byline: "Nora Lee" });
+  await page.goto("/history");
+  await page.locator(TITLE, { hasText: "Across the sound" }).click();
+  await expect(page).toHaveURL("/read/" + item.id);
+  await expect(page.locator(".study-sheet .prose")).toContainText(
+    "Paragraph 16.",
+  );
+  await expect(page.locator(".study-source")).toContainText("Nora Lee");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Article", exact: true }).click();
+  await expect(page).toHaveURL("/read/" + item.id);
+  await expect(page.locator(".study-source")).toContainText("Nora Lee");
+  await page.getByRole("button", { name: "Find in article" }).click();
+  await expect(page.locator(".article-find input")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".article-find input")).toHaveCount(0);
+  await page.getByRole("button", { name: "Article actions" }).click();
+  const actions = page.locator(".decision-menu");
+  await expect(actions.getByText("Add to queue")).toHaveCount(0);
+  expect(
+    JSON.parse((await library.records()).get("library/" + item.id)!.value)
+      .saved,
+  ).toBe(false);
+  await actions.getByRole("button", { name: "Save to library" }).click();
+  await eventually(
+    async () =>
+      JSON.parse((await library.records()).get("library/" + item.id)!.value)
+        .saved,
+  ).toBe(true);
+  await page.getByRole("button", { name: "Back to library" }).click();
+  await expect(page).toHaveURL("/history");
+});
+
+test("a direct link without a copy keeps recovery actions and the original URL", async ({
+  page,
+  context,
+}) => {
+  const post = article("https://example.com/missing-copy", {
+    title: "No copy",
+  });
+  await phone(context.request).push(post.records);
+  await page.goto("/read/" + post.id);
+  const missing = page.locator(".study-sheet .missing");
+  await expect(missing.getByText(/No text:/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Find in article" }),
+  ).toBeDisabled();
+  await expect(
+    missing.getByRole("link", { name: "Keep a copy" }),
+  ).toHaveAttribute("href", "/copies?article=" + post.id);
+  await page.keyboard.press("Control+k");
+  await page.locator(".palette-field").fill("Dark mode");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".type-study")).toHaveAttribute(
+    "data-colour",
+    "Dark",
+  );
+  await expect(page.locator(".study-source a")).toHaveAttribute(
+    "href",
+    post.url,
+  );
+  await expect(page).toHaveURL("/read/" + post.id);
 });

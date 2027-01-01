@@ -76,8 +76,8 @@ const more = (page: Page) =>
   page.getByRole("button", { name: "More for A floe at dawn" });
 const textAndTheme = (page: Page) =>
   page
-    .getByRole("toolbar", { name: "Article" })
-    .getByRole("button", { name: "Text and theme" });
+    .getByRole("navigation", { name: "Reading controls" })
+    .getByRole("button", { name: "Typography" });
 
 test("In a 500 px window, sheets stay phone sheets, and a swipe down closes each", async ({
   page,
@@ -94,7 +94,7 @@ test("In a 500 px window, sheets stay phone sheets, and a swipe down closes each
   // Text and theme rests at a detent, part of it below the screen.
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
-  const text = await open(page, textAndTheme(page), "Text and theme");
+  const text = await open(page, textAndTheme(page), "Typography");
   expect((await measure(text)).layout).toBe("phone");
   await swipeDown(page, text);
 });

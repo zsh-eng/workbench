@@ -56,7 +56,7 @@ import type { Article } from "./articles";
 import { reportError, showToast, useDerived, useSession } from "./state";
 import { useCompact } from "./surface";
 import { Tip } from "./ui";
-import { Margin, useMarginRoom } from "./Margin";
+import { Margin } from "./Margin";
 import { SharePassage, type Sharing } from "./SharePassage";
 import { contextOf } from "./passageImage";
 import type { Footnote } from "./typeset";
@@ -109,19 +109,6 @@ type PassageProps = {
   footnotes: Footnote[];
 };
 
-export function Passages(props: PassageProps) {
-  const session = useSession();
-  const annotations = useAnnotations(props.article.url);
-  return (
-    <PassageLayer
-      {...props}
-      annotations={annotations}
-      save={(item) => saveAnnotation(session, item)}
-      edit={(item, fields) => editAnnotation(session, item, fields)}
-    />
-  );
-}
-
 /** The study and the synced reader share selection, ink and editing.
  * Only the caller knows where the annotations are stored. */
 export function PassageLayer({
@@ -143,7 +130,7 @@ export function PassageLayer({
   project?: (quote: Quote) => Quote | null;
   save: (item: Annotation) => Promise<void>;
   edit: (item: Annotation, fields: Partial<Annotation>) => Promise<void>;
-  marginRoom?: boolean;
+  marginRoom: boolean;
   /** Keep controls inside the extension's isolated page overlay. */
   portal?: HTMLElement;
 }) {
@@ -163,8 +150,7 @@ export function PassageLayer({
   // opens a passage's card there instead of a field of its own.
   const small = useCompact();
   const compact = !portal && small;
-  const regularRoom = useMarginRoom();
-  const roomy = (marginRoom ?? regularRoom) && !compact;
+  const roomy = marginRoom && !compact;
   const [editing, setEditing] = useState<string>();
   const [hovered, setHovered] = useState<string>();
   const [sheet, setSheet] = useState<HTMLElement | null>(null);

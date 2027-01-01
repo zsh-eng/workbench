@@ -1,12 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { countKept, downloadAll, stopDownload, useOffline } from "./offline";
-import {
-  FONTS,
-  SIZES,
-  updateSettings,
-  useSettings,
-  type Settings,
-} from "./settings";
+import { updateSettings, useSettings, type Settings } from "./settings";
 import { useArticles, useSession } from "./state";
 import {
   Choice,
@@ -14,27 +8,21 @@ import {
   PreferenceIcon,
   ModePicker,
   PreferencePicker,
-  ReadingSample,
-  SwitchRow,
 } from "./Preferences";
-export { Choice } from "./Preferences";
+import { ReaderPreferences } from "./typography/ShelfSettings";
+import { useStudyPreferences } from "./typography/Study";
 import {
-  PanelTop,
   Palette,
-  Type,
-  Monitor,
-  Sun,
-  Moon,
   LayoutGrid,
   List,
   PanelsTopLeft,
-  Minus,
-  Plus,
   CloudDownload,
 } from "lucide-react";
 import { PageBar, usePageTitle } from "./ui";
 
-export function SettingsPage() {
+import "./typography/shelf.css";
+export function Component() {
+  const preferences = useStudyPreferences();
   const settings = useSettings();
   usePageTitle("Settings");
   return (
@@ -52,29 +40,33 @@ export function SettingsPage() {
             value={settings.theme[0]!.toUpperCase() + settings.theme.slice(1)}
             icon={Palette}
           >
-            {() => <TextControls fields={["theme"]} />}
-          </PreferencePicker>
-        </PreferenceGroup>
-        <PreferenceGroup title="Reading">
-          <PreferencePicker
-            title="Typography"
-            value={FONTS[settings.font].label + " · " + settings.size + "px"}
-            icon={Type}
-          >
             {() => (
-              <>
-                <ReadingSample />
-                <ReadingControls />
-              </>
+              <Field key="theme" label="Theme">
+                <Choice
+                  label="Theme"
+                  value={settings.theme}
+                  className="swatches"
+                  options={[
+                    [
+                      "arctic",
+                      <Swatch key="arctic" theme="arctic" label="Arctic" />,
+                    ],
+                    [
+                      "flexoki",
+                      <Swatch key="flexoki" theme="flexoki" label="Flexoki" />,
+                    ],
+                    [
+                      "night",
+                      <Swatch key="night" theme="night" label="Night" />,
+                    ],
+                  ]}
+                  onChange={(theme) => updateSettings({ theme })}
+                />
+              </Field>
             )}
           </PreferencePicker>
-          <SwitchRow
-            label="Hide bars on scroll"
-            icon={PanelTop}
-            checked={settings.autoHide}
-            change={(autoHide) => updateSettings({ autoHide })}
-          />
         </PreferenceGroup>
+        <ReaderPreferences preferences={preferences} />
         <PreferenceGroup
           title="Library"
           caption={
@@ -126,174 +118,6 @@ export function SettingsPage() {
       </main>
     </>
   );
-}
-
-export function AppearanceControls() {
-  return <TextControls fields={["appearance", "theme"]} />;
-}
-
-export function ReadingControls() {
-  return (
-    <TextControls fields={["font", "size", "spacing", "width", "align"]} />
-  );
-}
-
-type TextField =
-  | "font"
-  | "size"
-  | "spacing"
-  | "width"
-  | "align"
-  | "appearance"
-  | "theme";
-
-/** Reading and appearance settings, in the order a surface needs them. */
-export function TextControls({ fields }: { fields: TextField[] }) {
-  const settings = useSettings();
-  const step = (by: number) =>
-    updateSettings({
-      size: Math.min(SIZES.max, Math.max(SIZES.min, settings.size + by)),
-    });
-  const render: Record<TextField, () => ReactNode> = {
-    font: () => (
-      <Field key="font" label="Font">
-        <Choice
-          label="Font"
-          value={settings.font}
-          className="fonts"
-          options={(Object.keys(FONTS) as Settings["font"][]).map((font) => [
-            font,
-            <>
-              <span
-                className="glyph"
-                aria-hidden
-                style={{ fontFamily: FONTS[font].stack }}
-              >
-                Ag
-              </span>
-              {FONTS[font].label}
-            </>,
-          ])}
-          onChange={(font) => updateSettings({ font })}
-        />
-      </Field>
-    ),
-    size: () => (
-      <Field key="size" label="Text size">
-        <div className="stepper">
-          <button
-            type="button"
-            aria-label="Smaller text"
-            disabled={settings.size <= SIZES.min}
-            onClick={() => step(-1)}
-          >
-            <Minus size={16} />
-          </button>
-          <output aria-live="polite">{settings.size}</output>
-          <button
-            type="button"
-            aria-label="Larger text"
-            disabled={settings.size >= SIZES.max}
-            onClick={() => step(1)}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
-      </Field>
-    ),
-    spacing: () => (
-      <Field key="spacing" label="Line spacing">
-        <Choice
-          label="Line spacing"
-          value={settings.spacing}
-          options={[
-            ["tight", "Tight"],
-            ["normal", "Normal"],
-            ["loose", "Loose"],
-          ]}
-          onChange={(spacing) => updateSettings({ spacing })}
-        />
-      </Field>
-    ),
-    width: () => (
-      <Field key="width" label="Width">
-        <Choice
-          label="Width"
-          value={settings.width}
-          options={[
-            ["narrow", "Narrow"],
-            ["normal", "Normal"],
-            ["wide", "Wide"],
-          ]}
-          onChange={(width) => updateSettings({ width })}
-        />
-      </Field>
-    ),
-    align: () => (
-      <Field key="align" label="Alignment">
-        <Choice
-          label="Alignment"
-          value={settings.align}
-          options={[
-            ["left", "Left"],
-            ["justify", "Justified"],
-          ]}
-          onChange={(align) => updateSettings({ align })}
-        />
-      </Field>
-    ),
-    appearance: () => (
-      <Field key="appearance" label="Mode">
-        <Choice
-          label="Appearance"
-          value={settings.appearance}
-          options={[
-            [
-              "system",
-              <>
-                <Monitor size={15} aria-hidden />
-                System
-              </>,
-            ],
-            [
-              "light",
-              <>
-                <Sun size={15} aria-hidden />
-                Light
-              </>,
-            ],
-            [
-              "dark",
-              <>
-                <Moon size={15} aria-hidden />
-                Dark
-              </>,
-            ],
-          ]}
-          onChange={(appearance) => updateSettings({ appearance })}
-        />
-      </Field>
-    ),
-    theme: () => (
-      <Field key="theme" label="Theme">
-        <Choice
-          label="Theme"
-          value={settings.theme}
-          className="swatches"
-          options={[
-            ["arctic", <Swatch key="arctic" theme="arctic" label="Arctic" />],
-            [
-              "flexoki",
-              <Swatch key="flexoki" theme="flexoki" label="Flexoki" />,
-            ],
-            ["night", <Swatch key="night" theme="night" label="Night" />],
-          ]}
-          onChange={(theme) => updateSettings({ theme })}
-        />
-      </Field>
-    ),
-  };
-  return <>{fields.map((field) => render[field]())}</>;
 }
 
 /** A theme's day and night palettes, side by side. */

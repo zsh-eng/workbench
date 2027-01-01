@@ -134,7 +134,12 @@ function RunFrame({ id, children }: { id: string; children: ReactNode }) {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || typing(event))
         return;
-      if (document.querySelector(".detent-sheet-overlay")) return;
+      if (
+        document.querySelector(
+          ".detent-sheet-overlay, .study-menu, .article-find, [data-arctic-stream-notebook], dialog[open]",
+        )
+      )
+        return;
       if (event.key === "j") step(1);
       else if (event.key === "k") step(-1);
       else return;

@@ -345,128 +345,10 @@
 
 /* ---------- The reader ---------- */
 
-/* Type for reading, in Geist by default (Settings may choose a serif).
-   The title is discreet: a few steps above the text's own headings, never
-   a poster. */
-.article-title {
-  overflow-wrap: break-word;
-  font-weight: var(--type-bold);
-  font-size: clamp(27px, 1vw + 20px, 34px);
-  line-height: 1.14;
-  letter-spacing: -0.025em;
-}
 .dek {
   font-size: 20px;
   line-height: 1.45;
   letter-spacing: -0.008em;
-}
-/* The site, quietly, as a running head: its icon and name in the UI's
-   type, a step lighter than the text. */
-.article-source {
-  gap: 9px;
-  width: fit-content;
-  font: var(--type-ui) 13.5px/1.2 var(--ui);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--fg-3);
-  transition: color 0.15s;
-}
-.article-source img {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-}
-
-/* Who wrote it, then how long and when, parted by hairlines rather than
-   dots. The author is the one name in the text's ink; the rest recedes. */
-.byline {
-  align-items: baseline;
-  gap: 4px 0;
-  margin-top: 26px;
-  font: var(--type-regular) 14px/1.5 var(--ui);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-3);
-}
-.byline > * + *::before {
-  content: "";
-  display: inline-block;
-  width: 1px;
-  height: 0.8em;
-  margin: 0 12px;
-  vertical-align: -0.05em;
-  background: var(--rule);
-}
-.byline-author {
-  font-weight: var(--type-medium);
-  color: var(--fg-2);
-}
-/* With a serif for reading, the author is in its italic. */
-:root:is([data-reading-font="serif"], [data-reading-font="book"])
-  .byline-author {
-  font: italic 400 16px/1.4 var(--reading-font);
-  letter-spacing: 0;
-}
-.byline a {
-  color: inherit;
-}
-
-/* A long read opens as a magazine feature: the title centred, with room
-   above it and below, and the byline set on two lines under it. The text
-   itself stays ragged right. */
-.article[data-opening="feature"] {
-  --feature-room: clamp(24px, 9vh, 104px);
-}
-.article[data-opening="feature"] .article-source {
-  margin: var(--feature-room) auto 0;
-}
-/* The feature's room does the work, not its size: the title is only a step
-   larger than usual, and steps down with its length (Reader.tsx
-   titleLength), so it keeps to three lines on a desk and four on a phone,
-   inside the measure. */
-.article[data-opening="feature"] .article-title {
-  max-width: 14em;
-  margin: 26px auto 0;
-  font-size: clamp(30px, 1.2vw + 22px, 40px);
-  line-height: 1.1;
-  text-align: center;
-}
-.article[data-opening="feature"] .article-title[data-length="medium"] {
-  max-width: 17em;
-  font-size: clamp(28px, 0.9vw + 21px, 36px);
-  line-height: 1.12;
-}
-.article[data-opening="feature"] .article-title[data-length="long"] {
-  max-width: 21em;
-  font-size: clamp(26px, 0.6vw + 20px, 32px);
-  line-height: 1.16;
-}
-/* A long title in the usual opening steps down too. */
-.article-title[data-length="long"] {
-  font-size: clamp(25px, 0.6vw + 20px, 30px);
-  line-height: 1.18;
-}
-.article[data-opening="feature"] .dek {
-  max-width: 31em;
-  margin: 20px auto 0;
-  text-align: center;
-  text-wrap: balance;
-}
-.article[data-opening="feature"] .byline {
-  justify-content: center;
-  margin-top: 30px;
-  text-align: center;
-}
-.article[data-opening="feature"] .byline-author {
-  flex-basis: 100%;
-}
-.article[data-opening="feature"] .byline-author + *::before {
-  display: none;
-}
-.article[data-opening="feature"] .hero {
-  margin-top: var(--feature-room);
-}
-.article[data-opening="feature"]:not(:has(> .hero)) > .prose {
-  margin-top: var(--feature-room);
 }
 .prose {
   letter-spacing: -0.003em;
@@ -490,190 +372,8 @@
   background: color-mix(in oklab, currentColor 14%, transparent);
   font: var(--type-medium) 11px/1 var(--ui);
 }
-.end {
-  gap: 8px;
-  margin-top: 72px;
-  padding-top: 32px;
-}
-.end-note {
-  flex-basis: 100%;
-  margin: 10px 0 0;
-  color: var(--fg-3);
-  font-size: 14px;
-}
-
-/* Done: archive this one and open the next. The bar's one filled control. */
-.done-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  margin-left: 8px;
-  padding: 0 14px 0 11px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--fg);
-  color: var(--bg);
-  font: var(--type-medium) 13.5px/1 var(--ui);
-  cursor: pointer;
-  transition:
-    opacity 0.15s,
-    transform 0.15s var(--ease);
-}
-.done-button:hover {
-  opacity: 0.86;
-}
-.done-button:active {
-  transform: scale(0.96);
-}
-
-/* The next article in the run, waiting under this one like the next sheet
-   in a pile: its top edge, its title. */
-.next-sheet {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  width: calc(100% - 2 * var(--gutter));
-  max-width: var(--measure);
-  margin: 0 auto 120px;
-  padding: 28px 28px 32px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--fill);
-  color: var(--fg);
-  font-family: var(--ui);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    transform 0.32s var(--ease),
-    background-color 0.2s,
-    box-shadow 0.2s;
-}
-.next-sheet-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--fg-3);
-  font: var(--type-ui) 12.5px/1 var(--ui);
-}
-.next-sheet-label kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 1px var(--rule);
-  font: var(--type-medium) 10.5px/1 var(--ui);
-}
-.next-sheet-source {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--fg-3);
-  font: var(--type-regular) 13px/1 var(--ui);
-  font-variant-numeric: tabular-nums;
-}
-.next-sheet-minutes::before {
-  content: "";
-  display: inline-block;
-  width: 1px;
-  height: 0.8em;
-  margin: 0 10px 0 2px;
-  vertical-align: -0.05em;
-  background: var(--rule);
-}
-.next-sheet-title {
-  font: var(--type-bold) 23px/1.2 var(--ui);
-  letter-spacing: -0.022em;
-  text-wrap: balance;
-}
-.next-sheet-dek {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--fg-2);
-  font-size: 16px;
-  line-height: 1.45;
-}
-
-/* An article arrives as a sheet laid down: up a little, into place. Only
-   opacity and transform move, so the compositor runs it while the page
-   lays out its text. */
-@keyframes sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-.article {
-  animation: sheet-in 0.36s cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .article {
-    animation: none;
-  }
-}
-
-/* A wide window: one flat ground with the reading column centred. */
-@media (width >= 840px) and (height >= 480px) {
-  .reader-bar {
-    background: color-mix(in oklab, var(--bg) 86%, transparent);
-    backdrop-filter: blur(18px) saturate(1.3);
-    -webkit-backdrop-filter: blur(18px) saturate(1.3);
-    border-bottom: 0 !important;
-  }
-  .reader-bar .progress {
-    display: none;
-  }
-  .article.sheet {
-    max-width: var(--measure);
-    margin: 0 auto;
-    padding: 56px 0 64px;
-  }
-  .sheet .hero {
-    width: auto;
-    margin: 44px 0 0;
-    transform: none;
-  }
-  .sheet .hero img {
-    max-height: min(60vh, 520px);
-    border-radius: 16px;
-  }
-  .next-sheet {
-    width: calc(100% - 2 * var(--gutter));
-    max-width: var(--measure);
-    margin: 24px auto 96px;
-    padding: 28px 28px 32px;
-    border-radius: 20px;
-    background: var(--fill);
-    box-shadow: 0 0 0 1px var(--edge);
-  }
-  .next-sheet:hover,
-  .next-sheet:focus-visible {
-    transform: translateY(-4px);
-    background: var(--fill-2);
-    outline: none;
-  }
-}
-
 /* ---------- Notes in the margin (Margin.tsx) ---------- */
 
-/* The article stays dead-centred; footnotes and notes sit in the right-hand
-   gutter without pulling the reading column off-centre. */
-@media (width >= 1200px) and (height >= 480px) {
-  .article.sheet {
-    --gutter-right: calc((100vw - var(--measure)) / 2);
-    --margin-gap: clamp(20px, calc(var(--gutter-right) - 216px), 44px);
-    --margin: clamp(
-      148px,
-      calc(var(--gutter-right) - var(--margin-gap) - 28px),
-      268px
-    );
-  }
-}
 .margin {
   position: absolute;
   top: 0;
@@ -798,19 +498,10 @@
 /* A touch screen has no keys to hint at. */
 @media (hover: none) and (pointer: coarse) {
   .button kbd,
-  .next-sheet-label kbd,
   .one-field-save kbd {
     display: none;
   }
 }
-/* On a phone the next article follows the end directly; the dock's room is
-   kept under it instead. */
-@media (width < 840px), (height < 480px) {
-  .article:has(~ .next-sheet) {
-    padding-bottom: 40px;
-  }
-}
-
 /* A tablet's magazine under the quiet top line: the field keeps the
    column's width, the pictures take the window's. */
 /* The magazine keeps the window's width: three columns from a 1,420 px
@@ -916,7 +607,7 @@
 .article:has(> .margin) {
   --image-outset: 0px;
 }
-.article.sheet > .hero {
+.article > .hero {
   width: auto;
   margin-inline: 0;
   transform: none;
@@ -933,10 +624,7 @@
   .article {
     --image-outset: var(--phone-inset, var(--gutter));
   }
-  .article.sheet {
-    max-width: none;
-  }
-  .article.sheet > .hero img,
+  .article > .hero img,
   .article .prose [data-figure] img,
   .article .prose > img,
   .article .prose > article > img {

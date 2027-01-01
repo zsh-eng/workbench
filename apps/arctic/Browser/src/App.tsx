@@ -21,9 +21,7 @@ import { Copies } from "./Copies";
 import { ReadingDesk } from "./Desk";
 import { Library } from "./Library";
 import { Palette } from "./Palette";
-import { Reader } from "./Reader";
 import { ReadingPage } from "./ReadingPage";
-import { SettingsPage } from "./SettingsPage";
 import { SessionContext, articles } from "./state";
 import { fetchMissingText } from "./fetch-text";
 import { downloadNew } from "./offline";
@@ -103,12 +101,16 @@ const router = createBrowserRouter([
       { path: "history", element: null, handle: { folder: "history" } },
       {
         path: "read/:id",
-        element: <Reader />,
+        lazy: () => import("./typography/LibraryStudy"),
         loader: readFirst,
         hydrateFallbackElement: null,
       },
       { path: "copies", element: <Copies /> },
-      { path: "settings", element: <SettingsPage /> },
+      {
+        path: "settings",
+        hydrateFallbackElement: <></>,
+        lazy: () => import("./SettingsPage"),
+      },
       { path: "reading", element: <ReadingPage /> },
       {
         path: "shelf",

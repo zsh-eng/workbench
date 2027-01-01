@@ -1,12 +1,5 @@
 import { Trash2 } from "lucide-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Annotation } from "./annotations";
 import { allInMargin, type Footnote } from "./typeset";
@@ -21,23 +14,6 @@ import { allInMargin, type Footnote } from "./typeset";
  * The text's own footnotes sit in the same column as sidenotes, beside
  * their marks, as a book sets them; the list at the end then goes.
  */
-
-/** Room for the sheet and a margin beside it: 1,200 px and more. */
-const ROOM = "(min-width: 1200px) and (min-height: 480px)";
-const subscribe = (listener: () => void) => {
-  const query = matchMedia(ROOM);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-};
-
-/** Whether notes sit in the margin rather than in the passage's bar. */
-export function useMarginRoom() {
-  return useSyncExternalStore(
-    subscribe,
-    () => matchMedia(ROOM).matches,
-    () => false,
-  );
-}
 
 /** Space between two cards, and the least a card is from the sheet's top. */
 const GAP = 10;
@@ -214,7 +190,10 @@ function NoteCard({
 }) {
   const when = new Date(item.updatedAt || item.createdAt).toLocaleDateString(
     undefined,
-    { day: "numeric", month: "short" },
+    {
+      day: "numeric",
+      month: "short",
+    },
   );
   return (
     <article
