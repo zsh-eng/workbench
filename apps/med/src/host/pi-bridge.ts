@@ -19,9 +19,11 @@
 // which a line reader such as Node's readline would split on.
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { createReadStream, createWriteStream, readdirSync } from "node:fs";
+import { copyFile, link, mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { createJsonRpc, RpcError } from "./json-rpc.ts";
 
 interface PiModel {
@@ -249,6 +251,118 @@ const resultText = (result: Json | undefined) =>
     .map((part: Json) => (part?.type === "text" && typeof part.text === "string" ? part.text : ""))
     .filter(Boolean)
     .join("\n");
+
+// Open a separate offline reader. Never switch the session of a running Pi.
+// Pi supplies the editable prompt and keeps only its ancestors in the fork.
+export async function forkPi(
+  command: string[],
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  file: string,
+  id: string,
+  entryId: string,
+) {
+  // Loading a file can append a thinking_level_change even in offline
+  // mode. Give Pi a private snapshot and publish only the new branch.
+  const folder = await mkdtemp(join(dirname(file), ".med-fork-"));
+  try {
+    const source = join(folder, basename(file));
+    await copyFile(file, source);
+    const result = await branchPi(command, env, cwd, source, id, entryId);
+    const branch = result.file;
+    // Pi defers creating the file until its first assistant response.
+    if (
+      branch &&
+      dirname(branch) === folder &&
+      basename(branch).endsWith("_" + result.id + ".jsonl")
+    ) {
+      const handle = await open(branch, "r").catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return undefined;
+      });
+      if (handle) {
+        const buffer = Buffer.alloc(65536);
+        try {
+          await handle.read(buffer);
+        } finally {
+          await handle.close();
+        }
+        const end = buffer.indexOf(10);
+        if (end < 0) throw new Error("Invalid Pi header.");
+        const header = JSON.parse(buffer.toString("utf8", 0, end));
+        if (header.type !== "session" || header.id !== result.id)
+          throw new Error("Wrong Pi branch.");
+        const ready = join(folder, "ready");
+        await writeFile(ready, JSON.stringify({ ...header, parentSession: file }) + "\n", {
+          mode: 0o600,
+        });
+        await pipeline(
+          createReadStream(branch, { start: end + 1 }),
+          createWriteStream(ready, { flags: "a" }),
+        );
+        await link(ready, join(dirname(file), basename(branch)));
+      }
+    } else if (branch) throw new Error("Pi saved the branch outside the session folder.");
+    return { id: result.id, draft: result.draft };
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+async function branchPi(
+  command: string[],
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  file: string,
+  id: string,
+  entryId: string,
+) {
+  const pi = new Pi(
+    [
+      ...command,
+      "--mode",
+      "rpc",
+      "--offline",
+      "--no-extensions",
+      "--session-dir",
+      dirname(file),
+      "--session",
+      file,
+    ],
+    cwd,
+    () => {},
+    env,
+  );
+  const read = async () => {
+    const source = await pi.command<PiState>("get_state");
+    if (source.sessionId !== id) throw new Error("Pi opened a different session.");
+    const reply = await pi.command<{ cancelled?: boolean; text?: string }>("fork", { entryId });
+    const result = await pi.command<PiState>("get_state");
+    if (
+      reply.cancelled ||
+      !reply.text ||
+      !result.sessionId ||
+      result.sessionId === id ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(result.sessionId)
+    )
+      throw new Error("Pi did not create a new session.");
+    return { id: result.sessionId, draft: reply.text, file: result.sessionFile };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read(),
+      pi.exited.then(() => Promise.reject(new Error("Pi exited."))),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Pi did not answer.")), 15000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    pi.stop();
+    await pi.exited;
+  }
+}
 
 /** One Pi process: its commands, answered by ID, and its events. */
 class Pi {

@@ -246,6 +246,7 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
   let cwd: string | undefined;
   let sequence = 0;
   let idle = true;
+  let hasReply = false;
   let metas = 0;
   // A subagent's rollout can start with a copy of its parent's history (a
   // second session_meta); its own work starts when its task arrives.
@@ -572,8 +573,20 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
         : [];
     }
     if (entry.type === "event_msg") {
-      if (payload.type === "task_started") idle = false;
+      if (payload.type === "task_started") {
+        idle = false;
+        hasReply = false;
+      }
       if (payload.type === "task_complete" || payload.type === "turn_aborted") idle = true;
+      if (payload.type === "task_complete" && hasReply && text(payload.turn_id)) {
+        hasReply = false;
+        return [
+          {
+            sessionUpdate: "session_info_update",
+            _meta: { med: { completedTurnId: text(payload.turn_id) } },
+          },
+        ];
+      }
       if (payload.type === "token_count") {
         const info = record(payload.info);
         const used = Number(
@@ -625,6 +638,7 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
           .map((part) => text(record(part)?.text) ?? "")
           .join("");
         if (!body.trim() || (role === "user" && CONTEXT.test(body))) return [];
+        hasReply = role === "assistant";
         const messageId = text(payload.id) ?? `message-${at}-${++sequence}`;
         return [
           {

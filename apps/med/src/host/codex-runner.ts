@@ -142,7 +142,7 @@ function skillsOf(result: unknown): { commands: OwnedCommand[]; paths: Map<strin
 }
 
 /** A one-shot app-server without a thread, holder or log. */
-async function probeServer<T>(
+export async function probeServer<T>(
   agent: Pick<RunnableAgent, "command" | "args">,
   cwd: string,
   env: NodeJS.ProcessEnv,
@@ -183,6 +183,11 @@ async function probeServer<T>(
     });
   } finally {
     child.kill("SIGTERM");
+    if (child.exitCode === null && child.signalCode === null) {
+      const kill = setTimeout(() => child.kill("SIGKILL"), 1000);
+      kill.unref();
+      child.once("exit", () => clearTimeout(kill));
+    }
   }
 }
 

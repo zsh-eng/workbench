@@ -36,7 +36,7 @@ const MIN_PREFIX = 6;
 export interface SessionInfo {
   agent: FoundAgent;
   id: string;
-  path: string;
+  path?: string;
   archived?: true;
   mtimeMs: number;
   createdAt: number;
@@ -181,6 +181,7 @@ export function createSessionSearch(options: {
   /** Codex Desktop's thread names, by session ID. */
   codexNames(): Promise<Map<string, string>>;
   home?: () => string;
+  indexed?: () => Promise<SessionInfo[]>;
 }) {
   const home = options.home ?? userHome;
   const cache = new Map<string, { mtimeMs: number; size: number; info?: SessionInfo }>();
@@ -226,7 +227,18 @@ export function createSessionSearch(options: {
   // adoption still resolves against the files on disk, even during a search.
   let snapshot: Promise<SessionInfo[]> | undefined;
   function listing(interactive: boolean) {
-    const scan = async () => sessions(await listTranscripts(home()));
+    const scan = async () => {
+      const [local, indexed] = await Promise.all([
+        listTranscripts(home()).then(sessions),
+        options.indexed?.().catch(() => []) ?? [],
+      ]);
+      const byId = new Map(local.map((row) => [sessionKey(row), row]));
+      for (const row of indexed) {
+        const key = sessionKey(row);
+        if (!byId.has(key)) byId.set(key, row);
+      }
+      return [...byId.values()].sort((a, b) => b.mtimeMs - a.mtimeMs);
+    };
     if (!interactive) return scan();
     if (snapshot) return snapshot;
     snapshot = scan();
@@ -296,7 +308,12 @@ export function createSessionSearch(options: {
         (file) => (!agent || file.agent === agent) && file.id?.startsWith(id),
       );
       const exact = listed.filter((file) => file.id === id);
-      return sessions(exact.length ? exact : listed);
+      const local = await sessions(exact.length ? exact : listed);
+      if (!options.indexed || (agent && agent !== "codex") || local.some((row) => row.id === id))
+        return local;
+      const indexed = (await listing(true)).filter((row) => !row.path && row.id.startsWith(id));
+      const full = indexed.find((row) => row.id === id);
+      return full ? [full] : [...local, ...indexed];
     },
     /** The sessions with these IDs, from one listing. */
     async exactly(wanted: readonly { agent: FoundAgent; id: string }[]): Promise<SessionInfo[]> {

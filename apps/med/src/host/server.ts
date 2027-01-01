@@ -151,6 +151,7 @@ import { createSessionIndex } from "./session-index";
 import { createThreadStore } from "./thread-store";
 import { createThreadComments } from "./thread-comments";
 import { migrateTabs } from "./thread-migration";
+import { createCodexHistory } from "./codex-history";
 import { createSessionSearch, sessionEntry, type SessionInfo } from "./session-search";
 import { createCheckoutWork } from "./checkout-work";
 import { createPullRequestLinks } from "./pull-request-links";
@@ -709,7 +710,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   });
   await found.restore();
   // Sessions of any age, for `med thread find` and `med thread adopt`.
+  const codexHistory = createCodexHistory(async () =>
+    (await (options.agents?.() ?? findAgents(options.stateDir))).find(
+      (agent) => agent.kind === "codex" && agent.available,
+    ),
+  );
   const sessionSearch = createSessionSearch({
+    indexed: codexHistory.list,
     codexNames: () => found.codexNames(),
   });
   /** Sessions for the API, with their threads and registered repositories. */
@@ -1792,7 +1799,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           let read: { events: SessionEvent[]; complete: boolean };
           if (session.agent === "acp")
             read = { events: await ownedSessions.events(session.id), complete: true };
-          else {
+          else if (!path && session.agent === "codex") {
+            const page = await codexHistory.page(session.id, undefined, {
+              ...choice,
+              signal: abort.signal,
+            });
+            read = { events: page.events, complete: !page.start };
+          } else {
             if (!path)
               throw new HostError(
                 "transcript-not-found",
@@ -1823,6 +1836,10 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         );
         if (sessionPage && request.method === "GET") {
           const { session, path: own } = await sessionFile(sessionPage[1]!);
+          if (!own && session.agent === "codex" && sessionPage[2] === "page") {
+            send(await codexHistory.page(session.id, Number(url.searchParams.get("before"))));
+            return;
+          }
           // A fork before its first prompt reads the session that it forks.
           const fork =
             !own && sessionPage[2] !== "transcript" ? await forkSource(session) : undefined;
@@ -1870,7 +1887,15 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           const { session, path: own } = await sessionFile(sessionRoute[1]!);
           const runner = ownedSessions.get(session.id);
           let path = own;
-          if (!path && session.agent !== "acp" && !runner)
+          let revision = ownedSessions.changedAt(session.id);
+          const indexed =
+            !path && session.agent === "codex"
+              ? await codexHistory.page(session.id).catch((error) => {
+                  if (!runner) throw error;
+                  return undefined;
+                })
+              : undefined;
+          if (!path && !indexed && session.agent !== "acp" && !runner)
             throw new HostError(
               "transcript-not-found",
               "The session's transcript is not on this computer.",
@@ -1908,22 +1933,33 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           if (session.agent === "acp") {
             // Med keeps an ACP session's updates itself.
             const idle = () => runner?.state().status !== "working";
-            const all = parts(await ownedSessions.events(session.id));
-            all.forEach((part, index) =>
-              write(index ? "updates" : "reset", {
-                events: part,
-                idle: idle(),
-                modifiedAt: Date.now(),
-                ...(index ? {} : { truncated: false, parts: all.length }),
-              }),
-            );
+            let revision = 0;
+            const reset = async () => {
+              const number = ++revision;
+              const all = parts(await ownedSessions.displayEvents(session));
+              if (abort.signal.aborted || number !== revision || closing) return;
+              all.forEach((part, index) =>
+                write(index ? "updates" : "reset", {
+                  events: part,
+                  idle: idle(),
+                  modifiedAt: Date.now(),
+                  ...(index ? {} : { truncated: false, parts: all.length }),
+                }),
+              );
+            };
+            await reset();
+            if (abort.signal.aborted || closing) return;
+            let working = !idle();
             const unsubscribe = [
               runner?.log?.subscribe((events) =>
                 write("updates", { events, idle: idle(), modifiedAt: Date.now() }),
               ),
-              runner?.subscribe(() =>
-                write("updates", { events: [], idle: idle(), modifiedAt: Date.now() }),
-              ),
+              runner?.subscribe(() => {
+                const finished = working && idle();
+                working = !idle();
+                write("updates", { events: [], idle: idle(), modifiedAt: Date.now() });
+                if (finished && ownedSessions.piSource(session)) void reset().catch(() => {});
+              }),
             ];
             response.once("close", () => unsubscribe.forEach((stop) => stop?.()));
             return;
@@ -1933,7 +1969,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           // the fork's message.
           if (!path) {
             const fork = await forkSource(session).catch(() => undefined);
-            const page = fork && (await readTranscriptPage(fork.session, fork.path, fork.end));
+            const page =
+              indexed ?? (fork && (await readTranscriptPage(fork.session, fork.path, fork.end)));
             const all = page ? parts(page.events) : [[]];
             all.forEach((part, index) =>
               write(index ? "updates" : "reset", {
@@ -1949,9 +1986,37 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               }),
             );
           }
+          // A new session may not have a file until the first prompt.
+          // Indexed Codex sessions may never have one. Bound retries and
+          // rearm them on runner transitions, never rescan an idle folder.
+          let attempts = indexed || !runner ? 0 : 2;
+          let working = runner?.state().status === "working";
           while (!path && !abort.signal.aborted && !closing) {
-            await new Promise((done) => setTimeout(done, 400));
+            await new Promise((done) => setTimeout(done, attempts ? 600 : 1000));
+            if (abort.signal.aborted || closing) return;
+            const changed = ownedSessions.changedAt(session.id);
+            const active = ownedSessions.get(session.id)?.state().status === "working";
+            if (active !== working || (!active && changed !== revision)) {
+              working = active;
+              attempts = 2;
+            }
+            revision = changed;
+            if (!attempts) continue;
+            attempts--;
             path = await findTranscript(session);
+            if (path || active || session.agent !== "codex") continue;
+            const fresh = await codexHistory.page(session.id).catch(() => undefined);
+            if (!fresh || abort.signal.aborted || closing) continue;
+            attempts = 0;
+            const all = parts(fresh.events);
+            all.forEach((events, i) =>
+              write(i ? "updates" : "reset", {
+                events,
+                idle: true,
+                modifiedAt: Date.now(),
+                ...(i ? {} : { parts: all.length, truncated: fresh.start > 0, start: fresh.start }),
+              }),
+            );
           }
           if (!path) return;
           // A thread kept in the browser names the updates it has.
@@ -2947,6 +3012,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 matches.length ? 409 : 404,
               );
             const info = matches[0]!;
+            // A stale index entry must not leave an empty permanent tab.
+            if (info.agent === "codex" && !info.path) await codexHistory.page(info.id);
             const [entry] = await sessionEntries([info]);
             const key = entry?.thread?.id ?? sessionKey(info);
             const known = store.known(key);
@@ -2974,20 +3041,37 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           const forkRoute = /^\/api\/sessions\/([A-Za-z0-9_-]+)\/fork$/.exec(url.pathname);
           if (forkRoute && request.method === "POST") {
             const input = sessionForkSchema.parse(await readBody(request));
-            const session = await requireSession(forkRoute[1]!);
-            if (session.agent !== "claude")
-              throw new HostError("fork-unsupported", "Med forks Claude Code sessions only.", 409);
+            const original = await requireSession(forkRoute[1]!);
+            const session = ownedSessions.piSource(original) ?? original;
+            if (session.agent === "acp" || (session.agent !== "claude" && !input.at))
+              throw new HostError(
+                "fork-unsupported",
+                "Choose a saved prompt or completed reply to fork.",
+                409,
+              );
             const entry = threads.entry(forkRoute[1]!);
             const title = (
               input.title ?? `${entry?.name ?? entry?.title ?? "Agent session"} (fork)`
             ).slice(0, 120);
             const key = `${threadSlug(title)}-${randomUUID().slice(0, 4)}`;
             assertRequestAccess();
-            const runner = await ownedSessions.fork(session, { key, at: input.at });
+            const { runner, draft } =
+              session.agent === "pi"
+                ? await ownedSessions.editPi(session, input.at!, key)
+                : {
+                    runner:
+                      session.agent === "codex"
+                        ? await ownedSessions.resume(
+                            { ...session, id: await codexHistory.fork(session.id, input.at!) },
+                            { key },
+                          )
+                        : await ownedSessions.fork(session, { key, at: input.at }),
+                    draft: undefined,
+                  };
             // A new thread: it opens as a tab.
             const thread = await threads.keep(runner.session, { title });
             await threads.rename(thread, title);
-            send({ id: thread, title } satisfies SessionForked);
+            send({ id: thread, title, draft } satisfies SessionForked);
             return;
           }
           // The Superagent's thread: made, with its folder and session, the

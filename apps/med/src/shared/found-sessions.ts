@@ -54,7 +54,7 @@ export const sessionEntrySchema = z.object({
   /** The directory that the session runs in. */
   cwd: z.string().optional(),
   /** The transcript file. */
-  path: z.string(),
+  path: z.string().optional(),
   createdAt: z.string(),
   /** When the transcript last changed. */
   updatedAt: z.string(),

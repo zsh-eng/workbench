@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { runProcess } from "./runtime/process";
+import { shellEnvironment } from "./shell-environment";
 import { userHome } from "./service/discover";
 
 // Which process holds a Codex thread or an Antigravity conversation open.
@@ -17,7 +18,13 @@ const LSOF_MS = 5000;
 
 /** The lock folders of the agents, under `home`. */
 export const lockFolders = (home = userHome()) => ({
-  codex: join(home, ".codex", "thread-writer-locks"),
+  codex: join(
+    (home === userHome() &&
+      home === process.env.HOME &&
+      (shellEnvironment().CODEX_HOME || process.env.CODEX_HOME)) ||
+      join(home, ".codex"),
+    "thread-writer-locks",
+  ),
   agy: join(home, ".gemini", "antigravity-cli", "presence"),
 });
 

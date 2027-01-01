@@ -183,7 +183,15 @@ export function createPiTranscriptReader() {
         const blocks = contentBlocks(message.content);
         if (!blocks.length) return [];
         idle = false;
-        return blocks.map((content) => emit({ sessionUpdate: "user_message_chunk", content }));
+        const id = text(entry.id);
+        const editable = id && blocks.every((block) => block.type === "text");
+        return blocks.map((content) =>
+          emit({
+            sessionUpdate: "user_message_chunk",
+            content,
+            ...(editable ? { messageId: "pi-prompt:" + id } : {}),
+          }),
+        );
       }
 
       if (role === "assistant") {

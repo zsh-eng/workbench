@@ -25,7 +25,13 @@ import {
 } from "../shared/owned-session";
 import type { AgentSession } from "../shared/saved-review";
 import { parseSessionKey, sessionKey } from "../shared/threads";
-import { compactUpdate, findTranscript, transcriptPoint } from "./agent-transcripts";
+import {
+  compactUpdate,
+  findTranscript,
+  transcriptPoint,
+  readTranscriptPage,
+  withPiPrompts,
+} from "./agent-transcripts";
 import { heldLocks, lockFolders, processCwd } from "./agent-locks";
 import { agyHistory, agyTitle } from "./agy-transcript";
 import { probeCodex, startCodex, type CodexModel } from "./codex-runner";
@@ -47,6 +53,7 @@ import {
   modelValue,
   piLevels,
   probePi,
+  forkPi,
   type PiOffer,
 } from "./pi-bridge";
 import { HostError } from "./runtime/errors";
@@ -2950,6 +2957,52 @@ export class OwnedSessions {
     });
     return runner;
   }
+  piSource(session: AgentSession): AgentSession | undefined {
+    if (session.agent === "pi") return session;
+    const record = this.records[session.id];
+    const id = record?.agentSessionId;
+    if (
+      session.agent !== "acp" ||
+      record?.kind !== "pi" ||
+      !id ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(id)
+    )
+      return;
+    return { agent: "pi", id, cwd: session.cwd };
+  }
+  async displayEvents(session: AgentSession) {
+    const source = this.piSource(session);
+    if (!source) return this.events(session.id);
+    const native = await findTranscript(source)
+      .then((path) =>
+        path ? readTranscriptPage(source, path, Number.MAX_SAFE_INTEGER) : undefined,
+      )
+      .catch(() => undefined);
+    const log = await this.events(session.id);
+    return native ? withPiPrompts(log, native.events) : log;
+  }
+  async editPi(session: AgentSession, at: string, key: string) {
+    const agent = (await this.options.agents()).find((a) => a.kind === "pi" && a.available);
+    const path = await findTranscript(session);
+    if (!agent || !path)
+      throw new HostError("pi-fork", "Pi and its original session must be available here.", 409);
+    const { id, draft } = await forkPi(
+      [agent.command, ...agent.args],
+      agentEnvironment(),
+      session.cwd,
+      path,
+      session.id,
+      at,
+    ).catch(() => {
+      throw new HostError(
+        "pi-fork",
+        "Pi could not branch from that prompt. Check your Pi version and try again.",
+        409,
+      );
+    });
+    return { runner: await this.resumePi({ ...session, id }, key), draft };
+  }
+
   /** A Pi session that Med did not start, such as a discovered or adopted one:
    * its next prompt starts Pi through Med's bridge on the session's file. */
   private async resumePi(session: AgentSession, key: string | undefined) {

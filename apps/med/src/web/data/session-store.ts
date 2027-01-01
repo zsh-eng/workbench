@@ -48,6 +48,7 @@ export type SessionItem =
       text: string;
       /** The message ended the agent's turn; later work came without a prompt. */
       endsTurn?: boolean;
+      completedTurnId?: string;
       /** A reply that streamed and whose text is whole, before the transcript has it. */
       settled?: boolean;
     }
@@ -146,7 +147,12 @@ function sameItem(a: SessionItem, b: SessionItem): boolean {
     }
     case "agent": {
       const other = b as typeof a;
-      return a.text === other.text && a.endsTurn === other.endsTurn && a.settled === other.settled;
+      return (
+        a.text === other.text &&
+        a.endsTurn === other.endsTurn &&
+        a.completedTurnId === other.completedTurnId &&
+        a.settled === other.settled
+      );
     }
     case "thought": {
       const other = b as typeof a;
@@ -416,6 +422,21 @@ export function createSessionStore() {
         return;
       }
       case "session_info_update":
+        if (update._meta?.med?.completedTurnId) {
+          const items = threads.get(thread) ?? [];
+          for (let i = items.length - 1; i >= 0; i--) {
+            const item = items[i]!;
+            if (item.kind === "user") break;
+            if (item.kind === "agent") {
+              setItem({
+                ...item,
+                completedTurnId: update._meta.med.completedTurnId,
+                endsTurn: true,
+              });
+              break;
+            }
+          }
+        }
         if (update.title !== undefined)
           snapshot = { ...snapshot, title: update.title ?? undefined };
         return;

@@ -873,6 +873,38 @@ export async function readTranscriptPage(
   };
 }
 
+// Pi started in Med has two identities. Its ACP log contains the text,
+// while its native transcript is the only authority for editable entry IDs.
+// Match a contiguous suffix, never a fuzzy text search or a rendered row ID.
+export function withPiPrompts(log: SessionEvent[], native: SessionEvent[]) {
+  const prompts = (events: SessionEvent[]) =>
+    events.flatMap(({ update }, index) =>
+      update.sessionUpdate === "user_message_chunk" ? [{ index, update }] : [],
+    );
+  const a = prompts(log),
+    b = prompts(native);
+  // A pending or failed send may repeat an earlier prompt verbatim.
+  // Without a matching prompt count the suffix is ambiguous.
+  if (a.length !== b.length) return log;
+  const out = log.slice();
+  for (let n = 1; n <= Math.min(a.length, b.length); n++) {
+    const current = a.at(-n)!,
+      saved = b.at(-n)!.update;
+    if (
+      saved.content.type !== "text" ||
+      current.update.content.type !== "text" ||
+      saved.content.text !== current.update.content.text
+    )
+      break;
+    if (!saved.messageId?.startsWith("pi-prompt:")) continue;
+    out[current.index] = {
+      ...log[current.index]!,
+      update: { ...current.update, messageId: saved.messageId },
+    };
+  }
+  return out;
+}
+
 /** A prompt in a transcript, for the turn index. */
 export interface TranscriptTurn {
   /** The byte offset of the prompt's line. */
