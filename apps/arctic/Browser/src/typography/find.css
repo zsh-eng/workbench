@@ -153,14 +153,14 @@
   .shelf-find > * {
     pointer-events: auto;
   }
-  .shelf-tabs[data-hidden] ~ .shelf-study .shelf-find:not([data-keyboard]) {
+  .shelf-tabs[data-hidden] ~ .shelf-page .shelf-find:not([data-keyboard]) {
     translate: 0 54px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .shelf-study .shelf-find:not([data-keyboard]) {
       transition: translate 260ms cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .shelf-tabs[data-hidden] ~ .shelf-study .shelf-find:not([data-keyboard]) {
+    .shelf-tabs[data-hidden] ~ .shelf-page .shelf-find:not([data-keyboard]) {
       transition: translate 180ms cubic-bezier(0.32, 0, 0.67, 0);
     }
   }

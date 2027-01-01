@@ -1049,10 +1049,10 @@ body:has(.shelf-study[data-colour="Dark"]) {
     display: grid;
     grid-template-columns: repeat(3, var(--step));
     justify-content: center;
-    padding: 26px 0 max(10px, env(safe-area-inset-bottom));
+    padding: 26px 0 max(12px, env(safe-area-inset-bottom));
     background: linear-gradient(
-      transparent,
-      color-mix(in srgb, var(--bg) 94%, transparent) 28%,
+      transparent 16px,
+      color-mix(in srgb, var(--bg) 94%, transparent) 40%,
       var(--bg) 66%
     );
     pointer-events: none;
@@ -1119,7 +1119,8 @@ body:has(.shelf-study[data-colour="Dark"]) {
     transform: scale(0.92);
   }
   .shelf-tabs[data-hidden]:not(:has(:focus-visible)),
-  body:has(.study-bar[data-hidden]):not(
+  html:not([data-swipe-home])
+    body:has(.study-bar[data-hidden]):not(
       :has(.study-bar :is(:focus-visible, [aria-expanded="true"]))
     )
     .shelf-tabs:not(:has(:focus-visible)),
@@ -1366,7 +1367,6 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
   .shelf-tabs[data-page="inbox"] {
     z-index: 17;
     background: none;
-    padding-bottom: var(--dock-floor);
   }
   .shelf-study header .shelf-find :is(label, .quick-paste) {
     background: var(--dock-glass);
@@ -1376,7 +1376,18 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
     border-radius: 40px;
   }
 }
+.shelf-page,
+.shelf-page > .shelf-scroll {
+  display: contents;
+}
+/* Never let the inert shelf paint above the article while React tears it
+   down. Both the reveal and the reader's stacking context share one gate. */
 .shelf-underlay {
+  display: none;
+}
+html[data-swipe-home] .shelf-underlay {
+  display: block;
+  z-index: 0;
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -1393,8 +1404,40 @@ html[data-swipe-home] #root::after {
   background: black;
   opacity: calc((1 - var(--back-progress)) * 0.1);
 }
-.shelf-underlay .shelf-find {
-  display: none;
+.shelf-underlay > .shelf-scroll {
+  height: 100%;
+  overflow: hidden;
+}
+.shelf-underlay .shelf-find > * {
+  opacity: var(--back-progress);
+}
+html[data-swipe-home] .shelf-tabs::before {
+  transform: translateX(calc(-1 * var(--step) * var(--back-progress)));
+  transition: none;
+}
+html[data-swipe-home] .shelf-tabs button:nth-child(-n + 2) {
+  --weight: var(--back-progress);
+  color: color-mix(
+    in srgb,
+    var(--fg) calc(55% + 45% * var(--weight)),
+    var(--bg)
+  );
+  transition: none;
+}
+html[data-swipe-home] .shelf-tabs button:nth-child(2) {
+  --weight: calc(1 - var(--back-progress));
+}
+html[data-swipe-home] .shelf-tabs button:nth-child(-n + 2) svg {
+  stroke-width: calc(1.85 + 0.45 * var(--weight));
+}
+/* When the reader controls were tucked away, bring the whole bar back
+   with the gesture and tuck it away again if the reader stays open. */
+html[data-swipe-home]
+  body:has(.study-bar[data-hidden])
+  .shelf-tabs:not(:has(:focus-visible)) {
+  transform: translateY(calc((1 - var(--back-progress)) * 100%));
+  visibility: visible;
+  transition: none;
 }
 /* Clip the moving page before its overflow can enlarge the
    layout viewport and reflow the shelf behind it. */
@@ -1410,16 +1453,30 @@ html[data-swipe-home] .type-study {
   box-shadow: -5px 0 24px #0002;
 }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-swipe-home="settle"] :is(.type-study, .shelf-underlay) {
-    transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  html[data-swipe-home="settle"] {
+    --back-timing: 320ms cubic-bezier(0.32, 0.72, 0, 1);
   }
-  html[data-swipe-home="settle"] #root::after {
-    transition: opacity 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  html[data-swipe-home="settle"] :is(.type-study, .shelf-underlay),
+  html[data-swipe-home="settle"] .shelf-tabs::before,
+  html[data-swipe-home="settle"]
+    body:has(.study-bar[data-hidden])
+    .shelf-tabs:not(:has(:focus-visible)) {
+    transition: transform var(--back-timing);
+  }
+  html[data-swipe-home="settle"] #root::after,
+  html[data-swipe-home="settle"] .shelf-underlay .shelf-find > * {
+    transition: opacity var(--back-timing);
+  }
+  html[data-swipe-home="settle"] .shelf-tabs button:nth-child(-n + 2) {
+    transition: color var(--back-timing);
+  }
+  html[data-swipe-home="settle"] .shelf-tabs button:nth-child(-n + 2) svg {
+    transition: stroke-width var(--back-timing);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shelf-underlay {
-    transform: none;
+  html[data-swipe-home] .shelf-underlay {
+    transform: translateX(0);
   }
   html[data-swipe-home] #root::after {
     display: none;
