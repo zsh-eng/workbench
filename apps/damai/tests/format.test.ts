@@ -94,3 +94,8 @@ test("Markdown inside Markdown cannot close the outer fence", async () => {
     .state.doc.toString();
   expect(doc).toBe("~~~ts\nconst a = 2;\n~~~\n");
 });
+
+test("indented code preserves exact whitespace in multiline strings", async () => {
+  const source = '    x="""foo  \n    bar    \n    """\n';
+  expect(await formatted(source, "markdown")).toBe(source);
+});

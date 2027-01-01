@@ -35,17 +35,14 @@ const parsers = new Map([
 // Everything here runs in the worker. Load only the printers needed by
 // this command, including those used by Markdown's embedded languages.
 async function plugins(parser: string): Promise<Plugin[]> {
-  const markdown = parser === "markdown";
-  const web = parser === "html";
   const modules: Promise<Plugin>[] = [];
-  if (markdown) modules.push(import("prettier/plugins/markdown"));
-  if (web) modules.push(import("prettier/plugins/html"));
-  if (web || ["css", "scss", "less"].includes(parser))
-    modules.push(import("prettier/plugins/postcss"));
-  if (web || parser === "typescript") modules.push(import("prettier/plugins/typescript"));
-  if (web || parser === "babel" || parser.startsWith("json"))
+  if (parser === "markdown") modules.push(import("prettier/plugins/markdown"));
+  if (parser === "html") modules.push(import("prettier/plugins/html"));
+  if (["css", "scss", "less"].includes(parser)) modules.push(import("prettier/plugins/postcss"));
+  if (parser === "typescript") modules.push(import("prettier/plugins/typescript"));
+  if (parser === "babel" || parser.startsWith("json"))
     modules.push(import("prettier/plugins/babel"));
-  if (web || parser === "typescript" || parser === "babel" || parser.startsWith("json"))
+  if (parser === "typescript" || parser === "babel" || parser.startsWith("json"))
     modules.push(import("prettier/plugins/estree"));
   return Promise.all(modules);
 }
@@ -138,6 +135,21 @@ async function preserveExamples(input: string, output: string, tabWidth: number)
     }[] = [];
     parser.parse(text).iterate({
       enter(ref) {
+        if (ref.name === "CodeBlock") {
+          // Indented code has no language marker. Keep the complete lines,
+          // including indentation and whitespace inside string literals.
+          const from = text.lastIndexOf("\n", ref.from - 1) + 1;
+          blocks.push({
+            from,
+            to: ref.to,
+            body: ref.from,
+            end: ref.to,
+            prefix: text.slice(from, ref.from),
+            language: "",
+            marker: "",
+          });
+          return false;
+        }
         if (ref.name !== "FencedCode") return;
         const node = ref.node;
         const close = node.lastChild;
@@ -166,11 +178,14 @@ async function preserveExamples(input: string, output: string, tabWidth: number)
   let at = 0;
   for (const [i, block] of before.entries()) {
     const next = after[i];
-    if (block.language !== next.language) throw Error("Example type changed");
+    if (block.language !== next.language || !!block.marker !== !!next.marker)
+      throw Error("Example type changed");
     result.push(output.slice(at, next.from));
     const original = input.slice(block.from, block.to);
     const printer = parsers.get(block.language);
-    if (!/^ {0,3}$/.test(block.prefix)) {
+    if (!block.marker && /^\s+$/.test(block.prefix) && /^\s+$/.test(next.prefix))
+      result.push(original);
+    else if (!/^ {0,3}$/.test(block.prefix) || !/^ {0,3}$/.test(next.prefix)) {
       if (original !== output.slice(next.from, next.to)) throw Error("Nested example changed");
       result.push(original);
     } else if (!printer || printer === "markdown") result.push(original);
