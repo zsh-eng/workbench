@@ -182,3 +182,123 @@ it("Pi and Claude keep native image blocks, and Claude SendMessage carries text"
     claude.find((e) => e.update.sessionUpdate === "tool_call")?.update._meta?.med?.exchange,
   ).toMatchObject({ peer: "reviewer", body: "Check dates" });
 });
+
+it("removes a complete Desktop manifest after leading text without swallowing quoted code or the request", () => {
+  const tag = '<image name=[Image #1] path="/tmp/chart.png">';
+  const wire =
+    "Please compare.\n\n" +
+    manifest.replace("chart.png: /", "chart.png:\n/") +
+    "\n" +
+    tag +
+    "\n</image>";
+  expect(attachmentPrompt(wire.replaceAll("\n", "\r\n"), [true])).toEqual({
+    files: ["tide.pdf"],
+    request: "Please compare.\n\nCompare.",
+  });
+  const code = "\n```html\n" + tag + "\n</image>\n```";
+  expect(attachmentPrompt(manifest + code, [true])?.request).toEqual("Compare." + code);
+  expect(attachmentPrompt("```\n" + manifest + "\n```", [true])).toBeUndefined();
+  expect(
+    attachmentPrompt(manifest.replace("## My request:", "Something else"), [true]),
+  ).toBeUndefined();
+});
+
+it("retains local video references, embedded clips and names without remote URLs", () => {
+  const [turn] = replay(
+    prompt(
+      input(manifest.replaceAll("tide.pdf", "tide.mp4")),
+      { type: "input_file", filename: "tide.mp4", file_data: "data:video/mp4;base64,YQ==" },
+      { type: "localVideo", path: "film.webm" },
+      { type: "input_file", filename: "brief.pdf" },
+      { type: "input_video", path: "https://example.invalid/trailer.mp4?token=private" },
+      { type: "video", name: "broken.mp4", mime_type: "video/mp4", data: "!!!=" },
+      { type: "input_file", filename: "notes.constructor" },
+    ),
+  );
+  expect(turn?.videos).toMatchObject([
+    { name: "tide.mp4", mime: "video/mp4", data: "YQ==" },
+    { name: "film.webm", path: "film.webm" },
+  ]);
+  expect(turn?.files).toEqual([
+    "chart.png",
+    "brief.pdf",
+    "trailer.mp4",
+    "broken.mp4",
+    "notes.constructor",
+  ]);
+  expect(JSON.stringify(turn)).not.toMatch(/example.invalid|token=|Files mentioned/);
+});
+
+it("keeps a Claude file-only message separate from the previous user prompt", () => {
+  const store = createSessionStore();
+  store.applyAll(
+    readClaudeTranscript(
+      [
+        "First",
+        [
+          { type: "video", filename: "movie.mov", source: { path: "clips/movie.mov" } },
+          { type: "document", title: "Paper.pdf", source: { type: "file", file_id: "id" } },
+        ],
+      ]
+        .map((content, i) =>
+          JSON.stringify({ type: "user", uuid: "test" + i, message: { role: "user", content } }),
+        )
+        .join("\n") + "\n",
+    ),
+  );
+  expect(sessionSnapshotToStreamStore("claude-test", store.getSnapshot()).turns).toMatchObject([
+    { blocks: [{ text: "First" }] },
+    { videos: [{ path: "clips/movie.mov" }], files: ["Paper.pdf"] },
+  ]);
+});
+
+it("attaches Claude Desktop file records only to their own visible prompt", () => {
+  const file = (uuid: string, parentUuid: string, filename: string) => ({
+    type: "attachment",
+    uuid,
+    parentUuid,
+    attachment: { type: "file", filename, content: { type: "text", file: "private file body" } },
+  });
+  const rows = [
+    { type: "user", uuid: "question", message: { role: "user", content: "Watch this" } },
+    file("video", "question", "/repo/movie.mp4"),
+    file("document", "video", "/repo/paper.pdf"),
+    file("output", "different", "/repo/task.output"),
+  ];
+  const store = createSessionStore();
+  store.applyAll(readClaudeTranscript(rows.map((x) => JSON.stringify(x)).join("\n") + "\n"));
+  const turns = sessionSnapshotToStreamStore("claude-test", store.getSnapshot()).turns;
+  expect(turns).toMatchObject([
+    {
+      files: ["paper.pdf"],
+      videos: [{ path: "/repo/movie.mp4" }],
+      blocks: [{ text: "Watch this" }],
+    },
+  ]);
+  expect(JSON.stringify(turns)).not.toContain("private file body");
+});
+
+it("keeps sibling files on the queued Claude prompt when Desktop replays it", () => {
+  const rows = [
+    {
+      type: "attachment",
+      uuid: "queue",
+      attachment: { type: "queued_command", prompt: "Play it" },
+    },
+    { type: "user", uuid: "prompt", message: { role: "user", content: "Play it" } },
+    ...["one", "two"].map((uuid) => ({
+      type: "attachment",
+      uuid,
+      parentUuid: "prompt",
+      attachment: { type: "file", filename: uuid + ".mp4" },
+    })),
+  ];
+  const store = createSessionStore();
+  store.applyAll(readClaudeTranscript(rows.map((x) => JSON.stringify(x)).join("\n") + "\n"));
+  const prompts = sessionSnapshotToStreamStore("claude-example", store.getSnapshot()).turns.filter(
+    (t) => t.role === "user",
+  );
+  expect(prompts).toMatchObject([
+    { videos: [{ name: "one.mp4" }, { name: "two.mp4" }], blocks: [{ text: "Play it" }] },
+  ]);
+});

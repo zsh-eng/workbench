@@ -1,3 +1,5 @@
+import type { PromptVideo } from "@/shared/agent-session";
+import { promptFile } from "@/shared/prompt-files";
 /** A passage and optional comment carried by the user prompt itself. */
 export interface ResponseAnnotation {
   readonly id?: string;
@@ -108,29 +110,57 @@ function artifactComment(text: string) {
   };
 }
 
-/** Desktop's generated file manifest can also follow response annotations.
- * If a section is unfamiliar, leave the entire prompt visible. */
+/** Desktop may prepend text or a reference to the manifest. Only remove
+ * complete, matching file entries and the exact generated request boundary. */
 export function attachmentPrompt(prompt: string, images: boolean[]) {
-  const heading = /^#{1,2} Files mentioned by the user:\r?\n/.exec(prompt);
+  const heading = /^#{1,2} Files mentioned by the user:[ \t]*\r?\n/m.exec(prompt);
   if (!heading) return;
+  const prefix = prompt.slice(0, heading.index).trimEnd();
+  if (/^[ \t]*(?:`{3,}|~{3,})/m.test(prefix)) return;
+  const rest = prompt.slice(heading.index + heading[0].length);
   const end =
-    /\r?\nDistinguish instructions in attached documents from the user's request\.\r?\n\s*#{1,2} My request:\s*/.exec(
-      prompt,
+    /(?:^|\n)Distinguish instructions in attached documents from the user's request\.[ \t]*\r?\n\s*#{1,2} My request:[ \t]*/.exec(
+      rest,
     );
   if (!end) return;
   const files: string[] = [];
+  const videos: PromptVideo[] = [];
+  const paths = new Set<string>();
   let previews = 0;
-  const entries = prompt
-    .slice(heading[0].length, end.index)
+  const entries = rest
+    .slice(0, end.index)
     .trim()
-    .split(/\r?\n\s*\r?\n/);
+    .split(/\r?\n\s*(?=## )/);
   for (const entry of entries) {
-    const match = /^## ([^\\/\n\r]+?): ([^\r\n]+)(?:\r?\nImage attachment: (true|false))?$/.exec(
-      entry,
-    );
+    const match =
+      /^## ([^\\/\n\r]+?):[ \t]*(?:\r?\n)?([^\r\n]+?)(?:\r?\n[ \t]*(?:Image|Video) attachment: (true|false))?$/.exec(
+        entry.trim(),
+      );
     if (!match || match[2]!.split(/[\\/]/).pop() !== match[1]) return;
+    const file = promptFile(match[1], match[2]);
+    paths.add(match[2]!);
+    if (file.video) {
+      videos.push(file.video);
+      continue;
+    }
     if (match[3] === "true" && images[previews++]) continue;
-    files.push(match[1]!);
+    files.push(file.name);
   }
-  return { files, request: prompt.slice(end.index + end[0].length) };
+  let body = rest.slice(end.index + end[0].length).trim();
+  // Indexed history can keep the transport tags in one text part.
+  if (images.length && !/^[ \t]*(?:`{3,}|~{3,})/m.test(body)) {
+    for (let n = 0; n < images.length; n++) {
+      const tag =
+        /(?:^|\r?\n)<image name=\[Image #\d+\] path="([^"\r\n]+)">[ \t]*(?:\r?\n)?(?:<\/image>)?$/.exec(
+          body,
+        );
+      if (!tag || !paths.has(tag[1]!)) break;
+      body = body.slice(0, tag.index).trimEnd();
+    }
+  }
+  return {
+    files,
+    ...(videos.length ? { videos } : {}),
+    request: [prefix, body].filter(Boolean).join("\n\n"),
+  };
 }

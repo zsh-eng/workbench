@@ -837,6 +837,16 @@ stop on disconnect, and check repository access for each chunk. Images are
 limited to 32 MiB and videos to 4 GiB. Rendered SVGs never enter the DOM as
 markup. Saved reviews store bounded image snapshots.
 
+Imported video references use `GET` or `HEAD` on
+`/api/sessions/<thread>/video`. Resolve the session and check its registered
+checkout on every request. Claude and Codex paths must stay inside that
+checkout. For Antigravity Desktop, allow only generated media filenames
+inside that conversation’s `.user_uploaded` directory. The same byte-range
+server checks open file identity and refuses hard-linked attachment data.
+Small inline clips (at most 3 MiB encoded per block) become temporary blob
+URLs near the viewport. Revoke them when the player unmounts. Remote links
+and unsupported files are labels only.
+
 ## Service and vaults
 
 `ServiceManager` owns `SourceCatalogue`, registered repositories, vault

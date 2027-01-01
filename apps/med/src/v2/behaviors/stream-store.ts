@@ -1,3 +1,4 @@
+import type { PromptVideo } from "@/shared/agent-session";
 /**
  * The shape of a thread for the thread view: turns, and blocks in a turn.
  * It has no DOM or scroll in it. `app/daemon-adapter.ts` builds it from the
@@ -51,6 +52,9 @@ export interface SessionTurn {
   readonly at?: number;
   readonly annotations?: readonly ResponseAnnotation[];
   readonly files?: readonly string[];
+  readonly videos?: readonly (PromptVideo & {
+    threadId: string;
+  })[];
   readonly images?: readonly { data: string; mimeType: string }[];
   readonly agentLabel?: string;
   /** Transcript message ID valid for `POST /api/sessions/:id/fork`; empty string if non-forkable. */
@@ -93,5 +97,10 @@ export function extractTurnSearchText(turn: SessionTurn): string {
     turn.role === "user"
       ? turn.annotations?.map((a) => [a.text, a.annotation].join("\n"))
       : undefined;
-  return [...(turn.files ?? []), ...(prompt ?? []), ...turn.blocks.map(blockSearchText)].join("\n");
+  return [
+    ...(turn.files ?? []),
+    ...(turn.videos?.map((v) => v.name) ?? []),
+    ...(prompt ?? []),
+    ...turn.blocks.map(blockSearchText),
+  ].join("\n");
 }
