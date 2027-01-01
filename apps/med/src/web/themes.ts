@@ -1623,6 +1623,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
     root.style.setProperty(name, value);
   }
   root.style.colorScheme = theme.appearance;
+  root.style.backgroundColor = theme.palette.panel;
   root.dataset.theme = theme.id;
   root.dataset.appearance = theme.appearance;
   // An installed app's title bar takes this color, so it joins the app frame.

@@ -14,15 +14,15 @@ import {
 import { spokenKeys } from "@/v2/theme/keys";
 import { V2Icon } from "@/v2/theme/icons";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
-import type { MedThemeMode } from "@/v2/theme/tokens";
+import { themes, type ThemeChoice } from "@/v2/app/use-theme-mode";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { useDocumentTitle } from "@/web/data/document-title";
 import { useSettingsFile, type SettingsFile } from "@/web/data/settings-file";
 import { CODE_SIZES, useViewSetting, viewSettings } from "@/web/data/view-settings";
 
 interface SettingsPageProps {
-  theme: MedThemeMode;
-  onThemeChange: (theme: MedThemeMode) => void;
+  theme: ThemeChoice;
+  onThemeChange: (theme: ThemeChoice) => void;
   onOpenSources?: () => void;
 }
 
@@ -54,21 +54,15 @@ export function SettingsPage({ theme, onThemeChange, onOpenSources }: SettingsPa
   );
 }
 
-const THEMES: readonly { value: MedThemeMode; label: string }[] = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
-
-/** The window's two themes, each drawn as a small window in its colours. */
 function Appearance({ theme, onThemeChange }: SettingsPageProps) {
   return (
     <SettingsSection
       title="Appearance"
-      note="Med Light or Med Dark. The window keeps its theme for itself, not in the settings file; the bar's theme button switches it too."
+      note="Follow your device’s appearance or choose a theme for this browser."
     >
       <SettingsRow label="Interface theme" block>
         <div role="radiogroup" aria-label="Interface theme" {...stylex.props(styles.modes)}>
-          {THEMES.map(({ value, label }) => (
+          {themes.map(({ value, label }) => (
             <button
               key={value}
               type="button"
@@ -81,13 +75,22 @@ function Appearance({ theme, onThemeChange }: SettingsPageProps) {
                 aria-hidden="true"
                 {...stylex.props(styles.swatch, theme === value && styles.swatchOn)}
               >
-                <ThemeScope theme={value} xstyle={styles.swatchWindow}>
-                  <span {...stylex.props(styles.swatchCard)}>
-                    <span {...stylex.props(styles.swatchLine, styles.swatchAccent)} />
-                    <span {...stylex.props(styles.swatchLine, styles.swatchText)} />
-                    <span {...stylex.props(styles.swatchLine, styles.swatchShort)} />
-                  </span>
-                </ThemeScope>
+                {(value === "system" ? (["light", "dark"] as const) : [value]).map((mode) => (
+                  <ThemeScope
+                    key={mode}
+                    theme={mode}
+                    xstyle={[
+                      styles.swatchWindow,
+                      value === "system" && mode === "dark" && styles.half,
+                    ]}
+                  >
+                    <span {...stylex.props(styles.swatchCard)}>
+                      <span {...stylex.props(styles.swatchLine, styles.swatchAccent)} />
+                      <span {...stylex.props(styles.swatchLine, styles.swatchText)} />
+                      <span {...stylex.props(styles.swatchLine, styles.swatchShort)} />
+                    </span>
+                  </ThemeScope>
+                ))}
               </span>
               <span {...stylex.props(styles.modeLabel)}>
                 {theme === value && <V2Icon name="check" size={12} />}
@@ -304,6 +307,7 @@ const styles = stylex.create({
   },
   swatchOn: { boxShadow: `0 0 0 2px ${tokens.accent}` },
   // A small window in the theme it shows: its panel, and its canvas as a card with lines of type.
+  half: { clipPath: "inset(0 0 0 50%)" },
   swatchWindow: {
     position: "absolute",
     inset: 0,

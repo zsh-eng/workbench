@@ -58,7 +58,7 @@ export default function MedV2App() {
   const [positions] = useState<ReadingPositions>(() => new Map());
   const [drafts] = useState(createReplyDrafts);
   const [settingWrites] = useState(createSettingWrites);
-  const { theme, toggleTheme } = useThemeMode();
+  const { theme, choice, setTheme } = useThemeMode();
   const compact = useCompactWorkspace();
   // Keep the desktop layout when the window returns from a narrow split.
   const desktopList = useState(true);
@@ -471,8 +471,8 @@ export default function MedV2App() {
   // The switcher and shortcut guide only collect rows when the palette is open.
   const palettePlugins = palette
     ? createPalettePlugins({
-        theme,
-        toggleTheme,
+        choice,
+        setTheme,
         vaults,
         vaultNotes,
         openVaultNote,
@@ -574,8 +574,6 @@ export default function MedV2App() {
           onNewThreadInRepo={begin}
           onOpenPulls={() => openPage("pulls")}
           onOpenPalette={() => openPalette(undefined)}
-          theme={theme}
-          onToggleTheme={toggleTheme}
           rightSidebarOpen={rightSidebarOpen}
           onRightSidebarOpenChange={changeRightSidebar}
           rightPanel={rightPanel}
@@ -615,8 +613,8 @@ export default function MedV2App() {
               <PageView
                 page={covered.page}
                 threads={liveThreads}
-                theme={theme}
-                onThemeChange={(next) => next !== theme && toggleTheme()}
+                theme={choice}
+                onThemeChange={setTheme}
                 threadOfReview={(reviewId, withAgent) =>
                   threadOfOpenedReview(liveThreads, reviewId, withAgent)
                 }

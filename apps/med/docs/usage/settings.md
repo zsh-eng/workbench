@@ -1,26 +1,17 @@
 # Settings
 
 **Settings**, at the foot of the sidebar, or **Open Settings** in `⌘K`, opens
-Med's settings at `/settings`: one page of sections, in which each setting is
-a row with its name and what it does at the left and its control at the
-right. `⌘K` also opens each section, such as **Settings: Open in**
-(`/settings/open-in`). With nothing chosen, Med follows the system between
-**Pierre Light** and **Pierre Dark**.
+Med's settings at `/settings`.
 
 ## Appearance
 
-- **Interface theme**: **Light**, **Dark**, or **System**, which shows the
-  light theme while the system is light and the dark one while it is dark,
-  and switches when the system does.
-- **Light theme** and **Dark theme**: the theme for each. A theme chosen in
-  `⌘K`'s **Change theme** becomes the theme for its appearance, and shows: in
-  System, a theme of the other appearance switches the mode to it. In that
-  picker each row shows the theme's canvas and accent and says **Light** or
-  **Dark**, and a check marks the saved theme; `↑` and `↓` preview a
-  theme, `↵` saves it, and `Esc` restores yours.
+Med follows your system by default, switching between **Codex Light** and
+**Codex Dark** as the system changes. Choose either theme in **Appearance**
+to keep it on. Choose **System** to follow the system again.
 
-Med paints its window in the chosen theme's color before it loads, so the
-first frame is never the browser's own white or black.
+You can also search for **Use Codex Light**, **Use Codex Dark** or
+**Follow system theme** in `⌘K`. The choice applies to Med windows in
+the same browser and stays in effect when you reopen Med.
 
 ## Code
 

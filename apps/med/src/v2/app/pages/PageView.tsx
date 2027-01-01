@@ -7,14 +7,14 @@ import { PullRequestsPage } from "@/v2/app/pages/pulls/PullRequestsPage";
 import { SettingsPage } from "@/v2/app/pages/settings/SettingsPage";
 import { SourcesPage } from "@/v2/app/pages/SourcesPage";
 import { UsagePage } from "@/v2/app/pages/UsagePage";
-import type { MedThemeMode } from "@/v2/theme/tokens";
+import type { ThemeChoice } from "@/v2/app/use-theme-mode";
 
 interface PageViewProps {
   page: Exclude<PageName, "new" | DraftPage>;
   threads: readonly Thread[];
-  /** The window's theme, which Settings shows and changes, and classic's charts take. */
-  theme: MedThemeMode;
-  onThemeChange: (theme: MedThemeMode) => void;
+  /** The appearance preference shown in Settings. */
+  theme: ThemeChoice;
+  onThemeChange: (theme: ThemeChoice) => void;
   /** The thread that shows a review that a pull request opened as, once the list has it. */
   threadOfReview: (reviewId: string, withAgent: boolean) => string | undefined;
   /** A pull request opened as a review: its thread shows. */

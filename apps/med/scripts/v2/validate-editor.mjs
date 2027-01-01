@@ -65,7 +65,7 @@ export async function editor({ page, check, world, out, openNotes, row }) {
   await capture("editor");
   await key("Meta+k");
   const commands = page.getByRole("combobox", { name: "Commands" });
-  await commands.fill("Use Med Light");
+  await commands.fill("Use Codex Light");
   await commands.press("Enter");
   await page.locator('[data-med-theme="light"]').first().waitFor();
   await live.locator(".cm-content").focus();

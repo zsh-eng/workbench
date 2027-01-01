@@ -10,7 +10,6 @@ import { tooltip } from "@/v2/primitives/Tooltip";
 import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
-import type { MedThemeMode } from "@/v2/theme/tokens";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const RIGHT_PANELS: readonly { id: RightPanel; icon: V2IconName; label: string }[] = [
@@ -35,8 +34,6 @@ interface WorkspaceBarProps {
   onNewThreadInRepo: (repoId: string) => void;
   onOpenPulls: () => void;
   onOpenPalette: () => void;
-  theme: MedThemeMode;
-  onToggleTheme: () => void;
   rightSidebarOpen: boolean;
   onRightSidebarOpenChange: (open: boolean) => void;
   rightPanel: RightPanel;
@@ -50,7 +47,7 @@ interface WorkspaceBarProps {
 /**
  * The 36px bar over the main column, level with the sidebar's top row: the
  * thread's repository and branch, or the open note's path, or the way back
- * from a page; then the notice, palette, theme and panel toggles, and the
+ * from a page; then the notice, palette and panel toggles, and the
  * control that expands the open panel. A page has no panels.
  */
 export function WorkspaceBar({
@@ -68,8 +65,6 @@ export function WorkspaceBar({
   onNewThreadInRepo,
   onOpenPulls,
   onOpenPalette,
-  theme,
-  onToggleTheme,
   rightSidebarOpen,
   onRightSidebarOpenChange,
   rightPanel,
@@ -276,14 +271,6 @@ export function WorkspaceBar({
           onClick={onOpenPalette}
         >
           <V2Icon name="command" size={15} />
-        </IconButton>
-        <IconButton
-          shape="pill"
-          xstyle={styles.secondary}
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-          onClick={onToggleTheme}
-        >
-          <V2Icon name={theme === "dark" ? "sun" : "moon"} size={15} />
         </IconButton>
         {/* The panels, side by side in one ring; the open one is filled. A page has none. */}
         {!file && mainMode.kind !== "page" && (
@@ -602,7 +589,6 @@ const styles = stylex.create({
   menuIcon: { color: tokens.muted, flexShrink: 0 },
   // The bar's end. The ring is 8px from the buttons before it and 12px from
   // the one after it, as in classic Med.
-  secondary: { display: { default: "inline-flex", [narrow]: "none" } },
   // At the smallest widths the palette carries the individual panel
   // commands. Keep the panel switch itself so there is always a way back.
   rightToggle: { display: { default: "inline-flex", [narrow]: "none", [minimal]: "inline-flex" } },

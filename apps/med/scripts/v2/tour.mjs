@@ -156,9 +156,9 @@ try {
   await stage.type("light", 70);
   await stage.wait(1300);
   await stage.shot("09-palette");
-  await stage.say("Two themes, Med Dark and Med Light, from one StyleX token contract.");
+  await stage.say("Follow the system or choose Codex Light and Codex Dark.");
   await stage.key("Enter", 500);
-  await page.getByRole("button", { name: "Switch to dark theme" }).waitFor();
+  await page.locator('[data-slot="med-v2-app"][data-med-theme="light"]').waitFor();
   await stage.wait(2400);
   await stage.shot("10-light");
   await stage.click(panel("Review"));
@@ -166,7 +166,9 @@ try {
   await stage.wait(1800);
   await stage.shot("11-light-review");
   await stage.click(panel("Thread inspector"));
-  await stage.click(page.getByRole("button", { name: "Switch to dark theme" }));
+  await stage.key("Meta+k");
+  await stage.type("Use Codex Dark", 55);
+  await stage.key("Enter");
   await stage.wait(900);
 
   await stage.card(

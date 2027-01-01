@@ -2,6 +2,7 @@
 // (themes.ts). A file of its own, not inline, so the host's script-src 'self'
 // lets it run.
 try {
+  const choice = localStorage.getItem("med:v2-theme");
   const paint = ["/design", "/elements"].includes(location.pathname)
     ? (JSON.parse(localStorage.getItem("med:theme-paint") ?? "null") ?? {
         mode: "system",
@@ -9,7 +10,7 @@ try {
         dark: "#171717",
       })
     : {
-        mode: localStorage.getItem("med:v2-theme") === "light" ? "light" : "dark",
+        mode: choice === "light" || choice === "dark" ? choice : "system",
         light: "#f6f6f6",
         dark: "#141414",
       };

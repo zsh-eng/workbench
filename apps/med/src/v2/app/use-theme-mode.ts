@@ -1,43 +1,67 @@
-import { useCallback, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { themeController } from "@/web/themes";
 import type { MedThemeMode } from "@/v2/theme/tokens";
 
-const THEME_STORAGE_KEY = "med:v2-theme";
-
-export function readInitialTheme(): MedThemeMode {
+export type ThemeChoice = "system" | MedThemeMode;
+export const themes = [
+  { value: "system", label: "System", icon: "settings" },
+  { value: "light", label: "Codex Light", icon: "sun" },
+  { value: "dark", label: "Codex Dark", icon: "moon" },
+] as const;
+const key = "med:v2-theme";
+function read(): ThemeChoice {
   try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-    if (document.documentElement.dataset.theme === "light") return "light";
+    const value = localStorage.getItem(key);
+    if (value === "light" || value === "dark") return value;
   } catch {
-    /* default dark */
+    /* Private storage can be unavailable. */
   }
-  return "dark";
+  return "system";
 }
 
-/** Chrome paints the native controls from the document theme. Keep them,
- * portal menus and dashboard charts in the same palette as the window.
- * Preview changes this document only, leaving Classic's saved theme alone. */
-export function applyWindowTheme(theme: MedThemeMode) {
+const system =
+  typeof window === "undefined" ? undefined : window.matchMedia("(prefers-color-scheme: dark)");
+const current = (choice: ThemeChoice): MedThemeMode =>
+  choice === "system" ? (system?.matches ? "dark" : "light") : choice;
+const listeners = new Set<() => void>();
+const initial = read();
+let snapshot = { choice: initial, theme: current(initial) };
+
+function update(choice: ThemeChoice) {
+  const theme = current(choice);
   themeController.preview(theme === "light" ? "codex-light" : "codex-dark");
+  if (choice === snapshot.choice && theme === snapshot.theme) return;
+  snapshot = { choice, theme };
+  for (const notify of listeners) notify();
 }
 
-/** The window's theme: the stored choice, else the document's, else Med Dark. */
+/** Installed once at document startup, including standalone file windows. */
+export function watchWindowTheme() {
+  update(read());
+  system?.addEventListener("change", () => {
+    if (snapshot.choice === "system") update("system");
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === key || event.key === null) update(read());
+  });
+}
+
+function setTheme(choice: ThemeChoice) {
+  try {
+    if (choice === "system") localStorage.removeItem(key);
+    else localStorage.setItem(key, choice);
+  } catch {
+    /* The choice lasts for this window. */
+  }
+  update(choice);
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 export function useThemeMode() {
-  const [theme, setTheme] = useState<MedThemeMode>(readInitialTheme);
-
-  // The choice is stored here, in the event, not in a state updater: React
-  // can run an updater more than once.
-  const toggleTheme = useCallback(() => {
-    const next = theme === "dark" ? "light" : "dark";
-    applyWindowTheme(next);
-    setTheme(next);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      /* The choice lasts for this window. */
-    }
-  }, [theme]);
-
-  return { theme, toggleTheme };
+  return { ...useSyncExternalStore(subscribe, () => snapshot), setTheme };
 }

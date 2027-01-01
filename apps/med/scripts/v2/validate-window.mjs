@@ -75,9 +75,38 @@ export async function windowChecks({ page, check }) {
   const nativeColor = () =>
     page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
   check("dark native frame at startup", (await nativeColor()) === "#141414");
-  await button("Switch to light theme").click();
+  check(
+    "theme toggle leaves the toolbar",
+    (await page.getByRole("button", { name: /Switch to (light|dark) theme/ }).count()) === 0,
+  );
+  const appearance = async (title) => {
+    await page.keyboard.press("Meta+k");
+    await page.getByRole("combobox").fill(title);
+    await page.getByRole("option").filter({ hasText: title }).first().click();
+  };
+  await appearance("Follow system theme");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator('[data-slot="med-v2-app"][data-med-theme="light"]').waitFor();
   check("native color follows the window", (await nativeColor()) === "#f6f6f6");
-  await button("Switch to dark theme").click();
+  check(
+    "overscroll background follows the window",
+    await page.evaluate(
+      () => document.documentElement.style.backgroundColor === "rgb(246, 246, 246)",
+    ),
+  );
+  await page.reload();
+  await page.locator('[data-slot="med-v2-app"][data-med-theme="light"]').waitFor();
+  check(
+    "system is the default after reload",
+    await page.evaluate(() => localStorage.getItem("med:v2-theme") === null),
+  );
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator('[data-slot="med-v2-app"][data-med-theme="dark"]').waitFor();
+  await appearance("Use Codex Dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForTimeout(100);
+  check("explicit dark overrides system", (await nativeColor()) === "#141414");
+  await page.emulateMedia({ colorScheme: "dark" });
   const saved = await page.request.put(new URL("/api/settings", page.url()).href, {
     data: { key: "appearance.theme", value: "light" },
   });
@@ -87,7 +116,7 @@ export async function windowChecks({ page, check }) {
     .getByText(/appearance.theme/)
     .waitFor({ timeout: 6000 });
   check(
-    "Classic’s light settings cannot repaint the dark frame",
+    "Legacy settings cannot repaint the dark frame",
     saved.ok() &&
       (await nativeColor()) === "#141414" &&
       (await page.evaluate(() => document.documentElement.dataset.theme === "codex-dark")),

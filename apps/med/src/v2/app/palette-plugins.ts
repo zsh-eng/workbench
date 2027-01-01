@@ -13,7 +13,7 @@ import type { RightPanel, SidebarView, VaultNote } from "@/v2/app/types";
 import type { PaletteCommandItem } from "@/v2/behaviors/palette";
 import type { CommandPalettePlugin } from "@/v2/primitives/CommandPalette";
 import type { V2IconName } from "@/v2/theme/icons";
-import type { MedThemeMode } from "@/v2/theme/tokens";
+import { themes, type ThemeChoice } from "@/v2/app/use-theme-mode";
 import type { Vault } from "@/web/data/browse";
 
 type Command = PaletteCommandItem<V2IconName>;
@@ -46,8 +46,8 @@ function indexShortcut(item: Command): Command {
 }
 
 interface PalettePluginOptions {
-  theme: MedThemeMode;
-  toggleTheme: () => void;
+  choice: ThemeChoice;
+  setTheme: (choice: ThemeChoice) => void;
   vaults: readonly Vault[];
   vaultNotes: readonly VaultNote[];
   openVaultNote: (vaultId: string, vaultName: string, path: string) => Promise<void>;
@@ -91,8 +91,8 @@ const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
  * works in this window.
  */
 export function createPalettePlugins({
-  theme,
-  toggleTheme,
+  choice,
+  setTheme,
   vaults,
   vaultNotes,
   openVaultNote,
@@ -425,14 +425,16 @@ export function createPalettePlugins({
           run: () =>
             viewSettings.followUp.set(viewSettings.followUp.get() === "queue" ? "now" : "queue"),
         },
-        {
-          id: "theme",
-          group: "Settings",
-          icon: theme === "dark" ? "sun" : "moon",
-          title: theme === "dark" ? "Use Med Light" : "Use Med Dark",
-          keywords: "theme appearance color switch",
-          run: toggleTheme,
-        },
+        ...themes
+          .filter((t) => t.value !== choice)
+          .map(({ value, label, icon }) => ({
+            id: `theme-${value}`,
+            group: "Settings",
+            icon,
+            title: value === "system" ? "Follow system theme" : `Use ${label}`,
+            keywords: "theme appearance color switch",
+            run: () => setTheme(value),
+          })),
         {
           id: "restart",
           group: "Settings",

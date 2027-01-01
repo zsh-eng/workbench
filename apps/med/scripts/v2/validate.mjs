@@ -832,7 +832,7 @@ const groups = {
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
     check(
-      "Use Med Light sets the theme",
+      "Use Codex Light sets the theme",
       (await page.locator('[data-slot="med-v2-app"]').getAttribute("data-med-theme")) === "light",
     );
     check(
@@ -1273,10 +1273,10 @@ const groups = {
         (await paletteButton.getAttribute("aria-keyshortcuts")) === (mac ? "Meta+K" : "Control+K"),
       `early ${early}, text ${JSON.stringify(rested)}`,
     );
-    await page.getByRole("button", { name: /^Switch to (light|dark) theme$/ }).hover();
+    await page.getByRole("button", { name: "Thread inspector", exact: true }).hover();
     await page.waitForTimeout(60);
     const next = (await tip.count()) ? await tip.innerText() : "";
-    check("tooltip: the next control's opens at once", /Switch to/.test(next), next);
+    check("tooltip: the next control's opens at once", /Thread inspector/.test(next), next);
     check(
       "tooltip: no control has a native title",
       (await page.locator('[data-slot="med-v2-app"] button[title]').count()) === 0,
@@ -1440,7 +1440,7 @@ const groups = {
 };
 
 /** The pages of the sidebar's footer: each opens in the main column, shows the demo world's data, and gives the thread back. */
-groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
+groups.pages = async ({ page, out, check, row, panel, origin, count, world }) => {
   const footer = (label) =>
     page.locator('[data-slot="v2-left-sidebar"]').getByRole("button", { name: label, exact: true });
   const pageMain = (label) => page.locator(`main[data-slot="v2-page"][aria-label="${label}"]`);
@@ -1570,7 +1570,13 @@ groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
     (await fileText()).split("\n")[1],
   );
   const app = page.locator('[data-slot="med-v2-app"]');
-  await settings.getByRole("radio", { name: /Light/ }).click();
+  await settings.getByRole("radio", { name: "System" }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator('[data-slot="med-v2-app"][data-med-theme="light"]').waitFor();
+  await page.screenshot({ path: join(out, "system-appearance.png"), scale: "css" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator('[data-slot="med-v2-app"][data-med-theme="dark"]').waitFor();
+  await settings.getByRole("radio", { name: "Codex Light" }).click();
   await page.waitForTimeout(200);
   check(
     "settings: Interface theme sets the window's theme",

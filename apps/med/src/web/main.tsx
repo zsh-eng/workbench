@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { tokens } from "./theme.stylex";
 import { createRoot } from "react-dom/client";
-import { applyWindowTheme, readInitialTheme } from "../v2/app/use-theme-mode";
+import { watchWindowTheme } from "../v2/app/use-theme-mode";
 import { initializeTheme } from "./themes";
 import { authorizeBrowser } from "./data/auth";
 import { browserFetch } from "./data/live";
@@ -43,7 +43,7 @@ async function prepare() {
 // the first import. Leave the address intact and let the reader retry.
 const [loaded] = await Promise.all([entry.catch(() => null), prepare()]);
 if (isDesignRoute) initializeTheme();
-else applyWindowTheme(readInitialTheme());
+else watchWindowTheme();
 // A shortcut can change while the reader is in a thread. Follow the
 // agent-editable file over the same live connection as the conversation.
 // Opening a v2 window never writes existing browser values into that file.
