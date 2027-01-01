@@ -528,7 +528,7 @@ body:has(.shelf-study, .shelf-settings) {
 .shelf-study[data-search] .shelf-switch {
   display: none;
 }
-@media (width<810px) {
+@media (width < 810px) {
   .shelf-study[data-search] header h1 {
     display: none;
   }
@@ -1131,9 +1131,10 @@ body:has(.shelf-study[data-colour="Dark"]) {
       .toaster .toast
     )
     .shelf-tabs:not(:has(:focus-visible)) {
-    opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(100%);
     visibility: hidden;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
   }
   main.preferences.shelf-settings,
   main.shelf-study,
@@ -1147,9 +1148,8 @@ body:has(.shelf-study[data-colour="Dark"]) {
 @media (width < 810px) and (prefers-reduced-motion: no-preference) {
   .shelf-tabs {
     transition:
-      opacity 0.15s,
-      transform 0.17s,
-      visibility 0.15s;
+      transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 260ms;
   }
   .shelf-tabs::before {
     transition: transform 0.23s cubic-bezier(0.22, 0.84, 0.26, 1.08);
@@ -1344,5 +1344,73 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
       scale: 1.12;
       rotate: -6deg;
     }
+  }
+}
+
+@media (width < 810px) {
+  .shelf-tabs[data-compact]::after {
+    pointer-events: none;
+  }
+  .shelf-tabs[data-compact]::before {
+    width: 44px;
+    height: 44px;
+    top: 4px;
+    left: max(16px, 5vw);
+    transform: none;
+  }
+  .shelf-tabs[data-compact] button:first-child {
+    width: 44px;
+    left: calc(max(16px, 5vw) - 50vw + 1.5 * var(--step));
+  }
+  .shelf-tabs[data-compact] button:not(:first-child) {
+    visibility: hidden;
+  }
+  .shelf-tabs[data-page="inbox"]::after {
+    inset-block-start: 4px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shelf-tabs[data-page="inbox"]:not([data-sliding])::before {
+      transition:
+        left 260ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+        width 260ms ease;
+    }
+    .shelf-tabs button:first-child {
+      left: 0;
+      transition:
+        left 260ms cubic-bezier(0.16, 1, 0.3, 1),
+        width 260ms ease;
+      width: var(--step);
+    }
+    .shelf-tabs[data-page="inbox"]:not([data-compact], [data-sliding])::before,
+    .shelf-tabs[data-page="inbox"]:not([data-compact]) button:first-child {
+      transition-delay: 65ms;
+    }
+  }
+}
+.shelf-underlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  transform: translateX(calc((var(--back-x) - 100vw) * 0.22));
+}
+.shelf-underlay .shelf-find {
+  display: none;
+}
+html[data-swipe-home] {
+  overflow-x: clip;
+}
+html[data-swipe-home] .type-study {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  background: var(--bg);
+  transform: translateX(var(--back-x));
+  box-shadow: -5px 0 24px #0002;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-swipe-home="settle"] :is(.type-study, .shelf-underlay) {
+    transition: transform 200ms cubic-bezier(0.22, 0.7, 0.26, 1);
   }
 }

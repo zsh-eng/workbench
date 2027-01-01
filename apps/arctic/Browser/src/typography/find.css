@@ -142,8 +142,23 @@
   .shelf-study .shelf-find {
     gap: 10px;
     padding-inline: max(16px, 5vw);
-    bottom: calc(48px + max(10px, env(safe-area-inset-bottom)));
-    padding-bottom: 6px;
+    padding-bottom: calc(54px + max(10px, env(safe-area-inset-bottom)));
+  }
+  .shelf-tabs[data-compact] ~ .shelf-study .shelf-find:not([data-keyboard]) {
+    padding-left: calc(max(16px, 5vw) + 54px);
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shelf-study .shelf-find:not([data-keyboard]) {
+      transition:
+        padding-bottom 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        padding-left 200ms ease 70ms;
+    }
+    .shelf-tabs[data-compact] ~ .shelf-study .shelf-find:not([data-keyboard]) {
+      transition:
+        padding-left 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        padding-bottom 200ms ease 80ms;
+    }
   }
   .shelf-study .shelf-find[data-keyboard] {
     bottom: 0;
@@ -179,11 +194,12 @@
   body:has(.article-find, .shelf-find[data-keyboard]) .shelf-tabs {
     display: none;
   }
-  body:has(.shelf-find) .shelf-tabs {
-    background: var(--bg);
+  .shelf-tabs[data-page="inbox"] {
+    z-index: 17;
+    background: transparent;
     padding-top: 4px;
   }
-  body:has(.shelf-find) .shelf-tabs::before {
+  .shelf-tabs[data-page="inbox"]::before {
     top: 6px;
   }
   main.shelf-study:has(.shelf-find) {

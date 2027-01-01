@@ -1,3 +1,4 @@
+import { useCompactDock, useSwipeHome } from "./mobileNavigation";
 import { ArcticMark } from "./ArcticMark";
 import {
   ArchiveBox,
@@ -323,6 +324,7 @@ export function Shelf({
       save?: () => void;
       remove: () => void;
       back?: () => void;
+      home?: () => void;
       next?: Article;
       step?: () => void;
       search?: (tag: string) => void;
@@ -507,6 +509,12 @@ export function Shelf({
   const active = byId.get(current);
   const browsing = !active && !inSettings;
   useAboveKeyboard(searchBar, browsing);
+  const readerKey =
+    active && JSON.stringify([active.id, account?.reader?.article.copy?.file]);
+  const previewing = useSwipeHome(
+    account?.pending ? undefined : readerKey,
+    account?.reader?.home ?? inbox,
+  );
   // An open desktop rail or phone queue can stay visible while another
   // device edits it. Leave background tabs and the reader on normal sync.
   const session = account?.session;
@@ -587,7 +595,9 @@ export function Shelf({
     entries.find((a) => a.status === "saved")?.id;
   const highlights = view === "highlights";
   const groups =
-    highlights && browsing ? groupHighlights(annotations, sources, needle) : [];
+    highlights && (browsing || previewing)
+      ? groupHighlights(annotations, sources, needle)
+      : [];
   const source = entries.filter((a) => {
     if (view === "all") return true;
     if (view === "kept") return a.kept;
@@ -936,25 +946,28 @@ export function Shelf({
     setOrigin(active ? "article" : "library");
     open("settings");
   }
-  function restoreList() {
+  function restoreList(underlay?: HTMLElement) {
     const anchor = returnRow.current;
-    const rail = document.querySelector(".shelf-queue");
+    const container = underlay ?? document;
+    const rail = container.querySelector(".shelf-queue");
     if (rail) rail.scrollTop = queueY.current;
     const row =
       anchor &&
       (returnToQueue.current
         ? rail
-        : document.querySelector(".shelf-main")
+        : container.querySelector(".shelf-main")
       )?.querySelector<HTMLElement>(
         (returnToQueue.current ? "" : ".shelf-row") +
           '[data-return-id="' +
           CSS.escape(anchor.id) +
           '"]',
       );
-    window.scrollTo(
+    (underlay ?? window).scrollTo(
       0,
       row?.offsetHeight && anchor
-        ? scrollY + row.getBoundingClientRect().top - anchor.top
+        ? (underlay?.scrollTop ?? scrollY) +
+            row.getBoundingClientRect().top -
+            anchor.top
         : listY.current,
     );
   }
@@ -976,6 +989,8 @@ export function Shelf({
       target.current?.focus({ preventScroll: true });
     }
   }, [browsing, origin]);
+  // A restored row is the starting point, not a downward gesture.
+  const [compactDock, expandDock] = useCompactDock(browsing && !searching);
   useEffect(() => {
     if (!inSettings) setOrigin(undefined);
   }, [inSettings]);
@@ -1041,10 +1056,12 @@ export function Shelf({
   const tabs = (
     <nav
       className="shelf-tabs"
+      data-compact={compactDock || undefined}
       aria-label="Reading shelf"
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
         consumed.current = false;
+        if (compactDock) return;
         const tab = (e.target as Element).closest("button[aria-current]");
         if (!tab) return;
         tab.setPointerCapture(e.pointerId);
@@ -1101,9 +1118,10 @@ export function Shelf({
       data-page={active ? "article" : inSettings ? "settings" : "inbox"}
     >
       <button
-        aria-label="Inbox"
+        aria-label={compactDock ? "Show tabs" : "Inbox"}
+        aria-expanded={compactDock ? false : undefined}
         aria-current={browsing ? "page" : undefined}
-        onClick={inbox}
+        onClick={compactDock ? expandDock : inbox}
       >
         <Inbox />
       </button>
@@ -1150,6 +1168,16 @@ export function Shelf({
         />
       </>
     );
+  // Keep the reader in the same React slot while the destination appears.
+  let readerView: React.ReactNode;
+  function stack(underlay?: React.ReactNode) {
+    return (
+      <>
+        {readerView}
+        {underlay}
+      </>
+    );
+  }
   if (active) {
     if (account?.pending)
       return (
@@ -1177,14 +1205,14 @@ export function Shelf({
           ? reader.decide(status, advance)
           : decide(active, status, advance),
     };
-    return (
+    readerView = (
       <>
         {tabs}
         {reader?.keys}
         <StudyReader
           preferences={preferences}
           scope={scope}
-          key={JSON.stringify([active.id, reader?.article.copy?.file])}
+          key={readerKey}
           articles={[active]}
           read={read}
           library={{
@@ -1290,6 +1318,7 @@ export function Shelf({
         {feedback}
       </>
     );
+    if (!previewing) return stack();
   }
   function menu(item: Item): LiftMenuItem[] {
     const queued = queue.includes(item);
@@ -1387,9 +1416,9 @@ export function Shelf({
       </button>
     );
   };
-  return (
+  const shelfView = (
     <>
-      {tabs}
+      {!readerView && tabs}
       {preview && peek && (
         <PassageSheet<SearchHit>
           title={preview.title}
@@ -1949,5 +1978,17 @@ export function Shelf({
         </div>
       </main>
     </>
+  );
+  if (!readerView) return shelfView;
+  return stack(
+    <div
+      className="shelf-underlay"
+      inert
+      ref={(el) => {
+        if (el) restoreList(el);
+      }}
+    >
+      {shelfView}
+    </div>,
   );
 }

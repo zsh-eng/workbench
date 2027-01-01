@@ -17,7 +17,9 @@ demo contract.
   for a sequence with a zero-based `index`, `count`, `onStep`, and the
   `previous` and `next` URLs. Pass `null` for a missing or pending image.
   Set `loop` for a circular gallery. Pass `origin` or `resolveOrigin` to
-  morph back to a thumbnail on close. A custom viewer passed to
+  morph back to a thumbnail on close. By default the dialog takes focus
+  quietly, Tab highlights Close, and dismissal returns focus to the source
+  image when possible. A custom viewer passed to
   `useImageLightbox` can resolve its gallery from the selected element.
   For images in reading surfaces, spread the hook's `events` on the container
   and render its `viewer` beside it. Give each eligible image `data-lightbox`,

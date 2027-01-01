@@ -213,6 +213,7 @@ export function Component() {
               });
           },
           back: id ? back : undefined,
+          home: id ? () => void navigate("/") : undefined,
           next: desk?.next,
           search: id
             ? (tag) => void navigate("/shelf", { state: { tag } })

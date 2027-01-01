@@ -57,7 +57,7 @@ export function Lightbox({
   origin,
   resolveOrigin,
   loading,
-  focusViewer = false,
+  focusViewer = true,
   onClose,
   gallery,
 }: LightboxProps) {
