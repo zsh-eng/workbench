@@ -9,6 +9,7 @@ import { HostError } from "./runtime/errors";
 import type { JsonRpc } from "./json-rpc";
 
 type Item = {
+  phase?: string;
   type: string;
   id: string;
   text?: string;
@@ -57,6 +58,8 @@ function eventsFor(turn: Turn): SessionEvent[] {
             sessionUpdate:
               item.type === "userMessage" ? "user_message_chunk" : "agent_message_chunk",
             messageId,
+            ...(item.type === "agentMessage" &&
+              item.phase === "commentary" && { _meta: { med: { commentary: true } } }),
             content: { type: "text", text: text.slice(0, 65536) },
           },
         });
@@ -77,7 +80,9 @@ function eventsFor(turn: Turn): SessionEvent[] {
   if (
     turn.status === "completed" &&
     valid(turn.id) &&
-    events.some((e) => e.update.sessionUpdate === "agent_message_chunk")
+    events.some(
+      (e) => e.update.sessionUpdate === "agent_message_chunk" && !e.update._meta?.med?.commentary,
+    )
   )
     events.push({
       at: turn.completedAt ? turn.completedAt * 1000 : at,

@@ -2520,10 +2520,15 @@ export class OwnedSessions {
     const record = this.records[id];
     return record?.kind === "agy" ? record.agentSessionId : undefined;
   }
-  async lockedElsewhere(agent: "codex" | "agy", id: string) {
-    const folder = lockFolders(this.options.home?.())[agent];
+  async externalLocks(agent: "codex" | "agy") {
+    const held = await heldLocks(lockFolders(this.options.home?.())[agent]);
     const own = new Set(this.pids());
-    return (await heldLocks(folder)).get(id)?.some((pid) => !own.has(pid)) ?? false;
+    return new Set(
+      [...held].filter(([, pids]) => pids.some((pid) => !own.has(pid))).map(([id]) => id),
+    );
+  }
+  async lockedElsewhere(agent: "codex" | "agy", id: string) {
+    return (await this.externalLocks(agent)).has(id);
   }
   /**
    * The agent sessions that run on this computer now: Med's that work on a

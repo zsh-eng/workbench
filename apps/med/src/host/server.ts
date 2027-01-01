@@ -614,34 +614,47 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
    * Claude sessions that a message resumes in Med. Med cannot type into
    * another process: the reader sees the thread, and Fork in Med forks it.
    */
+  const writerOf = (session: AgentSession) => {
+    const runner = ownedSessions.get(session.id);
+    if (
+      session.agent === "claude" &&
+      (!runner || (runner.dormant() && runner.state().status !== "exited"))
+    )
+      return { agent: "claude" as const, id: session.id };
+    if (session.agent === "codex" && (!runner || runner.dormant()))
+      return { agent: "codex" as const, id: session.id };
+    const agy =
+      session.agent === "acp" &&
+      runner?.dormant() &&
+      ownedSessions.externalConversation(session.id);
+    return agy ? { agent: "agy" as const, id: agy } : undefined;
+  };
   const sessionPlaces = async (sessions: readonly AgentSession[] = [], maxAgeMs = 1000) => {
-    const ids = sessions.flatMap((session) => {
-      const runner = ownedSessions.get(session.id);
-      return session.agent === "claude" &&
-        (!runner || (runner.dormant() && runner.state().status !== "exited"))
-        ? [session.id]
-        : [];
-    });
-    const running = ids.length
-      ? await ownedSessions.elsewhere(ids, maxAgeMs)
-      : new Map<string, SessionPlace>();
-    const writers = await Promise.all(
-      sessions.map(async (session): Promise<[string, SessionPlace][]> => {
-        const runner = ownedSessions.get(session.id);
-        const agy =
-          session.agent === "acp" && runner?.dormant()
-            ? ownedSessions.externalConversation(session.id)
-            : undefined;
-        if (!agy && (session.agent !== "codex" || runner)) return [];
-        return (await ownedSessions
-          .lockedElsewhere(agy ? "agy" : "codex", agy ?? session.id)
-          .catch(() => false))
-          ? [[session.id, "other-app"]]
-          : [];
-      }),
-    );
+    const ids: string[] = [];
+    const writers = new Map<"codex" | "agy", Map<string, string>>();
+    for (const session of sessions) {
+      const writer = writerOf(session);
+      if (!writer) continue;
+      if (writer.agent === "claude") ids.push(writer.id);
+      else {
+        const group = writers.get(writer.agent) ?? new Map<string, string>();
+        group.set(writer.id, session.id);
+        writers.set(writer.agent, group);
+      }
+    }
+    const [running, locks] = await Promise.all([
+      ids.length ? ownedSessions.elsewhere(ids, maxAgeMs) : new Map<string, SessionPlace>(),
+      Promise.all(
+        [...writers].map(async ([agent, group]) => {
+          const held = await ownedSessions.externalLocks(agent).catch(() => new Set<string>());
+          return [...group].flatMap(([id, key]) =>
+            held.has(id) ? [[key, "other-app"] as const] : [],
+          );
+        }),
+      ),
+    ]);
     return {
-      elsewhere: Object.fromEntries<SessionPlace>([...running, ...writers.flat()]),
+      elsewhere: Object.fromEntries<SessionPlace>([...running, ...locks.flat()]),
       resumable: ids.filter((id) => !running.has(id)),
     };
   };
@@ -1086,8 +1099,43 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   const SESSION_EVENT_BYTES = 1024 * 1024;
   // One thread list for all windows; a change to the tabs sends it at once,
   // and its states update every `statusMs`.
+  // Presence is decorative. Never block the first list or the transcript
+  // on process inspection. One background batch serves all open windows.
+  // Send and resume continue to check the current writer independently.
+  let places = new Set<string>();
+  let checkingPlaces = false;
+  let nextCheck = 0;
   const threadFeed = createThreadFeed({
-    list: () => threads.list(),
+    list: async () => {
+      const list = await threads.list();
+      const sessions = list.threads.flatMap(({ session }) =>
+        session && writerOf(session) ? [session] : [],
+      );
+      const present = sessions.map(sessionKey);
+      if (!checkingPlaces && sessions.length && Date.now() >= nextCheck) {
+        checkingPlaces = true;
+        void sessionPlaces(sessions)
+          .then(({ elsewhere }) => {
+            const next = new Set(
+              sessions.filter((s) => Object.hasOwn(elsewhere, s.id)).map(sessionKey),
+            );
+            if (present.some((id) => places.has(id) !== next.has(id))) threadFeed.changed();
+            places = next;
+          })
+          .catch(() => {
+            places.clear();
+          })
+          .finally(() => {
+            nextCheck = Date.now() + 4000;
+            checkingPlaces = false;
+          });
+      }
+      for (const thread of list.threads) {
+        const writer = thread.session && places.has(thread.id) && writerOf(thread.session);
+        if (writer) thread.externalWriter = writer.agent;
+      }
+      return list;
+    },
     intervalMs: options.statusMs ?? 1500,
   });
   store.subscribe(() => threadFeed.changed());

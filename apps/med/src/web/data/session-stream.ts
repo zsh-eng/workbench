@@ -85,10 +85,20 @@ export async function followSession(
 ) {
   const api = createApi(fetcher, readBrowserToken());
   let state: SessionStreamState = { status: "connecting", truncated: false, idle: true };
+  // A crashed writer sends no more events. Expire its activity at the
+  // same five-minute boundary as the thread list, without polling.
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  signal.addEventListener("abort", () => clearTimeout(expiry), { once: true });
   const set = (change: Partial<SessionStreamState>) => {
     state = { ...state, ...change };
     onState(state);
-    store.setRunning(sessionRunning(state));
+    const running = sessionRunning(state);
+    store.setRunning(running);
+    clearTimeout(expiry);
+    if (running && !signal.aborted) {
+      const age = Math.max(0, Date.now() - (state.modifiedAt ?? 0));
+      expiry = setTimeout(() => store.setRunning(false), Math.max(1, STALE_MS - age));
+    }
   };
   let attempt = 0;
   // The first view, while its parts come. The store takes it in one step, so

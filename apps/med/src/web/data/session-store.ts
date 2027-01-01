@@ -49,6 +49,7 @@ export type SessionItem =
       /** The message ended the agent's turn; later work came without a prompt. */
       endsTurn?: boolean;
       completedTurnId?: string;
+      commentary?: boolean;
       /** A reply that streamed and whose text is whole, before the transcript has it. */
       settled?: boolean;
     }
@@ -150,6 +151,7 @@ function sameItem(a: SessionItem, b: SessionItem): boolean {
       return (
         a.text === other.text &&
         a.endsTurn === other.endsTurn &&
+        a.commentary === other.commentary &&
         a.completedTurnId === other.completedTurnId &&
         a.settled === other.settled
       );
@@ -291,6 +293,7 @@ export function createSessionStore() {
         setItem({
           ...current,
           text: current.text + textOf(block),
+          ...(meta?.commentary ? { commentary: true } : {}),
           ...(meta?.endsTurn ? { endsTurn: true } : {}),
         });
       else if (current.kind === "thought")
@@ -310,6 +313,7 @@ export function createSessionStore() {
         id,
         at,
         text: textOf(block),
+        ...(meta?.commentary ? { commentary: true } : {}),
         ...(meta?.endsTurn ? { endsTurn: true } : {}),
       });
     else

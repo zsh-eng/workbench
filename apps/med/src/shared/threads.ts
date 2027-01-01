@@ -176,6 +176,8 @@ export const threadSchema = z.object({
   superagent: z.literal(true).optional(),
   /** Med runs the session (or resumes it), so a message goes to it from Med. */
   owned: z.boolean().optional(),
+  /** Last observed outside writer, for the open sidebar only. */
+  externalWriter: z.enum(["codex", "claude", "agy"]).optional(),
   /** The session's last turn, from its transcript's tail: what it does or
    * said, and its checks. With `changes`, the facts of the turn recap. */
   turn: threadTurnSchema.optional(),

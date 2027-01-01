@@ -23,6 +23,10 @@ createInterface({input:process.stdin}).on('line',line=>{
  if(method==="thread/turns/list" && p.itemsView==="full"){
   result=p.cursor?{data:[turn("older")],nextCursor:p.threadId==="cycle"?"same":null}:{data:[turn("newer")],nextCursor:"same"};
  }
+ if(method==="thread/turns/list" && p.threadId==="progress") result={data:[{id:"step",status:"completed",items:[
+   {type:"agentMessage",id:"update",phase:"commentary",text:"Reading the tide tables"},
+   {type:"commandExecution",id:"call",command:"date"}
+ ]}]};
  if(method==="thread/fork")result={thread:{id:"copy",turns:[turn(p.threadId==="legacy"?"wrong":p.lastTurnId)]}};
  process.stdout.write(JSON.stringify({id,result})+"\n");
 });
@@ -109,6 +113,18 @@ test("Resume shows recent and older files before a blocked Desktop probe and sha
   expect(await pending).toEqual({ sessions: [row] });
   expect((await search.progress("harbor", 51, scope, "recent", recent)).sessions).toHaveLength(2);
   expect(indexed).toHaveBeenCalledTimes(1);
+});
+
+test("indexed progress without an answer stays with its tools and cannot be forked as a reply", async () => {
+  const { history } = await fixture();
+  const { events } = await history.firstPage("progress");
+  const store = createSessionStore();
+  store.applyAll(events);
+  expect(store.getSnapshot().items).toMatchObject([
+    { kind: "agent", commentary: true },
+    { kind: "tool" },
+  ]);
+  expect(store.getSnapshot().items[0]).not.toHaveProperty("completedTurnId");
 });
 
 test("a verified Desktop page feeds just the next matching stream", async () => {

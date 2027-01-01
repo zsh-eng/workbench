@@ -344,6 +344,67 @@ describe("Claude Code transcripts", () => {
 });
 
 describe("Codex rollouts", () => {
+  test("a tail without task_started shows public progress once until the final reply", () => {
+    const reader = createCodexRolloutReader();
+    const line = (type: string, payload: object) => reader.line(JSON.stringify({ type, payload }));
+    const event = (message: string, phase?: string) =>
+      line("event_msg", { type: "agent_message", message, phase });
+    const reply = (text: string, phase: string) =>
+      line("response_item", {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text }],
+        phase,
+      });
+    const events = [
+      ...reply("Reading the tide tables", "commentary"),
+      ...event("Reading the tide tables"),
+      ...event("Checking the gauges"),
+      ...reply("Checking the gauges", "commentary"),
+      ...event("Done", "commentary"),
+    ];
+    expect(reader.idle()).toBe(false);
+    events.push(
+      ...line("response_item", {
+        type: "reasoning",
+        encrypted_content: "not for display",
+        content: [{ text: "hidden" }],
+      }),
+    );
+    events.push(...reply("Done", "final_answer"));
+    expect(reader.idle()).toBe(true);
+    events.push(...line("event_msg", { type: "task_complete", turn_id: "tide" }));
+    const session = thread(events);
+    expect(
+      session.items
+        .filter((i) => i.kind === "agent")
+        .map((i) => [i.text, i.commentary, i.completedTurnId]),
+    ).toEqual([
+      ["Reading the tide tables", true, undefined],
+      ["Checking the gauges", true, undefined],
+      ["Done", true, undefined],
+      ["Done", undefined, "tide"],
+    ]);
+    expect(JSON.stringify(session)).not.toMatch(/hidden|not for display/);
+  });
+  test("a tail starting on a command runs until stopped, ignoring late output", () => {
+    const reader = createCodexRolloutReader();
+    const command = JSON.stringify({
+      type: "response_item",
+      payload: { type: "function_call", call_id: "id", name: "shell", arguments: "{}" },
+    });
+    reader.line(command);
+    expect(reader.idle()).toBe(false);
+    reader.line(JSON.stringify({ type: "event_msg", payload: { type: "turn_aborted" } }));
+    reader.line(
+      JSON.stringify({
+        type: "response_item",
+        payload: { type: "function_call_output", call_id: "id", output: "done" },
+      }),
+    );
+    expect(reader.idle()).toBe(true);
+  });
+
   test("a rollout becomes the same kind of thread", () => {
     const session = thread(readCodexRollout(fixture("../fixtures/sessions/codex-rollout.jsonl")));
     // Codex repeats messages as events and adds its environment as a user message.

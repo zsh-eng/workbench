@@ -245,7 +245,54 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
   let at = 0;
   let cwd: string | undefined;
   let sequence = 0;
-  let idle = true;
+  // A bounded tail can start well after task_started. Distinguish an
+  // unknown boundary from an explicit completion (late tool output).
+  let idle: boolean | undefined;
+  let started = false;
+  let echo: { body: string; event: boolean; phase?: string; messageId: string } | undefined;
+  function assistant(body: string, payload: Json, event: boolean): SessionUpdate[] {
+    if (!body.trim()) return [];
+    const phase = text(payload.phase);
+    // Desktop can emit both forms, in either order, or only the event.
+    if (
+      echo &&
+      echo.event !== event &&
+      echo.body === body &&
+      (!echo.phase || !phase || echo.phase === phase)
+    ) {
+      const previous = echo;
+      echo = undefined;
+      if (phase === "commentary") {
+        idle = false;
+        hasReply = false;
+        // Only the second copy carried the phase. Amend the same block.
+        if (!previous.phase)
+          return [
+            {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "" },
+              messageId: previous.messageId,
+              _meta: { med: { commentary: true } },
+            },
+          ];
+      }
+      if (phase === "final_answer") idle = true;
+      return [];
+    }
+    if (phase === "commentary") idle = false;
+    else if (phase === "final_answer" || !started) idle = true;
+    const messageId = text(payload.id) ?? `message-${at}-${++sequence}`;
+    echo = { body, event, phase, messageId };
+    hasReply = phase !== "commentary";
+    return [
+      {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: body },
+        messageId,
+        ...(payload.phase === "commentary" && { _meta: { med: { commentary: true } } }),
+      },
+    ];
+  }
   let hasReply = false;
   let metas = 0;
   // A subagent's rollout can start with a copy of its parent's history (a
@@ -574,10 +621,15 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
     }
     if (entry.type === "event_msg") {
       if (payload.type === "task_started") {
+        started = true;
         idle = false;
+        echo = undefined;
         hasReply = false;
       }
-      if (payload.type === "task_complete" || payload.type === "turn_aborted") idle = true;
+      if (payload.type === "task_complete" || payload.type === "turn_aborted") {
+        idle = true;
+        started = false;
+      }
       if (payload.type === "task_complete" && hasReply && text(payload.turn_id)) {
         hasReply = false;
         return [
@@ -587,6 +639,8 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
           },
         ];
       }
+      if (payload.type === "agent_message" && typeof payload.message === "string")
+        return assistant(payload.message, payload, true);
       if (payload.type === "token_count") {
         const info = record(payload.info);
         const used = Number(
@@ -605,6 +659,19 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
       return [];
     }
     if (entry.type !== "response_item") return [];
+    if (payload.type !== "message") echo = undefined;
+    if (
+      idle === undefined &&
+      [
+        "function_call",
+        "custom_tool_call",
+        "local_shell_call",
+        "function_call_output",
+        "custom_tool_call_output",
+        "reasoning",
+      ].includes(String(payload.type))
+    )
+      idle = false;
     switch (payload.type) {
       case "agent_message": {
         // Between agents: a child's report to its parent, or a parent's task
@@ -638,11 +705,13 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
           .map((part) => text(record(part)?.text) ?? "")
           .join("");
         if (!body.trim() || (role === "user" && CONTEXT.test(body))) return [];
-        hasReply = role === "assistant";
+        if (role === "assistant") return assistant(body, payload, false);
+        echo = undefined;
+        hasReply = false;
         const messageId = text(payload.id) ?? `message-${at}-${++sequence}`;
         return [
           {
-            sessionUpdate: role === "user" ? "user_message_chunk" : "agent_message_chunk",
+            sessionUpdate: "user_message_chunk",
             content: { type: "text", text: body },
             messageId,
           },
@@ -715,7 +784,7 @@ export function createCodexRolloutReader(options: CodexReaderOptions = {}) {
 
   return {
     /** True after Codex finishes a task, until the next one starts. */
-    idle: () => idle,
+    idle: () => idle ?? true,
     line(raw: string): SessionEvent[] {
       if (!raw.trim()) return [];
       let entry: Json | undefined;

@@ -77,6 +77,8 @@ export interface MedMeta {
     queued?: boolean;
     /** The agent's message ended its turn (Claude Code's `end_turn`). */
     endsTurn?: boolean;
+    /** Public Codex progress message, never the final answer. */
+    commentary?: boolean;
     /** A persisted Codex turn has finished. */
     completedTurnId?: string;
     /** A tool call that a restart cut before it ended: Med recorded its turn
