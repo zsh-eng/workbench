@@ -16,13 +16,14 @@ enum JournalBenchmark {
             do {
                 try await store.seedBenchmark()
                 let start = CACurrentMediaTime()
-                timeline.beginOpening { window.rootViewController = timeline }
+                timeline.beginOpening { window.rootViewController = UINavigationController(rootViewController: timeline) }
                 while !timeline.isViewLoaded || timeline.table.numberOfRows(inSection: JournalTable.messages) == 0 {
                     try await Task.sleep(for: .milliseconds(5))
                 }
                 print("JOURNAL opening_ms", (CACurrentMediaTime() - start) * 1000)
                 try await timeline.benchmark()
                 try await timeline.benchmarkAudio()
+                try await timeline.benchmarkLatest()
                 print("JOURNAL PASS")
                 fflush(stdout)
                 exit(0)
@@ -65,6 +66,65 @@ private extension JournalLocal {
 }
 
 private extension JournalView {
+    // Separate release-to-animation setup from the animation's own duration.
+    // Run in a navigation controller so real travel and its snapshots run.
+    func benchmarkLatest() async throws {
+        let recent = try await store.page(limit: 40)
+        let past = try await store.page(newer: true, limit: 40)
+        let destination = recent.last!.id
+        precondition(Set(past.map(\.id)).isDisjoint(with: recent.map(\.id)))
+        for round in 0..<14 {
+            let far = round % 2 == 0
+            earlier = !far
+            later = far
+            apply(far ? past : recent, pin: true)
+            layingOut = true
+            setOffset(newestOffset - min(1000, contentHeight * 0.4))
+            table.layoutIfNeeded()
+            layingOut = false
+            updateJump()
+            try await Task.sleep(for: .milliseconds(250))
+            precondition(jump.isUserInteractionEnabled)
+            if round == 0 {
+                let before = table.contentOffset
+                for cancel: UIControl.Event in [.touchCancel, .touchUpOutside] {
+                    jump.sendActions(for: .touchDown)
+                    jump.sendActions(for: cancel)
+                    try await Task.sleep(for: .milliseconds(30))
+                    precondition(table.contentOffset == before && table.departing == nil && !fetching)
+                    precondition(departure == nil && preparingJump == nil)
+                }
+            }
+            let hold = round < 12 ? 65 : 350
+            let down = CACurrentMediaTime()
+            jump.sendActions(for: .touchDown)
+            try await Task.sleep(for: .milliseconds(hold))
+            JournalBenchmark.displays = 0
+            JournalBenchmark.measurements.removeAll()
+            let start = CACurrentMediaTime()
+            jump.sendActions(for: .touchUpInside)
+            while fetching { try await Task.sleep(for: .milliseconds(1)) }
+            let end = CACurrentMediaTime()
+            let setup = (end - start) * 1000
+            let layout = JournalBenchmark.measurements.reduce(0, +) * 1000
+            precondition(!later && rows.last?.id == destination && atLatest)
+            let animation = table.departing?.layer.animation(forKey: "journal.travel")
+            if JournalChrome.moving {
+                precondition(animation != nil && !movingCells.isEmpty)
+            }
+            print("JOURNAL jump", far ? "far" : "near", "setup_ms", setup, "layout_ms", layout,
+                  "display", JournalBenchmark.displays, "duration", animation?.duration ?? 0,
+                  "down_ms", (end - down) * 1000, "hold_ms", hold)
+            fflush(stdout)
+            if round == 2 || round == 3 {
+                interruptTravel()
+                precondition(table.departing == nil && movingCells.isEmpty)
+            }
+            try await Task.sleep(for: .milliseconds(400))
+            precondition(table.departing == nil && movingCells.isEmpty)
+        }
+    }
+
     func benchmarkAudio() async throws {
         let clip = try await store.benchmarkVoice()
         let sound = JournalSound(frame: CGRect(x: 0, y: 120, width: 265, height: 48))
@@ -143,7 +203,7 @@ private extension JournalView {
                 cells[rows[$0.row].id] == ObjectIdentifier(table.cellForRow(at: $0)!)
             }.count
             let times = JournalBenchmark.measurements
-            print("JOURNAL", turn, rows.count, JournalBenchmark.displays, times.count, times.reduce(0,+) * 1000,
+            print("JOURNAL", turn, rows.count, JournalBenchmark.displays, times.count, times.reduce(0, +) * 1000,
                   (times.max() ?? 0) * 1000, elapsed * 1000, kept, cells.count, after.y - before.y)
             precondition(edge != (forward ? rows.last!.id : rows.first!.id) && rows.count <= 160)
             precondition(!cells.isEmpty && before.id == after.id && abs(before.y - after.y) < 0.5)
