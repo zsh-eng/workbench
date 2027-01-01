@@ -98,6 +98,10 @@ struct JournalLayout {
 
     init(_ item: JournalEntry, before: JournalEntry?, after: JournalEntry?, width: CGFloat,
          traits: UITraitCollection, full: Bool = false, transcript: Bool = false) {
+        #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+        let start = CACurrentMediaTime()
+        defer { JournalBenchmark.measurements.append(CACurrentMediaTime() - start) }
+        #endif
         row = item
         columnWidth = width
         previous = Self.group(before, item)
@@ -421,6 +425,9 @@ private extension JournalBubbleText {
 // Leave the pan and long press on the table except on a real link.
 private final class JournalText: UITextView {
     static func message() -> JournalText {
+        #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+        JournalBenchmark.textViews += 1
+        #endif
         let label = JournalText(frame: .zero, textContainer: nil)
         label.isEditable = false
         label.isSelectable = true
@@ -719,6 +726,9 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     }
 
     func display(_ layout: JournalLayout, store: JournalLocal, host: JournalView) {
+        #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+        JournalBenchmark.displays += 1
+        #endif
         let event = layout.row.event
         let prior = self.layout?.row.event
         let reuse = prior?.id == event.id && self.layout?.previewURL == layout.previewURL

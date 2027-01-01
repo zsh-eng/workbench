@@ -122,7 +122,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
+        #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+        JournalBenchmark.launch(in: window)
+        #else
         window.rootViewController = WorkspaceStack()
+        #endif
         self.window = window
         window.makeKeyAndVisible()
         DispatchQueue.global(qos: .utility).async { _ = JournalStaging.live }
