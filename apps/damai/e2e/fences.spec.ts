@@ -140,3 +140,50 @@ test("Markdown examples inside code stay literal, including unknown or still ope
   await app.keyboard.insertText("text");
   expect(await ed.locator(".cm-line").last().textContent()).toBe("  text");
 });
+
+test("a parked Journal draft picks up Tab width, Vim search and desktop mode in place", async ({
+  app,
+}) => {
+  const { journal, attach, doc, destination } = await import("./journal-steps");
+  await journal(app);
+  await attach(app, "Document");
+  const body = doc(app);
+  await body.click();
+  await app.keyboard.insertText(
+    "Draft\n~~~js\nfunction read(){return 42}\n~~~\n\n| Name |\n| --- |\n| Replica |\n\nEnd",
+  );
+  const original = await body.elementHandle();
+  await app.getByRole("treeitem", { name: "Weather log" }).click();
+  await expect(editor(app)).toBeVisible();
+  await key(app, "Mod+,");
+  const settings = app.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Editor", exact: true }).click();
+  await settings.getByRole("button", { name: "4 spaces" }).click();
+  await settings.getByRole("switch", { name: "Vim keys" }).click();
+  await key(app, "Escape");
+  await destination(app, "Journal").click();
+  await body.focus();
+  await app.keyboard.type("gg2j0i");
+  await key(app, "Tab");
+  const lines = body.locator(".cm-line");
+  expect(await lines.nth(2).textContent()).toBe("    function read(){return 42}");
+  await key(app, "Shift+Tab");
+  await key(app, "Escape");
+  await app.keyboard.type(":format");
+  await key(app, "Enter");
+  await expect.poll(() => lines.nth(3).textContent()).toBe("    return 42;");
+
+  await app.keyboard.type("gg0/");
+  await app.keyboard.insertText("Replica");
+  await expect(body.locator(".cm-vimCurrent")).toHaveText("Replica");
+  await key(app, "Escape");
+  await expect(body.locator(".dm-table-preview")).toBeVisible();
+  await app.setViewportSize({ width: 390, height: 844 });
+  await expect(body.locator(".dm-code-preview")).toBeVisible();
+  await app.setViewportSize({ width: 1240, height: 844 });
+  await expect(body.locator(".dm-fence").first()).toBeVisible();
+  expect(await body.evaluate((el, original) => el === original, original)).toBe(true);
+  await body.focus();
+  await app.keyboard.type("u");
+  await expect(body).toContainText("function read(){return 42}");
+});

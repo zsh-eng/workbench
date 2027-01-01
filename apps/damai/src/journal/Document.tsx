@@ -1,5 +1,4 @@
 import { createRef, PureComponent, type ReactNode } from "react";
-import type { EditorView } from "@codemirror/view";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronLeft, Download, History, X } from "lucide-react";
 import { formatEditor } from "../editor/format";
@@ -115,7 +114,7 @@ export class DocumentView extends PureComponent<Props, State> {
   state: State = { ready: false, title: "", dirty: false, busy: false };
   private holder = createRef<HTMLDivElement>();
   private field = createRef<HTMLInputElement>();
-  private editor?: EditorView;
+  private editor?: ReturnType<typeof journalWriter>;
   private writer?: DraftWriter;
   private edits = 0;
   get editVersion() {
@@ -137,6 +136,17 @@ export class DocumentView extends PureComponent<Props, State> {
     window.addEventListener("damai:journal-back", this.back);
     void this.start().catch(this.error);
   }
+  componentDidUpdate(previous: Props) {
+    const { settings, mobile } = this.props;
+    if (
+      mobile !== previous.mobile ||
+      settings.live !== previous.settings.live ||
+      settings.tabSize !== previous.settings.tabSize ||
+      settings.spellcheck !== previous.settings.spellcheck ||
+      settings.vim !== previous.settings.vim
+    )
+      this.editor?.configure(settings, mobile);
+  }
   componentWillUnmount() {
     this.live = false;
     this.open++;
@@ -151,7 +161,7 @@ export class DocumentView extends PureComponent<Props, State> {
   };
   private format(block: boolean) {
     if (!this.editor || this.pending || this.committed || this.props.mobile) return;
-    void formatEditor(this.editor, block).catch((e) => {
+    void formatEditor(this.editor.view, block).catch((e) => {
       if (this.live && !this.pending) this.setState({ warning: describe(e) });
     });
   }
@@ -159,8 +169,6 @@ export class DocumentView extends PureComponent<Props, State> {
     const {
       db,
       target: { row, readOnly, parents, writer: initial },
-      mobile,
-      settings,
     } = this.props;
     const request = ++this.open;
     const key = documentKey(row);
@@ -195,6 +203,7 @@ export class DocumentView extends PureComponent<Props, State> {
       },
       () => {
         if (!this.live || request !== this.open) return;
+        const { settings, mobile } = this.props;
         this.editor = journalWriter(
           this.holder.current!,
           settings,
@@ -212,7 +221,7 @@ export class DocumentView extends PureComponent<Props, State> {
         );
         if (!readOnly && !mobile) {
           if (!title) this.field.current?.focus({ preventScroll: true });
-          else this.editor.focus();
+          else this.editor.view.focus();
         }
       },
     );
@@ -227,7 +236,7 @@ export class DocumentView extends PureComponent<Props, State> {
   private store = () => {
     clearTimeout(this.timer);
     this.timer = 0;
-    const ed = this.editor;
+    const ed = this.editor?.view;
     if (!ed || !this.writer || this.committed || this.pending) return;
     if (!this.state.dirty && !this.writer.current) return;
     const text = this.source(ed.state.doc.toString()),
@@ -271,7 +280,7 @@ export class DocumentView extends PureComponent<Props, State> {
     return false;
   }
   private save = async (leave = true) => {
-    const view = this.editor,
+    const view = this.editor?.view,
       writer = this.writer;
     if (!view || !writer || this.pending) return;
     const title = this.state.title.trim(),
@@ -344,7 +353,7 @@ export class DocumentView extends PureComponent<Props, State> {
       .replace(/[\p{Cc}/\\?%*:|"<>]/gu, "-")
       .slice(0, 140);
     void saveAs(
-      new Blob([this.source(this.editor.state.doc.toString())], { type: "text/markdown" }),
+      new Blob([this.source(this.editor.view.state.doc.toString())], { type: "text/markdown" }),
       name + ".md",
     ).catch(this.error);
   };
@@ -365,7 +374,7 @@ export class DocumentView extends PureComponent<Props, State> {
             !readOnly &&
             !this.props.mobile &&
             !e.defaultPrevented &&
-            this.editor?.hasFocus &&
+            this.editor?.view.hasFocus &&
             (e.altKey || e.ctrlKey || e.metaKey)
           ) {
             const id = matchChord(this.props.settings, chordOf(e.nativeEvent));
@@ -459,7 +468,7 @@ export class DocumentView extends PureComponent<Props, State> {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
                       e.preventDefault();
-                      this.editor?.focus();
+                      this.editor?.view.focus();
                     }
                   }}
                 />

@@ -27,7 +27,13 @@ import {
   type DecorationSet,
   type KeyBinding,
 } from "@codemirror/view";
-import { Vim, editorSelection, watchVim, vimEditing } from "@workbench/markdown-editor";
+import {
+  Vim,
+  cancelVimSearch,
+  editorSelection,
+  watchVim,
+  vimEditing,
+} from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
@@ -381,35 +387,55 @@ export function journalWriter(
   readOnly = false,
   command?: (action: JournalCommand) => void,
 ) {
-  const vim = !mobile && !readOnly && settings.vim;
-  const opts = { ...settings, reading: readOnly, wrap: true, lineNumbers: false };
+  const preferences = new Compartment();
+  const vim = Prec.highest(vimEditing());
   const rich = livePreview(
     { embed: async () => undefined, search: async () => [], follow: () => {} },
     true,
   );
-  const journal = new EditorView({
+  const configured = (s: SettingsValue, phone: boolean) => [
+    options({ ...s, reading: readOnly, wrap: true, lineNumbers: false }, "Document body"),
+    !phone && !readOnly ? [s.vim ? vim : [], editorSelection] : [],
+    s.live || readOnly ? rich : [],
+    phone ? markdownSupport : editableMarkdown,
+  ];
+  const view = new EditorView({
     parent,
     doc: text,
     extensions: [
       theme,
-      options(opts, "Document body"),
+      preferences.of(configured(settings, mobile)),
       placeholder("Start writing…"),
       readOnly
         ? [EditorState.changeFilter.of((tr) => !tr.docChanged)]
         : [
-            vim ? Prec.highest(vimEditing()) : [],
-            mobile ? [] : editorSelection,
             writing(),
             EditorView.updateListener.of((u) => {
               if (u.docChanged) changed();
             }),
           ],
-      settings.live || readOnly ? rich : [],
-      mobile ? markdownSupport : editableMarkdown,
       history(),
       bracketMatching(),
     ],
   });
-  if (vim && command) journalCommands.set(journal, command);
-  return journal;
+  if (command) journalCommands.set(view, command);
+  let stop = watchVim(view, () => {});
+  return {
+    view,
+    configure(next: SettingsValue, phone: boolean) {
+      // A parked draft keeps the same document, history and selection.
+      const changeMode = !readOnly && (next.vim && !phone) !== !!stop;
+      if (changeMode && stop) {
+        cancelVimSearch(view);
+        stop();
+      }
+      view.dispatch({ effects: preferences.reconfigure(configured(next, phone)) });
+      if (changeMode) stop = watchVim(view, () => {});
+    },
+    destroy() {
+      stop?.();
+      journalCommands.delete(view);
+      view.destroy();
+    },
+  };
 }
