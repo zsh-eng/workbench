@@ -22,7 +22,12 @@ test("closing checkout counts with a read in flight and another queued lets the 
         console.log(JSON.stringify(reads));
       `,
     ],
-    { cwd: new URL("../../", import.meta.url), encoding: "utf8", timeout: 3000, killSignal: "SIGKILL" },
+    {
+      cwd: new URL("../../", import.meta.url),
+      encoding: "utf8",
+      timeout: 3000,
+      killSignal: "SIGKILL",
+    },
   );
   expect(JSON.parse(result)).toEqual(["active"]);
 });
