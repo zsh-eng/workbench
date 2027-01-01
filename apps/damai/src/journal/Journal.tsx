@@ -606,6 +606,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       {!mobile && !search && (
         <Icon glyph={Magnifier} label="Search Journal" onClick={startSearch} />
       )}
+      {!mobile && (doc || !(index && unfinished)) && (
+        <Icon glyph={SquarePen} label="New document" onClick={compose} />
+      )}
     </>
   );
   const editorActive = active && !overlay;
@@ -653,9 +656,6 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                 aria-haspopup="dialog"
                 onClick={() => dates()}
               />
-            )}
-            {!mobile && !(index && unfinished) && (
-              <Icon glyph={SquarePen} label="New document" onClick={compose} />
             )}
           </header>
           <div {...stylex.props(s.column, search && s.parked)} inert={search}>
