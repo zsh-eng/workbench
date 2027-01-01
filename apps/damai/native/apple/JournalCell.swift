@@ -325,7 +325,8 @@ private final class JournalProse {
         guard !text.isEmpty, text.utf8.count <= 480, text.last != "\n" else { return false }
         return text.unicodeScalars.allSatisfy {
             switch $0.value {
-            case 10, 32...126, 0x2013...0x2014, 0x2018...0x2019, 0x201C...0x201D, 0x2026: return true
+            case 10, 32...126, 0x00A0...0x00AC, 0x00AE...0x00FF,
+                 0x2013...0x2014, 0x2018...0x2019, 0x201C...0x201D, 0x2026: return true
             default: return false
             }
         }
