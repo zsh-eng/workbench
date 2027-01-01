@@ -13,9 +13,8 @@ import {
 } from "@/v2/primitives/settings/SettingsParts";
 import { spokenKeys } from "@/v2/theme/keys";
 import { V2Icon } from "@/v2/theme/icons";
-import { ThemeScope } from "@/v2/theme/ThemeScope";
 import { themes, type ThemeChoice } from "@/v2/app/use-theme-mode";
-import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
+import { darkTheme, font, lightTheme, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { useDocumentTitle } from "@/web/data/document-title";
 import { useSettingsFile, type SettingsFile } from "@/web/data/settings-file";
 import { CODE_SIZES, useViewSetting, viewSettings } from "@/web/data/view-settings";
@@ -75,32 +74,60 @@ function Appearance({ theme, onThemeChange }: SettingsPageProps) {
                 aria-hidden="true"
                 {...stylex.props(styles.swatch, theme === value && styles.swatchOn)}
               >
-                {(value === "system" ? (["light", "dark"] as const) : [value]).map((mode) => (
-                  <ThemeScope
-                    key={mode}
-                    theme={mode}
-                    xstyle={[
-                      styles.swatchWindow,
-                      value === "system" && mode === "dark" && styles.half,
-                    ]}
-                  >
-                    <span {...stylex.props(styles.swatchCard)}>
-                      <span {...stylex.props(styles.swatchLine, styles.swatchAccent)} />
-                      <span {...stylex.props(styles.swatchLine, styles.swatchText)} />
-                      <span {...stylex.props(styles.swatchLine, styles.swatchShort)} />
-                    </span>
-                  </ThemeScope>
-                ))}
+                {value !== "dark" && <WindowPreview mode="light" />}
+                {value !== "light" && <WindowPreview mode="dark" split={value === "system"} />}
               </span>
               <span {...stylex.props(styles.modeLabel)}>
-                {theme === value && <V2Icon name="check" size={12} />}
                 {label}
+                {theme === value && <V2Icon name="check" size={12} />}
               </span>
             </button>
           ))}
         </div>
       </SettingsRow>
     </SettingsSection>
+  );
+}
+
+/** Both halves share one coordinate system so every line crosses the seam intact. */
+function WindowPreview({ mode, split }: { mode: "light" | "dark"; split?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 200 100"
+      fill="currentColor"
+      {...stylex.props(
+        mode === "light" ? lightTheme : darkTheme,
+        styles.window,
+        split && styles.slice,
+      )}
+    >
+      <rect width="54" height="100" {...stylex.props(styles.sidebar)} />
+      <path d="M54 0v100" stroke="currentColor" opacity=".08" />
+      <g fill="none" stroke="currentColor" strokeWidth="1.4" opacity=".46">
+        <rect x="8" y="8" width="10" height="7" rx="1.8" />
+        <path d="M12 8v7 M40 11.5h7 M43.5 8v7" />
+      </g>
+      <rect x="5" y="25" width="44" height="13" rx="4" opacity=".09" />
+      <g fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+        <path d="M11 31.5h24" opacity=".48" />
+        <path d="M11 44.5h29 M11 57.5h19 M11 70.5h24" opacity=".2" />
+        <path d="M77 43.5h95 M77 51.5h83 M77 59.5h50" opacity=".33" />
+      </g>
+      <circle cx="43" cy="31.5" r="2" {...stylex.props(styles.blue)} />
+      <rect x="117" y="15" width="62" height="16" rx="8" opacity=".08" />
+      <rect x="126" y="21.5" width="44" height="3" rx="1.5" opacity=".36" />
+      <rect x="74" y="74" width="106" height="18" rx="9" opacity=".07" />
+      <path d="M82 83h6m-3-3v6" stroke="currentColor" strokeWidth="1.5" opacity=".55" />
+      <circle cx="171" cy="83" r="6" {...stylex.props(styles.blue)} />
+      <path
+        d="M171 86v-6m-2.5 2.5L171 80l2.5 2.5"
+        fill="none"
+        stroke="white"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.35"
+      />
+    </svg>
   );
 }
 
@@ -280,6 +307,7 @@ function FileSection({ file }: { file: SettingsFile }) {
 const styles = stylex.create({
   modes: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12 },
   mode: {
+    minWidth: 0,
     display: "flex",
     flexDirection: "column",
     gap: 8,
@@ -300,36 +328,24 @@ const styles = stylex.create({
   swatch: {
     position: "relative",
     display: "block",
-    height: 84,
+    aspectRatio: "2 / 1",
+    width: "100%",
     overflow: "hidden",
     borderRadius: "11.2px",
     boxShadow: `0 0 0 1px ${tokens.line}`,
   },
   swatchOn: { boxShadow: `0 0 0 2px ${tokens.accent}` },
-  // A small window in the theme it shows: its panel, and its canvas as a card with lines of type.
-  half: { clipPath: "inset(0 0 0 50%)" },
-  swatchWindow: {
+  slice: { clipPath: "polygon(57% 0, 100% 0, 100% 100%, 43% 100%)" },
+  window: {
     position: "absolute",
     inset: 0,
-    display: "block",
-    paddingTop: 14,
-    paddingLeft: 16,
-    backgroundColor: tokens.panel,
-  },
-  swatchCard: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
+    width: "100%",
     height: "100%",
-    paddingTop: 12,
-    paddingLeft: 12,
-    borderTopLeftRadius: 6,
     backgroundColor: tokens.canvas,
+    color: tokens.text,
   },
-  swatchLine: { display: "block", width: "70%", height: 5, borderRadius: 3 },
-  swatchAccent: { backgroundColor: tokens.accent, opacity: 0.9 },
-  swatchText: { backgroundColor: tokens.text, opacity: 0.35 },
-  swatchShort: { width: "45%", backgroundColor: tokens.text, opacity: 0.2 },
+  sidebar: { fill: tokens.panel },
+  blue: { fill: tokens.accent },
   link: {
     display: "inline-flex",
     alignItems: "center",
