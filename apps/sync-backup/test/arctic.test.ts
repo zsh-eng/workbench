@@ -1210,6 +1210,28 @@ test("magazines only indexes saved publications and never writes an Inbox record
     await refreshMagazines({ ...opts, apply: true });
     expect(reads).toBe(3);
     expect(store.get(copy.key)?.isDeleted).toBe(true);
+
+    // A concurrent update of one edition must not block the next edition.
+    const batch = await refreshMagazines({
+      ...opts,
+      apply: true,
+      archive: true,
+      loadPage: async (url) => {
+        if (url.endsWith("/issues")) {
+          api.put("arctic-content", {
+            key: "magazine/asterisk-02", value: "concurrent",
+            schemaVersion: 1, isDeleted: false,
+            hlc: { wallTimeMs: Date.now() + 60000, counter: 1 },
+          }, "phone");
+          return '<div class="issues-list"><h2><a href="/issues/02">Two</a><a href="/issues/01">One</a></h2></div>';
+        }
+        return html.replaceAll("16", url.slice(-2));
+      },
+    });
+    expect(batch.errors).toHaveLength(1);
+    expect(batch.errors[0]).toContain("asterisk-02");
+    expect(batch.issues).toEqual([{ issue: "asterisk-01", stories: 3, available: 3 }]);
+    expect(reads).toBe(6);
     expect(
       api.requests.filter((r) => r.startsWith("POST /api/apps/arctic/")),
     ).toEqual([]);
@@ -1236,4 +1258,21 @@ test("RSS discovers the issue but the contents supply order and exclude other is
     "second",
     "third",
   ]);
+});
+
+test("archive keeps padded issue numbers and rejects off-site and mismatched editions", async () => {
+  const { asteriskArchive } = await import("../../arctic/Browser/scripts/magazines");
+  const loaded: string[] = [];
+  const result = await asteriskArchive(async (url) => {
+    loaded.push(url);
+    if (url.endsWith("/issues")) return `<div class="issues-list"><h2>
+      <a href="/issues/02">Food</a><a href="/issues/02">Again</a>
+      <a href="/issues/01">First</a><a href="https://example.com/issues/03">Other</a>
+      <a href="/issues/02/a">Story</a>
+    </h2></div>`;
+    return `<main><h1>02: Food</h1>${["a","b","c"].map((x)=>`<h2 class="title"><a href="/issues/02/${x}">${x}</a></h2>`).join("")}</main>`;
+  });
+  expect(loaded).toEqual(["https://asteriskmag.com/issues","https://asteriskmag.com/issues/02","https://asteriskmag.com/issues/01"]);
+  expect(result.issues.map((i)=>i.id)).toEqual(["asterisk-02"]);
+  expect(result.errors).toEqual(["https://asteriskmag.com/issues/01: Mismatched edition"]);
 });

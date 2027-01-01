@@ -48,3 +48,54 @@ test("magazines browse without saving and share a single copy with Inbox", async
   await page.locator(".shelf-link").first().click();
   await expect(page.locator(".study-sheet .prose p")).toHaveCount(26);
 });
+
+test("latest covers stay on the shelf and an issue opens in its archive", async ({
+  context,
+  page,
+}) => {
+  await signUp(context);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const editions = ["02", "10"].map((n) => {
+    const url = "https://asteriskmag.com/issues/" + n;
+    const title = "Story " + n;
+    const story = article(url + "/story", { title });
+    return {
+      id: "asterisk-" + n,
+      publisher: "asterisk",
+      edition: "Issue " + n,
+      url,
+      stories: [{ id: story.id, url: story.url, title }],
+    };
+  });
+  await addText(
+    context.request,
+    article(editions[0]!.stories[0]!.url, { title: "Story 02" }),
+    paragraphs(12),
+  );
+  await phone(context.request, "arctic-content").push(
+    editions.map((i) => ({
+      key: "magazine/" + i.id,
+      value: JSON.stringify(i),
+    })),
+  );
+  await page.goto("/?view=magazines");
+  const covers = page.locator(".issue-grid .issue-open");
+  await expect(covers).toHaveText([/Issue 10/]);
+  const all = page.getByRole("button", { name: "All 2 issues of Asterisk" });
+  await all.click();
+  await expect(covers).toHaveText([/Issue 10/, /Issue 02/]);
+  await expect(page).toHaveURL(/archive=asterisk/);
+  await covers.last().click();
+  await page.locator(".issue-title").click();
+  await expect(page.locator(".study-sheet .prose p")).toHaveCount(12);
+  await page.goBack();
+  await all.click();
+  await expect(covers).toHaveCount(2);
+  await page.locator(".issue-tools button").first().click();
+  await expect(covers).toHaveCount(1);
+  await covers.click();
+  await all.click();
+  await expect(covers).toHaveCount(2);
+  await page.reload();
+  await expect(covers).toHaveCount(2);
+});

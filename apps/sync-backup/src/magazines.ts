@@ -5,7 +5,11 @@ import {
   type Publisher,
   type Issue,
 } from "../../arctic/Browser/src/magazines/model";
-import { latest, MagazineReader } from "../../arctic/Browser/scripts/magazines";
+import {
+  asteriskArchive,
+  latest,
+  MagazineReader,
+} from "../../arctic/Browser/scripts/magazines";
 import { copyProblem, copyRecord } from "../../arctic/Browser/src/copy";
 
 // Keep the library strictly read-only. An issue is an index in the web
@@ -15,6 +19,8 @@ export async function refreshMagazines(options: {
   token: string;
   apply: boolean;
   limit: number;
+  archive?: boolean;
+  loadPage?: (url: string) => Promise<string>;
   load?: typeof latest;
   reader?: Pick<MagazineReader, "read" | "close">;
 }) {
@@ -32,18 +38,34 @@ export async function refreshMagazines(options: {
     const pub = publisherFor(JSON.parse(record).url);
     if (pub) pubs.add(pub);
   }
-  const issues: Issue[] = [];
+  const discovered: Issue[] = [];
   const errors: string[] = [];
   for (const pub of pubs) {
     try {
-      const issue = await (options.load ?? latest)(pub);
+      if (options.archive) {
+        if (pub !== "asterisk") continue;
+        const batch = await asteriskArchive(options.loadPage);
+        discovered.push(...batch.issues);
+        errors.push(...batch.errors);
+      } else {
+        discovered.push(await (options.load ?? latest)(pub));
+      }
+    } catch (e) {
+      errors.push(pub + ": " + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+  const issues: Issue[] = [];
+  for (const issue of discovered) {
+    try {
       const key = issuePrefix + issue.id;
       const value = JSON.stringify(issue);
       if (apply && value !== content.live(key))
         await content.push([{ key, value }]);
       issues.push(issue);
     } catch (e) {
-      errors.push(pub + ": " + (e instanceof Error ? e.message : String(e)));
+      errors.push(
+        issue.id + ": " + (e instanceof Error ? e.message : String(e)),
+      );
     }
   }
   const reader = options.reader ?? new MagazineReader();

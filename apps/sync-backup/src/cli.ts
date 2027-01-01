@@ -78,6 +78,7 @@ Usage: wb <command> [options]
   export --output DIRECTORY     Write a portable, verified snapshot
   arctic magazines              Discover the latest issues for saved publications
                                 --apply syncs contents and up to --limit stories
+  arctic magazines archive asterisk  Discover all Asterisk issues [--apply] [--limit N]
   arctic magazines install      Refresh daily (also status and uninstall)
   arctic save [URL...]          Save links to Arctic, then fetch their text
                                 (URLs from stdin when none are given)
@@ -371,7 +372,10 @@ async function main() {
   if (magazines) {
     if (v.unwall)
       throw Error("Magazines already use Unwall for supported paid sites");
-    if (id) {
+    const archive = id === "archive";
+    if (archive && (p.length !== 4 || p[3] !== "asterisk"))
+      throw Error("Expected magazines archive asterisk");
+    if (id && !archive) {
       if (
         !["install", "uninstall", "status"].includes(id) ||
         p.length > 3 ||
@@ -390,6 +394,7 @@ async function main() {
       token,
       origin,
       apply: !!v.apply,
+      archive,
       limit: Number(v.limit ?? 12),
     });
     print(result, json);

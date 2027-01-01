@@ -5,6 +5,8 @@
   font: 900 15cqw/1 var(--ui);
   letter-spacing: -0.08em;
   color: #181412;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.1cqw #fffaf0bf;
 }
 body:has(.newsstand) {
   color-scheme: light dark;
@@ -98,6 +100,22 @@ body:has(.newsstand) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
   gap: 32px clamp(18px, 3vw, 38px);
+}
+.issue-grid .issue-open {
+  width: 100%;
+}
+.newsstand button.all-issues {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 525;
+  min-height: 44px;
+}
+.archive-total {
+  font-size: 14px;
+  color: var(--muted);
 }
 .issue-grid button strong,
 .issue-grid button span {

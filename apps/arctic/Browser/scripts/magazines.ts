@@ -57,12 +57,51 @@ async function page(url: string) {
   return res.text();
 }
 
+// Only follow numbered editions linked by the publication. Preserve leading
+// zeroes in paths, since they are also part of the canonical article URL.
+export async function asteriskArchive(load = page) {
+  const base = templates.asterisk[0];
+  const index = parseHTML(await load(base + "issues")).document;
+  const urls = new Set<string>();
+  for (const a of index.querySelectorAll(".issues-list h2 a[href]")) {
+    const href = a.getAttribute("href")!;
+    if (!URL.canParse(href, base)) continue;
+    const url = new URL(href, base);
+    if (
+      url.origin + "/" === base &&
+      /^\/issues\/\d{1,4}\/?$/.test(url.pathname)
+    )
+      urls.add(url.origin + url.pathname.replace(/\/$/, ""));
+  }
+  if (!urls.size) throw Error("No numbered editions in the Asterisk archive");
+  const issues: Issue[] = [];
+  const errors: string[] = [];
+  for (const url of urls) {
+    try {
+      const issue = await readIssue("asterisk", url, load);
+      if (issue.url !== url) throw Error("Mismatched edition");
+      issues.push(issue);
+    } catch (e) {
+      errors.push(url + ": " + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+  return { issues, errors };
+}
+
 // RSS discovers a new edition. The publisher's contents control ordering.
 // The other three publishers can be read without any feed at all.
 export async function latest(pub: Publisher, load = page): Promise<Issue> {
+  return readIssue(pub, templates[pub][0], load);
+}
+
+async function readIssue(
+  pub: Publisher,
+  start: string,
+  load: typeof page,
+): Promise<Issue> {
   const [home, selector, row, author, image] = templates[pub];
-  let url: string = home;
-  const source = await load(home);
+  let url = start;
+  const source = await load(start);
   let d: Document =
     pub === "newyorker"
       ? (new DOMParser().parseFromString(
@@ -155,7 +194,11 @@ export async function latest(pub: Publisher, load = page): Promise<Issue> {
   }
   if (stories.size < 3 || stories.size > 100)
     throw Error("Unexpected contents length");
-  const src = d.querySelector(image)?.getAttribute("src");
+  const img = d.querySelector(image);
+  const large =
+    pub === "asterisk" &&
+    img?.getAttribute("srcset")?.match(/(?:^|,\s*)(\S+)\s+600w(?:,|$)/)?.[1];
+  const src = large || img?.getAttribute("src");
   const cover = src ? new URL(src, url).href : undefined;
   return {
     publisher: pub,

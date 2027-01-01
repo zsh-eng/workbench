@@ -600,7 +600,8 @@ Defuddle (309 kB, 87 kB gzip, only to extract a page) load separately.
 
 A synced issue adds the Magazines tab to the mobile shelf and a Magazines
 button to the desktop header. Open a cover to browse in editorial order.
-Use Search to find stories across issues. The bookmark or a swipe on the
+Choose All issues under a cover or in the issue header to browse that
+publication’s archive. Use Search to find stories across issues. The bookmark or a swipe on the
 contents row saves one story to Inbox. A story marked Original opens a
 publisher link from its detail screen.
 
@@ -617,6 +618,11 @@ failure leaves previous issues intact.
   initial run. A refresh can send public story URLs to Unwall for The Atlantic
   and The New Yorker. Publisher extraction follows when that fails. The
   length and challenge checks are heuristics and cannot prove completeness.
+- `bun run wb arctic magazines archive asterisk` previews numbered editions
+  linked from the publisher’s archive for accounts with Asterisk saved.
+  Add `--apply` to sync the index and up to 12 missing copies, or use
+  `--apply --limit 250` for a larger backfill. Run imports through
+  `bun run heavy`. Daily refreshes still fetch just the latest issue.
 - `bun run wb arctic magazines install` opts this account into a separate
   macOS LaunchAgent that runs on load and daily. Keep the checkout in place.
   Use `bun run wb arctic magazines status` or `bun run wb arctic magazines uninstall`

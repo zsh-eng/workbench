@@ -14,7 +14,7 @@ import { Study } from "../typography/Study";
 import { useSwipeHome } from "../typography/mobileNavigation";
 import type { Position } from "../place";
 import { Newsstand, StorySource } from "./Newsstand";
-import type { Issue, Story } from "./model";
+import { publishers, type Publisher, type Issue, type Story } from "./model";
 
 function Track({ story, finding }: { story: Story; finding: boolean }) {
   const session = useSession();
@@ -42,20 +42,30 @@ export function Magazines({
     library.filter((a) => a.saved && !a.archived).map((a) => a.id),
   );
   const issue = issues.find((i) => i.id === params.get("issue"));
+  const archive = issues.find(
+    (i) =>
+      i.publisher === params.get("archive") &&
+      (!issue || issue.publisher === i.publisher),
+  )?.publisher;
   const story = issue?.stories.find((s) => s.id === params.get("story"));
   const lookup = useRef<Position | null>(null);
   const [query, setQuery] = useState<string>();
   const [scroll, setScroll] = useState(() => new Map<string, number>());
-  const page = issue?.id ?? "";
+  const page = issue?.id ?? archive ?? "";
   const parent = location.state?.magazineParent as string | undefined;
   const previousIssue =
     story && parent && !new URLSearchParams(parent).get("issue")
       ? undefined
       : issue;
-  const go = (i?: Issue, s?: Story) =>
+  const go = (
+    i?: Issue,
+    s?: Story,
+    collection: Publisher | undefined = archive,
+  ) =>
     void setParams(
       {
         view: "magazines",
+        ...(collection && { archive: collection }),
         ...(i && { issue: i.id }),
         ...(s && { story: s.id }),
       },
@@ -65,7 +75,11 @@ export function Magazines({
     if (location.state?.magazineParent) void navigate(-1);
     else
       void setParams(
-        { view: "magazines", ...(story && issue && { issue: issue.id }) },
+        {
+          view: "magazines",
+          ...(archive && issue && { archive }),
+          ...(story && issue && { issue: issue.id }),
+        },
         { replace: true },
       );
   };
@@ -90,6 +104,18 @@ export function Magazines({
   }
   const contents = (
     <Newsstand
+      archive={archive}
+      backLabel={
+        issue && archive
+          ? publishers[archive].name
+          : archive &&
+              !issue &&
+              parent &&
+              new URLSearchParams(parent).get("issue")
+            ? "Contents"
+            : "Magazines"
+      }
+      openArchive={(pub) => go(undefined, undefined, pub)}
       query={query}
       setQuery={setQuery}
       key={page}

@@ -4,13 +4,14 @@ import {
   Bookmark,
   Check,
   ChevronLeft,
+  ChevronRight,
   Search,
   X,
 } from "lucide-react";
 import { useStudyPreferences } from "../typography/Study";
 import { SwipeRow } from "../Swipe";
 import { ArcticMark } from "../typography/ArcticMark";
-import { publishers, type Issue, type Story } from "./model";
+import { publishers, type Issue, type Story, type Publisher } from "./model";
 import "./newsstand.css";
 
 function Cover({ issue }: { issue: Issue }) {
@@ -45,6 +46,9 @@ function Cover({ issue }: { issue: Issue }) {
 
 export function Newsstand({
   issues,
+  archive,
+  openArchive,
+  backLabel,
   issue,
   saved,
   openIssue,
@@ -58,6 +62,9 @@ export function Newsstand({
   setQuery,
 }: {
   issues: Issue[];
+  archive?: Publisher;
+  openArchive: (publisher: Publisher) => void;
+  backLabel: string;
   issue?: Issue;
   saved: Set<string>;
   openIssue: (issue?: Issue) => void;
@@ -75,7 +82,32 @@ export function Newsstand({
     if (!document.documentElement.dataset.swipeHome)
       window.scrollTo(0, restore ?? 0);
   }, [restore]);
-  const q = query?.trim().toLowerCase();
+  const groups = new Map<Publisher, Issue[]>();
+  for (const i of issues) {
+    const group = groups.get(i.publisher);
+    if (group) group.push(i);
+    else groups.set(i.publisher, [i]);
+  }
+  const latest = [...groups.values()].map((group) => group[0]!);
+  const editions = archive ? groups.get(archive)! : latest;
+  function archiveLink(i: Issue) {
+    const count = groups.get(i.publisher)!.length;
+    if (count < 2) return null;
+    return (
+      <button
+        className="all-issues"
+        aria-label={`All ${count} issues of ${publishers[i.publisher].name}`}
+        onClick={() => {
+          remember?.(window.scrollY);
+          if (archive) openIssue();
+          else openArchive(i.publisher);
+        }}
+      >
+        All {count} issues <ChevronRight size={14} />
+      </button>
+    );
+  }
+  const q = !archive && query?.trim().toLowerCase();
   const exact = issues.flatMap((i) =>
     i.stories.map((s, index) => ({ i, s, index })),
   );
@@ -143,7 +175,7 @@ export function Newsstand({
       </li>
     );
   }
-  const selection = issues
+  const selection = latest
     .map((i) => ({
       i,
       index: i.stories.findIndex((s) => s.copy && !saved.has(s.id)),
@@ -157,10 +189,10 @@ export function Newsstand({
       data-colour={prefs.mode}
     >
       <div className="issue-tools">
-        <button onClick={() => (issue ? openIssue() : home())}>
+        <button onClick={() => (issue || archive ? openIssue() : home())}>
           <ChevronLeft size={18} />
-          {issue ? (
-            "Magazines"
+          {issue || archive ? (
+            backLabel
           ) : (
             <>
               <ArcticMark /> Arctic
@@ -171,6 +203,8 @@ export function Newsstand({
           <a href={issue.url} target="_blank" rel="noreferrer">
             Original issue <ArrowUpRight size={16} />
           </a>
+        ) : archive ? (
+          <span className="archive-total">{editions.length} issues</span>
         ) : (
           <button
             aria-label={
@@ -198,6 +232,7 @@ export function Newsstand({
                 {issue.stories.length} stories ·{" "}
                 {issue.stories.filter((s) => saved.has(s.id)).length} saved
               </small>
+              {archiveLink(issue)}
             </div>
           </div>
           <section>
@@ -207,8 +242,8 @@ export function Newsstand({
         </div>
       ) : (
         <>
-          <h1>Magazines</h1>
-          {query !== undefined && (
+          <h1>{archive ? publishers[archive].name : "Magazines"}</h1>
+          {!archive && query !== undefined && (
             <input
               ref={field}
               type="search"
@@ -225,28 +260,40 @@ export function Newsstand({
               </h2>
               <ol>
                 {matches.map(({ i, s, index }) =>
-                  row(i, s, index, publishers[i.publisher].name),
+                  row(
+                    i,
+                    s,
+                    index,
+                    publishers[i.publisher].name + " · " + i.edition,
+                  ),
                 )}
               </ol>
             </section>
           ) : (
             <>
               <div className="issue-grid">
-                {issues.map((i) => (
-                  <button
-                    key={i.id}
-                    onClick={() => {
-                      remember?.(window.scrollY);
-                      openIssue(i);
-                    }}
-                  >
-                    <Cover issue={i} />
-                    <strong>{publishers[i.publisher].name}</strong>
-                    <span>{i.edition}</span>
-                  </button>
+                {editions.map((i) => (
+                  <div key={i.id}>
+                    <button
+                      className="issue-open"
+                      onClick={() => {
+                        remember?.(window.scrollY);
+                        openIssue(i);
+                      }}
+                    >
+                      <Cover issue={i} />
+                      <strong>
+                        {archive ? i.edition : publishers[i.publisher].name}
+                      </strong>
+                      <span>
+                        {archive ? i.stories.length + " stories" : i.edition}
+                      </span>
+                    </button>
+                    {!archive && archiveLink(i)}
+                  </div>
                 ))}
               </div>
-              {!!selection.length && (
+              {!archive && !!selection.length && (
                 <section>
                   <h2>From the issues</h2>
                   <ol>
