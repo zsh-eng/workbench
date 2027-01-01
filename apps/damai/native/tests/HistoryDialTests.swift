@@ -11,7 +11,7 @@ struct HistoryDialTests {
             for index in 0..<count {
                 let x = dial.position(index)
                 precondition(dial.nearest(x) == index)
-                precondition(dial.correction(x) == 0)
+                precondition(dial.bounded(x) == x)
                 for direction in [-1, 1] {
                     let delta = CGFloat(direction) * dial.pitch
                     precondition(dial.tracking(x + delta * 0.54, from: index) == index)
@@ -22,11 +22,23 @@ struct HistoryDialTests {
             for x in stride(from: -170.0, through: Double(dial.extent) + 170, by: 0.7) {
                 let new = dial.tracking(x, from: old)
                 precondition(new >= old && new <= old + 1 && new <= last)
-                let adjusted = x - dial.correction(x)
-                precondition(adjusted > -16 && adjusted < dial.extent + 16)
+                precondition((0...dial.extent).contains(dial.bounded(x)))
                 old = new
             }
             precondition(old == last)
+            // Simulate successive deltas at both hard stops without lifting.
+            // Excess travel must never move the threshold for reversing.
+            for direction: CGFloat in [-1, 1] {
+                let end = direction > 0 ? last : 0
+                for excess: CGFloat in [0, 8, 16, 64, 100, 900] {
+                    let x = dial.bounded(dial.position(end) + direction * excess)
+                    precondition(x == dial.position(end))
+                    let before = dial.bounded(x - direction * dial.pitch * 0.55)
+                    let after = dial.bounded(x - direction * dial.pitch * 0.57)
+                    precondition(dial.tracking(before, from: end) == end)
+                    precondition(dial.tracking(after, from: end) == dial.clamp(end - Int(direction)))
+                }
+            }
             // Interrupt a fling, reverse across a half-notch, and traverse
             // several stops in a frame. Exactly one mark must be tallest,
             // regardless of the previous mark's magnitude or direction.

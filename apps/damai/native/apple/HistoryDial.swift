@@ -62,6 +62,9 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         }
         date.textColor = .secondaryLabel
         scroll.delegate = self
+        // End stops belong to the scroll view itself. Compressing a bounce
+        // only on screen leaves hidden travel to unwind on reversal.
+        scroll.bounces = false
         scroll.scrollsToTop = false
         scroll.showsHorizontalScrollIndicator = false
         scroll.showsVerticalScrollIndicator = false
@@ -191,8 +194,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     /// departing and arriving marks change height between stops.
     private func renderScale(force: Bool = false) {
         guard !needsPosition, !marks.isEmpty, !stops.isEmpty else { return }
-        let x = scroll.contentOffset.x
-        let correction = scale.correction(x)
+        let x = scale.bounded(scroll.contentOffset.x)
         let rail = ends.frame
         let center = scale.nearest(x)
         let half = Int(ceil(rail.width / scale.pitch / 2)) + 1
@@ -211,7 +213,6 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        scaleLayer.position = CGPoint(x: correction, y: 0)
         if force || drawn != visible {
             for index in drawn where !visible.contains(index) {
                 let mark = marks[index % marks.count]
@@ -287,7 +288,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         let hit = tap.location(in: self)
         guard ends.frame.contains(hit) else { settle(); return }
         let offset = scroll.contentOffset.x
-        let x = offset - scale.correction(offset) + hit.x - bounds.midX
+        let x = scale.bounded(offset) + hit.x - bounds.midX
         let target = scale.nearest(x)
         // Do not jump when tapping blank space beyond either end.
         guard abs(x - scale.position(target)) <= max(18, scale.pitch) else { settle(); return }
@@ -362,7 +363,8 @@ struct DialScale {
     var extent: CGFloat { position(count - 1) }
     func clamp(_ index: Int) -> Int { max(0, min(count - 1, index)) }
     func position(_ index: Int) -> CGFloat { CGFloat(clamp(index)) * pitch }
-    func nearest(_ x: CGFloat) -> Int { clamp(Int((max(0, min(x, extent)) / pitch).rounded())) }
+    func bounded(_ x: CGFloat) -> CGFloat { max(0, min(x, extent)) }
+    func nearest(_ x: CGFloat) -> Int { clamp(Int((bounded(x) / pitch).rounded())) }
 
     // Reject finger noise at a boundary. Taps and the final landing retain
     // their exact nearest-stop semantics.
@@ -377,19 +379,12 @@ struct DialScale {
     // leave a second tall tick behind. Even the largest unselected revision
     // stays shorter than the selected stop in compact landscape.
     func tickHeight(_ index: Int, level: CGFloat, offset: CGFloat, selected: Int, tall: CGFloat) -> CGFloat {
-        let x = max(0, min(offset, extent))
+        let x = bounded(offset)
         let near = max(0, 1 - abs(x - position(index)) / pitch)
         let lift = near * near * (3 - 2 * near)
         if index == selected { return tall - 3 * (1 - lift) }
         let base = 10 + level * 8
         return base + (18 - base) * lift
-    }
-
-    // UIScrollView keeps its native bounce. Compress the *visible* travel
-    // beyond the end so a short strip never vanishes underneath the finger.
-    func correction(_ x: CGFloat) -> CGFloat {
-        let over = x - max(0, min(x, extent))
-        return over - over * 16 / (16 + abs(over))
     }
 
     func normalized(_ values: [Double]) -> [CGFloat] {
