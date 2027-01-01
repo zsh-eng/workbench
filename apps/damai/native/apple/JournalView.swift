@@ -146,6 +146,12 @@ private final class JournalHeader: UIView {
 final class JournalTable: UITableView {
     fileprivate var departing: UIView?
 
+    // Deliver a press immediately, but let a vertical pan cancel it
+    // before touch-up can play a clip or open a document.
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        view is UIControl || super.touchesShouldCancel(in: view)
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let hit = super.hitTest(point, with: event) else { return nil }
         return departing == nil ? hit : self
@@ -258,6 +264,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         table.automaticallyAdjustsScrollIndicatorInsets = false
         table.showsVerticalScrollIndicator = false
         table.keyboardDismissMode = .interactive
+        table.delaysContentTouches = false
         table.allowsSelection = false
         table.estimatedRowHeight = 0
         table.estimatedSectionHeaderHeight = 0
@@ -401,7 +408,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         super.viewWillDisappear(animated)
         acceptsSpeech = false
         if sentSpeech.isEmpty { recognition?.cancel() }
-        scrollTrace.end()
+        endScroll()
         navigationIntent &+= 1
         pull.cancel()
         table.scrollsToTop = false
@@ -418,7 +425,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     @objc private func background() {
         trimmed.removeAll()
-        scrollTrace.end()
+        endScroll()
         navigationIntent &+= 1
         webPreviews.cancel()
         recognition?.cancel()
@@ -1173,9 +1180,26 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }, duration: 0.2)
     }
     private let scrollTrace = MotionTrace("Journal scroll")
+    private var releaseRate: (() -> Void)?
+
+    private func endScroll() {
+        releaseRate?()
+        releaseRate = nil
+        scrollTrace.end()
+    }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         JournalMessageMenu.finishOutsideDismissal(in: scrollView.window)
+        // A passive update link asks for the screen's native cadence
+        // only while UIKit is already producing scrolling frames.
+        if #available(iOS 18, *), releaseRate == nil,
+           let hz = scrollView.window?.windowScene?.screen.maximumFramesPerSecond, hz > 60 {
+            let link = UIUpdateLink(view: scrollView)
+            let maximum = Float(hz)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: maximum, maximum: maximum, preferred: maximum)
+            link.isEnabled = true
+            releaseRate = { link.isEnabled = false }
+        }
         scrollTrace.begin(in: scrollView)
         navigationIntent &+= 1
         landedMessage = nil
@@ -1188,7 +1212,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { fadeDay() }
 
     private func fadeDay() {
-        scrollTrace.end()
+        endScroll()
         dayFade?.cancel()
         guard !UIAccessibility.isVoiceOverRunning else { return }
         dayFade = Task { [weak self] in
@@ -2070,7 +2094,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func search() {
         guard ready && session == nil && presentedViewController == nil else { return }
-        scrollTrace.end()
+        endScroll()
         let results = JournalSheet(store: store, kind: currentKind)
         results.pick = { [weak self] entry, query in self?.revealResult(entry.event, matching: query) }
         // Search has its own header and no navigation stack. Hand off
