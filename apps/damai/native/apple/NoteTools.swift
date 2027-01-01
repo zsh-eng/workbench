@@ -25,9 +25,9 @@ enum NoteTools {
         sheet(NotePreferences(changed: changed), large: false)
     }
 
-    static func search(entries: [NativeNote], recent: [String],
+    static func search(entries: [String: NativeNote], recent: [String], lookup: NoteLookup,
                        open: @escaping (String, NSRange?) -> Void) -> UIViewController {
-        sheet(NoteFinder(entries: entries, recent: recent, open: open), large: true)
+        sheet(NoteFinder(entries: entries, recent: recent, lookup: lookup, open: open), large: true)
     }
 
     private static func sheet(_ content: UIViewController, large: Bool) -> UIViewController {
@@ -149,101 +149,223 @@ private final class NotePreferences: UITableViewController {
     }
 }
 
-private struct NoteResult: Sendable {
+#endif
+
+#if os(iOS) || NATIVE_NOTES_TEST
+import Foundation
+
+struct NoteResult: Sendable {
     let id: String
     let title: String
     let folder: String
-    var mark: NSRange?
+    var titleMatch: String?
     var excerpt: JournalSnippet?
     var target: NSRange?
 }
 
-/// A snapshot is scoped to this presentation. Prepare titles off the main
-/// actor, then lazily fold the bodies only when the user asks for text.
-private actor NoteLookup {
-    private struct Doc {
-        let entry: NativeNote
+/// Reused across presentations of one vault. Search sessions own immutable
+/// source strings, so a later warm-up cannot invalidate their UTF-16 ranges.
+actor NoteLookup {
+    struct File: Sendable {
         let row: NoteResult
-        let name: String
-        let path: String
-        var body: String?
-    }
-    private var documents = [Doc]()
-    private var entries: [NativeNote]
-    private let recent: [String]
+        let path, name, foldedPath: String
+        let source: String?
+        let updatedAt: Int64
 
-    init(_ entries: [NativeNote], recent: [String]) {
-        self.entries = entries
-        self.recent = recent
+        init(_ entry: NativeNote) {
+            let title = entry.title
+            row = NoteResult(id: entry.id, title: title, folder: entry.folder)
+            path = entry.path
+            name = fold(title)
+            foldedPath = fold(path)
+            source = entry.asset == nil ? entry.text : nil
+            updatedAt = entry.updatedAt
+        }
     }
 
-    private func fold(_ text: String) -> String {
+    struct Page: Sendable {
+        let rows: [NoteResult]
+        let next: Int?
+    }
+
+    // Like desktop signatures.ts, a hashed trigram is a cheap rejection
+    // test only. Verify every candidate against the actual folded string.
+    // UTF-8 is sufficient here because both inputs have already been folded.
+    private struct Body {
+        let source, folded: String
+        var bits = [UInt64](repeating: 0, count: 128)
+        init(_ source: String) {
+            self.source = source
+            folded = fold(source)
+            var hash = 0
+            for (i, byte) in folded.utf8.enumerated() {
+                hash = ((hash << 8) | Int(byte)) & 0xffffff
+                if i >= 2 {
+                    let slot = Self.bucket(hash)
+                    bits[slot >> 6] |= 1 << (slot & 63)
+                }
+            }
+        }
+        private static func bucket(_ hash: Int) -> Int {
+            ((hash &* 2_654_435_761) >> 19) & 8191
+        }
+        static func columns(_ term: String) -> [Int] {
+            let bytes = Array(term.utf8)
+            guard bytes.count > 2 else { return [] }
+            let stride = max(1, (bytes.count + 9) / 12)
+            return Swift.stride(from: bytes.count - 1, through: 2, by: -stride).map { i in
+                bucket(Int(bytes[i-2]) << 16 | Int(bytes[i-1]) << 8 | Int(bytes[i]))
+            }
+        }
+        func contains(_ term: String, columns: [Int]) -> Bool {
+            for slot in columns where bits[slot >> 6] & (1 << (slot & 63)) == 0 { return false }
+            return folded.range(of: term, options: .literal) != nil
+        }
+    }
+
+    private var files = [String: File]()
+    private var bodies = [String: Body]()
+    private var generation = 0
+
+    private static func fold(_ text: String) -> String {
         text.precomposedStringWithCompatibilityMapping.folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 
-    private func prepare() throws {
-        guard !entries.isEmpty else { return }
-        var priority: [String: Int] = [:]
-        for (i, id) in recent.enumerated() where priority[id] == nil { priority[id] = i }
-        let ordered = entries.filter { !$0.deleted }.sorted {
-            let a = priority[$0.id, default: Int.max], b = priority[$1.id, default: Int.max]
-            if a != b { return a < b }
-            if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
-            return $0.path < $1.path
+    private func file(_ entry: NativeNote) -> File {
+        if let old = files[entry.id], old.updatedAt == entry.updatedAt,
+           noteBytesEqual(old.path, entry.path) {
+            if let source = old.source {
+                if entry.asset == nil && noteBytesEqual(source, entry.text) { return old }
+            } else if entry.asset != nil { return old }
         }
-        documents = try ordered.map { entry in
-            try Task.checkCancellation()
-            let name = (entry.path as NSString).lastPathComponent
-            let title = name.lowercased().hasSuffix(".md") ? String(name.dropLast(3)) : name
-            let row = NoteResult(id: entry.id, title: title, folder: (entry.path as NSString).deletingLastPathComponent)
-            return Doc(entry: entry, row: row, name: fold(title), path: fold(entry.path))
-        }
-        entries.removeAll()
+        let file = File(entry)
+        files[entry.id] = file
+        return file
     }
 
-    func results(_ query: String, text: Bool) throws -> [NoteResult] {
-        try prepare()
-        let needle = fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
-        if needle.isEmpty { return text ? [] : documents.map(\.row) }
-        var ranked = [[NoteResult]](repeating: [], count: 5)
-        for i in documents.indices {
-            try Task.checkCancellation()
-            var row = documents[i].row
-            if text {
-                let note = documents[i].entry
-                guard note.asset == nil else { continue }
-                if documents[i].body == nil { documents[i].body = fold(note.text) }
-                guard documents[i].body?.range(of: needle, options: .literal) != nil,
-                      let target = JournalSnippet.messageRange(in: note.text, query: needle),
-                      let excerpt = JournalSnippet(note.text, query: needle, document: true) else { continue }
+    private func body(_ id: String, _ source: String) -> Body {
+        if let old = bodies[id], noteBytesEqual(old.source, source) { return old }
+        let body = Body(source)
+        bodies[id] = body
+        return body
+    }
+
+    nonisolated func warm(entries: [String: NativeNote]) {
+        Task(priority: .utility) { await prepare(entries) }
+    }
+
+    nonisolated func warm(changed: [NativeNote]) {
+        Task(priority: .utility) { await update(changed) }
+    }
+
+    func update(_ changed: [NativeNote]) {
+        for entry in changed {
+            if entry.deleted {
+                files[entry.id] = nil
+                bodies[entry.id] = nil
+            } else if let text = file(entry).source {
+                _ = body(entry.id, text)
+            } else { bodies[entry.id] = nil }
+        }
+    }
+
+    // Reader's worker yields between chapters. Yield between small batches
+    // here so opening Quick Open never queues behind a complete vault fold.
+    func prepare(_ entries: [String: NativeNote]) async {
+        generation &+= 1
+        let current = generation
+        for id in files.keys where entries[id]?.deleted != false {
+            files[id] = nil
+            bodies[id] = nil
+        }
+        for (i, entry) in entries.values.enumerated() where !entry.deleted {
+            if i % 24 == 0 {
+                await Task.yield()
+                if Task.isCancelled || current != generation { return }
+            }
+            let item = file(entry)
+            if let text = item.source { _ = body(item.row.id, text) }
+            else { bodies[item.row.id] = nil }
+        }
+    }
+
+    func ordered(_ entries: [String: NativeNote], recent: [String]) -> [File] {
+        var seen = Set<String>()
+        var first = [File]()
+        for id in recent {
+            guard let note = entries[id], !note.deleted, seen.insert(id).inserted else { continue }
+            first.append(file(note))
+        }
+        let rest = entries.values.filter { !$0.deleted && !seen.contains($0.id) }.sorted {
+            if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+            return $0.path == $1.path ? $0.id < $1.id : $0.path < $1.path
+        }
+        return first + rest.map(file)
+    }
+
+    func results(_ query: String, text: Bool, in ordered: [File], start: Int = 0) throws -> Page {
+        try Task.checkCancellation()
+        let needle = Self.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        if needle.isEmpty { return Page(rows: text ? [] : ordered.map(\.row), next: nil) }
+        if text {
+            let columns = Body.columns(needle)
+            var hits = [NoteResult]()
+            // Page in rank order. Broad terms need only a screenful of
+            // verified snippets up front. The cursor points past the last hit.
+            for i in start..<ordered.count {
+                try Task.checkCancellation()
+                var row = ordered[i].row
+                guard let source = ordered[i].source,
+                      body(row.id, source).contains(needle, columns: columns),
+                      let target = JournalSnippet.messageRange(in: source, query: needle),
+                      let excerpt = JournalSnippet(source, query: needle, document: true) else { continue }
                 row.target = target
                 row.excerpt = excerpt
-                ranked[0].append(row)
-            } else {
-                let name = documents[i].name
-                let score: Int
-                if name == needle { score = 0 }
-                else if name.hasPrefix(needle) { score = 1 }
-                else if name.contains(needle) { score = 2 }
-                else if documents[i].path.contains(needle) { score = 3 }
-                else {
-                    var remaining = name[...]
-                    guard needle.allSatisfy({ c in
-                        guard let j = remaining.firstIndex(of: c) else { return false }
-                        remaining = remaining[remaining.index(after: j)...]
-                        return true
-                    }) else { continue }
-                    score = 4
-                }
-                if score < 3 { row.mark = JournalSnippet.messageRange(in: row.title, query: needle) }
-                ranked[score].append(row)
+                hits.append(row)
+                if hits.count == 24, i + 1 < ordered.count { return Page(rows: hits, next: i + 1) }
             }
+            return Page(rows: hits, next: nil)
         }
-        return ranked.flatMap { $0 }
+
+        var ranked = [[NoteResult]](repeating: [], count: 5)
+        let bytes = Array(needle.utf8)
+        let ascii = bytes.allSatisfy { $0 < 128 }
+        for item in ordered {
+            try Task.checkCancellation()
+            var row = item.row
+            let name = item.name
+            let score: Int
+            if name == needle { score = 0 }
+            else if name.hasPrefix(needle) { score = 1 }
+            else if name.range(of: needle, options: .literal) != nil { score = 2 }
+            else if item.foldedPath.range(of: needle, options: .literal) != nil { score = 3 }
+            else if ascii {
+                var i = 0
+                for byte in name.utf8 where byte == bytes[i] {
+                    i += 1
+                    if i == bytes.count { break }
+                }
+                guard i == bytes.count else { continue }
+                score = 4
+            } else {
+                var remaining = name[...]
+                guard needle.allSatisfy({ c in
+                    guard let j = remaining.firstIndex(of: c) else { return false }
+                    remaining = remaining[remaining.index(after: j)...]
+                    return true
+                }) else { continue }
+                score = 4
+            }
+            if score < 3 { row.titleMatch = needle }
+            ranked[score].append(row)
+        }
+        return Page(rows: ranked.flatMap { $0 }, next: nil)
     }
 }
+#endif
 
+#if os(iOS)
 @MainActor
 private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableViewDataSource, UITableViewDelegate {
     private let lookup: NoteLookup
@@ -254,15 +376,20 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
     private let empty = UILabel()
     private var rows: [NoteResult] = []
     private var task: Task<Void, Never>?
+    private let ordered: Task<[NoteLookup.File], Never>
     private var queuedReturn = false
+    private var queuedID: String?
+    private var nextPage: Int?
+    private var paging: Task<Void, Never>?
 
-    init(entries: [NativeNote], recent: [String], open: @escaping (String, NSRange?) -> Void) {
-        self.lookup = NoteLookup(entries, recent: recent)
+    init(entries: [String: NativeNote], recent: [String], lookup: NoteLookup, open: @escaping (String, NSRange?) -> Void) {
+        self.lookup = lookup
+        self.ordered = Task { await lookup.ordered(entries, recent: recent) }
         self.open = open
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("Storyboard not supported") }
-    deinit { task?.cancel() }
+    deinit { task?.cancel(); paging?.cancel(); ordered.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -300,15 +427,14 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
         }
         let safe = view.safeAreaLayoutGuide
         let keyboard = view.keyboardLayoutGuide
-        keyboard.keyboardDismissPadding = 54
         NSLayoutConstraint.activate([
-            table.topAnchor.constraint(equalTo: safe.topAnchor),
+            table.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 4),
             table.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             table.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-            table.bottomAnchor.constraint(equalTo: search.topAnchor),
+            table.bottomAnchor.constraint(equalTo: keyboard.topAnchor),
             search.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 6),
             search.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -6),
-            search.bottomAnchor.constraint(equalTo: keyboard.topAnchor, constant: -2),
+            search.topAnchor.constraint(equalTo: safe.topAnchor, constant: 2),
             empty.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 22),
             empty.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -22),
             empty.centerYAnchor.constraint(equalTo: table.centerYAnchor),
@@ -330,30 +456,56 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
 
     private func refresh() {
         task?.cancel()
+        paging?.cancel()
+        paging = nil
+        nextPage = nil
         queuedReturn = false
-        empty.text = nil
+        queuedID = nil
         let query = search.text ?? ""
         let text = mode.selectedSegmentIndex == 1
-        // Keep existing rows visible, but inert, until their replacements
-        // arrive. Never reset the search field or its marked text.
-        task = Task { [weak self, lookup] in
-            guard let results = try? await lookup.results(query, text: text),
+        // Keep the last completed page in place. A tap made while typing
+        // follows the document's ID only if the new query still matches.
+        task = Task { [weak self, lookup, ordered] in
+            let files = await ordered.value
+            guard !Task.isCancelled,
+                  let page = try? await lookup.results(query, text: text, in: files),
                   !Task.isCancelled, let self else { return }
-            rows = results
+            rows = page.rows
+            nextPage = page.next
             task = nil
-            if rows.isEmpty {
-                empty.text = text && query.isEmpty ? "Search across notes" : "No matches"
+            empty.text = rows.isEmpty ? (text && query.isEmpty ? "Search across notes" : "No matches") : nil
+            UIView.performWithoutAnimation {
+                self.table.reloadData()
+                self.table.setContentOffset(.zero, animated: false)
             }
-            table.reloadData()
-            table.setContentOffset(.zero, animated: false)
             if queuedReturn { pick(0) }
+            else if let queuedID, let i = rows.firstIndex(where: { $0.id == queuedID }) { pick(i) }
+        }
+    }
+
+    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt path: IndexPath) {
+        guard path.row + 8 >= rows.count, let start = nextPage, task == nil, paging == nil else { return }
+        let query = search.text ?? ""
+        paging = Task { [weak self, lookup, ordered] in
+            let files = await ordered.value
+            guard !Task.isCancelled,
+                  let page = try? await lookup.results(query, text: true, in: files, start: start),
+                  !Task.isCancelled, let self else { return }
+            paging = nil
+            nextPage = page.next
+            let first = rows.count
+            rows.append(contentsOf: page.rows)
+            if !page.rows.isEmpty {
+                let paths = (first..<rows.count).map { IndexPath(row: $0, section: 0) }
+                UIView.performWithoutAnimation { self.table.insertRows(at: paths, with: .none) }
+            }
         }
     }
 
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) { refresh() }
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
         guard searchBar.searchTextField.markedTextRange == nil else { return }
-        if task != nil { queuedReturn = true }
+        if task != nil { queuedReturn = true; queuedID = nil }
         else { pick(table.indexPathForSelectedRow?.row ?? 0) }
     }
 
@@ -366,7 +518,11 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
     func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
-        task == nil ? indexPath : nil
+        guard rows.indices.contains(indexPath.row) else { return nil }
+        if task == nil { return indexPath }
+        queuedReturn = false
+        queuedID = rows[indexPath.row].id
+        return nil
     }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) { pick(indexPath.row) }
 
@@ -382,7 +538,9 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
         let cell = tableView.dequeueReusableCell(withIdentifier: "result", for: path)
         let row = rows[path.row]
         var config = UIListContentConfiguration.subtitleCell()
-        config.attributedText = marked(row.title, range: row.mark)
+        // Resolve expensive compatibility ranges only for visible titles.
+        let mark = row.titleMatch.flatMap { JournalSnippet.messageRange(in: row.title, query: $0) }
+        config.attributedText = marked(row.title, range: mark)
         config.textProperties.numberOfLines = 2
         if let excerpt = row.excerpt {
             config.secondaryAttributedText = marked(excerpt.text, range: excerpt.highlight)
@@ -392,7 +550,7 @@ private final class NoteFinder: UIViewController, UISearchBarDelegate, UITableVi
             config.secondaryTextProperties.lineBreakMode = .byTruncatingMiddle
         }
         config.secondaryTextProperties.color = .secondaryLabel
-        config.directionalLayoutMargins = .init(top: 11, leading: 20, bottom: 11, trailing: 18)
+        config.directionalLayoutMargins = .init(top: 9, leading: 20, bottom: 9, trailing: 18)
         cell.contentConfiguration = config
         cell.accessibilityIdentifier = "palette.row.\(path.row)"
         return cell

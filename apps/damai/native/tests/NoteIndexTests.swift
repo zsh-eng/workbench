@@ -1,25 +1,5 @@
 import Foundation
 
-#if !os(iOS)
-// The app models are nested in UIKit views. Mirror just their initializers
-// for the native index test without a simulator.
-enum LibraryList {
-    struct Row { let name: String; let depth: Int; let expanded: Bool? }
-}
-enum DetailsPanel {
-    struct Model {
-        struct Heading { let title: String; let level: Int }
-        struct Link { let title: String; let muted: Bool? }
-        struct Property { let label: String; let value: String }
-        let headings: [Heading]
-        let backlinks: [String]
-        let outgoing: [Link]
-        let properties: [Property]
-        let history: Bool
-    }
-}
-#endif
-
 @main
 enum NoteIndexTests {
     static func main() {
@@ -81,6 +61,41 @@ enum NoteIndexTests {
         precondition(fresh.resolve("Home", from: root) == nil)
         precondition(fresh.details(changed).0.headings.map(\.title) == ["Replacement"])
         precondition(fresh.details(root).2.isEmpty)
+        // Replay deterministic edit bursts against a fresh build. The
+        // working copy can span several edits before an index is published.
+        var seed: UInt64 = 493
+        func next(_ upper: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1
+            return Int(seed >> 32) % upper
+        }
+        var docs = (0..<25).map { make("doc\($0)", "n\($0).md", "[[n0]]") }
+        var current = NoteIndex.navigation(entries: docs)
+        precondition(current.resolve("n1", from: docs[0]) == "doc1")
+        for step in 0..<140 {
+            var edits = Set<Int>()
+            for _ in 0...next(4) {
+                let i = next(docs.count)
+                edits.insert(i)
+                let prefix = next(6) == 0 ? "---\nalias: token\n---\n" : ""
+                let name = next(docs.count)
+                docs[i].text = "\(prefix)# Step \(step)\n[[n\(name)]] [[n\(name)]] [[token]] [[n\(next(docs.count))]]"
+            }
+            if step % 14 == 0 { docs[next(docs.count)].deleted.toggle() }
+            if step % 21 == 0 {
+                let i = next(docs.count)
+                docs[i].path = "sub/n\(i).md"
+            }
+            let changed = step % 7 == 0 ? nil : edits.map { docs[$0] }
+            current = NoteIndex(entries: docs, previous: current, changed: changed)
+            let reference = NoteIndex(entries: docs)
+            for doc in docs where !doc.deleted {
+                let a = current.details(doc), b = reference.details(doc)
+                precondition(a.1 == b.1 && a.2 == b.2 && a.3 == b.3, "graph at step \(step)")
+                for row in a.3.indices {
+                    precondition(current.outgoingID(row, from: doc) == reference.outgoingID(row, from: doc))
+                }
+            }
+        }
         print("PASS native outline, clipping, links, aliases, tree and reindex")
     }
 }

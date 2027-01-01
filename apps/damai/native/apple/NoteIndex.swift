@@ -1,6 +1,18 @@
 #if os(iOS) || NATIVE_NOTES_TEST
 import Foundation
 
+// Byte equality is important for UTF-16 ranges. Avoid walking a shared
+// immutable buffer after a snapshot copy, including large documents.
+func noteBytesEqual(_ a: String, _ b: String) -> Bool {
+    let equal = a.utf8.withContiguousStorageIfAvailable { lhs in
+        b.utf8.withContiguousStorageIfAvailable { rhs in
+            lhs.count == rhs.count && (lhs.baseAddress == rhs.baseAddress || lhs.elementsEqual(rhs))
+        }
+    }
+    if let equal, let result = equal { return result }
+    return a.utf8.elementsEqual(b.utf8)
+}
+
 /// An immutable projection of the active vault. There is no filesystem or
 /// network fallback for missing, ambiguous or out-of-vault link destinations.
 struct NoteIndex: Sendable {
@@ -16,12 +28,23 @@ struct NoteIndex: Sendable {
     private var names: [String: [Reference]] = [:]
     private var aliases: [String: Set<String>] = [:]
     private var titles: [String: String] = [:]
-    private var content: [String: NoteFacts] = [:]
+    private var locations: [String: String] = [:]
+    private(set) var content: [String: NoteFacts] = [:]
     private var incoming: [String: [String]] = [:]
 
-    static func build(entries: [NativeNote], previous: NoteIndex? = nil) async -> NoteIndex {
+    private var navigationOnly = false
+
+    static func navigation(entries: [NativeNote]) -> NoteIndex {
+        NoteIndex(entries: entries, navigationOnly: true)
+    }
+
+    // changed may only be supplied for text edits and must cover all
+    // unpublished changes since previous, including any cancelled tasks.
+    static func build(snapshot: [String: NativeNote], previous: NoteIndex?, changed: [NativeNote]?) async -> NoteIndex {
         let task = Task.detached(priority: .utility) {
-            NoteIndex(entries: entries, previous: previous)
+            if let changed, let previous, !previous.navigationOnly,
+               let next = previous.updating(changed, partial: true) { return next }
+            return NoteIndex(entries: Array(snapshot.values), previous: previous)
         }
         return await withTaskCancellationHandler {
             await task.value
@@ -30,8 +53,27 @@ struct NoteIndex: Sendable {
         }
     }
 
-    init(entries: [NativeNote], previous: NoteIndex? = nil) {
-        let active = entries.filter { !$0.deleted }.sorted { $0.path < $1.path }
+    static func build(entries: [NativeNote], previous: NoteIndex? = nil, changed: [NativeNote]? = nil) async -> NoteIndex {
+        let task = Task.detached(priority: .utility) {
+            NoteIndex(entries: entries, previous: previous, changed: changed)
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    init(entries: [NativeNote], previous: NoteIndex? = nil, warm: [String: NoteFacts] = [:],
+         changed: [NativeNote]? = nil, navigationOnly: Bool = false) {
+        self.navigationOnly = navigationOnly
+        if let previous, !previous.navigationOnly, let next = previous.updating(changed ?? entries, partial: changed != nil) {
+            self = next
+            return
+        }
+        let active = entries.filter { !$0.deleted }.sorted {
+            $0.path == $1.path ? $0.id < $1.id : $0.path < $1.path
+        }
         var folders = Set<String>()
         for note in active {
             if Task.isCancelled { return }
@@ -40,6 +82,7 @@ struct NoteIndex: Sendable {
             paths[note.path.lowercased(), default: []].append(.init(name: note.path, id: note.id))
             names[name.lowercased(), default: []].append(.init(name: name, id: note.id))
             titles[note.id] = title
+            locations[note.id] = note.path
             var directory = note.folder
             children[directory, default: []].append(Item(name: title, key: note.id, folder: false))
             while !directory.isEmpty, folders.insert(directory).inserted {
@@ -48,11 +91,11 @@ struct NoteIndex: Sendable {
                 children[parent, default: []].append(Item(name: part.lastPathComponent, key: directory, folder: true))
                 directory = parent
             }
-            guard note.asset == nil else { continue }
+            guard !navigationOnly, note.asset == nil else { continue }
             // Keep the string's shared storage; UTF-16 ranges require byte
             // identity, not canonically equivalent Swift strings.
             let facts: NoteFacts
-            if let prior = previous?.content[note.id], prior.source.utf8.elementsEqual(note.text.utf8) {
+            if let prior = warm[note.id] ?? previous?.content[note.id], noteBytesEqual(prior.source, note.text) {
                 facts = prior
             } else { facts = NoteFacts(note.text) }
             content[note.id] = facts
@@ -65,6 +108,7 @@ struct NoteIndex: Sendable {
                 return comparison == .orderedSame ? $0.key < $1.key : comparison == .orderedAscending
             }
         }
+        if navigationOnly { return }
         // A backlink goes to a note. Repeated mentions in that note share
         // one destination row, while the outgoing list follows source order.
         for note in active {
@@ -76,6 +120,53 @@ struct NoteIndex: Sendable {
                 }
             }
         }
+    }
+
+    // A snapshot can include several edits if an intervening build was
+    // cancelled. Diff against the last published snapshot. A changed name,
+    // path or alias can redirect a previously unrelated link, so rebuild the
+    // bindings in that case, still reusing unchanged parse results.
+    private func updating(_ entries: [NativeNote], partial: Bool) -> NoteIndex? {
+        var next = self
+        var active = 0
+        for note in entries {
+            if Task.isCancelled { return self }
+            if note.deleted {
+                if partial { return nil }
+                continue
+            }
+            active += 1
+            guard let path = locations[note.id], path.utf8.elementsEqual(note.path.utf8) else { return nil }
+            guard let prior = content[note.id] else {
+                if note.asset == nil { return nil }
+                continue
+            }
+            guard note.asset == nil else { return nil }
+            if noteBytesEqual(prior.source, note.text) { continue }
+            let facts = NoteFacts(note.text)
+            guard facts.aliases == prior.aliases else { return nil }
+            next.content[note.id] = facts
+            guard facts.links != prior.links else { continue }
+            func destinations(_ links: [NoteFacts.Link]) -> Set<String> {
+                Set(links.compactMap { resolve($0.target, from: note, syntax: $0.syntax) })
+            }
+            let old = destinations(prior.links)
+            let new = destinations(facts.links)
+            for id in old.subtracting(new) {
+                next.incoming[id]?.removeAll { $0 == note.id }
+                if next.incoming[id]?.isEmpty == true { next.incoming[id] = nil }
+            }
+            for id in new.subtracting(old) {
+                var sources = next.incoming[id] ?? []
+                let i = sources.firstIndex {
+                    let other = locations[$0] ?? ""
+                    return path == other ? note.id < $0 : path < other
+                }
+                sources.insert(note.id, at: i ?? sources.endIndex)
+                next.incoming[id] = sources
+            }
+        }
+        return partial || active == locations.count ? next : nil
     }
 
     /// Mirrors search/graph.ts. Bare wiki paths start at the vault, Markdown
@@ -171,13 +262,13 @@ struct NoteIndex: Sendable {
 
 /// Index only the metadata used by the drawer. Keep UTF-16 offsets against
 /// the original source, including CRLF and any non-BMP characters.
-private struct NoteFacts: Sendable {
-    struct Heading: Sendable {
+struct NoteFacts: Sendable {
+    struct Heading: Sendable, Codable {
         let title: String
         let level: Int
         let range: NSRange
     }
-    struct Link: Sendable {
+    struct Link: Sendable, Codable, Equatable {
         let target, label, syntax: String
     }
     var headings: [Heading] = []

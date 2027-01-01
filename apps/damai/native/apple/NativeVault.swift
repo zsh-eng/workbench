@@ -101,6 +101,19 @@ actor NativeVault {
         return note
     }
 
+    /// Read just the last document from the active, committed profile.
+    /// Never inspect a migration stage or change the store's write target.
+    func openingPage(recent: @Sendable (String) -> String?) -> (profile: String, note: NativeNote)? {
+        guard let saved: Manifest = try? read(home.appending(path: "manifest.json")),
+              let selected = saved.profiles.first(where: { $0.id == saved.active }),
+              let number = Int(selected.directory), number >= 0, String(number) == selected.directory,
+              let id = recent(saved.active) else { return nil }
+        let url = home.appending(path: selected.directory + "/records/" + digest(Data(id.utf8)) + ".json")
+        guard let note: NativeNote = try? read(url), note.id == id, !note.deleted, note.asset == nil,
+              !note.text.contains("![") else { return nil }
+        return (saved.active, note)
+    }
+
     func start(extract: @Sendable (URL) async throws -> Bool) async throws -> Library {
         if !fm.fileExists(atPath: home.path) {
             let stage = home.deletingLastPathComponent().appending(path: "Staging-\(UUID())")

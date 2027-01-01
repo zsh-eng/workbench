@@ -16,6 +16,11 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private var selection = [String: NSRange]()
     private var expanded = Set<String>()
     private var index: NoteIndex?
+    private var lookup = NoteLookup()
+    // nil requires comparing all records. Otherwise this is the union of
+    // text edits since the last published graph, including cancelled jobs.
+    private var pendingEdits: [String: NativeNote]?
+    private var buildingBaseline = false
     private var rows = [(LibraryList.Row, String)]()
     private var info: (DetailsPanel.Model, [NSRange], [String], [String])?
     private var section = "outline"
@@ -141,17 +146,33 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         Task {
             defer { loading.cancel() }
             do {
+                // Paint a warm text page before scanning the rest of the vault.
+                // Images require resolution against the complete path index.
+                let opening = await store.openingPage { id in
+                    UserDefaults.standard.stringArray(forKey: "NativeNotes.recent." + id)?.first
+                }
+                if let opening {
+                    status.isHidden = true
+                    mount(opening.note)
+                    editor?.isUserInteractionEnabled = false
+                }
                 let library = try await store.start { try await LegacyNotes.extract(to: $0) }
-                try await load(library)
+                try await load(library, opening: opening)
                 status.text = current == nil ? "Open Files to create or import a note." : nil
             } catch {
+                editor?.removeFromSuperview()
+                editor = nil
+                status.isHidden = false
                 status.text = "Couldn’t open Notes\n\(error.localizedDescription)"
                 item.rightBarButtonItems = [journal, button("arrow.clockwise", "Retry") { $0.boot() }]
             }
         }
     }
 
-    private func load(_ library: NativeVault.Library) async throws {
+    private func load(_ library: NativeVault.Library, opening: (profile: String, note: NativeNote)? = nil) async throws {
+        indexing?.cancel()
+        lookup = NoteLookup()
+        pendingEdits = nil
         notes = Dictionary(uniqueKeysWithValues: library.notes.map { ($0.id, $0) })
         manifest = library.manifest
         past.removeAll()
@@ -162,21 +183,64 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         recent = (UserDefaults.standard.stringArray(forKey: prefsKey) ?? []).filter { notes[$0]?.deleted == false }
         let first = recent.first ?? library.notes.filter { !$0.deleted && $0.asset == nil }.max { $0.updatedAt < $1.updatedAt }?.id
         let entries = library.notes
-        index = await Task.detached { NoteIndex(entries: entries) }.value
-        try await show(first, remember: false)
+        // The first page and its images only need paths. Build the graph
+        // and the text search index after the editor is interactive.
+        index = await Task.detached { NoteIndex.navigation(entries: entries) }.value
+        if let opening, opening.profile == manifest?.active, first == opening.note.id,
+           let note = notes[opening.note.id], note.text.utf8.elementsEqual(opening.note.text.utf8),
+           let editor {
+            current = note.id
+            rememberOpen(note)
+            editor.isUserInteractionEnabled = true
+            refresh()
+        } else {
+            try await show(first, remember: false)
+        }
         loaded = true
         displayDrawers()
+        rebuild(fromDisk: true)
     }
 
-    private func rebuild() {
+    private func rebuild(edited: NativeNote? = nil, fromDisk: Bool = false) {
+        if let edited {
+            pendingEdits?[edited.id] = edited
+            lookup.warm(changed: [edited])
+            // A continuous typing session must not starve the first parse.
+            if buildingBaseline { return }
+        } else {
+            pendingEdits = fromDisk ? [:] : nil
+            lookup.warm(entries: notes)
+        }
         indexing?.cancel()
-        let entries = Array(notes.values)
+        buildingBaseline = fromDisk
+        let entries = notes
         let previous = index
+        let changes = pendingEdits.map { Array($0.values) }
+        let store = store
         indexing = Task { [weak self] in
-            let next = await NoteIndex.build(entries: entries, previous: previous)
+            var next: NoteIndex
+            if fromDisk {
+                let catalog = NoteCatalog(directory: await store.profile)
+                next = await catalog.build(entries: Array(entries.values))
+                // Catch up edits against this baseline before publishing it.
+                while !Task.isCancelled, let workspace = self, let delta = workspace.pendingEdits, !delta.isEmpty {
+                    workspace.pendingEdits = [:]
+                    next = await NoteIndex.build(snapshot: workspace.notes, previous: next, changed: Array(delta.values))
+                }
+            } else {
+                next = await NoteIndex.build(snapshot: entries, previous: previous, changed: changes)
+            }
             guard !Task.isCancelled, let self else { return }
             index = next
-            refresh()
+            pendingEdits = [:]
+            indexing = nil
+            buildingBaseline = false
+            if !fromDisk && changes != nil {
+                // A text checkpoint leaves the file tree and toolbar intact.
+                info = active.flatMap { next.details($0) }
+                details.display(file: current ?? "empty", model: info?.0, detail: section, open: showing == .info,
+                                blocked: current == nil, dark: dark)
+            } else { refresh() }
         }
     }
 
@@ -277,7 +341,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 if active.text.utf8.elementsEqual(text.utf8) { continue }
                 do {
                     notes[active.id] = try await store.update(active, text: text)
-                    rebuild()
+                    rebuild(edited: notes[active.id])
                 } catch {
                     dirty = true
                     report(error)
@@ -378,20 +442,24 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         status.isHidden = next != nil
         status.text = next == nil ? "Open Files to create or import a note." : nil
         if let note = next {
-            recent.removeAll { $0 == note.id }
-            recent.insert(note.id, at: 0)
-            recent = Array(recent.prefix(60))
-            UserDefaults.standard.set(recent, forKey: prefsKey)
-            var path = ""
-            for folder in note.folder.split(separator: "/") {
-                path = path.isEmpty ? String(folder) : path + "/" + folder
-                expanded.insert(path)
-            }
+            rememberOpen(note)
             await illustrations(note)
             mount(note)
             if let range { reveal(range) }
         }
         refresh()
+    }
+
+    private func rememberOpen(_ note: NativeNote) {
+        recent.removeAll { $0 == note.id }
+        recent.insert(note.id, at: 0)
+        recent = Array(recent.prefix(60))
+        UserDefaults.standard.set(recent, forKey: prefsKey)
+        var path = ""
+        for folder in note.folder.split(separator: "/") {
+            path = path.isEmpty ? String(folder) : path + "/" + folder
+            expanded.insert(path)
+        }
     }
 
     private func mount(_ note: NativeNote) {
@@ -470,7 +538,17 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         drawer(nil)
         if let url = Browser.webURL(target) { present(Browser.preview(url), animated: true) }
         else if let active, let id = index?.resolve(target, from: active, syntax: syntax) { open(id) }
-        else { report(NativeVault.Problem("Couldn’t find that link in this vault.")) }
+        else if let indexing {
+            // An alias may still be resolving on the first open.
+            let owner = current
+            let vault = manifest?.active
+            Task { [weak self] in
+                await indexing.value
+                guard let self, current == owner, manifest?.active == vault, !busy,
+                      timeline == nil, presentedViewController == nil else { return }
+                follow(target, syntax: syntax)
+            }
+        } else { report(NativeVault.Problem("Couldn’t find that link in this vault.")) }
     }
 
     private func history() {
@@ -516,8 +594,13 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private func search() {
         drawer(nil)
         performSaved { [self] in
-            present(NoteTools.search(entries: notes.values.filter { !$0.deleted }, recent: recent) { [weak self] id, range in
-                self?.open(id, range: range)
+            let searched = notes
+            let profile = manifest?.active
+            present(NoteTools.search(entries: searched, recent: recent, lookup: lookup) { [weak self] id, range in
+                guard let self, manifest?.active == profile, let note = notes[id], !note.deleted,
+                      let old = searched[id], old.path.utf8.elementsEqual(note.path.utf8),
+                      range == nil || old.text.utf8.elementsEqual(note.text.utf8) else { return }
+                self.open(id, range: range)
             }, animated: true)
         }
     }
@@ -558,7 +641,6 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 guard let self else { return }
                 drawer(nil)
                 performSaved { [self] in
-                    self.indexing?.cancel()
                     let fresh = try await self.store.select(profile.id)
                     self.current = nil
                     try await self.load(fresh)
@@ -580,7 +662,6 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
             guard let self, let name = alert?.textFields?.first?.text else { return }
             drawer(nil)
             performSaved { [self] in
-                self.indexing?.cancel()
                 let fresh = try await self.store.newVault(name)
                 self.current = nil
                 try await self.load(fresh)
@@ -700,7 +781,8 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
             let (library, skipped) = try await store.ingest(urls)
             notes = Dictionary(uniqueKeysWithValues: library.notes.map { ($0.id, $0) })
             indexing?.cancel()
-            index = await Task.detached { NoteIndex(entries: library.notes) }.value
+            index = await Task.detached { NoteIndex.navigation(entries: library.notes) }.value
+            rebuild(fromDisk: true)
             if let first = library.notes.filter({ !previous.contains($0.id) && $0.asset == nil }).min(by: { $0.path < $1.path }) {
                 try await show(first.id)
             } else { refresh() }

@@ -13,9 +13,14 @@ headers="$lib/Headers/loroFFI"
 xcrun swiftc -swift-version 5 -module-name Loro -emit-module -emit-library \
     -I "$headers" -L "$lib" -lloro_swift -o "$out/libLoro.dylib" \
     -emit-module-path "$out/Loro.swiftmodule" "$packages"/checkouts/loro-swift/Sources/Loro/*.swift
-for test in NoteHistory NoteIndex NativeTransfer; do
+for test in NoteHistory NoteIndex NoteCatalog NoteLookup NativeTransfer; do
     set --
-    if [ "$test" = NoteIndex ]; then set -- "$base/apple/NoteIndex.swift"; fi
+    case "$test" in
+        NoteIndex) set -- "$base/tests/NotePanelFixtures.swift" "$base/apple/NoteIndex.swift";;
+        NoteCatalog) set -- "$base/tests/NotePanelFixtures.swift" "$base/apple/NoteIndex.swift" "$base/apple/NoteCatalog.swift";;
+        NoteLookup) set -- "$base/tests/NotePanelFixtures.swift" "$base/apple/NoteIndex.swift" "$base/apple/NoteTools.swift" \
+            "$base/apple/JournalRecord.swift" "$base/apple/JournalLocal.swift" "$base/apple/JournalSearch.swift";;
+    esac
     xcrun swiftc -swift-version 5 -warnings-as-errors -D NATIVE_NOTES_TEST \
         -I "$headers" -I "$out" -L "$out" -lLoro "$base/apple/NoteHistory.swift" \
         "$base/apple/NativeVault.swift" "$base/apple/NativeTransfer.swift" "$@" \

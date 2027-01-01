@@ -88,7 +88,14 @@ enum NativeTransferTests {
                 preconditionFailure("Accepted conflicting path")
             } catch is NativeVault.Problem {}
         }
+        let fresh = NativeVault(home: migratedHome)
+        let page = await fresh.openingPage { _ in note.id }
+        precondition(page?.profile == result.manifest.active && page?.note.snapshot == changed.snapshot)
+        let assetPage = await fresh.openingPage { _ in picture.id }
+        precondition(assetPage == nil)
         let next = try await migrated.newVault("Personal")
+        let wrongProfile = await fresh.openingPage { _ in note.id }
+        precondition(wrongProfile == nil)
         precondition(next.notes.isEmpty)
         let originalAgain = try await migrated.select(result.manifest.active)
         precondition(originalAgain.notes.count == result.notes.count)
