@@ -8,14 +8,14 @@ import type { KitContext } from "../../../../../packages/agent-kit/kit";
  * scroll is marked `kit:scroll` for `kit frames`.
  */
 export default async function scrollLibrary({ page }: KitContext) {
-  await page.locator(".card[data-id]").first().waitFor();
+  await page.locator(".shelf-main .swipe-track[data-id]").first().waitFor();
   const from = Number(process.env.SCROLL_FROM ?? 0);
   if (from) await page.evaluate((top) => window.scrollTo({ top }), from);
   // Pictures on screen, or six seconds.
   await page
     .waitForFunction(
       () =>
-        [...document.querySelectorAll<HTMLImageElement>(".cover img")]
+        [...document.querySelectorAll<HTMLImageElement>(".shelf-thumb img")]
           .filter((image) => {
             const box = image.getBoundingClientRect();
             return box.top < innerHeight && box.bottom > 0;

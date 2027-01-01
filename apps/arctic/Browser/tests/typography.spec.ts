@@ -18,7 +18,7 @@ test("compare settings on a saved copy without shifting the page or losing footn
   await addText(context.request, first, body + paragraphs(60) + notes);
   await addText(context.request, second, paragraphs(8));
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(2);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(2);
   await page.setViewportSize({ width: 1040, height: 820 });
   await page.goto("/typography");
   const button = (name: string) =>
@@ -170,7 +170,7 @@ test("upgrade the previous default once and keep custom type settings", async ({
   await phone(context.request).push(story.records);
   await addText(context.request, story, paragraphs(8));
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   await page.goto("/typography");
   const theme = page.getByRole("button", { name: /Reading theme,/ });
   await expect(theme).toHaveText("Daily");

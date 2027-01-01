@@ -37,7 +37,7 @@ test("a pasted link is saved first, in the phone's format, and Undo takes it bac
   const ice = article("https://example.com/ice", { title: "Older reading" });
   await phone(context.request).push(ice.records);
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(1);
 
   // Prose is not a link; it is left alone.
   await paste(page, "Sea ice keeps time https://example.com");
@@ -95,24 +95,26 @@ test("a pasted link is saved first, in the phone's format, and Undo takes it bac
     url,
   });
 
-  // In the wide library's field, words are a search and a link offers
-  // Save; the same link again is pointed out, not saved twice.
-  const field = page.getByPlaceholder("Search or paste a link");
-  const save = page.locator(".one-field-save");
+  // A bare domain remains searchable. Saving it requires an explicit click.
+  const field = page.getByRole("searchbox");
+  const save = page.getByRole("button", { name: "Save link" });
   await field.fill("not a link");
   await expect(save).toHaveCount(0);
+  await field.fill("unseen.example");
+  await field.press("Enter");
+  await expect(page.locator(TITLE)).toHaveCount(0);
   await field.fill("example.com/notes/how-sea-ice-keeps-time");
   await expect(save).toBeVisible();
-  await field.press("Enter");
+  await save.click();
   await expect(page.locator(".toast")).toHaveText("Already in Inbox");
   await expect(field).toHaveValue("");
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
 
   // A second link, then Undo: its records become tombstones.
   await paste(page, "https://example.com/tundra-in-winter");
-  await expect(page.locator(".card")).toHaveCount(3);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(3);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(2);
   const tundra = identity("https://example.com/tundra-in-winter");
   await eventually(
     async () => (await arctic.records()).get(`library/${tundra}`)?.isDeleted,
@@ -141,31 +143,23 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
   ]);
   await addText(context.request, floe, paragraphs(30));
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
 
-  // Save a link from the library's bottom bar: + turns the search capsule
-  // into the field, focused in the tap, and the list stays where it was.
-  await page.evaluate(() => scrollTo(0, 300));
-  const add = page.getByRole("button", { name: "Save a link" });
+  const add = page.locator(".quick-paste");
   await add.click();
   const field = page.getByPlaceholder("Paste a link");
   await expect(field).toBeFocused();
-  const cancel = page
-    .locator(".library-dock")
-    .getByRole("button", { name: "Cancel" });
-  await expect(cancel).toHaveAttribute("aria-expanded", "true");
-  expect(await page.evaluate(() => scrollY)).toBe(300);
   await page.keyboard.press("Escape");
-  await expect(add).toBeFocused();
-  await expect(add).toHaveAttribute("aria-expanded", "false");
-
+  await expect(field).toBeHidden();
   await add.click();
   await field.fill("polar night");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".dock-note")).toContainText("not a web address");
+  await expect(page.locator(".shelf-url [role=alert]")).toContainText(
+    "not a web address",
+  );
   await field.fill("https://example.com/polar-night");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(add).toHaveAttribute("aria-expanded", "false");
+  await expect(field).toBeHidden();
   await expect(page.locator(TITLE).first()).toHaveText("Polar night");
 
   // Paste saves the copied link at once.
@@ -174,8 +168,7 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
     navigator.clipboard.writeText("https://example.com/sea-smoke"),
   );
   await add.click();
-  await page.getByRole("button", { name: "Paste", exact: true }).click();
-  await expect(add).toHaveAttribute("aria-expanded", "false");
+  await expect(field).toBeHidden();
   await expect(page.locator(TITLE).first()).toHaveText("Sea smoke");
 
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
@@ -239,7 +232,7 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
   ).toBeVisible();
   await more.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(more).toBeHidden();
-  await expect(page.locator(".toast")).toContainText("Archived");
+  await expect(page.locator(".shelf-feedback")).toContainText("Archived");
   await expect(page.locator(TITLE).first()).toHaveText("Sea smoke");
   await expect(page.getByText("A floe at dawn")).toHaveCount(0);
   await eventually(
@@ -271,32 +264,18 @@ test("the phone's link bar saves nothing after Cancel, and shows what it saves",
   });
   await phone(context.request).push(older.records);
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(1);
-  const add = page.getByRole("button", { name: "Save a link" });
-  const field = page.getByPlaceholder("Paste a link");
-
-  // A tap on the list cancels a Paste that waits; its link stays unsaved.
-  await add.click();
-  await page.getByRole("button", { name: "Paste", exact: true }).click();
-  await page.locator(".dock-scrim").click();
-  await expect(add).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(1);
+  await page.locator(".quick-paste").click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.evaluate(() => (window as unknown as { answer(): void }).answer());
-
-  // A link saved during a search shows at the top of all of Saved.
-  await page.getByRole("button", { name: /^Search \d/ }).click();
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await expect(page.locator(TITLE)).toHaveText(["Older reading"]);
   const search = page.getByRole("searchbox");
-  await search.fill("old");
-  await page.keyboard.press("Enter");
-  // The field stays over the folders, so a tap on it edits the search.
-  await search.click();
   await search.fill("older");
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\?q=older$/);
-  await add.click();
-  await field.fill("https://example.com/sea-smoke");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(TITLE)).toHaveText(["Older reading"]);
+  await search.fill("https://example.com/sea-smoke");
+  await page.getByRole("button", { name: "Save link" }).click();
   await expect(page.locator(".toast")).toContainText("Saved");
   await expect(page.locator(TITLE)).toHaveText(["Sea smoke", "Older reading"]);
   await expect(search).toHaveValue("");
-  await expect(page).toHaveURL("/library");
 });

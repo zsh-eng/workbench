@@ -28,8 +28,7 @@ test("queue and resume articles with synced progress", async ({
     await addText(context.request, a, paragraphs(90));
   await page.setViewportSize({ width: 1240, height: 850 });
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(3);
-  await page.getByRole("link", { name: "Reading shelf" }).click();
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(3);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const queue = page.locator(".shelf-queue li strong");
@@ -134,8 +133,7 @@ test("favourite independently, stop and undo, then resume a DNF from tag search"
     await addText(context.request, a, paragraphs(80));
   await page.setViewportSize({ width: 1120, height: 820 });
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(3);
-  await page.getByRole("link", { name: "Reading shelf" }).click();
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(3);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const act = async (name: string) =>
@@ -165,7 +163,7 @@ test("favourite independently, stop and undo, then resume a DNF from tag search"
   await expect(queue.first()).toContainText("Wood and stone");
   await expect(page.locator(".shelf-resume")).toContainText("Paragraph 24.");
   await page.locator(".shelf-resume").click();
-  await expect(page).toHaveURL("/shelf?article=" + first.id);
+  await expect(page).toHaveURL("/?article=" + first.id);
   await expect(page.locator(".study-bar")).toHaveAttribute("data-hidden", "");
   await expect
     .poll(() => p.evaluate((n) => Math.abs(n.getBoundingClientRect().top - 64)))
@@ -208,7 +206,7 @@ test("favourite independently, stop and undo, then resume a DNF from tag search"
   await expect(rows.first()).toContainText("Rain");
   await button("Done").click();
   await page.locator(".shelf-resume").click();
-  await expect(page).toHaveURL("/shelf?article=" + first.id);
+  await expect(page).toHaveURL("/?article=" + first.id);
   await expect(page.locator(".study-bar")).toHaveAttribute("data-hidden", "");
   await expect
     .poll(() => p.evaluate((n) => Math.abs(n.getBoundingClientRect().top - 78)))
@@ -251,8 +249,7 @@ test("archive from mid-article without finishing, undo and reopen from Archive",
   await phone(context.request).push(first.records);
   await addText(context.request, first, paragraphs(80));
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
-  await page.getByRole("link", { name: "Reading shelf" }).click();
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Add to queue: Halfway").click();
@@ -314,8 +311,7 @@ test("settings preserve the library view and update the reader", async ({
   await addText(context.request, post, paragraphs(40));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
-  await page.getByRole("link", { name: "Reading shelf" }).click();
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   const button = (name: string | RegExp) =>
     page.getByRole("button", { name, exact: true });
   await button("Settings").click();

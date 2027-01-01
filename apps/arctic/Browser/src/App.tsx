@@ -1,11 +1,11 @@
-import { Activity, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Navigate,
   Outlet,
   RouterProvider,
   ScrollRestoration,
   createBrowserRouter,
-  useMatches,
+  useSearchParams,
   type LoaderFunctionArgs,
 } from "react-router-dom";
 import {
@@ -16,11 +16,9 @@ import {
   signInWithGoogle,
   type Account,
 } from "./api";
-import type { Folder } from "./articles";
 import { reconcileImages } from "./coverCache";
 import { Copies } from "./Copies";
 import { ReadingDesk } from "./Desk";
-import { Library } from "./Library";
 import { Palette } from "./Palette";
 import { ReadingPage } from "./ReadingPage";
 import { SessionContext, articles } from "./state";
@@ -86,19 +84,30 @@ function downloadAfterSync(session: Session) {
 // IndexedDB opens while React prepares its first render.
 void open().catch(() => {});
 
+// Preserve shared folder links and their filters without mounting a second library.
+function ShelfBookmark({ view }: { view?: "kept" | "archived" }) {
+  const [params] = useSearchParams();
+  const search = new URLSearchParams();
+  if (view) search.set("view", view);
+  for (const key of ["q", "topic"]) {
+    const value = params.get(key);
+    if (value) search.set(key, value);
+  }
+  return <Navigate replace to={{ pathname: "/", search: search.toString() }} />;
+}
+
 const router = createBrowserRouter([
   {
     element: <Root />,
     children: [
-      // Root renders the library for these routes; see KeptLibrary.
       {
         index: true,
         hydrateFallbackElement: <></>,
         lazy: () => import("./typography/LibraryStudy"),
       },
-      { path: "library", element: null, handle: { folder: "saved" } },
-      { path: "favourites", element: null, handle: { folder: "favourites" } },
-      { path: "archive", element: null, handle: { folder: "archive" } },
+      { path: "library", element: <ShelfBookmark /> },
+      { path: "favourites", element: <ShelfBookmark view="kept" /> },
+      { path: "archive", element: <ShelfBookmark view="archived" /> },
       {
         path: "history",
         hydrateFallbackElement: <></>,
@@ -113,8 +122,7 @@ const router = createBrowserRouter([
       { path: "copies", element: <Copies /> },
       {
         path: "settings",
-        hydrateFallbackElement: <></>,
-        lazy: () => import("./SettingsPage"),
+        element: <Navigate replace to="/?article=settings" />,
       },
       { path: "reading", element: <ReadingPage /> },
       {
@@ -142,9 +150,8 @@ const router = createBrowserRouter([
 
 /**
  * Opening an article waits up to 100 ms for its text and cover, so they
- * arrive with the page and the page change animates the final layout. Cards
- * prefetch both (see prefetch), so the wait is usually none; a text from the
- * network follows the page.
+ * arrive with the page and the page change animates the final layout. Text
+ * loaded from the network can still finish after the page opens.
  */
 async function readFirst({ params }: LoaderFunctionArgs) {
   performance.mark("arctic:load");
@@ -224,13 +231,11 @@ export function App() {
 }
 
 function Root() {
-  const handle = useMatches().at(-1)?.handle as { folder?: Folder } | undefined;
   // Every page can open a sheet, an article opened from a link as well.
   useEffect(preloadSheet, []);
   return (
     <>
       <ScrollRestoration />
-      <KeptLibrary folder={handle?.folder} />
       <ReadingDesk>
         <Outlet />
       </ReadingDesk>
@@ -238,22 +243,6 @@ function Root() {
       <Toaster />
       <LiftMenuHost />
     </>
-  );
-}
-
-/**
- * The library stays mounted, hidden, while an article or another page is
- * open, so Back shows it at once with its cards, search and scroll position.
- */
-function KeptLibrary({ folder }: { folder?: Folder }) {
-  const [last, setLast] = useState(folder);
-  if (folder && folder !== last) setLast(folder);
-  const shown = folder ?? last;
-  if (!shown) return null;
-  return (
-    <Activity mode={folder ? "visible" : "hidden"}>
-      <Library folder={shown} />
-    </Activity>
   );
 }
 

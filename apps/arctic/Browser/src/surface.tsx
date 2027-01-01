@@ -1,8 +1,4 @@
-import {
-  useCompactHeight,
-  useWidthClass,
-  widthClass,
-} from "@workbench/elements/size-class";
+import { useWidthClass, widthClass } from "@workbench/elements/size-class";
 import { useEffect, useState, type RefObject } from "react";
 import type { SheetProps } from "./sheet";
 import { showToast } from "./state";
@@ -15,17 +11,6 @@ import { showToast } from "./state";
  */
 export function useCompact() {
   return useWidthClass() === "compact";
-}
-
-/**
- * A window with room for the library's sidebar: expanded width, and not as
- * short as a phone on its side, where Android finds a second pane
- * impractical.
- */
-export function useWide() {
-  const width = useWidthClass();
-  const short = useCompactHeight();
-  return width === "expanded" && !short;
 }
 
 /**

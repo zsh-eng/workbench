@@ -13,8 +13,7 @@ test("shelf colours follow the mode, preserve type and reach the reader", async 
   await addText(context.request, first, paragraphs(45));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
-  await page.getByRole("link", { name: "Reading shelf" }).click();
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   const button = (name: string | RegExp) =>
     page.getByRole("button", { name, exact: true });
   await button("View, Inbox").click();

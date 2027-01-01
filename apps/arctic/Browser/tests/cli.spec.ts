@@ -117,7 +117,7 @@ test("wb arctic save writes the web's records, restores History as the web does,
   await signUp(context);
   await phone(context.request).push([...inHistory, ...shelf.records]);
   await page.goto("/library");
-  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(1);
   await saveInWeb(
     page,
     "HTTPS://Example.com:443/notes/how-sea-ice-keeps-time#top",

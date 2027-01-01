@@ -33,15 +33,13 @@ test("a card without text says so once the text records are here", async ({
 
   await page.goto("/library");
   const card = (title: string) =>
-    page.locator(".card", {
-      has: page.locator(TITLE, { hasText: title }),
+    page.locator(".shelf-row", {
+      has: page.locator("strong", { hasText: title }),
     });
   // A card's source line, or a wide row's time.
-  await expect(
-    card("A floe at dawn").locator(":is(.source, .row-time)"),
-  ).toContainText("1 min");
-  await expect(card("The tundra in winter").locator(".no-text")).toBeVisible();
-  await expect(card("A floe at dawn").locator(".no-text")).toHaveCount(0);
+  await expect(card("A floe at dawn").locator("small")).toContainText("1 min");
+  await expect(card("The tundra in winter").getByText("No text")).toBeVisible();
+  await expect(card("A floe at dawn").getByText("No text")).toHaveCount(0);
 });
 
 test("standalone images reach phone edges while captions keep the text inset", async ({
@@ -64,7 +62,7 @@ test("standalone images reach phone edges while captions keep the text inset", a
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   await page.locator(TITLE, { hasText: "Beyond the ridge" }).click();
   const picture = page.locator(".prose figure img");
   const caption = page.locator(".prose figcaption");
@@ -125,7 +123,7 @@ test("shows the cover image once when the text starts with it", async ({
 
   await page.goto("/library");
   // The cards show reading times once the text records arrive.
-  await expect(page.locator(".card[data-copy]")).toHaveCount(2);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(2);
   const prose = page.locator(".prose");
   const open = async (title: string) => {
     await page.locator(TITLE, { hasText: title }).click();
@@ -213,7 +211,7 @@ test("shows article published date, hides profile-pic covers, and cleans Beehiiv
   });
 
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(2);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(2);
 
   await page.locator(TITLE, { hasText: "Nathan Fielder" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
@@ -274,7 +272,7 @@ test("counts reading time as the phone does and syncs it in the phone's format",
   // Leaving the article ends the visit. Back online, it uploads: 70 s and
   // the moments around the actions, without the pause.
   await page.keyboard.press("Escape");
-  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".shelf-main .shelf-link")).toHaveCount(1);
   await context.setOffline(false);
   const reading = phone(context.request, "arctic-reading");
   await eventually(
@@ -317,7 +315,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await phone(context.request).push(floe.records);
   await addText(context.request, floe, paragraphs(12));
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   await page.locator(TITLE, { hasText: "Notes on a floe" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
 
@@ -509,7 +507,7 @@ test("a long read opens as a feature, under its site's name, with an initial, an
   );
 
   await page.goto("/library");
-  await expect(page.locator(".row-host")).toHaveText("Example");
+  await expect(page.locator(".shelf-domain")).toHaveText("example.com");
   await page.locator(TITLE, { hasText: "The long floe" }).click();
   await expect(page.locator(".study-sheet > h1")).toHaveText("The long floe");
   await expect(page.locator(".study-source a")).toHaveText("example.com");
@@ -649,7 +647,7 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   await phone(context.request).push(floe.records);
   await addText(context.request, floe, paragraphs(12));
   await page.goto("/library");
-  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await expect(page.locator(".shelf-main [data-copy]")).toHaveCount(1);
   await page.locator(TITLE, { hasText: "Mobile Arctic Stream" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
 

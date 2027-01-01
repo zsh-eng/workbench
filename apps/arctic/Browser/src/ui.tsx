@@ -21,14 +21,11 @@ import {
   Highlighter,
   History,
   FileText,
-  LayoutGrid,
   Link2,
   LogIn,
-  MoreHorizontal,
   LogOut,
   RefreshCw,
   Settings,
-  Share,
   Star,
   Trash2,
   type LucideIcon,
@@ -40,7 +37,6 @@ import {
   useContext,
   useEffect,
   useState,
-  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -50,7 +46,6 @@ import { signInWithGoogle, signOut } from "./api";
 import { edits, editLibrary, removeArticle, type Article } from "./articles";
 import {
   articles,
-  useDerived,
   dismissToast,
   holdToast,
   reportError,
@@ -60,9 +55,7 @@ import {
   useStatusText,
   useToast,
 } from "./state";
-import { updateSettings, useSettings } from "./settings";
-import { Choice } from "./Preferences";
-import { Sheet, useCompact, useWide } from "./surface";
+import { Sheet, useCompact } from "./surface";
 import { listMotion } from "./motion";
 import type { Session } from "./sync/session";
 import type { Fields } from "./sync/storage";
@@ -240,30 +233,6 @@ export function useActions() {
   };
 }
 
-/**
- * A phone's article menu: a sheet that names the article, with rows a thumb
- * can reach. It keeps its article while it closes.
- */
-function ActionSheet({
-  article,
-  onClose,
-}: {
-  article: Article | null;
-  onClose: () => void;
-}) {
-  const [shown, setShown] = useState(article);
-  if (article && article !== shown) setShown(article);
-  return (
-    <Sheet
-      isOpen={article !== null}
-      onOpenChange={(open) => !open && onClose()}
-      title={shown ? `Actions for ${shown.title}` : "Actions"}
-    >
-      {shown && <ActionRows article={shown} onClose={onClose} />}
-    </Sheet>
-  );
-}
-
 type ArticleAction = {
   icon: LucideIcon;
   label: string;
@@ -277,14 +246,6 @@ type ArticleAction = {
  * What an article's menu and a phone's action sheet offer: its place in the
  * library, the original, and removal.
  */
-function useArticleActions(
-  article: Article,
-  actions: ReturnType<typeof useActions>,
-) {
-  const record = useDerived(useSession().reading, shelfRecords).get(article.id);
-  return articleActions(article, actions, !!record && "rank" in record);
-}
-
 export function articleActions(
   article: Article,
   actions: ReturnType<typeof useActions>,
@@ -352,179 +313,6 @@ export function articleActions(
   return { library, reading, original, copyLink, remove };
 }
 
-function ActionRows({
-  article,
-  onClose,
-}: {
-  article: Article;
-  onClose: () => void;
-}) {
-  const { library, reading, original, copyLink, remove } = useArticleActions(
-    article,
-    useActions(),
-  );
-  // A phone shares the link where it can.
-  const share: ArticleAction | undefined =
-    typeof navigator.share === "function"
-      ? {
-          icon: Share,
-          label: "Share",
-          run: () =>
-            void navigator
-              .share({ title: article.title, url: article.url })
-              .catch(() => {}),
-        }
-      : undefined;
-  const row = (action: ArticleAction) => (
-    <button
-      key={action.label}
-      type="button"
-      className={action.danger ? "action-row danger" : "action-row"}
-      onClick={() => {
-        onClose();
-        action.run();
-      }}
-    >
-      <action.icon size={20} />
-      {action.label}
-    </button>
-  );
-  return (
-    <div className="action-sheet">
-      <header className="action-head">
-        <span className="action-host">{article.host}</span>
-        <strong>{article.title}</strong>
-      </header>
-      <div className="action-group">{library.map(row)}</div>
-      <div className="action-group">
-        {reading.map(row)}
-        {row(original)}
-        {row(share ?? copyLink)}
-      </div>
-      <div className="action-group">{row(remove)}</div>
-    </div>
-  );
-}
-
-/**
- * One menu serves every card in the library. A card has a plain button, so a
- * long library mounts no menu machinery per card.
- */
-type CardMenuState = { article: Article; anchor: HTMLElement } | null;
-let cardMenu: CardMenuState = null;
-const cardMenuListeners = new Set<() => void>();
-function setCardMenu(next: CardMenuState) {
-  cardMenu?.anchor.setAttribute("aria-expanded", "false");
-  next?.anchor.setAttribute("aria-expanded", "true");
-  cardMenu = next;
-  cardMenuListeners.forEach((listener) => listener());
-}
-
-export function CardMenu() {
-  const opened = useSyncExternalStore(
-    (listener) => {
-      cardMenuListeners.add(listener);
-      return () => cardMenuListeners.delete(listener);
-    },
-    () => cardMenu,
-  );
-  // The popup keeps its article while it closes.
-  const [shown, setShown] = useState(opened);
-  if (opened && opened !== shown) setShown(opened);
-  const compact = useCompact();
-  if (compact)
-    return (
-      <ActionSheet
-        article={opened?.article ?? null}
-        onClose={() => setCardMenu(null)}
-      />
-    );
-  return (
-    <Menu.Root
-      open={opened !== null}
-      modal={false}
-      onOpenChange={(open, details) => {
-        if (open) return;
-        // A press on the open card's button closes the menu with its click.
-        if (
-          details.reason === "outside-press" &&
-          opened?.anchor.contains(details.event.target as Node)
-        )
-          return details.cancel();
-        setCardMenu(null);
-      }}
-    >
-      {shown && (
-        <ArticleMenuPopup article={shown.article} anchor={shown.anchor} />
-      )}
-    </Menu.Root>
-  );
-}
-
-export function CardMenuButton({ article }: { article: Article }) {
-  return (
-    <button
-      type="button"
-      className="icon-button"
-      aria-label={`More for ${article.title}`}
-      aria-haspopup="menu"
-      aria-expanded="false"
-      onClick={(event) => {
-        const anchor = event.currentTarget;
-        setCardMenu(cardMenu?.anchor === anchor ? null : { article, anchor });
-      }}
-    >
-      <MoreHorizontal size={18} />
-    </button>
-  );
-}
-
-function ArticleMenuPopup({
-  article,
-  anchor,
-}: {
-  article: Article;
-  /** Positions a menu that has no trigger; focus returns here after a key closes it. */
-  anchor?: HTMLElement;
-}) {
-  const { library, reading, original, copyLink, remove } = useArticleActions(
-    article,
-    useActions(),
-  );
-  const item = (action: ArticleAction) => (
-    <Item
-      key={action.label}
-      icon={<action.icon size={16} />}
-      keys={action.keys}
-      danger={action.danger}
-      onClick={action.run}
-    >
-      {action.label}
-    </Item>
-  );
-  return (
-    <Menu.Portal>
-      <Menu.Positioner
-        className="popup-layer"
-        sideOffset={6}
-        align="end"
-        anchor={anchor}
-      >
-        <Menu.Popup
-          className="menu"
-          finalFocus={
-            anchor && ((type) => (type === "keyboard" ? anchor : true))
-          }
-        >
-          {[...library, ...reading, original, copyLink].map(item)}
-          <Menu.Separator className="menu-separator" />
-          {item(remove)}
-        </Menu.Popup>
-      </Menu.Positioner>
-    </Menu.Portal>
-  );
-}
-
 function Item({
   icon,
   keys,
@@ -581,7 +369,6 @@ export function AccountMenu() {
   const status = useStatusText();
   const navigate = useNavigate();
   const compact = useCompact();
-  const wide = useWide();
   const [open, setOpen] = useState(false);
   const { account } = session;
   const face = account.image ? (
@@ -589,15 +376,8 @@ export function AccountMenu() {
   ) : (
     (account.name || account.email).slice(0, 1).toUpperCase()
   );
-  // A narrower window has History among its shelves; a wide one keeps it here.
   const places: [ReactNode, string, string][] = [
-    ...(!wide
-      ? []
-      : ([[<History key="history" size={16} />, "History", "/history"]] as [
-          ReactNode,
-          string,
-          string,
-        ][])),
+    [<History key="history" size={compact ? 20 : 16} />, "History", "/history"],
     [
       <Highlighter key="highlights" size={compact ? 20 : 16} />,
       "Highlights",
@@ -703,7 +483,6 @@ function AccountSheet({
 }) {
   const session = useSession();
   const { account } = session;
-  const { layout } = useSettings();
   const sync = syncAction(session, status);
   return (
     <div className="action-sheet">
@@ -722,20 +501,6 @@ function AccountSheet({
           {sync.label}
           <span className="action-detail">{status.label}</span>
         </button>
-        <div className="action-row static">
-          <LayoutGrid size={20} />
-          Library
-          <Choice
-            label="Library layout"
-            className="segmented action-choice"
-            value={layout}
-            options={[
-              ["cards", "Cards"],
-              ["list", "List"],
-            ]}
-            onChange={(next) => updateSettings({ layout: next })}
-          />
-        </div>
       </div>
       <div className="action-group">
         {places.map(([icon, label, path]) => (

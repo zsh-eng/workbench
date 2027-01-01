@@ -100,7 +100,7 @@ test("home opens the shelf and long presses on Inbox and Up next never activate 
   await expect(page.locator(".shelf-queue .shelf-link")).toBeVisible();
   await expect(page).toHaveURL("/");
 });
-test("context menu and Classic library remain available after cutover", async ({
+test("context menus and existing bookmarks open on the shelf", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1200, height: 840 });
@@ -115,10 +115,15 @@ test("context menu and Classic library remain available after cutover", async ({
   await page.getByText("Undo", { exact: true }).click();
   await expect(row).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: "Classic library" }).click();
-  await expect(page.locator(".card")).toHaveCount(1);
-  await page.goto("/?q=mountains");
-  await expect(page).toHaveURL("/library?q=mountains");
+  await expect(page.getByRole("link", { name: "Classic library" })).toHaveCount(
+    0,
+  );
+  await page.goto("/library?q=mountains");
+  await expect(page).toHaveURL("/?q=mountains");
+  await expect(page.getByRole("searchbox")).toHaveValue("mountains");
+  await expect(page.locator(".shelf-row strong")).toHaveText(
+    "Into the mountains",
+  );
 });
 test("linked images open at the tapped index and swipe without following the publisher link", async ({
   page,
@@ -180,7 +185,7 @@ test("linked images open at the tapped index and swipe without following the pub
     "https://example.com/map",
   );
   expect(context.pages()).toHaveLength(1);
-  await page.goto("/read/" + story.id);
+  await page.goto("/?article=" + story.id);
   await lake.press("Enter");
   await expect(dialog).toHaveAccessibleName("Image 2 of 3");
   await expect(current).toHaveAttribute("alt", "Lake");
@@ -212,12 +217,12 @@ test("opening a row before its first text sync stays in the new reader", async (
   await swipeHome(page);
 });
 
-test("a right swipe from Classic opens the shelf shown behind the article", async ({
+test("a right swipe from an old bookmark opens the shelf shown behind the article", async ({
   page,
 }) => {
   await page.goto("/library");
-  await page.locator(".card[data-copy] .card-title").first().tap();
-  await expect(page).toHaveURL("/read/" + story.id);
+  await page.locator(".shelf-main [data-copy] strong").first().tap();
+  await expect(page).toHaveURL("/?article=" + story.id);
   await swipeHome(page);
   await expect(page).toHaveURL("/");
 });
