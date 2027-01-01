@@ -7,6 +7,124 @@ import ImageIO
 import CoreText
 import UniformTypeIdentifiers
 
+// Read dimensions before laying out the page. Decode only images TextKit
+// asks to paint. Image delivery never rewrites text storage, undo or selection.
+@MainActor
+final class NoteArtwork {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 24 * 1024 * 1024
+        cache.countLimit = 32
+        return cache
+    }()
+    let file: NativeNote
+    let size: CGSize
+    private let store: NativeVault
+    private let asset: NativeNote.Asset
+    private let key: NSString
+    var cached: UIImage? { Self.cache.object(forKey: key) }
+    private var loading: Task<CGImage?, Never>?
+
+    private init(_ file: NativeNote, _ asset: NativeNote.Asset, _ size: CGSize, _ store: NativeVault, _ key: NSString) {
+        self.key = key
+        self.file = file
+        self.asset = asset
+        self.size = size
+        self.store = store
+    }
+
+    static func prepare(_ file: NativeNote, store: NativeVault) async -> NoteArtwork? {
+        guard let asset = file.asset else { return nil }
+        let profile = await store.profile
+        let key = (profile.path + "/" + asset.digest + "/" + asset.type) as NSString
+        if let hit = cache.object(forKey: key) {
+            return NoteArtwork(file, asset, hit.size, store, key)
+        }
+        // The restricted vector renderer validates unsupported shapes while
+        // rendering. Preserve Markdown fallback for unsupported drawings.
+        if asset.type == "image/svg+xml" {
+            guard let data = try? await store.bytes(asset),
+                  let image = await Task.detached(operation: { NoteMedia.svg(data) }).value else { return nil }
+            let art = NoteArtwork(file, asset, image.size, store, key)
+            art.remember(image)
+            return art
+        }
+        guard let size = await store.rasterSize(asset) else { return nil }
+        return NoteArtwork(file, asset, size, store, key)
+    }
+
+    private func remember(_ image: UIImage) {
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        Self.cache.setObject(image, forKey: key, cost: cost)
+    }
+
+    func thumbnail() async -> UIImage? {
+        if let hit = cached { return hit }
+        if loading == nil {
+            loading = Task.detached(priority: .userInitiated) { [store, asset] in
+                guard let bytes = try? await store.bytes(asset) else { return nil }
+                if asset.type == "image/svg+xml" { return NoteMedia.svg(bytes)?.cgImage }
+                guard let input = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
+                let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                kCGImageSourceThumbnailMaxPixelSize: 1024,
+                                                kCGImageSourceCreateThumbnailWithTransform: true,
+                                                kCGImageSourceShouldCacheImmediately: true]
+                return CGImageSourceCreateThumbnailAtIndex(input, 0, options as CFDictionary)
+            }
+        }
+        let result = await loading?.value
+        loading = nil
+        guard let result else { return nil }
+        if let hit = cached { return hit }
+        let image = UIImage(cgImage: result)
+        remember(image)
+        return image
+    }
+}
+
+private extension NativeVault {
+    func rasterSize(_ asset: NativeNote.Asset) -> CGSize? {
+        // Only read image metadata here. Validate the complete object through
+        // bytes(_:) before drawing or sharing any pixels.
+        guard asset.digest.utf8.count == 64, asset.digest.allSatisfy(\.isHexDigit) else { return nil }
+        let url = profile.appending(path: "objects/" + asset.digest)
+        guard let input = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(input, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, max(w, h) <= 100_000 else { return nil }
+        let scale = min(1, 1024 / CGFloat(max(w, h)))
+        let rotated = (5...8).contains(props[kCGImagePropertyOrientation] as? Int ?? 1)
+        return CGSize(width: max(1, (CGFloat(rotated ? h : w) * scale).rounded()),
+                      height: max(1, (CGFloat(rotated ? w : h) * scale).rounded()))
+    }
+}
+
+@MainActor
+final class NotePreview: UIImageView {
+    private var art: NoteArtwork?
+    private var loaded = false
+    var loadedImage: (UIImage, NativeNote)? {
+        guard loaded, let image, let art else { return nil }
+        return (image, art.file)
+    }
+
+    func show(_ next: NoteArtwork) {
+        guard next !== art else { return }
+        art = next
+        image = next.cached
+        loaded = image != nil
+        backgroundColor = image == nil ? .secondarySystemFill : .clear
+        guard image == nil else { return }
+        Task { [weak self] in
+            let thumbnail = await next.thumbnail()
+            guard let self, self.art === next else { return }
+            self.backgroundColor = .clear
+            self.loaded = thumbnail != nil
+            self.image = thumbnail ?? UIImage(systemName: "photo.badge.exclamationmark")
+        }
+    }
+}
+
 // The vault supplies the bytes. An attachment's name is for display and
 // type selection only. No filesystem paths or remote URLs are resolved.
 @MainActor

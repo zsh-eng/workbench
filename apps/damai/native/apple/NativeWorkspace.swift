@@ -37,7 +37,6 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private var editor: WritingSurface?
     private var timeline: NoteTimeline?
     private var pictures = [NoteTypography.Illustration]()
-    private var originals = [ObjectIdentifier: NativeNote]()
     private var exportURL: URL?
     private var saving: Task<Bool, Never>?
     private var delay: Task<Void, Never>?
@@ -438,7 +437,6 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         editor?.removeFromSuperview()
         editor = nil
         pictures = []
-        originals.removeAll()
         status.isHidden = next != nil
         status.text = next == nil ? "Open Files to create or import a note." : nil
         if let note = next {
@@ -476,9 +474,9 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         writing.textView.contentOffset.y = offsets[note.id] ?? 0
         writing.onEdit = { [weak self] in self?.changed() }
         writing.onLink = { [weak self] target, syntax, _ in self?.follow(target, syntax: syntax) }
-        writing.onImage = { [weak self] image in
+        writing.onImage = { [weak self] image, original in
             guard let self else { return }
-            guard let original = originals[ObjectIdentifier(image)], let asset = original.asset else {
+            guard let asset = original.asset else {
                 NoteMedia.present(from: self, name: "Image", image: image)
                 return
             }
@@ -493,28 +491,28 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
 
     private func illustrations(_ note: NativeNote) async {
         guard note.text.contains("!["), let index else { return }
-        let source = note.text as NSString
-        let regex = try! NSRegularExpression(pattern: #"!\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\(([^)\n]+)\)"#)
-        for match in regex.matches(in: note.text, range: NSRange(location: 0, length: source.length)).prefix(40) {
-            let wiki = match.range(at: 1).location != NSNotFound
-            let target = source.substring(with: match.range(at: wiki ? 1 : 2))
-            guard let id = index.resolve(target, from: note, syntax: wiki ? "wiki" : "markdown"),
-                  let file = notes[id], let asset = file.asset, asset.type.hasPrefix("image/"),
-                  let bytes = try? await store.bytes(asset) else { continue }
-            let raster = await Task.detached { () -> CGImage? in
-                if asset.type == "image/svg+xml" { return NoteMedia.svg(bytes)?.cgImage }
-                guard let input = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
-                let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                                kCGImageSourceThumbnailMaxPixelSize: 1024,
-                                                kCGImageSourceCreateThumbnailWithTransform: true,
-                                                kCGImageSourceShouldCacheImmediately: true]
-                return CGImageSourceCreateThumbnailAtIndex(input, 0, options as CFDictionary)
-            }.value
-            guard let raster else { continue }
-            let image = UIImage(cgImage: raster)
-            originals[ObjectIdentifier(image)] = file
-            pictures.append(.init(start: match.range.location, source: source.substring(with: match.range),
-                                  size: image.size, image: image))
+        let snapshot = notes
+        let requests = await Task.detached(priority: .userInitiated) {
+            let source = note.text as NSString
+            let regex = try! NSRegularExpression(pattern: #"^!\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]|^!\[[^\]\n]*\]\(([^)\n]+)\)"#,
+                                                 options: .anchorsMatchLines)
+            var requests = [(Int, String, NativeNote)]()
+            regex.enumerateMatches(in: note.text, range: NSRange(location: 0, length: source.length)) { match, _, stop in
+                guard let match else { return }
+                let wiki = match.range(at: 1).location != NSNotFound
+                let target = source.substring(with: match.range(at: wiki ? 1 : 2))
+                guard let id = index.resolve(target, from: note, syntax: wiki ? "wiki" : "markdown"),
+                      let file = snapshot[id], let asset = file.asset, asset.type.hasPrefix("image/") else { return }
+                requests.append((match.range.location, source.substring(with: match.range), file))
+                if requests.count == 40 { stop.pointee = true }
+            }
+            return requests
+        }.value
+        var byID = [String: NoteArtwork]()
+        for (start, source, file) in requests {
+            if byID[file.id] == nil { byID[file.id] = await NoteArtwork.prepare(file, store: store) }
+            guard let art = byID[file.id] else { continue }
+            pictures.append(.init(start: start, source: source, size: art.size, image: art))
         }
     }
 

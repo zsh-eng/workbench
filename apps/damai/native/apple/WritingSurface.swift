@@ -71,8 +71,8 @@ private final class CalloutView: UIView {
 private final class WritingMarks: UIView {
     override class var layerClass: AnyClass { CAShapeLayer.self }
     private var boxes: [CalloutView] = []
-    var images: [UIImage] = []
-    private var previews: [UIImageView] = []
+    var images: [NoteArtwork] = []
+    private var previews: [NotePreview] = []
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -81,7 +81,7 @@ private final class WritingMarks: UIView {
         let visible = NoteTypography.paintMarks(in: editor, on: dots) { [self] index, start, frame in
             guard images.indices.contains(index) else { return }
             if count == previews.count {
-                let image = UIImageView()
+                let image = NotePreview()
                 image.contentMode = .scaleAspectFit
                 image.clipsToBounds = true
                 image.layer.cornerRadius = 7
@@ -90,7 +90,7 @@ private final class WritingMarks: UIView {
                 previews.append(image)
             }
             let preview = previews[count]
-            if preview.image !== images[index] { preview.image = images[index] }
+            preview.show(images[index])
             preview.frame = frame
             preview.tag = start + 2
             count += 1
@@ -109,8 +109,8 @@ private final class WritingMarks: UIView {
         }
     }
 
-    func image(at point: CGPoint) -> UIImage? {
-        previews.first { $0.frame.contains(point) }?.image
+    func image(at point: CGPoint) -> (UIImage, NativeNote)? {
+        previews.first { $0.frame.contains(point) }?.loadedImage
     }
 
     func marker(at point: CGPoint) -> Int? {
@@ -163,7 +163,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     var onScroll: ((CGFloat) -> Void)?
     var onLink: ((String, String, NSRange) -> Void)?
 
-    var onImage: ((UIImage) -> Void)?
+    var onImage: ((UIImage, NativeNote) -> Void)?
 
     private let reading: Bool
     private var typography: NoteTypography
@@ -175,7 +175,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     private var openingInset: CGFloat = 0
     private enum Tap {
         case link(String, String, NSRange)
-        case image(UIImage)
+        case image(UIImage, NativeNote)
         case caret(Int)
     }
     private var pendingTap: Tap?
@@ -362,8 +362,8 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
               !UIAccessibility.isVoiceOverRunning else { return false }
         let point = touch.location(in: textView)
         let marks = (textView as? WritingTextView)?.marks
-        if onImage != nil, !textView.isFirstResponder, let image = marks?.image(at: point) {
-            pendingTap = .image(image)
+        if onImage != nil, !textView.isFirstResponder, let (image, file) = marks?.image(at: point) {
+            pendingTap = .image(image, file)
             return true
         }
         if !reading, let index = marks?.marker(at: point), index < textView.textStorage.length {
@@ -392,8 +392,8 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         switch pendingTap {
         case .link(let target, let syntax, let range):
             onLink?(target, syntax, range)
-        case .image(let image):
-            onImage?(image)
+        case .image(let image, let file):
+            onImage?(image, file)
         case .caret(let index):
             if textView.becomeFirstResponder() {
                 textView.selectedRange = NSRange(location: index, length: 0)

@@ -67,7 +67,7 @@ final class NoteTimeline: UIView {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
         backgroundColor = .systemBackground
-        surface.onImage = { [weak self] image in
+        surface.onImage = { [weak self] image, _ in
             var owner: UIResponder? = self
             while let current = owner {
                 if let host = current as? UIViewController {
