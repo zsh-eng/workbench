@@ -158,6 +158,10 @@ final class JournalSound: UIView {
     private var transcription: UIButton?
     private var tapTranscript: (() -> Void)?
     private let time = UILabel()
+    #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+    var benchmarkPlaying: Bool { track?.playing == true }
+    var benchmarkProgress: CGFloat { track?.position ?? 0 }
+    #endif
     private var track: JournalTrack?
     private var displayedSecond: Int?
     private var duration: TimeInterval { track?.duration ?? 0 }
@@ -343,19 +347,30 @@ private final class JournalPlayer: NSObject, @unchecked Sendable {
         super.init()
     }
 
-    func start(data: Data?, position: CGFloat) {
+    // Loading and starting are ordered on the same serial lane. Decoding
+    // the header needs no active session. A bad file is reported only if
+    // the user completes the tap and start finds no playable item.
+    func load(_ data: Data) {
+        lane.perform { [self] in
+            guard let player = try? AVAudioPlayer(data: data),
+                  player.duration > 0, player.duration <= 86_401, !lane.isCancelled else { return }
+            #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+            player.volume = 0
+            #endif
+            player.delegate = self
+            item = player
+        }
+    }
+
+    func start(initialPosition: CGFloat?) {
         lane.perform { [self] in
             do {
-                if let data {
-                    let player = try AVAudioPlayer(data: data)
-                    guard player.duration > 0, player.duration <= 86_401 else { throw JournalProblem.corrupt }
-                    player.delegate = self
-                    item = player
-                }
                 guard let item else { throw JournalProblem.corrupt }
                 try activate()
                 guard !lane.isCancelled else { return }
-                if data != nil, position > 0, position < 1 { item.currentTime = position * item.duration }
+                if let position = initialPosition, position > 0, position < 1 {
+                    item.currentTime = position * item.duration
+                }
                 guard item.prepareToPlay() else { throw JournalProblem.corrupt }
                 guard !lane.isCancelled else { return }
                 guard item.play() else { throw JournalProblem.corrupt }
@@ -449,7 +464,7 @@ fileprivate final class JournalTrack: NSObject {
     private(set) var position: CGFloat = 0
     private(set) var dragging: CGFloat?
     private(set) var loading: Task<Void, Never>?
-    private var primed: Task<Data, Error>?
+    private var primed: (device: JournalPlayer, read: Task<Void, Error>)?
     private var indicator: Task<Void, Never>?
     private(set) var waiting = false
     private(set) var failed = false
@@ -473,7 +488,8 @@ fileprivate final class JournalTrack: NSObject {
     }
 
     deinit {
-        primed?.cancel()
+        primed?.read.cancel()
+        primed?.device.stop()
         indicator?.cancel()
         loading?.cancel()
         timer?.invalidate()
@@ -515,18 +531,25 @@ fileprivate final class JournalTrack: NSObject {
         JournalSound.capture == nil && scene?.activationState == .foregroundActive
     }
 
-    // File reads and integrity checks can overlap the press. Keep audio
+    // File validation and player creation can overlap the press. Keep audio
     // session activation behind touch-up so scrolling over a play button
     // never interrupts music. Limit speculative work on large recordings.
     func prime() {
-        guard loading == nil, player == nil, primed == nil, JournalSound.capture == nil,
+        guard Self.current == nil, loading == nil, player == nil, primed == nil, JournalSound.capture == nil,
               let source, source.size <= 2_097_152, let store else { return }
         let staged = writer?.files[source.digest]
-        primed = Task { try await store.audioBytes(source, staged: staged) }
+        let device = JournalPlayer(track: self)
+        let read = Task {
+            let data = try await store.audioBytes(source, staged: staged)
+            try Task.checkCancellation()
+            device.load(data)
+        }
+        primed = (device, read)
     }
 
     func cancelPrime() {
-        primed?.cancel()
+        primed?.read.cancel()
+        primed?.device.stop()
         primed = nil
     }
 
@@ -562,8 +585,12 @@ fileprivate final class JournalTrack: NSObject {
         startup.begin(in: sound)
         let staged = writer?.files[source.digest]
         let needsData = player == nil
-        let pending = primed
+        // Transfer ownership before suspending so a second tap or an
+        // interruption cancels the same device, including any queued load.
+        let pending = primed?.read
+        let device = primed?.device ?? player ?? JournalPlayer(track: self)
         primed = nil
+        player = device
         indicator = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
             guard let self, loading != nil else { return }
@@ -572,19 +599,16 @@ fileprivate final class JournalTrack: NSObject {
         }
         loading = Task { [weak self] in
             do {
-                let data: Data?
                 if let pending {
-                    data = try await withTaskCancellationHandler {
+                    try await withTaskCancellationHandler {
                         try await pending.value
                     } onCancel: { pending.cancel() }
-                } else {
-                    data = needsData ? try await store.audioBytes(source, staged: staged) : nil
+                } else if needsData {
+                    device.load(try await store.audioBytes(source, staged: staged))
                 }
                 guard !Task.isCancelled, let self, Self.current === self else { return }
                 guard canPlay else { stop(); return }
-                let device = player ?? JournalPlayer(track: self)
-                player = device
-                device.start(data: data, position: position)
+                device.start(initialPosition: needsData ? position : nil)
             } catch {
                 guard !Task.isCancelled, let self, Self.current === self else { return }
                 stop()

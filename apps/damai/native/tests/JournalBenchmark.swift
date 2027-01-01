@@ -22,6 +22,7 @@ enum JournalBenchmark {
                 }
                 print("JOURNAL opening_ms", (CACurrentMediaTime() - start) * 1000)
                 try await timeline.benchmark()
+                try await timeline.benchmarkAudio()
                 print("JOURNAL PASS")
                 fflush(stdout)
                 exit(0)
@@ -36,6 +37,13 @@ enum JournalBenchmark {
 }
 
 private extension JournalLocal {
+    func benchmarkVoice() throws -> JournalRecord {
+        let data = Self.chime()
+        let file = JournalFile(data: data, type: "audio/wav")
+        let body = JournalBody(kind: .voice, text: "", file: file, duration: 4000, peaks: Self.chimeEnvelope())
+        return try send(JournalDraft(body: body), replacing: nil, files: [file.digest: data]).event
+    }
+
     func seedBenchmark() throws {
         let db = try database()
         let mixed = ProcessInfo.processInfo.arguments.contains("-Mixed")
@@ -57,6 +65,49 @@ private extension JournalLocal {
 }
 
 private extension JournalView {
+    func benchmarkAudio() async throws {
+        let clip = try await store.benchmarkVoice()
+        let sound = JournalSound(frame: CGRect(x: 0, y: 120, width: 265, height: 48))
+        view.addSubview(sound)
+        sound.show(clip, store: store, playback: playback)
+        let button = sound.readingOrder.first as! UIButton
+        let center = NotificationCenter.default
+        for turn in 0..<4 {
+            button.sendActions(for: .touchDown)
+            try await Task.sleep(for: .milliseconds(85))
+            precondition(!sound.benchmarkPlaying)
+            let release = CACurrentMediaTime()
+            button.sendActions(for: .touchUpInside)
+            if turn == 1 {
+                button.sendActions(for: .touchUpInside)
+            } else {
+                while !sound.benchmarkPlaying { try await Task.sleep(for: .milliseconds(2)) }
+                let callback = CACurrentMediaTime()
+                while sound.benchmarkProgress == 0 { try await Task.sleep(for: .milliseconds(2)) }
+                print("JOURNAL playback", turn, "callback_ms", (callback - release) * 1000,
+                      "progress_ms", (CACurrentMediaTime() - release) * 1000)
+                if turn == 2 {
+                    button.sendActions(for: .touchUpInside)
+                    precondition(!sound.benchmarkPlaying)
+                    button.sendActions(for: .touchUpInside)
+                    while !sound.benchmarkPlaying { try await Task.sleep(for: .milliseconds(2)) }
+                }
+                center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [
+                    AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue
+                ])
+            }
+            try await Task.sleep(for: .milliseconds(80))
+            await JournalPlaybackLane.waitForRelease()
+            precondition(!sound.benchmarkPlaying && sound.benchmarkProgress == 0)
+            button.sendActions(for: .touchDown)
+            try await Task.sleep(for: .milliseconds(30))
+            button.sendActions(for: .touchCancel)
+            await JournalPlaybackLane.waitForRelease()
+            precondition(!sound.benchmarkPlaying && sound.benchmarkProgress == 0)
+        }
+        sound.removeFromSuperview()
+    }
+
     func benchmark() async throws {
         try await Task.sleep(for: .milliseconds(500))
         precondition(ready && earlier)
@@ -89,6 +140,10 @@ private extension JournalView {
                   (times.max() ?? 0) * 1000, elapsed * 1000, kept, cells.count, after.y - before.y)
             precondition(edge != (forward ? rows.last!.id : rows.first!.id) && rows.count <= 160)
             precondition(!cells.isEmpty && before.id == after.id && abs(before.y - after.y) < 0.5)
+            // The insertion and eviction are outside this viewport. Checking
+            // position alone misses a second layout at the old coordinates.
+            precondition(kept == cells.count && JournalBenchmark.displays == 0,
+                         "Page \(turn) discarded or rebuilt visible rows")
             if turn == 8 { try await measureScroll() }
         }
     }
@@ -117,6 +172,7 @@ private extension JournalView {
                 try await Task.sleep(for: .milliseconds(6))
             }
         }
+        precondition(JournalBenchmark.displays > 0, "Scroll never requested any rows")
         print("JOURNAL scroll_displays", JournalBenchmark.displays, "new_text_views", JournalBenchmark.textViews)
         for (i, ms) in steps.enumerated() {
             print("JOURNAL scroll_step", i, ms)
