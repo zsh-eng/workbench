@@ -132,7 +132,7 @@ export type Reading = {
 };
 
 /** Cleans an extracted article and counts its words, as upload.ts does. */
-function clean(
+export function clean(
   content: string,
   url: string,
   meta?: { title?: string; subtitle?: string; author?: string },

@@ -1,3 +1,5 @@
+import { issues as magazineIssues } from "../magazines/model";
+import { Magazines } from "../magazines/Magazines";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   useMatch,
@@ -93,6 +95,7 @@ export function Component() {
   const restoring = useRestoring();
   const places = useDerived(session.reading, positions);
   const records = useDerived(session.reading, shelfRecords);
+  const editions = useDerived(session.copies, magazineIssues);
   const library = useArticles();
   const articles = library.filter((a) =>
     shelf ? a.saved || a.id === current : a.saved && a.copy,
@@ -176,8 +179,26 @@ export function Component() {
       { status: outcome(a, records.get(a.id)), kept: a.favourite },
     ]),
   );
+  const onMagazines = !current && params.get("view") === "magazines";
+  const home = () => void setParams({});
+  const magazines = editions.length
+    ? {
+        open: () =>
+          id
+            ? void navigate("/shelf?view=magazines")
+            : void setParams({ view: "magazines" }),
+        view: onMagazines ? (
+          <Magazines
+            issues={editions}
+            home={home}
+            opening={opening && navigator.onLine}
+          />
+        ) : null,
+      }
+    : undefined;
   return (
     <Shelf
+      magazines={magazines}
       key={session.account.userId}
       articles={samples}
       annotations={annotations}

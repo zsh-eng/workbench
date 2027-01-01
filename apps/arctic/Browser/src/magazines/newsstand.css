@@ -1,0 +1,351 @@
+.asterisk-masthead {
+  position: absolute;
+  right: 7%;
+  top: 5%;
+  font: 900 15cqw/1 var(--ui);
+  letter-spacing: -0.08em;
+  color: #181412;
+}
+body:has(.newsstand) {
+  color-scheme: light dark;
+  --bg: var(--paper);
+  --fg: var(--print);
+  --ink: var(--rust);
+  --muted: var(--faded);
+  --line: color-mix(in srgb, var(--fg) 14%, transparent);
+  background: var(--bg);
+  color: var(--fg);
+}
+.newsstand {
+  width: min(1050px, 100% - clamp(40px, 9vw, 136px));
+  margin: auto;
+  padding: clamp(16px, 3vw, 44px) 0 calc(130px + env(safe-area-inset-bottom));
+  font: 15px/1.4 var(--ui);
+  color: var(--fg);
+  --editorial: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+.newsstand button:not(.swipe-action),
+.newsstand a {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.newsstand .issue-tools,
+.issue-tools :is(button, a),
+.newsstand .issue-original {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.newsstand .issue-tools {
+  justify-content: space-between;
+  height: 44px;
+  margin: 0 0 24px;
+  font-weight: 550;
+  font-size: 15px;
+}
+.issue-tools :is(button, a) {
+  min-height: 44px;
+}
+.newsstand .issue-tools button:last-child {
+  justify-content: end;
+  min-width: 44px;
+}
+.issue-tools svg {
+  color: var(--ink);
+}
+.newsstand h1,
+.newsstand h2 {
+  font: 500 clamp(39px, 5vw, 62px)/1.05 var(--editorial);
+  letter-spacing: -0.045em;
+  margin: 0 0 27px;
+  text-wrap: balance;
+}
+.newsstand h2 {
+  font-size: clamp(26px, 3vw, 34px);
+  letter-spacing: -0.03em;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 14px;
+  margin: 0;
+}
+.newsstand section {
+  margin-top: 42px;
+}
+.newsstand ol,
+.newsstand p {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.newsstand input {
+  display: block;
+  width: 100%;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: none;
+  background: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  color: inherit;
+  font: 16px var(--ui);
+  margin-bottom: 32px;
+}
+.issue-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 32px clamp(18px, 3vw, 38px);
+}
+.issue-grid button strong,
+.issue-grid button span {
+  display: block;
+}
+.issue-grid button strong {
+  margin-top: 14px;
+  font-size: clamp(15px, 1.55vw, 19px);
+  font-weight: 575;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.issue-grid button > span,
+.issue-hero small {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.issue-cover {
+  aspect-ratio: 3/4;
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px 4px 4px 2px;
+  background: #f2af6b;
+  box-shadow:
+    0 1px 2px #30180728,
+    0 8px 13px -5px #27190e33,
+    0 18px 28px -16px #20170738;
+  container-type: inline-size;
+}
+.issue-cover img,
+.issue-cover:after,
+.issue-type {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.issue-cover:after {
+  content: "";
+  box-shadow: inset 0 0 0 1px #00000012;
+  background: linear-gradient(
+    90deg,
+    #0002,
+    transparent 1%,
+    #fff3 1.6%,
+    #0002 2.1%,
+    transparent 4.5%,
+    #fff1 30%,
+    transparent 65%
+  );
+}
+.issue-cover[data-publication="newyorker"] {
+  background: #95c6bd;
+}
+.issue-cover[data-publication="atlantic"] {
+  background: #f28678;
+}
+.issue-cover[data-publication="works"] {
+  background: #ffcd57;
+}
+.issue-type {
+  padding: 7% 6%;
+  color: #141410;
+  background: repeating-radial-gradient(
+    circle at 50% 90%,
+    transparent 0 3%,
+    #0004 3.3% 3.8%
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 7%;
+}
+.issue-type b {
+  font: 700 14cqw/0.95 var(--editorial);
+  letter-spacing: -0.07em;
+}
+.issue-type span {
+  font: 600 6cqw var(--ui);
+}
+.issue-cover[data-publication="works"] img {
+  height: 65%;
+  top: 35%;
+  object-position: 45% center;
+}
+.issue-cover img + .issue-type {
+  background: none;
+}
+.issue-cover[data-publication="works"] b {
+  font: 800 13cqw/1 var(--ui);
+  letter-spacing: -0.07em;
+}
+.issue-cover[data-publication="works"] span {
+  display: none;
+}
+.newsstand li {
+  border-bottom: 1px solid var(--line);
+}
+.issue-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 40px;
+  align-items: start;
+  padding: 19px 0;
+  background: var(--bg);
+}
+.newsstand .issue-num,
+.newsstand .issue-title span,
+.newsstand .issue-title small {
+  font: 400 13px/1.5 var(--ui);
+  color: var(--muted);
+  display: block;
+}
+.newsstand .issue-num {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  margin-top: 3px;
+}
+.newsstand .issue-title strong {
+  font: 500 clamp(20px, 2.2vw, 25px)/1.18 var(--editorial);
+  letter-spacing: -0.018em;
+}
+.newsstand .issue-title span {
+  margin-top: 6px;
+}
+.newsstand .issue-title small {
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+.newsstand .issue-save {
+  height: 44px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  margin: -8px -8px 0 auto;
+  color: var(--muted);
+}
+.newsstand .issue-save:disabled {
+  color: var(--ink);
+  cursor: default;
+}
+.issue-title svg {
+  vertical-align: middle;
+  margin-left: 3px;
+}
+.newsstand .issue-original {
+  color: var(--ink);
+  margin-top: 30px;
+}
+.newsstand .issue-hero {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 34% 1fr;
+  gap: 7%;
+}
+.issue-hero h1 {
+  font-size: clamp(27px, 5vw, 40px);
+  margin: 0 0 10px;
+}
+.issue-hero small {
+  display: block;
+  margin-top: 14px;
+}
+@media (width < 810px) {
+  .issue-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 26px;
+  }
+  .issue-grid button > span {
+    font-size: 12px;
+  }
+  .newsstand .issue-tools {
+    margin-bottom: 15px;
+  }
+}
+@media (width >= 810px) {
+  .issue-spread {
+    display: grid;
+    grid-template-columns: 29% 1fr;
+    gap: 9%;
+    align-items: start;
+  }
+  .newsstand .issue-hero {
+    position: sticky;
+    top: 35px;
+    display: block;
+  }
+  .issue-hero h1 {
+    margin-top: 28px;
+  }
+  .issue-spread section {
+    margin: 0;
+  }
+  .newsstand section {
+    max-width: 780px;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .issue-cover {
+    transition: transform 0.24s ease;
+  }
+  .issue-grid button:hover .issue-cover {
+    transform: translateY(-5px);
+  }
+}
+.magazines-desktop {
+  display: none;
+}
+@media (width >= 810px) {
+  .shelf-study header .magazines-desktop {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font: 500 14px var(--ui);
+    color: var(--fg);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+}
+.shelf-tabs[data-editions] {
+  grid-template-columns: repeat(4, var(--step));
+  --step: clamp(68px, 21vw, 90px);
+}
+.shelf-tabs[data-editions]::before {
+  left: calc(50% - var(--pill) / 2 - var(--step) / 2);
+}
+.shelf-tabs[data-editions][data-page="magazines"]:not([data-sliding])::before {
+  transform: translateX(var(--step));
+}
+.shelf-tabs[data-editions][data-page="settings"]:not([data-sliding])::before {
+  transform: translateX(calc(2 * var(--step)));
+}
+html[data-swipe-home]
+  .shelf-tabs[data-page="magazines"]
+  button:nth-child(-n + 2) {
+  --weight: 0;
+}
+html[data-swipe-home] .shelf-tabs[data-page="magazines"]:before {
+  transform: translateX(var(--step));
+}
+.newsstand .swipe-action.archive {
+  background: #397567;
+}
+
+body:has(.newsstand[data-colour="Light"]) {
+  color-scheme: light;
+}
+body:has(.newsstand[data-colour="Dark"]) {
+  color-scheme: dark;
+}

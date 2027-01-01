@@ -5,7 +5,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { Archive, Check, ListMinus, ListPlus } from "lucide-react";
+import { Archive, Bookmark, Check, ListMinus, ListPlus } from "lucide-react";
 import "./swipe.css";
 
 type Drag = {
@@ -27,6 +27,7 @@ type SwipeProps = {
   id?: string;
   children: ReactNode;
   queued: boolean;
+  bookmark?: boolean;
   onQueue: () => void;
   // In Up next, either direction removes the row from the queue only.
   onArchive?: () => Promise<unknown>;
@@ -41,6 +42,7 @@ function InteractiveRow({
   id,
   children,
   queued,
+  bookmark,
   onQueue,
   onArchive,
 }: SwipeProps) {
@@ -113,7 +115,7 @@ function InteractiveRow({
       e.clientX < 20 ||
       e.clientX > innerWidth - 20 ||
       (e.target as Element).closest(
-        "button:not(.shelf-link),input,[draggable=true]",
+        "button:not(.shelf-link,.issue-title),input,[draggable=true]",
       )
     )
       return;
@@ -177,7 +179,7 @@ function InteractiveRow({
     if (drag.current?.id === e.pointerId) settle();
   }
 
-  const Queue = queued ? ListMinus : ListPlus;
+  const Queue = bookmark ? Bookmark : queued ? ListMinus : ListPlus;
   return (
     <div
       className="swipe-track"
@@ -221,9 +223,11 @@ function InteractiveRow({
                   <Check size={20} />
                 </i>
                 {side === 1 || !onArchive
-                  ? queued
-                    ? "Remove"
-                    : "Queue"
+                  ? bookmark
+                    ? "Save"
+                    : queued
+                      ? "Remove"
+                      : "Queue"
                   : "Archive"}
               </span>
             </button>

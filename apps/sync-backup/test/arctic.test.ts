@@ -1139,3 +1139,101 @@ fetchMissingText({ origin: process.argv[1], token: "fixture", directory: process
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("magazines only indexes saved publications and never writes an Inbox record", async () => {
+  const { refreshMagazines } = await import("../src/magazines");
+  const { latest } = await import("../../arctic/Browser/scripts/magazines");
+  const api = fakeAPI();
+  try {
+    const seed = [
+      ...(await phoneArticle("https://asteriskmag.com/old", { saved: true })),
+      ...(await phoneArticle("https://www.newyorker.com/visited", {
+        saved: false,
+      })),
+    ];
+    seed.forEach((r, counter) =>
+      api.put(
+        "arctic",
+        {
+          ...r,
+          isDeleted: false,
+          schemaVersion: 1,
+          hlc: { wallTimeMs: Date.now() - 1000, counter },
+        },
+        "phone",
+      ),
+    );
+    const html = `<h1>16: Flourishing</h1><main>${["alpha", "alpha", "beta", "gamma", "https://invalid.test"].map((a) => `<h2 class="title"><a href="${a.startsWith("https") ? a : "/issues/16/" + a}">${a}</a></h2>`).join("")}</main>`;
+    let reads = 0;
+    const opts: Parameters<typeof refreshMagazines>[0] = {
+      origin: api.server.url.origin,
+      token: "fixture",
+      limit: 3,
+      apply: false,
+      load: (pub) => latest(pub, async () => html),
+      reader: {
+        read: async () => {
+          reads++;
+          return {
+            title: "Test",
+            html: words(450),
+            words: 450,
+            via: "publisher",
+          };
+        },
+        close: async () => {},
+      },
+    };
+    expect((await refreshMagazines(opts)).issues).toEqual([
+      { issue: "asterisk-16", stories: 3, available: 0 },
+    ]);
+    expect(reads).toBe(0);
+    expect(api.stores.get("arctic-content")!.size).toBe(0);
+    const result = await refreshMagazines({ ...opts, apply: true });
+    expect(result.errors).toEqual([]);
+    expect(result.issues[0]!.available).toBe(3);
+    await refreshMagazines({ ...opts, apply: true });
+    expect(reads).toBe(3);
+    const store = api.stores.get("arctic-content")!;
+    const copy = [...store.values()].find((r) => r.key.startsWith("content/"))!;
+    expect(copy.hlc).toEqual({ wallTimeMs: 0, counter: 0 });
+    api.put(
+      "arctic-content",
+      {
+        ...copy,
+        hlc: { wallTimeMs: Date.now(), counter: 1 },
+        isDeleted: true,
+        value: "",
+      },
+      "phone",
+    );
+    await refreshMagazines({ ...opts, apply: true });
+    expect(reads).toBe(3);
+    expect(store.get(copy.key)?.isDeleted).toBe(true);
+    expect(
+      api.requests.filter((r) => r.startsWith("POST /api/apps/arctic/")),
+    ).toEqual([]);
+  } finally {
+    api.server.stop(true);
+  }
+});
+
+test("RSS discovers the issue but the contents supply order and exclude other issues", async () => {
+  const { latest } = await import("../../arctic/Browser/scripts/magazines");
+  const issue = await latest("newyorker", async (url) =>
+    url.endsWith("rss")
+      ? "<rss><channel><title>The New Yorker March 3</title><item><link>https://www.newyorker.com/magazine/2025/03/03/third</link></item></channel></rss>"
+      : ["first", "second", "third"]
+          .map(
+            (t) =>
+              `<a class="SummaryItemHedLink" href="/magazine/2025/03/03/${t}">${t}</a>`,
+          )
+          .join("") +
+        '<a class="SummaryItemHedLink" href="/magazine/2024/01/01/no">no</a>',
+  );
+  expect(issue.stories.map((s) => s.title)).toEqual([
+    "first",
+    "second",
+    "third",
+  ]);
+});

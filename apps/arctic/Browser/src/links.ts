@@ -77,6 +77,7 @@ export async function saveLink(
   session: Session,
   input: string,
   known: Article[],
+  title?: string,
 ): Promise<Saved> {
   const url = canonicalURL(input);
   if (!url) return { kind: "invalid" };
@@ -89,7 +90,10 @@ export async function saveLink(
     return { kind: "saved", id };
   }
   await session.arctic.write(
-    newLinkRecords(url, id, { title: titleFromURL(url), savedAt: swiftNow() }),
+    newLinkRecords(url, id, {
+      title: title || titleFromURL(url),
+      savedAt: swiftNow(),
+    }).map((record) => ({ ...record, initialOnly: !!title })),
   );
   session.syncSoon();
   return { kind: "saved", id };
