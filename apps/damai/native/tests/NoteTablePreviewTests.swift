@@ -85,6 +85,99 @@ enum NoteTablePreviewTests {
             history.showPreview("Plain text", illustrations: [])
             try? await Task.sleep(for: .milliseconds(150))
             precondition(history.textView.subviews.allSatisfy { !($0 is NoteTableView) })
+            // Run the bundled Pele script and real drawing code in a TextKit
+            // surface. A source-only fallback must fail the positive checks.
+            history.removeFromSuperview()
+            let diagram = "# Ferry 🌊\n\n```mermaid\nflowchart LR\nA[Island] --> B[Pier]\n```\n\nHome"
+            let writer = WritingSurface(text: diagram, selection: NSRange(), font: "sans", size: 17,
+                                        lineHeight: 1.5, live: true)
+            controller.view.addSubview(writer)
+            writer.frame = CGRect(x: 0, y: 0, width: 360, height: 680)
+            @MainActor func charts(_ view: UIView) -> [UIImageView] {
+                if let picture = view as? UIImageView, picture.accessibilityIdentifier == "note.diagram" {
+                    return [picture]
+                }
+                return view.subviews.flatMap { charts($0) }
+            }
+            @MainActor func wait(_ view: UIView, count: Int = 1) async {
+                for _ in 0..<40 {
+                    view.layoutIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if charts(view).count == count { return }
+                }
+                fatalError("Expected \(count) diagrams, found \(charts(view).count)")
+            }
+            await wait(writer)
+            let text = writer.textView
+            let start = (diagram as NSString).range(of: "flowchart").location
+            let preview = charts(writer)[0]
+            precondition(preview.image != nil && preview.tag == start && preview.frame.width <= writer.bounds.width)
+            let initial = preview.image
+            precondition(text.text == diagram)
+            writer.overrideUserInterfaceStyle = .dark
+            try? await Task.sleep(for: .milliseconds(300))
+            await wait(writer)
+            precondition(charts(writer)[0].image !== initial)
+            writer.setLive(false)
+            await wait(writer, count: 0)
+            precondition(text.text == diagram)
+            writer.setLive(true)
+            await wait(writer)
+            writer.revealDiagramSource((diagram as NSString).range(of: "Island"))
+            await wait(writer, count: 0)
+            precondition((text.textStorage.attribute(.font, at: start, effectiveRange: nil) as? UIFont)?.pointSize ?? 0 > 1)
+            writer.revealDiagramSource((diagram as NSString).range(of: "Home"))
+            await wait(writer)
+            text.becomeFirstResponder()
+            text.selectedRange = NSRange(location: start, length: 0)
+            await wait(writer, count: 0)
+            text.insertText("bad")
+            text.selectedRange = NSRange()
+            try? await Task.sleep(for: .milliseconds(350))
+            precondition(charts(writer).isEmpty && text.text.contains("badflowchart"))
+            text.undoManager?.undo()
+            text.selectedRange = NSRange()
+            await wait(writer)
+            precondition(text.text == diagram)
+            text.insertText("🍃")
+            try? await Task.sleep(for: .milliseconds(200))
+            precondition(charts(writer).first?.tag == start + 2)
+            text.resignFirstResponder()
+            writer.removeFromSuperview()
+            controller.view.addSubview(history)
+            for body in ["sequenceDiagram\nA->>B: Hello", "pie\n  \"Tea\" : 4\n  \"Coffee\" : 2",
+                         "classDiagram\nAnimal <|-- Dog", "stateDiagram-v2\n[*] --> Start",
+                         "erDiagram\nUSER ||--o{ NOTE : owns", "graph TD\nA[Alert] --> B\nstyle A fill:red"] {
+                let source = "~~~pele\n" + body + "\n~~~"
+                history.showPreview(source, illustrations: [])
+                await wait(history)
+                precondition(history.textView.text == source && !history.textView.isEditable)
+                history.showPreview("Text", illustrations: [])
+                await wait(history, count: 0)
+            }
+            history.showPreview(diagram + "!", illustrations: [])
+            history.showPreview("Latest", illustrations: [])
+            try? await Task.sleep(for: .milliseconds(250))
+            precondition(charts(history).isEmpty && history.textView.text == "Latest")
+            // A label edit may shift the following table but must not
+            // reparse the untouched paragraphs above it on each keypress.
+            let long = NSMutableString(string: String(repeating: "A line of ordinary prose.\n", count: 12000)
+                + diagram + "\n\nA | B\n---|---\n1|2\n")
+            let index = NoteBlockIndex()
+            let label = long.range(of: "Island").location
+            _ = index.update(long, edit: nil, selection: NSRange(location: label, length: 0), enabled: true, reset: true)
+            let begin = CACurrentMediaTime()
+            for i in 0..<100 {
+                long.insert("x", at: label + i)
+                _ = index.update(long, edit: NSRange(location: label + i, length: 1),
+                                 selection: NSRange(location: label + i + 1, length: 0), enabled: true, reset: false)
+            }
+            print("100 native diagram index edits with 12000 preceding lines (ms)", 1000 * (CACurrentMediaTime() - begin))
+            let header = long.range(of: "A | B").location
+            guard case .table = index.line(long, at: header, width: 300, size: 17, dark: false) else {
+                fatalError("Lost table after diagram edits")
+            }
+            print("PASS native diagrams, themes, source, invalid syntax, undo, UTF-16 shifts and read-only history")
             print("PASS native table preview, links, side scrolling, search, resize, edit, undo and history")
             fflush(stdout)
             exit(0)

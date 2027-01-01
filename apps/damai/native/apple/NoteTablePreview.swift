@@ -332,9 +332,21 @@ private final class TableRow: UIView {
 // Compare a new parse against transformed source positions. Inserting prose
 // above a table need not rebuild a single label or change its scroll offset.
 @MainActor
-final class NoteTableIndex {
+final class NoteBlockIndex {
+    enum Line {
+        case literal
+        case code
+        case table(CGFloat, NoteTableMark?)
+        case diagram(CGFloat, NoteDiagram?)
+    }
+    var onChange: (() -> Void)?
+    var search: NSRange?
+    private var completed = Set<ObjectIdentifier>()
+    private static let markers = CharacterSet(charactersIn: "|`~")
+
     private struct Block {
-        let table: NoteTable
+        var content: NoteTable.Block
+        var diagram: NoteDiagram?
         var range: NSRange
         var folded: Bool
         var layout: NoteTableLayout?
@@ -342,29 +354,47 @@ final class NoteTableIndex {
     private var blocks = [Block]()
     private var length = 0
     private var changes = NoteTableChanges()
-    private var hasPipes = false
+    private var hasMarkers = false
 
     func update(_ text: NSString, edit: NSRange?, selection: NSRange?, enabled: Bool,
                 reset: Bool) -> [NSRange] {
+        if edit != nil || selection != nil || !enabled { search = nil }
         let delta = text.length - length
         length = text.length
         if reset { blocks.removeAll() }
         guard enabled, length > 0 else { blocks.removeAll(); return [] }
 
         var repaint = [NSRange]()
-        if let edit, !reset, !hasPipes, NSMaxRange(edit) <= length,
-           text.range(of: "|", options: .literal, range: edit).location == NSNotFound { return [] }
+        if let edit, !reset, !hasMarkers, NSMaxRange(edit) <= length,
+           text.rangeOfCharacter(from: Self.markers, options: [], range: edit).location == NSNotFound { return [] }
+        var labelEdit: (Int, NSRange)?
         if let edit, !reset, changes.canShift(text, edit: edit, delta: delta, touching: { lines in
-            blocks.contains { $0.range.location <= NSMaxRange(lines) && NSMaxRange($0.range) >= lines.location }
+            guard let i = blocks.firstIndex(where: {
+                $0.range.location <= NSMaxRange(lines) && NSMaxRange($0.range) >= lines.location
+            }) else { return false }
+            // canShift checks both the old and new fence markers. An
+            // ordinary edit inside an open diagram changes only its body.
+            guard !blocks[i].folded, case .diagram(let original, var body) = blocks[i].content,
+                  (1...20_000).contains(body.length + delta) else { return true }
+            body.location += blocks[i].range.location - original.location
+            guard edit.location >= body.location, NSMaxRange(edit) - delta <= NSMaxRange(body) else { return true }
+            body.length += delta
+            labelEdit = (i, body)
+            return false
         }) {
+            if let (i, body) = labelEdit {
+                blocks[i].range.length += delta
+                blocks[i].content = .diagram(range: blocks[i].range, body: body)
+                blocks[i].diagram = nil
+            }
             if delta != 0 {
                 for i in blocks.indices where blocks[i].range.location >= edit.location {
                     blocks[i].range.location += delta
                 }
             }
         } else if reset || edit != nil {
-            hasPipes = text.range(of: "|", options: .literal).location != NSNotFound
-            if hasPipes { changes.reset(text) }
+            hasMarkers = text.rangeOfCharacter(from: Self.markers, options: []).location != NSNotFound
+            if hasMarkers { changes.reset(text) }
             var old = [Int: Block]()
             if let edit {
                 let end = NSMaxRange(edit) - delta
@@ -381,16 +411,16 @@ final class NoteTableIndex {
                     }
                 }
             }
-            blocks = NoteTable.parse(text).map { table in
+            blocks = NoteTable.blocks(text).map { content in
                 // A matching, untouched block can reuse its relative cell
                 // positions. Adjacent changes can still add or remove rows.
-                if let prior = old.removeValue(forKey: table.range.location) {
-                    if prior.range.length == table.range.length {
-                        return Block(table: table, range: table.range, folded: prior.folded, layout: prior.layout)
+                if let prior = old.removeValue(forKey: content.range.location) {
+                    if prior.range.length == content.range.length {
+                        return Block(content: content, diagram: prior.diagram, range: content.range, folded: prior.folded, layout: prior.layout)
                     }
-                    if prior.folded { repaint.append(NSRange(location: table.range.location, length: prior.range.length)) }
+                    if prior.folded { repaint.append(NSRange(location: content.range.location, length: prior.range.length)) }
                 }
-                return Block(table: table, range: table.range, folded: reset)
+                return Block(content: content, range: content.range, folded: reset)
             }
             for (start, prior) in old where prior.folded {
                 repaint.append(NSRange(location: start, length: prior.range.length))
@@ -398,22 +428,30 @@ final class NoteTableIndex {
         }
         for i in blocks.indices {
             let range = blocks[i].range
+            if let diagram = blocks[i].diagram, completed.contains(ObjectIdentifier(diagram)) {
+                repaint.append(range)
+            }
+            let searching: Bool
+            if case .diagram = blocks[i].content, let search {
+                searching = NSIntersectionRange(range, search).length > 0
+            } else { searching = false }
             let editing = selection.map { cursor in
                 if cursor.length > 0 { return NSIntersectionRange(range, cursor).length > 0 }
                 if NSLocationInRange(cursor.location, range) { return true }
                 return cursor.location == length && NSMaxRange(range) == length
                     && ![10, 13, 0x2028, 0x2029].contains(text.character(at: length - 1))
-            } ?? false
+            } ?? searching
             if blocks[i].folded == editing {
                 blocks[i].folded = !editing
                 repaint.append(range)
             }
         }
+        completed.removeAll()
         return repaint.map { text.lineRange(for: NSIntersectionRange($0, NSRange(location: 0, length: length))) }
     }
 
-    // nil means prose. A table under the caret is editable literal Markdown.
-    func line(_ source: NSString, at start: Int, width: CGFloat, size: CGFloat) -> (height: CGFloat, mark: NoteTableMark?)? {
+    // nil means prose. A block under the caret is editable literal Markdown.
+    func line(_ source: NSString, at start: Int, width: CGFloat, size: CGFloat, dark: Bool) -> Line? {
         guard width > 0, !blocks.isEmpty else { return nil }
         var lo = 0, hi = blocks.count
         while lo < hi {
@@ -421,14 +459,36 @@ final class NoteTableIndex {
             if NSMaxRange(blocks[mid].range) <= start { lo = mid + 1 } else { hi = mid }
         }
         guard lo < blocks.count, start >= blocks[lo].range.location else { return nil }
-        guard blocks[lo].folded else { return (0, nil) }
-        let table = blocks[lo].table
-        let layout = blocks[lo].layout ?? NoteTableLayout(table, range: blocks[lo].range, source: source, width: width, size: size)
-        blocks[lo].layout = layout
-        let offset = start - blocks[lo].range.location
-        guard let row = layout.lineStarts[offset] else { return nil }
-        if row < 0 { return (1, nil) }
-        return (layout.row(row).height, NoteTableMark(layout, row: row, offset: offset))
+        if !blocks[lo].folded {
+            if case .diagram = blocks[lo].content { return .code }
+            return .literal
+        }
+        switch blocks[lo].content {
+        case .diagram(let original, let body):
+            let offset = body.location - original.location
+            let first = blocks[lo].range.location
+            if blocks[lo].diagram == nil {
+                let code = source.substring(with: NSRange(location: first + offset, length: body.length))
+                let diagram = NoteDiagram(source: code, offset: offset, width: width, dark: dark)
+                diagram.onChange = { [weak self, weak diagram] in
+                    guard let self, let diagram else { return }
+                    self.completed.insert(ObjectIdentifier(diagram))
+                    self.onChange?()
+                }
+                blocks[lo].diagram = diagram
+            }
+            guard let diagram = blocks[lo].diagram else { return .code }
+            if diagram.size == .zero { _ = diagram.image() }
+            guard diagram.size != .zero else { return .code }
+            return start == first ? .diagram(diagram.size.height + 16, diagram) : .diagram(0.01, nil)
+        case .table(let table):
+            let layout = blocks[lo].layout ?? NoteTableLayout(table, range: blocks[lo].range, source: source, width: width, size: size)
+            blocks[lo].layout = layout
+            let offset = start - blocks[lo].range.location
+            guard let row = layout.lineStarts[offset] else { return nil }
+            if row < 0 { return .table(1, nil) }
+            return .table(layout.row(row).height, NoteTableMark(layout, row: row, offset: offset))
+        }
     }
 }
 #endif

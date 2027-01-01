@@ -219,6 +219,11 @@ def main():
                 shutil.rmtree(old)
         apple_icons(args.output, args.cache, args.platform, args.sdk)
         if args.platform == "ios":
+            # Stage the same pinned, standalone renderer used by the live editor.
+            # JavaScriptCore loads it only when a diagram enters the painting window.
+            pele = APP / "node_modules/pele"
+            shutil.copyfile(pele / "dist/pele.global.js", args.output / "pele.js")
+            shutil.copyfile(pele / "LICENSE", args.output / "pele-LICENSE.txt")
             fieldwork(args.output)
             voice_models(args.output)
 

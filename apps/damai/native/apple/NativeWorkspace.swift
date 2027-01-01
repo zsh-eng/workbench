@@ -567,6 +567,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
 
     private func reveal(_ range: NSRange) {
         guard let text = editor?.textView, NSMaxRange(range) <= text.textStorage.length else { return }
+        editor?.revealDiagramSource(range)
         text.scrollRangeToVisible(range)
         guard range.length > 0, let from = text.position(from: text.beginningOfDocument, offset: range.location),
               let to = text.position(from: from, offset: range.length), let target = text.textRange(from: from, to: to) else { return }

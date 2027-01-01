@@ -199,8 +199,21 @@ scroll view to display Markdown pipe tables in Notes, Journal documents
 and history. Tap a cell to edit its Markdown, then move the caret out of
 the table to see the preview again. Tap a link to follow it. Table sizing
 follows the web editor in `packages/markdown-editor/tables.ts`. Only the
-Markdown is saved. Code fences and tables over 64 columns, 4,096 cells
-or 65,536 UTF-16 units stay in source form.
+Markdown is saved. Tables inside code fences and tables over 64 columns,
+4,096 cells or 65,536 UTF-16 units stay in source form.
+
+Closed `mermaid` and `pele` fences render offline. Tap a diagram to zoom,
+then use the code button to edit its source. With the keyboard already
+open, tap a diagram to edit it directly. Move the caret outside the block
+to redraw it. Search exposes the matching source. History stays read-only.
+
+The build copies Damai’s pinned Pele bundle and license. A background
+queue runs Pele in JavaScriptCore with links and images disabled. Native
+Core Graphics and Core Text draw its geometry and labels. Only derived
+images are cached in memory. The renderer accepts a subset of SVG and
+CSS colors. Unsupported graphics, invalid syntax and oversized diagrams
+stay editable as text. Limits include 20,000 UTF-16 units of diagram
+source, 500 edges and a 4-megapixel drawing budget.
 
 Journal pairing is independent. A crash can lose typing since the most
 recent local checkpoint. Renaming a file does not rewrite Markdown links.
@@ -320,12 +333,13 @@ rotation, hardware shortcuts, IME composition, dark mode, process restart
 and export cancellation on each target device. Confirm offline reading
 after a restart with a synthetic vault and inspect the resulting ZIP.
 
-### Check native table editing
+### Check native table and diagram editing
 
 Set `SIM` to the UDID of a booted iPhone simulator. From the repository
 root, run `bun run heavy sh apps/damai/native/tests/note-tables.sh`.
 An isolated app checks preview, link and cell hit testing, search,
-resizing, editing, undo and history with synthetic Markdown. The Apple
+resizing, editing, undo and history with synthetic Markdown. It exercises
+the bundled diagram renderer, theme changes and edits in long notes. The Apple
 suite also checks parsing, column sizing and incremental invalidation.
 
 ### Reproduce Journal scrolling and voice playback
