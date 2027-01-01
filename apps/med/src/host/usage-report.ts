@@ -19,6 +19,7 @@ import {
   type Kind,
   type Stamp,
 } from "./usage-hours";
+import { desktopFolders, desktopUsageLog } from "./agy-desktop-files";
 import { userHome } from "./service/discover";
 export { localDay } from "./usage-hours";
 
@@ -145,7 +146,7 @@ export function createUsageReport(
     const root = home();
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const scope = JSON.stringify([
-      "hours-v1",
+      "hours-v2",
       PRICE_TABLE.version,
       zone,
       hashOf(JSON.stringify([root, options.logs, process.env.PI_CODING_AGENT_DIR])),
@@ -188,15 +189,24 @@ export function createUsageReport(
       claudeFiles(root),
       codexFiles(root),
       piFiles(root),
+      desktopFolders(root).catch(absent),
       options.logs ? jsonl(options.logs) : [],
     ]);
-    const kinds: Kind[] = ["claude", "codex", "pi", "acp"];
+    const kinds: Kind[] = ["claude", "codex", "pi", "agy", "acp"];
     const listed = sources.flatMap((paths, i) => paths.map((path) => ({ path, kind: kinds[i]! })));
     const files: FileInfo[] = [];
     let index = 0;
     async function inspect() {
       while (index < listed.length) {
-        const { path, kind } = listed[index++]!;
+        const { path: source, kind } = listed[index++]!;
+        const path =
+          kind === "agy"
+            ? await desktopUsageLog(source).catch(() => {
+                complete = false;
+                return undefined;
+              })
+            : source;
+        if (!path) continue;
         const info = await stat(path).catch(() => undefined);
         if (!info || !info.isFile()) {
           complete = false;

@@ -45,6 +45,9 @@ function compactTokens(value: number) {
  * "gemini-4-neon" as "Gemini 4 Neon"; another ID as it is. */
 export function modelName(model: string) {
   const id = canonicalModel(model);
+  if (id === "antigravity-checkpoint") return "Antigravity checkpoint";
+  if (id === "antigravity-unknown") return "Unknown Antigravity model";
+  if (id === "gemini-helium") return "Gemini Helium";
   const words = (rest: string) =>
     rest
       .split("-")

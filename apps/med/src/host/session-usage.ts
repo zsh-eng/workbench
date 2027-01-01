@@ -6,7 +6,9 @@ import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as zlib from "node:zlib";
 import { open, readdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { desktopFamily, desktopUsageLog } from "./agy-desktop-files";
+import { desktopAgyPrefix, isDesktopAgy } from "../shared/found-sessions";
+import { basename, dirname, join } from "node:path";
 import {
   canonicalModel,
   claudeWindow,
@@ -35,7 +37,8 @@ import { changedSince, transcriptReads } from "./transcript-reads";
 //   (`token_count`); each total that grows adds its `last_token_usage`, and
 //   a record of the same total replaces it. Pricing each response applies
 //   the long-context rate. A subagent's own rollout counts with its parent.
-// - An ACP agent keeps no transcript that Med can read: Med's own file of
+// - Antigravity Desktop records each model response and checkpoint by step.
+//   The independent ACP session that Med runs uses Med's own file of
 //   the session's updates has its `token_usage` updates, from agy's prompt
 //   results (a turn each) and from the bridge to Pi (a request each), and
 //   its `usage_update`s for the context.
@@ -133,6 +136,48 @@ function tokensOf(usage: Json): RequestTokens {
 
 const promptOf = (tokens: RequestTokens) =>
   tokens.input + tokens.cacheRead + tokens.cacheWrite5m + tokens.cacheWrite1h;
+
+/** Desktop uses a local step number in each conversation. A task's
+ * messages and tool results may quote it, but aren't additional requests.
+ * Like agy ACP, input excludes tokens served from cache. */
+function desktopLine(line: string, state: Read, conversation: string) {
+  if (
+    !line.includes('"input_tokens"') &&
+    !line.includes('"output_tokens"') &&
+    !line.includes('"cache_read_tokens"')
+  )
+    return;
+  let step: Json | undefined;
+  try {
+    step = record(JSON.parse(line));
+  } catch {
+    return;
+  }
+  if (!step) return;
+  const checkpoint = step.type === "CHECKPOINT" && step.source === "SYSTEM";
+  if (!checkpoint && !(step.type === "PLANNER_RESPONSE" && step.source === "MODEL")) return;
+  const index = step.step_index;
+  const at = typeof step.created_at === "string" ? Date.parse(step.created_at) : NaN;
+  if (
+    typeof index !== "number" ||
+    !Number.isSafeInteger(index) ||
+    index < 0 ||
+    !Number.isFinite(at)
+  )
+    return;
+  const tokens = tokensOf(step);
+  tokens.cacheRead = count(step.cache_read_tokens);
+  if (!promptOf(tokens) && !tokens.output) return;
+  const model =
+    typeof step.model === "string" && step.model.trim()
+      ? canonicalModel(step.model)
+      : checkpoint
+        ? "antigravity-checkpoint"
+        : "antigravity-unknown";
+  const key = `agy:${conversation}:${index}`;
+  // A corrected count belongs to the original hour, even across midnight.
+  state.requests.set(key, { model, at: state.requests.get(key)?.at ?? at, tokens });
+}
 
 function claudeLine(line: string, state: Read) {
   // Only these lines are parsed; the text tests are a cheap first look, and
@@ -424,7 +469,7 @@ const digest = (tail: Buffer) => createHash("sha256").update(tail).digest("base6
 
 /** Reads the lines that a transcript gained since the last read. */
 export async function readMore(
-  agent: "claude" | "codex" | "acp" | "pi",
+  agent: "claude" | "codex" | "acp" | "pi" | "agy",
   path: string,
   state: Read,
   name = "",
@@ -457,6 +502,7 @@ export async function readMore(
         return;
       }
     }
+    const conversation = agent === "agy" ? basename(dirname(dirname(dirname(path)))) : undefined;
     const buffer = Buffer.allocUnsafe(Math.min(CHUNK, size - state.offset));
     while (state.offset < size) {
       const length = Math.min(CHUNK, size - state.offset);
@@ -481,6 +527,7 @@ export async function readMore(
       for (const line of bytes.toString("utf8", 0, end).split("\n"))
         if (agent === "claude") claudeLine(line, state);
         else if (agent === "pi") piLine(line, state);
+        else if (conversation) desktopLine(line, state, conversation);
         else acpLine(line, state, name);
     }
     if (knownSize !== undefined) state.boundary = digest(tail);
@@ -650,7 +697,7 @@ export function createSessionUsage(
   const reads = transcriptReads<Read>(newRead);
   const running = new Map<string, Promise<Read>>();
 
-  const readFile = (agent: "claude" | "codex" | "pi" | "acp", path: string, name?: string) => {
+  const readFile = (agent: Parameters<typeof readMore>[0], path: string, name?: string) => {
     let read = running.get(path);
     if (read) return read;
     const current = reads.get(path);
@@ -665,6 +712,22 @@ export function createSessionUsage(
    * for an ACP agent, Med's file of its updates. */
   const transcripts = async (session: AgentSession) => {
     if (session.agent === "acp") {
+      if (isDesktopAgy(session.id)) {
+        const [parent, ...children] = await desktopFamily(
+          home(),
+          session.id.slice(desktopAgyPrefix.length),
+        );
+        const path = parent && (await desktopUsageLog(parent));
+        if (!path) return undefined;
+        const main = await readFile("agy", path);
+        const subagents: Read[] = [];
+        for (const folder of children) {
+          const file = await desktopUsageLog(folder).catch(() => undefined);
+          const child = file && (await readFile("agy", file).catch(() => undefined));
+          if (child) subagents.push(child);
+        }
+        return { main, subagents };
+      }
       const path = options.logs?.(session.id);
       return path
         ? { main: await readFile("acp", path, agentName(session)), subagents: [] as Read[] }
@@ -706,7 +769,7 @@ export function createSessionUsage(
       const requests = new Map<string, Request & { subagent: boolean }>();
       const models = new Map<string, NonNullable<ThreadUsage["spend"]["models"][number]>>();
       const missing: string[] = [];
-      let subagents = 0;
+      const subagents = new Set<Read>();
       let subagentCost = 0;
       let total = 0;
       const add = (
@@ -751,7 +814,7 @@ export function createSessionUsage(
         // A fork starts with its original's history: a response counts once
         // in the thread, by its message ID.
         for (const [index, file] of [read.main, ...read.subagents].entries()) {
-          if (index && file.requests.size) subagents++;
+          if (index && file.requests.size) subagents.add(file);
           for (const [id, request] of file.requests) {
             const seen = requests.get(id);
             if (seen) seen.tokens.output = Math.max(seen.tokens.output, request.tokens.output);
@@ -828,7 +891,7 @@ export function createSessionUsage(
         ...(context ? { context } : {}),
         spend: {
           total,
-          subagents: { count: subagents, cost: subagentCost },
+          subagents: { count: subagents.size, cost: subagentCost },
           models: [...models.values()].sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1)),
           missing,
         },

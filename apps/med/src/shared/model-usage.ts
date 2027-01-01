@@ -50,13 +50,21 @@ export const PRICE_TABLE = {
  * (`-v1:0`), or a snapshot date (`-20251001`, `@20251001`).
  */
 export function canonicalModel(model: string) {
-  return model
-    .trim()
-    .toLowerCase()
-    .replace(/\[1m\]$/, "")
-    .replace(/^(?:[a-z]+\.)?anthropic\./, "")
-    .replace(/-v\d+(?::\d+)?$/, "")
-    .replace(/[-@]\d{8}$/, "");
+  return (
+    model
+      .trim()
+      .toLowerCase()
+      // Desktop encodes the Gemini effort in its model name. Only fold
+      // known variants with an explicit base rate in the price table.
+      .replace(
+        /^(gemini-4-neon|gemini-helium|gemini-4-hydrogen)(?:-tiered)?-(?:low|medium|high|xhigh)$/,
+        "$1",
+      )
+      .replace(/\[1m\]$/, "")
+      .replace(/^(?:[a-z]+\.)?anthropic\./, "")
+      .replace(/-v\d+(?::\d+)?$/, "")
+      .replace(/[-@]\d{8}$/, "")
+  );
 }
 
 /** The model's list price, or undefined for a model that the table lacks. */

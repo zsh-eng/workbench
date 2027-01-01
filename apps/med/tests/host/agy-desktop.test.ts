@@ -1,8 +1,19 @@
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { createSessionUsage } from "../../src/host/session-usage";
+import { createUsageReport } from "../../src/host/usage-report";
 import { desktopAntigravity } from "../../src/host/agy-history";
 import { database } from "../../src/host/vault/database";
-import { mkdir, mkdtemp, readdir, rm, writeFile, symlink } from "node:fs/promises";
+import {
+  appendFile,
+  utimes,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  writeFile,
+  symlink,
+} from "node:fs/promises";
 import { afterEach, test, expect } from "vite-plus/test";
 import {
   desktopVideoRoot,
@@ -188,4 +199,113 @@ test("Desktop clips stay on the correct prompt and never resolve an external or 
   expect(await desktopVideoRoot(home, id, name)).toBeTruthy();
   for (const invalid of [link, "../" + name, "media_123.pdf", path])
     expect(await desktopVideoRoot(home, id, invalid)).toBeUndefined();
+});
+
+test("Desktop bills each conversation step once across mirrors, nested agents and appends", async () => {
+  const home = await root();
+  const child = "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6e";
+  const leaf = "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6f";
+  const when = new Date(2026, 10, 1, 10).toISOString();
+  const stamp = (file: string, time = when) => utimes(file, new Date(time), new Date(time));
+  const row = (extra: object = {}) =>
+    JSON.stringify({
+      type: "PLANNER_RESPONSE",
+      source: "MODEL",
+      step_index: 3,
+      created_at: when,
+      model: "gemini-4-neon-xhigh",
+      input_tokens: 100,
+      cache_read_tokens: 500,
+      output_tokens: 20,
+      ...extra,
+    }) + "\n";
+  const folder = transcript(home);
+  for (const conversation of [uuid, child, leaf]) {
+    const path = folder.replace(uuid, conversation);
+    await mkdir(path, { recursive: true });
+    const data = row() + row() + row({ step_index: 4, type: "TOOL_RESULT", source: "TOOL" });
+    await writeFile(join(path, "transcript_full.jsonl"), data);
+    await stamp(join(path, "transcript_full.jsonl"));
+    if (conversation !== leaf) {
+      await writeFile(join(path, "transcript.jsonl"), data);
+      await stamp(join(path, "transcript.jsonl"));
+    }
+  }
+  const writer = await database(join(home, ".gemini", "antigravity", "conversation_summaries.db"));
+  try {
+    writer.exec(`CREATE TABLE conversation_summaries(conversation_id TEXT,parent_conversation_id TEXT);
+  INSERT INTO conversation_summaries VALUES ('${child}','${uuid}'),('${leaf}','${child}'),('${child}','${uuid}'),('${uuid}','${leaf}');`);
+  } finally {
+    writer.close();
+  }
+  const cli = agyTranscript(home, uuid);
+  await mkdir(join(cli, ".."), { recursive: true });
+  await writeFile(cli, row());
+  const open = () =>
+    createUsageReport({
+      home: () => home,
+      now: () => Date.parse(when),
+      cachePath: join(home, "hours.json"),
+    }).report("2026-11-01", "2026-11-01");
+  const report = await open();
+  expect(report).toMatchObject({
+    files: 3,
+    rows: [
+      {
+        agent: "agy",
+        model: "gemini-4-neon",
+        requests: 3,
+        input: 300,
+        cacheRead: 1500,
+        output: 60,
+        unpriced: 0,
+      },
+    ],
+  });
+  expect(report.rows[0]!.cost).toBeCloseTo((3 * (100 * 3 + 500 * 0.15 + 20 * 15)) / 1e6, 9);
+  expect((await open()).files).toBe(0);
+  const session = { agent: "acp" as const, id, cwd: home, name: "Antigravity Desktop" };
+  const inspect = createSessionUsage({ home: () => home });
+  const { spend } = await inspect.thread([session, session], id);
+  expect(spend.total).toBeCloseTo(report.rows[0]!.cost, 9);
+  expect(spend.subagents.count).toBe(2);
+  expect(spend.subagents.cost).toBeCloseTo((spend.total * 2) / 3, 9);
+  const file = join(folder.replace(uuid, child), "transcript.jsonl");
+  await appendFile(
+    file,
+    row({ output_tokens: 25 }) +
+      row({ type: "CHECKPOINT", source: "SYSTEM", step_index: 8, model: undefined }),
+  );
+  await stamp(file);
+  const update = await open();
+  expect(update.files).toBe(1);
+  expect(update.rows).toMatchObject([
+    { requests: 3, output: 65 },
+    { model: "antigravity-checkpoint", requests: 1, output: 20, cost: 0, unpriced: 1 },
+  ]);
+  expect((await open()).rows).toEqual(update.rows);
+  const tomorrow = new Date(2026, 10, 2, 1).toISOString();
+  const next = () =>
+    createUsageReport({
+      home: () => home,
+      cachePath: join(home, "hours.json"),
+      now: () => Date.parse(tomorrow),
+    }).report("2026-11-01", "2026-11-02");
+  await appendFile(file, row({ created_at: tomorrow, step_index: 9 }));
+  await stamp(file, tomorrow);
+  await next();
+  await appendFile(file, row({ created_at: tomorrow, output_tokens: 32 }));
+  await stamp(file, tomorrow);
+  expect((await next()).rows).toEqual([
+    ...update.rows,
+    {
+      ...report.rows[0],
+      day: "2026-11-02",
+      requests: 1,
+      input: 100,
+      cacheRead: 500,
+      output: 20,
+      cost: expect.any(Number),
+    },
+  ]);
 });

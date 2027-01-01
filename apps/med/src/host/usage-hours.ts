@@ -3,7 +3,7 @@ import { canonicalModel, requestCost } from "../shared/model-usage";
 import { usageRowSchema, type UsageRow } from "../shared/usage-report";
 import { newRead, type Read, type Request } from "./session-usage";
 
-export type Kind = "claude" | "codex" | "acp" | "pi";
+export type Kind = "claude" | "codex" | "acp" | "pi" | "agy";
 
 export function localDay(at: number) {
   const date = new Date(at);

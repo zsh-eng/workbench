@@ -411,8 +411,8 @@ export function UsagePage({ fetcher }: { fetcher?: typeof fetch }) {
                   )}
                   {report && <PriceNote prices={report.prices} />}
                   <p {...stylex.props(styles.note)}>
-                    Claude Code, Codex, and Pi sessions on this Mac, and the Antigravity sessions
-                    that Med ran.
+                    Local Claude Code, Codex, Pi and Antigravity Desktop sessions, plus Antigravity
+                    sessions run by Med.
                   </p>
                 </footer>
               </>

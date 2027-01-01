@@ -1,8 +1,7 @@
-import { stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { desktopIndex } from "./agy-desktop-files";
+import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 import { desktopAgyPrefix } from "../shared/found-sessions";
-import { database } from "./vault/database";
 import { z } from "zod";
 import { probeRpc } from "./codex-runner";
 import { agentEnvironment, type RunnableAgent } from "./owned-sessions";
@@ -58,15 +57,7 @@ export async function listAntigravity(agent: RunnableAgent, home = userHome()) {
 /** The desktop app's own index. Never scan conversation bodies to search,
  * infer a checkout, or launch a second agent to read a Desktop transcript. */
 export async function desktopAntigravity(home = userHome()): Promise<SessionInfo[]> {
-  const path = join(home, ".gemini", "antigravity", "conversation_summaries.db");
-  // A closed WAL database without sidecars fails read-only in Bun. Open
-  // the settled file without creating sidecars. For live indexes read the WAL.
-  const wal = await stat(path + "-wal").catch(() => undefined);
-  const db = await (
-    wal
-      ? database(path, true)
-      : database(pathToFileURL(path).href + "?mode=ro&immutable=1", "immutable")
-  ).catch(() => undefined);
+  const db = await desktopIndex(home);
   if (!db) return [];
   try {
     db.exec("PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=30;");

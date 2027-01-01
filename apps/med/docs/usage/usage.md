@@ -27,10 +27,13 @@ month**, or **Custom** with two dates. The address keeps the range, such as
 - Pi's sessions (`~/.pi/agent/sessions`, or under `PI_CODING_AGENT_DIR`),
   whether Med ran them or not, each assistant message a request. A forked
   session copies its original's messages, and each counts once.
-- The other ACP sessions that Med ran, such as Antigravity's, from Med's file
-  of each session's updates (`<state>/sessions/<id>.jsonl`): each
-  `token_usage` update names its agent. Antigravity sessions that Med did not
-  run are not counted.
+- Antigravity Desktop conversations with local transcripts under
+  `~/.gemini/antigravity/brain`, including subagents. Each conversation's
+  step number counts once, even if Desktop keeps both a short and a full
+  transcript. Checkpoints without a model contribute tokens only.
+- ACP sessions run by Med, including the Antigravity CLI, from the
+  `token_usage` updates in `<state>/sessions/<id>.jsonl`. Med skips the
+  CLI's separate transcript store to avoid counting these sessions twice.
 
 Days are the Mac's days. Each request pays the list prices of its day, as in
 a thread's spend ([Spend and context](../SESSIONS.md#spend-and-context)). A

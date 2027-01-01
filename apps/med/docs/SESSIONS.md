@@ -607,7 +607,11 @@ file, so the next call reads only the new lines.
   30-minute rate. Gemini models have Google's prices (its `google` entry),
   with each price's date where it changes, such as Gemini 4 Carbon's on 1
   December 2026: a request pays the prices of its day.
-  An ACP agent keeps no transcript that Med reads, so Med logs its counts as
+  Antigravity Desktop records input, cached reads and output separately.
+  Its conversation ID and step number identify each request. The thread's
+  spend includes descendants linked in the Desktop index. The Usage page
+  reads each conversation once independently of its place in the tree.
+  For ACP sessions it runs, Med logs the counts as
   `token_usage` updates in the session's file (`owned-sessions.ts`): an ACP
   prompt result's `usage`, such as Antigravity's, is one turn at the
   session's model, which pays no long-context price; Med's bridge to Pi
