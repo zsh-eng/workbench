@@ -7,8 +7,9 @@ sending, and starting a thread are reminders only.
 
 In `⌘K`, use **Switch thread** for open threads and drafts. Choose
 [Resume thread](threads.md#resume-a-local-conversation) for a local agent
-conversation of any age. Tab opens the list, Enter opens a result and
-Backspace with an empty query returns to commands.
+conversation of any age. Tab opens the list. Inside Resume, Tab switches
+between **Desktop apps** and **All local** while keeping your search.
+Enter opens a result. Backspace with an empty query returns to commands.
 
 On Windows and Linux read `⌘` as Ctrl and `⌥` as Alt. The browser may keep
 some keys, including `⌘O` or `Ctrl+Tab`. Use the command palette in that case.

@@ -575,9 +575,10 @@ asks for an older session, or one that Med did not find, find it and make it
 a Med thread.
 
 `med thread find <words>` lists the sessions on this computer of any age,
-newest first. Each word must occur in the title, agent, first prompt, folder
-or ID. The reader can search the same transcripts with
-[Resume thread](usage/threads.md#resume-a-local-conversation) in `⌘K`.
+newest first. Each word must occur in the title, app, agent, first prompt,
+folder or ID. In `⌘K`, [Resume thread](usage/threads.md#resume-a-local-conversation)
+starts with desktop apps. Press Tab for **All local** to include CLI, Pi and
+unidentified sessions. The command line always searches all local sources.
 Each line has the session, the time of its last change, its folder, and its
 title, with tabs between them. A session that a thread holds ends with the
 thread's ID. `--json` gives all the details, and `--limit` the number of lines
