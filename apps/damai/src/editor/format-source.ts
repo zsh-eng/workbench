@@ -9,7 +9,7 @@ export type FormatRequest = {
   tabWidth: number;
   prefix: string;
 };
-export type FormatResult = { edits: Edit[] } | { error: string };
+export type FormatResult = { edits: Edit[] } | { error: string; invalidSyntax?: boolean };
 
 export async function formatSource({
   source,
@@ -31,8 +31,11 @@ export async function formatSource({
     output = await print(source, parser, tabWidth, prefix);
     if (marker && closesFence(output, marker))
       return { error: "Formatting would close the surrounding code block." };
-  } catch {
-    return { error: "Couldn’t safely format this text. Check the syntax and code fences." };
+  } catch (error) {
+    return {
+      error: "Couldn’t safely format this text. Check the syntax and code fences.",
+      invalidSyntax: error instanceof SyntaxError,
+    };
   }
   if (output === source) return { edits: [] };
   // Keep the original character IDs and positions of unchanged spans in

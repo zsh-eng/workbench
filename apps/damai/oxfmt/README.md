@@ -5,11 +5,18 @@ It doesn't load Node bindings, execute plugins or look for configuration files.
 Damai supplies the tab width, uses a 100-column target, preserves opaque
 examples, and handles embedded fences in TypeScript. The bridge accepts UTF-8
 language, a zero byte and UTF-8 source, and returns a byte length or -1.
-It has no host imports. When the cursor settles in a supported desktop fence,
-Damai can prepare the worker without sending any document text. Each command
-has exclusive use of its worker. At most one idle instance is kept for up to
-30 seconds between commands. Workers are discarded on error or after inputs
-of 128,000 UTF-16 units or more.
+It has no host imports.
+
+After a 150 ms pause in a supported top-level desktop fence, Damai starts
+the local worker. For fences up to 2,048 UTF-16 units it also prepares
+one CodeMirror change set. Larger blocks and whole notes are formatted on
+demand. Only an explicit command can apply edits. It checks the immutable
+document, fence and tab width before reusing a result. No note text goes
+over the network for formatting.
+
+Each request leases its own worker. At most one idle instance is kept
+for up to 30 seconds. Timeouts, worker failures and inputs of 128,000
+UTF-16 units or more discard the worker.
 
 When only separators change, the worker walks the matching text once and
 diffs mixed punctuation locally. It falls back to a bounded character diff

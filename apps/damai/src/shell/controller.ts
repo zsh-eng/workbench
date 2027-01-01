@@ -536,7 +536,7 @@ export class Controller extends Files {
       case "editor.formatNote": {
         const view = this.view;
         if (!view || s.mobile || settings.reading || entry?.id !== w.active) return;
-        this.bring(s.layout);
+        if (!view.hasFocus) this.bring(s.layout);
         return formatEditor(view, id === "editor.formatCode");
       }
       case "editor.save":

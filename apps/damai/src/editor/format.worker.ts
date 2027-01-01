@@ -1,7 +1,7 @@
 import { loadOxfmt } from "./oxfmt";
 import { formatSource, type FormatRequest, type FormatResult } from "./format-source";
 
-// Warm-up never receives document text. A failed fetch can be retried on demand.
+// Start loading even for large fences prepared without text. A failed fetch can be retried on demand.
 void loadOxfmt().catch(() => {});
 
 self.onmessage = async ({ data }: MessageEvent<FormatRequest>) => {

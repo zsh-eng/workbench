@@ -30,6 +30,6 @@ export function format(engine: Engine, language: string, input: string, tabWidth
   const start = engine.reserve(bytes.length);
   new Uint8Array(engine.memory.buffer, start, bytes.length).set(bytes);
   const length = engine.format(tabWidth);
-  if (length < 0) throw Error("Invalid source");
+  if (length < 0) throw new SyntaxError("Invalid source");
   return decoder.decode(new Uint8Array(engine.memory.buffer, engine.output(), length));
 }

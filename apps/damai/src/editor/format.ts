@@ -1,7 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
-import type { EditorState } from "@codemirror/state";
+import { ChangeSet, type EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { parsers } from "./format-languages";
 import type { FormatRequest, FormatResult } from "./format-source";
@@ -44,6 +44,7 @@ export function codeTarget(state: EditorState) {
 // replies. Only one instance is retained, and only briefly between commands.
 let idle: Worker | undefined;
 function discardIdle() {
+  prepared = undefined;
   idle?.terminate();
   idle = undefined;
   cancelExpiry();
@@ -61,6 +62,7 @@ function createWorker() {
 }
 
 function release(worker: Worker) {
+  if (document.hidden) prepared = undefined;
   if (idle || document.hidden) {
     worker.terminate();
     return;
@@ -72,29 +74,104 @@ function release(worker: Worker) {
   expiry = window.setTimeout(discardIdle, 30_000);
 }
 
+type Target = ReturnType<typeof codeTarget>;
+type Prepared = {
+  doc: WeakRef<EditorState["doc"]>;
+  target: Target;
+  tabWidth: number;
+  changes: Promise<ChangeSet | { error: string }>;
+};
+
+// A single snapshot across panes. Text is immutable, so document identity
+// plus the fence bounds and tab width also fix the language and indentation.
+let prepared: Prepared | undefined;
+let preparing = false;
+
+function plan(state: EditorState, target: Target, ahead = false) {
+  const { from, to, language, marker, prefix } = target;
+  const { doc, tabSize: tabWidth } = state;
+  if (
+    prepared?.doc.deref() === doc &&
+    prepared.target.from === from &&
+    prepared.target.to === to &&
+    prepared.tabWidth === tabWidth &&
+    prepared.target.language === language
+  )
+    return prepared.changes;
+
+  // Normalize all edits once, before dispatch. Keep the individual ranges
+  // so CodeMirror can map selections and Loro can retain character IDs.
+  const length = doc.length;
+  const changes = request({
+    source: state.sliceDoc(from, to),
+    language,
+    marker,
+    prefix,
+    tabWidth,
+  }).then((result) => {
+    if ("error" in result) return result;
+    return ChangeSet.of(
+      result.edits.map((edit) => ({
+        from: edit.from + from,
+        to: edit.to + from,
+        insert: edit.insert,
+      })),
+      length,
+    );
+  });
+  if (ahead) {
+    preparing = true;
+    prepared = { doc: new WeakRef(doc), target, tabWidth, changes };
+    void changes.then(
+      (result) => {
+        preparing = false;
+        if ("error" in result) prepared = undefined;
+      },
+      () => {
+        preparing = false;
+        prepared = undefined;
+      },
+    );
+  }
+  return changes;
+}
+
 // Keep WASM off the startup and typing paths. Check the syntax tree once the
 // cursor settles in an editable, supported fence, never on mobile or in prose.
 export const prepareFormat = EditorView.updateListener.of(
-  ({ view, focusChanged, selectionSet }) => {
-    if (idle || (!focusChanged && !selectionSet) || !view.hasFocus) return;
+  ({ view, focusChanged, selectionSet, docChanged, transactions }) => {
+    if ((!focusChanged && !selectionSet && !docChanged) || !view.hasFocus) return;
+    if (docChanged) prepared = undefined;
     window.clearTimeout(warmup);
+    if (transactions.some((tr) => tr.isUserEvent("input.format"))) return;
     warmup = window.setTimeout(() => {
-      if (idle || document.hidden || !view.hasFocus || view.state.readOnly || view.composing)
+      if (
+        preparing ||
+        active.has(view) ||
+        document.hidden ||
+        !view.hasFocus ||
+        view.state.readOnly ||
+        view.composing
+      )
         return;
       const node = fenceAtCursor(view.state);
       if (node?.parent?.name !== "Document" || !parsers.has(fenceLanguage(view.state, node)))
         return;
       try {
-        release(createWorker());
+        if (node.to - node.from <= 2048) {
+          void plan(view.state, codeTarget(view.state), true);
+        } else if (!idle) release(createWorker());
       } catch {
         // Explicit commands surface worker startup failures.
       }
-    }, 120);
+    }, 150);
   },
 );
 
 function request(data: FormatRequest): Promise<FormatResult> {
   window.clearTimeout(warmup);
+  // The snapshot and idle worker share an expiry. Drop both on a cache miss.
+  prepared = undefined;
   const worker = idle ?? createWorker();
   idle = undefined;
   cancelExpiry();
@@ -103,7 +180,9 @@ function request(data: FormatRequest): Promise<FormatResult> {
   return new Promise<FormatResult>((resolve, reject) => {
     timer = window.setTimeout(() => reject(Error("Formatting took too long.")), 5000);
     worker.onmessage = (e: MessageEvent<FormatResult>) => {
-      reusable = "edits" in e.data && data.source.length < 128_000;
+      // Syntax errors are common while typing. A normal reply leaves the
+      // engine usable. Timeouts and worker failures still discard it.
+      reusable = ("edits" in e.data || !!e.data.invalidSyntax) && data.source.length < 128_000;
       resolve(e.data);
     };
     worker.onerror = () => reject(Error("Couldn’t start the formatter."));
@@ -120,30 +199,20 @@ const active = new WeakSet<EditorView>();
 export async function formatEditor(view: EditorView, block: boolean) {
   if (active.has(view) || view.state.readOnly || view.composing) return;
   const { state } = view;
-  const { from, to, language, prefix, marker } = block
+  const target = block
     ? codeTarget(state)
-    : { from: 0, to: state.doc.length, language: "markdown", prefix: "", marker: undefined };
-  if (to - from > 512_000) throw Error("Format a smaller block of code.");
+    : { from: 0, to: state.doc.length, language: "markdown", prefix: "", marker: "" };
+  if (target.to - target.from > 512_000) throw Error("Format a smaller block of code.");
   active.add(view);
   try {
-    const result = await request({
-      source: state.sliceDoc(from, to),
-      language,
-      prefix,
-      marker,
-      tabWidth: state.tabSize,
-    });
+    const changes = await plan(state, target);
     if (!view.dom.isConnected || view.state.readOnly || view.dom.closest("[inert]")) return;
-    if (view.state.doc !== state.doc || view.composing)
+    if (view.state.doc !== state.doc || view.state.tabSize !== state.tabSize || view.composing)
       throw Error("The note changed. Run format again.");
-    if ("error" in result) throw Error(result.error);
-    if (result.edits.length)
+    if ("error" in changes) throw Error(changes.error);
+    if (!changes.empty)
       view.dispatch({
-        changes: result.edits.map((edit) => ({
-          ...edit,
-          from: edit.from + from,
-          to: edit.to + from,
-        })),
+        changes,
         annotations: isolateHistory.of("full"),
         userEvent: "input.format",
       });
