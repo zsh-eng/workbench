@@ -9,7 +9,7 @@ import QuartzCore
         setbuf(stdout, nil)
         _ = NSApplication.shared
         let fs = FileManager.default
-        let root = fs.temporaryDirectory.appendingPathComponent("FrameLink-test-\(UUID())")
+        let root = fs.temporaryDirectory.appendingPathComponent("Keeps-test-\(UUID())")
         let cache = root.appendingPathComponent("gallery-cache")
         try fs.createDirectory(at: cache, withIntermediateDirectories: true)
         defer { try? fs.removeItem(at: root) }

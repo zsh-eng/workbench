@@ -1,76 +1,27 @@
-# cmake -G Ninja -B build -DLIBFUJI_INCLUDE_CLI=ON && cmake --build build
-cmake_minimum_required(VERSION 3.10)
-set(CMAKE_EXPORT_COMPILE_COMMANDS 1)
-
-project(libfuji)
-option(LIBFUJI_SHARED "Build using shared libraries" OFF)
-option(LIBFUJI_INCLUDE_CLI "Include cli program for CI/testing" OFF)
-option(LIBFUJI_MODULE "Compile as libpak module" OFF)
-
-set(FUJI_CORE
-    lib/fuji.c
-    lib/tester.c
-    lib/data.c
-    lib/discovery.c
-    lib/fuji_usb.c
-    lib/plat.c
-    lib/exif.c
-)
-
-if(LIBFUJI_MODULE)
-    find_package(PkgConfig)
-    if(PKG_CONFIG_FOUND AND NOT ANDROID)
-        list(APPEND CMAKE_PREFIX_PATH "/usr/local")
-        pkg_check_modules(LIBPAK IMPORTED_TARGET GLOBAL libpak)
-        if(LIBPAK_FOUND)
-            add_library(pak ALIAS PkgConfig::LIBPAK)
-        endif()
-    endif()
-    set(FUJI_CORE ${FUJI_CORE} lib/module.c lib/bluetooth.c)
-endif()
-
+cmake_minimum_required(VERSION 3.15)
+project(KeepsCameraWorker LANGUAGES C)
 include(CTest)
-if(BUILD_TESTING AND LIBFUJI_INCLUDE_CLI)
-    add_executable(fuji-gallery-fake tests/gallery_session_fake.c lib/gallery_session.c)
-    target_link_libraries(fuji-gallery-fake PRIVATE fuji)
-    add_executable(fuji-handles-test tests/gallery_handles_test.c lib/gallery_handles.c)
-    target_link_libraries(fuji-handles-test PRIVATE fuji)
+
+# Only the Mac helper uses C. Keep its pinned Wi-Fi backend offline-buildable.
+set(pict CameraWorker/vendor/libpict/src)
+set(fuji CameraWorker/vendor/libfuji/lib)
+add_library(camera_ptp STATIC
+    ${pict}/operations.c ${pict}/packet.c ${pict}/enums.c ${pict}/data.c
+    ${pict}/enum_dump.c ${pict}/lib.c ${pict}/conv.c ${pict}/generic.c
+    ${pict}/transport.c ${pict}/ip.c ${pict}/no_usb.c CameraWorker/no_usb_support.c)
+target_include_directories(camera_ptp PUBLIC ${pict})
+target_compile_definitions(camera_ptp PRIVATE VERBOSE)
+add_library(camera_fuji STATIC
+    ${fuji}/fuji.c ${fuji}/data.c ${fuji}/plat.c ${fuji}/exif.c)
+target_include_directories(camera_fuji PUBLIC ${fuji} CameraWorker)
+target_link_libraries(camera_fuji PUBLIC camera_ptp)
+add_executable(libfuji-cli CameraWorker/cli.c CameraWorker/gallery_session.c
+    CameraWorker/gallery_handles.c)
+target_link_libraries(libfuji-cli PRIVATE camera_fuji)
+if(BUILD_TESTING)
+    add_executable(fuji-gallery-fake tests/gallery_session_fake.c CameraWorker/gallery_session.c)
+    target_link_libraries(fuji-gallery-fake PRIVATE camera_fuji)
+    add_executable(fuji-handles-test tests/gallery_handles_test.c CameraWorker/gallery_handles.c)
+    target_link_libraries(fuji-handles-test PRIVATE camera_fuji)
     add_test(NAME gallery-handles COMMAND fuji-handles-test)
-endif()
-
-if(NOT TARGET fp)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/fp ${CMAKE_CURRENT_BINARY_DIR}/fp)
-endif()
-
-if(NOT TARGET libpict)
-    option(PTP_DEFAULT_LOGGING "Include default log/panic/error implementation" OFF)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/libpict ${CMAKE_CURRENT_BINARY_DIR}/libpict)
-endif()
-
-if(LIBFUJI_SHARED)
-    add_library(fuji SHARED ${FUJI_CORE})
-else()
-    add_library(fuji STATIC ${FUJI_CORE})
-endif()
-target_compile_options(fuji
-    PRIVATE -Wall -Wshadow -Wcast-qual -Wpedantic -Werror=incompatible-pointer-types -Werror=deprecated-declarations
-)
-
-target_include_directories(fuji PUBLIC ${PROJECT_SOURCE_DIR}/lib)
-target_link_libraries(fuji PUBLIC libpict fp)
-if(TARGET pakrt)
-    target_link_libraries(fuji PUBLIC pakrt)
-endif()
-if(TARGET pak)
-    target_link_libraries(fuji PUBLIC pak)
-endif()
-
-if(LIBFUJI_INCLUDE_CLI)
-    add_executable(libfuji-cli
-        lib/cli.c
-        lib/gallery_session.c
-        lib/gallery_handles.c
-        lib/jank.c
-    )
-    target_link_libraries(libfuji-cli PUBLIC fuji)
 endif()

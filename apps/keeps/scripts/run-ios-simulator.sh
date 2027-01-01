@@ -6,11 +6,11 @@ bundle=local.libfuji.FrameLink
 if [[ "${1:-}" == "--skip-build" ]]; then
     shift
 else
-    xcodebuild -quiet -project ios/FrameLink.xcodeproj -scheme FrameLink \
+    xcodebuild -quiet -project ios/Keeps.xcodeproj -scheme Keeps \
         -configuration Debug -destination 'generic/platform=iOS Simulator' \
         -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
 fi
-xcrun simctl install "$device" build/ios/Build/Products/Debug-iphonesimulator/FrameLink.app
+xcrun simctl install "$device" build/ios/Build/Products/Debug-iphonesimulator/Keeps.app
 container="$(xcrun simctl get_app_container "$device" "$bundle" data)"
 source_dir="$HOME/Library/Application Support/FujiGalleryPrototype/gallery-cache"
 if [[ -f "$source_dir/gallery.json" ]]; then

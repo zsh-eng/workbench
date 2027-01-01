@@ -1,0 +1,2 @@
+// Optional per-developer team. Xcode can also choose signing in the UI.
+#include? "Signing.local.xcconfig"

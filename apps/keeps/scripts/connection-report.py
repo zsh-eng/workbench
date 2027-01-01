@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize local Frame Link timing traces. No network or camera access."""
+"""Summarize local Keeps timing traces. No network or camera access."""
 import argparse
 from collections import defaultdict
 import json
@@ -74,7 +74,7 @@ def main():
         elif path.is_file():
             files.add(path)
     if not files:
-        print("No traces yet. Start a connection in Frame Link.")
+        print("No traces yet. Start a connection in Keeps.")
         return
     groups = defaultdict(list)
     print("Elapsed milliseconds from Connect")

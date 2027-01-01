@@ -1,4 +1,4 @@
-// Offline miniature for Frame Link. Run scripts/render-camera.sh from the repo root.
+// Offline miniature for Keeps. Run scripts/render-camera.sh from apps/keeps.
 // Orthographic rays through a model in body half-width units. Y up, Z toward lens.
 #include <algorithm>
 #include <cmath>

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-WORKER = Path(__file__).resolve().parents[1] / os.getenv('FUJI_BUILD_DIR', 'build') / 'fuji-gallery-fake'
+WORKER = Path(__file__).resolve().parents[1] / os.getenv('FUJI_BUILD_DIR', 'build/mac-worker') / 'fuji-gallery-fake'
 
 
 class SessionTests(unittest.TestCase):
