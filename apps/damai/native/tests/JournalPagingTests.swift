@@ -74,6 +74,15 @@ enum JournalPagingTests {
     }
 
     private static func travel() {
+        for shift: CGFloat in [-620, -250, 250, 620] {
+            let end: CGFloat = 830
+            for step in -2...102 {
+                let displacement = shift * CGFloat(step) / 100
+                let y = JournalViewport.interruptedOffset(target: end, translation: displacement, shift: shift)
+                let clamped = min(100, max(0, step))
+                precondition(abs(y - (end - shift * CGFloat(clamped) / 100)) < 0.001)
+            }
+        }
         // The status area and composer stay still while partial rows join.
         // Test both directions with one-line rows, short lists, fractional
         // offsets and messages many screens tall (bounded outgoing snapshots).
@@ -153,7 +162,37 @@ enum JournalPagingTests {
         }
     }
 
+    private static func paging() {
+        for count in [1, 2, 10, 39, 40, 121, 159, 160] {
+            for added in 0...40 {
+                let old = Array(0..<count)
+                for newer in [false, true] {
+                    let combined = newer ? Array(0..<(count + added)) : Array(-added..<count)
+                    let next = Array(newer ? combined.suffix(160) : combined.prefix(160))
+                    for reversed in [false, true] {
+                        let change = JournalPageChange(count: count, adding: added, dropping: combined.count - next.count,
+                                                       atTop: newer == reversed)
+                        let shown = reversed ? Array(old.reversed()) : old
+                        let target = reversed ? Array(next.reversed()) : next
+                        var result = shown
+                        result.removeSubrange(change.deleted)
+                        result.insert(contentsOf: target[change.inserted], at: change.inserted.lowerBound)
+                        precondition(result == target && result.count <= 160)
+                        for i in target.indices {
+                            if let source = change.unchangedLayout(at: i) {
+                                precondition(shown[source-1...source+1].elementsEqual(target[i-1...i+1]))
+                            } else if change.retained.contains(i) {
+                                precondition(i == change.retained.first || i == change.retained.last)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     static func main() {
+        paging()
         messageMenu()
         bubbleSizing()
         travel()
@@ -250,6 +289,36 @@ enum JournalPagingTests {
         precondition(requests([24, 0, 4799, 4800, 4795], span: 4800) == [.top, .bottom])
         precondition(requests([550, 551, 1300], span: 1850, ahead: 550).isEmpty)
         precondition(requests([400, 0, 475], span: 475, ahead: 550) == [.top, .bottom])
+        // On short timelines the entire viewport fits inside the prefetch
+        // distance. A spring back to the live edge must not reload the list.
+        // The document index has the opposite physical order.
+        for span: CGFloat in [0, 10, 803, 1950] {
+            let spring: [CGFloat] = [0, 24, 96, 123, 83, 30, 8, 1, 0.25, 0, -0.33]
+            let down = spring.map { span + $0 }
+            let up = spring.map { -$0 }
+            precondition(requests(down, span: span, ahead: 2300, bottom: false).isEmpty)
+            precondition(requests(up, span: span, ahead: 2300, top: false).isEmpty)
+            precondition(requests(down + [span - 8], span: span, ahead: 2300, bottom: false) == [.top])
+            precondition(requests(up + [8], span: span, ahead: 2300, top: false) == [.bottom])
+            for y in down + up {
+                // UIKit owns every sample, even if the keyboard changes
+                // height mid-gesture or the last layout follows release.
+                for resized in [true, false] {
+                    precondition(JournalViewport.layoutOffset(previous: y, latest: span, reflow: false,
+                                                              resized: resized, moving: true) == nil)
+                }
+                precondition(JournalViewport.layoutOffset(previous: y, latest: span, reflow: false,
+                                                          resized: false, moving: false) == nil)
+            }
+        }
+        // Real keyboard resizes while stationary and rotation (fresh
+        // measurements) must still pin or preserve a reading position.
+        for pin: CGFloat? in [nil, 240] {
+            precondition(JournalViewport.layoutOffset(previous: 123, latest: pin, reflow: false,
+                                                      resized: true, moving: false) == (pin ?? 123))
+            precondition(JournalViewport.layoutOffset(previous: 123, latest: pin, reflow: true,
+                                                      resized: false, moving: true) == (pin ?? 123))
+        }
         // Vary the height, the scroll buffer and the number of rows
         // offered by the store. The oldest measured row is the only one
         // that loses a neighbor. No partially loaded page skips history.

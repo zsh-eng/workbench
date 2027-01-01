@@ -24,6 +24,12 @@ struct SidebarTravelTests {
                 let x = SidebarTravel.offset(start: 0, delta: dx, width: width)
                 precondition(x >= last && x < width + 14)
                 if dx >= 0 && dx <= width { precondition(x == dx) }
+                let caught = SidebarTravel.offset(start: x, delta: 0, width: width)
+                precondition(abs(x - caught) < 0.001)
+                if dx >= 10 {
+                    let reverse = SidebarTravel.offset(start: x, delta: -10, width: width)
+                    precondition(reverse == x - 10)
+                }
                 last = x
             }
         }

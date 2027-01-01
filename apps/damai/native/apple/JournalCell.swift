@@ -69,11 +69,12 @@ import UIKit
 
 @MainActor
 struct JournalLayout {
-    let row: JournalEntry
+    var row: JournalEntry
     let day: String?
     let time: String
     let text: NSAttributedString
     let linkRanges: [NSRange]
+    fileprivate let prose: JournalProse?
     let transcriptVisible: Bool
     let font: UIFont
     let clockFont: UIFont
@@ -107,7 +108,7 @@ struct JournalLayout {
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
         self.font = font
         clockFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11.5), maximumPointSize: 18, compatibleWith: traits)
-        let speech = transcript ? item.body.transcript ?? "" : ""
+        let speech = transcript ? item.transcript ?? "" : ""
         transcriptVisible = !speech.isEmpty
         let caption = kind == .document ? "" : item.body.text
         let source = transcriptVisible ? speech + (caption.isEmpty ? "" : "\n\n" + caption) : caption
@@ -209,8 +210,16 @@ struct JournalLayout {
         let contentY: CGFloat = quoteHeight > 0 ? 6 + quoteHeight + 5 : (isMedia ? 2 : 6)
         let mediaWidth = mediaSize.width - (isMedia ? 2 * inset - 4 : 0)
         let minimum = max(mediaWidth, quoteHeight > 0 ? min(maxText, 222) : 0)
-        let measured = Self.measure(raw, width: maxText, minimum: minimum, stamp: stampWidth,
+        let measured: JournalBubbleText.Fit
+        if links.isEmpty, badge == nil, JournalProse.supports(content),
+           let plain = JournalProse(raw, width: maxText, minimum: minimum, stamp: stampWidth) {
+            measured = plain.fit
+            prose = plain
+        } else {
+            measured = Self.measure(raw, width: maxText, minimum: minimum, stamp: stampWidth,
                                     prose: badge == nil && links.isEmpty)
+            prose = nil
+        }
         let bodyWidth = measured.width
         var bodyHeight: CGFloat = measured.height
         var y = contentY
@@ -268,28 +277,8 @@ struct JournalLayout {
                 return .init(widest: width, trailing: width, height: ceil(fit.height), lines: 1, rtl: true)
             }
             layout.ensureLayout(for: layout.documentRange)
-            var widest: CGFloat = 0, maxY: CGFloat = 0
-            var count = 0, range = NSRange()
-            var last = CGRect.zero
-            layout.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-                let frame = fragment.layoutFragmentFrame
-                maxY = max(maxY, frame.maxY)
-                for line in fragment.textLineFragments {
-                    // TextKit may append an empty insertion line. It can
-                    // contribute height but never replace the last glyph.
-                    guard line.characterRange.length > 0, line.typographicBounds.width > 0 else { continue }
-                    count += 1
-                    range = line.characterRange
-                    last = line.typographicBounds.offsetBy(dx: frame.minX, dy: frame.minY)
-                    // A right-aligned paragraph's origin is not part of its intrinsic width.
-                    widest = max(widest, last.width)
-                    maxY = max(maxY, last.maxY)
-                }
-                return true
-            }
-            let rtl = last.isEmpty || last.minX > 0.5 || probe.baseWritingDirection(for: probe.endOfDocument, in: .backward) == .rightToLeft
-            return .init(widest: widest, trailing: ceil(last.maxX), height: ceil(max(maxY, fit.height)),
-                         lines: count, rtl: rtl, last: range)
+            return JournalBubbleText.lines(in: layout, minimumHeight: fit.height,
+                rightToLeft: probe.baseWritingDirection(for: probe.endOfDocument, in: .backward) == .rightToLeft)
         }
     }
 
@@ -318,6 +307,114 @@ struct JournalLayout {
         path.addArc(withCenter: CGPoint(x: radius, y: radius), radius: radius, startAngle: .pi, endAngle: 1.5 * .pi, clockwise: true)
         path.close()
         return path
+    }
+}
+
+// Static prose uses one TextKit layout for sizing, display and search.
+// Keep these in the loaded page only. No offscreen bitmaps or global text cache.
+@MainActor
+private final class JournalProse {
+    private let storage = NSTextContentStorage()
+    private let manager = NSTextLayoutManager()
+    private let container = NSTextContainer(size: .zero)
+
+    // Different fallback fonts can change line metrics on an attached
+    // UITextView. Keep links, mixed scripts, emoji and long messages on
+    // that path. Bound each backing surface even at accessibility sizes.
+    static func supports(_ text: String) -> Bool {
+        guard !text.isEmpty, text.utf8.count <= 480, text.last != "\n" else { return false }
+        return text.unicodeScalars.allSatisfy {
+            switch $0.value {
+            case 10, 32...126, 0x00A0...0x00AC, 0x00AE...0x00FF,
+                 0x2013...0x2014, 0x2018...0x2019, 0x201C...0x201D, 0x2026: return true
+            default: return false
+            }
+        }
+    }
+
+    let fit: JournalBubbleText.Fit
+
+    init?(_ string: NSAttributedString, width: CGFloat, minimum: CGFloat, stamp: CGFloat) {
+        storage.textStorage = NSTextStorage(attributedString: string)
+        container.lineFragmentPadding = 0
+        manager.textContainer = container
+        storage.addTextLayoutManager(manager)
+        fit = JournalBubbleText.fit(limit: width, minimum: minimum, stamp: stamp, prose: string.string) {
+            [manager, container] proposed in
+            container.size.width = proposed
+            return JournalBubbleText.lines(in: manager, minimumHeight: 0, rightToLeft: false)
+        }
+        // Cap each backing layer. A rejected narrower fit must be
+        // restored before either painting or locating a search match.
+        guard fit.height > 0, fit.height <= 640 else { return nil }
+        if container.size.width != fit.width { container.size.width = fit.width }
+    }
+
+    func segments(_ match: NSRange, visit: (CGRect) -> Void) {
+        guard let start = storage.location(storage.documentRange.location, offsetBy: match.location),
+              let end = storage.location(start, offsetBy: match.length),
+              let range = NSTextRange(location: start, end: end) else { return }
+        manager.enumerateTextSegments(in: range, type: .selection, options: [.rangeNotRequired]) { _, rect, _, _ in
+            if !rect.isEmpty { visit(rect) }
+            return true
+        }
+    }
+
+    func draw(in context: CGContext) {
+        manager.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
+            fragment.draw(at: fragment.layoutFragmentFrame.origin, in: context)
+            return true
+        }
+    }
+}
+
+private final class JournalTextCanvas: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isOpaque = false
+        accessibilityTraits = .staticText
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: JournalTextCanvas, _) in
+            view.setNeedsDisplay()
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    var prose: JournalProse? {
+        didSet { if oldValue !== prose { setNeedsDisplay() } }
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        prose?.draw(in: context)
+    }
+}
+
+private extension JournalBubbleText {
+    static func lines(in layout: NSTextLayoutManager, minimumHeight: CGFloat,
+                      rightToLeft: @autoclosure () -> Bool) -> Self {
+        var widest: CGFloat = 0, maxY: CGFloat = 0
+        var count = 0, range = NSRange()
+        var last = CGRect.zero
+        layout.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            maxY = max(maxY, frame.maxY)
+            for line in fragment.textLineFragments {
+                // TextKit may append an empty insertion line. It can
+                // contribute height but never replace the last glyph.
+                guard line.characterRange.length > 0, line.typographicBounds.width > 0 else { continue }
+                count += 1
+                range = line.characterRange
+                last = line.typographicBounds.offsetBy(dx: frame.minX, dy: frame.minY)
+                // A right-aligned paragraph's origin is not part of its intrinsic width.
+                widest = max(widest, last.width)
+                maxY = max(maxY, last.maxY)
+            }
+            return true
+        }
+        let rtl = last.isEmpty || last.minX > 0.5 || rightToLeft()
+        return .init(widest: widest, trailing: ceil(last.maxX), height: ceil(max(maxY, minimumHeight)),
+                     lines: count, rtl: rtl, last: range)
     }
 }
 
@@ -449,7 +546,9 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     let day = JournalDatePill()
     private weak var timeline: JournalView?
     private let stamp = UILabel()
-    private let label = JournalText.message()
+    private let canvas = JournalTextCanvas()
+    private var rich: JournalText?
+    private var label: UIView { rich ?? canvas }
     private var media: UIView?
     private var layout: JournalLayout?
     var onExpand: ((JournalRecord) -> Void)?
@@ -472,8 +571,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         contentView.addSubview(bubble)
         bubble.layer.addSublayer(shape)
         _ = swipe
-        label.delegate = self
-        bubble.addSubview(label)
+        bubble.addSubview(canvas)
         bubble.addSubview(stamp)
         stamp.clipsToBounds = true
         stamp.adjustsFontSizeToFitWidth = true
@@ -500,15 +598,23 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     private func passage(_ result: JournalPassage) -> UIBezierPath? {
         let match = result.range
         guard !label.isHidden, let layout, layout.row.event.id == result.revision,
-              layout.badge == nil, NSMaxRange(match) <= layout.text.length,
+              layout.badge == nil, NSMaxRange(match) <= layout.text.length else { return nil }
+        let path = UIBezierPath()
+        func append(_ rect: CGRect) {
+            let frame = self.label.convert(rect, to: bubble).insetBy(dx: -1.5, dy: 0)
+            path.append(UIBezierPath(roundedRect: frame, cornerRadius: 3.5))
+        }
+        if let prose = layout.prose {
+            prose.segments(match, visit: append)
+            return path.isEmpty ? nil : path
+        }
+        guard let label = rich,
               let start = label.position(from: label.beginningOfDocument, offset: match.location),
               let end = label.position(from: start, offset: match.length),
               let range = label.textRange(from: start, to: end) else { return nil }
         label.layoutIfNeeded()
-        let path = UIBezierPath()
         for fragment in label.selectionRects(for: range) where !fragment.rect.isEmpty {
-            let frame = label.convert(fragment.rect, to: bubble).insetBy(dx: -1.5, dy: 0)
-            path.append(UIBezierPath(roundedRect: frame, cornerRadius: 3.5))
+            append(fragment.rect)
         }
         return path.isEmpty ? nil : path
     }
@@ -540,6 +646,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         timeline = nil
         mark?.removeFromSuperlayer()
         layout = nil
+        canvas.prose = nil
         swipe.clear()
         quote?.display(nil, host: nil)
         stamp.accessibilityCustomActions = nil
@@ -646,10 +753,25 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         shape.path = layout.outline().cgPath
         shape.fillColor = JournalChrome.bubble.resolvedColor(with: traitCollection).cgColor
         CATransaction.commit()
-        if !reuse || label.attributedText != layout.text { label.attributedText = layout.text }
-        label.isHidden = layout.messageFrame.height == 0
-        label.frame = layout.messageFrame
-        label.linkRanges = layout.linkRanges
+        canvas.prose = layout.prose
+        if layout.prose != nil || layout.text.length == 0 {
+            rich?.removeFromSuperview()
+            rich = nil
+            canvas.isHidden = layout.text.length == 0
+            canvas.frame = layout.messageFrame
+        } else {
+            canvas.isHidden = true
+            let text = rich ?? JournalText.message()
+            if rich == nil {
+                rich = text
+                text.delegate = self
+                bubble.insertSubview(text, belowSubview: stamp)
+            }
+            if !reuse || text.attributedText != layout.text { text.attributedText = layout.text }
+            text.frame = layout.messageFrame
+            text.linkRanges = layout.linkRanges
+        }
+        let label = self.label
         // A non-scrolling UITextView that delegates all its hit testing to
         // the bubble may disappear from the accessibility tree. Keep actual
         // links exposed as separate system text items.
@@ -713,7 +835,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         }
         focus.accessibilityCustomActions = (focus.accessibilityCustomActions ?? []) + [replyAction, actions]
         if let player = media as? JournalSound {
-            player.setTranscription(event, host: host, expanded: layout.transcriptVisible)
+            player.setTranscription(layout.row, host: host, expanded: layout.transcriptVisible)
             // UITableView caches the controls of a captionless recording.
             // Rebuild the VoiceOver order when its transcript appears.
             var reading: [UIView] = day.isHidden ? [] : [day]

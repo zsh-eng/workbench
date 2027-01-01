@@ -8,7 +8,6 @@ import MapKit
 import Photos
 import PhotosUI
 import UIKit
-import WebKit
 #endif
 
 // Leave visual gaps to FlowLayout. In particular three fractional point
@@ -220,58 +219,6 @@ enum JournalClips {
 }
 
 #if os(iOS)
-@MainActor
-final class JournalCapture: NSObject, WKScriptMessageHandlerWithReply {
-    private weak var browser: Browser?
-    private var active: JournalSession?
-
-    init(_ browser: Browser) {
-        self.browser = browser
-        super.init()
-        Task.detached(priority: .utility) { JournalClips.firstLaunch }
-        browser.web.configuration.userContentController.addScriptMessageHandler(
-            self, contentWorld: .page, name: "damaiCapture"
-        )
-    }
-
-    func reset() {
-        active?.cancel()
-        active = nil
-    }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
-        guard let browser, browser.accepts(message), let body = message.body as? [String: Any],
-              let token = body["session"] as? String, let id = UUID(uuidString: token),
-              let op = body["op"] as? String else {
-            reply(nil, "This page cannot capture journal attachments.")
-            return
-        }
-        if op == "cancel" {
-            if active?.id == id { reset() }
-            reply(true, nil)
-            return
-        }
-        if ["photos", "camera", "record", "location"].contains(op) {
-            guard active == nil, let host = browser.activeHost, host.presentedViewController == nil,
-                  browser.web.window?.windowScene?.activationState == .foregroundActive else {
-                reply(nil, "Return to Damai and finish the current attachment first.")
-                return
-            }
-            let session = JournalSession(id, host: host)
-            active = session
-            if op != "record" { browser.web.endEditing(true) }
-            session.start(op, reply)
-            return
-        }
-        guard let active, active.id == id else {
-            reply(nil, "This capture has ended.")
-            return
-        }
-        active.receive(op, body, reply)
-    }
-}
-
 /// A distinct delegate per request keeps callbacks from a dismissed picker,
 /// delayed permission prompt or retired document out of the next session.
 /// Photos can deliver a large iCloud resource in pieces. Keep the same bound
@@ -322,6 +269,9 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
         defer { attachment = nil }
         return attachment
     }
+    var onLevels: (@MainActor @Sendable ([Double]) -> Void)?
+    var onWords: (@MainActor @Sendable (String) -> Void)?
+    private(set) var audioSummary: JournalAudioSummary?
     private var voice: JournalVoice?
     // AVAudioSession belongs to the process, even across document resets.
     private(set) static var releasingAudio: Task<Void, Never>?
@@ -424,7 +374,12 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
             answer(nil, "Allow \(permission) access for Damai in Settings to continue.")
             return
         }
-        if !camera { await Self.releasingAudio?.value }
+        if !camera {
+            await Self.releasingAudio?.value
+            // beginCapture already reserved the microphone. Let a cancelled
+            // playback restore the process-wide category before taking it.
+            await JournalPlaybackLane.waitForRelease()
+        }
         // On first grant the system prompt can still be leaving the screen.
         for _ in 0..<20 {
             if cancelled || host?.viewIfLoaded?.window?.windowScene?.activationState != .foregroundInactive { break }
@@ -446,7 +401,7 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
             let voice = JournalVoice()
             self.voice = voice
             do {
-                try await voice.start()
+                try await voice.start(levels: onLevels, words: onWords)
                 answer(true)
             } catch {
                 answer(nil, "Recording could not start. Check your microphone and try again.")
@@ -486,8 +441,9 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
             Task {
                 defer { self.voice = nil }
                 do {
-                    let clip = try await voice.finish()
+                    let (clip, summary) = try await voice.finish()
                     guard !cancelled else { return }
+                    audioSummary = summary
                     attachment = clip
                     answer(clip.data.count)
                 } catch { answer(nil, error.localizedDescription) }
@@ -624,13 +580,19 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
 /// AVAudioSession setup, encoding and file reads stay off the UI thread.
 /// Interruption freezes a partial clip. Only an explicit Stop exports it.
 private actor JournalVoice {
-    private var recorder: AVAudioRecorder?
+    private var engine: AVAudioEngine?
+    private var writer: JournalAudioWriter?
+    private var summary: JournalAudioSummary?
+    #if DAMAI_EMBED_TINYASR
+    private var live: JournalLiveTranscriber?
+    #endif
     private var observers: [NSObjectProtocol] = []
     private var restore: (() -> Void)?
     private var frozen = false
     private let url = JournalClips.directory.appendingPathComponent(UUID().uuidString + ".m4a")
 
-    func start() throws {
+    func start(levels: (@MainActor @Sendable ([Double]) -> Void)?,
+               words: (@MainActor @Sendable (String) -> Void)?) throws {
         guard !frozen else { throw JournalCaptureError("Recording cancelled.") }
         _ = JournalClips.firstLaunch
         try FileManager.default.createDirectory(at: JournalClips.directory, withIntermediateDirectories: true)
@@ -658,16 +620,34 @@ private actor JournalVoice {
                 try? audio.setCategory(prior.0, mode: prior.1, options: prior.2)
             }
             try audio.setActive(true)
-            let recorder = try AVAudioRecorder(url: url, settings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: 24_000,
-                AVNumberOfChannelsKey: 1,
-                AVEncoderBitRateKey: 64_000,
-            ])
-            self.recorder = recorder
-            recorder.isMeteringEnabled = true
-            // Two hours at 64 kbps leaves room for the container below 64 MiB.
-            guard recorder.record(forDuration: 7200) else { throw JournalCaptureError("The microphone is busy.") }
+            // Resolve the actual route after activation. A stale format
+            // passed to installTap can raise an Objective-C exception.
+            let engine = AVAudioEngine()
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.channelCount > 0, format.sampleRate > 0,
+                  format.sampleRate == input.inputFormat(forBus: 0).sampleRate,
+                  format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
+                throw JournalCaptureError("No available microphone.")
+            }
+            var recognize: (@Sendable ([Float]) -> Void)?
+            #if DAMAI_EMBED_TINYASR
+            if let words, let resources = Bundle.main.resourceURL {
+                let stream = JournalLiveTranscriber(models: resources.appending(path: "TinyASR"), onText: words)
+                live = stream
+                recognize = { @Sendable samples in stream.push(samples) }
+            }
+            #endif
+            let writer = try JournalAudioWriter(url: url, sampleRate: format.sampleRate, points: { points in
+                if let levels { DispatchQueue.main.async { levels(points) } }
+            }, recognize: recognize)
+            self.writer = writer
+            self.engine = engine
+            input.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, _ in
+                writer.push(buffer)
+            }
+            engine.prepare()
+            try engine.start()
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete],
                                                   ofItemAtPath: url.path)
         } catch {
@@ -681,17 +661,22 @@ private actor JournalVoice {
         frozen = true
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
-        recorder?.stop()
-        recorder = nil
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
+        #if DAMAI_EMBED_TINYASR
+        live?.cancel()
+        live = nil
+        #endif
+        summary = writer?.close()
+        writer = nil
         restore?()
         restore = nil
     }
 
     func level() -> Double? {
-        guard let recorder, recorder.isRecording else { freeze(); return nil }
-        recorder.updateMeters()
-        let decibels = Double(recorder.averagePower(forChannel: 0))
-        return decibels.isFinite ? min(1, max(0, (decibels + 52) / 46)) : 0
+        guard engine?.isRunning == true, let level = writer?.level else { freeze(); return nil }
+        return level
     }
 
     func cancel() {
@@ -699,15 +684,15 @@ private actor JournalVoice {
         try? FileManager.default.removeItem(at: url)
     }
 
-    func finish() throws -> JournalAttachment {
+    func finish() throws -> (JournalAttachment, JournalAudioSummary) {
         freeze()
         defer { try? FileManager.default.removeItem(at: url) }
-        guard let file = try? AVAudioFile(forReading: url), file.length > 0 else {
+        guard let summary, let file = try? AVAudioFile(forReading: url), file.length > 0 else {
             throw JournalCaptureError("No audio was recorded. Try recording again.")
         }
         let bytes = try JournalAttachment.read(url, limit: JournalAttachment.voiceLimit)
-        return JournalAttachment(data: bytes, preview: nil, name: "Voice.m4a", type: "audio/mp4",
-                                 modified: Date(), takenAt: nil, dimensions: nil)
+        return (JournalAttachment(data: bytes, preview: nil, name: "Voice.m4a", type: "audio/mp4",
+                                 modified: Date(), takenAt: nil, dimensions: nil), summary)
     }
 }
 

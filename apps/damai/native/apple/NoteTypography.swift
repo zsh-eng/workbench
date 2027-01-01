@@ -459,7 +459,7 @@ final class NoteTypography {
         var start: Int
         let source: String
         let size: CGSize
-        let image: UIImage
+        let image: NoteArtwork
     }
 
     private struct Picture: Hashable {

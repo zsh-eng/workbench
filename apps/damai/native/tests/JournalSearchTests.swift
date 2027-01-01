@@ -117,6 +117,16 @@ struct JournalSearchTests {
             return try await store.passage(doc.event, query: "needle")
         }
         do { _ = try await offscreen.value; throw Failed(line: #line) } catch is CancellationError {}
+        let local = JournalBody(kind: .voice, text: "Coffee", file: audio, duration: 600, peaks: [])
+        let message = try await store.send(JournalDraft(body: local), replacing: nil, files: [audio.digest: data])
+        _ = try await store.recognize(message.event) { _ in "Quiet morning" }
+        let words = try await store.search("quiet", kind: .voice, edge: nil, limit: 2)
+        guard let result = words.first, let speechHit = JournalPassage(result.entry, query: "quiet"),
+              let captionHit = JournalPassage(result.entry, query: "coffee") else { throw Failed(line: #line) }
+        try check(try highlighted(result.snippet) == "Quiet")
+        try check(result.entry.event == message.event && result.entry.body.transcript == nil)
+        try check(speechHit.range == NSRange(location: 0, length: 5))
+        try check(captionHit.range == NSRange(location: "Quiet morning".utf16.count + 2, length: 6))
         print("Journal search passed metadata, document, Unicode, paging and cancellation checks")
     }
 }

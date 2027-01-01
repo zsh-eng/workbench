@@ -131,6 +131,46 @@ origin. HTTPS and loopback HTTP are accepted. No wildcard, path or trailing
 slash is allowed. Browser local-network restrictions still apply. Restart
 without both flags to disable pairing. A paired client has full hub access.
 
+## Pair native Notes
+
+The iPhone and iPad client performs one sync per request. It never picks up
+a previous web connection automatically. Fieldwork stays local. Journal has
+[its own pairing and backup](JOURNAL.md). The Notes hub can read the whole
+paired vault including Trash, previous versions and attachments.
+
+1. Use the private token file described above and start the hub with
+   `--allow-origin https://notes.damai.invalid --token-file "$DAMAI_HOME/pair-token"`.
+   The allowlisted value identifies the native client. It is not the server address.
+2. The hub only listens on loopback. On a phone you need a trusted private
+   HTTPS endpoint forwarding `/api/` to that listener. Keep the upstream
+   loopback Host header, require the native Origin and bearer token, and
+   reject unauthenticated requests before forwarding. Do not expose the
+   loopback server's same-origin browser route. HTTP loopback is for local
+   development, including the simulator.
+3. Open a personal vault, choose **Sync Notes…**, enter the HTTPS origin
+   and key, then choose **Review connection…**. Verify the address and hub
+   ID before confirming. To mirror an existing hub, start with an empty
+   personal vault. Independently imported files have different identities.
+   Matching paths alone never authorize an overwrite.
+4. Subsequent passes use **Sync now**. The key stays in memory while the
+   panel is open. The vault pins the origin and hub ID. A different hub
+   requires a separate vault. A cancelled sync may have committed some
+   changes. Repeating it safely replays any partial page.
+
+Each file stores an acknowledgement for the current pairing generation
+alongside its local text and Loro snapshot. An edit clears that receipt
+atomically. A delayed upload response cannot clear a newer revision.
+Incoming files are checked against their length and SHA-256 before
+publishing the note. A pull cursor advances only after the page is durable.
+
+After restoring an older hub backup, make an independent copy first. The
+server rejects a cursor ahead of its highest sequence. A restored database
+with the same identity can eventually pass the old sequence undetected.
+Enter your key and choose **Sync options → Rescan vault…** to reconcile
+from the beginning and offer all local revisions to that hub again.
+This merges both histories and can reintroduce newer edits into a restored
+hub.
+
 ## HTTP contract
 
 Use `X-Damai: 1` with the browser's `Sec-Fetch-Site: same-origin` for local
@@ -170,6 +210,14 @@ DAMAI_OVERLAP_SEED=1431 bun run heavy bun run test:damai tests/overlap-dst.test.
 DAMAI_PRESENCE_SEED=5209 bun run heavy bun run test:damai tests/presence-dst.test.ts
 DAMAI_TRANSPORT_SEED=263 bun run heavy bun run test:damai tests/transport-dst.test.ts
 DAMAI_JOURNAL_SEED=1330 bun run heavy bun run test:damai tests/journal-dst.test.ts
+```
+
+After an [iOS build](native/README.md#build-locally), use the same
+output directory to run the Swift tests, including the seeded Unicode
+merge check and a temporary CLI hub with fault injection.
+
+```sh
+DAMAI_NOTE_SYNC_SEED=1471 DAMAI_NOTE_SYNC_CASES=100 bun run heavy sh apps/damai/native/tests/notes.sh "$out"
 ```
 
 For a wider sweep, run the suites in sequence.
