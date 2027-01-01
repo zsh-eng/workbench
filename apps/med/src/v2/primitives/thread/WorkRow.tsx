@@ -52,12 +52,19 @@ export function WorkRow({
     ? calls.some((call) => call.status === "running")
     : block.status === "running";
   const expandable = Boolean(calls || block.detail);
-  const command = isCommand(block);
+  const command = isCommand(block) || !!block.exchange;
   // "Read" and "Read src/search.ts" say the verb once.
   const target = block.summary.startsWith(`${block.name} `)
     ? block.summary.slice(block.name.length + 1)
     : block.summary;
   function commandLabel() {
+    if (block.exchange) {
+      if (number && block.detail) return block.detail.replace(/\s+/g, " ").slice(0, 160);
+      const label = calls
+        ? `${calls.length} ${block.summary.replace(/^Messages/, "messages")}`
+        : block.summary.replace(/^Messages/, "Message");
+      return block.status === "error" ? `Failed · ${label}` : label;
+    }
     if (calls) {
       const noun = calls.every((call) => call.summary === "Run a script") ? "scripts" : "commands";
       return `${running ? "Running" : "Ran"} ${calls.length} ${noun}`;
@@ -76,7 +83,15 @@ export function WorkRow({
     <>
       <button
         type="button"
-        data-slot={calls ? "command-group" : "tool-summary"}
+        data-slot={
+          block.exchange
+            ? calls
+              ? "agent-messages"
+              : "agent-message"
+            : calls
+              ? "command-group"
+              : "tool-summary"
+        }
         disabled={!expandable}
         aria-expanded={expandable ? open : undefined}
         onClick={() => {
@@ -86,7 +101,10 @@ export function WorkRow({
         {...stylex.props(styles.row, command && styles.command)}
       >
         <span {...stylex.props(styles.rowIcon, block.status === "error" && styles.rowIconError)}>
-          <V2Icon name={block.name === "Thought" ? "review" : "terminal"} size={14} />
+          <V2Icon
+            name={block.exchange ? "comments" : block.name === "Thought" ? "review" : "terminal"}
+            size={14}
+          />
         </span>
         <span
           {...stylex.props(
@@ -124,11 +142,18 @@ export function WorkRow({
           ))}
         </div>
       )}
-      {open && !calls && block.detail && (
-        <pre data-slot="tool-detail" {...stylex.props(text.mono, styles.rowDetail)}>
-          {block.detail}
-        </pre>
-      )}
+      {open &&
+        !calls &&
+        block.detail &&
+        (block.exchange ? (
+          <div data-slot="tool-detail" {...stylex.props(styles.messageDetail)}>
+            {block.detail}
+          </div>
+        ) : (
+          <pre data-slot="tool-detail" {...stylex.props(text.mono, styles.rowDetail)}>
+            {block.detail}
+          </pre>
+        ))}
     </>
   );
 }
@@ -245,6 +270,15 @@ const styles = stylex.create({
   wrap: { overflowWrap: "anywhere" },
   rowLabel: { flex: "1", minWidth: 0 },
   rowVerb: { color: tokens.text, fontWeight: 500 },
+  messageDetail: {
+    marginInlineStart: 25,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    fontSize: 14,
+    lineHeight: 1.55,
+    paddingBlock: 6,
+    color: tokens.text,
+  },
   rowDetail: {
     marginBlock: 4,
     marginRight: 0,

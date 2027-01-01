@@ -54,6 +54,10 @@ const groups = {
     const { editor } = await import("./validate-editor.mjs");
     await editor(args);
   },
+  async protocols(args) {
+    const { protocols } = await import("./validate-protocols.mjs");
+    await protocols(args);
+  },
   async nativeQuotes(args) {
     const { nativeQuotes } = await import("./validate-native-quotes.mjs");
     await nativeQuotes(args);

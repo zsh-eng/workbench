@@ -102,6 +102,21 @@ Expand **Original prompt** for the full context.
 This works across agents when the original formatting survives. Plain text
 stays plain, and comments stored only in another app stay there.
 
+### Read imported messages and files
+
+**Resume thread** searches local session history. One desktop app can
+write to multiple agents’ histories. Med uses the saved records to match
+attachments and reports, even if the model changed mid-conversation.
+
+- Open a thumbnail for the full image. A filename without a preview means
+  Med has a reference only. Med does not fetch external links or open
+  arbitrary file paths from a transcript.
+- Expand a message group to see updates to or from the same agent.
+  Some histories record only the recipient or an encrypted message.
+  In those cases Med can show the delivery but has no readable text.
+- A message does not guarantee that the other agent’s history is available.
+  Med adds a tab only when it can associate a child transcript with the task.
+
 ### Read subagents and earlier messages
 
 When a session has child transcripts, switch between **Main** and the

@@ -106,3 +106,39 @@ test("Desktop sees an open WAL and leaves a closed index untouched", async () =>
   ]);
   expect(await readdir(folder)).toEqual([name]);
 });
+
+test("Desktop media stays inside its own uploads, and agent messages retain the recipient", async () => {
+  const home = await root();
+  const dir = transcript(home);
+  const uploads = join(dir, "../../.user_uploaded");
+  await mkdir(dir, { recursive: true });
+  await mkdir(uploads, { recursive: true });
+  const path = join(uploads, "media_1_abcd.jpg");
+  await writeFile(path, "test");
+  const link = join(uploads, "media_2_abcd.jpg");
+  await symlink(path, link);
+  const media = [path, link, join(dir, "other")].map((uri) => ({ uri, mime_type: "image/jpeg" }));
+  await writeFile(
+    join(dir, "transcript.jsonl"),
+    [
+      { step_index: 1, type: "USER_INPUT", content: "Look", media },
+      {
+        step_index: 2,
+        type: "PLANNER_RESPONSE",
+        tool_calls: [
+          { name: "send_message", args: { Recipient: '"Reviewer"', Message: '"Check this"' } },
+        ],
+      },
+    ]
+      .map((s) => JSON.stringify(s))
+      .join("\n") + "\n",
+  );
+  const { events } = await desktopPage(home, id);
+  expect(events.map((e) => e.update)).toMatchObject([
+    { content: { text: "Look" } },
+    { content: { type: "image", data: "dGVzdA==" } },
+    { content: { type: "resource_link" } },
+    { content: { type: "resource_link" } },
+    { _meta: { med: { exchange: { peer: "Reviewer", body: "Check this" } } } },
+  ]);
+});

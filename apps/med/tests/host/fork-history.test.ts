@@ -23,6 +23,10 @@ createInterface({input:process.stdin}).on('line',line=>{
  if(method==="thread/turns/list" && p.itemsView==="full"){
   result=p.cursor?{data:[turn("older")],nextCursor:p.threadId==="cycle"?"same":null}:{data:[turn("newer")],nextCursor:"same"};
  }
+ if(method==="thread/turns/list" && p.threadId==="media") result={data:[{id:"step",status:"completed",items:[
+ {type:"userMessage",id:"pic",content:[{type:"localImage",path:"/private/photo.png"},{type:"image",url:"data:image/png;base64,YQ=="}]},
+ {type:"collabAgentToolCall",id:"mail",tool:"sendMessage",status:"completed",prompt:"Check tide",receiverThreadIds:["recipient"]}
+ ]}]};
  if(method==="thread/turns/list" && p.threadId==="progress") result={data:[{id:"step",status:"completed",items:[
    {type:"agentMessage",id:"update",phase:"commentary",text:"Reading the tide tables"},
    {type:"commandExecution",id:"call",command:"date"}
@@ -115,6 +119,16 @@ test("Resume shows recent and older files before a blocked Desktop probe and sha
   expect(indexed).toHaveBeenCalledTimes(1);
 });
 
+test("indexed attachments and collaboration use the same content and exchange events", async () => {
+  const { history } = await fixture();
+  const { events } = await history.firstPage("media");
+  expect(events.map((e) => e.update)).toMatchObject([
+    { content: { type: "resource_link", name: "photo.png" } },
+    { content: { type: "image", data: "YQ==" } },
+    { _meta: { med: { exchange: { direction: "to", body: "Check tide" } } } },
+  ]);
+  expect(JSON.stringify(events)).not.toContain("/private/");
+});
 test("indexed progress without an answer stays with its tools and cannot be forked as a reply", async () => {
   const { history } = await fixture();
   const { events } = await history.firstPage("progress");

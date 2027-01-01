@@ -1,3 +1,5 @@
+import { agentExchange } from "../shared/agent-session";
+import { codexInput } from "../shared/codex-input";
 import { isAbsolute } from "node:path";
 import type { SessionEvent } from "../shared/agent-session";
 import type { SessionInfo } from "./session-search";
@@ -9,6 +11,9 @@ import { HostError } from "./runtime/errors";
 import type { JsonRpc } from "./json-rpc";
 
 type Item = {
+  tool?: string;
+  prompt?: string | null;
+  receiverThreadIds?: string[];
   phase?: string;
   type: string;
   id: string;
@@ -43,26 +48,55 @@ function eventsFor(turn: Turn): SessionEvent[] {
   for (const item of turn.items) {
     const time = item.startedAtMs ?? at;
     const messageId = turn.id + ":" + item.id;
-    if (item.type === "userMessage" || item.type === "agentMessage") {
-      const text =
-        item.type === "userMessage"
-          ? item.content
-              ?.filter((part) => part.type === "text")
-              .map((part) => part.text)
-              .join("\n")
-          : item.text;
-      if (text)
+    if (item.type === "userMessage") {
+      for (const content of codexInput(item.content ?? [], true))
         events.push({
           at: time,
-          update: {
-            sessionUpdate:
-              item.type === "userMessage" ? "user_message_chunk" : "agent_message_chunk",
-            messageId,
-            ...(item.type === "agentMessage" &&
-              item.phase === "commentary" && { _meta: { med: { commentary: true } } }),
-            content: { type: "text", text: text.slice(0, 65536) },
-          },
+          update: { sessionUpdate: "user_message_chunk", messageId, content },
         });
+    } else if (item.type === "agentMessage" && item.text) {
+      events.push({
+        at: time,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          messageId,
+          ...(item.phase === "commentary" && { _meta: { med: { commentary: true } } }),
+          content: { type: "text", text: item.text.slice(0, 65536) },
+        },
+      });
+    } else if (item.type === "collabAgentToolCall" && item.tool) {
+      const messaging = ["sendInput", "sendMessage", "followupTask"].includes(item.tool);
+      const targets = item.receiverThreadIds ?? [];
+      const peer = targets.length > 1 ? `${targets.length} agents` : "agent";
+      const title = item.tool.replace(/[A-Z]/g, (letter) => " " + letter.toLowerCase());
+      events.push({
+        at: time,
+        update: {
+          sessionUpdate: "tool_call",
+          toolCallId: messageId,
+          title: title[0]!.toUpperCase() + title.slice(1),
+          kind: "other",
+          status:
+            item.status === "inProgress"
+              ? "in_progress"
+              : item.status === "completed"
+                ? "completed"
+                : "failed",
+          _meta: {
+            med: {
+              tool: "Agent",
+              ...(messaging && {
+                exchange: agentExchange(
+                  "to",
+                  peer,
+                  item.prompt ?? undefined,
+                  targets.length ? JSON.stringify(targets) : "",
+                ),
+              }),
+            },
+          },
+        },
+      });
     } else if (item.type === "commandExecution" && item.command) {
       events.push({
         at: time,

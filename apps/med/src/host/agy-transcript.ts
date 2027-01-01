@@ -1,5 +1,10 @@
+import { agentExchange } from "../shared/agent-session";
 import { readSpan } from "./agent-transcripts";
-import { stat, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { MAX_PROMPT_IMAGE_BYTES, PROMPT_IMAGE_TYPES } from "../shared/agent-inbox";
+import type { ContentBlock } from "../shared/agent-session";
+import { basename } from "node:path";
+import { stat, realpath, open as openFile } from "node:fs/promises";
 import { desktopAgyPrefix } from "../shared/found-sessions";
 import { encodeInlineQuote } from "../shared/inline-quote";
 import { join } from "node:path";
@@ -34,6 +39,19 @@ const KINDS: Record<string, ToolKind> = {
   multi_replace_file_content: "edit",
   sed_file: "edit",
 };
+
+function argument(value: unknown) {
+  if (typeof value !== "string") return;
+  if (value.startsWith('"')) {
+    try {
+      const parsed = JSON.parse(value);
+      if (typeof parsed === "string") return parsed;
+    } catch {
+      /* Plain text */
+    }
+  }
+  return value;
+}
 
 /** A tool call's title and input, from agy's `tool_info`. */
 function toolOf(info: Json | undefined, name: string) {
@@ -113,7 +131,7 @@ export const agyTranscript = (home: string, id: string) =>
 function createTranscriptReader(prefix: string) {
   const open: string[] = [];
   const replies: string[] = [];
-  return (line: string): SessionUpdate[] => {
+  return (line: string, media: ContentBlock[] = []): SessionUpdate[] => {
     let step: Json | undefined;
     try {
       step = record(JSON.parse(line));
@@ -128,7 +146,13 @@ function createTranscriptReader(prefix: string) {
         {
           sessionUpdate: "user_message_chunk",
           content: { type: "text", text: requestText(content, replies) },
+          ...(Number.isInteger(step.step_index) && { messageId: id }),
         },
+        ...media.map((block) => ({
+          sessionUpdate: "user_message_chunk" as const,
+          content: block,
+          messageId: id,
+        })),
       ];
     if (step.type === "PLANNER_RESPONSE") {
       if (content.trim()) replies.push(content);
@@ -151,7 +175,18 @@ function createTranscriptReader(prefix: string) {
           toolCallId: callId,
           status: "in_progress",
           ...toolOf({ parameters: record(call)?.args }, name),
-          _meta: { med: { tool: name } },
+          _meta: {
+            med: {
+              tool: name,
+              ...(name === "send_message" && {
+                exchange: agentExchange(
+                  "to",
+                  argument(record(call)?.args?.Recipient) ?? "agent",
+                  argument(record(call)?.args?.Message),
+                ),
+              }),
+            },
+          },
         });
       }
       return updates;
@@ -210,6 +245,58 @@ export async function agyHistory(home: string, id: string): Promise<SessionUpdat
   return lines.flatMap((line) => read(line));
 }
 
+// Only the current Desktop conversation's own uploaded raster files.
+// A transcript cannot turn other local paths or remote URLs into previews.
+function desktopUploads(root: string, uuid: string) {
+  let budget = 12 * 1024 * 1024;
+  let remaining = 24;
+  return async (item: Json): Promise<ContentBlock> => {
+    const unavailable: ContentBlock = {
+      type: "resource_link",
+      uri: "",
+      name: "Attachment unavailable",
+    };
+    if (
+      typeof item?.uri !== "string" ||
+      !PROMPT_IMAGE_TYPES.includes(item.mime_type) ||
+      remaining-- <= 0 ||
+      budget <= 0
+    )
+      return unavailable;
+    const name = basename(item.uri);
+    const path = join(root, uuid, ".user_uploaded", name);
+    if (item.uri !== path || !/^media_[\da-f_]+\.(?:jpe?g|png|webp|gif)$/i.test(name))
+      return unavailable;
+    try {
+      if ((await realpath(path)) !== join(await realpath(root), uuid, ".user_uploaded", name))
+        return unavailable;
+      const handle = await openFile(
+        path,
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+      );
+      try {
+        const info = await handle.stat();
+        if (
+          !info.isFile() ||
+          info.nlink !== 1 ||
+          !info.size ||
+          info.size > Math.min(MAX_PROMPT_IMAGE_BYTES, budget)
+        )
+          return unavailable;
+        budget -= info.size;
+        const bytes = Buffer.alloc(info.size);
+        const { bytesRead } = await handle.read(bytes, 0, info.size, 0);
+        if (bytesRead !== info.size) return unavailable;
+        return { type: "image", mimeType: item.mime_type, data: bytes.toString("base64") };
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      return unavailable;
+    }
+  };
+}
+
 /** Desktop history is a read-only snapshot, separate from agy CLI sessions. */
 export async function desktopPage(
   home: string,
@@ -233,12 +320,23 @@ export async function desktopPage(
     const end = Math.min(info.size, before);
     const { lines, first: start } = await readSpan(path, all ? 0 : end - MAX_HISTORY_BYTES, end);
     const read = createTranscriptReader(id);
-    const events = lines.flatMap((line) => {
-      const updates = read(line);
-      if (!updates.length) return [];
-      const at = Date.parse(JSON.parse(line).created_at) || 0;
-      return updates.map((update) => ({ at, update }));
-    });
+    const events: SessionEvent[] = [];
+    const upload = desktopUploads(root, uuid);
+    for (const line of lines) {
+      let step: Json | undefined;
+      try {
+        step = record(JSON.parse(line));
+      } catch {
+        continue;
+      }
+      if (!step) continue;
+      const media: ContentBlock[] = [];
+      if (step.type === "USER_INPUT" && Array.isArray(step.media)) {
+        for (const item of step.media.slice(0, 24)) media.push(await upload(item));
+      }
+      const at = Date.parse(step.created_at) || 0;
+      for (const update of read(line, media)) events.push({ at, update });
+    }
     return { events, start };
   } catch {
     return empty;

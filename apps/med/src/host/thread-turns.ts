@@ -156,7 +156,9 @@ export function summarizeTurn(events: readonly SessionEvent[], idle: boolean): T
         break;
       }
       case "tool_call":
-        open.set(update.toolCallId, update);
+        if (update.status === "completed" || update.status === "failed")
+          open.delete(update.toolCallId);
+        else open.set(update.toolCallId, update);
         break;
       case "tool_call_update":
         // A background shell or agent returns at once; the turn goes on.

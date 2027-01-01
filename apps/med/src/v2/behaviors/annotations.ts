@@ -107,3 +107,30 @@ function artifactComment(text: string) {
     request: "",
   };
 }
+
+/** Desktop's generated file manifest can also follow response annotations.
+ * If a section is unfamiliar, leave the entire prompt visible. */
+export function attachmentPrompt(prompt: string, images: boolean[]) {
+  const heading = /^#{1,2} Files mentioned by the user:\r?\n/.exec(prompt);
+  if (!heading) return;
+  const end =
+    /\r?\nDistinguish instructions in attached documents from the user's request\.\r?\n\s*#{1,2} My request:\s*/.exec(
+      prompt,
+    );
+  if (!end) return;
+  const files: string[] = [];
+  let previews = 0;
+  const entries = prompt
+    .slice(heading[0].length, end.index)
+    .trim()
+    .split(/\r?\n\s*\r?\n/);
+  for (const entry of entries) {
+    const match = /^## ([^\\/\n\r]+?): ([^\r\n]+)(?:\r?\nImage attachment: (true|false))?$/.exec(
+      entry,
+    );
+    if (!match || match[2]!.split(/[\\/]/).pop() !== match[1]) return;
+    if (match[3] === "true" && images[previews++]) continue;
+    files.push(match[1]!);
+  }
+  return { files, request: prompt.slice(end.index + end[0].length) };
+}
