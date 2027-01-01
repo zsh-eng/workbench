@@ -11,7 +11,7 @@ Vim.defineOption("ignorecase", true, "boolean", ["ic"]);
 Vim.defineOption("smartcase", true, "boolean", ["scs"]);
 
 type Draft = { query: RegExp; from: number; to: number };
-const preview = StateEffect.define<Draft | undefined>();
+export const vimSearchPreview = StateEffect.define<Draft | undefined>();
 const normal = Decoration.mark({ class: "cm-searchMatch cm-vimMatch" });
 const active = Decoration.mark({ class: "cm-searchMatch cm-vimMatch cm-vimCurrent" });
 
@@ -136,7 +136,7 @@ export const vimSearch: Extension = ViewPlugin.fromClass(
           if (effect.is(setSearchQuery) && !("forVim" in effect.value && effect.value.forVim)) {
             getCM(update.view)?.state.vim?.searchState_?.setOverlay(null);
           }
-          if (effect.is(preview)) {
+          if (effect.is(vimSearchPreview)) {
             this.current = effect.value;
             redraw = true;
           }
@@ -293,7 +293,7 @@ export function watchSearch(cm: CodeMirror) {
         : undefined;
     const message = text && !current ? (query ? "No match" : "Incomplete pattern") : "";
     if (status && status.textContent !== message) status.textContent = message;
-    const effect = preview.of(current);
+    const effect = vimSearchPreview.of(current);
     const target = current
       ? EditorView.scrollIntoView(current.from, { y: "nearest", yMargin: 36 })
       : origin;
@@ -333,7 +333,7 @@ export function watchSearch(cm: CodeMirror) {
         CodeMirror.signal(cm, "dialog");
       }
       if (reason === "blur") opts.onDismiss();
-      const clear = preview.of(undefined);
+      const clear = vimSearchPreview.of(undefined);
       // A pending scrollIntoView survives an ordinary scrollTop assignment.
       // Replace that queued target too, even if Escape arrived before layout.
       view.dispatch({

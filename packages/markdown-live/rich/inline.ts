@@ -59,7 +59,17 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
     doc = state.doc,
     tree = syntaxTree(state);
   const ranges: Range<Decoration>[] = [];
-  const { active, mark, replace, delimiter, heading, list, quote } = liveSyntax(view, ranges, "dm");
+  const {
+    active: selected,
+    mark,
+    replace,
+    delimiter,
+    heading,
+    list,
+    quote,
+  } = liveSyntax(view, ranges, "dm");
+  const active = (from: number, to: number) =>
+    selected(from, to) || (!!blocks.hit && blocks.hit.from < to && blocks.hit.to >= from);
   const lineStyle = (from: number, cls: string) => {
     ranges.push(Decoration.line({ class: cls }).range(from));
   };

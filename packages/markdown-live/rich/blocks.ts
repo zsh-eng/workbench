@@ -9,13 +9,19 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
+import { vimSearchPreview } from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { LiveApi } from "../live";
 import { literal, markdownLink, wikiTokens } from "./links";
 import { Preview, type RichBlock } from "./widgets";
 
 type Span = { from: number; to: number };
-export type Blocks = Span & { focused: boolean; all: DecorationSet; visible: DecorationSet };
+export type Blocks = Span & {
+  focused: boolean;
+  hit?: Span;
+  all: DecorationSet;
+  visible: DecorationSet;
+};
 
 function around(state: EditorState, start: number, end: number): Span {
   const from = Math.max(0, start - 4096);
@@ -137,9 +143,11 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
   return Decoration.set(marks, true);
 }
 
-function show(all: DecorationSet, state: EditorState, focused: boolean) {
-  if (!all.size || !focused || state.readOnly) return all;
-  const { ranges } = state.selection;
+function show(all: DecorationSet, state: EditorState, focused: boolean, hit?: Span) {
+  if (!all.size || (!focused && !hit) || state.readOnly) return all;
+  // The Vim prompt owns focus. Reveal the pending motion without moving
+  // the actual selection, which may still anchor an operator such as d/.
+  const ranges = hit ? [hit] : state.selection.ranges;
   return all.update({
     filterFrom: ranges[0].from,
     filterTo: ranges.at(-1)!.to,
@@ -162,10 +170,12 @@ export function blockPreview(api: LiveApi) {
     },
     update(value, tr) {
       let range: Span = value,
-        focused = value.focused;
+        focused = value.focused,
+        hit = tr.docChanged ? undefined : value.hit;
       for (const effect of tr.effects) {
         if (effect.is(updateWindow)) range = effect.value;
         if (effect.is(focus)) focused = effect.value;
+        if (effect.is(vimSearchPreview)) hit = effect.value;
       }
       if (tr.docChanged && range === value) {
         range = { from: tr.changes.mapPos(value.from, -1), to: tr.changes.mapPos(value.to, 1) };
@@ -182,14 +192,21 @@ export function blockPreview(api: LiveApi) {
           ? scan(tr.state, api, range)
           : value.all;
       // Empty RangeSets share an identity even when the viewport moved.
-      if (range === value && all === value.all && !tr.selection && focused === value.focused)
+      if (
+        range === value &&
+        all === value.all &&
+        !tr.selection &&
+        focused === value.focused &&
+        hit === value.hit
+      )
         return value;
       return {
         from: range.from,
         to: range.to,
         focused,
         all,
-        visible: show(all, tr.state, focused),
+        hit,
+        visible: show(all, tr.state, focused, hit),
       };
     },
     provide: (field) => EditorView.decorations.from(field, (v) => v.visible),
