@@ -70,6 +70,10 @@ private extension JournalView {
         let sound = JournalSound(frame: CGRect(x: 0, y: 120, width: 265, height: 48))
         view.addSubview(sound)
         sound.show(clip, store: store, playback: playback)
+        // UIKit asks the view under the finger about the parent pan too.
+        // Filtering every pan as a seek would strand the timeline here.
+        let wave = sound.readingOrder.first { $0.accessibilityIdentifier == "journal.seek" }!
+        precondition(wave.gestureRecognizerShouldBegin(table.panGestureRecognizer))
         let button = sound.readingOrder.first as! UIButton
         let center = NotificationCenter.default
         for turn in 0..<4 {
