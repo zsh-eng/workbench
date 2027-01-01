@@ -1118,6 +1118,7 @@ body:has(.shelf-study[data-colour="Dark"]) {
   .shelf-tabs button:active {
     transform: scale(0.92);
   }
+  .shelf-tabs[data-hidden]:not(:has(:focus-visible)),
   body:has(.study-bar[data-hidden]):not(
       :has(.study-bar :is(:focus-visible, [aria-expanded="true"]))
     )
@@ -1347,7 +1348,7 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
   }
 }
 
-/* The leading button stays inside the same surface as it opens. */
+/* Search and Paste share the lower edge with the centered tabs. */
 @media (width < 810px) {
   body:has(.shelf-study) {
     --dock-width: min(360px, 100vw - 32px);
@@ -1361,15 +1362,12 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
     --dock-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--fg) 12%, transparent),
       inset 0 1px 0 #ffffff19, 0 3px 14px #0002;
-    --dock-settle: cubic-bezier(0.2, 0.86, 0.24, 1.04);
   }
   .shelf-tabs[data-page="inbox"] {
-    --step: calc(var(--dock-width) / 3);
     z-index: 17;
     background: none;
-    padding: 0 0 var(--dock-floor);
+    padding-bottom: var(--dock-floor);
   }
-  .shelf-tabs[data-page="inbox"]::after,
   .shelf-study header .shelf-find :is(label, .quick-paste) {
     background: var(--dock-glass);
     backdrop-filter: blur(22px) saturate(1.45);
@@ -1377,96 +1375,23 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
     box-shadow: var(--dock-shadow);
     border-radius: 40px;
   }
-  .shelf-tabs[data-page="inbox"]::after {
-    inset: auto auto var(--dock-floor) var(--dock-side);
-    width: var(--dock-width);
-    height: 56px;
-    z-index: -2;
-  }
-  .shelf-tabs[data-page="inbox"]::before {
-    top: 7px;
-    height: 42px;
-    z-index: -1;
-    background: color-mix(in srgb, var(--fg) 9%, transparent);
-  }
-  .shelf-tabs[data-page="inbox"] button {
-    height: 56px;
-    color: color-mix(in srgb, var(--fg) 72%, var(--bg));
-    outline-offset: -5px;
-  }
-  .shelf-tabs[data-page="inbox"] button:first-child {
-    width: var(--step);
-    color: var(--fg);
-  }
-  .shelf-tabs[data-compact]::after {
-    width: 48px;
-    height: 48px;
-  }
-  .shelf-tabs[data-compact]::before {
-    opacity: 0;
-  }
-  .shelf-tabs[data-compact] button:first-child {
-    width: 48px;
-    height: 48px;
-    align-self: end;
-  }
-  .shelf-tabs[data-compact] button:not(:first-child) {
-    visibility: hidden;
-    pointer-events: none;
-    opacity: 0;
-    scale: 0.78;
-    translate: -10px 3px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .shelf-tabs[data-page="inbox"]::after {
-      transition:
-        width 370ms var(--dock-settle) 48ms,
-        height 300ms var(--dock-settle);
-    }
-    .shelf-tabs[data-compact]::after {
-      transition:
-        width 265ms cubic-bezier(0.42, 0, 0.25, 1),
-        height 265ms ease;
-    }
-    .shelf-tabs[data-page="inbox"]:not([data-sliding])::before {
-      transition:
-        opacity 160ms ease 180ms,
-        transform 230ms var(--dock-settle);
-    }
-    .shelf-tabs[data-compact]:not([data-sliding])::before {
-      transition-delay: 0ms;
-    }
-    .shelf-tabs[data-page="inbox"] button:first-child {
-      transition:
-        width 320ms var(--dock-settle),
-        height 280ms ease;
-    }
-    .shelf-tabs[data-page="inbox"] button:not(:first-child) {
-      transition:
-        opacity 155ms,
-        scale 250ms var(--dock-settle),
-        translate 250ms var(--dock-settle),
-        visibility 150ms;
-      transition-delay: 117ms;
-    }
-    .shelf-tabs[data-page="inbox"] button:last-child {
-      transition-delay: 186ms;
-    }
-    .shelf-tabs[data-compact] button:not(:first-child) {
-      transition-delay: 0ms;
-      transition-duration: 100ms;
-    }
-    .shelf-tabs[data-compact] button:nth-child(2) {
-      transition-delay: 50ms;
-    }
-  }
 }
 .shelf-underlay {
   position: fixed;
   inset: 0;
   overflow: hidden;
   background: var(--bg);
-  transform: translateX(calc((var(--back-x) - 100vw) * 0.22));
+  transform-origin: top center;
+  transform: translateX(calc((var(--back-progress) - 1) * 28%))
+    scale(calc(0.97 + var(--back-progress) * 0.03));
+}
+html[data-swipe-home] #root::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: black;
+  opacity: calc((1 - var(--back-progress)) * 0.1);
 }
 .shelf-underlay .shelf-find {
   display: none;
@@ -1481,11 +1406,22 @@ html[data-swipe-home] .type-study {
   z-index: 1;
   min-height: 100dvh;
   background: var(--bg);
-  transform: translateX(var(--back-x));
+  transform: translateX(calc(var(--back-progress) * 100vw));
   box-shadow: -5px 0 24px #0002;
 }
 @media (prefers-reduced-motion: no-preference) {
   html[data-swipe-home="settle"] :is(.type-study, .shelf-underlay) {
-    transition: transform 200ms cubic-bezier(0.22, 0.7, 0.26, 1);
+    transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  html[data-swipe-home="settle"] #root::after {
+    transition: opacity 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelf-underlay {
+    transform: none;
+  }
+  html[data-swipe-home] #root::after {
+    display: none;
   }
 }

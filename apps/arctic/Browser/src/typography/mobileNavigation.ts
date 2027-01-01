@@ -2,9 +2,9 @@ import { useEffectEvent, useLayoutEffect, useState } from "react";
 
 // Ignore bounce and small reversals. The full dock is always available
 // at the top, during search, and when navigating with the keyboard.
-export function useCompactDock(enabled: boolean) {
-  const [compact, setCompact] = useState(false);
-  if (!enabled && compact) setCompact(false);
+export function useHideTabs(enabled: boolean) {
+  const [hidden, setHidden] = useState(false);
+  if (!enabled && hidden) setHidden(false);
   useLayoutEffect(() => {
     if (!enabled) return;
     const mobile = matchMedia("(width < 810px)");
@@ -13,24 +13,29 @@ export function useCompactDock(enabled: boolean) {
       const max = document.documentElement.scrollHeight - innerHeight;
       const y = Math.max(0, Math.min(scrollY, max));
       if (!mobile.matches || y < 32 || y < anchor - 20) {
-        setCompact(false);
+        setHidden(false);
         anchor = y;
       } else if (
         y > anchor + 44 &&
         !document.querySelector(".shelf-tabs :focus-visible")
       ) {
-        setCompact(true);
+        setHidden(true);
         anchor = y;
       }
     }
+    function reveal(event: KeyboardEvent) {
+      if (event.key === "Tab") setHidden(false);
+    }
+    window.addEventListener("keydown", reveal);
     window.addEventListener("scroll", update, { passive: true });
     mobile.addEventListener("change", update);
     return () => {
+      window.removeEventListener("keydown", reveal);
       window.removeEventListener("scroll", update);
       mobile.removeEventListener("change", update);
     };
   }, [enabled]);
-  return [enabled && compact, () => setCompact(false)] as const;
+  return enabled && hidden;
 }
 
 export function useSwipeHome(id: string | undefined, leave: () => void) {
@@ -52,12 +57,15 @@ export function useSwipeHome(id: string | undefined, leave: () => void) {
         }
       | undefined;
     let timer = 0;
+    function position(progress: number) {
+      root.style.setProperty("--back-progress", String(progress));
+    }
     function clear() {
       clearTimeout(timer);
       drag = undefined;
       timer = 0;
       delete root.dataset.swipeHome;
-      root.style.removeProperty("--back-x");
+      root.style.removeProperty("--back-progress");
       show(false);
     }
     function start(e: TouchEvent) {
@@ -124,7 +132,7 @@ export function useSwipeHome(id: string | undefined, leave: () => void) {
       drag.last = t.clientX;
       drag.time = e.timeStamp;
       drag.dx = Math.max(0, dx);
-      root.style.setProperty("--back-x", drag.dx + "px");
+      position(Math.min(1, drag.dx / innerWidth));
     }
     function end(e: TouchEvent) {
       if (!drag) return;
@@ -136,7 +144,7 @@ export function useSwipeHome(id: string | undefined, leave: () => void) {
         (drag.dx > innerWidth * 0.36 || (drag.dx > 60 && speed > 0.55));
       drag = undefined;
       root.dataset.swipeHome = "settle";
-      root.style.setProperty("--back-x", commit ? "100vw" : "0px");
+      position(commit ? 1 : 0);
       timer = window.setTimeout(
         () => {
           // Navigation may suspend. Keep the reader offscreen until
@@ -144,7 +152,7 @@ export function useSwipeHome(id: string | undefined, leave: () => void) {
           if (commit) go();
           else clear();
         },
-        matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200,
+        matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320,
       );
     }
     page.addEventListener("touchstart", start, { passive: true });

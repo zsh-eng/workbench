@@ -17,7 +17,8 @@ const REFRESH_MS = 30_000;
 async function addMissing(cache, paths) {
   const missing = [];
   for (const path of paths)
-    if (!(await cache.match(path, { ignoreVary: true }))) missing.push(path);
+    if (!(await cache.match(path, { ignoreVary: true, ignoreSearch: true })))
+      missing.push(path);
   await cache.addAll(missing);
 }
 
@@ -54,7 +55,8 @@ async function keepPage(page) {
     );
     batch = [];
     for (const script of scripts) {
-      const chunks = /(?:assets\/|import\(\s*["'`]\.\/)([\w.-]+\.(?:js|css))\b/g;
+      const chunks =
+        /(?:assets\/|import\(\s*["'`]\.\/)([\w.-]+\.(?:js|css))\b/g;
       for (const match of script.matchAll(chunks)) {
         const path = `/assets/${match[1]}`;
         if (filesToKeep.has(path)) continue;
@@ -113,17 +115,91 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
+          keys
+            .filter((key) => key !== CACHE && key !== COVERS)
+            .map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
   );
 });
 
+// A small, device-only working set for Continue reading. Cross-origin
+// responses are opaque. Cache only after the page has decoded the image,
+// including on refresh, so a 404 cannot replace the last good picture.
+const COVERS = "arctic-covers-v1";
+const pending = new Map();
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "cover-loaded")
+    pending.get(event.source.id + event.data.url)?.();
+});
+
+async function serveCover(event, url) {
+  const refresh = url.pathname === "/.arctic-refresh";
+  const remote = new URL(decodeURIComponent(url.hash.slice(1)));
+  if (!/^https?:$/.test(remote.protocol) || remote.origin === location.origin)
+    return Response.error();
+  const path = "/.cover/" + encodeURIComponent(remote.href);
+  const cache = await caches.open(COVERS).catch(() => undefined);
+  if (cache && !refresh) {
+    const hit = await cache
+      .match(path, { ignoreVary: true, ignoreSearch: true })
+      .catch(() => undefined);
+    if (hit) return hit;
+  }
+  const response = await fetch(remote, {
+    mode: "no-cors",
+    credentials: "omit",
+    cache: refresh ? "no-cache" : "default",
+    signal: AbortSignal.timeout(15000),
+    referrerPolicy: "no-referrer",
+  });
+  if (cache && response.type === "opaque") {
+    const copy = response.clone();
+    const id = event.clientId + url.href;
+    const valid = new Promise((resolve) => {
+      const timeout = setTimeout(() => resolve(false), 15000);
+      pending.set(id, () => {
+        clearTimeout(timeout);
+        resolve(true);
+      });
+    });
+    event.waitUntil(
+      valid
+        .then(async (accepted) => {
+          pending.delete(id);
+          if (!accepted) return;
+          // WebKit can retain the old request headers on overwrite.
+          // Commit a new version before dropping the last good response.
+          await cache.put(path + "?saved=" + Date.now(), copy);
+          const kept = new Set();
+          // Opaque bodies do not expose a byte count. Keep the newest
+          // response per URL, for at most nine URLs.
+          for (const key of (await cache.keys()).reverse()) {
+            const name = new URL(key.url).pathname;
+            if (kept.has(name) || kept.size >= 9) await cache.delete(key);
+            else kept.add(name);
+          }
+        })
+        .catch(() => {}),
+    );
+  }
+  return response;
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== location.origin) return;
+  if (request.method !== "GET") return;
+  if (url.origin !== location.origin) return;
+  if (
+    request.destination === "image" &&
+    request.mode === "no-cors" &&
+    (url.pathname === "/.arctic-cover" || url.pathname === "/.arctic-refresh")
+  ) {
+    event.respondWith(serveCover(event, url));
+    return;
+  }
   if (request.mode === "navigate") {
     // Every page of the app is one document; a path with a file name is not.
     if (/\.\w+$/.test(url.pathname)) return;

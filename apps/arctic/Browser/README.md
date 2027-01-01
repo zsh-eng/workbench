@@ -93,8 +93,8 @@ type the address in the field that opens. Use **Undo** to remove a new save.
 On phones, switch between **Inbox**, **Article** and **Settings** below
 the page. Inbox keeps your search. Article returns to the open text.
 With no open article, it uses Continue reading, then the queue, then
-the first saved article. On the shelf, scroll down to tuck the tabs beside
-Search. Tap the round Inbox button or scroll up to expand them. In an article,
+the first saved article. On the shelf, scroll down to hide the tabs. Search
+and Paste stay in reach. Scroll up to bring the tabs back. In an article,
 scroll up or tap the text to bring the bars back. Swipe right across the
 article to return to the shelf. Swiping a row still operates on that row.
 Open **Settings** with the gear or **⌘,** / **Ctrl+,**. At 810 px and
@@ -263,8 +263,14 @@ After each sync, the text of every saved article downloads into this browser
 does it at once and asks the browser to keep the storage. It asks for up to 32 texts in one request,
 six requests at once, and keeps each text as it arrives
 ([bulk file downloads](../../../docs/FILE_BATCH.md)); against a server without
-that route it asks for one text at a time. Images still load from
-each publisher.
+that route it asks for one text at a time.
+
+Continue reading keeps up to nine recently saved cover images in a separate
+browser cache. On reopening, the three visible cards use local copies first.
+After a week, Arctic checks for replacements in the background. A failed
+refresh leaves the previous image in place. Cross-origin images hide their
+size, so the limit counts images. Sign-out clears them. Only the image URL
+syncs. Other images load directly from the publisher.
 
 Neither store grows with time alone. The service worker (`public/sw.js`)
 keeps the files of two versions, the newest and the one before, which an

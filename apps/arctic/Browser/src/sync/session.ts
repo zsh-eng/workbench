@@ -15,6 +15,7 @@ import {
 import { API_ORIGIN, type Account } from "../api";
 import { normalizeLibrary } from "../articles";
 import { MAX_COPY_BYTES } from "../copy";
+import { coverCache } from "../coverCache";
 import { deleteDatabase, openDatabase, promised, transact } from "./idb";
 import { RecordStorage } from "./storage";
 import { xxh64 } from "./xxh64";
@@ -511,6 +512,7 @@ export class Session {
   async forget() {
     this.controller.signOut();
     this.close();
+    if ("caches" in window) await caches.delete(coverCache).catch(() => {});
     await deleteDatabase(this.account.userId);
     for (const ns of Object.values(NAMESPACES))
       localStorage.removeItem(stateKey(this.account.userId, ns));
