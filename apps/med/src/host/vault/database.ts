@@ -9,12 +9,21 @@ export interface Database {
   prepare(sql: string): Statement;
   close(): void;
 }
-export async function database(path: string, readOnly = false): Promise<Database> {
+export async function database(
+  path: string,
+  readOnly: boolean | "immutable" = false,
+): Promise<Database> {
   const moduleName = process.versions.bun ? "bun:sqlite" : "node:sqlite";
   const driver = await import(/* @vite-ignore */ moduleName);
+  const mode =
+    process.versions.bun && readOnly === "immutable"
+      ? driver.constants.SQLITE_OPEN_READONLY | driver.constants.SQLITE_OPEN_URI
+      : readOnly
+        ? { readonly: true }
+        : { create: true, readwrite: true };
   const db: Database = process.versions.bun
-    ? new driver.Database(path, readOnly ? { readonly: true } : { create: true, readwrite: true })
-    : new driver.DatabaseSync(path, { readOnly });
+    ? new driver.Database(path, mode)
+    : new driver.DatabaseSync(path, { readOnly: !!readOnly });
   db.exec(
     readOnly
       ? "PRAGMA busy_timeout=500;"

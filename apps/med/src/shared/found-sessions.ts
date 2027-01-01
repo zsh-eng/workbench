@@ -92,3 +92,8 @@ export const sessionAdoptedSchema = z.object({
   session: sessionEntrySchema.optional(),
 });
 export type SessionAdopted = z.infer<typeof sessionAdoptedSchema>;
+
+/** Desktop and the agy CLI have independent conversation stores. A Desktop
+ * history must never be passed to the CLI as a resumable session. */
+export const desktopAgyPrefix = "agy-desktop-";
+export const isDesktopAgy = (id: string) => id.startsWith(desktopAgyPrefix);

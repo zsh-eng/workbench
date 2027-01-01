@@ -1,3 +1,6 @@
+import { encodeInlineQuote, decodeInlineQuote } from "../../../shared/inline-quote";
+export { encodeInlineQuote, decodeInlineQuote };
+
 /** A passage cited from a session message to reply to directly. */
 export interface ReplyQuote {
   id: string;
@@ -29,19 +32,6 @@ export function summarizeQuote(text: string, maxChars = 220): string {
   const cut = cleaned.slice(0, maxChars);
   const space = cut.lastIndexOf(" ");
   return `${(space > maxChars * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
-}
-
-/** Wraps a cited passage in `<quote>...</quote>` tags so its position relative
- * to surrounding user text is preserved for both the editor and the agent. */
-export function encodeInlineQuote(text: string): string {
-  // Add one escape even when the passage itself shows an escaped tag.
-  const cleaned = text.trim().replace(/<([\\]*\/quote>)/gi, "<\\$1");
-  return cleaned ? `<quote>${cleaned}</quote>` : "";
-}
-
-/** Decodes an encoded `<quote>` body back into readable text. */
-export function decodeInlineQuote(raw: string): string {
-  return raw.replace(/<\\([\\]*\/quote>)/gi, "<$1").trim();
 }
 
 /** Single-line truncated preview label for an inline quote badge. */

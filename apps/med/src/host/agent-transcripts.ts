@@ -198,7 +198,7 @@ async function readExactly(handle: FileHandle, buffer: Buffer, position: number)
  * starts; `first` is where the first of them starts. When a single line spans
  * past `start`, scans backward to its preceding newline so `first < end` always
  * makes progress. */
-async function readSpan(path: string, start: number, end: number) {
+export async function readSpan(path: string, start: number, end: number) {
   if (end <= 0) return { lines: [], first: 0 };
   const handle = await open(path, "r");
   try {

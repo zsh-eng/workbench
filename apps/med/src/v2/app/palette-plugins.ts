@@ -1,3 +1,4 @@
+import { isDesktopAgy } from "@/shared/found-sessions";
 import type { SessionEntry } from "@/shared/found-sessions";
 import { findSessions } from "@/web/data/found-threads";
 import { relativeTime } from "@/v2/behaviors/turn-work";
@@ -477,7 +478,14 @@ export function createPalettePlugins({
             return {
               id: session.agent + ":" + session.id,
               title: session.title,
-              detail: [agents[session.agent], folder].filter(Boolean).join(" · "),
+              detail: [
+                session.agent === "agy" && isDesktopAgy(session.id)
+                  ? "Antigravity Desktop · Read only"
+                  : agents[session.agent],
+                folder,
+              ]
+                .filter(Boolean)
+                .join(" · "),
               aside: Date.parse(session.updatedAt)
                 ? relativeTime(Date.parse(session.updatedAt), now)
                 : undefined,

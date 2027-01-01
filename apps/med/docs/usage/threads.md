@@ -93,6 +93,12 @@ Desktop response annotation or starts with T3 Code assistant quote links.
 Hover, tap or press Enter on a card or a numbered Codex reference to read
 the passage and comment. Escape closes it.
 
+Antigravity quotes appear inline with the words around each selection.
+Open a quote to see the full passage. Med only fills in a quote when it
+can match the selection to an earlier reply in the loaded transcript.
+Claude Desktop artifact comments show the comment and its location.
+Expand **Original prompt** for the full context.
+
 This works across agents when the original formatting survives. Plain text
 stays plain, and comments stored only in another app stay there.
 
@@ -148,6 +154,11 @@ the local Codex app server for active and archived threads. This includes
 Desktop history available through that server, even when Med cannot find
 a transcript file. It does not sync your account. Open a result to restore
 its tab or keep it in Med. Use **Load earlier messages** to read further back.
+
+On this computer, **Resume thread** also finds Antigravity Desktop
+history for a single registered project. These results say **Read only**.
+They open a snapshot of the local transcript. Continue the conversation
+in Antigravity Desktop and reload Med to see new messages.
 
 ## Start from an earlier point
 

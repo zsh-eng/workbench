@@ -112,9 +112,12 @@ export function PureTurnItem({
                       <div key={block.id} {...stylex.props(styles.userText)}>
                         {splitInlineQuotes(block.text).map((part, index) =>
                           part.kind === "quote" ? (
-                            <span key={index} {...stylex.props(styles.quoted)}>
-                              {part.text}
-                            </span>
+                            <Annotation
+                              key={index}
+                              item={{ text: part.text }}
+                              index={index + 1}
+                              quote={part.preview}
+                            />
                           ) : (
                             part.text
                           ),
@@ -370,15 +373,6 @@ const styles = stylex.create({
     color: tokens.text,
   },
   // A message without Markdown, at the size of the thread's prose.
-  quoted: {
-    display: "block",
-    borderLeftWidth: 2,
-    borderLeftStyle: "solid",
-    borderLeftColor: tokens.lineStrong,
-    paddingLeft: 9,
-    marginBlock: 4,
-    color: tokens.muted,
-  },
   userText: {
     fontSize: 14.5,
     lineHeight: 1.6,

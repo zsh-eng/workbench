@@ -37,24 +37,31 @@ export function Annotation({
   item,
   index,
   inline = false,
+  quote,
 }: {
   item: ResponseAnnotation;
   index: number;
   inline?: boolean;
+  quote?: string;
 }) {
   const theme = useScopeTheme();
   const comment = item.annotation?.trim();
-  const label = `Annotation ${index}`;
+  const label = quote ? "Quoted text" : `Annotation ${index}`;
   return (
     <Popover.Root>
       <Popover.Trigger
         openOnHover
         delay={220}
-        data-slot={inline ? "annotation-reference" : "annotation-card"}
+        data-slot={quote ? "inline-quote" : inline ? "annotation-reference" : "annotation-card"}
         aria-label={`${label}, ${comment || item.text}`}
-        {...stylex.props(styles.trigger, inline ? styles.reference : styles.card)}
+        {...stylex.props(
+          styles.trigger,
+          quote ? styles.quoteButton : inline ? styles.reference : styles.card,
+        )}
       >
-        {inline ? (
+        {quote ? (
+          <>“{quote}”</>
+        ) : inline ? (
           index
         ) : (
           <>
@@ -63,7 +70,9 @@ export function Annotation({
             </span>
             <span {...stylex.props(styles.preview)}>
               {comment && <span {...stylex.props(text.truncate)}>{comment}</span>}
-              <span {...stylex.props(styles.quote, text.truncate)}>“{item.text}”</span>
+              <span {...stylex.props(styles.quote, text.truncate)}>
+                {item.artifactPrompt ? item.text : `“${item.text}”`}
+              </span>
             </span>
           </>
         )}
@@ -71,22 +80,30 @@ export function Annotation({
       <Popover.Portal>
         <Popover.Positioner
           side="top"
-          align={inline ? "center" : "end"}
+          align={inline || quote ? "center" : "end"}
           sideOffset={6}
           collisionPadding={10}
           {...stylex.props(styles.positioner)}
         >
           <Popover.Popup aria-label={label} {...stylex.props(styles.popup)}>
             <ThemeScope theme={theme} xstyle={styles.sheet}>
-              <span {...stylex.props(styles.caption)}>{index}.</span>
+              {!quote && <span {...stylex.props(styles.caption)}>{index}.</span>}
               <div {...stylex.props(styles.detail)}>
-                <div {...stylex.props(styles.caption)}>Selected text</div>
+                <div {...stylex.props(styles.caption)}>
+                  {item.artifactPrompt ? "Artifact location" : "Selected text"}
+                </div>
                 <div>{item.text}</div>
                 {comment && (
                   <>
                     <div {...stylex.props(styles.caption, styles.comment)}>User comment</div>
                     <div>{comment}</div>
                   </>
+                )}
+                {item.artifactPrompt && (
+                  <details {...stylex.props(styles.comment)}>
+                    <summary>Original prompt</summary>
+                    {item.artifactPrompt}
+                  </details>
                 )}
               </div>
             </ThemeScope>
@@ -107,6 +124,16 @@ const styles = stylex.create({
     outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
     outlineOffset: 2,
     backgroundColor: { default: "transparent", ":hover": tokens.fill },
+  },
+  quoteButton: {
+    display: "inline",
+    padding: 0,
+    color: tokens.accent,
+    fontSize: "inherit",
+    lineHeight: "inherit",
+    fontWeight: 500,
+    borderRadius: 4,
+    overflowWrap: "anywhere",
   },
   card: {
     display: "flex",

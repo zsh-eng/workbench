@@ -1,5 +1,9 @@
+import { readSpan } from "./agent-transcripts";
+import { stat, realpath } from "node:fs/promises";
+import { desktopAgyPrefix } from "../shared/found-sessions";
+import { encodeInlineQuote } from "../shared/inline-quote";
 import { join } from "node:path";
-import type { SessionUpdate, ToolKind } from "../shared/agent-session";
+import type { SessionEvent, SessionUpdate, ToolKind } from "../shared/agent-session";
 import { HEAD_BYTES, readEdge } from "./session-index";
 
 // What Med reads of an Antigravity conversation without a process: its
@@ -55,9 +59,38 @@ function toolOf(info: Json | undefined, name: string) {
   };
 }
 
-/** What agy writes for a person in its transcript: the request, without its wrapper. */
-const requestText = (content: string) =>
-  /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/.exec(content)?.[1] ?? content;
+/** Antigravity writes one placeholder per selection and supplies its
+ * contents separately. Never put the rest of the metadata into the prompt. */
+function requestText(content: string, replies: string[] = []) {
+  const match = /<USER_REQUEST>\r?\n?([\s\S]*?)\r?\n?<\/USER_REQUEST>/.exec(content);
+  if (!match)
+    return content
+      .split("<ADDITIONAL_METADATA>", 1)[0]!
+      .replace(/^<USER_REQUEST>\s*/, "")
+      .trimEnd();
+  const request = match[1]!;
+  if (!request.includes("@[Quote]")) return request;
+  const rest = content.slice(match.index + match[0].length);
+  const metadata = /^\s*<ADDITIONAL_METADATA>\r?\n([\s\S]*?)\r?\n<\/ADDITIONAL_METADATA>/.exec(
+    rest,
+  )?.[1];
+  if (!metadata) return request;
+  const blocks = metadata.split(/^(@\[[^\r\n]*?\] is a [^\r\n]+:)\r?\n/m);
+  const quotes: string[] = [];
+  for (let i = 1; i < blocks.length; i += 2) {
+    if (blocks[i] !== "@[Quote] is a [Text Block]:") continue;
+    // Metadata can also contain environment context after the last block.
+    // Accept a selection only if a displayed answer contains the whole block.
+    const selection = blocks[i + 1]?.trim();
+    if (!selection || !replies.some((reply) => reply.includes(selection))) return request;
+    const encoded = encodeInlineQuote(selection);
+    if (!encoded) return request;
+    quotes.push(encoded);
+  }
+  if (quotes.length !== request.split("@[Quote]").length - 1) return request;
+  let index = 0;
+  return request.replaceAll("@[Quote]", () => quotes[index++]!);
+}
 
 /** Where agy keeps a conversation's transcript. */
 export const agyTranscript = (home: string, id: string) =>
@@ -79,6 +112,7 @@ export const agyTranscript = (home: string, id: string) =>
  */
 function createTranscriptReader(prefix: string) {
   const open: string[] = [];
+  const replies: string[] = [];
   return (line: string): SessionUpdate[] => {
     let step: Json | undefined;
     try {
@@ -93,10 +127,11 @@ function createTranscriptReader(prefix: string) {
       return [
         {
           sessionUpdate: "user_message_chunk",
-          content: { type: "text", text: requestText(content) },
+          content: { type: "text", text: requestText(content, replies) },
         },
       ];
     if (step.type === "PLANNER_RESPONSE") {
+      if (content.trim()) replies.push(content);
       const updates: SessionUpdate[] = [];
       if (content.trim())
         updates.push({
@@ -173,4 +208,39 @@ export async function agyHistory(home: string, id: string): Promise<SessionUpdat
   }));
   const read = createTranscriptReader(id);
   return lines.flatMap((line) => read(line));
+}
+
+/** Desktop history is a read-only snapshot, separate from agy CLI sessions. */
+export async function desktopPage(
+  home: string,
+  id: string,
+  before = Number.MAX_SAFE_INTEGER,
+  all = false,
+): Promise<{ events: SessionEvent[]; start: number }> {
+  const empty = { events: [], start: 0 };
+  const uuid = id.slice(desktopAgyPrefix.length);
+  if (!/^[a-f0-9-]{36}$/i.test(uuid)) return empty;
+  const root = join(home, ".gemini", "antigravity", "brain");
+  const path = join(root, uuid, ".system_generated", "logs", "transcript.jsonl");
+  try {
+    if (
+      (await realpath(path)) !==
+      join(await realpath(root), uuid, ".system_generated", "logs", "transcript.jsonl")
+    )
+      return empty;
+    const info = await stat(path);
+    if (!info.isFile()) return empty;
+    const end = Math.min(info.size, before);
+    const { lines, first: start } = await readSpan(path, all ? 0 : end - MAX_HISTORY_BYTES, end);
+    const read = createTranscriptReader(id);
+    const events = lines.flatMap((line) => {
+      const updates = read(line);
+      if (!updates.length) return [];
+      const at = Date.parse(JSON.parse(line).created_at) || 0;
+      return updates.map((update) => ({ at, update }));
+    });
+    return { events, start };
+  } catch {
+    return empty;
+  }
 }

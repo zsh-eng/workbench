@@ -151,7 +151,10 @@ import { createSessionIndex } from "./session-index";
 import { createThreadStore } from "./thread-store";
 import { createThreadComments } from "./thread-comments";
 import { migrateTabs } from "./thread-migration";
-import { listAntigravity } from "./agy-history";
+import { isDesktopAgy } from "../shared/found-sessions";
+import { desktopPage } from "./agy-transcript";
+import { userHome } from "./service/discover";
+import { desktopAntigravity, listAntigravity } from "./agy-history";
 import { createCodexHistory } from "./codex-history";
 import {
   discoveryKey,
@@ -751,7 +754,18 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         return cli ? listAntigravity(cli) : [];
       };
       return (
-        await Promise.all([codexHistory.list().catch(() => []), antigravity().catch(() => [])])
+        await Promise.all([
+          codexHistory.list().catch(() => []),
+          antigravity().catch(() => []),
+          ownedSessions.agy
+            ? desktopAntigravity()
+                .then((rows) => {
+                  const project = found.projectNames();
+                  return rows.filter((row) => row.cwd && project(row.cwd));
+                })
+                .catch(() => [])
+            : [],
+        ])
       ).flat();
     },
     codexNames: () => found.codexNames(),
@@ -1872,7 +1886,10 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             ...(url.searchParams.get("all") === "1" ? { all: true } : {}),
           };
           let read: { events: SessionEvent[]; complete: boolean };
-          if (session.agent === "acp")
+          if (session.agent === "acp" && isDesktopAgy(session.id)) {
+            const page = await desktopPage(userHome(), session.id, undefined, !!choice.all);
+            read = { events: page.events, complete: page.start === 0 };
+          } else if (session.agent === "acp")
             read = { events: await ownedSessions.events(session.id), complete: true };
           else if (!path && session.agent === "codex") {
             const page = await codexHistory.page(session.id, undefined, {
@@ -1911,6 +1928,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         );
         if (sessionPage && request.method === "GET") {
           const { session, path: own } = await sessionFile(sessionPage[1]!);
+          if (session.agent === "acp" && isDesktopAgy(session.id) && sessionPage[2] === "page") {
+            const before = Number(url.searchParams.get("before"));
+            if (!Number.isSafeInteger(before) || before < 0)
+              throw new HostError("invalid-offset", "Invalid history offset.", 400);
+            send(await desktopPage(userHome(), session.id, before));
+            return;
+          }
           if (!own && session.agent === "codex" && sessionPage[2] === "page") {
             send(await codexHistory.page(session.id, Number(url.searchParams.get("before"))));
             return;
@@ -2005,6 +2029,22 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             }
             return result;
           };
+          if (session.agent === "acp" && isDesktopAgy(session.id)) {
+            const page = await desktopPage(userHome(), session.id);
+            if (abort.signal.aborted || closing) return;
+            const chunks = parts(page.events);
+            chunks.forEach((events, index) =>
+              write(index ? "updates" : "reset", {
+                events,
+                idle: true,
+                modifiedAt: page.events.at(-1)?.at ?? 0,
+                ...(index
+                  ? {}
+                  : { truncated: page.start > 0, start: page.start, parts: chunks.length }),
+              }),
+            );
+            return;
+          }
           if (session.agent === "acp") {
             // Med keeps an ACP session's updates itself.
             const idle = () => runner?.state().status !== "working";
@@ -2584,6 +2624,12 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               await readBody(request, MAX_AGENT_MESSAGE_BODY),
             );
             const session = await requireSession(threadId);
+            if (session.agent === "acp" && isDesktopAgy(session.id))
+              throw new HostError(
+                "session-read-only",
+                "Continue this conversation in Antigravity Desktop.",
+                409,
+              );
             // The page sends a message again when it lost Med's answer, or
             // after a reload, with the same ID: Med sends it once.
             const message = await inbox.once(threadId, input.id, async () => {
@@ -3084,6 +3130,12 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           // a thread names already gives that thread, back from history as a tab.
           if (url.pathname === "/api/sessions/adopt" && request.method === "POST") {
             const input = sessionAdoptSchema.parse(await readBody(request));
+            if (input.agent === "agy" && isDesktopAgy(input.session))
+              throw new HostError(
+                "session-read-only",
+                "Open this history from Resume thread.",
+                409,
+              );
             if (input.agent === "agy") {
               send(await continueAgy(input));
               return;
@@ -3098,6 +3150,34 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 matches.length ? 409 : 404,
               );
             const info = matches[0]!;
+            if (info.agent === "agy" && isDesktopAgy(info.id)) {
+              if (!info.cwd || !(await found.locate(info.cwd))?.checkout)
+                throw new HostError(
+                  "session-checkout",
+                  "Register the original Antigravity project first.",
+                  409,
+                );
+              const key = discoveryKey(info);
+              const known = store.known(key);
+              if (!(await desktopPage(userHome(), info.id)).events.length)
+                throw new HostError(
+                  "session-not-found",
+                  "Antigravity Desktop history is unavailable.",
+                  404,
+                );
+              assertRequestAccess();
+              await threads.keep(
+                { agent: "acp", id: info.id, cwd: info.cwd, name: "Antigravity Desktop" },
+                { title: input.title ?? info.title },
+              );
+              const thread = await threads.open(key);
+              send({
+                id: thread.id,
+                title: thread.title,
+                created: !known,
+              } satisfies SessionAdopted);
+              return;
+            }
             if (info.agent === "agy") {
               send(
                 await continueAgy({

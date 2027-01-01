@@ -112,3 +112,31 @@ it("keeps T3 quotes ordered and leaves examples, ambiguous text and malformed ci
   ])
     expect(annotatedPrompt(text)).toBeUndefined();
 });
+
+it("shows Claude Desktop's location, preserves the original and rejects mismatched fences", () => {
+  const source = `[Artifact comment sent to Claude]
+Artifact: example
+
+=== BEGIN ARTIFACT COMMENT 0123456789abcdef ===
+> Check the pier.
+> Is it still open?
+=== END ARTIFACT COMMENT 0123456789abcdef ===
+
+<comment-anchor-context source="artifact content: test">
+Location: Map › &quot;North&quot;
+Anchor detail: pier
+</comment-anchor-context>
+
+Extra request.`;
+  expect(annotatedPrompt(source)?.annotations).toEqual([
+    {
+      text: 'Map › "North"',
+      annotation: "Check the pier.\nIs it still open?",
+      artifactPrompt: source,
+    },
+  ]);
+  expect(
+    annotatedPrompt(source.replace("END ARTIFACT COMMENT 0", "END ARTIFACT COMMENT 1")),
+  ).toBeUndefined();
+  expect(annotatedPrompt("Example:\n" + source)).toBeUndefined();
+});
