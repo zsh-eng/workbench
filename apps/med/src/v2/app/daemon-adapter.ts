@@ -334,7 +334,8 @@ export function sessionSnapshotToStreamStore(
           promptAt = item.at;
         }
         const raw = userTextOf(item).trim();
-        const parsed = threadId.startsWith("codex-") ? annotatedPrompt(raw) : undefined;
+        // The client that wrote the prompt can differ from the agent running it.
+        const parsed = annotatedPrompt(raw);
         const text = parsed?.request ?? raw;
         if (!parked) annotations = parsed?.annotations;
         const images = item.content.flatMap((block) =>

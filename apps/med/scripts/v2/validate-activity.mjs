@@ -186,6 +186,31 @@ export async function activity({ page, world, check, dialog, out }) {
     );
     await shot("phone");
     await key("Escape");
+    await hide(detail);
+
+    // A different client can write the next turn in the same agent transcript.
+    const citation =
+      "[Assistant quote](t3-citation://v1/local/thread/message?text=Metres+remain+the+default.&start=0&end=26&prefix=&suffix=&comment=Include+feet%3F)";
+    await append(
+      response({
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: citation + "\nCompare both." }],
+      }),
+      message("Both units are supported.", "final_answer"),
+    );
+    const t3 = page.getByRole("button", { name: "Annotation 1, Include feet?", exact: true });
+    await show(t3);
+    await t3.click();
+    await show(detail);
+    check(
+      "T3 quote and comment arrive through a saved transcript with the request intact",
+      (await detail.innerText()).includes("Metres remain the default.") &&
+        (await page.getByText("Compare both.", { exact: true }).isVisible()) &&
+        !(await page.getByText("t3-citation://", { exact: false }).count()),
+    );
+    await shot("t3-annotation");
+    await key("Escape");
   } finally {
     await lock.close();
     await page.setViewportSize({ width: 1180, height: 800 });
