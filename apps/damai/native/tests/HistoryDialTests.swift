@@ -71,6 +71,7 @@ struct HistoryDialTests {
         }
         precondition(target(500) == nil && target(1078) == nil)
         precondition(target(1079) == 862 && target(499) == 282)
+        precondition(target(230) == 0 && target(272) == 55)
         precondition(target(30) == 0 && target(3000) == 2400)
         precondition(HistoryViewport.destination(line: .null, start: 0, height: 600, limit: 900) == nil)
         precondition(HistoryViewport.destination(line: .zero, start: 100, height: 600, limit: 900) == nil)

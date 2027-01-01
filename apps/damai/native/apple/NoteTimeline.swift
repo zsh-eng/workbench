@@ -57,6 +57,7 @@ final class NoteTimeline: UIView {
     private var initialY: CGFloat?
     private var settled: Int?
     private var scrolling = false
+    private let editMark = CALayer()
     private var points = [NoteRevision]()
     private var scrub = NoteScrub(latest: 0)
 
@@ -204,6 +205,8 @@ final class NoteTimeline: UIView {
     }
 
     private func cancelReveal() {
+        editMark.removeAllAnimations()
+        editMark.removeFromSuperlayer()
         settled = nil
         reveal?.cancel()
         reveal = nil
@@ -223,7 +226,7 @@ final class NoteTimeline: UIView {
     private func revealIfReady() {
         guard let index = settled, index == scrub.showing, index == scrub.requested,
               index > 0, !surface.isHidden else { return }
-        settled = nil
+        cancelReveal()
         let current = points[index].source
         let previous = points[index - 1].source
         let text = surface.textView.textStorage.string
@@ -244,6 +247,24 @@ final class NoteTimeline: UIView {
             guard !view.isTracking, !view.isDecelerating, view.selectedRange.length == 0,
                   let position = view.position(from: view.beginningOfDocument, offset: offset) else { return }
             let line = view.caretRect(for: position)
+            guard !line.isNull, line.height > 0, line.midY.isFinite else { return }
+            // A temporary margin rule travels with the text. It changes
+            // neither the attributed string nor the reader's selection.
+            let rule = editMark
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            rule.frame = CGRect(x: max(3, view.textContainerInset.left - 11), y: line.minY.rounded(),
+                                width: 2.5, height: line.height.rounded(.up))
+            rule.backgroundColor = view.tintColor.resolvedColor(with: traitCollection).cgColor
+            rule.cornerRadius = 1.25
+            rule.opacity = 0
+            view.layer.addSublayer(rule)
+            let pulse = CAKeyframeAnimation(keyPath: "opacity")
+            pulse.values = [0.78, 0.78, 0]
+            pulse.keyTimes = [0, 0.65, 1]
+            pulse.duration = 1.55
+            rule.add(pulse, forKey: "history.change")
+            CATransaction.commit()
             let height = view.bounds.height - dial.bounds.height
             guard let target = HistoryViewport.destination(line: line, start: view.contentOffset.y,
                 height: height, limit: view.contentSize.height - view.bounds.height) else { return }

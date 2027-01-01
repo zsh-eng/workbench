@@ -366,7 +366,10 @@ enum HistoryViewport {
         guard height > 0, limit > 0, !line.isNull, line.height > 0, line.midY.isFinite,
               line.minY < start || line.maxY > start + height else { return nil }
         let target = min(limit, max(0, (line.midY - height * 0.38).rounded()))
-        return abs(target - start) > 1 ? target : nil
+        // Returning a few points below zero chops off the title. Keep the
+        // whole opening line when the desired reading position is near it.
+        let snapped: CGFloat = target < min(48, height * 0.1) ? 0 : target
+        return abs(snapped - start) > 1 ? snapped : nil
     }
 }
 
