@@ -1512,6 +1512,9 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     // with, and starts with Med's variables.
     route(usageRoutes.thread, async ({ id }) => {
       const own = await threadSession(id);
+      // ACP announces idle in memory. Usage reads its append-only log, so
+      // include the updates the thread has already delivered to the window.
+      if (own?.agent === "acp") await ownedSessions.get(own.id)?.log?.pendingWrites();
       return sessionUsage.thread(own ? [own] : [], own?.id, (sessionId) => {
         const runner = ownedSessions.get(sessionId);
         if (!runner) return undefined;

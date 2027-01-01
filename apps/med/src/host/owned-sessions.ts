@@ -160,6 +160,11 @@ export class SessionLog {
         .catch(() => {});
     for (const listener of this.listeners) listener([event]);
   }
+  /** Wait for appends already scheduled at the time of this read. Later
+   * updates do not extend the wait, even during a streaming turn. */
+  pendingWrites() {
+    return this.writing;
+  }
   subscribe(listener: (events: SessionEvent[]) => void) {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
