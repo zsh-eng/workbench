@@ -90,7 +90,10 @@ the radio stack and don't create a live connection trace.
 ## First physical test
 
 1. Open [the project](../ios/Keeps.xcodeproj) in Xcode. Select an iPhone
-   with iOS 18 or later. Choose your signing team and a unique bundle ID.
+   with iOS 18 or later. For an existing install, keep the same signing
+   team and bundle ID (`local.libfuji.FrameLink`) to retain local data.
+   Set your team in `ios/Signing.local.xcconfig`. A different bundle ID
+   installs a separate app with its own storage.
    The default build supports a Personal Team and leaves Wi-Fi selection to
    Settings. If Xcode still lists Hotspot Configuration after pulling changes,
    reopen the project and check that the app target uses Keeps/Keeps.entitlements.

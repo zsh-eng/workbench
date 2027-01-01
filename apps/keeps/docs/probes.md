@@ -71,6 +71,10 @@ build/fuji-bt-probe pair --name X-T30 --client-name libfuji-mac
 build/fuji-bt-probe handoff --timeout 300 --hold 180
 ```
 
+When returning to the same Mac, reuse the ignored `.fuji-bt-state.json`
+in your working directory or pass `--state /path/to/saved-state.json`.
+Skip `pair` if the registration and Bluetooth bond are still valid.
+
 Before `pair`, select `PAIRING` on the camera. During secure pairing, macOS can
 show a numeric-confirmation dialog. Confirm that the Mac and camera show the
 same number. The probe enables the known Fuji notification channels and waits

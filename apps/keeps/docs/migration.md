@@ -38,7 +38,7 @@ scripts remain there, outside the product history. In a restored source
 checkout, read the full notebook with
 
 ```sh
-git show 19865ad:docs/migration.md#research-archive
+git show 19865ad:docs/reverse-engineering-findings.md
 ```
 
 For day-to-day work start with the [protocol map](xapp-protocol.md) and
