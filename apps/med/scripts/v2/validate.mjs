@@ -1574,8 +1574,62 @@ groups.pages = async ({ page, out, check, row, panel, origin, count, world }) =>
   await page.emulateMedia({ colorScheme: "light" });
   await page.locator('[data-slot="med-v2-app"][data-med-theme="light"]').waitFor();
   await page.screenshot({ path: join(out, "system-appearance.png"), scale: "css" });
+  const previews = settings.getByRole("radiogroup", { name: "Interface theme" });
+  const captureThemes = async (mode) => {
+    await previews.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await previews.boundingBox();
+    await page.screenshot({
+      path: join(out, `themes-${mode}.png`),
+      clip: { x: x - 10, y: y - 10, width: width + 20, height: height + 20 },
+    });
+  };
+  await captureThemes("light");
+  const split = previews
+    .getByRole("radio", { name: "System" })
+    .locator('[aria-hidden="true"] > svg');
+  check(
+    "settings: system overlays two aligned windows along a diagonal",
+    await split.evaluateAll(([light, dark]) => {
+      if (!light || !dark) return false;
+      const box = light.getBoundingClientRect();
+      const other = dark.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.x === other.x &&
+        box.y === other.y &&
+        box.width === other.width &&
+        box.height === other.height &&
+        getComputedStyle(light).backgroundColor !== getComputedStyle(dark).backgroundColor &&
+        getComputedStyle(dark).clipPath.startsWith("polygon(")
+      );
+    }),
+  );
   await page.emulateMedia({ colorScheme: "dark" });
   await page.locator('[data-slot="med-v2-app"][data-med-theme="dark"]').waitFor();
+  await captureThemes("dark");
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.waitForFunction(
+    () => {
+      const row = document.querySelector('[role="radiogroup"][aria-label="Interface theme"]');
+      return row && row.getBoundingClientRect().width >= innerWidth - 40;
+    },
+    null,
+    { timeout: 3000 },
+  );
+  await page.screenshot({
+    path: join(out, "themes-phone.png"),
+    scale: "css",
+    animations: "disabled",
+  });
+  check(
+    "settings: theme choices fit a phone",
+    await previews.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= window.innerWidth,
+    ),
+  );
+  await page.setViewportSize(before);
   await settings.getByRole("radio", { name: "Codex Light" }).click();
   await page.waitForTimeout(200);
   check(

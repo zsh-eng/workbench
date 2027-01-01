@@ -86,9 +86,15 @@ While Codex works, its public progress messages appear between commands.
 The active label brightens from left to right. When the answer arrives,
 expand **Worked for** to read those steps again. Failed calls stay visible.
 
-A comment on a previous answer appears above the request. Hover, tap or
-press Enter on that card or its numbered reference in the answer to read
-the whole passage and comment. Escape closes it.
+### Read a comment on an answer
+
+Med shows a card above the request when the transcript contains a ChatGPT
+Desktop response annotation or starts with T3 Code assistant quote links.
+Hover, tap or press Enter on a card or a numbered Codex reference to read
+the passage and comment. Escape closes it.
+
+This works across agents when the original formatting survives. Plain text
+stays plain, and comments stored only in another app stay there.
 
 ### Read subagents and earlier messages
 
