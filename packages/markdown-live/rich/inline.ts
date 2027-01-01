@@ -2,6 +2,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { StateField, Range } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { liveSyntax, inlinePresentation } from "@workbench/markdown-editor/syntax";
+import { fenceEditing } from "../markdown";
 import type { LiveApi } from "../live";
 import type { Blocks } from "./blocks";
 import {
@@ -70,8 +71,8 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
   } = liveSyntax(view, ranges, "dm");
   const active = (from: number, to: number) =>
     selected(from, to) || (!!blocks.hit && blocks.hit.from < to && blocks.hit.to >= from);
-  const lineStyle = (from: number, cls: string) => {
-    ranges.push(Decoration.line({ class: cls }).range(from));
+  const lineStyle = (from: number, cls: string, attributes?: Record<string, string>) => {
+    ranges.push(Decoration.line({ class: cls, attributes }).range(from));
   };
   const link = (ref: LinkToken) => {
     const { from, to, labelFrom, labelTo } = ref;
@@ -156,6 +157,9 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
         const line = doc.lineAt(start);
         if (line.length > 16384 && end <= line.to) return false;
         if (name === "Table" || name === "FencedCode" || name === "CodeBlock") {
+          const fence = name === "FencedCode" && state.facet(fenceEditing);
+          const closing =
+            fence && ref.node.lastChild?.name === "CodeMark" && ref.node.lastChild.from > start;
           for (
             let n = doc.lineAt(Math.max(start, from)).number,
               last = doc.lineAt(Math.min(end, to)).number;
@@ -166,8 +170,10 @@ function inline(view: EditorView, api: LiveApi, blocks: Blocks) {
             lineStyle(
               row.from,
               "dm-raw-block" +
-                (row.from === start ? " dm-first" : "") +
-                (row.to === end ? " dm-last" : ""),
+                (fence ? " dm-fence" : "") +
+                (row.from <= start && start <= row.to ? " dm-first" : "") +
+                (row.to === end && (!fence || closing) ? " dm-last" : ""),
+              fence ? { spellcheck: "false", autocapitalize: "off" } : undefined,
             );
           }
           return false;

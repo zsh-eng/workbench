@@ -52,3 +52,91 @@ test("Vim previews the source under a diagram or table without committing a moti
   await app.keyboard.type("G");
   await expect(diagram).toBeVisible();
 });
+
+test("Vim walks and edits highlighted fence lines in both directions, with live search", async ({
+  app,
+}) => {
+  const source = ["Above", "```ts", "const replica = 42;", "send(replica);", "```", "Below"];
+  await addNote(app, "Fence", source.join("\n"));
+  const ed = editor(app);
+  const cursor = focus(app).locator(".cm-fat-cursor.cm-cursor-primary");
+  await expect(ed.locator(".dm-fence")).toHaveText(source.slice(1, -1));
+  await expect(ed.locator(".dm-keyword")).toHaveText("const");
+  await expect(ed.locator(".dm-literal")).toHaveText("42");
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("gg0j");
+  await expect(cursor).toHaveText("`");
+  await app.keyboard.type("j");
+  await expect(cursor).toHaveText("c");
+  await app.keyboard.type("G0kk");
+  await expect(cursor).toHaveText("s");
+  await app.keyboard.type("gg0/");
+  await app.keyboard.insertText("replica");
+  await expect(ed.locator(".cm-vimCurrent")).toHaveText("replica");
+  await key(app, "Enter");
+  await expect(cursor).toHaveText("r");
+  await app.keyboard.type("ciwtarget");
+  await key(app, "Escape");
+  await app.keyboard.type("j0i");
+  await key(app, "Tab");
+  expect(await ed.locator(".cm-line").nth(3).textContent()).toBe("  send(replica);");
+  await key(app, "Shift+Tab");
+  await key(app, "Escape");
+  await app.keyboard.type("G");
+  source[2] = "const target = 42;";
+  expect(await ed.locator(".cm-line").allTextContents()).toEqual(source);
+});
+
+test("Enter uses the mounted grammar and Tab follows the live editor width", async ({ app }) => {
+  await addNote(app, "Indentation", "~~~js\nfunction read() {\n}\n~~~\n");
+  const ed = editor(app);
+  await expect(ed.locator(".dm-keyword")).toHaveText("function");
+  await key(app, "Mod+,");
+  const settings = app.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Editor", exact: true }).click();
+  await settings.getByRole("button", { name: "4 spaces" }).click();
+  await key(app, "Escape");
+  await ed.focus();
+  await key(app, "Mod+Home");
+  await key(app, "ArrowDown");
+  await key(app, "End");
+  await key(app, "Enter");
+  const line = ed.locator(".cm-line").nth(2);
+  await app.keyboard.insertText("return");
+  expect(await line.textContent()).toBe("    return");
+  await key(app, "Tab");
+  await app.keyboard.insertText("42;");
+  expect(await line.textContent()).toBe("    return    42;");
+  await key(app, "Shift+Tab");
+  expect(await line.textContent()).toBe("return    42;");
+  await expect(line).toHaveCSS("tab-size", "4");
+});
+
+test("Markdown examples inside code stay literal, including unknown or still open fences", async ({
+  app,
+}) => {
+  const source = [
+    "```html",
+    "<details>",
+    "<summary>Example</summary>",
+    "[[Page|label]] and $x+y$",
+    "</details>",
+    "```",
+    "",
+    "~~~custom",
+    "| A | B |",
+    "| --- | --- |",
+    "~~~",
+    "",
+    "~~~",
+    "",
+  ];
+  await addNote(app, "Examples", source.join("\n"));
+  const ed = editor(app);
+  await expect(ed.locator(".dm-keyword").first()).toHaveText("details");
+  await expect(ed.locator(".dm-preview")).toHaveCount(0);
+  expect(await ed.locator(".cm-line").allTextContents()).toEqual(source);
+  await key(app, "Tab");
+  await app.keyboard.insertText("text");
+  expect(await ed.locator(".cm-line").last().textContent()).toBe("  text");
+});

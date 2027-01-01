@@ -1,7 +1,7 @@
 import { markdownKeymap, pasteURLAsLink } from "@codemirror/lang-markdown";
 import { markdownLanguage } from "@workbench/markdown-editor/language";
 import { foldService, syntaxTree } from "@codemirror/language";
-import { Prec, type Extension } from "@codemirror/state";
+import { Facet, Prec, type Extension } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 
@@ -12,7 +12,7 @@ function level(node: SyntaxNode) {
 
 // A section ends just before its next sibling of equal or higher rank.
 // Use parsed siblings so fenced hashes and headings in quotes stay local.
-const sections = foldService.of((state, start, end) => {
+export const sections = foldService.of((state, start, end) => {
   let heading: SyntaxNode | null = syntaxTree(state).resolve(end, -1);
   while (heading && heading.from >= start) {
     const rank = level(heading);
@@ -25,6 +25,10 @@ const sections = foldService.of((state, start, end) => {
     heading = heading.parent;
   }
   return null;
+});
+
+export const fenceEditing = Facet.define<boolean, boolean>({
+  combine: (flags) => flags.includes(true),
 });
 
 // The extended language already includes GFM. Keep raw HTML literal just

@@ -11,6 +11,7 @@ import {
 } from "@codemirror/view";
 import { vimSearchPreview } from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
+import { fenceEditing } from "../markdown";
 import type { LiveApi } from "../live";
 import { literal, markdownLink, wikiTokens } from "./links";
 import { Preview, type RichBlock } from "./widgets";
@@ -27,6 +28,10 @@ function around(state: EditorState, start: number, end: number): Span {
   const from = Math.max(0, start - 4096);
   const to = Math.min(state.doc.length, end + 4096);
   return { from, to };
+}
+
+function editCode(state: EditorState) {
+  return state.facet(fenceEditing) && !state.readOnly && state.facet(EditorView.editable);
 }
 
 function scan(state: EditorState, api: LiveApi, range: Span) {
@@ -46,11 +51,12 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
       // or enormous fences directly editable rather than folding arbitrary text.
       if (to - from > 65536 || doc.lineAt(from).from !== from || doc.lineAt(to).to !== to)
         return false;
-      const source = state.sliceDoc(from, to);
       if (name === "Image") {
+        const source = state.sliceDoc(from, to);
         const reference = markdownLink(state, ref.node) ?? wikiTokens(source).next().value;
         if (reference?.image) add(from, to, { kind: "embed", source, ref: reference });
-      } else if (name === "Table") add(from, to, { kind: "table", source });
+      } else if (name === "Table")
+        add(from, to, { kind: "table", source: state.sliceDoc(from, to) });
       else {
         const closing = ref.node.lastChild;
         if (!closing || closing.name !== "CodeMark" || closing.from === from) return false;
@@ -58,10 +64,12 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
         const lang = language
           ? state.sliceDoc(language.from, language.to).split(/\s+/)[0].toLowerCase()
           : "";
+        const diagram = /^(?:mermaid|pele)$/.test(lang);
+        if (!diagram && editCode(state)) return false;
         const code = state.sliceDoc(doc.lineAt(from).to + 1, closing.from).replace(/\n$/, "");
         add(from, to, {
-          kind: /^(?:mermaid|pele)$/.test(lang) && code.length <= 20000 ? "diagram" : "code",
-          source,
+          kind: diagram && code.length <= 20000 ? "diagram" : "code",
+          source: state.sliceDoc(from, to),
           lang,
           code,
         });
@@ -78,7 +86,7 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
     // inserts user-supplied HTML into the document.
     if (
       /^<details(?:\s+open)?\s*>/i.test(line.text) &&
-      !/CodeBlock|FencedCode/.test(tree.resolveInner(line.from, 1).name)
+      !/^(?:CodeBlock|FencedCode|CodeText)$/.test(tree.resolve(line.from, 1).name)
     ) {
       let end = line;
       while (
@@ -188,6 +196,7 @@ export function blockPreview(api: LiveApi) {
       const all =
         range !== value ||
         tr.startState.readOnly !== tr.state.readOnly ||
+        editCode(tr.startState) !== editCode(tr.state) ||
         syntaxTree(tr.startState) !== syntaxTree(tr.state)
           ? scan(tr.state, api, range)
           : value.all;
