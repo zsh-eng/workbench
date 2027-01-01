@@ -7,7 +7,10 @@ import Journal from "./Journal";
 const s = stylex.create({
   base: {
     position: "absolute",
-    inset: 0,
+    top: "env(safe-area-inset-top)",
+    left: "env(safe-area-inset-left)",
+    right: "env(safe-area-inset-right)",
+    bottom: 0,
     backgroundColor: t.canvas,
     color: t.ink,
     "--measure": "61ch",
@@ -53,7 +56,7 @@ export default function Standalone() {
     <div {...stylex.props(bridge.base, s.base, mobile && phoneType, dark && night)}>
       <Journal
         keyboard={false}
-        state={{ journal: true, sidebar: { width: 268 }, settings: defaults, mobile }}
+        state={{ journal: true, sidebar: { open: false }, settings: defaults, mobile }}
         retryNotes={() => location.reload()}
         fault={show}
       />

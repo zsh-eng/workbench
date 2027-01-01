@@ -1,7 +1,8 @@
-import { createRef, PureComponent } from "react";
-import type { EditorView } from "@codemirror/view";
+import { createRef, PureComponent, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronLeft, Download, History } from "lucide-react";
+import { ChevronLeft, Download, History, X } from "lucide-react";
+import { formatEditor } from "../editor/format";
+import { matchChord, chordOf } from "../shell/commands";
 import { journalWriter } from "../editor/editor";
 import type { SettingsValue } from "../shell/workspace";
 import { d, t } from "../design/tokens.stylex";
@@ -100,6 +101,7 @@ export type Target = {
 };
 type Props = {
   db: Journal;
+  navigation?: ReactNode;
   settings: SettingsValue;
   mobile: boolean;
   target: Target;
@@ -112,7 +114,7 @@ export class DocumentView extends PureComponent<Props, State> {
   state: State = { ready: false, title: "", dirty: false, busy: false };
   private holder = createRef<HTMLDivElement>();
   private field = createRef<HTMLInputElement>();
-  private editor?: EditorView;
+  private editor?: ReturnType<typeof journalWriter>;
   private writer?: DraftWriter;
   private edits = 0;
   get editVersion() {
@@ -134,6 +136,17 @@ export class DocumentView extends PureComponent<Props, State> {
     window.addEventListener("damai:journal-back", this.back);
     void this.start().catch(this.error);
   }
+  componentDidUpdate(previous: Props) {
+    const { settings, mobile } = this.props;
+    if (
+      mobile !== previous.mobile ||
+      settings.live !== previous.settings.live ||
+      settings.tabSize !== previous.settings.tabSize ||
+      settings.spellcheck !== previous.settings.spellcheck ||
+      settings.vim !== previous.settings.vim
+    )
+      this.editor?.configure(settings, mobile);
+  }
   componentWillUnmount() {
     this.live = false;
     this.open++;
@@ -146,12 +159,16 @@ export class DocumentView extends PureComponent<Props, State> {
   private error = (e: unknown) => {
     if (this.live) this.setState({ warning: describe(e), busy: false });
   };
+  private format(block: boolean) {
+    if (!this.editor || this.pending || this.committed || this.props.mobile) return;
+    void formatEditor(this.editor.view, block).catch((e) => {
+      if (this.live && !this.pending) this.setState({ warning: describe(e) });
+    });
+  }
   private start = async () => {
     const {
       db,
       target: { row, readOnly, parents, writer: initial },
-      mobile,
-      settings,
     } = this.props;
     const request = ++this.open;
     const key = documentKey(row);
@@ -186,6 +203,7 @@ export class DocumentView extends PureComponent<Props, State> {
       },
       () => {
         if (!this.live || request !== this.open) return;
+        const { settings, mobile } = this.props;
         this.editor = journalWriter(
           this.holder.current!,
           settings,
@@ -195,13 +213,15 @@ export class DocumentView extends PureComponent<Props, State> {
           readOnly,
           (action) => {
             if (!this.live) return;
+            if (action === "formatcode" || action === "formatnote")
+              return this.format(action === "formatcode");
             if (action === "quit") void this.close();
             else void this.save(action === "wq");
           },
         );
         if (!readOnly && !mobile) {
           if (!title) this.field.current?.focus({ preventScroll: true });
-          else this.editor.focus();
+          else this.editor.view.focus();
         }
       },
     );
@@ -216,7 +236,7 @@ export class DocumentView extends PureComponent<Props, State> {
   private store = () => {
     clearTimeout(this.timer);
     this.timer = 0;
-    const ed = this.editor;
+    const ed = this.editor?.view;
     if (!ed || !this.writer || this.committed || this.pending) return;
     if (!this.state.dirty && !this.writer.current) return;
     const text = this.source(ed.state.doc.toString()),
@@ -260,7 +280,7 @@ export class DocumentView extends PureComponent<Props, State> {
     return false;
   }
   private save = async (leave = true) => {
-    const view = this.editor,
+    const view = this.editor?.view,
       writer = this.writer;
     if (!view || !writer || this.pending) return;
     const title = this.state.title.trim(),
@@ -333,7 +353,7 @@ export class DocumentView extends PureComponent<Props, State> {
       .replace(/[\p{Cc}/\\?%*:|"<>]/gu, "-")
       .slice(0, 140);
     void saveAs(
-      new Blob([this.source(this.editor.state.doc.toString())], { type: "text/markdown" }),
+      new Blob([this.source(this.editor.view.state.doc.toString())], { type: "text/markdown" }),
       name + ".md",
     ).catch(this.error);
   };
@@ -350,6 +370,20 @@ export class DocumentView extends PureComponent<Props, State> {
         data-journal-document=""
         aria-label="Markdown document"
         onKeyDown={(e) => {
+          if (
+            !readOnly &&
+            !this.props.mobile &&
+            !e.defaultPrevented &&
+            this.editor?.view.hasFocus &&
+            (e.altKey || e.ctrlKey || e.metaKey)
+          ) {
+            const id = matchChord(this.props.settings, chordOf(e.nativeEvent));
+            if (id === "editor.formatCode" || id === "editor.formatNote") {
+              e.preventDefault();
+              this.format(id === "editor.formatCode");
+              return;
+            }
+          }
           if ((e.metaKey || e.ctrlKey) && ["Enter", "s"].includes(e.key)) {
             e.preventDefault();
             if (!readOnly) void this.save(e.key === "Enter");
@@ -365,14 +399,16 @@ export class DocumentView extends PureComponent<Props, State> {
         }}
       >
         <div {...stylex.props(s.nav)}>
-          <button
-            {...stylex.props(s.back)}
-            onClick={() => void this.close()}
-            aria-label="Back to Journal"
-          >
-            <ChevronLeft size={19} />
-            Journal
-          </button>
+          {this.props.navigation || (
+            <button
+              {...stylex.props(s.back)}
+              onClick={() => void this.close()}
+              aria-label="Back to Journal"
+            >
+              <ChevronLeft size={19} />
+              Journal
+            </button>
+          )}
           <div {...stylex.props(s.actions)}>
             {current && !readOnly && (
               <Icon
@@ -392,6 +428,9 @@ export class DocumentView extends PureComponent<Props, State> {
               >
                 {current ? "Save" : "Send"}
               </button>
+            )}
+            {this.props.navigation && (
+              <Icon glyph={X} label="Back to Journal" onClick={() => void this.close()} />
             )}
           </div>
         </div>
@@ -429,7 +468,7 @@ export class DocumentView extends PureComponent<Props, State> {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
                       e.preventDefault();
-                      this.editor?.focus();
+                      this.editor?.view.focus();
                     }
                   }}
                 />

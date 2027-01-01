@@ -1,3 +1,4 @@
+import { formatEditor } from "../editor/format";
 import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
 import { opensNativeJournal, openNativeJournal } from "../journal/native";
@@ -93,10 +94,13 @@ export class Controller extends Files {
         return [];
       if (cmd.id === "note.attach" && (entry?.id !== this.w.active || this.settings.reading))
         return [];
+      if (cmd.id.startsWith("editor.format") && (this.settings.reading || this.w.state.mobile))
+        return [];
       return [this.show(cmd.id, entry)];
     });
   }
   mount() {
+    this.resumeVim();
     const release = this.w.documents.observeChanges((file, changes) => {
       this.undoMemory.map(file, changes);
       this.remapPositions(file, changes);
@@ -156,10 +160,15 @@ export class Controller extends Files {
     this.bring(this.w.state.layout);
   };
   dismiss = () => {
+    const preferences = this.w.state.layer?.type === "preferences";
     this.w.layer();
     const target = this.overlayFocus;
     const search = this.w.state.vaultSearch;
     this.overlayFocus = undefined;
+    if (preferences && (!target?.isConnected || target === document.body)) {
+      this.resumeVim();
+      return;
+    }
     if (target?.isConnected && !this.w.state.mobile)
       requestAnimationFrame(() => {
         if (!this.w.state.layer && this.w.state.vaultSearch === search)
@@ -176,9 +185,15 @@ export class Controller extends Files {
     if (e.defaultPrevented || composingKey(e)) return;
     const { state: s } = this.w;
     if (s.journal) {
-      if ((e.ctrlKey || e.metaKey) && matchChord(s.settings, chordOf(e)) === "view.journal") {
-        e.preventDefault();
-        this.run("view.journal");
+      if (e.ctrlKey || e.metaKey) {
+        const id = matchChord(s.settings, chordOf(e));
+        if (
+          id === "view.journal" ||
+          (id === "view.sidebar" && !s.mobile && !document.querySelector("dialog[open]"))
+        ) {
+          e.preventDefault();
+          if (!e.repeat) this.run(id);
+        }
       }
       return;
     }
@@ -275,6 +290,11 @@ export class Controller extends Files {
       ].includes(id)
     )
       return;
+    if (
+      id.startsWith("editor.format") &&
+      (!editor || !this.view || this.view.state.readOnly || s.mobile)
+    )
+      return;
     if (id === "editor.find" && this.w.current?.kind !== "note") return;
     // Keep Option text available while writing in one pane and in ordinary
     // input fields. In a split, even the outer edge consumes a focus key.
@@ -326,15 +346,17 @@ export class Controller extends Files {
       this.stopLeader();
       w.update({
         journal: next,
+        vaultSearch: undefined,
         journalOverlay: false,
         layer: undefined,
         drawer: undefined,
         zen: false,
         hint: undefined,
       });
+      if (!next) this.resumeVim();
       return;
     }
-    if (s.journal) {
+    if (s.journal && (s.mobile || id !== "view.sidebar")) {
       if (["view.search", "view.quickOpen", "editor.find"].includes(id))
         window.dispatchEvent(new Event("damai:journal-search"));
       if (id === "note.new") window.dispatchEvent(new Event("damai:journal-document"));
@@ -510,6 +532,13 @@ export class Controller extends Files {
         return toSettings("vault");
       case "file.open":
         return this.choose();
+      case "editor.formatCode":
+      case "editor.formatNote": {
+        const view = this.view;
+        if (!view || s.mobile || settings.reading || entry?.id !== w.active) return;
+        if (!view.hasFocus) this.bring(s.layout);
+        return formatEditor(view, id === "editor.formatCode");
+      }
       case "editor.save":
         await w.documents.flush();
         void w.sync.now();

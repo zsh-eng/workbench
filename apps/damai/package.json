@@ -29,6 +29,7 @@
     "@workbench/markdown-reader": "workspace:*",
     "@workbench/pdf-runtime": "workspace:*",
     "@workbench/workspace-icons": "workspace:*",
+    "diff": "9.0.0",
     "dompurify": "3.4.15",
     "fflate": "0.8.3",
     "idb": "7.1.1",

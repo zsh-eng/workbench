@@ -1,9 +1,12 @@
 # Journal
 
-Journal is a private timeline on this installation. Switch between **Notes**
-and **Journal** to leave a note open while capturing a thought. Switching
-vaults doesn't change the timeline. A vault ZIP, the Notes hub and its agent
-API leave Journal out.
+Journal is a private timeline on this installation. On desktop, choose
+**Journal** above the file tree. Open the page title to filter entries.
+Select a file to open it or use **Back to Notes** to return to the note
+you left open. On a phone, switch between **Notes** and **Journal**.
+
+Switching vaults doesn't change the timeline. A vault ZIP, the Notes hub
+and its agent API leave Journal out.
 
 ## Capture and revisit
 
@@ -37,7 +40,7 @@ before adding more entries.
 
 ## Back up before changing devices
 
-Open **Sync & backup** from Journal. On iPhone, tap the title to see the menu.
+Open the title menu in Journal and choose **Sync & backup**.
 Choose **Back up to file** and wait for the save to finish. In a browser, check
 the download actually completed. Keep the resulting `.tar` private. It is
 **unencrypted** and includes earlier versions, location coordinates, audio

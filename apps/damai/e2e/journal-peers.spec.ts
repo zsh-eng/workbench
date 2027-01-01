@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { expect, type Page } from "@playwright/test";
 import { button, editor, key, test } from "./steps";
-import { journal, send, rows, create, track, editing, doc, attach } from "./journal-steps";
+import { journal, send, rows, create, track, editing, doc, attach, browse } from "./journal-steps";
 
 // Use two separate origins for transport and UI, plus two separate browser
 // profiles. In-memory server tests cannot catch CORS and service worker bugs.
@@ -56,7 +56,7 @@ async function withHub(origin: string, run: (address: string, token: string) => 
 }
 const openSync = async (p: Page) => {
   await p.bringToFront();
-  await button(p, "Sync & backup").click();
+  await browse(p, "Sync & backup");
   return p.getByRole("dialog", { name: "Sync & backup" });
 };
 const disconnect = async (p: Page) => {

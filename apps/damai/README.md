@@ -86,6 +86,32 @@ Space then `|` to split right, or Space then `-` to split below. Use `zz` to
 center the current line and `yy` to copy a line. A brief flash marks the copy.
 Check **Settings → Shortcuts** for remapping and conflicting bindings.
 
+### Code in notes and Journal documents
+
+On desktop, move into a fenced block with the arrow keys or Vim motions.
+**Tab** inserts spaces, **Shift Tab** outdents, and **Settings → Editor →
+Tab width** sets the width for literal tabs, indentation and formatting.
+Vim search temporarily exposes matching source under a rendered table or
+diagram. Press Escape to cancel or Enter to edit the match.
+
+- **Format Markdown note** (Option Shift F or Vim `:format` and `:formatnote`)
+  formats the whole document, including supported top-level code fences.
+- **Format code block** (Vim `:formatcode`) formats only the fenced block
+  under the cursor. Put a language such as `ts` after the opening fence.
+  Both commands work in Journal documents. One undo reverses a format.
+
+[Oxfmt](oxfmt/README.md) loads locally in a worker when the desktop app
+is idle. Only explicit format commands send text to the worker.
+Supported languages include
+JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS, YAML
+and Markdown. Other languages can have syntax colors without a formatter.
+Unknown fenced examples keep their original contents. A malformed block or a
+change to the note during formatting cancels the edit. Select a top-level
+fence for block formatting. Nested examples in lists and quotes are left
+alone or the command stops if their structure cannot be preserved.
+
+### Reading and writing
+
 Type Markdown directly. Moving the caret into formatted text exposes the
 source. The editor handles emphasis, tasks, tables, callouts, wiki links and
 embeds, LaTeX math and the Mermaid syntax supported by Pele. Use reading mode
@@ -179,6 +205,16 @@ bun run heavy bun run kit frames "$out/split.trace.json" --out "$out/split.png"
 Omit `--desktop --size 1400x840` to measure the phone drawer. Inspect the
 presentation trace for late and missed frames. A display refresh rate alone
 does not establish input latency.
+
+To time whole-note formatting with embedded code, use an isolated
+profile. The step returns milliseconds from keydown to the formatted DOM.
+Inspect the trace separately for layout, paint and frame delivery.
+
+```sh
+bun run heavy bun run kit time http://127.0.0.1:4279/ --desktop --size 1280x800 \
+  --scale 2 --steps apps/damai/scripts/format-frames.ts --warmup 2 --runs 12 \
+  --trace "$out/format.trace.json" --out "$out/format.json"
+```
 
 To exercise both sidebar dividers and fast file scrolling, import 4,096
 synthetic notes in a fresh agent-kit browser. The fixture is restricted to

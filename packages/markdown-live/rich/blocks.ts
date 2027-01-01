@@ -9,18 +9,29 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
+import { vimSearchPreview } from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
+import { fenceEditing } from "../markdown";
 import type { LiveApi } from "../live";
 import { literal, markdownLink, wikiTokens } from "./links";
 import { Preview, type RichBlock } from "./widgets";
 
 type Span = { from: number; to: number };
-export type Blocks = Span & { focused: boolean; all: DecorationSet; visible: DecorationSet };
+export type Blocks = Span & {
+  focused: boolean;
+  hit?: Span;
+  all: DecorationSet;
+  visible: DecorationSet;
+};
 
 function around(state: EditorState, start: number, end: number): Span {
   const from = Math.max(0, start - 4096);
   const to = Math.min(state.doc.length, end + 4096);
   return { from, to };
+}
+
+function editCode(state: EditorState) {
+  return state.facet(fenceEditing) && !state.readOnly && state.facet(EditorView.editable);
 }
 
 function scan(state: EditorState, api: LiveApi, range: Span) {
@@ -40,11 +51,12 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
       // or enormous fences directly editable rather than folding arbitrary text.
       if (to - from > 65536 || doc.lineAt(from).from !== from || doc.lineAt(to).to !== to)
         return false;
-      const source = state.sliceDoc(from, to);
       if (name === "Image") {
+        const source = state.sliceDoc(from, to);
         const reference = markdownLink(state, ref.node) ?? wikiTokens(source).next().value;
         if (reference?.image) add(from, to, { kind: "embed", source, ref: reference });
-      } else if (name === "Table") add(from, to, { kind: "table", source });
+      } else if (name === "Table")
+        add(from, to, { kind: "table", source: state.sliceDoc(from, to) });
       else {
         const closing = ref.node.lastChild;
         if (!closing || closing.name !== "CodeMark" || closing.from === from) return false;
@@ -52,10 +64,12 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
         const lang = language
           ? state.sliceDoc(language.from, language.to).split(/\s+/)[0].toLowerCase()
           : "";
+        const diagram = /^(?:mermaid|pele)$/.test(lang);
+        if (!diagram && editCode(state)) return false;
         const code = state.sliceDoc(doc.lineAt(from).to + 1, closing.from).replace(/\n$/, "");
         add(from, to, {
-          kind: /^(?:mermaid|pele)$/.test(lang) && code.length <= 20000 ? "diagram" : "code",
-          source,
+          kind: diagram && code.length <= 20000 ? "diagram" : "code",
+          source: state.sliceDoc(from, to),
           lang,
           code,
         });
@@ -72,7 +86,7 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
     // inserts user-supplied HTML into the document.
     if (
       /^<details(?:\s+open)?\s*>/i.test(line.text) &&
-      !/CodeBlock|FencedCode/.test(tree.resolveInner(line.from, 1).name)
+      !/^(?:CodeBlock|FencedCode|CodeText)$/.test(tree.resolve(line.from, 1).name)
     ) {
       let end = line;
       while (
@@ -137,9 +151,11 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
   return Decoration.set(marks, true);
 }
 
-function show(all: DecorationSet, state: EditorState, focused: boolean) {
-  if (!all.size || !focused || state.readOnly) return all;
-  const { ranges } = state.selection;
+function show(all: DecorationSet, state: EditorState, focused: boolean, hit?: Span) {
+  if (!all.size || (!focused && !hit) || state.readOnly) return all;
+  // The Vim prompt owns focus. Reveal the pending motion without moving
+  // the actual selection, which may still anchor an operator such as d/.
+  const ranges = hit ? [hit] : state.selection.ranges;
   return all.update({
     filterFrom: ranges[0].from,
     filterTo: ranges.at(-1)!.to,
@@ -162,10 +178,12 @@ export function blockPreview(api: LiveApi) {
     },
     update(value, tr) {
       let range: Span = value,
-        focused = value.focused;
+        focused = value.focused,
+        hit = tr.docChanged ? undefined : value.hit;
       for (const effect of tr.effects) {
         if (effect.is(updateWindow)) range = effect.value;
         if (effect.is(focus)) focused = effect.value;
+        if (effect.is(vimSearchPreview)) hit = effect.value;
       }
       if (tr.docChanged && range === value) {
         range = { from: tr.changes.mapPos(value.from, -1), to: tr.changes.mapPos(value.to, 1) };
@@ -178,18 +196,26 @@ export function blockPreview(api: LiveApi) {
       const all =
         range !== value ||
         tr.startState.readOnly !== tr.state.readOnly ||
+        editCode(tr.startState) !== editCode(tr.state) ||
         syntaxTree(tr.startState) !== syntaxTree(tr.state)
           ? scan(tr.state, api, range)
           : value.all;
       // Empty RangeSets share an identity even when the viewport moved.
-      if (range === value && all === value.all && !tr.selection && focused === value.focused)
+      if (
+        range === value &&
+        all === value.all &&
+        !tr.selection &&
+        focused === value.focused &&
+        hit === value.hit
+      )
         return value;
       return {
         from: range.from,
         to: range.to,
         focused,
         all,
-        visible: show(all, tr.state, focused),
+        hit,
+        visible: show(all, tr.state, focused, hit),
       };
     },
     provide: (field) => EditorView.decorations.from(field, (v) => v.visible),

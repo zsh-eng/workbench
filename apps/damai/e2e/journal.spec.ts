@@ -7,14 +7,42 @@ import {
   doc,
   title,
   rows,
-  tabs,
+  destination,
   journal,
   attach,
   send,
   track,
   create,
   stageJetty,
+  browse,
 } from "./journal-steps";
+
+test("Journal keeps the file tree in place and lets a note interrupt an unsent draft", async ({
+  app,
+}) => {
+  const entry = destination(app, "Journal");
+  const tree = app.getByRole("tree");
+  const note = tree.getByRole("treeitem", { name: "Weather log" });
+  const before = await note.boundingBox();
+  await journal(app);
+  await expect(entry).toHaveAttribute("aria-current", "page");
+  await expect(tree.getByRole("treeitem", { selected: true })).toHaveCount(0);
+  await expect(app.getByRole("complementary")).toHaveCount(1);
+  expect(await note.boundingBox()).toEqual(before);
+  await input(app).fill("Ferry at six");
+  await note.click();
+  await expect(note).toHaveAttribute("aria-selected", "true");
+  await expect(editor(app)).toBeVisible();
+  await journal(app);
+  await expect(input(app)).toHaveValue("Ferry at six");
+  await button(app, "Hide sidebar").click();
+  await expect(tree).toBeHidden();
+  await button(app, "Show sidebar").click();
+  await expect(tree).toBeVisible();
+  await tree.focus();
+  await key(app, "Enter");
+  await expect(editor(app)).toBeVisible();
+});
 
 const sample = "A quiet minute before the first ferry.";
 test("Journal can still open and write if the Notes database cannot be opened", async ({ app }) => {
@@ -47,7 +75,7 @@ test("an iPhone waits for the native Journal and never opens a second data store
       value: { platform: "ios" },
     });
   });
-  await tabs(app, "Journal").click();
+  await destination(app, "Journal").click();
   await expect(app.getByText(/Can’t reach Journal on this device/)).toBeVisible();
   await expect(input(app)).toHaveCount(0);
   await expect(editor(app)).toBeVisible();
@@ -61,7 +89,7 @@ test("an iPhone waits for the native Journal and never opens a second data store
       },
     };
   });
-  await tabs(app, "Journal").click();
+  await destination(app, "Journal").click();
   await expect(app.locator("body")).toHaveAttribute("data-native-chat", "open");
   await expect(input(app)).toHaveCount(0);
 });
@@ -111,13 +139,13 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
     .first()
     .click();
   await expect(button(app, "Open Field notes")).toBeInViewport();
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   await expect(rows(app)).toHaveCount(1);
   await button(app, "Open Field notes").click();
   await expect(doc(app)).toContainText("Three knocks");
   await title(app).fill("Tide log");
   await button(app, "Back to Journal").click();
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await expect(editor(app)).toHaveText(before, { useInnerText: true });
   await expect(input(app)).not.toBeVisible();
   await app.reload();
@@ -208,7 +236,7 @@ test("Documents opens newest first and keeps an unsent thought separate from a w
   await journal(app);
   await create(app, "Monday", "First trip.");
   await input(app).fill("Catch the ferry");
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   await expect(input(app)).not.toBeVisible();
   await button(app, "New document").click();
   await title(app).fill("Tuesday");
@@ -223,7 +251,7 @@ test("Documents opens newest first and keeps an unsent thought separate from a w
   await expect(rows(app).first()).toContainText("Tuesday");
   await expect(rows(app).last()).toContainText("Monday");
   await expect(button(app, "Continue writing")).not.toBeVisible();
-  await button(app, "All entries").click();
+  await browse(app, "All entries");
   await expect(rows(app).last()).toContainText("Tuesday");
   await expect(input(app)).toHaveValue("Catch the ferry");
 });
@@ -270,7 +298,7 @@ async function dailyDocuments(app: Page) {
       db.close();
     }
   });
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   await expect(rows(app)).toHaveCount(40);
 }
 
@@ -592,7 +620,7 @@ test("Vim document writes stay in Journal, including a second write after :w", a
   await app.keyboard.type(":q");
   await key(app, "Enter");
   await expect(doc(app)).not.toBeVisible();
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   expect(await editor(app).innerText()).toBe(before);
 });
 
@@ -650,7 +678,7 @@ test("photo originals, dimensions, caption edit and temporary media URLs survive
   await expect(image).toBeVisible();
   const url = await image.getAttribute("src");
   expect(url).toMatch(/^blob:/);
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await expect
     .poll(() =>
       app.evaluate(async (src) => {
@@ -813,7 +841,7 @@ test.describe("touch Journal", () => {
     await input(app).fill("Still here");
     await app.evaluate(() => window.dispatchEvent(new Event("damai:back", { cancelable: true })));
     await expect(input(app)).toHaveValue("Still here");
-    await tabs(app, "Notes").tap();
+    await destination(app, "Notes").tap();
     await expect(editor(app)).toBeVisible();
     await journal(app);
     await expect(input(app)).toHaveValue("Still here");
@@ -1100,7 +1128,7 @@ test("a delayed day jump never replaces the next filter", async ({ app }) => {
   await holdRead(app, "heads", id!, 1);
   await date.click();
   await expect(app.locator("body")).toHaveAttribute("data-lookup", "held");
-  await button(app, "Photos").click();
+  await browse(app, "Photos");
   await releaseRead(app);
   await expect(app.getByText("No photos yet")).toBeVisible({ timeout: 1600 });
   await expect(rows(app)).toHaveCount(0);
@@ -1128,7 +1156,7 @@ test("opening a new document cancels a pending lookup without replacing unsaved 
 }) => {
   await journal(app);
   await create(app, "Landing", "The tide is turning.");
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   const id = await rows(app).first().getAttribute("data-message");
   const peer = await context.newPage();
   await peer.goto("/");
@@ -1147,21 +1175,19 @@ test("opening a new document cancels a pending lookup without replacing unsaved 
   await expect(app.getByText(/another window/).first()).toBeVisible();
   await releaseRead(app);
   await expect(title(app)).toHaveValue("Keep this title", { timeout: 1500 });
-  await button(app, "Photos").click();
+  await browse(app, "Photos");
   await expect(title(app)).toHaveValue("Keep this title", { timeout: 1500 });
   await peer.close();
 });
 
-test("journal navigation saves a writing draft before following a sidebar link", async ({
-  app,
-}) => {
+test("journal navigation saves a writing draft before browsing or searching", async ({ app }) => {
   await journal(app);
   await button(app, "New document").click();
   await expect(doc(app)).toBeEditable();
   await title(app).fill("Morning");
   await doc(app).click();
   await app.keyboard.insertText("The numbered steps");
-  await button(app, "Photos").click();
+  await browse(app, "Photos");
   await expect(doc(app)).not.toBeVisible({ timeout: 1800 });
   await expect(app.getByText("No photos yet")).toBeVisible();
   await button(app, "New document").click();

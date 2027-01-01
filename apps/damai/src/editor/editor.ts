@@ -27,7 +27,13 @@ import {
   type DecorationSet,
   type KeyBinding,
 } from "@codemirror/view";
-import { Vim, editorSelection, watchVim, vimEditing } from "@workbench/markdown-editor";
+import {
+  Vim,
+  cancelVimSearch,
+  editorSelection,
+  watchVim,
+  vimEditing,
+} from "@workbench/markdown-editor";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import type { SettingsValue } from "../shell/workspace";
 import type { Controller } from "../shell/controller";
@@ -38,6 +44,7 @@ import { mirrored } from "./documents";
 import { livePreview } from "@workbench/markdown-live/live";
 import { markdownInput, markdownSupport } from "@workbench/markdown-live/markdown";
 
+import { editableMarkdown } from "@workbench/markdown-live/fences";
 import { theme } from "@workbench/markdown-live/theme";
 const clearPulse = StateEffect.define<null>();
 const currentFlash = StateField.define<DecorationSet>({
@@ -56,11 +63,14 @@ const currentFlash = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-type JournalCommand = "write" | "quit" | "wq";
+type JournalCommand = "write" | "quit" | "wq" | "formatcode" | "formatnote";
 const journalCommands = new WeakMap<EditorView, (action: JournalCommand) => void>();
 const running = new WeakMap<EditorView, { c: Controller; pane: string; tab: string }>();
 for (const [name, short, id] of [
   ["write", "w", "editor.save"],
+  ["format", undefined, "editor.formatNote"],
+  ["formatcode", undefined, "editor.formatCode"],
+  ["formatnote", undefined, "editor.formatNote"],
   ["quit", "q", "pane.close"],
   ["split", "sp", "pane.down"],
   ["vsplit", "vs", "pane.right"],
@@ -72,7 +82,14 @@ for (const [name, short, id] of [
   Vim.defineEx(name, short, (cm) => {
     const action = journalCommands.get(cm.cm6);
     if (action) {
-      if (name === "write" || name === "quit") queueMicrotask(() => action(name));
+      if (
+        name === "write" ||
+        name === "quit" ||
+        name === "formatcode" ||
+        name === "formatnote" ||
+        name === "format"
+      )
+        queueMicrotask(() => action(name === "format" ? "formatnote" : name));
       return;
     }
     queueMicrotask(() => running.get(cm.cm6)?.c.run(id));
@@ -172,6 +189,8 @@ function options(settings: SettingsValue, label = "Note", native = false): Exten
     EditorView.editable.of(!settings.reading && !native),
     settings.lineNumbers ? [lineNumbers(), foldGutter()] : [],
     settings.wrap ? EditorView.lineWrapping : [],
+    indentUnit.of(" ".repeat(settings.tabSize)),
+    EditorState.tabSize.of(settings.tabSize),
   ];
 }
 export function writer(
@@ -225,12 +244,10 @@ export function writer(
         placeholder("Start writing…"),
         mode.of(input(current)),
         rich.of(formatted(current)),
-        markdownSupport,
+        native || touch ? markdownSupport : editableMarkdown,
         history(),
         c.undoMemory.resume(pane, tab, buffer.doc),
         bracketMatching(),
-        indentUnit.of("  "),
-        EditorState.tabSize.of(2),
         search({
           top: true,
           createPanel: () => {
@@ -318,6 +335,7 @@ export function writer(
       if (current === next) return;
       const effects: StateEffect<unknown>[] = [];
       if (
+        next.tabSize !== current.tabSize ||
         next.lineNumbers !== current.lineNumbers ||
         next.spellcheck !== current.spellcheck ||
         next.reading !== current.reading ||
@@ -376,37 +394,55 @@ export function journalWriter(
   readOnly = false,
   command?: (action: JournalCommand) => void,
 ) {
-  const vim = !mobile && !readOnly && settings.vim;
-  const opts = { ...settings, reading: readOnly, wrap: true, lineNumbers: false };
+  const preferences = new Compartment();
+  const vim = Prec.highest(vimEditing());
   const rich = livePreview(
     { embed: async () => undefined, search: async () => [], follow: () => {} },
     true,
   );
-  const journal = new EditorView({
+  const configured = (s: SettingsValue, phone: boolean) => [
+    options({ ...s, reading: readOnly, wrap: true, lineNumbers: false }, "Document body"),
+    !phone && !readOnly ? [s.vim ? vim : [], editorSelection] : [],
+    s.live || readOnly ? rich : [],
+    phone ? markdownSupport : editableMarkdown,
+  ];
+  const view = new EditorView({
     parent,
     doc: text,
     extensions: [
       theme,
-      options(opts, "Document body"),
+      preferences.of(configured(settings, mobile)),
       placeholder("Start writing…"),
       readOnly
         ? [EditorState.changeFilter.of((tr) => !tr.docChanged)]
         : [
-            vim ? Prec.highest(vimEditing()) : [],
-            mobile ? [] : editorSelection,
             writing(),
             EditorView.updateListener.of((u) => {
               if (u.docChanged) changed();
             }),
           ],
-      settings.live || readOnly ? rich : [],
-      markdownSupport,
       history(),
       bracketMatching(),
-      indentUnit.of("  "),
-      EditorState.tabSize.of(2),
     ],
   });
-  if (vim && command) journalCommands.set(journal, command);
-  return journal;
+  if (command) journalCommands.set(view, command);
+  let stop = watchVim(view, () => {});
+  return {
+    view,
+    configure(next: SettingsValue, phone: boolean) {
+      // A parked draft keeps the same document, history and selection.
+      const changeMode = !readOnly && (next.vim && !phone) !== !!stop;
+      if (changeMode && stop) {
+        cancelVimSearch(view);
+        stop();
+      }
+      view.dispatch({ effects: preferences.reconfigure(configured(next, phone)) });
+      if (changeMode) stop = watchVim(view, () => {});
+    },
+    destroy() {
+      stop?.();
+      journalCommands.delete(view);
+      view.destroy();
+    },
+  };
 }

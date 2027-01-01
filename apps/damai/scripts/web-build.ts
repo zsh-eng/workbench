@@ -29,7 +29,7 @@ export function webBuild(source: string) {
   for (const name of names.sort((a, b) => a.localeCompare(b, "en"))) {
     if (
       !pdf.has(name) &&
-      !/^(eb-garamond|inter|material-symbols)-LICENSE\.txt$/.test(name) &&
+      !/^(eb-garamond|inter|material-symbols|oxfmt)-LICENSE\.txt$/.test(name) &&
       !/^(index\.html|manifest\.webmanifest|sw\.js|workbox-[\w-]+\.js|icon(?:-(?:180|192|512|maskable)\.png|\.svg))$/.test(
         name,
       ) &&
@@ -48,9 +48,13 @@ export function webBuild(source: string) {
     !files.has("manifest.webmanifest") ||
     !files.has("sw.js") ||
     !files.has("icon-maskable.png") ||
-    !["inter", "eb-garamond", "material-symbols"].every((f) => files.has(f + "-LICENSE.txt")) ||
+    !["inter", "eb-garamond", "material-symbols", "oxfmt"].every((f) =>
+      files.has(f + "-LICENSE.txt"),
+    ) ||
     !Array.from(pdf.keys()).every((name) => files.has(name)) ||
-    !names.some((name) => name.startsWith("assets/loro_wasm_bg-") && name.endsWith(".wasm"))
+    !["loro_wasm_bg", "oxfmt"].every((module) =>
+      names.some((name) => name.startsWith("assets/" + module + "-") && name.endsWith(".wasm")),
+    )
   )
     throw Error("Expected the complete Damai production build.");
   return files;

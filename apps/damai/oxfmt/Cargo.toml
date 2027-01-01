@@ -1,0 +1,28 @@
+[package]
+name = "damai_oxfmt"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+panic = "abort"
+strip = true
+
+[dependencies]
+oxc_allocator = { path = "../upstream/crates/oxc_allocator" }
+oxc_formatter = { path = "../upstream/crates/oxc_formatter" }
+oxc_formatter_core = { path = "../upstream/crates/oxc_formatter_core" }
+oxc_formatter_css = { path = "../upstream/crates/oxc_formatter_css" }
+oxc_formatter_htmlish = { path = "../upstream/crates/oxc_formatter_htmlish" }
+oxc_formatter_json = { path = "../upstream/crates/oxc_formatter_json" }
+oxc_formatter_markdown = { path = "../upstream/crates/oxc_formatter_markdown" }
+oxc_formatter_yaml = { path = "../upstream/crates/oxc_formatter_yaml" }
+
+# Match the allocator patch in Oxc's workspace.
+[patch.crates-io]
+oxc_allocator = { path = "../upstream/crates/oxc_allocator" }

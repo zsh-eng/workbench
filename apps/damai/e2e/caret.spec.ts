@@ -44,3 +44,46 @@ test("Vim keeps whole glyphs and the focused selection follows the editor theme"
   await editor(app).focus();
   await expect(block).toBeVisible();
 });
+
+test("Vim takes the first motion after reload and returning from Journal without a click", async ({
+  app,
+}) => {
+  await addNote(app, "Keel", "First\nSecond\nThird");
+  await key(app, "Mod+Backslash");
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("gg0j");
+  const block = focus(app).locator(".cm-fat-cursor.cm-cursor-primary");
+  await expect(block).toHaveText("S");
+  await app.reload();
+  await expect(editor(app)).toBeFocused();
+  await expect(block).toBeVisible();
+  await expect(block).toHaveText("S");
+  await key(app, "j");
+  await expect(block).toHaveText("T");
+  await app
+    .getByRole("complementary", { name: "Files" })
+    .getByRole("button", { name: "Journal", exact: true })
+    .click();
+  await app.getByRole("button", { name: "Back to Notes" }).click();
+  await expect(editor(app)).toBeFocused();
+  await expect(block).toBeVisible();
+  await key(app, "k");
+  await expect(block).toHaveText("S");
+  await key(app, "i");
+  await expect(focus(app).locator(".cm-cursor.cm-cursor-primary")).toBeVisible();
+});
+
+test("enabling Vim from Settings before clicking a note starts normal mode", async ({ app }) => {
+  await key(app, "Mod+,");
+  const dialog = app.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Editor", exact: true }).click();
+  await dialog.getByRole("switch", { name: "Vim keys" }).click();
+  await key(app, "Escape");
+  await expect(editor(app)).toBeFocused();
+  await expect(focus(app).locator(".cm-fat-cursor.cm-cursor-primary")).toBeVisible();
+  await key(app, "i");
+  await expect(focus(app).locator('[aria-label="Vim mode"]')).toHaveAttribute(
+    "data-mode",
+    "insert",
+  );
+});

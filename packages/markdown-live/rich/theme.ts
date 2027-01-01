@@ -168,6 +168,18 @@ export const previewTheme = EditorView.baseTheme({
     paddingBottom: ".7em",
     color: "var(--muted)",
   },
+  ".cm-line.dm-fence": {
+    tabSize: "inherit",
+    letterSpacing: "normal",
+    fontVariantLigatures: "none",
+    background: "color-mix(in srgb, var(--panel) 85%, var(--hover))",
+  },
+  ".cm-line.dm-fence.dm-first, .cm-line.dm-fence.dm-last": {
+    color: "var(--faint)",
+    lineHeight: "1.38",
+  },
+  ".cm-line.dm-fence.dm-first": { paddingTop: ".48em", paddingBottom: ".15em" },
+  ".cm-line.dm-fence.dm-last": { paddingTop: ".15em", paddingBottom: ".48em" },
   ".dm-preview": {
     position: "relative",
     whiteSpace: "normal",

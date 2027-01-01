@@ -79,6 +79,7 @@ class Packaging(unittest.TestCase):
             for name in ["sw.js", "workbox-12345678.js", "manifest.webmanifest", "icon-maskable.png",
                          "assets/workbox-window.prod.es5-12345678.js", "icon.svg",
                          "assets/loro_wasm_bg-12345678.wasm", "eb-garamond-LICENSE.txt",
+                         "assets/oxfmt-12345678.wasm", "oxfmt-LICENSE.txt",
                          "inter-LICENSE.txt", "material-symbols-LICENSE.txt"]:
                 (source / name).touch()
             pdf = prepare.APP / "node_modules/pdfjs-dist"
@@ -96,6 +97,7 @@ class Packaging(unittest.TestCase):
             self.assertFalse((output / "sw.js").exists())
             self.assertFalse((output / "workbox-12345678.js").exists())
             self.assertFalse((output / "assets/workbox-window.prod.es5-12345678.js").exists())
+            self.assertTrue((output / "assets/oxfmt-12345678.wasm").is_file())
             self.assertEqual((output / "pdfjs/LICENSE").read_bytes(), (pdf / "LICENSE").read_bytes())
             (output / "unused.js").touch()
             prepare.web("ios", source, output, "")
