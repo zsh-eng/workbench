@@ -9,7 +9,7 @@ export type FormatRequest = {
   tabWidth: number;
   prefix: string;
 };
-export type FormatResult = { edits: Edit[] } | { error: string; invalidSyntax?: boolean };
+export type FormatResult = ({ edits: Edit[] } | { error: string }) & { recycle?: boolean };
 
 export async function formatSource({
   source,
@@ -34,7 +34,7 @@ export async function formatSource({
   } catch (error) {
     return {
       error: "Couldn’t safely format this text. Check the syntax and code fences.",
-      invalidSyntax: error instanceof SyntaxError,
+      recycle: !(error instanceof SyntaxError),
     };
   }
   if (output === source) return { edits: [] };

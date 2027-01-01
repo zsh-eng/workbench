@@ -30,7 +30,7 @@ test("format a fence offline, mirror into a split, undo once and format the whol
   const ed = editor(app);
   await app.keyboard.type("gg3j0");
   await expect(ed.locator(".dm-keyword").first()).toBeVisible();
-  await app.keyboard.type(":format");
+  await app.keyboard.type(":formatcode");
   await key(app, "Enter");
   await expect(ed).toContainText(formatted);
   await expect(app.locator(".cm-content").first()).toContainText(formatted);
@@ -104,69 +104,55 @@ test("Journal documents format the active code without saving the draft", async 
   await expect(button(app, "Send")).toBeDisabled();
 });
 
-test("an idle fence prepares changes locally, applies only on command and expires", async ({
+test("one warm desktop worker survives inactivity and sees no text until commanded", async ({
   app,
 }) => {
-  const probe = await app.evaluateHandle(() => {
-    let started = 0,
-      stopped = 0,
-      sent = 0;
-    const timers = window.setTimeout;
-    let expire: (() => void) | undefined;
-    window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
-      if (ms === 30_000 && typeof fn === "function") expire = () => fn();
-      return timers(fn, ms, ...args);
-    }) as typeof window.setTimeout;
-    window.Worker = class extends Worker {
-      constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
-        if (!String(url).includes("format.worker")) return;
-        started++;
-        const stop = this.terminate.bind(this);
-        this.terminate = () => {
-          stopped++;
-          stop();
-        };
-        const post = this.postMessage.bind(this);
-        this.postMessage = (message: unknown) => {
-          sent++;
-          post(message);
-        };
-      }
-    };
-    return { stats: () => [started, sent, stopped], expire: () => expire!() };
-  });
-  const stats = () => probe.evaluate((p) => p.stats());
-  await addNote(app, "Sound", sample);
-  const ed = editor(app);
-  await ed.locator(".cm-line").first().click();
-  await expect(ed).toBeFocused();
-  // Wait past the cursor dwell interval. Plain prose must leave Oxfmt unloaded.
-  await app.waitForTimeout(250);
-  expect(await stats()).toEqual([0, 0, 0]);
-  await ed.locator(".cm-line").nth(3).click();
-  await expect.poll(stats).toEqual([1, 1, 0]);
+  await app.clock.install();
+  await app.reload();
+  const worker = () => app.workers().find((w) => w.url().includes("format.worker"));
   await expect
-    .poll(async () => {
-      const worker = app.workers().find((w) => w.url().includes("format.worker"));
-      return worker?.evaluate(() =>
+    .poll(async () =>
+      worker()?.evaluate(() =>
         performance
           .getEntriesByType("resource")
           .some((e) => e.name.includes("/oxfmt-") && e.name.endsWith(".wasm")),
-      );
-    })
+      ),
+    )
     .toBe(true);
+  const first = worker();
+  const probe = await app.evaluateHandle(() => {
+    const requests: string[] = [];
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (body, ...args) {
+      if (body?.language) requests.push(body.language);
+      return Reflect.apply(send, this, [body, ...args]);
+    };
+    return () => requests;
+  });
+  const sent = () => probe.evaluate((read) => read());
+  await addNote(app, "Sound", sample + "\n\n~~~js\nconst sun=3\n~~~");
+  const ed = editor(app);
+  await ed.locator(".cm-line").nth(3).click();
+  await key(app, "End");
+  await app.keyboard.insertText(" // tide");
+  await app.waitForTimeout(320);
+  await app.clock.fastForward(31_000);
+  expect(await sent()).toEqual([]);
+  expect(worker()).toBe(first);
   await expect(ed).toContainText("n:number");
   await key(app, "Alt+Shift+f");
   await expect(ed).toContainText(formatted);
-  expect(await stats()).toEqual([1, 1, 0]);
+  await expect(ed).toContainText("const sun = 3;");
   await key(app, "Mod+z");
-  await expect(ed).toContainText("n:number");
+  await expect(ed).toContainText("const sun=3");
+  await expect(ed).toContainText("// tide");
+  await app.clock.fastForward(31_000);
+  expect(worker()).toBe(first);
+  await ed.locator(".cm-line").first().click();
   await key(app, "Alt+Shift+f");
   await expect(ed).toContainText(formatted);
-  expect(await stats()).toEqual([1, 2, 0]);
-  await probe.evaluate((p) => p.expire());
-  expect(await stats()).toEqual([1, 2, 1]);
+  expect(await sent()).toEqual(["markdown", "markdown"]);
+  expect(worker()).toBe(first);
 });
 
 test("two panes can finish formatting different files in reverse order", async ({ app }) => {
@@ -177,7 +163,7 @@ test("two panes can finish formatting different files in reverse order", async (
     const send = Worker.prototype.postMessage;
     let resume: (() => void) | undefined;
     Worker.prototype.postMessage = function (body, ...args) {
-      if (body?.language !== "json") return Reflect.apply(send, this, [body, ...args]);
+      if (body?.language !== "markdown") return Reflect.apply(send, this, [body, ...args]);
       Worker.prototype.postMessage = send;
       resume = () => Reflect.apply(send, this, [body, ...args]);
     };
@@ -197,58 +183,49 @@ test("two panes can finish formatting different files in reverse order", async (
   await expect(left).toContainText(formatted);
 });
 
-test("prepared changes follow the exact fence and document, even for equal-length edits", async ({
+test("Vim format targets the whole note and formatcode limits the edit to one fence", async ({
   app,
 }) => {
-  await addNote(app, "Tides", sample + "\n\n~~~ts\nfunction moon(n:number){return n>2}\n~~~");
-  const replies = await app.evaluateHandle(() => {
-    let count = 0;
-    const send = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (body, ...args) {
-      if (body?.source?.includes("function tide"))
-        this.addEventListener("message", () => count++, { once: true });
-      return Reflect.apply(send, this, [body, ...args]);
-    };
-    return () => count;
-  });
-  const received = () => replies.evaluate((count) => count());
+  await addNote(app, "Tides", sample + "\n\n~~~js\nconst sun=3\n~~~");
+  await run(app, "Turn Vim on");
   const ed = editor(app);
-  const lines = ed.locator(".cm-line");
-  await lines.nth(3).click();
-  await expect.poll(received).toBe(1);
-  await lines.nth(9).click();
-  await key(app, "Alt+Shift+f");
-  await expect(ed).toContainText("function moon(n: number)");
-  await expect(ed).toContainText("tide(n:number)");
-  await lines.nth(3).click();
-  await expect.poll(received).toBe(2);
-  await key(app, "Home");
-  await key(app, "Shift+End");
-  await app.keyboard.insertText("function tide(n:number){return 123}");
-  await key(app, "Alt+Shift+f");
-  await expect(ed).toContainText("return 123;");
-  await key(app, "Mod+z");
-  await expect(ed).toContainText("return 123");
+  await app.keyboard.type("gg3j0:formatcode");
+  await key(app, "Enter");
+  await expect(ed).toContainText(formatted);
+  await expect(ed).toContainText("const sun=3");
+  await key(app, "u");
+  for (const command of [":format", ":formatnote"]) {
+    await app.keyboard.type("gg" + command);
+    await key(app, "Enter");
+    await expect(ed).toContainText(formatted);
+    await expect(ed).toContainText("const sun = 3;");
+    await key(app, "u");
+    await expect(ed).toContainText("n:number");
+    await expect(ed).toContainText("const sun=3");
+  }
 });
 
-test("a failed speculative worker is discarded before the next command", async ({ app }) => {
+test("an engine failure retires the worker and the next command recovers", async ({ app }) => {
   await addNote(app, "Current", sample);
   const probe = await app.evaluateHandle(() => {
     let terminated = false;
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (body, ...args) {
-      if (body?.language !== "ts") return Reflect.apply(send, this, [body, ...args]);
+      if (body?.language !== "markdown") return Reflect.apply(send, this, [body, ...args]);
       Worker.prototype.postMessage = send;
       const stop = this.terminate.bind(this);
       this.terminate = () => {
         terminated = true;
         stop();
       };
-      this.dispatchEvent(new MessageEvent("message", { data: { error: "Engine failure" } }));
+      this.dispatchEvent(
+        new MessageEvent("message", { data: { error: "Engine failure", recycle: true } }),
+      );
     };
     return () => terminated;
   });
   await editor(app).locator(".cm-line").nth(3).click();
+  await key(app, "Alt+Shift+f");
   await expect.poll(() => probe.evaluate((stopped) => stopped())).toBe(true);
   await expect(editor(app)).toContainText("n:number");
   await key(app, "Alt+Shift+f");

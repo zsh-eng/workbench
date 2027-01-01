@@ -213,8 +213,8 @@ export class DocumentView extends PureComponent<Props, State> {
           readOnly,
           (action) => {
             if (!this.live) return;
-            if (action === "format" || action === "formatnote")
-              return this.format(action === "format");
+            if (action === "formatcode" || action === "formatnote")
+              return this.format(action === "formatcode");
             if (action === "quit") void this.close();
             else void this.save(action === "wq");
           },

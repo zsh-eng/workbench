@@ -16,14 +16,15 @@ export default async function formatFrames({ page }: { page: Page }) {
     await page.locator("dialog input").first().fill("Tide levels");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.activeElement?.matches("[data-focused] .cm-content"));
-    await page.keyboard.insertText(["~~~ts", ...lines, "~~~"].join("\n"));
-    await content.locator(".cm-line").nth(1).click();
+    await page.keyboard.insertText(
+      ["#  Tide levels", "", "~~~ts", ...lines, "~~~", "", "End."].join("\n"),
+    );
+    await content.locator(".cm-line").first().click();
     await content.evaluate((el) => {
       el.dataset.benchmark = "format";
     });
   }
-  // Allow the real code-fence dwell timer to fire outside the measurement.
-  await page.waitForTimeout(250);
+
   const result = await content.evaluateHandle((el) => {
     const sample = { elapsed: -1, done: false };
     const start = (event: KeyboardEvent) => {

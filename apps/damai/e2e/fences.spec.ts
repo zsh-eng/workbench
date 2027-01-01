@@ -171,7 +171,8 @@ test("a parked Journal draft picks up Tab width, Vim search and desktop mode in 
   await key(app, "Escape");
   await app.keyboard.type(":format");
   await key(app, "Enter");
-  await expect.poll(() => lines.nth(3).textContent()).toBe("    return 42;");
+  // Whole-note formatting adds the missing blank line before the fence.
+  await expect.poll(() => lines.nth(4).textContent()).toBe("    return 42;");
 
   await app.keyboard.type("gg0/");
   await app.keyboard.insertText("Replica");

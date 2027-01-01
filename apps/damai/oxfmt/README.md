@@ -7,16 +7,15 @@ examples, and handles embedded fences in TypeScript. The bridge accepts UTF-8
 language, a zero byte and UTF-8 source, and returns a byte length or -1.
 It has no host imports.
 
-After a 150 ms pause in a supported top-level desktop fence, Damai starts
-the local worker. For fences up to 2,048 UTF-16 units it also prepares
-one CodeMirror change set. Larger blocks and whole notes are formatted on
-demand. Only an explicit command can apply edits. It checks the immutable
-document, fence and tab width before reusing a result. No note text goes
-over the network for formatting.
+Damai preloads Oxfmt on desktop during idle time. Typing, cursor movement
+and inactivity never submit work. An explicit format command sends the
+current Markdown note or selected code block to the local worker. A stale
+result cannot overwrite newer edits. No text goes over the network.
 
-Each request leases its own worker. At most one idle instance is kept
-for up to 30 seconds. Timeouts, worker failures and inputs of 128,000
-UTF-16 units or more discard the worker.
+Each window retains one worker across commands and tab switches. Commands
+that overlap in different panes can lease temporary workers. Damai retires
+a worker after a timeout, engine failure, input of 128,000 UTF-16 units or
+more, or WebAssembly linear memory growth above 8 MiB.
 
 When only separators change, the worker walks the matching text once and
 diffs mixed punctuation locally. It falls back to a bounded character diff

@@ -44,7 +44,6 @@ import { mirrored } from "./documents";
 import { livePreview } from "@workbench/markdown-live/live";
 import { markdownInput, markdownSupport } from "@workbench/markdown-live/markdown";
 
-import { prepareFormat } from "./format";
 import { editableMarkdown } from "@workbench/markdown-live/fences";
 import { theme } from "@workbench/markdown-live/theme";
 const clearPulse = StateEffect.define<null>();
@@ -64,12 +63,13 @@ const currentFlash = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-type JournalCommand = "write" | "quit" | "wq" | "format" | "formatnote";
+type JournalCommand = "write" | "quit" | "wq" | "formatcode" | "formatnote";
 const journalCommands = new WeakMap<EditorView, (action: JournalCommand) => void>();
 const running = new WeakMap<EditorView, { c: Controller; pane: string; tab: string }>();
 for (const [name, short, id] of [
   ["write", "w", "editor.save"],
-  ["format", undefined, "editor.formatCode"],
+  ["format", undefined, "editor.formatNote"],
+  ["formatcode", undefined, "editor.formatCode"],
   ["formatnote", undefined, "editor.formatNote"],
   ["quit", "q", "pane.close"],
   ["split", "sp", "pane.down"],
@@ -82,8 +82,14 @@ for (const [name, short, id] of [
   Vim.defineEx(name, short, (cm) => {
     const action = journalCommands.get(cm.cm6);
     if (action) {
-      if (name === "write" || name === "quit" || name === "format" || name === "formatnote")
-        queueMicrotask(() => action(name));
+      if (
+        name === "write" ||
+        name === "quit" ||
+        name === "formatcode" ||
+        name === "formatnote" ||
+        name === "format"
+      )
+        queueMicrotask(() => action(name === "format" ? "formatnote" : name));
       return;
     }
     queueMicrotask(() => running.get(cm.cm6)?.c.run(id));
@@ -238,7 +244,7 @@ export function writer(
         placeholder("Start writing…"),
         mode.of(input(current)),
         rich.of(formatted(current)),
-        native || touch ? markdownSupport : [editableMarkdown, prepareFormat],
+        native || touch ? markdownSupport : editableMarkdown,
         history(),
         c.undoMemory.resume(pane, tab, buffer.doc),
         bracketMatching(),
@@ -398,7 +404,7 @@ export function journalWriter(
     options({ ...s, reading: readOnly, wrap: true, lineNumbers: false }, "Document body"),
     !phone && !readOnly ? [s.vim ? vim : [], editorSelection] : [],
     s.live || readOnly ? rich : [],
-    phone ? markdownSupport : [editableMarkdown, prepareFormat],
+    phone ? markdownSupport : editableMarkdown,
   ];
   const view = new EditorView({
     parent,

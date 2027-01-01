@@ -11,6 +11,7 @@ import "@fontsource/eb-garamond/latin-400-italic.css";
 import "@fontsource/eb-garamond/latin-600.css";
 import "@fontsource/eb-garamond/latin-700.css";
 import "./index.css";
+import { warmFormatter } from "./editor/format";
 import { Controller } from "./shell/controller";
 import { Workspace } from "./shell/workspace";
 import { App } from "./App";
@@ -36,6 +37,7 @@ async function start() {
   clearTimeout(delay);
   const c = new Controller(w);
   root.render(<App c={c} />);
+  if (!w.state.mobile && !window.damaiNative) warmFormatter();
   if (!window.damaiNative && import.meta.env.PROD && "serviceWorker" in navigator) {
     // Keep this build's lazy chunks available until the last window closes.
     // Forcing activation from one tab can interrupt another tab mid-transfer

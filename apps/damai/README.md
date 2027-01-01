@@ -94,15 +94,14 @@ Tab width** sets the width for literal tabs, indentation and formatting.
 Vim search temporarily exposes matching source under a rendered table or
 diagram. Press Escape to cancel or Enter to edit the match.
 
-- **Format code block** (Option Shift F or Vim `:format`) formats the block
+- **Format Markdown note** (Option Shift F or Vim `:format` and `:formatnote`)
+  formats the whole document, including supported embedded code.
+- **Format code block** (Vim `:formatcode`) formats only the fenced block
   under the cursor. Put a language such as `ts` after the opening fence.
-- **Format Markdown note** (Vim `:formatnote`) formats Markdown and supported
-  embedded code. In a Journal document use the Vim commands or the configured
-  shortcuts. One undo reverses a format.
+  Both commands work in Journal documents. One undo reverses a format.
 
-[Oxfmt](oxfmt/README.md) runs locally in a worker. On desktop, pausing in
-a supported code block prepares the engine. For small blocks it also computes
-the edits locally. Only a format command changes the document.
+[Oxfmt](oxfmt/README.md) loads locally in a worker when the desktop app
+is idle. Only explicit format commands send text to the worker.
 Supported languages include
 JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS, YAML
 and Markdown. Other languages can have syntax colors without a formatter.
@@ -207,7 +206,7 @@ Omit `--desktop --size 1400x840` to measure the phone drawer. Inspect the
 presentation trace for late and missed frames. A display refresh rate alone
 does not establish input latency.
 
-To time a prepared 20-line TypeScript block, use the shortcut in an isolated
+To time whole-note formatting with embedded code, use an isolated
 profile. The step returns milliseconds from keydown to the formatted DOM.
 Inspect the trace separately for layout, paint and frame delivery.
 
