@@ -47,6 +47,7 @@ private final class JournalLiveWave: UIView {
     }
     private let ink = CAShapeLayer()
     private let head = CALayer()
+    private let trace = MotionTrace("Recording")
     private var link: CADisplayLink?
     private var values = [Double]()
     private var clock = JournalWaveClock()
@@ -76,6 +77,7 @@ private final class JournalLiveWave: UIView {
 
     private func start() {
         guard link == nil, window != nil, !values.isEmpty else { return }
+        trace.begin(in: self)
         let driver = Driver()
         driver.wave = self
         let display = CADisplayLink(target: driver, selector: #selector(Driver.frame(_:)))
@@ -91,6 +93,7 @@ private final class JournalLiveWave: UIView {
     }
 
     func stop() {
+        trace.end()
         link?.invalidate()
         link = nil
     }

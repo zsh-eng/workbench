@@ -1069,7 +1069,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             self.jump.transform = show ? .identity : CGAffineTransform(translationX: 0, y: 10)
         }, duration: 0.2)
     }
+    private let scrollTrace = MotionTrace("Journal scroll")
+
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        scrollTrace.begin(in: scrollView)
         navigationIntent &+= 1
         landedMessage = nil
         dayFade?.cancel()
@@ -1081,6 +1084,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { fadeDay() }
 
     private func fadeDay() {
+        scrollTrace.end()
         dayFade?.cancel()
         guard !UIAccessibility.isVoiceOverRunning else { return }
         dayFade = Task { [weak self] in

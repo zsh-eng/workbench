@@ -1,5 +1,67 @@
 #if os(iOS)
 import UIKit
+import os
+
+/// Gesture intervals for Instruments. The optional development probe reports
+/// callback spacing, not GPU presentation times. It never records content.
+@MainActor
+final class MotionTrace {
+    private let name: StaticString
+    private static let points = OSSignposter(subsystem: "app.zsheng.damai", category: .pointsOfInterest)
+    private var interval: OSSignpostIntervalState?
+    init(_ name: StaticString) { self.name = name }
+
+    func begin(in view: UIView) {
+        end()
+        interval = Self.points.beginInterval(name, id: Self.points.makeSignpostID())
+        #if DEBUG
+        guard Self.sampling, let screen = view.window?.windowScene?.screen else { return }
+        let probe = Probe()
+        let display = CADisplayLink(target: probe, selector: #selector(Probe.frame(_:)))
+        let hz = Float(screen.maximumFramesPerSecond)
+        display.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, hz), maximum: hz, preferred: hz)
+        display.add(to: .main, forMode: .common)
+        self.probe = probe
+        probe.link = display
+        probe.owner = self
+        #endif
+    }
+
+    func end() {
+        if let interval { Self.points.endInterval(name, interval) }
+        interval = nil
+        #if DEBUG
+        guard let probe else { return }
+        probe.link?.invalidate()
+        self.probe = nil
+        let sorted = probe.ms.sorted()
+        guard !sorted.isEmpty else { return }
+        let label = String(describing: name)
+        let p50 = sorted[sorted.count / 2]
+        let p95 = sorted[sorted.count * 95 / 100]
+        let peak = sorted.last ?? 0
+        let log = Logger(subsystem: "app.zsheng.damai", category: "Frame intervals")
+        log.notice("\(label, privacy: .public) n=\(sorted.count) median=\(p50) p95=\(p95) max=\(peak) ms")
+        #endif
+    }
+
+    #if DEBUG
+    private static let sampling = ProcessInfo.processInfo.environment["DAMAI_TRACE_FRAMES"] == "1"
+    private var probe: Probe?
+    private final class Probe: NSObject {
+        weak var link: CADisplayLink?
+        weak var owner: MotionTrace?
+        var ms = [Double]()
+        var last: Double?
+        @objc func frame(_ link: CADisplayLink) {
+            guard owner != nil else { link.invalidate(); return }
+            if let last { ms.append((link.timestamp - last) * 1_000) }
+            last = link.timestamp
+            if ms.count >= 7200 { link.invalidate() }
+        }
+    }
+    #endif
+}
 
 @MainActor
 final class SidebarBridge: SidebarDrawer {
@@ -57,6 +119,7 @@ class SidebarDrawer: UIView, UIGestureRecognizerDelegate {
     private(set) var width: CGFloat = 0
     private var drag: CGFloat?
     private var animator: UIViewPropertyAnimator?
+    private lazy var trace = right ? MotionTrace("Note details") : MotionTrace("Files")
 
     init(in root: UIView, page: UIView, right: Bool) {
         self.right = right
@@ -77,6 +140,8 @@ class SidebarDrawer: UIView, UIGestureRecognizerDelegate {
         edge.layer.shadowRadius = 12
         edge.layer.shadowOffset = CGSize(width: right ? 2 : -2, height: 0)
         root.insertSubview(edge, belowSubview: page)
+        shade.backgroundColor = .black
+        shade.alpha = 0
         shade.isHidden = true
         shade.isAccessibilityElement = false
         shade.addTarget(self, action: #selector(close), for: .touchUpInside)
@@ -177,6 +242,7 @@ class SidebarDrawer: UIView, UIGestureRecognizerDelegate {
     }
 
     private func rest() {
+        trace.end()
         isHidden = !open
         accessibilityElementsHidden = !open
         shade.isHidden = !open
@@ -193,7 +259,7 @@ class SidebarDrawer: UIView, UIGestureRecognizerDelegate {
         edge.transform = shift
         edge.layer.shadowOpacity = Float(progress) * 0.13
         shade.transform = shift
-        shade.backgroundColor = UIColor.black.withAlphaComponent(progress * 0.09)
+        shade.alpha = 0.09 * progress
         let behind = UIAccessibility.isReduceMotionEnabled ? 0 : 0.18 * width * (1 - progress)
         transform = CGAffineTransform(translationX: -sign * behind, y: 0)
     }
@@ -242,6 +308,7 @@ class SidebarDrawer: UIView, UIGestureRecognizerDelegate {
     }
 
     private func start() {
+        trace.begin(in: self)
         interrupt()
         reveal()
         drag = offset

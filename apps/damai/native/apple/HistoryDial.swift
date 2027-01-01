@@ -17,6 +17,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
 
     private let onSelect: (Int) -> Void
     private let scroll = UIScrollView()
+    private let trace = MotionTrace("History")
     private let time = UILabel()
     private let date = UILabel()
     private let fade = CAGradientLayer()
@@ -95,6 +96,8 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         needsPosition = true
         clicks = DialFeedback()
         highlighted = nil
+        // Exercise the actual UIKit configuration on each debug fixture.
+        assert(!scroll.bounces, "History must discard excess drag at the ends")
         scroll.isScrollEnabled = stops.count > 1
         accessibilityTraits = stops.count > 1 ? .adjustable : .staticText
         isHidden = stops.isEmpty
@@ -103,6 +106,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     }
 
     func retire() {
+        trace.end()
         followingFinger = false
         scroll.delegate = nil
         scroll.isScrollEnabled = false
@@ -308,6 +312,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        trace.begin(in: self)
         followingFinger = true
         feedback.prepare()
         endpoint.prepare()
@@ -340,6 +345,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     }
 
     private func settle() {
+        trace.end()
         guard followingFinger else { return }
         followingFinger = false
         select(scale.nearest(scroll.contentOffset.x), center: false)
