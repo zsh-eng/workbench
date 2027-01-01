@@ -108,9 +108,15 @@ stays plain, and comments stored only in another app stay there.
 write to multiple agents’ histories. Med uses the saved records to match
 attachments and reports, even if the model changed mid-conversation.
 
-- Open a thumbnail for the full image. A filename without a preview means
-  Med has a reference only. Med does not fetch external links or open
-  arbitrary file paths from a transcript.
+- Open a thumbnail for the full image. Use the player in a message to play,
+  seek or view a supported video in full screen. Clips start paused.
+- ChatGPT and Claude can supply a small embedded clip or a video in the
+  session’s registered checkout. Antigravity Desktop can also keep a video
+  in that conversation’s upload folder. Which clips play depends on the
+  browser and the data saved by the app.
+- Other attachments show their filenames when available. **Preview unavailable**
+  can mean the file moved, the browser cannot play it or the original app kept
+  it outside the allowed folders. Med does not fetch remote attachments.
 - Expand a message group to see updates to or from the same agent.
   Some histories record only the recipient or an encrypted message.
   In those cases Med can show the delivery but has no readable text.

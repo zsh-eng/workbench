@@ -353,12 +353,22 @@ export function sessionSnapshotToStreamStore(
         );
         const text = manifest?.request ?? request;
         const files = [...(manifest?.files ?? [])];
+        const videos = [...(manifest?.videos ?? [])];
         for (const block of item.content) {
           if (block.type !== "resource_link" || (manifest && block.name === "Image unavailable"))
             continue;
-          if (!files.includes(block.name)) files.push(block.name);
+          if (block.video) {
+            const video = block.video;
+            const index = videos.findIndex(
+              (v) =>
+                v.name === video.name && "path" in v && ("data" in video || video.path === v.path),
+            );
+            if (index === -1) videos.push(video);
+            else videos[index] = video;
+          } else if (!files.includes(block.name)) files.push(block.name);
         }
-        if (!text && !parsed && !images.length && !files.length) break;
+        const references = files.filter((name) => !videos.some((v) => v.name === name));
+        if (!text && !parsed && !images.length && !videos.length && !references.length) break;
         (parked ? waiting : turns).push({
           id: item.id,
           role: "user",
@@ -372,7 +382,8 @@ export function sessionSnapshotToStreamStore(
           ...(timed(item.at) ? { at: item.at } : {}),
           ...(delivery ? { delivery } : {}),
           ...(images.length ? { images } : {}),
-          ...(files.length ? { files } : {}),
+          ...(references.length ? { files: references } : {}),
+          ...(videos.length ? { videos: videos.map((v) => ({ ...v, threadId })) } : {}),
           blocks: text ? [{ id: `${item.id}:md`, kind: "markdown", text }] : [],
         });
         break;

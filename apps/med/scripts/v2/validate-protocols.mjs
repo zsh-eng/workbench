@@ -1,14 +1,22 @@
-import { appendFile } from "node:fs/promises";
+import { clip, checkClip } from "./validate-video.mjs";
+import { appendFile, copyFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // An isolated Codex rollout. A screenshot from the fixture is the attachment.
 export async function protocols({ page, world, dialog, check, out }) {
   const session = world.sessions.feet;
+  await copyFile(clip, join(world.trees.feet, "Crossing.webm"));
+  await copyFile(clip, join(world.repo, "Outside.webm"));
   const png = await page.screenshot({ scale: "css", animations: "disabled" });
-  const prompt = `# Files mentioned by the user:
+  const prompt = `One more detail.\n\n# Files mentioned by the user:
 
 ## preview.png: /tmp/preview.png
 Image attachment: true
+
+## Crossing.webm: ${join(world.trees.feet, "Crossing.webm")}
+Video attachment: true
+
+## Unavailable.mp4: ${join(world.trees.feet, "Unavailable.mp4")}
 
 ## notes.pdf: /tmp/notes.pdf
 
@@ -74,6 +82,16 @@ Review the tide chart and field notes.`;
     (await turn.innerText()).includes("notes.pdf") &&
       !/Files mentioned|attachment:|<image|\/tmp/.test(await turn.innerText()) &&
       (await turn.locator("img").count()) === 1,
+  );
+  check(
+    "keeps the text before a Desktop attachment manifest",
+    (await turn.innerText()).includes("One more detail."),
+  );
+  await checkClip(page, turn.locator("video"), check, "ChatGPT", join(world.repo, "Outside.webm"));
+  await turn.getByText("Unavailable.mp4 · Preview unavailable").waitFor({ timeout: 4500 });
+  check(
+    "a missing clip retains the filename and the other attachments",
+    (await turn.getByText("notes.pdf").isVisible()) && (await turn.locator("video").count()) === 1,
   );
   const preview = turn.getByRole("button", { name: "Show image 1" });
   await preview.click({ timeout: 3500 });

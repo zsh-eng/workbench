@@ -1,3 +1,4 @@
+import { promptFile } from "./prompt-files";
 import { scalarText } from "./scalar-text";
 import {
   agentExchange,
@@ -88,7 +89,11 @@ export function createClaudeTranscriptReader(options: ClaudeReaderOptions = {}) 
   // Background shells and agents report on later lines; map them to their calls.
   const background = new Map<string, string>();
   const tasks = new Map<string, PlanEntry>();
-  const queued = new Set<string>();
+  const queued = new Map<string, (string | undefined)[]>();
+  let replayed: string | undefined;
+  // Desktop may put each selected file in its own record after the prompt.
+  // Follow the parent chain only, never task output or compaction context.
+  let fileParent: { message: string; parent: string; last: string } | undefined;
   let compaction: string | undefined;
   // The agent waits for the user after a reply that ends its turn.
   let idle = true;
@@ -419,7 +424,12 @@ export function createClaudeTranscriptReader(options: ClaudeReaderOptions = {}) 
     if (raw.includes("<local-command-stdout>")) return [];
     const visible = raw.replace(HIDDEN, "").trim();
     if (!visible) return [];
-    if (queued.delete(visible)) return [];
+    const prompts = queued.get(visible);
+    if (prompts) {
+      replayed = prompts.shift();
+      if (!prompts.length) queued.delete(visible);
+      return [];
+    }
     return [
       { sessionUpdate: "user_message_chunk", content: { type: "text", text: visible }, ...meta() },
     ];
@@ -546,6 +556,23 @@ export function createClaudeTranscriptReader(options: ClaudeReaderOptions = {}) 
         if (block?.type === "tool_result") return result(block, entry.toolUseResult);
         if (block?.type === "text" && text(block.text)) return userText(text(block.text)!);
         const source = record(block?.source);
+        if (
+          block &&
+          (["file", "video", "document", "audio", "attachment"].includes(text(block.type) ?? "") ||
+            (block.type === "image" && !text(source?.data)))
+        )
+          return [
+            {
+              sessionUpdate: "user_message_chunk",
+              content: promptFile(
+                block.filename ?? block.name ?? source?.filename ?? block.title,
+                source?.path ?? block.path,
+                source?.data ?? block.data,
+                source?.media_type ?? block.media_type,
+              ),
+              ...meta(),
+            },
+          ];
         if (block?.type === "image" && text(source?.data))
           return [
             {
@@ -599,7 +626,9 @@ export function createClaudeTranscriptReader(options: ClaudeReaderOptions = {}) 
           return notification(text(attachment.prompt)!);
         const prompt = text(attachment.prompt)!.replace(HIDDEN, "").trim();
         if (!prompt || attachment.humanTurn === false) return [];
-        queued.add(prompt);
+        const prompts = queued.get(prompt) ?? [];
+        prompts.push(text(entry.uuid));
+        queued.set(prompt, prompts);
         return [
           {
             sessionUpdate: "user_message_chunk",
@@ -639,7 +668,47 @@ export function createClaudeTranscriptReader(options: ClaudeReaderOptions = {}) 
       if (!entry) return [];
       const time = Date.parse(text(entry.timestamp) ?? "");
       if (Number.isFinite(time)) at = time;
-      return convert(entry).map((update) => ({ at, update }));
+      const uuid = text(entry.uuid);
+      const file = entry.type === "attachment" ? record(entry.attachment) : undefined;
+      if (
+        file?.type === "file" &&
+        fileParent &&
+        (entry.parentUuid === fileParent.last || entry.parentUuid === fileParent.parent) &&
+        uuid
+      ) {
+        fileParent.last = uuid;
+        return [
+          {
+            at,
+            update: {
+              sessionUpdate: "user_message_chunk",
+              messageId: fileParent.message,
+              content: promptFile(file.displayPath ?? file.filename, file.filename),
+              ...meta(),
+            },
+          },
+        ];
+      }
+      replayed = undefined;
+      const updates = convert(entry);
+      // A queued prompt already has a bubble. Its replay can still carry
+      // additional blocks or be the parent of later attachment records.
+      const messageId = replayed ?? uuid;
+      if (entry.type === "user" || entry.type === "assistant" || entry.type === "attachment")
+        fileParent =
+          (entry.type === "user" || file?.type === "queued_command") &&
+          uuid &&
+          messageId &&
+          (replayed || updates.some((u) => u.sessionUpdate === "user_message_chunk"))
+            ? { message: messageId, parent: uuid, last: uuid }
+            : undefined;
+      return updates.map((update) => ({
+        at,
+        update:
+          messageId && update.sessionUpdate === "user_message_chunk" && !update.messageId
+            ? { ...update, messageId }
+            : update,
+      }));
     },
     /** True after a reply that ends the agent's turn, until the next prompt. */
     idle: () => idle,

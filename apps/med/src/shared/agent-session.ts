@@ -14,10 +14,20 @@
  */
 import type { ScheduleCall } from "./schedules";
 
+/** Imported video bytes are either a small embedded clip or a reference
+ * resolved by the host within the session's permitted files. */
+export type PromptVideo = { name: string } & ({ path: string } | { data: string; mime: string });
+
 export type ContentBlock =
   | { type: "text"; text: string }
   | { type: "image"; data: string; mimeType: string; uri?: string | null }
-  | { type: "resource_link"; name: string; uri: string; title?: string | null };
+  | {
+      type: "resource_link";
+      name: string;
+      uri: string;
+      title?: string | null;
+      video?: PromptVideo;
+    };
 
 export type ToolKind =
   | "read"

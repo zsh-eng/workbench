@@ -152,7 +152,7 @@ import { createThreadStore } from "./thread-store";
 import { createThreadComments } from "./thread-comments";
 import { migrateTabs } from "./thread-migration";
 import { isDesktopAgy } from "../shared/found-sessions";
-import { desktopPage } from "./agy-transcript";
+import { desktopPage, desktopVideoRoot } from "./agy-transcript";
 import { userHome } from "./service/discover";
 import { desktopAntigravity, listAntigravity } from "./agy-history";
 import { createCodexHistory } from "./codex-history";
@@ -4063,6 +4063,40 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               } else send({ repositories: await registry.remove(id) });
               return;
             }
+          }
+          const videoRoute = /^\/api\/sessions\/([A-Za-z0-9_-]+)\/video$/.exec(url.pathname);
+          if (videoRoute && (request.method === "GET" || request.method === "HEAD")) {
+            const session = await requireSession(videoRoute[1]!);
+            const path = z.string().min(1).max(4096).parse(url.searchParams.get("path"));
+            const unavailable = new HostError("unknown-video", "Video preview unavailable.", 404);
+            if (!session.cwd || mediaType(path)?.kind !== "video") throw unavailable;
+            const desktop = session.agent === "acp" && isDesktopAgy(session.id);
+            const checkout = (await found.locate(session.cwd))?.checkout;
+            if (!checkout) throw unavailable;
+            const project = await requireRepo(checkout.path);
+            let root = project,
+              file = path;
+            if (desktop) {
+              const upload = await desktopVideoRoot(userHome(), session.id, path);
+              if (!upload) throw unavailable;
+              root = upload;
+            } else {
+              if (session.agent !== "claude" && session.agent !== "codex") throw unavailable;
+              file = relative(project, resolve(session.cwd, path));
+              if (!file || file.startsWith("../") || isAbsolute(file)) throw unavailable;
+            }
+            await serveMedia(
+              response,
+              { kind: "worktree", repo: root },
+              file,
+              null,
+              request.headers.range,
+              request.method === "HEAD",
+              abort.signal,
+              assertRequestAccess,
+              true,
+            );
+            return;
           }
           if (url.pathname === "/api/media" && ["GET", "HEAD"].includes(request.method ?? "")) {
             const path = z.string().min(1).max(4096).parse(url.searchParams.get("path"));

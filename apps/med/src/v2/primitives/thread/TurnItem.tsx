@@ -2,7 +2,7 @@ import { Annotation, AnnotationContext } from "@/v2/primitives/Annotation";
 import { QueueActions, type QueuedReply } from "@/v2/primitives/FollowUps";
 import { Pictures } from "@/v2/primitives/PromptImages";
 import * as stylex from "@stylexjs/stylex";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useState } from "react";
 import { splitInlineQuotes } from "@/v2/behaviors/reply-quote";
 import { promptMarkdown } from "@/v2/behaviors/markdown";
 import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
@@ -93,7 +93,10 @@ export function PureTurnItem({
             {turn.annotations?.map((item, i) => (
               <Annotation key={i} item={item} index={i + 1} />
             ))}
-            {(turn.blocks.length > 0 || turn.images?.length || turn.files?.length) && (
+            {(turn.blocks.length > 0 ||
+              turn.images?.length ||
+              turn.files?.length ||
+              turn.videos?.length) && (
               <div
                 data-quote-source=""
                 {...stylex.props(
@@ -103,11 +106,11 @@ export function PureTurnItem({
                 )}
               >
                 {turn.images && <Pictures sent={turn.images} />}
+                {turn.videos?.map((video, i) => (
+                  <VideoPreview key={i} video={video} />
+                ))}
                 {turn.files?.map((name, i) => (
-                  <div key={i} data-slot="attachment-name" {...stylex.props(styles.file)}>
-                    <V2Icon name="files" size={14} />
-                    {name}
-                  </div>
+                  <FileLabel key={i} name={name} />
                 ))}
                 {turn.blocks.map((block) => {
                   if (block.kind !== "markdown") return null;
@@ -367,6 +370,17 @@ const styles = stylex.create({
     gap: 4,
     marginBlock: 10,
   },
+  clip: {
+    display: "block",
+    width: 320,
+    maxWidth: "100%",
+    aspectRatio: "16 / 9",
+    backgroundColor: "#101010",
+    borderRadius: `calc(${radius.lg} - 10px)`,
+    marginBlockStart: 1,
+    marginBlockEnd: 5,
+    objectFit: "contain",
+  },
   file: {
     display: "flex",
     alignItems: "center",
@@ -377,6 +391,7 @@ const styles = stylex.create({
     paddingBlock: 3,
   },
   userBubble: {
+    minWidth: 0,
     position: "relative",
     boxSizing: "border-box",
     maxWidth: "min(86%, calc(100% - 28px))",
@@ -442,3 +457,67 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
 });
+
+function FileLabel({ name, failed = false }: { name: string; failed?: boolean }) {
+  return (
+    <div data-slot="attachment-name" {...stylex.props(styles.file)}>
+      <V2Icon name="files" size={14} />
+      <span dir="auto">
+        {name}
+        {failed ? " · Preview unavailable" : ""}
+      </span>
+    </div>
+  );
+}
+
+function VideoPreview({ video }: { video: NonNullable<SessionTurn["videos"]>[number] }) {
+  const { name, threadId } = video;
+  const data = "data" in video ? video.data : undefined;
+  const mime = "mime" in video ? video.mime : undefined;
+  const path = "path" in video ? video.path : undefined;
+  const [failed, setFailed] = useState<string>();
+  const source = path ?? data;
+  const attach = useCallback(
+    (node: HTMLVideoElement | null) => {
+      if (!node) return;
+      let url: string | undefined;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          observer.disconnect();
+          if (path)
+            node.src = `/api/sessions/${encodeURIComponent(threadId)}/video?${new URLSearchParams({ path })}`;
+          else if (data && mime) {
+            const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+            url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+            node.src = url;
+          }
+        },
+        { rootMargin: "160px" },
+      );
+      observer.observe(node);
+      return () => {
+        observer.disconnect();
+        node.removeAttribute("src");
+        node.load();
+        if (url) URL.revokeObjectURL(url);
+      };
+    },
+    [threadId, path, data, mime],
+  );
+  if (!source || failed === source) return <FileLabel name={name} failed />;
+  return (
+    // Uploaded clips have no separate caption track. Expose embedded tracks via native controls.
+    // oxlint-disable-next-line jsx-a11y/media-has-caption
+    <video
+      {...stylex.props(styles.clip)}
+      data-slot="attachment-video"
+      ref={attach}
+      playsInline
+      controls
+      preload="metadata"
+      aria-label={name}
+      onError={() => setFailed(source)}
+    />
+  );
+}

@@ -83,6 +83,8 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
   An indexed result may have no transcript path. For an agent, use `med thread find <words> --json`
   and reuse the returned thread when present. Use `med thread adopt <agent>:<id>`
   to keep the identified session when requested. Opening it sends no message.
+- Imported clips play inline when the transcript supplies supported media.
+  A filename alone does not grant file access or mean that Med has the bytes.
 - **Fork in Med** copies a Claude conversation. **Fork from here** includes
   the selected Claude or completed Codex reply. **Edit in new thread** turns
   a saved Pi text prompt into an unsent draft. The checkout stays shared.

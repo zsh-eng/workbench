@@ -25,7 +25,7 @@ const formats: Record<string, string> = {
 };
 export function mediaType(path: string) {
   const mime = formats[path.split(".").at(-1)?.toLowerCase() ?? ""];
-  return mime
+  return typeof mime === "string"
     ? { kind: mime.startsWith("image/") ? ("image" as const) : ("video" as const), mime }
     : undefined;
 }

@@ -25,6 +25,7 @@ export async function serveMedia(
   head: boolean,
   signal: AbortSignal,
   assertAccess: () => void,
+  attachment = false,
 ) {
   const file = await readBrowse(source, path, signal);
   if (!file.media)
@@ -66,6 +67,7 @@ export async function serveMedia(
         const current = await readBrowse(source, path, signal);
         if (
           !stat.isFile() ||
+          (attachment && stat.nlink !== 1) ||
           current.identity !== file.identity ||
           !file.identity.endsWith(
             `:${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`,

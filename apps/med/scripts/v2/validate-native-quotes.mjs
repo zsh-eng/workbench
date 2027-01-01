@@ -1,5 +1,6 @@
+import { clip, checkClip } from "./validate-video.mjs";
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile, copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
@@ -10,6 +11,12 @@ export async function nativeQuotes({ page, check, world, dialog, out }) {
   const root = join(world.home, ".gemini", "antigravity");
   const dir = join(root, "brain", id, ".system_generated", "logs");
   await mkdir(dir, { recursive: true });
+  const uploadDir = join(root, "brain", id, ".user_uploaded");
+  await mkdir(uploadDir, { recursive: true });
+  const uri = join(uploadDir, "media_1_abcd.webm");
+  await copyFile(clip, uri);
+  const outside = join(uploadDir, "..", "outside.webm");
+  await copyFile(clip, outside);
   const db = new DatabaseSync(join(root, "conversation_summaries.db"));
   try {
     db.exec(
@@ -50,6 +57,14 @@ export async function nativeQuotes({ page, check, world, dialog, out }) {
       .map((content, i) =>
         JSON.stringify({
           step_index: i,
+          ...(i === 2
+            ? {
+                media: [
+                  { mime_type: "application/octet-stream", uri },
+                  { mime_type: "application/pdf", uri: join(uploadDir, "Ferry times.pdf") },
+                ],
+              }
+            : {}),
           type: i % 2 ? "PLANNER_RESPONSE" : "USER_INPUT",
           content,
           created_at: new Date(Date.now() - (6 - i) * 60000).toISOString(),
@@ -111,6 +126,11 @@ export async function nativeQuotes({ page, check, world, dialog, out }) {
     (await page.getByText("Antigravity Desktop · Read only", { exact: true }).isVisible()) &&
       !(await page.locator('[contenteditable="true"]:visible').count()),
   );
+  await checkClip(page, page.locator("video"), check, "Antigravity", outside);
+  check(
+    "Antigravity documents keep a filename",
+    await page.getByText("Ferry times.pdf").isVisible(),
+  );
   await quotes.first().focus();
   await page.keyboard.press("Enter");
   const popup = page.getByRole("dialog", { name: "Quoted text" });
@@ -151,7 +171,39 @@ Anchor detail: marker
     timestamp: new Date().toISOString(),
     message: { role: "user", content },
   };
-  await appendFile(source.path, `\n${JSON.stringify(entry)}\n`);
+  const video = {
+    ...entry,
+    uuid: randomUUID(),
+    message: {
+      role: "user",
+      content: [
+        {
+          type: "video",
+          filename: "Sailing.webm",
+          source: {
+            type: "base64",
+            media_type: "video/webm",
+            data: (await readFile(clip)).toString("base64"),
+          },
+        },
+        { type: "text", text: "Check the schedule." },
+      ],
+    },
+  };
+  const document = {
+    type: "attachment",
+    uuid: randomUUID(),
+    parentUuid: video.uuid,
+    attachment: {
+      type: "file",
+      filename: "/tmp/Schedule.pdf",
+      content: { type: "pdf", file: "fixture" },
+    },
+  };
+  await appendFile(
+    source.path,
+    `\n${JSON.stringify(entry)}\n${JSON.stringify(video)}\n${JSON.stringify(document)}\n`,
+  );
   await page.setViewportSize({ width: 1100, height: 760 });
   await page.keyboard.press("Meta+k");
   await dialog.getByRole("combobox").fill("resume thread");
@@ -173,4 +225,11 @@ Anchor detail: marker
     (await detail.innerText()).includes("Anchor detail: marker"),
   );
   await page.keyboard.press("Escape");
+  await checkClip(page, page.locator("video"), check, "Claude");
+  check("Claude keeps the document label", await page.getByText("Schedule.pdf").isVisible());
+  await page.screenshot({
+    path: join(out, "claude-clip.png"),
+    scale: "css",
+    animations: "disabled",
+  });
 }

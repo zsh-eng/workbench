@@ -4,7 +4,12 @@ import { desktopAntigravity } from "../../src/host/agy-history";
 import { database } from "../../src/host/vault/database";
 import { mkdir, mkdtemp, readdir, rm, writeFile, symlink } from "node:fs/promises";
 import { afterEach, test, expect } from "vite-plus/test";
-import { desktopPage, agyHistory, agyTranscript } from "../../src/host/agy-transcript";
+import {
+  desktopVideoRoot,
+  desktopPage,
+  agyHistory,
+  agyTranscript,
+} from "../../src/host/agy-transcript";
 import { desktopAgyPrefix } from "../../src/shared/found-sessions";
 
 const dirs: string[] = [];
@@ -141,4 +146,46 @@ test("Desktop media stays inside its own uploads, and agent messages retain the 
     { content: { type: "resource_link" } },
     { _meta: { med: { exchange: { peer: "Reviewer", body: "Check this" } } } },
   ]);
+});
+
+test("Desktop clips stay on the correct prompt and never resolve an external or symlinked target", async () => {
+  const home = await root();
+  const dir = transcript(home),
+    uploads = join(dir, "../../.user_uploaded");
+  await mkdir(dir, { recursive: true });
+  await mkdir(uploads, { recursive: true });
+  const name = "media_12_abcd.mp4",
+    path = join(uploads, name),
+    link = "media_13_abcd.mp4";
+  await writeFile(path, "clip");
+  await symlink(path, join(uploads, link));
+  const row = (uri: string) =>
+    JSON.stringify({
+      type: "USER_INPUT",
+      content: "Watch",
+      media: [{ uri, mime_type: "application/octet-stream" }],
+    });
+  await writeFile(
+    join(dir, "transcript.jsonl"),
+    row(path) +
+      "\n" +
+      step("OK", "PLANNER_RESPONSE") +
+      row("https://example.invalid/private.pdf?token=secret") +
+      "\n",
+  );
+  const { events } = await desktopPage(home, id);
+  const updates = events
+    .map((e) => e.update)
+    .filter((u) => u.sessionUpdate === "user_message_chunk");
+  expect(updates).toMatchObject([
+    { content: { text: "Watch" } },
+    { content: { name, video: { path: name } } },
+    { content: { text: "Watch" } },
+    { content: { name: "private.pdf" } },
+  ]);
+  expect(updates[0]?.messageId).not.toEqual(updates[2]?.messageId);
+  expect(JSON.stringify(updates)).not.toContain("secret");
+  expect(await desktopVideoRoot(home, id, name)).toBeTruthy();
+  for (const invalid of [link, "../" + name, "media_123.pdf", path])
+    expect(await desktopVideoRoot(home, id, invalid)).toBeUndefined();
 });

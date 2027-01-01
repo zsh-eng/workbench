@@ -1,3 +1,5 @@
+import { fileLabel, promptFile } from "../shared/prompt-files";
+import { mediaType } from "../shared/media";
 import { agentExchange } from "../shared/agent-session";
 import { readSpan } from "./agent-transcripts";
 import { constants } from "node:fs";
@@ -131,7 +133,7 @@ export const agyTranscript = (home: string, id: string) =>
 function createTranscriptReader(prefix: string) {
   const open: string[] = [];
   const replies: string[] = [];
-  return (line: string, media: ContentBlock[] = []): SessionUpdate[] => {
+  return (line: string, media: ContentBlock[] = [], fallback?: string): SessionUpdate[] => {
     let step: Json | undefined;
     try {
       step = record(JSON.parse(line));
@@ -139,14 +141,14 @@ function createTranscriptReader(prefix: string) {
       return [];
     }
     if (!step) return [];
-    const id = `${prefix}-${step.step_index}`;
+    const id = `${prefix}-${step.step_index ?? fallback}`;
     const content = typeof step.content === "string" ? step.content : "";
     if (step.type === "USER_INPUT")
       return [
         {
           sessionUpdate: "user_message_chunk",
           content: { type: "text", text: requestText(content, replies) },
-          ...(Number.isInteger(step.step_index) && { messageId: id }),
+          ...((Number.isInteger(step.step_index) || media.length) && { messageId: id }),
         },
         ...media.map((block) => ({
           sessionUpdate: "user_message_chunk" as const,
@@ -245,16 +247,44 @@ export async function agyHistory(home: string, id: string): Promise<SessionUpdat
   return lines.flatMap((line) => read(line));
 }
 
+// Only the generated uploads of this one Desktop conversation. Recheck
+// the canonical path on each range request, including after registration changes.
+export async function desktopVideoRoot(home: string, id: string, name: string) {
+  const uuid = id.slice(desktopAgyPrefix.length);
+  if (
+    !id.startsWith(desktopAgyPrefix) ||
+    !/^[a-f0-9-]{36}$/i.test(uuid) ||
+    !/^media_[\da-f_]+\.[a-z0-9]+$/i.test(name) ||
+    mediaType(name)?.kind !== "video"
+  )
+    return;
+  const dir = join(await realpath(home), ".gemini", "antigravity", "brain", uuid, ".user_uploaded");
+  const path = join(dir, name);
+  if ((await realpath(path).catch(() => null)) !== path) return;
+  return dir;
+}
+
 // Only the current Desktop conversation's own uploaded raster files.
 // A transcript cannot turn other local paths or remote URLs into previews.
 function desktopUploads(root: string, uuid: string) {
   let budget = 12 * 1024 * 1024;
   let remaining = 24;
   return async (item: Json): Promise<ContentBlock> => {
+    if (typeof item?.uri === "string" && !PROMPT_IMAGE_TYPES.includes(item.mime_type)) {
+      const name = basename(item.uri);
+      const label = fileLabel(item.name ?? item.filename, fileLabel(item.uri));
+      if (
+        item.uri === join(root, uuid, ".user_uploaded", name) &&
+        /^media_[\da-f_]+\.[a-z0-9]+$/i.test(name) &&
+        mediaType(name)?.kind === "video"
+      )
+        return promptFile(label, name);
+      return promptFile(label);
+    }
     const unavailable: ContentBlock = {
       type: "resource_link",
       uri: "",
-      name: "Attachment unavailable",
+      name: fileLabel(item?.name ?? item?.filename ?? item?.uri, "Attachment unavailable"),
     };
     if (
       typeof item?.uri !== "string" ||
@@ -322,7 +352,7 @@ export async function desktopPage(
     const read = createTranscriptReader(id);
     const events: SessionEvent[] = [];
     const upload = desktopUploads(root, uuid);
-    for (const line of lines) {
+    for (const [index, line] of lines.entries()) {
       let step: Json | undefined;
       try {
         step = record(JSON.parse(line));
@@ -335,7 +365,7 @@ export async function desktopPage(
         for (const item of step.media.slice(0, 24)) media.push(await upload(item));
       }
       const at = Date.parse(step.created_at) || 0;
-      for (const update of read(line, media)) events.push({ at, update });
+      for (const update of read(line, media, `page-${start}-${index}`)) events.push({ at, update });
     }
     return { events, start };
   } catch {
