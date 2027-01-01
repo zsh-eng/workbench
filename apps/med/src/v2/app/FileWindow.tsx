@@ -1,9 +1,9 @@
-import { isBrowseFile, type FileRead } from "@/shared/local-file";
+import { isMarkdownPath, isBrowseFile, type FileRead } from "@/shared/local-file";
 import { SymbolPicker } from "@/web/components/SymbolPicker";
 import { useViewSetting, viewSettings } from "@/web/data/view-settings";
 import type { FileNavigationCommand } from "@/web/data/use-file-vim";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { FilePicker } from "@/web/components/FilePicker";
 import { FullFileView, type BeginFileSymbolPreview } from "@/web/components/FullFileView";
 import { useBrowseFiles, type Vault, createBrowseApi } from "@/web/data/browse";
@@ -22,6 +22,13 @@ import { composing } from "@/v2/effects/keyboard";
 import { focusWhenShown } from "@/v2/effects/focus";
 import { primaryKey } from "@/v2/theme/keys";
 
+import { relativeFileLink } from "@/web/markdown/file-link";
+import { createWindowDrafts, createEditorDrafts } from "@/web/data/editor-drafts";
+let edits: ReturnType<typeof createEditorDrafts> | undefined;
+function fileDrafts() {
+  return (edits ??= createEditorDrafts(createWindowDrafts(), "repository-links"));
+}
+const LiveMarkdown = lazy(() => import("@/web/components/LiveMarkdown"));
 type Api = ReturnType<typeof createBrowseApi>;
 
 interface FileWindowProps {
@@ -30,6 +37,7 @@ interface FileWindowProps {
   file?: ReadingFile & { revision: number };
   vaults: readonly Vault[];
   onOpen: (file: ReadingFile) => void;
+  onClose: () => void;
   onCancel: () => void;
 }
 
@@ -134,6 +142,7 @@ function FindSymbols({
 }
 
 function FileReader({
+  onClose,
   file,
   api,
   symbols,
@@ -205,20 +214,51 @@ function FileReader({
       aria-label={path}
       {...stylex.props(styles.reader)}
     >
-      <FullFileView
-        embedded
-        {...result}
-        path={path}
-        line={line}
-        endLine={file.endLine}
-        sourceLabel={label}
-        onOpenFile={(next, where) => onOpen({ source, label, path: next, line: where })}
-        vimEnabled={vimEnabled}
-        onNavigationReady={onNavigationReady}
-        onSymbolPreviewReady={onSymbolPreviewReady}
-        onFindReady={onFindReady}
-        onRefresh={() => refresh((r) => r + 1)}
-      />
+      {result.file?.kind === "text" && isMarkdownPath(path) ? (
+        <Suspense fallback={null}>
+          <LiveMarkdown
+            file={result.file}
+            line={line}
+            close={onClose}
+            follow={(target, syntax) => {
+              if (source.kind === "vault") {
+                void api
+                  .followVaultLink(source.id, path, { href: target, syntax })
+                  .then((next) => onOpen({ ...next, source, label }))
+                  .catch(() => {});
+                return;
+              }
+              onOpen({ ...relativeFileLink(path, target), source, label });
+            }}
+          />
+        </Suspense>
+      ) : (
+        <FullFileView
+          embedded
+          {...result}
+          onClose={onClose}
+          editor={
+            file.edit && source.kind === "worktree"
+              ? {
+                  key: JSON.stringify([source.repo, path]),
+                  drafts: fileDrafts(),
+                  autoEdit: true,
+                  write: (before, text) => api.write(source, path, before.identity, text),
+                }
+              : undefined
+          }
+          path={path}
+          line={line}
+          endLine={file.endLine}
+          sourceLabel={label}
+          onOpenFile={(next, where) => onOpen({ source, label, path: next, line: where })}
+          vimEnabled={vimEnabled}
+          onNavigationReady={onNavigationReady}
+          onSymbolPreviewReady={onSymbolPreviewReady}
+          onFindReady={onFindReady}
+          onRefresh={() => refresh((r) => r + 1)}
+        />
+      )}
       {symbols && (
         <FindSymbols
           api={api}

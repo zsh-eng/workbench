@@ -1,3 +1,4 @@
+import { actions } from "../data/vim-actions";
 import { ToolButton, tooltip } from "./ToolButton";
 import { OpenInMenu } from "./OpenInMenu";
 import {
@@ -218,18 +219,6 @@ const parked = (state: EditorState) =>
       EditorState.lineSeparator.of(state.lineBreak),
     ]),
   }).state;
-const actions = new WeakMap<
-  object,
-  {
-    save: () => void;
-    close: () => void;
-    saveAndClose: () => void;
-    definition: () => void;
-    scroll: (y: "start" | "end") => void;
-    comment: () => void;
-    hover: () => void;
-  }
->();
 Vim.defineAction("medDefinition", (cm) => actions.get(cm)?.definition());
 Vim.mapCommand("gd", "action", "medDefinition", {}, { context: "normal" });
 for (const [keys, y] of [
@@ -255,9 +244,6 @@ for (const context of ["normal", "visual"] as const) {
 Vim.defineAction("medCommit", () => pressCommitKey());
 for (const context of ["normal", "visual"] as const)
   Vim.mapCommand("q", "action", "medCommit", {}, { context });
-Vim.defineEx("write", "w", (cm) => actions.get(cm)?.save());
-Vim.defineEx("quit", "q", (cm) => actions.get(cm)?.close());
-Vim.defineEx("wq", undefined, (cm) => actions.get(cm)?.saveAndClose());
 
 /** What another program changed in the file since the draft started: a
  * read-only diff from the draft's first text to the file on disk. */

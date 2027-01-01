@@ -74,9 +74,9 @@ export function useVaultNotes(onMainMode: Dispatch<SetStateAction<MainMode>>, no
 
   /** Opens the note that a wiki link in the note `from` leads to. */
   const followNoteLink = useCallback(
-    async (from: NoteRef, href: string) => {
+    async (from: NoteRef, href: string, syntax: "wiki" | "markdown" = "wiki") => {
       const target = await browseApi
-        .followVaultLink(from.vaultId, from.path, { href, syntax: "wiki" })
+        .followVaultLink(from.vaultId, from.path, { href, syntax })
         .catch(() => null);
       if (!target?.path) return;
       const to = { vaultId: from.vaultId, vaultName: from.vaultName, path: target.path };

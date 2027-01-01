@@ -98,28 +98,25 @@ export async function files({ page, world, origin, check, panel, dialog, count }
   await key("Meta+o");
   await files("README.md");
   await key("Enter");
-  await reader.getByRole("heading", { name: "tide", exact: true }).waitFor();
+  await reader.locator(".med-live-note .cm-content").waitFor();
   await key("Meta+f");
-  await reader.getByLabel("Find in page", { exact: true }).waitFor();
+  await reader.locator(".cm-search input").first().waitFor();
   await key("Escape");
   check("Command O opens Markdown with its own Find", await reader.isVisible());
   await key("Meta+k");
   const searchKeys = dialog.getByRole("combobox");
   await searchKeys.fill("keyboard shortcuts");
   await key("Enter");
-  await searchKeys.fill("markdown source");
+  await searchKeys.fill("save note");
   check(
     "the guide includes the Markdown shortcut here",
-    await dialog.getByRole("option", { name: "Toggle Markdown source" }).isVisible(),
+    await dialog.getByRole("option", { name: "Save note" }).isVisible(),
   );
   await key("Escape");
-  await key("Meta+Shift+v");
-  await pane.locator('[data-line="1"]').waitFor();
-  check(
-    "Markdown switches to source",
-    (await pane.locator('[data-line="1"]').textContent()).includes("# tide"),
-  );
-  await reset();
+  await key("Meta+s");
+  check("Markdown stays in the live editor", await reader.locator(".med-live-note").isVisible());
+  await button("Close file").click();
+  await task.waitFor();
   check("a second file also gives the draft back", await verifyDraft());
   await key("Meta+k");
   const query = dialog.getByRole("combobox");
@@ -238,7 +235,7 @@ export async function files({ page, world, origin, check, panel, dialog, count }
     await find.fill("Harbour list");
     await option.filter({ hasText: "Harbour list.md" }).waitFor();
     await key("Enter");
-    await reader.locator(".med-md-page").waitFor();
+    await reader.locator(".med-live-note").waitFor();
   } finally {
     await route.continue();
   }

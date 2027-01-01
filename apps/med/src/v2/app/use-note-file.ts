@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { LocalRead } from "@/shared/local-file";
+import type { LocalRead, FileWrite } from "@/shared/local-file";
 import type { DocumentEdit } from "@/v2/behaviors/document-edit";
 import type { NoteRef } from "@/v2/behaviors/main-mode";
 import { HttpError } from "@/web/data/api";
@@ -169,7 +169,25 @@ export function useNoteFile(note: NoteRef, onNotice: (message: string | null) =>
     [browseApi, noteKey, vaultId, path, onNotice],
   );
 
+  const save: FileWrite = async (before, text) => {
+    waiting.current++;
+    try {
+      const result = await browseApi.writeVault(before as LocalRead, text);
+      if (host.current?.key === noteKey) {
+        host.current = { key: noteKey, file: result };
+        setShown({ key: noteKey, file: result });
+      }
+      return result;
+    } finally {
+      written.current++;
+      waiting.current--;
+    }
+  };
+
   return {
+    file,
+    save,
+    saving: current?.ahead !== undefined,
     loading: !current,
     failure: current?.failure,
     text: current?.ahead ?? file?.text,

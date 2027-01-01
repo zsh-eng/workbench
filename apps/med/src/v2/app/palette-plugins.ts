@@ -75,7 +75,6 @@ interface PalettePluginOptions {
   onResumeSearch?: () => void;
   filePath?: string;
   onCloseFile?: () => void;
-  classicPath?: string;
   onOpenArchived: () => void;
   onNewThread: () => void;
   onRestart: () => void;
@@ -120,7 +119,6 @@ export function createPalettePlugins({
   onResumeSearch,
   filePath,
   onCloseFile,
-  classicPath = "/",
   onOpenArchived,
   onNewThread,
   onRestart,
@@ -277,8 +275,7 @@ export function createPalettePlugins({
       local.push({ id: "help:" + title, group, title, shortcut, reference: true });
     if (onCloseFile) {
       help("File", "Find in file", "Mod+F");
-      if (filePath && isMarkdownPath(filePath))
-        help("File", "Toggle Markdown source", "Mod+Shift+V");
+      if (filePath && isMarkdownPath(filePath)) help("File", "Save note", "Mod+S");
       help("File", "Close file after dismissing search", "Escape");
     }
     if (draftShown) {
@@ -392,16 +389,6 @@ export function createPalettePlugins({
           title: "Sources",
           keywords: "add repositories vaults folders",
           run: onOpenSources,
-        },
-        {
-          id: "classic",
-          group: "Go to",
-          icon: "repo",
-          title: "Open workspace in Classic",
-          keywords: "git branches vault editor media diffs",
-          run: () => {
-            window.open(classicPath + "?view=classic", "_blank", "noopener");
-          },
         },
         // The panels belong to a thread: with a note or no thread, they do not list.
         ...(threadShown

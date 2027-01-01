@@ -2,6 +2,8 @@ import { useDocumentTitle } from "../data/document-title";
 import { mediaType, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from "../../shared/media";
 import { ToolButton, tooltip } from "./ToolButton";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -20,11 +22,13 @@ import { FullFileView } from "./FullFileView";
 import { ThemePicker } from "./ThemePicker";
 import { createEditorDrafts } from "../data/editor-drafts";
 import { createApi } from "../data/api";
-import { localReadSchema, type FileRead } from "../../shared/local-file";
+import { isMarkdownPath, localReadSchema, type FileRead } from "../../shared/local-file";
 import { useTheme } from "../themes";
 import "./LocalFiles.css";
 import { visibleElement } from "../data/palette-focus";
 
+import { relativeFileLink } from "../markdown/file-link";
+const LiveMarkdown = lazy(() => import("./LiveMarkdown"));
 const api = createApi(globalThis.fetch.bind(globalThis), "");
 const request = (path: string, body: object) =>
   api.json(path, localReadSchema, {
@@ -451,7 +455,32 @@ export function LocalFiles({ children }: { children: ReactNode }) {
               />
             )}
           </div>
-          {active ? (
+          {active && active.file.kind === "text" && isMarkdownPath(active.file.path) ? (
+            <Suspense fallback={null}>
+              <LiveMarkdown
+                key={active.id}
+                file={active.file}
+                line={active.line}
+                close={() => close(active.id)}
+                follow={(target) => {
+                  if (active.file.source.kind !== "local") return;
+                  const link = relativeFileLink(active.file.path, target);
+                  void open(link.path, link.line);
+                }}
+                write={async (file, text) => {
+                  const result = await request("/api/local-files/write", {
+                    path: file.path,
+                    expectedIdentity: file.identity,
+                    text,
+                  });
+                  setTabs((items) =>
+                    items.map((tab) => (tab.id === active.id ? { ...tab, file: result } : tab)),
+                  );
+                  return result;
+                }}
+              />
+            </Suspense>
+          ) : active ? (
             <FullFileView
               key={active.id}
               file={active.file}

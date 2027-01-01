@@ -24,6 +24,7 @@ export interface SymbolScope {
   open: boolean;
 }
 export interface ReadingFile {
+  edit?: boolean;
   path: string;
   line?: number;
   endLine?: number;
@@ -37,13 +38,28 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
   const [owner, setOwner] = useState({ mode, thread });
   const [request, setPicker] = useState<PickerSession | null>(null);
   const [symbols, setSymbols] = useState<SymbolScope | null>(null);
-  const [reading, setReading] = useState<ReadingFile & { revision: number }>();
+  const [reading, setReading] = useState<(ReadingFile & { revision: number }) | undefined>(() => {
+    if (location.pathname !== "/file") return;
+    const params = new URLSearchParams(location.search);
+    const repo = params.get("repo"),
+      path = params.get("path");
+    if (!repo || !path) return;
+    const line = Number(params.get("line"));
+    return {
+      revision: 1,
+      path,
+      edit: params.get("edit") === "1",
+      source: { kind: "worktree", repo },
+      label: repo.split("/").at(-1) ?? "Working files",
+      line: Number.isSafeInteger(line) && line > 0 ? line : undefined,
+    };
+  });
   const trigger = useRef<HTMLElement | null>(null);
   if (owner.mode !== mode || owner.thread !== thread) {
     setOwner({ mode, thread });
     setPicker(null);
     setSymbols(null);
-    setReading(undefined);
+    if (owner.thread || owner.mode !== mode || location.pathname !== "/file") setReading(undefined);
   }
   function find(
     next: Picker | { mode: "symbols"; source?: BrowseSource; label?: string },
@@ -76,6 +92,7 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     setReading((previous) => ({ ...file, revision: (previous?.revision ?? 0) + 1 }));
   }, []);
   function close() {
+    if (location.pathname === "/file") history.replaceState(history.state, "", "/");
     setReading(undefined);
     const before = trigger.current;
     // The covered editor becomes visible again in this commit.

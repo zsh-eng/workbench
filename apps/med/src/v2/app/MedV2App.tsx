@@ -100,7 +100,9 @@ export default function MedV2App() {
   const [rightExpandedWanted, setRightExpanded] = useState(false);
   if (rightExpandedWanted && !compact && !rightSidebarOpen) setRightExpanded(false);
   // The address can name a page (`/usage`) or a review (`/r/<code>`).
-  const [mainMode, setMainMode] = useState<MainMode>(() => modeOfPath(location.pathname));
+  const [mainMode, setMainMode] = useState<MainMode>(() =>
+    modeOfPath(location.pathname, location.search),
+  );
   const shownPage = mainMode.kind === "page" ? mainMode.page : null;
   const previous = mainMode.kind === "page" ? mainMode.previous : undefined;
   const covered = previous ?? mainMode;
@@ -130,13 +132,20 @@ export default function MedV2App() {
     shownPage,
     pendingReviewId,
     requestedReview,
+    covered.kind === "note" ? covered.path : null,
     (page) => {
       setRequestedReview(null);
       if (compact) setLeftSidebarOpen(false);
       setPendingReviewId(null);
       setSidebarView("threads");
       setMainMode((current) =>
-        page ? pageOver(current, page) : previous?.kind === "note" ? previous : { kind: "thread" },
+        page
+          ? pageOver(current, page)
+          : location.pathname.startsWith("/vault/")
+            ? modeOfPath(location.pathname, location.search)
+            : previous?.kind === "note"
+              ? previous
+              : { kind: "thread" },
       );
     },
     (reviewId) => {
@@ -511,12 +520,6 @@ export default function MedV2App() {
           setSidebarView(view);
         },
         onShowPanel: showPanel,
-        classicPath:
-          mainMode.kind === "page" && mainMode.page === "sources"
-            ? "/sources"
-            : mainMode.kind === "thread" && activeThread
-              ? "/review/" + encodeURIComponent(requestedReview?.id ?? activeThread.id)
-              : "/",
         onOpenArchived: () => openPage("archived"),
         onOpenSources: () => openPage("sources"),
         onNewThread: () => begin(),
@@ -591,6 +594,7 @@ export default function MedV2App() {
               if (compact) setLeftSidebarOpen(false);
               files.open(file);
             }}
+            onClose={closeFile}
             onCancel={files.cancel}
           />
         )}
@@ -602,6 +606,7 @@ export default function MedV2App() {
                 key={`${covered.vaultId}\0${covered.path}`}
                 note={covered}
                 drafts={comments(`note:${covered.vaultId}\0${covered.path}`)}
+                close={backToThread}
                 onFollowLink={followNoteLink}
                 onNotice={setStatusNotice}
               />

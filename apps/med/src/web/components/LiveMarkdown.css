@@ -1,0 +1,99 @@
+.med-live-note {
+  --canvas: var(--med-canvas);
+  --ink: var(--med-text);
+  --panel: var(--med-panel);
+  --pop: var(--med-menu, var(--canvas));
+  --prose: color-mix(in srgb, var(--ink) 90%, var(--muted));
+  --muted: var(--med-muted);
+  --faint: var(--med-faint);
+  --border: var(--med-border);
+  --accent: var(--med-accent);
+  --selected: var(--med-selected);
+  --hover: var(--med-hover);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --editor-selection: color-mix(in srgb, var(--accent) 25%, transparent);
+  --hit: var(--accent-soft);
+  --ring: var(--accent);
+  --body: var(--med-font-ui, system-ui);
+  --heading-font: var(--body);
+  --sans: var(--body);
+  --mono: ui-monospace, monospace;
+  --font-size: 16px;
+  --leading: 1.62;
+  --measure: 690px;
+  --heading-track: -0.025em;
+  --title-track: -0.033em;
+  --ui-size: 13px;
+  --caption-size: 12px;
+  --editor-top: clamp(20px, 6cqi, 55px);
+  --gutter: clamp(18px, 6cqi, 64px);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  position: relative;
+  container-type: inline-size;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.med-note-page {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.med-note-actions {
+  position: absolute;
+  bottom: 12px;
+  right: 16px;
+  left: 16px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--muted);
+  pointer-events: none;
+  font: 12px var(--sans);
+}
+.med-note-actions button,
+.med-note-mode,
+.med-note-actions [role="alert"] {
+  pointer-events: auto;
+  background: var(--canvas);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 9px;
+}
+.med-note-actions button {
+  cursor: pointer;
+}
+.med-note-actions button:hover {
+  background: var(--hover);
+}
+.med-note-mode {
+  font: 12px var(--mono);
+}
+.med-note-mode:empty {
+  display: none;
+}
+.med-live-note:has(.cm-panels-bottom) .med-note-actions {
+  bottom: 42px;
+}
+.med-live-note .cm-search input {
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+/* Leave the figure's zoom, copy and full-screen controls on the right. */
+.med-live-note .dm-diagram-preview > .dm-tools {
+  inset-inline: 0.4em auto;
+}
+.med-note-actions {
+  flex-wrap: wrap;
+}
+.med-note-actions [role="alert"] {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

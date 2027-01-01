@@ -18,6 +18,7 @@ async function until(read, ms = 6000) {
 
 export async function noteFileChecks({ page, check, world, out }) {
   const view = page.locator('[data-slot="note-view"] [data-slot="document-view"]');
+  await page.getByRole("button", { name: "Comments", exact: true }).click();
   await view.waitFor();
   const path = join(world.home, "notes", "Harbour list.md");
   const original = await readFile(path, "utf8");
@@ -29,6 +30,7 @@ export async function noteFileChecks({ page, check, world, out }) {
     const notes = page.getByRole("combobox", { name: "Notes" });
     await notes.fill("Harbour list");
     await notes.press("Enter");
+    await page.getByRole("button", { name: "Comments", exact: true }).click();
     await view.waitFor();
   };
   const onDisk = () => readFile(path, "utf8").catch(() => "");
