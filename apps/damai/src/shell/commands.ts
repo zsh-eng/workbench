@@ -240,7 +240,7 @@ export const commands = [
     "Format code block",
     Braces,
     "Alt+Shift+f",
-    "prettier indent",
+    "oxfmt indent",
     "note",
   ),
   command(
@@ -249,7 +249,7 @@ export const commands = [
     "Format Markdown note",
     AlignLeft,
     undefined,
-    "prettier indent",
+    "oxfmt indent",
     "note",
   ),
   command("Writing", "editor.save", "Save changes", Download, "Mod+s", "write"),

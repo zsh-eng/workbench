@@ -38,7 +38,6 @@
     "lucide-react": "0.546.0",
     "pdfjs-dist": "6.5.438",
     "pele": "1.6.0",
-    "prettier": "3.10.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "workbox-window": "7.4.0",

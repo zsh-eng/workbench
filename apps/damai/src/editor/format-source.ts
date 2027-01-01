@@ -1,6 +1,5 @@
 import { diffChars } from "diff";
-import { format } from "prettier/standalone";
-import type { Plugin } from "prettier";
+import { format, loadOxfmt } from "./oxfmt";
 
 export type FormatRequest = {
   source: string;
@@ -13,39 +12,31 @@ export type Edit = { from: number; to: number; insert: string };
 export type FormatResult = { edits: Edit[] } | { error: string };
 
 const parsers = new Map([
-  ["js", "babel"],
-  ["javascript", "babel"],
-  ["jsx", "babel"],
-  ["mjs", "babel"],
-  ["cjs", "babel"],
-  ["ts", "typescript"],
-  ["typescript", "typescript"],
-  ["tsx", "typescript"],
-  ["json", "json"],
-  ["jsonc", "jsonc"],
-  ["json5", "json5"],
-  ["css", "css"],
-  ["scss", "scss"],
-  ["less", "less"],
-  ["html", "html"],
+  ["javascript", "js"],
+  ["typescript", "ts"],
   ["md", "markdown"],
-  ["markdown", "markdown"],
+  ["yml", "yaml"],
 ]);
-
-// Everything here runs in the worker. Load only the printers needed by
-// this command, including those used by Markdown's embedded languages.
-async function plugins(parser: string): Promise<Plugin[]> {
-  const modules: Promise<Plugin>[] = [];
-  if (parser === "markdown") modules.push(import("prettier/plugins/markdown"));
-  if (parser === "html") modules.push(import("prettier/plugins/html"));
-  if (["css", "scss", "less"].includes(parser)) modules.push(import("prettier/plugins/postcss"));
-  if (parser === "typescript") modules.push(import("prettier/plugins/typescript"));
-  if (parser === "babel" || parser.startsWith("json"))
-    modules.push(import("prettier/plugins/babel"));
-  if (parser === "typescript" || parser === "babel" || parser.startsWith("json"))
-    modules.push(import("prettier/plugins/estree"));
-  return Promise.all(modules);
-}
+for (const language of [
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "mts",
+  "cts",
+  "json",
+  "jsonc",
+  "json5",
+  "css",
+  "scss",
+  "less",
+  "html",
+  "markdown",
+  "yaml",
+])
+  parsers.set(language, language);
 
 export async function formatSource({
   source,
@@ -61,6 +52,7 @@ export async function formatSource({
         ? "No formatter for this language."
         : "Add a language to the opening fence first.",
     };
+  await loadOxfmt();
   let output;
   try {
     output = await print(source, parser, tabWidth, prefix);
@@ -104,14 +96,7 @@ async function print(source: string, parser: string, tabWidth: number, prefix: s
   const input = prefix
     ? source.replace(/^ {1,3}/gm, (spaces) => spaces.slice(prefix.length))
     : source;
-  let output = await format(input, {
-    parser,
-    plugins: await plugins(parser),
-    tabWidth,
-    proseWrap: "preserve",
-    endOfLine: "lf",
-    embeddedLanguageFormatting: "off",
-  });
+  let output = format(await loadOxfmt(), parser, input, tabWidth);
   if (parser === "markdown") output = await preserveExamples(input, output, tabWidth);
   if (prefix) output = output.replace(/^(?=.)/gm, prefix);
   if (!source.endsWith("\n")) output = output.replace(/\n$/, "");

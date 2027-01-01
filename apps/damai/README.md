@@ -100,8 +100,8 @@ diagram. Press Escape to cancel or Enter to edit the match.
   embedded code. In a Journal document use the Vim commands or the configured
   shortcuts. One undo reverses a format.
 
-Formatting runs on request, locally, in a short-lived worker. It supports
-JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS
+[Oxfmt](oxfmt/README.md) runs locally on request in a short-lived worker. It supports
+JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS, YAML
 and Markdown. Other languages can have syntax colors without a formatter.
 Unknown fenced examples keep their original contents. A malformed block or a
 change to the note during formatting cancels the edit. Select a top-level

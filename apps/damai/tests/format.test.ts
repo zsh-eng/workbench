@@ -1,8 +1,15 @@
-import { describe, expect, test } from "vite-plus/test";
+import { readFile } from "node:fs/promises";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test";
 import { EditorState } from "@codemirror/state";
 import { markdownSupport } from "@workbench/markdown-live/markdown";
 import { formatSource } from "../src/editor/format-source";
 import { codeTarget } from "../src/editor/format";
+
+beforeAll(async () => {
+  const wasm = await readFile(new URL("../src/editor/oxfmt.wasm", import.meta.url));
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(wasm)));
+});
+afterAll(() => vi.unstubAllGlobals());
 
 function target(doc: string, anchor: number) {
   return codeTarget(
@@ -52,9 +59,20 @@ describe("format in place", () => {
     ["js", "let a=1", "let a = 1;"],
     ["json", '{"ok":true}', '{ "ok": true }'],
     ["css", "a{x:y}", "a {\n  x: y;\n}"],
-    ["html", "<div>ABC</div>", "<div>ABC</div>"],
+    ["html", "<div   id='a'>ABC</div>", '<div id="a">ABC</div>'],
+    ["scss", "$x:1;", "$x: 1;"],
+    ["less", "@x:1;", "@x: 1;"],
+    ["yaml", "foo:   1", "foo: 1"],
   ])("formats %s", async (language, source, expected) => {
     expect(await formatted(source, language)).toBe(expected);
+  });
+  test("preserves Unicode after growing the worker buffer across fences", async () => {
+    const value = "🦋".repeat(40_000);
+    const source = '~~~js\nconst x="' + value + '"\n~~~\n\n~~~yaml\nwave:    🌊\n~~~';
+    const output = await formatted(source, "md");
+    expect(output).toContain(value);
+    expect(output).toContain("wave: 🌊");
+    expect(await formatted(output, "md")).toBe(output);
   });
   test("invalid and unsupported snippets return no edits", async () => {
     await expect(formatted("const =", "js")).rejects.toThrow("syntax");
