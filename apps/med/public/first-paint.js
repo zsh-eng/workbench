@@ -2,13 +2,7 @@
 // (themes.ts). A file of its own, not inline, so the host's script-src 'self'
 // lets it run.
 try {
-  // The main window uses Med Light or Dark even if Classic follows the
-  // system. Match main.tsx before React and the native frame are visible.
-  const classic =
-    new URLSearchParams(location.search).get("view") === "classic" ||
-    /^\/(?:classic|design|elements|files?|screens)(?:\/|$)/.test(location.pathname);
-  // Classic with nothing chosen follows the system.
-  const paint = classic
+  const paint = ["/design", "/elements"].includes(location.pathname)
     ? (JSON.parse(localStorage.getItem("med:theme-paint") ?? "null") ?? {
         mode: "system",
         light: "#f5f5f5",

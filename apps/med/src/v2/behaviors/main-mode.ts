@@ -101,7 +101,7 @@ export function isArchivedPath(pathname: string): boolean {
  * Normalizes a `/v2` or `/v2/*` alias address to its canonical root path.
  * Undefined when the address is already canonical.
  */
-export function windowPathOfClassic(pathname: string): string | undefined {
+export function canonicalWindowPath(pathname: string): string | undefined {
   if (pathname === V2_PATH || pathname.startsWith(`${V2_PATH}/`)) {
     return stripV2Prefix(pathname);
   }
@@ -112,7 +112,14 @@ export function windowPathOfClassic(pathname: string): string | undefined {
 export const pathOfPage = (page: PageName | null) => (page ? `/${page}` : "/");
 
 /** What an address shows when the window opens on it, or when Back or Forward goes to it. */
-export function modeOfPath(pathname: string): MainMode {
+export function modeOfPath(pathname: string, search = ""): MainMode {
+  const vault = /^\/vault\/([a-zA-Z0-9_-]+)\/?$/.exec(pathname);
+  if (vault) {
+    const path = new URLSearchParams(search).get("file");
+    return path
+      ? noteRequested({ vaultId: vault[1], vaultName: "Vault", path })
+      : { kind: "page", page: "sources" };
+  }
   const page = pageOfPath(pathname);
   return page ? { kind: "page", page } : { kind: "thread" };
 }

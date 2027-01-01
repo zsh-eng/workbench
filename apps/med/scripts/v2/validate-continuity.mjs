@@ -482,23 +482,12 @@ export async function continuity({ page, world, row, origin, check }) {
       !(await pill.isVisible()),
   );
   await page.keyboard.press("Meta+k");
-  await page.getByRole("dialog").locator("input").fill("Open workspace in Classic");
-  const opened = page.context().waitForEvent("page");
-  await page.keyboard.press("Enter");
-  const classic = await opened;
-  try {
-    await classic.waitForURL(
-      (url) =>
-        url.pathname === "/review/" + thread.id && url.searchParams.get("view") === "classic",
-    );
-    await classic.getByRole("navigation", { name: "Sessions" }).waitFor();
-    const reply = classic.getByText("Tide marker 500.", { exact: true }).first();
-    await reply.waitFor({ timeout: 8000 });
-    check(
-      "Classic opens the current thread in a separate tab",
-      (await reply.isVisible()) && (await end.isVisible()),
-    );
-  } finally {
-    await classic.close();
-  }
+  const palette = page.getByRole("dialog");
+  await palette.locator("input").fill("Open workspace");
+  check(
+    "the palette offers no second application",
+    (await palette.getByRole("option", { name: /Classic/i }).count()) === 0,
+  );
+  await page.keyboard.press("Escape");
+  check("dismissing commands leaves the last reply visible", await end.isVisible());
 }

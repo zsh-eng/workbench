@@ -6,7 +6,6 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
-import { openClassic } from "./validate-workspace.mjs";
 import { removeGitEnvironment } from "./git-environment.mjs";
 import { installFakeGh } from "./fake-gh.mjs";
 
@@ -122,153 +121,34 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url);
-  // Exercise the normal Git viewer through the managed host, not just saved reviews.
-  const reviewResponse = () =>
-    page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/review" &&
-        response.request().method() === "POST",
-    );
-  const openingReview = reviewResponse();
-  await openClassic(page);
-  assert.equal((await openingReview).status(), 200, "managed host must open working changes");
-  await page.locator('[data-review-status="ready"]').waitFor();
-  // A commit opens as a revision range, from the command palette.
-  const command = async (name) => {
-    await page.keyboard.press("Meta+k");
-    await page.getByRole("dialog").getByRole("combobox", { name: "Search commands" }).fill(name);
-    await page.keyboard.press("Enter");
-  };
-  await command("Compare branches or revisions");
-  await page.getByRole("textbox", { name: "Base revision", exact: true }).fill("HEAD~1");
-  await page.getByRole("textbox", { name: "Head revision", exact: true }).fill("HEAD");
-  const commitReview = reviewResponse();
-  await page.getByRole("button", { name: "Review", exact: true }).click();
-  const commitResponse = await commitReview;
-  assert.equal(commitResponse.status(), 200, "managed host must open commit diffs");
-  const commit = await commitResponse.json();
-  assert.equal(commit.files[0].path, "a.txt");
-  assert.match(commit.patch, /\+a/);
-  await page.locator('[data-review-status="ready"]').waitFor();
-  const workingReview = reviewResponse();
-  await command("Review working changes");
-  assert.equal((await workingReview).status(), 200);
-  await page.locator('[data-review-status="ready"]').waitFor();
-  const changedReview = page.waitForResponse(
-    async (response) =>
-      new URL(response.url()).pathname === "/api/review" &&
-      response.status() === 200 &&
-      (await response.json()).patch.includes("+watched change"),
+  await page.getByRole("button", { name: "Open command palette" }).first().waitFor();
+  const address = (path) =>
+    conn.origin + "/vault/" + added.id + "?" + new URLSearchParams({ file: path });
+  const live = page.locator(".med-live-note");
+  await page.goto(address("Home.md"));
+  await live.locator("img[src]").first().waitFor();
+  await page.waitForFunction(
+    () => document.querySelector(".med-live-note img[src]")?.naturalWidth === 1,
   );
-  await writeFile(join(repo, "a.txt"), "a\nwatched change\n");
-  await changedReview;
-  await page.locator('[data-review-status="ready"]').waitFor();
-  await page.goto(`${conn.origin}/sources`);
-  await openClassic(page, "/sources");
-  await page.locator(`a[href="/vault/${added.id}"]`).click();
-  const tree = page.getByRole("complementary", { name: "Vault files", exact: true });
-  const sidebarBox = await page
-    .getByRole("complementary", { name: "Workspace files", exact: true })
-    .boundingBox();
-  const mainBox = await page.locator(".med-vault-main").boundingBox();
-  // Workspaces and files keep the review sidebar's place on the left.
-  assert.ok(sidebarBox.x + sidebarBox.width <= mainBox.x + 1, "Vault files stay on the left");
-  const resizer = page.getByRole("separator", { name: "Resize vault files", exact: true });
-  await resizer.focus();
-  await page.keyboard.press("ArrowRight");
-  assert.equal(Number(await resizer.getAttribute("aria-valuenow")), sidebarBox.width + 16);
-  await page.keyboard.press("ArrowLeft");
-  assert.equal(Number(await resizer.getAttribute("aria-valuenow")), sidebarBox.width);
-  await tree.getByRole("treeitem", { name: "Nested.md", exact: true }).click();
-  await page.getByRole("tab", { name: "Nested.md", exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("view"), "classic");
-  await page.reload();
-  await page.getByRole("tab", { name: "Nested.md", exact: true }).waitFor();
-  await tree.getByRole("treeitem", { name: "Other.md", exact: true }).click();
-  await page.getByRole("tab", { name: "Other.md", exact: true }).waitFor();
-  // Every open keeps its tab, and a second open shows the same tab.
-  assert.equal(await page.getByRole("tab", { name: "Nested.md", exact: true }).count(), 1);
-  await tree.getByRole("treeitem", { name: "Other.md", exact: true }).click();
-  await tree.getByRole("treeitem", { name: "Home.md", exact: true }).click();
-  await page.getByRole("tab", { name: "Home.md", exact: true }).waitFor();
-  assert.equal(await page.getByRole("tab", { name: "Other.md", exact: true }).count(), 1);
-  await page.getByRole("button", { name: "Close Notes/Other.md", exact: true }).click();
-  assert.equal(await page.getByRole("tab", { name: "Other.md", exact: true }).count(), 0);
-  // A note opens rendered; ⌘⇧V shows its source in its place, and back.
-  await page.locator(".med-markdown").waitFor();
-  await page.locator(".med-markdown img").waitFor();
-  await until(() =>
-    page.locator(".med-markdown img").evaluate((img) => img.complete && img.naturalWidth === 1),
-  );
-  await tree.getByRole("button", { name: "Files options", exact: true }).focus();
-  await page.keyboard.press("Meta+Shift+v");
-  assert.equal(await page.locator(".med-markdown").count(), 0);
-  await page.keyboard.press("Meta+Shift+v");
-  await page.getByRole("link", { name: "Relative note", exact: true }).click();
-  await page.getByRole("tab", { name: "Nested.md", exact: true }).waitFor();
-  await page.getByRole("tab", { name: "Home.md", exact: true }).click();
-  await page.getByRole("link", { name: "Open target", exact: true }).click();
-  await page
-    .getByRole("region", { name: "Backlinks" })
-    .getByRole("button", { name: /Home.md/ })
-    .waitFor();
-  await page
-    .getByRole("region", { name: "Backlinks" })
-    .getByRole("button", { name: /Home.md/ })
-    .click();
-  await page.locator(".med-markdown h1").filter({ hasText: "Home" }).waitFor();
-  await page.keyboard.press("Meta+k");
-  await page
-    .getByRole("dialog")
-    .getByRole("combobox", { name: "Search commands" })
-    .fill("Find file");
-  await page
-    .getByRole("option", { name: /^Find file/ })
-    .first()
-    .click();
-  await page.getByRole("combobox", { name: "Find file", exact: true }).fill("Nested");
-  await page
-    .getByLabel("File preview", { exact: true })
-    .getByText("Nested note", { exact: false })
-    .waitFor();
-  await page.keyboard.press("Enter");
-  await page.getByRole("tab", { name: "Nested.md", exact: true }).waitFor();
-  await page.locator(".med-markdown").waitFor();
-  await page.keyboard.press("Meta+Shift+v");
-  await page.locator(".cm-content").focus();
-  await page.keyboard.type("gg0iDraft from Med\n");
+  await page.goto(address("Notes/Nested.md"));
+  await live.getByText("A note inside a folder.").waitFor();
+  await live.locator(".cm-content").focus();
+  await page.keyboard.type("GoA new crossing.");
   await page.keyboard.press("Escape");
-  // The unsaved dot is beside the tab's name, in the same tab strip.
-  await page
-    .getByRole("tablist", { name: "Open files" })
-    .getByLabel("Unsaved changes", { exact: true })
-    .first()
-    .waitFor();
-  await page.getByRole("button", { name: "Close Notes/Nested.md", exact: true }).click();
-  await page.getByRole("alert").filter({ hasText: "Save or discard" }).waitFor();
-  await tree.getByRole("treeitem", { name: "Target.md", exact: true }).click();
-  await page.getByRole("tab", { name: /Nested.md/ }).click();
-  assert.match(await page.locator(".cm-content").innerText(), /Draft from Med/);
-  // The header has no Save: Vim's :w saves, as ⌘S does.
-  await page.locator(".cm-content").focus();
-  await page.keyboard.type(":w");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Meta+s");
   await until(async () =>
-    (await readFile(join(vault, "Notes", "Nested.md"), "utf8")).startsWith("Draft from Med\n"),
+    (await readFile(join(vault, "Notes", "Nested.md"), "utf8")).includes("A new crossing."),
   );
-  await page.getByRole("img", { name: "Saved", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Close Notes/Nested.md", exact: true }).click();
-  // Files toggles beside the tabs, as in a repository; ⌘B is the window's sidebar.
-  const files = page.getByRole("button", { name: "Toggle files sidebar", exact: true });
-  await files.click();
-  assert.equal(await tree.isVisible(), false);
-  await files.click();
-  await tree.waitFor();
-  await page.keyboard.press("Meta+o");
-  await page.getByRole("combobox", { name: "Find file", exact: true }).fill("Target");
-  await page.keyboard.press("Enter");
-  await page.getByRole("tab", { name: "Target.md", exact: true }).waitFor();
-  assert.equal(await page.getByRole("tab", { name: "Changes", exact: true }).count(), 0);
+  await page.reload();
+  await live.getByText("A new crossing.").waitFor();
+  await page.keyboard.press("Meta+k");
+  const commands = page.getByRole("combobox", { name: "Commands" });
+  await commands.fill("Open note");
+  await commands.press("Tab");
+  const list = page.getByRole("combobox", { name: "Notes" });
+  await list.fill("Target");
+  await page.getByRole("option").filter({ hasText: "Target" }).first().click();
+  await live.getByText("This is the linked note.").waitFor();
   const revision = (await api("status")).sources.find((s) => s.id === added.id).index.revision;
   await writeFile(join(vault, "Home.md"), "# Home\n\nNo outgoing links now.\n");
   await until(async () => {
@@ -276,15 +156,6 @@ try {
     return s.index.state === "ready" && s.index.revision > revision;
   });
   assert.equal((await api("backlinks", { id: added.id, path: "Target.md" })).backlinks.length, 0);
-  await page.getByRole("tab", { name: "Target.md", exact: true }).click();
-  await page.locator(".med-markdown h1").filter({ hasText: "Target" }).waitFor();
-  await until(() =>
-    page
-      .getByRole("region", { name: "Backlinks" })
-      .getByRole("button")
-      .count()
-      .then((n) => n === 0),
-  );
   const output = join(app, ".benchmarks/service");
   await mkdir(output, { recursive: true });
   await page.screenshot({ path: join(output, binary ? "standalone-vault.png" : "vault.png") });
@@ -309,18 +180,12 @@ try {
         "concurrent-start",
         "single-owner",
         "registration",
-        "commit-diff",
-        "working-diff-watch",
-        "wiki-links",
-        "images",
+        "vault-deep-link",
+        "image",
         "backlinks",
         "watch-update",
-        "commands",
-        "file-tree",
-        "permanent-tabs",
-        "file-picker-preview",
-        "sidebar-toggle",
-        "dirty-tab-preservation-and-save",
+        "note-picker",
+        "vim-save-and-reload",
         "remove-preserves-files",
         "stop",
         "restart",

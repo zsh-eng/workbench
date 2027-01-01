@@ -19,23 +19,14 @@ if (import.meta.env.DEV) {
   document.head.append(css);
 }
 
-const isDesignRoute = location.pathname === "/design";
-const isClassicRoute =
-  location.pathname === "/elements" ||
-  location.pathname === "/classic" ||
-  new URLSearchParams(location.search).get("view") === "classic" ||
-  // The repository file viewer and standalone editor still live in Classic.
-  location.pathname === "/file" ||
-  location.pathname === "/files" ||
-  location.pathname.startsWith("/file/") ||
-  (import.meta.env.DEV &&
-    (location.pathname === "/screens" || location.pathname.startsWith("/screens/prototype/")));
+const isDesignRoute = ["/design", "/elements"].includes(location.pathname);
+const standalone = location.pathname === "/files" || location.pathname.startsWith("/file/");
 // Fetch one window while the browser exchanges its launch token. Neither
 // window mounts until authorization and any first-run redirect have settled.
 const entry = isDesignRoute
   ? import("../v2/design/DesignPage")
-  : isClassicRoute
-    ? import("./ClassicWindow")
+  : standalone
+    ? import("./StandaloneFiles")
     : import("../v2/app/MedV2App");
 
 async function prepare() {
@@ -45,20 +36,19 @@ async function prepare() {
   }
   watchTitleBar();
   await authorizeBrowser().catch(() => {});
-  if (!isClassicRoute && location.pathname === "/") await routeFirstRun();
+  if (!standalone && location.pathname === "/") await routeFirstRun();
 }
 
 // The host can restart with a new set of assets between index.html and
 // the first import. Leave the address intact and let the reader retry.
 const [loaded] = await Promise.all([entry.catch(() => null), prepare()]);
-if (isDesignRoute || isClassicRoute) initializeTheme();
+if (isDesignRoute) initializeTheme();
 else applyWindowTheme(readInitialTheme());
 // A shortcut can change while the reader is in a thread. Follow the
 // agent-editable file over the same live connection as the conversation.
 // Opening a v2 window never writes existing browser values into that file.
-if (loaded && !isDesignRoute && location.pathname !== "/elements") {
-  if (isClassicRoute) startSettingsFile();
-  else startSettingsFile(browserFetch, { syncAppearance: false, seed: false });
+if (loaded && !isDesignRoute) {
+  startSettingsFile(browserFetch, { syncAppearance: false, seed: false });
 }
 
 const root = document.getElementById("root");

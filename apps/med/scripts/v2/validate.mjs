@@ -45,11 +45,15 @@ const option = (name, fallback) => {
   const index = args.indexOf(`--${name}`);
   return index >= 0 ? args[index + 1] : fallback;
 };
-const only = option("only", "");
+const only = option("only", "").split(",").filter(Boolean);
 const port = Number(option("port", "6433"));
 const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
 const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
 const groups = {
+  async editor(args) {
+    const { editor } = await import("./validate-editor.mjs");
+    await editor(args);
+  },
   async resume(args) {
     const { resumeThreads } = await import("./validate-resume.mjs");
     await resumeThreads(args);
@@ -144,7 +148,7 @@ const groups = {
     }
     await page.setViewportSize({ width: 1440, height: 780 });
     // Keep the two built entry modules separate. Opening a thread used
-    // to download Classic's workspace and editor first, even on a phone.
+    // to download the standalone workspace and editor first, even on a phone.
     const loadedWindows = () =>
       page.evaluate(() => {
         const resources = performance.getEntriesByType("resource");
@@ -153,10 +157,13 @@ const groups = {
             (r) =>
               new URL(r.name).pathname.startsWith(`/assets/${name}-`) && r.name.endsWith(".js"),
           );
-        return { classic: loaded("ClassicWindow"), current: loaded("MedV2App") };
+        return { standalone: loaded("StandaloneFiles"), current: loaded("MedV2App") };
       });
     const threadWindow = await loadedWindows();
-    check("a thread downloads only its own window", threadWindow.current && !threadWindow.classic);
+    check(
+      "a thread downloads only its own window",
+      threadWindow.current && !threadWindow.standalone,
+    );
     // Both link forms use the same authenticated host as the review.
     await page.goto(origin + "/files");
     const files = page.getByRole("region", { name: "Standalone files" });
@@ -167,8 +174,8 @@ const groups = {
     );
     const fileWindow = await loadedWindows();
     check(
-      "a standalone file opens Classic without fetching the thread window",
-      fileWindow.classic && !fileWindow.current,
+      "a standalone file opens without fetching the thread window",
+      fileWindow.standalone && !fileWindow.current,
     );
     for (const path of ["README.md", "src/format.ts"]) {
       for (const address of [
@@ -177,7 +184,15 @@ const groups = {
       ]) {
         await page.goto(origin + address);
         const markdown = path.endsWith(".md");
-        const body = page.locator(markdown ? ".med-md-prose h1" : ".cm-content").first();
+        const body = page
+          .locator(
+            markdown
+              ? ".med-live-note .cm-content"
+              : address.startsWith("/file?")
+                ? '[data-slot="file-reader"] [data-line="2"]'
+                : ".cm-content",
+          )
+          .first();
         await body.waitFor({ timeout: 8000 });
         check(
           (address.startsWith("/file?") ? "repository " : "standalone ") + path,
@@ -185,8 +200,21 @@ const groups = {
         );
       }
     }
+    await page.goto(
+      origin +
+        "/file?" +
+        new URLSearchParams({ repo: world.repo, path: "src/format.ts", edit: "1" }),
+    );
+    await page.locator(".cm-content[contenteditable=true]").first().waitFor({ timeout: 8000 });
+    check(
+      "a direct code edit link still opens Vim",
+      await page
+        .locator(".cm-content")
+        .first()
+        .evaluate((el) => el.isContentEditable),
+    );
     await page.screenshot({ path: join(out, "file-link.png") });
-    const bundle = "**/assets/ClassicWindow-*.js";
+    const bundle = "**/assets/MedV2App-*.js";
     await page.route(bundle, (route) => route.abort());
     const fileAddress = page.url();
     try {
@@ -196,7 +224,7 @@ const groups = {
       await page.unroute(bundle);
     }
     await page.getByRole("button", { name: "Reload Med" }).click();
-    await page.locator(".cm-content").first().waitFor({ timeout: 8000 });
+    await page.locator('[data-slot="file-reader"]').first().waitFor({ timeout: 8000 });
     check("missing window assets can be retried at the original file", page.url() === fileAddress);
     await page.route("**/api/service/setup", (route) =>
       route.fulfill({ json: { sources: [], login: { enabled: false, available: true } } }),
@@ -1445,6 +1473,8 @@ groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
     "usage: the bar has no panel controls over a page",
     (await page.locator('[role="group"][aria-label="Panels"]').count()) === 0,
   );
+  // This month has only one day on the first. Always exercise the chart.
+  await usage.getByRole("button", { name: "7 days", exact: true }).click();
   const column = usage.locator('figure button[aria-label*=": $"]').last();
   await column.hover();
   await page.waitForTimeout(200);
@@ -1469,11 +1499,13 @@ groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
     `${path()}; ${await period()}; ${await total()}`,
   );
   await usage.getByRole("button", { name: "Custom", exact: true }).click();
-  await usage.getByLabel("From").fill("2026-11-01");
+  const endDay = await usage.getByLabel("To").inputValue();
+  const fromDay = new Date(Date.parse(endDay) - 10 * 86400000).toISOString().slice(0, 10);
+  await usage.getByLabel("From").fill(fromDay);
   await page.waitForTimeout(600);
   check(
     "usage: Custom keeps the days and takes a new first day",
-    /^\/usage\?from=2026-11-01&to=\d{4}-\d\d-\d\d$/.test(path()),
+    path() === "/usage?from=" + fromDay + "&to=" + endDay,
     path(),
   );
   const custom = path();
@@ -1482,7 +1514,7 @@ groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
   check(
     "usage: a reload keeps the page and its range",
     path() === custom &&
-      (await pageMain("Usage").getByLabel("From").inputValue()) === "2026-11-01" &&
+      (await pageMain("Usage").getByLabel("From").inputValue()) === fromDay &&
       (await footer("Usage").getAttribute("aria-current")) === "page",
     path(),
   );
@@ -1673,7 +1705,10 @@ if (args.includes("--list")) {
   console.log(names);
   process.exit(0);
 }
-if (args.includes("--only") && !Object.hasOwn(groups, only)) {
+if (
+  args.includes("--only") &&
+  (!only.length || only.some((name) => !Object.hasOwn(groups, name)))
+) {
   console.error(`Choose a group for --only from ${names}.`);
   process.exit(1);
 }
@@ -1681,7 +1716,7 @@ await mkdir(out, { recursive: true });
 
 let failed = false;
 for (const [name, run] of Object.entries(groups)) {
-  if (only && only !== name) continue;
+  if (only.length && !only.includes(name)) continue;
   const root = join(tmpdir(), `med-v2-validate-${process.pid}-${name}`);
   const discard = () => rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 });
   // A failed start leaves no world behind; openStage stops its own host.

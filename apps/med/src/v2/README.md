@@ -19,31 +19,31 @@ The window adapts shared code in these places.
 - `app/` connects host data and the shared readers to the window.
 - `theme/icons.tsx` supplies the shared icons.
 - `theme/keys.ts` uses the same chord spelling, key names, and platform
-  detection as Classic. `theme/diagram.tsx` gives the shared Mermaid
+  detection as the file viewer. `theme/diagram.tsx` gives the shared Mermaid
   figure its local theme. It works in a nested design preview too.
-- `behaviors/reply-quote.ts` shares Classic’s pure inline quote format.
+- `behaviors/reply-quote.ts` uses the shared pure inline quote format.
 - `behaviors/markdown.ts` is the adapter of Med's one Markdown parser, Pierre
   Words (`@/web/markdown/words`), which is pure.
 - `behaviors/markdown-comments.ts`, `behaviors/diff-lines.ts` and
   `behaviors/review-file.ts` give v2 the pure code of `@/shared` that the
   host uses too, to write a review's file (`host/review-files.ts`): the
   comment format, the reads of a diff, and the review file's writer.
-- `theme/code.ts` names classic's Pierre themes and its highlighter
+- `theme/code.ts` names the shared Pierre themes and its highlighter
   (`@/web/pierre-theme`), and reads a code block's tokens with it, so code
   has the same colours in both.
 
 Write `@/…` (it is `src/…`) for every import: `@/v2/primitives/controls`.
 The linter refuses `../`.
 
-`app/pages/dashboards/` shares Classic's charts, time picker, and History.
+`app/pages/dashboards/` uses the shared charts, time picker, and History.
 `app/FileWindow.tsx` shares its file and symbol pickers and read-only
 `FullFileView`. Opening the reader leaves the underlying page mounted.
 Keep the picker in the window's initial module graph. The very first key
 after `⌘⇧K` must go to search. Re-read the selected file on every acceptance.
 `app/use-theme-mode.ts` keeps the document and portalled controls in the
-same palette. The thread adapter uses Classic's `useStreamedReplies` to
+same palette. The thread adapter uses `useStreamedReplies` to
 keep text visible until the saved reply arrives. `app/ComposerModel.tsx`
-uses the same `ModelPicker` and `ChoiceSelect` as Classic. Keep agent
+uses the same `ModelPicker` and `ChoiceSelect` as the file tools. Keep agent
 choices scoped to the preset on New and to the current session on a reply.
 
 ### Reply and delivery state
@@ -65,8 +65,10 @@ choices scoped to the preset on New and to the current session on a reply.
 ### Loading and layout
 
 `src/web/main.tsx` starts the selected window module alongside authorization
-and first-run checks. Keep Classic imports behind `ClassicWindow`. File and
-Files still use that window. No private page mounts before authorization.
+and first-run checks. Repository file links open in the main window. Only
+`/files` and `/file/<absolute path>` load the standalone file entry.
+Both entries lazy-load `LiveMarkdown` from the same shared editor.
+No private page mounts before authorization.
 
 Render available data immediately. For a pending operation, disable its
 duplicate action immediately too. Use `motion.delayed` for feedback only
@@ -149,7 +151,7 @@ on a fast thread switch or a hidden workspace.
 `vite.config.ts` has one block for `src/v2` and `tests/v2`. It adds the
 `promise`, `unicorn` and `oxc` plugins to the app's five, and makes these
 errors. (`import` is on for the whole app because `import/no-cycle` needs
-the module graph; `import/default` is off, for classic's 10 findings.)
+the module graph; `import/default` is off, for existing findings.)
 
 - Effects: the import ban above, `react/set-state-in-effect`,
   `react/no-deriving-state-in-effects`, `react/exhaustive-deps`,
@@ -183,8 +185,8 @@ bun run heavy bun run --cwd apps/med v2:check --port 6443 --only files
 bun run --cwd apps/med v2:serve --port 6440
 ```
 
-Use `--only` while iterating, then run the full suite. When bringing a
-Classic action across, try it from a real editor with a selection, follow
+Use `--only` while iterating, then run the full suite. When adding a
+keyboard action, try it from a real editor with a selection, follow
 the action through to the result, and check where Escape leaves focus.
 Keep the [shortcut guide](../../docs/usage/keyboard.md) and the in-app `?`
 list in step with what actually works.

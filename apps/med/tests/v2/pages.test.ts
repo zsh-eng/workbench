@@ -7,7 +7,7 @@ import {
   pageOfPath,
   pathOfPage,
   reviewIdOfPath,
-  windowPathOfClassic,
+  canonicalWindowPath,
 } from "@/v2/behaviors/main-mode";
 import {
   bucketsOf,
@@ -24,6 +24,13 @@ import {
 // The rules of the pages that the `/v2` window took over from classic Med.
 
 describe("v2 page addresses", () => {
+  it("preserves a saved vault link in the main window", () => {
+    expect(modeOfPath("/vault/vault-1", "?file=Notes%2FTide+times.md")).toMatchObject({
+      kind: "note",
+      vaultId: "vault-1",
+      path: "Notes/Tide times.md",
+    });
+  });
   it("names a page at root and accepts legacy /v2 prefixes", () => {
     expect(pageOfPath("/usage")).toBe("usage");
     expect(pageOfPath("/usage/")).toBe("usage");
@@ -68,12 +75,12 @@ describe("v2 page addresses", () => {
     expect(isArchivedPath("/v2/archived")).toBe(true);
     expect(isArchivedPath("/")).toBe(false);
 
-    expect(windowPathOfClassic("/v2")).toBe("/");
-    expect(windowPathOfClassic("/v2/settings/grafana")).toBe("/settings/grafana");
-    expect(windowPathOfClassic("/v2/dashboards/personal/tides")).toBe("/dashboards/personal/tides");
-    expect(windowPathOfClassic("/settings/grafana")).toBeUndefined();
-    expect(windowPathOfClassic("/pulls")).toBeUndefined();
-    expect(windowPathOfClassic("/")).toBeUndefined();
+    expect(canonicalWindowPath("/v2")).toBe("/");
+    expect(canonicalWindowPath("/v2/settings/grafana")).toBe("/settings/grafana");
+    expect(canonicalWindowPath("/v2/dashboards/personal/tides")).toBe("/dashboards/personal/tides");
+    expect(canonicalWindowPath("/settings/grafana")).toBeUndefined();
+    expect(canonicalWindowPath("/pulls")).toBeUndefined();
+    expect(canonicalWindowPath("/")).toBeUndefined();
 
     expect(expandHomePath("~/code/med", "/Users/ada")).toBe("/Users/ada/code/med");
     expect(expandHomePath("~", "/Users/ada")).toBe("/Users/ada");

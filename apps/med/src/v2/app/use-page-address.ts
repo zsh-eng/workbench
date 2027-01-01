@@ -4,7 +4,7 @@ import {
   pageOfPath,
   pathOfPage,
   reviewIdOfPath,
-  windowPathOfClassic,
+  canonicalWindowPath,
   type PageName,
 } from "@/v2/behaviors/main-mode";
 import { reviewPath } from "@/shared/review-link";
@@ -34,6 +34,7 @@ export function usePageAddress(
   page: PageName | null,
   pendingReviewId: string | null,
   opened: { id: string; title: string; thread: string } | null,
+  notePath: string | null,
   onAddress: (page: PageName | null) => void,
   onReviewLink: (reviewId: string) => void,
 ) {
@@ -49,9 +50,18 @@ export function usePageAddress(
   // its page name. Keep it for as long as a draft covers that page.
   const covered = useRef<{ page: PageName; path: string } | null>(null);
   useEffect(() => {
-    const canonical = windowPathOfClassic(location.pathname);
+    const canonical = canonicalWindowPath(location.pathname);
     if (canonical) {
       history.replaceState(history.state, "", `${canonical}${location.search}${location.hash}`);
+    }
+    if (location.pathname.startsWith("/vault/") && !page) {
+      if (!notePath) history.replaceState(history.state, "", "/");
+      else if (new URLSearchParams(location.search).get("file") !== notePath)
+        history.replaceState(
+          history.state,
+          "",
+          location.pathname + "?" + new URLSearchParams({ file: notePath }),
+        );
     }
     const pathReviewId = reviewIdOfPath(location.pathname);
     if (page === null && pendingReviewId && pathReviewId === pendingReviewId) {
@@ -81,10 +91,10 @@ export function usePageAddress(
       history.pushState(null, "", path);
     }
     if (!creating) covered.current = null;
-  }, [page, pendingReviewId, opened]);
+  }, [page, pendingReviewId, opened, notePath]);
 
   useWindowEvent("popstate", () => {
-    const canonical = windowPathOfClassic(location.pathname);
+    const canonical = canonicalWindowPath(location.pathname);
     if (canonical) {
       history.replaceState(history.state, "", `${canonical}${location.search}${location.hash}`);
     }

@@ -4,6 +4,7 @@
 // state, whatever the file before it left. The page hears the cleared storage
 // as it would another window's clear, so that what the app keeps of it reads
 // anew.
+import { beforeAll } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 const start = ((
@@ -13,3 +14,20 @@ localStorage.clear();
 sessionStorage.clear();
 dispatchEvent(new StorageEvent("storage", { key: null, storageArea: localStorage }));
 await page.viewport(start.width, start.height);
+
+// Vitest reuses the page but imports each spec's components later. StyleX
+// collects their rules during transform. Load them before measuring layout,
+// even when no other component happened to use the same atomic class.
+beforeAll(async () => {
+  const previous = document.querySelector("link[data-med-test-styles]");
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "/virtual:stylex.css?t=" + performance.now();
+  link.dataset.medTestStyles = "";
+  await new Promise<void>((resolve, reject) => {
+    link.onload = () => resolve();
+    link.onerror = () => reject(Error("Could not load the test styles"));
+    document.head.append(link);
+  });
+  previous?.remove();
+});

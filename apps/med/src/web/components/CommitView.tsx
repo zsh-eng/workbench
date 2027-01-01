@@ -42,7 +42,7 @@ import { Icon } from "./Icon";
 import { PathLabel } from "./PathLabel";
 import { ShortcutKeys } from "./ShortcutKeys";
 import { clippedTooltip, ToolButton, tooltip } from "./ToolButton";
-import { useWorkspaceShown } from "./Workspaces";
+
 import { HIGHLIGHTER } from "../pierre-theme";
 
 type Change = NonNullable<WorkingFile["staged"]>;
@@ -414,7 +414,6 @@ export default function CommitView({
   /** "view" takes keys only while focus is inside, as on the elements page. */
   keys?: "window" | "view";
 }) {
-  const workspaceShown = useWorkspaceShown();
   const { active: theme } = useTheme();
   // Git's last answer, and the stages it has not answered yet.
   const [server, setServer] = useState<WorkingStatus | null>(null);
@@ -1024,7 +1023,7 @@ export default function CommitView({
 
   // The lazygit keys, while this view is on screen and no field has focus.
   const onCommitKeydown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || !workspaceShown()) return;
+    if (event.defaultPrevented || event.isComposing) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (keys === "view" && !root.current?.contains(target)) return;
     const typing =

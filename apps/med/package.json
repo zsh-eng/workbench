@@ -43,11 +43,11 @@
     "start": "node dist/cli.js",
     "lint:fix": "vp lint --fix --max-warnings 0",
     "test:integration": "vp test run --project integration",
-    "test:e2e": "bun run build && node scripts/validate-review-links.mjs && node scripts/validate-multi-repo.mjs && node scripts/validate-setup.mjs && node scripts/validate-view-settings.mjs && node scripts/validate-pull-request-live.mjs",
+    "test:e2e": "bun run build && node scripts/validate-service.mjs && node scripts/v2/validate.mjs --dist dist --only editor,combinations,files,diagrams,links,flows,pages,reviewer,continuity,resume",
     "build:executable": "bun run build && bun scripts/build-executable.ts",
     "test:service": "node scripts/validate-service.mjs",
     "test:restart": "node scripts/validate-restart.mjs",
-    "test:navigation": "bun run build && node scripts/validate-navigation-workflows.mjs",
+    "test:navigation": "bun run build && node scripts/v2/validate.mjs --dist dist --only files,keyboard,continuity",
     "test:media": "node scripts/validate-media.mjs",
     "test:markdown-links": "node scripts/validate-markdown-links.mjs"
   },

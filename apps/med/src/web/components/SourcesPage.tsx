@@ -8,7 +8,6 @@ import { EmptyState } from "./EmptyState";
 import { useFoundSources, type FoundRow, type FoundSources } from "./found-sources";
 import { Icon } from "./Icon";
 import { page, PageHeading } from "./PageHeading";
-import { byName, useWorkspaceActions } from "./Workspaces";
 
 export interface Source {
   id: string;
@@ -50,12 +49,7 @@ export function SourcesPage({
   /** Reads the registered sources again, as after an add. */
   onRefresh(): Promise<void>;
 }) {
-  const actions = useWorkspaceActions();
-  const back = () => {
-    const active = actions?.getSnapshot().active;
-    if (actions && active) actions.activate(active);
-    else location.assign("/");
-  };
+  const back = () => location.assign("/");
   // Escape returns to the workspace, as it closes the other overlays.
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -73,21 +67,6 @@ export function SourcesPage({
     window.addEventListener("focus", read);
     return () => window.removeEventListener("focus", read);
   });
-  const openRepository = (source: Source) => {
-    if (!actions) return location.assign("/");
-    const open = actions
-      .getSnapshot()
-      .workspaces.find((entry) => entry.kind === "repository" && entry.path === source.path);
-    if (open) actions.activate(open.id);
-    else
-      actions.open({
-        kind: "repository",
-        path: source.path,
-        title: source.name,
-        repository: source.name,
-      });
-  };
-
   const [api] = useState(() => setup ?? createSetupApi());
   const found = useFoundSources({ api, registered: sources, home, refresh: onRefresh });
   // The reader's choice. With nothing registered, the page opens on what Med
@@ -126,9 +105,7 @@ export function SourcesPage({
       home={home}
       loaded={loaded}
       notice={notice}
-      onOpen={(source) =>
-        source.kind === "vault" ? onOpenVault(source.id) : openRepository(source)
-      }
+      onOpen={(source) => (source.kind === "vault" ? onOpenVault(source.id) : back())}
       found={finding ? found : null}
       onFinding={find}
       foundRef={section}
@@ -199,16 +176,20 @@ export function SourcesView({
           {sources.length > 0 && (
             // A vault is one more source: one list, by name, inside the shared framed card.
             <ul aria-label="Sources" {...stylex.props(styles.rows, styles.registered, page.card)}>
-              {[...sources].sort(byName).map((source, index) => (
-                <SourceRow
-                  key={source.id}
-                  source={source}
-                  first={index === 0}
-                  home={home}
-                  onOpen={() => onOpen(source)}
-                  onRequest={onRequest}
-                />
-              ))}
+              {[...sources]
+                .sort((a, b) =>
+                  a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+                )
+                .map((source, index) => (
+                  <SourceRow
+                    key={source.id}
+                    source={source}
+                    first={index === 0}
+                    home={home}
+                    onOpen={() => onOpen(source)}
+                    onRequest={onRequest}
+                  />
+                ))}
             </ul>
           )}
           {found && (
