@@ -1,5 +1,4 @@
-// Each formatting command owns a short-lived worker and one Wasm instance.
-// A note may contain multiple fences. Reuse the instance within that request.
+// One instance per worker. A worker handles only one command at a time.
 type Engine = {
   memory: WebAssembly.Memory;
   reserve(bytes: number): number;
@@ -16,7 +15,10 @@ async function loadEngine() {
 
 let engine: Promise<Engine> | undefined;
 export function loadOxfmt() {
-  return (engine ??= loadEngine());
+  return (engine ??= loadEngine().catch((error) => {
+    engine = undefined;
+    throw error;
+  }));
 }
 
 const encoder = new TextEncoder();

@@ -5,7 +5,16 @@ It doesn't load Node bindings, execute plugins or look for configuration files.
 Damai supplies the tab width, uses a 100-column target, preserves opaque
 examples, and handles embedded fences in TypeScript. The bridge accepts UTF-8
 language, a zero byte and UTF-8 source, and returns a byte length or -1.
-It has no host imports. Each request gets its own worker and memory.
+It has no host imports. When the cursor settles in a supported desktop fence,
+Damai can prepare the worker without sending any document text. Each command
+has exclusive use of its worker. At most one idle instance is kept for up to
+30 seconds between commands. Workers are discarded on error or after inputs
+of 128,000 UTF-16 units or more.
+
+When only separators change, the worker walks the matching text once and
+diffs mixed punctuation locally. It falls back to a bounded character diff
+for other rewrites. Both paths return edits in the original UTF-16 coordinates
+so unchanged text retains its Loro character IDs.
 
 The web app ships the compiled module for offline use. Ordinary builds and
 tests use those same bytes. To regenerate it with Git and rustup installed,

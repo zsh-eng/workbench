@@ -2,47 +2,116 @@ import { syntaxTree } from "@codemirror/language";
 import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
 import type { EditorState } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
+import { parsers } from "./format-languages";
 import type { FormatRequest, FormatResult } from "./format-source";
 
-export function codeTarget(state: EditorState) {
-  const { doc, selection } = state;
-  const at = selection.main.head;
+function fenceAtCursor(state: EditorState) {
+  const at = state.selection.main.head;
   const tree = syntaxTree(state);
   function containing(side: 1 | -1) {
     for (let node: SyntaxNode | null = tree.resolve(at, side); node; node = node.parent)
       if (node.name === "FencedCode") return node;
   }
-  const node = containing(1) ?? containing(-1);
+  return containing(1) ?? containing(-1);
+}
+
+function fenceLanguage(state: EditorState, node: SyntaxNode) {
+  const info = node.getChild("CodeInfo");
+  return info ? state.sliceDoc(info.from, info.to).split(/\s+/, 1)[0].toLowerCase() : "";
+}
+
+export function codeTarget(state: EditorState) {
+  const { doc } = state;
+  const node = fenceAtCursor(state);
   if (!node) throw Error("Place the cursor inside a fenced code block.");
   const close = node.lastChild;
   if (!close || close.name !== "CodeMark" || close.from === node.from)
     throw Error("Close the code block before formatting.");
   if (node.parent?.name !== "Document")
     throw Error("Format the whole note for code in a list or quote.");
-  const info = node.getChild("CodeInfo");
-  const language = info ? state.sliceDoc(info.from, info.to).split(/\s+/)[0].toLowerCase() : "";
   const start = doc.lineAt(node.from);
   return {
     from: start.to + 1,
     to: doc.lineAt(close.from).from,
     prefix: state.sliceDoc(start.from, node.from),
     marker: state.sliceDoc(node.from, node.firstChild!.to),
-    language,
+    language: fenceLanguage(state, node),
   };
 }
 
+// Lease the worker exclusively so two panes can never consume each other's
+// replies. Only one instance is retained, and only briefly between commands.
+let idle: Worker | undefined;
+function discardIdle() {
+  idle?.terminate();
+  idle = undefined;
+  cancelExpiry();
+}
+
+let expiry: number | undefined;
+function cancelExpiry() {
+  window.clearTimeout(expiry);
+  document.removeEventListener("visibilitychange", discardIdle);
+}
+let warmup: number | undefined;
+
+function createWorker() {
+  return new Worker(new URL("./format.worker.ts", import.meta.url), { type: "module" });
+}
+
+function release(worker: Worker) {
+  if (idle || document.hidden) {
+    worker.terminate();
+    return;
+  }
+  idle = worker;
+  worker.onmessage = null;
+  worker.onerror = discardIdle;
+  document.addEventListener("visibilitychange", discardIdle);
+  expiry = window.setTimeout(discardIdle, 30_000);
+}
+
+// Keep WASM off the startup and typing paths. Check the syntax tree once the
+// cursor settles in an editable, supported fence, never on mobile or in prose.
+export const prepareFormat = EditorView.updateListener.of(
+  ({ view, focusChanged, selectionSet }) => {
+    if (idle || (!focusChanged && !selectionSet) || !view.hasFocus) return;
+    window.clearTimeout(warmup);
+    warmup = window.setTimeout(() => {
+      if (idle || document.hidden || !view.hasFocus || view.state.readOnly || view.composing)
+        return;
+      const node = fenceAtCursor(view.state);
+      if (node?.parent?.name !== "Document" || !parsers.has(fenceLanguage(view.state, node)))
+        return;
+      try {
+        release(createWorker());
+      } catch {
+        // Explicit commands surface worker startup failures.
+      }
+    }, 120);
+  },
+);
+
 function request(data: FormatRequest): Promise<FormatResult> {
-  const worker = new Worker(new URL("./format.worker.ts", import.meta.url), { type: "module" });
+  window.clearTimeout(warmup);
+  const worker = idle ?? createWorker();
+  idle = undefined;
+  cancelExpiry();
+  let reusable = false;
   let timer: number;
   return new Promise<FormatResult>((resolve, reject) => {
     timer = window.setTimeout(() => reject(Error("Formatting took too long.")), 5000);
-    worker.onmessage = (e) => resolve(e.data);
+    worker.onmessage = (e: MessageEvent<FormatResult>) => {
+      reusable = "edits" in e.data && data.source.length < 128_000;
+      resolve(e.data);
+    };
     worker.onerror = () => reject(Error("Couldn’t start the formatter."));
     worker.postMessage(data);
   }).finally(() => {
     window.clearTimeout(timer);
-    worker.terminate();
+    if (reusable) release(worker);
+    else worker.terminate();
   });
 }
 

@@ -100,7 +100,9 @@ diagram. Press Escape to cancel or Enter to edit the match.
   embedded code. In a Journal document use the Vim commands or the configured
   shortcuts. One undo reverses a format.
 
-[Oxfmt](oxfmt/README.md) runs locally on request in a short-lived worker. It supports
+[Oxfmt](oxfmt/README.md) runs locally in a worker. On desktop, pausing in
+a supported code block prepares the engine. Formatting only runs when requested.
+Supported languages include
 JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS, YAML
 and Markdown. Other languages can have syntax colors without a formatter.
 Unknown fenced examples keep their original contents. A malformed block or a

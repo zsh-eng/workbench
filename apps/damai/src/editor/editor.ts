@@ -44,6 +44,7 @@ import { mirrored } from "./documents";
 import { livePreview } from "@workbench/markdown-live/live";
 import { markdownInput, markdownSupport } from "@workbench/markdown-live/markdown";
 
+import { prepareFormat } from "./format";
 import { editableMarkdown } from "@workbench/markdown-live/fences";
 import { theme } from "@workbench/markdown-live/theme";
 const clearPulse = StateEffect.define<null>();
@@ -237,7 +238,7 @@ export function writer(
         placeholder("Start writing…"),
         mode.of(input(current)),
         rich.of(formatted(current)),
-        native || touch ? markdownSupport : editableMarkdown,
+        native || touch ? markdownSupport : [editableMarkdown, prepareFormat],
         history(),
         c.undoMemory.resume(pane, tab, buffer.doc),
         bracketMatching(),
@@ -397,7 +398,7 @@ export function journalWriter(
     options({ ...s, reading: readOnly, wrap: true, lineNumbers: false }, "Document body"),
     !phone && !readOnly ? [s.vim ? vim : [], editorSelection] : [],
     s.live || readOnly ? rich : [],
-    phone ? markdownSupport : editableMarkdown,
+    phone ? markdownSupport : [editableMarkdown, prepareFormat],
   ];
   const view = new EditorView({
     parent,

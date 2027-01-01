@@ -103,3 +103,94 @@ test("Journal documents format the active code without saving the draft", async 
   await expect(doc(app)).toContainText(formatted);
   await expect(button(app, "Send")).toBeDisabled();
 });
+
+test("a supported fence warms one worker, reuses it and releases it after inactivity", async ({
+  app,
+}) => {
+  const probe = await app.evaluateHandle(() => {
+    let started = 0,
+      stopped = 0,
+      sent = 0;
+    const timers = window.setTimeout;
+    let expire: (() => void) | undefined;
+    window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (ms === 30_000 && typeof fn === "function") expire = () => fn();
+      return timers(fn, ms, ...args);
+    }) as typeof window.setTimeout;
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!String(url).includes("format.worker")) return;
+        started++;
+        const stop = this.terminate.bind(this);
+        this.terminate = () => {
+          stopped++;
+          stop();
+        };
+        const post = this.postMessage.bind(this);
+        this.postMessage = (message: unknown) => {
+          sent++;
+          post(message);
+        };
+      }
+    };
+    return { stats: () => [started, sent, stopped], expire: () => expire!() };
+  });
+  const stats = () => probe.evaluate((p) => p.stats());
+  await addNote(app, "Sound", sample);
+  const ed = editor(app);
+  await ed.locator(".cm-line").first().click();
+  await expect(ed).toBeFocused();
+  // Wait past the cursor dwell interval. Plain prose must leave Oxfmt unloaded.
+  await app.waitForTimeout(250);
+  expect(await stats()).toEqual([0, 0, 0]);
+  await ed.locator(".cm-line").nth(3).click();
+  await expect.poll(stats).toEqual([1, 0, 0]);
+  await expect
+    .poll(async () => {
+      const worker = app.workers().find((w) => w.url().includes("format.worker"));
+      return worker?.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .some((e) => e.name.includes("/oxfmt-") && e.name.endsWith(".wasm")),
+      );
+    })
+    .toBe(true);
+  await key(app, "Alt+Shift+f");
+  await expect(ed).toContainText(formatted);
+  await key(app, "Mod+z");
+  await expect(ed).toContainText("n:number");
+  await key(app, "Alt+Shift+f");
+  await expect(ed).toContainText(formatted);
+  expect(await stats()).toEqual([1, 2, 0]);
+  await probe.evaluate((p) => p.expire());
+  expect(await stats()).toEqual([1, 2, 1]);
+});
+
+test("two panes can finish formatting different files in reverse order", async ({ app }) => {
+  await addNote(app, "Wind", sample);
+  await key(app, "Mod+Backslash");
+  await addNote(app, "Rain", '~~~json\n{"rain":true}\n~~~');
+  const gate = await app.evaluateHandle(() => {
+    const send = Worker.prototype.postMessage;
+    let resume: (() => void) | undefined;
+    Worker.prototype.postMessage = function (body, ...args) {
+      if (body?.language !== "json") return Reflect.apply(send, this, [body, ...args]);
+      Worker.prototype.postMessage = send;
+      resume = () => Reflect.apply(send, this, [body, ...args]);
+    };
+    return { ready: () => !!resume, resume: () => resume!() };
+  });
+  const left = app.locator(".cm-content").first(),
+    right = app.locator(".cm-content").last();
+  await right.locator(".cm-line").nth(1).click();
+  await key(app, "Alt+Shift+f");
+  await expect.poll(() => gate.evaluate((g) => g.ready())).toBe(true);
+  await left.locator(".cm-line").nth(3).click();
+  await key(app, "Alt+Shift+f");
+  await expect(left).toContainText(formatted);
+  await gate.evaluate((g) => g.resume());
+  await expect(right).toContainText('{ "rain": true }');
+  await expect(left).toBeFocused();
+  await expect(left).toContainText(formatted);
+});
