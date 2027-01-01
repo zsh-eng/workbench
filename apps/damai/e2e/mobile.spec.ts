@@ -13,6 +13,26 @@ test.use({
   userAgent: async ({ browserName }, use) => use(browserName === "webkit" ? ios : android),
 });
 
+test("dark mobile canvas stays black through rotation and follows the system theme", async ({
+  app,
+}) => {
+  const surface = app.locator("[data-platform]");
+  const chrome = app.locator('meta[name="theme-color"]');
+  await app.emulateMedia({ colorScheme: "dark" });
+  for (const [width, height] of [
+    [393, 852],
+    [852, 393],
+  ] as const) {
+    await app.setViewportSize({ width, height });
+    await expect(surface).toHaveCSS("background-color", "rgb(0, 0, 0)");
+    await expect(app.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
+    await expect(chrome).toHaveAttribute("content", "#000000");
+  }
+  await app.emulateMedia({ colorScheme: "light" });
+  await expect(surface).not.toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(chrome).not.toHaveAttribute("content", "#000000");
+});
+
 async function fit(page: Page) {
   const overflow = await page
     .locator('dialog,aside,[role=group],[role=tree],nav,[role="menu"]')

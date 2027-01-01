@@ -147,8 +147,8 @@ public final class DamaiActivity extends Activity {
         boolean systemDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                      == Configuration.UI_MODE_NIGHT_YES;
         boolean dark = "dark".equals(theme) || (systemDark && !"light".equals(theme));
-        root.setBackgroundColor(dark ? 0xff19191c : 0xffffffff);
-        web.setBackgroundColor(dark ? 0xff19191c : 0xffffffff);
+        root.setBackgroundColor(dark ? 0xff000000 : 0xffffffff);
+        web.setBackgroundColor(dark ? 0xff000000 : 0xffffffff);
         int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         WindowInsetsController controller = getWindow().getInsetsController();
