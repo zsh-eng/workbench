@@ -1,26 +1,35 @@
+import { releases } from "./releases";
 import { expect } from "@playwright/test";
 import { addNote, button, editor, key, run, test } from "./steps";
 
 const sample = "Before\n\n~~~ts\nfunction tide(n:number){return n>2}\n~~~\n\nAfter";
 const formatted = "function tide(n: number) {";
 test("format a fence offline, mirror into a split, undo once and format the whole note", async ({
-  app,
+  page: app,
+  baseURL,
+  browserName,
 }) => {
-  // Workbox deliberately waits for a new navigation rather than claiming
-  // running clients in the middle of a draft.
-  await app.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await app.reload();
-  await expect(editor(app)).toBeVisible();
+  // setOffline in Playwright WebKit blocks even the service worker's
+  // cached responses. Shut the origin down before loading the formatter.
+  const site = await releases(baseURL!);
+  try {
+    await app.goto(site.url);
+    await app.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await app.reload();
+    await expect(editor(app)).toBeVisible();
+    await expect.poll(() => app.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  } finally {
+    site.close();
+  }
+  if (browserName === "chromium") await app.context().setOffline(true);
   await addNote(app, "Pier", sample);
   await key(app, "Mod+Backslash");
   await run(app, "Turn Vim on");
   const ed = editor(app);
   await app.keyboard.type("gg3j0");
   await expect(ed.locator(".dm-keyword").first()).toBeVisible();
-  await expect.poll(() => app.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  await app.context().setOffline(true);
   await app.keyboard.type(":format");
   await key(app, "Enter");
   await expect(ed).toContainText(formatted);
