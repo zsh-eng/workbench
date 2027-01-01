@@ -1041,13 +1041,19 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         updateEmpty()
         layingOut = true
         initial = false
+        if let page {
+            // UIKit carries surviving cells to their new indices. Disabling
+            // UIView animations around endUpdates makes the next layout
+            // restore the stale offset and build an extra viewport of cells.
+            // Suppress row transitions at their source instead.
+            func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: 0) }
+            table.beginUpdates()
+            table.deleteRows(at: page.deleted.map(path), with: .none)
+            table.insertRows(at: page.inserted.map(path), with: .none)
+            table.endUpdates()
+        }
         UIView.performWithoutAnimation {
             if let page {
-                func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: 0) }
-                table.beginUpdates()
-                table.deleteRows(at: page.deleted.map(path), with: .none)
-                table.insertRows(at: page.inserted.map(path), with: .none)
-                table.endUpdates()
                 if let first = page.retained.first, let last = page.retained.last {
                     let changesTop = page.inserted.lowerBound == 0 || !page.deleted.isEmpty
                     let changesBottom = page.inserted.lowerBound != 0 || !page.deleted.isEmpty
