@@ -64,7 +64,14 @@ export default defineConfig({
           // Preload the editor and React in parallel. Keep Vim synchronous so
           // the first key works, and reuse both chunks across app updates.
           groups: [
-            { name: "editor", test: /node_modules[\\/](?:@codemirror|@lezer|@replit)[\\/]/ },
+            {
+              name: "editor",
+              // lang-markdown imports HTML, which imports JS and CSS. Keep
+              // those grammars lazy even though the editor itself is eager.
+              includeDependenciesRecursively: false,
+              tags: ["$initial"],
+              test: /node_modules[\\/](?:@codemirror|@lezer|@replit)[\\/]/,
+            },
             {
               name: "framework",
               test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]|vite\/preload-helper/,
