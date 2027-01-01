@@ -16,6 +16,8 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     var paperColor: UIColor = .systemBackground { didSet { setNeedsLayout() } }
 
     private let onSelect: (Int) -> Void
+    var onDrag: (() -> Void)?
+    var onSettle: ((Int) -> Void)?
     private let scroll = UIScrollView()
     private let trace = MotionTrace("History")
     private let time = UILabel()
@@ -285,6 +287,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
             }
         }
         onSelect(selected)
+        if center { onSettle?(selected) }
     }
 
     @objc private func tap(_ tap: UITapGestureRecognizer) {
@@ -312,6 +315,7 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        onDrag?()
         trace.begin(in: self)
         followingFinger = true
         feedback.prepare()
@@ -350,10 +354,20 @@ final class HistoryDial: UIView, UIScrollViewDelegate {
         followingFinger = false
         select(scale.nearest(scroll.contentOffset.x), center: false)
         center(animated: true)
+        onSettle?(selected)
     }
 }
 
 #endif
+
+enum HistoryViewport {
+    static func destination(line: CGRect, start: CGFloat, height: CGFloat, limit: CGFloat) -> CGFloat? {
+        guard height > 0, limit > 0, !line.isNull, line.height > 0, line.midY.isFinite,
+              line.minY < start || line.maxY > start + height else { return nil }
+        let target = min(limit, max(0, (line.midY - height * 0.38).rounded()))
+        return abs(target - start) > 1 ? target : nil
+    }
+}
 
 /// A tick is a destination, including on sparse timelines. The moving mark,
 /// the label, the preview, and feedback all follow the same selected index.

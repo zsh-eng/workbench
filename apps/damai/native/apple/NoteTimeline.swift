@@ -53,11 +53,16 @@ final class NoteTimeline: UIView {
     private let status = UILabel()
     private lazy var dial = HistoryDial { [weak self] index in self?.seek(index) }
     private var job: Task<Void, Never>?
+    private var reveal: Task<Void, Never>?
+    private var initialY: CGFloat?
+    private var settled: Int?
+    private var scrolling = false
     private var points = [NoteRevision]()
     private var scrub = NoteScrub(latest: 0)
 
-    init(note: NativeNote, illustrations: [NoteTypography.Illustration], sample: Bool,
+    init(note: NativeNote, illustrations: [NoteTypography.Illustration], sample: Bool, initialY: CGFloat = 0,
          close: @escaping () -> Void) {
+        self.initialY = initialY
         self.note = note
         self.illustrations = illustrations
         self.close = close
@@ -77,6 +82,12 @@ final class NoteTimeline: UIView {
                 owner = current.next
             }
         }
+        dial.onDrag = { [weak self] in self?.cancelReveal() }
+        dial.onSettle = { [weak self] index in
+            self?.settled = index
+            self?.revealIfReady()
+        }
+        surface.textView.panGestureRecognizer.addTarget(self, action: #selector(reading(_:)))
         dial.tintColor = surface.textView.tintColor
         dial.isHidden = true
         status.font = .preferredFont(forTextStyle: .footnote)
@@ -129,6 +140,12 @@ final class NoteTimeline: UIView {
         let foot = dial.isHidden ? status.frame.minY : dial.frame.maxY
         surface.frame = CGRect(x: safe.minX, y: done.frame.maxY + 4,
                                width: safe.width, height: max(0, foot - done.frame.maxY - 4))
+        if let y = initialY, surface.bounds.height > 0 {
+            initialY = nil
+            surface.layoutIfNeeded()
+            let text = surface.textView
+            text.contentOffset.y = min(max(0, y), max(0, text.contentSize.height - text.bounds.height))
+        }
     }
 
     // Format once off the main thread. Resolving hundreds of localized
@@ -158,6 +175,7 @@ final class NoteTimeline: UIView {
     }
 
     private func seek(_ index: Int) {
+        if index != scrub.requested { cancelReveal() }
         guard points.indices.contains(index), let next = scrub.request(index) else { return }
         if case .example(let text) = points[next].source {
             if scrub.finish(next) { surface.showPreview(text, illustrations: pictures(in: text)) }
@@ -173,8 +191,65 @@ final class NoteTimeline: UIView {
             if scrub.finish(next) {
                 surface.isHidden = text == nil
                 status.text = text == nil ? "This version is unavailable." : nil
-                if let text { surface.showPreview(text, illustrations: pictures(in: text)) }
+                if let text {
+                    surface.showPreview(text, illustrations: pictures(in: text))
+                    revealIfReady()
+                }
             } else { seek(scrub.requested) }
+        }
+    }
+
+    @objc private func reading(_ pan: UIPanGestureRecognizer) {
+        if pan.state == .began { cancelReveal() }
+    }
+
+    private func cancelReveal() {
+        settled = nil
+        reveal?.cancel()
+        reveal = nil
+        if scrolling {
+            scrolling = false
+            let view = surface.textView
+            if #available(iOS 17.4, *) {
+                if view.isScrollAnimating { view.stopScrollingAndZooming() }
+            } else if !view.isTracking {
+                view.setContentOffset(view.contentOffset, animated: false)
+            }
+        }
+    }
+
+    // A checkout may finish before or after the ruler comes to rest. Only
+    // the latest settled and rendered pair can move this read-only viewport.
+    private func revealIfReady() {
+        guard let index = settled, index == scrub.showing, index == scrub.requested,
+              index > 0, !surface.isHidden else { return }
+        settled = nil
+        let current = points[index].source
+        let previous = points[index - 1].source
+        let text = surface.textView.textStorage.string
+        reveal = Task { [weak self] in
+            // Absorb repeated taps and immediate reversals without chasing
+            // every intermediate location through a long document.
+            do { try await Task.sleep(for: .milliseconds(170)) } catch { return }
+            let offset = await Task.detached(priority: .userInitiated) { () -> Int? in
+                switch current {
+                case .saved(let point): return try? NoteHistory.editOffset(point: point, text: text)
+                case .example:
+                    guard case .example(let before) = previous else { return nil }
+                    return NoteHistory.editOffset(before: before, after: text)
+                }
+            }.value
+            guard let self, !Task.isCancelled, let offset, window != nil else { return }
+            let view = surface.textView
+            guard !view.isTracking, !view.isDecelerating, view.selectedRange.length == 0,
+                  let position = view.position(from: view.beginningOfDocument, offset: offset) else { return }
+            let line = view.caretRect(for: position)
+            let height = view.bounds.height - dial.bounds.height
+            guard let target = HistoryViewport.destination(line: line, start: view.contentOffset.y,
+                height: height, limit: view.contentSize.height - view.bounds.height) else { return }
+            // Never fly past pages of unrelated writing.
+            scrolling = !UIAccessibility.isReduceMotionEnabled && abs(target - view.contentOffset.y) < height
+            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: target), animated: scrolling)
         }
     }
 
@@ -197,7 +272,8 @@ final class NoteTimeline: UIView {
         }
     }
 
-    @objc private func dismiss() {
+    @objc func dismiss() {
+        cancelReveal()
         job?.cancel()
         dial.retire()
         close()

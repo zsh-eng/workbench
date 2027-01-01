@@ -62,6 +62,17 @@ struct HistoryDialTests {
                 }
             }
         }
+        // TextKit returns content coordinates. The history ruler can hide
+        // the tail of the text view even though the line is laid out.
+        func target(_ y: CGFloat) -> CGFloat? {
+            HistoryViewport.destination(line: CGRect(x: 22, y: y, width: 1, height: 22),
+                                        start: 500, height: 600, limit: 2400)
+        }
+        precondition(target(500) == nil && target(1078) == nil)
+        precondition(target(1079) == 862 && target(499) == 282)
+        precondition(target(30) == 0 && target(3000) == 2400)
+        precondition(HistoryViewport.destination(line: .null, start: 0, height: 600, limit: 900) == nil)
+        precondition(HistoryViewport.destination(line: .zero, start: 100, height: 600, limit: 900) == nil)
         var feedback = DialFeedback()
         var time = 0.0
         for i in 1...15 {

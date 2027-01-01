@@ -17,6 +17,7 @@ enum NoteHistory {
         let limited: Bool
         fileprivate let ids: [Id]
         fileprivate let reader: Reader?
+        fileprivate let parents: [Id]?
     }
 
     // A session shares one disposable checkout instead of decoding the full
@@ -42,6 +43,26 @@ enum NoteHistory {
     static func preview(snapshot: String, point: Point) throws -> String {
         guard let reader = point.reader, reader.snapshot == snapshot else { throw Problem.unavailable }
         return try reader.read(point.ids)
+    }
+
+    // A chronological neighbour can be a concurrent branch. Compare the
+    // revision with its causal input, only after the dial stops. A synthetic
+    // merged frontier has no single edit to reveal.
+    static func editOffset(point: Point, text: String) throws -> Int? {
+        guard let parents = point.parents, let reader = point.reader else { return nil }
+        return editOffset(before: try reader.read(parents), after: text)
+    }
+
+    static func editOffset(before: String, after: String) -> Int? {
+        var offset = 0
+        for (a, b) in zip(before.utf16, after.utf16) {
+            if a != b { break }
+            offset += 1
+        }
+        let text = after as NSString
+        if offset == text.length { return offset == before.utf16.count ? nil : offset }
+        // A shared high surrogate or combining sequence can hide the start.
+        return text.rangeOfComposedCharacterSequence(at: offset).location
     }
 
     private static func initialPeer(_ id: String, _ text: String) -> UInt64 {
@@ -181,13 +202,13 @@ enum NoteHistory {
     static func points(id: String, text: String, snapshot: String?, createdAt: Int64) throws -> [Point] {
         let creation = known(createdAt)
         guard let snapshot else {
-            return [Point(at: creation, magnitude: 0, limited: false, ids: [], reader: nil)]
+            return [Point(at: creation, magnitude: 0, limited: false, ids: [], reader: nil, parents: nil)]
         }
         let doc = try open(id, text, snapshot)
         let heads = frontier(doc.oplogFrontiers())
         guard heads.count <= limit else { throw Problem.incomplete }
         let reader = Reader(snapshot, doc)
-        if heads.isEmpty { return [Point(at: creation, magnitude: 0, limited: false, ids: [], reader: reader)] }
+        if heads.isEmpty { return [Point(at: creation, magnitude: 0, limited: false, ids: [], reader: reader, parents: nil)] }
         var changes = [ChangeMeta]()
         var limited = false
         try doc.travelChangeAncestors(ids: heads) { change in
@@ -220,7 +241,8 @@ enum NoteHistory {
             kept.append(row)
         }
         return kept.reversed().enumerated().map { i, row in
-            Point(at: row.at, magnitude: row.magnitude, limited: limited && i == 0, ids: row.ids, reader: reader)
+            Point(at: row.at, magnitude: row.magnitude, limited: limited && i == 0, ids: row.ids,
+                  reader: reader, parents: row.parent)
         }
     }
 }

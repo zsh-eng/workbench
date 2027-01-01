@@ -32,6 +32,13 @@ enum NoteHistoryTests {
 
     static func main() throws {
         scrubbing()
+        precondition(H.editOffset(before: "river", after: "river") == nil)
+        precondition(H.editOffset(before: "river", after: "riv") == 3)
+        precondition(H.editOffset(before: "a😃", after: "a😄") == 1)
+        precondition(H.editOffset(before: "ée\u{301}", after: "ée\u{300}") == 1)
+        precondition(H.editOffset(before: "🌿🌿\t", after: "🌿🌿\tx") == 5)
+        precondition(H.editOffset(before: "", after: "🌿") == 0)
+        precondition(H.editOffset(before: "🌿", after: "") == 0)
         let id = "0b08b58f-59c8-4423-9291-9cc20fb45cb5"
         let bodies = ["", "雪😃", "雪😄", "e\u{301}", "é", "", "👩🏽‍💻\n終"]
         var previous: String?
@@ -65,6 +72,13 @@ enum NoteHistoryTests {
             let saved = try H.edit(id: id, before: body, snapshot: merge, after: "Done", at: 9004)
             let history = try rows(id, "Done", saved)
             precondition(history == [root, "ZabcW", "Xab*cY", body, "Done"])
+            // The second writer inserted at position 3. A chronological
+            // comparison with the first writer would incorrectly return 0.
+            let stops = try H.points(id: id, text: "Done", snapshot: saved, createdAt: 800)
+            let offset = try H.editOffset(point: stops[2], text: history[2])
+            let composite = try H.editOffset(point: stops[3], text: history[3])
+            let latest = try H.preview(snapshot: saved, point: stops[4])
+            precondition(offset == 3 && composite == nil && latest == "Done")
         }
         rejected { _ = try H.preview(snapshot: right, point: points[0]) }
         rejected { _ = try H.edit(id: id, before: root, snapshot: left, after: "", at: 2) }
