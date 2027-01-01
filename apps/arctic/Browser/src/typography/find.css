@@ -145,8 +145,8 @@
     pointer-events: none;
     background: linear-gradient(
       transparent,
-      color-mix(in srgb, var(--bg) 74%, transparent) 65%,
-      var(--bg)
+      color-mix(in srgb, var(--bg) 85%, transparent) 48%,
+      var(--bg) 70%
     );
     padding: 36px var(--dock-side) calc(54px + var(--dock-floor));
   }
