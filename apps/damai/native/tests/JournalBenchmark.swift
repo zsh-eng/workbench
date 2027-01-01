@@ -101,7 +101,9 @@ private extension JournalView {
             precondition(!sound.benchmarkPlaying && sound.benchmarkProgress == 0)
             button.sendActions(for: .touchDown)
             try await Task.sleep(for: .milliseconds(30))
+            precondition(sound.benchmarkPrimed)
             button.sendActions(for: .touchCancel)
+            precondition(!sound.benchmarkPrimed)
             await JournalPlaybackLane.waitForRelease()
             precondition(!sound.benchmarkPlaying && sound.benchmarkProgress == 0)
         }

@@ -159,6 +159,7 @@ final class JournalSound: UIView {
     private var tapTranscript: (() -> Void)?
     private let time = UILabel()
     #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+    var benchmarkPrimed: Bool { track?.benchmarkPrimed == true }
     var benchmarkPlaying: Bool { track?.playing == true }
     var benchmarkProgress: CGFloat { track?.position ?? 0 }
     #endif
@@ -465,6 +466,9 @@ fileprivate final class JournalTrack: NSObject {
     private(set) var dragging: CGFloat?
     private(set) var loading: Task<Void, Never>?
     private var primed: (device: JournalPlayer, read: Task<Void, Error>)?
+    #if DAMAI_JOURNAL_BENCHMARK && targetEnvironment(simulator)
+    var benchmarkPrimed: Bool { primed != nil }
+    #endif
     private var indicator: Task<Void, Never>?
     private(set) var waiting = false
     private(set) var failed = false
