@@ -162,7 +162,37 @@ enum JournalPagingTests {
         }
     }
 
+    private static func paging() {
+        for count in [1, 2, 10, 39, 40, 121, 159, 160] {
+            for added in 0...40 {
+                let old = Array(0..<count)
+                for newer in [false, true] {
+                    let combined = newer ? Array(0..<(count + added)) : Array(-added..<count)
+                    let next = Array(newer ? combined.suffix(160) : combined.prefix(160))
+                    for reversed in [false, true] {
+                        let change = JournalPageChange(count: count, adding: added, dropping: combined.count - next.count,
+                                                       atTop: newer == reversed)
+                        let shown = reversed ? Array(old.reversed()) : old
+                        let target = reversed ? Array(next.reversed()) : next
+                        var result = shown
+                        result.removeSubrange(change.deleted)
+                        result.insert(contentsOf: target[change.inserted], at: change.inserted.lowerBound)
+                        precondition(result == target && result.count <= 160)
+                        for i in target.indices {
+                            if let source = change.unchangedLayout(at: i) {
+                                precondition(shown[source-1...source+1].elementsEqual(target[i-1...i+1]))
+                            } else if change.retained.contains(i) {
+                                precondition(i == change.retained.first || i == change.retained.last)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     static func main() {
+        paging()
         messageMenu()
         bubbleSizing()
         travel()

@@ -1,6 +1,29 @@
 import Foundation
 import CoreGraphics
 
+// A page only adds rows at one end and evicts from the other. UIKit
+// deletes in old coordinates and inserts in new coordinates. Documents
+// display newest first, so their table direction is reversed.
+struct JournalPageChange {
+    let deleted, inserted, retained: Range<Int>
+    let oldStart: Int
+
+    init(count: Int, adding: Int, dropping: Int, atTop: Bool) {
+        let kept = count - dropping
+        oldStart = atTop ? 0 : dropping
+        deleted = atTop ? kept..<count : 0..<dropping
+        inserted = atTop ? 0..<adding : kept..<(kept + adding)
+        retained = atTop ? adding..<(adding + kept) : 0..<kept
+    }
+
+    // Only the two ends of the retained range can change day headings
+    // or bubble grouping. An interior layout has the same neighbors.
+    func unchangedLayout(at index: Int) -> Int? {
+        guard index > retained.lowerBound, index < retained.upperBound - 1 else { return nil }
+        return oldStart + index - retained.lowerBound
+    }
+}
+
 // Distances include content insets and may go negative during overscroll.
 // A nil result also keeps any in-flight page alive.
 enum JournalPageEdge {
@@ -785,16 +808,16 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             return
         }
         let cache = invalidate ? [:] : Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
-        install(entries.indices.map { layout(entries, at: $0, reusing: cache) })
+        install(entries.indices.map { layout(entries, at: $0, reusing: cache[entries[$0].id]) })
     }
 
-    private func layout(_ entries: [JournalEntry], at index: Int, reusing cache: [String: JournalLayout]) -> JournalLayout {
+    private func layout(_ entries: [JournalEntry], at index: Int, reusing old: JournalLayout?) -> JournalLayout {
         let item = entries[index]
         let prior = index == 0 ? nil : entries[index-1]
         let following = index + 1 == entries.count ? nil : entries[index+1]
         let full = expanded.contains(item.event.id)
         let speech = transcripts.contains(item.event.id) && item.transcript != nil
-        if let old = cache[item.id], old.row == item, old.transcriptVisible == speech, (!full || old.badge == nil),
+        if let old, old.row == item, old.transcriptVisible == speech, (!full || old.badge == nil),
            old.previous == JournalLayout.group(prior, item),
            old.next == JournalLayout.group(item, following),
            (old.day == nil) == (prior?.event.day == item.event.day) { return old }
@@ -812,15 +835,20 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     // TextKit measures against the same view as the bubble. Keep it on the
     // main actor, but prepare a page in short turns while there's still a
     // screen of content ahead. Never expose a partially measured table.
-    private func prepareLayouts(_ entries: [JournalEntry], ticket: Int) async -> [JournalLayout]? {
+    private func prepareLayouts(_ entries: [JournalEntry], change: JournalPageChange, ticket: Int) async -> [JournalLayout]? {
         guard !indexOpen, width > 0 else { return nil }
         let version = measurement
-        let cache = Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
         var result = [JournalLayout]()
         result.reserveCapacity(entries.count)
         var start = CACurrentMediaTime()
         for index in entries.indices {
-            result.append(layout(entries, at: index, reusing: cache))
+            if let source = change.unchangedLayout(at: index) {
+                result.append(layouts[source])
+            } else {
+                let previous = change.oldStart + index - change.retained.lowerBound
+                let old = change.retained.contains(index) ? layouts[previous] : nil
+                result.append(layout(entries, at: index, reusing: old))
+            }
             if CACurrentMediaTime() - start >= 0.0015 {
                 try? await Task.sleep(for: .milliseconds(4))
                 // A width, type size, or expanded message change retires
@@ -972,7 +1000,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false,
-                       prepared: [JournalLayout]? = nil, passage: JournalPassage? = nil) {
+                       prepared: [JournalLayout]? = nil, page: JournalPageChange? = nil, passage: JournalPassage? = nil) {
         if width == 0 { view.layoutIfNeeded() }
         cancelTravel()
         let old = rows
@@ -997,7 +1025,29 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         layingOut = true
         initial = false
         UIView.performWithoutAnimation {
-            if append {
+            if let page {
+                func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: 0) }
+                table.beginUpdates()
+                table.deleteRows(at: page.deleted.map(path), with: .none)
+                table.insertRows(at: page.inserted.map(path), with: .none)
+                table.endUpdates()
+                // Keep the cell (and any active playback) alive. Only
+                // refresh visible boundaries with a changed neighbor.
+                func refreshBoundary(_ index: Int) {
+                    let key = path(index)
+                    if let cell = table.cellForRow(at: key) as? JournalCell {
+                        cell.display(layouts[index], store: store, host: self)
+                    } else if let cell = table.cellForRow(at: key) as? JournalDocumentRow, let documents {
+                        showDocument(cell, at: index, in: documents)
+                    }
+                }
+                if let first = page.retained.first, let last = page.retained.last {
+                    let changesTop = page.inserted.lowerBound == 0 || !page.deleted.isEmpty
+                    let changesBottom = page.inserted.lowerBound != 0 || !page.deleted.isEmpty
+                    if changesTop || (first == last && !index) { refreshBoundary(first) }
+                    if last != first && !index && changesBottom { refreshBoundary(last) }
+                }
+            } else if append {
                 table.insertRows(at: [IndexPath(row: rows.count-1, section: 0)], with: .none)
                 if rows.count >= 2 {
                     let index = rows.count - 2
@@ -1061,12 +1111,16 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         documents?.size(at: indexPath.row) ?? layouts[indexPath.row].height
     }
+    private func showDocument(_ cell: JournalDocumentRow, at index: Int, in documents: JournalDocuments) {
+        let row = rows[oppositeIndex(index)]
+        cell.show(row, index: index, style: documents, open: { [weak self] in self?.openDocument(row.event) },
+                  history: { [weak self] in self?.history(row) })
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if let documents {
-            let row = rows[oppositeIndex(indexPath.row)]
             let cell = tableView.dequeueReusableCell(withIdentifier: "document", for: indexPath) as! JournalDocumentRow
-            cell.show(row, index: indexPath.row, style: documents, open: { [weak self] in self?.openDocument(row.event) },
-                      history: { [weak self] in self?.history(row) })
+            showDocument(cell, at: indexPath.row, in: documents)
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
@@ -1172,7 +1226,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 guard ticket == request else { return }
                 let combined = newer ? rows + page.prefix(40) : page.suffix(40) + rows
                 let next = Array(newer ? combined.suffix(160) : combined.prefix(160))
-                let prepared = await prepareLayouts(next, ticket: ticket)
+                let drop = combined.count - next.count
+                let change = JournalPageChange(count: rows.count, adding: combined.count - rows.count,
+                                               dropping: drop, atTop: newer == indexOpen)
+                let prepared = await prepareLayouts(next, change: change, ticket: ticket)
                 guard ticket == request else { return }
                 // The user may have reversed while we measured. Installing
                 // a distant page here would clamp a live overscroll as the
@@ -1182,7 +1239,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 if (newer == indexOpen ? below : above) < -0.5 { return }
                 // A resize or a programmatic scroll may also have brought
                 // the opposite edge on screen. Never evict visible rows.
-                let drop = combined.count - next.count
                 if drop > 0, table.indexPathsForVisibleRows?.contains(where: { path in
                     let index = oppositeIndex(path.row)
                     return newer ? index < drop : index >= rows.count - drop
@@ -1195,7 +1251,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     earlier = page.count > 40
                     if combined.count > 160 { later = true }
                 }
-                apply(next, pin: false, prepared: prepared)
+                if change.inserted.isEmpty { updateJump(); return }
+                apply(next, pin: false, prepared: prepared, page: change)
             } catch {
                 guard ticket == request else { return }
                 // A presented error can cause another keyboard layout. Only
