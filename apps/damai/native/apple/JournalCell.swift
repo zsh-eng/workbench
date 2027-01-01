@@ -75,6 +75,7 @@ struct JournalLayout {
     let text: NSAttributedString
     let linkRanges: [NSRange]
     fileprivate let prose: JournalProse?
+    var usesTextView: Bool { prose == nil && text.length > 0 }
     let transcriptVisible: Bool
     let font: UIFont
     let clockFont: UIFont
@@ -764,7 +765,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         shape.fillColor = JournalChrome.bubble.resolvedColor(with: traitCollection).cgColor
         CATransaction.commit()
         canvas.prose = layout.prose
-        if layout.prose != nil || layout.text.length == 0 {
+        if !layout.usesTextView {
             rich?.removeFromSuperview()
             rich = nil
             canvas.isHidden = layout.text.length == 0

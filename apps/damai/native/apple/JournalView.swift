@@ -293,6 +293,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         table.sectionHeaderTopPadding = 0
         table.alwaysBounceVertical = true
         table.register(JournalCell.self, forCellReuseIdentifier: "message")
+        table.register(JournalCell.self, forCellReuseIdentifier: "richMessage")
         table.register(JournalDocumentRow.self, forCellReuseIdentifier: "document")
         table.delegate = self
         table.dataSource = self
@@ -1178,8 +1179,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             showDocument(cell, at: indexPath.row, in: documents)
             return cell
         }
-        let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
+        // Avoid building and discarding a UITextView every time a link
+        // or a fallback script follows a plain text bubble.
         let layout = layouts[indexPath.row]
+        let reuse = layout.usesTextView ? "richMessage" : "message"
+        let cell = tableView.dequeueReusableCell(withIdentifier: reuse, for: indexPath) as! JournalCell
         cell.display(layout, store: store, host: self)
         cell.onExpand = { [weak self] event in self?.expand(event) }
         cell.onOpen = { [weak self] row in
