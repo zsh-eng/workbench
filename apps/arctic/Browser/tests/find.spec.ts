@@ -147,6 +147,14 @@ test.describe("phone keyboard", () => {
     await field.tap();
     await expect.poll(top).toBe(resting);
     await field.fill("la");
+    await expect
+      .poll(() =>
+        page.locator(".shelf-find").evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return document.elementFromPoint(rect.left + 8, rect.top + 4) === el;
+        }),
+      )
+      .toBe(true);
     await page
       .getByRole("button", { name: "Search inside all articles" })
       .tap();

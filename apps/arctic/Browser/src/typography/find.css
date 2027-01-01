@@ -141,23 +141,32 @@
   }
   .shelf-study .shelf-find {
     gap: 10px;
-    padding-inline: max(16px, 5vw);
-    padding-bottom: calc(54px + max(10px, env(safe-area-inset-bottom)));
+    border: none;
+    pointer-events: none;
+    background: linear-gradient(
+      transparent,
+      color-mix(in srgb, var(--bg) 74%, transparent) 65%,
+      var(--bg)
+    );
+    padding: 36px var(--dock-side) calc(66px + var(--dock-floor));
+  }
+  .shelf-find > * {
+    pointer-events: auto;
   }
   .shelf-tabs[data-compact] ~ .shelf-study .shelf-find:not([data-keyboard]) {
-    padding-left: calc(max(16px, 5vw) + 54px);
-    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    padding-left: calc(var(--dock-side) + 58px);
+    padding-bottom: var(--dock-floor);
   }
   @media (prefers-reduced-motion: no-preference) {
     .shelf-study .shelf-find:not([data-keyboard]) {
       transition:
-        padding-bottom 200ms cubic-bezier(0.16, 1, 0.3, 1),
-        padding-left 200ms ease 70ms;
+        padding-bottom 310ms var(--dock-settle),
+        padding-left 300ms var(--dock-settle) 90ms;
     }
     .shelf-tabs[data-compact] ~ .shelf-study .shelf-find:not([data-keyboard]) {
       transition:
-        padding-left 180ms cubic-bezier(0.16, 1, 0.3, 1),
-        padding-bottom 200ms ease 80ms;
+        padding-left 250ms var(--dock-settle),
+        padding-bottom 260ms var(--dock-settle) 170ms;
     }
   }
   .shelf-study .shelf-find[data-keyboard] {
@@ -169,7 +178,7 @@
     flex: 1;
     padding-inline: 12px 4px;
     gap: 7px;
-    min-height: 42px;
+    min-height: 48px;
     border-radius: 28px;
   }
   .shelf-study .shelf-find :is(label button, kbd) {
@@ -189,18 +198,25 @@
     width: 100%;
   }
   .shelf-study header .shelf-find .quick-paste {
-    flex: none;
+    flex: 0 0 48px;
+    height: 48px;
+    padding: 0;
+    color: var(--fg);
+  }
+  .shelf-study header .quick-paste span {
+    display: none;
+  }
+  .shelf-study header .quick-paste svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.75;
+  }
+  .shelf-study .shelf-find:has(.shelf-url, .search-close) {
+    pointer-events: auto;
+    background: var(--bg);
   }
   body:has(.article-find, .shelf-find[data-keyboard]) .shelf-tabs {
     display: none;
-  }
-  .shelf-tabs[data-page="inbox"] {
-    z-index: 17;
-    background: transparent;
-    padding-top: 4px;
-  }
-  .shelf-tabs[data-page="inbox"]::before {
-    top: 6px;
   }
   main.shelf-study:has(.shelf-find) {
     padding-bottom: calc(145px + env(safe-area-inset-bottom));

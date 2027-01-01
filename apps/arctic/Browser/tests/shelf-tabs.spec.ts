@@ -176,92 +176,107 @@ test("sliding the selected tab previews, cancels and commits on release", async 
   await expect(page.locator(".study-sheet h1")).toHaveText("Wind");
 });
 
-test("mobile dock expands beside search and only an article pops on a right drag", async ({
-  page,
-  context,
-}) => {
-  await signUp(context);
-  const stories = Array.from({ length: 24 }, (_, i) =>
-    article("https://example.com/item-" + i, {
-      title: "Story " + i,
-      savedAt: Date.now() - i * 1000,
-    }),
-  );
-  await phone(context.request).push(stories.flatMap((a) => a.records));
-  await addText(context.request, stories[7]!, paragraphs(70));
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/shelf");
-  const nav = page.locator(".shelf-tabs");
-  const first = page.locator(".shelf-row .shelf-link").first();
-  await expect(first).toContainText("Story 0");
-  await page.evaluate(() => scrollTo(0, 320));
-  const expand = page.getByRole("button", { name: "Show tabs" });
-  await expect(expand).toBeVisible();
-  const input = page.getByRole("searchbox");
-  await expect
-    .poll(async () => (await input.boundingBox())!.x)
-    .toBeGreaterThan(75);
-  await expand.click();
-  await expect(nav).not.toHaveAttribute("data-compact");
-  await expect
-    .poll(async () => {
-      const search = await page.locator(".shelf-find label").boundingBox();
-      const tab = await nav.locator("button").first().boundingBox();
-      return (
-        !!search &&
-        !!tab &&
-        search.y + search.height <= tab.y &&
-        tab.y + tab.height <= 844
-      );
-    })
-    .toBe(true);
-  const anchor = page.getByText("Story 6", { exact: true });
-  const top = (await anchor.boundingBox())!.y;
-  await page.getByText("Story 7", { exact: true }).click();
-  const prose = page.locator(".study-sheet .prose");
-  await expect(prose).toBeVisible();
-  await page.evaluate(() => scrollTo(0, 420));
-  const bar = page.locator(".study-bar");
-  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(-50);
-  await page.evaluate(() => scrollBy(0, -40));
-  await expect(bar).toHaveCSS("translate", "none");
-  const y = await page.evaluate(() => scrollY);
-  const client = await context.newCDPSession(page);
-  const touch = (
-    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
-    x?: number,
-  ) =>
-    client.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: x === undefined ? [] : [{ x, y: 410 }],
-    });
-  for (const end of ["touchCancel", "touchEnd"] as const) {
-    await touch("touchStart", 90);
-    await touch("touchMove", 154);
-    await touch("touchMove", 290);
-    await expect(page.locator(".shelf-underlay")).toBeAttached();
+test.describe("phone layout viewport", () => {
+  test.use({ isMobile: true, hasTouch: true });
+  test("mobile dock expands beside search and only an article pops on a right drag", async ({
+    page,
+    context,
+  }) => {
+    await signUp(context);
+    const stories = Array.from({ length: 24 }, (_, i) =>
+      article("https://example.com/item-" + i, {
+        title: "Story " + i,
+        savedAt: Date.now() - i * 1000,
+      }),
+    );
+    await phone(context.request).push(stories.flatMap((a) => a.records));
+    await addText(context.request, stories[7]!, paragraphs(70));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/shelf");
+    const nav = page.locator(".shelf-tabs");
+    const first = page.locator(".shelf-row .shelf-link").first();
+    await expect(first).toContainText("Story 0");
+    await page.evaluate(() => scrollTo(0, 320));
+    const expand = page.getByRole("button", { name: "Show tabs" });
+    await expect(expand).toBeVisible();
+    const input = page.getByRole("searchbox");
+    const paste = page.getByRole("button", { name: "Paste", exact: true });
+    await expect(paste.locator("svg")).toBeVisible();
+    await expect(paste.locator("span")).toBeHidden();
+    await expect(paste).toHaveCSS("width", "48px");
     await expect
-      .poll(async () => (await prose.boundingBox())!.x)
-      .toBeGreaterThan(160);
+      .poll(async () => (await input.boundingBox())!.x)
+      .toBeGreaterThan(75);
+    await expand.click();
+    await expect(nav).not.toHaveAttribute("data-compact");
     await expect
-      .poll(async () => Math.abs((await anchor.boundingBox())!.y - top))
-      .toBeLessThan(2);
-    await touch(end);
-    await expect(page.locator(".shelf-underlay")).toHaveCount(0);
-    if (end === "touchCancel") {
-      await expect(prose).toBeVisible();
-      expect(await page.evaluate(() => scrollY)).toBe(y);
+      .poll(async () => {
+        const search = await page.locator(".shelf-find label").boundingBox();
+        const tab = await nav.locator("button").first().boundingBox();
+        return (
+          !!search &&
+          !!tab &&
+          search.y + search.height <= tab.y &&
+          tab.y + tab.height <= 844
+        );
+      })
+      .toBe(true);
+    const shelf = page.locator(".shelf-study");
+    const width = await shelf.evaluate((el) => el.clientWidth);
+    const anchor = page.getByText("Story 6", { exact: true });
+    const top = (await anchor.boundingBox())!.y;
+    await page.getByText("Story 7", { exact: true }).click();
+    const prose = page.locator(".study-sheet .prose");
+    await expect(prose).toBeVisible();
+    await page.evaluate(() => scrollTo(0, 420));
+    const bar = page.locator(".study-bar");
+    await expect
+      .poll(async () => (await bar.boundingBox())!.y)
+      .toBeLessThan(-50);
+    await page.evaluate(() => scrollBy(0, -40));
+    await expect(bar).toHaveCSS("translate", "none");
+    const y = await page.evaluate(() => scrollY);
+    const client = await context.newCDPSession(page);
+    const touch = (
+      type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+      x?: number,
+    ) =>
+      client.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: x === undefined ? [] : [{ x, y: 410 }],
+      });
+    for (const end of ["touchCancel", "touchEnd"] as const) {
+      await touch("touchStart", 90);
+      await touch("touchMove", 154);
+      await touch("touchMove", 290);
+      await expect(page.locator(".shelf-underlay")).toBeAttached();
+      await expect
+        .poll(async () => (await prose.boundingBox())!.x)
+        .toBeGreaterThan(160);
+      await expect
+        .poll(async () => Math.abs((await anchor.boundingBox())!.y - top))
+        .toBeLessThan(2);
+      expect(await shelf.evaluate((el) => el.clientWidth)).toBe(width);
+      expect(
+        await page.locator(".shelf-underlay").evaluate((el) => el.clientWidth),
+      ).toBe(390);
+      await touch(end);
+      await expect(page.locator(".shelf-underlay")).toHaveCount(0);
+      if (end === "touchCancel") {
+        await expect(prose).toBeVisible();
+        expect(await page.evaluate(() => scrollY)).toBe(y);
+      }
     }
-  }
-  await expect(nav).toHaveAttribute("data-page", "inbox");
-  expect(Math.abs((await anchor.boundingBox())!.y - top)).toBeLessThan(2);
-  await touch("touchStart", 310);
-  await touch("touchMove", 220);
-  await touch("touchMove", 65);
-  await touch("touchEnd");
-  await expect(nav).toHaveAttribute("data-page", "inbox");
-  await nav.getByRole("button", { name: "Article" }).click();
-  await expect
-    .poll(async () => page.evaluate(() => scrollY))
-    .toBeGreaterThan(300);
+    await expect(nav).toHaveAttribute("data-page", "inbox");
+    expect(Math.abs((await anchor.boundingBox())!.y - top)).toBeLessThan(2);
+    await touch("touchStart", 310);
+    await touch("touchMove", 220);
+    await touch("touchMove", 65);
+    await touch("touchEnd");
+    await expect(nav).toHaveAttribute("data-page", "inbox");
+    await nav.getByRole("button", { name: "Article" }).click();
+    await expect
+      .poll(async () => page.evaluate(() => scrollY))
+      .toBeGreaterThan(300);
+  });
 });

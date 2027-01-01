@@ -1347,44 +1347,117 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
   }
 }
 
+/* The leading button stays inside the same surface as it opens. */
 @media (width < 810px) {
+  body:has(.shelf-study) {
+    --dock-width: min(360px, 100vw - 32px);
+    --dock-side: calc((100vw - var(--dock-width)) / 2);
+    --dock-floor: max(12px, env(safe-area-inset-bottom));
+    --dock-glass: color-mix(
+      in srgb,
+      light-dark(white, #333436) 84%,
+      transparent
+    );
+    --dock-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--fg) 12%, transparent),
+      inset 0 1px 0 #ffffff19, 0 3px 14px #0002;
+    --dock-settle: cubic-bezier(0.2, 0.86, 0.24, 1.04);
+  }
+  .shelf-tabs[data-page="inbox"] {
+    --step: calc(var(--dock-width) / 3);
+    z-index: 17;
+    background: none;
+    padding: 0 0 var(--dock-floor);
+  }
+  .shelf-tabs[data-page="inbox"]::after,
+  .shelf-study header .shelf-find :is(label, .quick-paste) {
+    background: var(--dock-glass);
+    backdrop-filter: blur(22px) saturate(1.45);
+    -webkit-backdrop-filter: blur(22px) saturate(1.45);
+    box-shadow: var(--dock-shadow);
+    border-radius: 40px;
+  }
+  .shelf-tabs[data-page="inbox"]::after {
+    inset: auto auto var(--dock-floor) var(--dock-side);
+    width: var(--dock-width);
+    height: 56px;
+    z-index: -2;
+  }
+  .shelf-tabs[data-page="inbox"]::before {
+    top: 7px;
+    height: 42px;
+    z-index: -1;
+    background: color-mix(in srgb, var(--fg) 9%, transparent);
+  }
+  .shelf-tabs[data-page="inbox"] button {
+    height: 56px;
+    color: color-mix(in srgb, var(--fg) 72%, var(--bg));
+    outline-offset: -5px;
+  }
+  .shelf-tabs[data-page="inbox"] button:first-child {
+    width: var(--step);
+    color: var(--fg);
+  }
   .shelf-tabs[data-compact]::after {
-    pointer-events: none;
+    width: 48px;
+    height: 48px;
   }
   .shelf-tabs[data-compact]::before {
-    width: 44px;
-    height: 44px;
-    top: 4px;
-    left: max(16px, 5vw);
-    transform: none;
+    opacity: 0;
   }
   .shelf-tabs[data-compact] button:first-child {
-    width: 44px;
-    left: calc(max(16px, 5vw) - 50vw + 1.5 * var(--step));
+    width: 48px;
+    height: 48px;
+    align-self: end;
   }
   .shelf-tabs[data-compact] button:not(:first-child) {
     visibility: hidden;
-  }
-  .shelf-tabs[data-page="inbox"]::after {
-    inset-block-start: 4px;
+    pointer-events: none;
+    opacity: 0;
+    scale: 0.78;
+    translate: -10px 3px;
   }
   @media (prefers-reduced-motion: no-preference) {
+    .shelf-tabs[data-page="inbox"]::after {
+      transition:
+        width 370ms var(--dock-settle) 48ms,
+        height 300ms var(--dock-settle);
+    }
+    .shelf-tabs[data-compact]::after {
+      transition:
+        width 265ms cubic-bezier(0.42, 0, 0.25, 1),
+        height 265ms ease;
+    }
     .shelf-tabs[data-page="inbox"]:not([data-sliding])::before {
       transition:
-        left 260ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
-        width 260ms ease;
+        opacity 160ms ease 180ms,
+        transform 230ms var(--dock-settle);
     }
-    .shelf-tabs button:first-child {
-      left: 0;
+    .shelf-tabs[data-compact]:not([data-sliding])::before {
+      transition-delay: 0ms;
+    }
+    .shelf-tabs[data-page="inbox"] button:first-child {
       transition:
-        left 260ms cubic-bezier(0.16, 1, 0.3, 1),
-        width 260ms ease;
-      width: var(--step);
+        width 320ms var(--dock-settle),
+        height 280ms ease;
     }
-    .shelf-tabs[data-page="inbox"]:not([data-compact], [data-sliding])::before,
-    .shelf-tabs[data-page="inbox"]:not([data-compact]) button:first-child {
-      transition-delay: 65ms;
+    .shelf-tabs[data-page="inbox"] button:not(:first-child) {
+      transition:
+        opacity 155ms,
+        scale 250ms var(--dock-settle),
+        translate 250ms var(--dock-settle),
+        visibility 150ms;
+      transition-delay: 117ms;
+    }
+    .shelf-tabs[data-page="inbox"] button:last-child {
+      transition-delay: 186ms;
+    }
+    .shelf-tabs[data-compact] button:not(:first-child) {
+      transition-delay: 0ms;
+      transition-duration: 100ms;
+    }
+    .shelf-tabs[data-compact] button:nth-child(2) {
+      transition-delay: 50ms;
     }
   }
 }
@@ -1398,7 +1471,9 @@ body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
 .shelf-underlay .shelf-find {
   display: none;
 }
-html[data-swipe-home] {
+/* Clip the moving page before its overflow can enlarge the
+   layout viewport and reflow the shelf behind it. */
+html[data-swipe-home] #root {
   overflow-x: clip;
 }
 html[data-swipe-home] .type-study {
