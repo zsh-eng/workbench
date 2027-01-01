@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vite-plus/test";
-import { appendFile, mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requestCost } from "../../src/shared/model-usage";
@@ -229,4 +229,84 @@ test("a file that grows is read on from its end", async () => {
   await appendFile(join(project, "second.jsonl"), claude("msg_5", "2026-11-04", 2));
   const next = await report.report("2026-11-01", "2026-11-30");
   expect(count(next.rows)).toBe(count(first.rows) + 1);
+});
+
+async function history() {
+  const home = await mkdtemp(join(tmpdir(), "med-closed-days-"));
+  folders.push(home);
+  const dir = join(home, ".claude", "projects", "one");
+  await mkdir(dir, { recursive: true });
+  const cachePath = join(home, "usage-days.json");
+  const file = join(dir, "first.jsonl");
+  let now = new Date(2027, 0, 1, 12).getTime();
+  const start = () => createUsageReport({ home: () => home, cachePath, now: () => now });
+  return {
+    file,
+    cachePath,
+    start,
+    tomorrow: () => {
+      now = new Date(2027, 0, 2, 12).getTime();
+    },
+  };
+}
+
+test("closed days survive a restart, including empty days, while today updates until rollover", async () => {
+  const { file, cachePath, start, tomorrow } = await history();
+  await writeFile(file, claude("private-id", "2026-12-31", 5) + claude("first", "2027-01-01", 7));
+  const host = start();
+  const closed = host.report("2026-12-30", "2026-12-31");
+  expect(host.report("2026-12-30", "2026-12-31")).toBe(closed);
+  expect((await closed).rows.map((r) => r.output)).toEqual([5]);
+  const raw = await readFile(cachePath, "utf8");
+  expect(raw).not.toMatch(/private-id|first\.jsonl|\.claude|2027-01-01T/);
+  expect(JSON.parse(raw).rows).toHaveLength(1);
+  await rm(file);
+  const next = start();
+  expect(await next.report("2026-12-30", "2026-12-31")).toMatchObject({
+    files: 0,
+    rows: (await closed).rows,
+  });
+  expect(await next.report("2026-12-30", "2026-12-30")).toMatchObject({ files: 0, rows: [] });
+  await writeFile(file, claude("late", "2026-12-31", 20) + claude("first", "2027-01-01", 7));
+  const range = async () =>
+    (await next.report("2026-12-30", "2027-01-02")).rows.map((r) => r.output);
+  expect(await range()).toEqual([5, 7]);
+  await appendFile(file, claude("second", "2027-01-01", 3));
+  expect(await range()).toEqual([5, 10]);
+  tomorrow();
+  await appendFile(file, claude("last", "2027-01-01", 1) + claude("new", "2027-01-02", 2));
+  expect(await range()).toEqual([5, 11, 2]);
+  expect(await start().report("2027-01-01", "2027-01-01")).toMatchObject({
+    files: 0,
+    rows: [{ output: 11 }],
+  });
+});
+
+test("invalid dates cannot seal usage and corrupt or obsolete totals are rebuilt", async () => {
+  const { file, cachePath, start } = await history();
+  await writeFile(file, claude("one", "2026-12-31", 5));
+  const host = start();
+  await expect(host.report("2025-99-99", "2026-12-31")).rejects.toThrow(/date/i);
+  const day = () => start().report("2026-12-31", "2026-12-31");
+  await writeFile(cachePath, "{");
+  expect(await day()).toMatchObject({ files: 1, rows: [{ output: 5 }] });
+  for (const change of [{ scope: "old" }, { from: "2025-99-99" }]) {
+    const data = JSON.parse(await readFile(cachePath, "utf8"));
+    await writeFile(cachePath, JSON.stringify({ ...data, rows: [], ...change }));
+    expect(await day()).toMatchObject({ files: 1, rows: [{ output: 5 }] });
+  }
+});
+
+test("a recent incomplete record at midnight gets a second chance", async () => {
+  const { file, start } = await history();
+  const line = claude("msg", "2026-12-31", 5);
+  await writeFile(file, line.slice(0, -3));
+  const midnight = new Date(2027, 0, 1, 11, 59);
+  await utimes(file, midnight, midnight);
+  const host = start();
+  const day = () => host.report("2026-12-31", "2026-12-31");
+  expect((await day()).rows).toEqual([]);
+  await appendFile(file, line.slice(-3));
+  expect(await day()).toMatchObject({ files: 1, rows: [{ output: 5 }] });
+  expect((await day()).files).toBe(0);
 });

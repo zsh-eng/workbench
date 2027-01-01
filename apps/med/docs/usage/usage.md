@@ -37,8 +37,12 @@ model without Med's price takes the agent's own where it gives one, as Pi
 does, and the page names it; a model with neither counts its tokens, not its
 cost.
 
-The first read of a range reads every file that changed since the range
-started, which for a month of heavy Claude Code use is a few gigabytes and a
-few seconds. After that Med reads only what changed, so a range asked again
-answers at once. Med keeps each file's requests as numbers, and stops keeping
-a file that leaves the range.
+The first read can take a few seconds for a large history. Med saves totals
+by local day, agent and model in `usage-days.json` in its state directory.
+The file contains no prompts or transcript paths. Finished days, including
+days without usage, load from these totals even after a restart. Today stays
+live. Med checks for new activity and reads additions to recent files.
+
+After midnight, the next read that includes the new day closes the previous
+day. Later changes to closed days are ignored. A change to the time zone,
+source directories or price table version rebuilds the totals.

@@ -5,7 +5,7 @@ import { threadUsageSchema } from "./model-usage";
 // The Usage page: what every session on this Mac spent in a range of days,
 // by day, agent and model (usage-report.ts on the host).
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date().refine((value) => value >= "1000-01-01");
 
 /** One day's requests of one model in one agent. */
 export const usageRowSchema = z.object({
