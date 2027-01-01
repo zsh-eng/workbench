@@ -153,8 +153,10 @@ enum NoteMedia {
 
     // Keep rendered previews separate from the unmodified original for sharing.
     static func present(from host: UIViewController, name: String, image: UIImage,
-                        original: Data? = nil, source: UIView? = nil) {
+                        original: Data? = nil, source: UIView? = nil, diagram: Bool = false, edit: (() -> Void)? = nil) {
         let viewer = NoteLightbox(name, original)
+        viewer.diagram = diagram
+        viewer.edit = edit
         viewer.picture.image = image
         viewer.open(from: host, source: source)
     }
@@ -164,7 +166,7 @@ enum NoteMedia {
 // Static line art, including Fieldwork's bathymetric sketch. Interpret only
 // local geometry and colors. There is no resource loader or script engine.
 // Unsupported content leaves the original available through Share.
-private final class NoteDrawing: NSObject, XMLParserDelegate {
+final class NoteDrawing: NSObject, XMLParserDelegate {
     private typealias Attributes = [String: String]
     private let maximum: Int
     private var canvas: CGContext?
@@ -188,7 +190,7 @@ private final class NoteDrawing: NSObject, XMLParserDelegate {
         return UIImage(cgImage: image)
     }
 
-    private static func scanner(_ string: String) -> Scanner {
+    static func scanner(_ string: String) -> Scanner {
         let scan = Scanner(string: string)
         scan.charactersToBeSkipped = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ","))
         return scan
@@ -240,7 +242,8 @@ private final class NoteDrawing: NSObject, XMLParserDelegate {
                        blue: CGFloat(bits & 255) / 255, alpha: 1)
     }
 
-    private func trace(_ data: String, in path: CGMutablePath) throws {
+    static func trace(_ data: String, in path: CGMutablePath, segments: inout Int,
+                      arc: ((Scanner, CGPoint, CGMutablePath) throws -> Void)? = nil) throws {
         let scan = Self.scanner(data)
         var command: Character = "M"
         while !scan.isAtEnd {
@@ -267,6 +270,9 @@ private final class NoteDrawing: NSObject, XMLParserDelegate {
             case "Q", "q":
                 let control = try point()
                 path.addQuadCurve(to: try point(), control: control)
+            case "A", "a":
+                guard let arc else { throw Failure.unsupported }
+                try arc(scan, origin, path)
             case "Z", "z":
                 path.closeSubpath()
                 command = "M"
@@ -287,7 +293,7 @@ private final class NoteDrawing: NSObject, XMLParserDelegate {
         canvas.setAlpha(try value("opacity", 1))
         let path = CGMutablePath()
         switch tag {
-        case "path": try trace(a["d"] ?? "", in: path)
+        case "path": try Self.trace(a["d"] ?? "", in: path, segments: &segments)
         case "rect":
             let rect = try CGRect(x: value("x"), y: value("y"), width: value("width"), height: value("height"))
             path.addRect(rect)
@@ -299,7 +305,7 @@ private final class NoteDrawing: NSObject, XMLParserDelegate {
             path.move(to: try CGPoint(x: value("x1"), y: value("y1")))
             path.addLine(to: try CGPoint(x: value("x2"), y: value("y2")))
         case "polyline", "polygon":
-            try trace(a["points"] ?? "", in: path)
+            try Self.trace(a["points"] ?? "", in: path, segments: &segments)
             if tag == "polygon" { path.closeSubpath() }
         case "text":
             let size = try value("font-size", 16)
@@ -438,13 +444,17 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
     private let scroll = UIScrollView()
     private let tools = UIView()
     private let zoom = UIButton(type: .system)
-    private let shareButton = UIButton(type: .system)
+    var diagram = false
+    private var hostBackground = UIColor.black
+    var edit: (() -> Void)?
+    private let actionButton = UIButton(type: .system)
     private let exit = UIButton(type: .system)
     private var fitted = CGSize.zero
     private var zoomed: Bool { scroll.zoomScale > 1.001 }
 
     func open(from host: UIViewController, source: UIView?) {
         guard host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return }
+        hostBackground = host.traitCollection.userInterfaceStyle == .dark ? .black : .white
         modalPresentationStyle = .fullScreen
         modalTransitionStyle = .crossDissolve
         overrideUserInterfaceStyle = .dark
@@ -481,7 +491,7 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = name == "Equation" && diagram ? hostBackground : .black
         view.accessibilityIdentifier = "note.lightbox"
         scroll.delegate = self
         scroll.maximumZoomScale = 6
@@ -501,7 +511,7 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
         scroll.addGestureRecognizer(single)
         scroll.addGestureRecognizer(double)
         view.addSubview(tools)
-        for button in [exit, zoom, shareButton] {
+        for button in [exit, zoom, actionButton] {
             var style = UIButton.Configuration.filled()
             style.cornerStyle = .capsule
             style.baseForegroundColor = .white
@@ -512,10 +522,19 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
         exit.configuration?.image = UIImage(systemName: "xmark")
         exit.accessibilityLabel = "Close image"
         exit.addTarget(self, action: #selector(close), for: .touchUpInside)
-        shareButton.configuration?.image = UIImage(systemName: "square.and.arrow.up")
-        shareButton.accessibilityLabel = "Share original"
-        shareButton.isHidden = bytes == nil
-        shareButton.addAction(UIAction { [weak self] _ in self?.share(anchor: self?.shareButton) }, for: .touchUpInside)
+        if let edit {
+            actionButton.configuration?.image = UIImage(systemName: "chevron.left.forwardslash.chevron.right")
+            actionButton.accessibilityLabel = name == "Equation" ? "Edit equation source" : "Edit diagram source"
+            actionButton.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                dismiss(animated: moving, completion: edit)
+            }, for: .touchUpInside)
+        } else {
+            actionButton.configuration?.image = UIImage(systemName: "square.and.arrow.up")
+            actionButton.accessibilityLabel = "Share original"
+            actionButton.isHidden = bytes == nil
+            actionButton.addAction(UIAction { [weak self] _ in self?.share(anchor: self?.actionButton) }, for: .touchUpInside)
+        }
         zoom.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             magnify(CGPoint(x: picture.bounds.midX, y: picture.bounds.midY))
@@ -565,12 +584,15 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
         tools.frame = CGRect(x: frame.minX + 12, y: frame.minY + 6, width: frame.width - 24, height: 44)
         exit.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
         zoom.frame = CGRect(x: tools.bounds.width - 44, y: 0, width: 44, height: 44)
-        shareButton.frame = zoom.frame.offsetBy(dx: -52, dy: 0)
+        actionButton.frame = zoom.frame.offsetBy(dx: -52, dy: 0)
         guard let size = picture.image?.size, size.width > 0, size.height > 0,
               !view.bounds.isEmpty, fitted != view.bounds.size else { return }
         fitted = view.bounds.size
         scroll.zoomScale = 1
-        let ratio = min(fitted.width / size.width, fitted.height / size.height)
+        // Keep a diagram's first node below the controls at fit zoom.
+        let safe = diagram ? CGSize(width: frame.width - 24,
+            height: fitted.height - 2 * max(tools.frame.maxY + 12, view.safeAreaInsets.bottom)) : fitted
+        let ratio = min(max(1, safe.width) / size.width, max(1, safe.height) / size.height)
         picture.frame = CGRect(x: 0, y: 0, width: ratio * size.width, height: ratio * size.height)
         scroll.contentSize = picture.bounds.size
         scrollViewDidZoom(scroll)

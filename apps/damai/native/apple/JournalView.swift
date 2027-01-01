@@ -46,6 +46,21 @@ enum JournalPageEdge {
 // first and keep one boundary row above the buffer, so even a message
 // taller than the screen retains its real grouping and day label.
 enum JournalViewport {
+    // Physical spacer only, excluded from the usable scroll range. Leave
+    // enough room for repeated page loads within one uninterrupted flick.
+    static let reserve: CGFloat = 65_536
+    // The retained bubble can move up by at most the old window's
+    // height, or down by the new one. A page of multiline messages can
+    // exceed even the full reserve. In that case rebase only at rest.
+    static func needsIdle(leading: CGFloat, oldHeight: CGFloat, newHeight: CGFloat) -> Bool {
+        leading - newHeight < 1 || leading + oldHeight > 2 * reserve
+    }
+
+    static func origin(before: CGFloat, contentTop: CGFloat, screenY: CGFloat) -> CGFloat {
+        let desired = before + screenY - contentTop
+        return (1...(2 * reserve)).contains(desired) ? desired : reserve
+    }
+
     struct Travel {
         let shift: CGFloat
         let outgoing: Range<CGFloat>
@@ -146,12 +161,16 @@ private final class JournalHeader: UIView {
 final class JournalTable: UITableView {
     fileprivate var departing: UIView?
 
-    // Only set during a synchronous row transaction. A temporary write of
-    // the pre-insert offset would dequeue a whole viewport of unrelated rows.
-    fileprivate var pagingOffset: CGFloat?
-    override var contentOffset: CGPoint {
-        get { super.contentOffset }
-        set { super.contentOffset = CGPoint(x: newValue.x, y: pagingOffset ?? newValue.y) }
+    // Section zero absorbs leading page changes without moving the
+    // coordinate system that UIKit is dragging or decelerating through.
+    static let spacer = IndexPath(row: 0, section: 0)
+    static let messages = 1
+    var visibleMessages: [IndexPath]? {
+        indexPathsForVisibleRows?.filter { $0.section == Self.messages }
+    }
+    func message(at point: CGPoint) -> IndexPath? {
+        guard let path = indexPathForRow(at: point), path.section == Self.messages else { return nil }
+        return path
     }
 
     // Deliver a press immediately, but let a vertical pan cancel it
@@ -193,6 +212,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var layingOut = false
     private var width: CGFloat = 0
     private var contentHeight: CGFloat = 0
+    private var leading = JournalViewport.reserve
     private var layouts = [JournalLayout]()
     // One recently evicted edge (at most 40 short messages) handles a
     // reversal. Reuse still requires the identical entry and neighbors.
@@ -280,6 +300,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         table.sectionHeaderTopPadding = 0
         table.alwaysBounceVertical = true
         table.register(JournalCell.self, forCellReuseIdentifier: "message")
+        table.register(JournalCell.self, forCellReuseIdentifier: "richMessage")
         table.register(JournalDocumentRow.self, forCellReuseIdentifier: "document")
         table.delegate = self
         table.dataSource = self
@@ -691,7 +712,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         layoutPage()
     }
 
-    private var bottom: CGFloat { max(-insets.top, contentHeight - table.bounds.height + insets.bottom) }
+    private var bottom: CGFloat { max(-insets.top, leading + contentHeight - table.bounds.height + insets.bottom) }
     // SQLite, sync and anchors stay chronological. Only the table's visual
     // order and its paging edges flip for the newest-first document index.
     private var indexOpen: Bool { documents != nil }
@@ -723,13 +744,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func readingAnchor() -> Anchor? {
-        guard let path = table.indexPathsForVisibleRows?.first(where: { rows.indices.contains($0.row) }) else { return nil }
+        guard let path = table.visibleMessages?.first(where: { rows.indices.contains($0.row) }) else { return nil }
         return (rows[oppositeIndex(path.row)].id, contentTop(path) - table.contentOffset.y)
     }
 
     private func restore(_ anchor: Anchor) {
         guard let position = rows.firstIndex(where: { $0.id == anchor.id }) else { return }
-        let path = IndexPath(row: oppositeIndex(position), section: 0)
+        let path = IndexPath(row: oppositeIndex(position), section: JournalTable.messages)
         setOffset(contentTop(path) - anchor.y)
     }
 
@@ -808,7 +829,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let controls = indexOpen ? max(jumpClearance, notice.clearance) + 5 : notice.clearance + 12
         let foot = table.bounds.height - footer.minY + controls
         let top = indexOpen ? safeTop + 49 : max(safeTop + 54, table.bounds.height - foot - contentHeight)
-        let updated = UIEdgeInsets(top: top, left: 0, bottom: foot, right: 0)
+        let updated = UIEdgeInsets(top: top - leading, left: 0, bottom: foot, right: 0)
         if insets != updated {
             cancelTravel()
             insets = updated
@@ -894,7 +915,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt path: IndexPath) {
-        guard !indexOpen, rows.indices.contains(path.row), rows[path.row].needsSpeech else { return }
+        guard path.section == JournalTable.messages, !indexOpen, rows.indices.contains(path.row), rows[path.row].needsSpeech else { return }
         scheduleSpeech()
     }
 
@@ -925,7 +946,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 else {
                     guard acceptsSpeech, isCurrent else { return }
                     if fetching || table.isTracking || table.isDecelerating { continue }
-                    if !indexOpen, let path = table.indexPathsForVisibleRows?.last(where: {
+                    if !indexOpen, let path = table.visibleMessages?.last(where: {
                         self.rows.indices.contains($0.row) && self.rows[$0.row].needsSpeech &&
                             !self.speechFailures.contains(self.rows[$0.row].event.id)
                     }) {
@@ -968,7 +989,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     rows[i].localSpeech = result.localSpeech
                     layouts[i].row.localSpeech = result.localSpeech
                     if result.transcript != nil,
-                       let cell = table.cellForRow(at: IndexPath(row: i, section: 0)) as? JournalCell {
+                       let cell = table.cellForRow(at: IndexPath(row: i, section: JournalTable.messages)) as? JournalCell {
                         cell.display(layouts[i], store: store, host: self)
                     }
                 } catch {
@@ -987,7 +1008,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func resizeEntry(_ index: Int, speech: Bool = false) {
-        let path = IndexPath(row: index, section: 0)
+        let path = IndexPath(row: index, section: JournalTable.messages)
         let previous = layouts[index]
         let start = table.contentOffset.y
         let top = table.rectForRow(at: path).minY - start
@@ -1058,21 +1079,26 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         initial = false
         UIView.performWithoutAnimation {
             if let page {
-                func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: 0) }
+                func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: JournalTable.messages) }
                 table.beginUpdates()
                 table.deleteRows(at: page.deleted.map(path), with: .none)
                 table.insertRows(at: page.inserted.map(path), with: .none)
-                // All heights are known. Keep the first surviving bubble at
-                // its screen coordinate until UIKit commits the new indices.
+                // Changing contentOffset during a flick only lasts until its
+                // next frame. Move the leading boundary by the opposite
+                // amount so surviving bubbles retain their absolute Y.
                 if let anchor, let position = rows.firstIndex(where: { $0.id == anchor.id }) {
                     let i = oppositeIndex(position)
                     let top = (0..<i).reduce(CGFloat.zero) { $0 + (documents?.size(at: $1) ?? layouts[$1].height) }
                     let gap = documents?.heading(at: i) ?? layouts[i].bubbleFrame.minY
-                    table.pagingOffset = min(bottom, max(-insets.top, top + gap - anchor.y))
+                    let next = JournalViewport.origin(before: before, contentTop: top + gap, screenY: anchor.y)
+                    if next != leading {
+                        leading = next
+                        table.reloadRows(at: [JournalTable.spacer], with: .none)
+                    }
                 }
                 table.endUpdates()
+                updateInsets()
                 table.layoutIfNeeded()
-                table.pagingOffset = nil
                 if let first = page.retained.first, let last = page.retained.last {
                     let changesTop = page.inserted.lowerBound == 0 || !page.deleted.isEmpty
                     let changesBottom = page.inserted.lowerBound != 0 || !page.deleted.isEmpty
@@ -1080,10 +1106,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     if last != first && !index && changesBottom { refreshBoundary(last) }
                 }
             } else if append {
-                table.insertRows(at: [IndexPath(row: rows.count-1, section: 0)], with: .none)
+                table.insertRows(at: [IndexPath(row: rows.count-1, section: JournalTable.messages)], with: .none)
                 if rows.count >= 2 {
                     let index = rows.count - 2
-                    if let cell = table.cellForRow(at: IndexPath(row: index, section: 0)) as? JournalCell {
+                    if let cell = table.cellForRow(at: IndexPath(row: index, section: JournalTable.messages)) as? JournalCell {
                         cell.display(layouts[index], store: store, host: self)
                     }
                 }
@@ -1094,7 +1120,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             // creates cells, so the old offset never binds a second viewport.
             updateInsets()
             if let reveal, let index = rows.firstIndex(where: { $0.id == reveal }) {
-                let path = IndexPath(row: oppositeIndex(index), section: 0)
+                let path = IndexPath(row: oppositeIndex(index), section: JournalTable.messages)
                 let y = contentTop(path)
                 let height = table.rectForRow(at: path).maxY - y
                 let top = safeTop + 54
@@ -1139,13 +1165,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         updateJump()
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+    func numberOfSections(in tableView: UITableView) -> Int { 2 }
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        section == JournalTable.messages ? rows.count : 1
+    }
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        documents?.size(at: indexPath.row) ?? layouts[indexPath.row].height
+        if indexPath == JournalTable.spacer { return leading }
+        return documents?.size(at: indexPath.row) ?? layouts[indexPath.row].height
     }
     // Preserve the cell and its playback when a neighbor changes.
     private func refreshBoundary(_ index: Int) {
-        let cell = table.cellForRow(at: IndexPath(row: index, section: 0))
+        let cell = table.cellForRow(at: IndexPath(row: index, section: JournalTable.messages))
         if let message = cell as? JournalCell {
             message.display(layouts[index], store: store, host: self)
         } else if let document = cell as? JournalDocumentRow, let documents {
@@ -1160,13 +1190,25 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if indexPath == JournalTable.spacer {
+            let spacer = tableView.dequeueReusableCell(withIdentifier: "spacer")
+                ?? UITableViewCell(style: .default, reuseIdentifier: "spacer")
+            spacer.backgroundColor = .clear
+            spacer.isUserInteractionEnabled = false
+            spacer.isAccessibilityElement = false
+            spacer.accessibilityElementsHidden = true
+            return spacer
+        }
         if let documents {
             let cell = tableView.dequeueReusableCell(withIdentifier: "document", for: indexPath) as! JournalDocumentRow
             showDocument(cell, at: indexPath.row, in: documents)
             return cell
         }
-        let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
+        // Avoid building and discarding a UITextView every time a link
+        // or a fallback script follows a plain text bubble.
         let layout = layouts[indexPath.row]
+        let reuse = layout.usesTextView ? "richMessage" : "message"
+        let cell = tableView.dequeueReusableCell(withIdentifier: reuse, for: indexPath) as! JournalCell
         cell.display(layout, store: store, host: self)
         cell.onExpand = { [weak self] event in self?.expand(event) }
         cell.onOpen = { [weak self] row in
@@ -1225,6 +1267,21 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func fadeDay() {
         endScroll()
+        // Recenter only while stationary, well before the next gesture
+        // could exhaust the reserve. This never fetches or reloads entries.
+        if abs(leading - JournalViewport.reserve) > JournalViewport.reserve / 2,
+           !layingOut, !table.isTracking, !table.isDecelerating, let anchor = readingAnchor() {
+            layingOut = true
+            UIView.performWithoutAnimation {
+                leading = JournalViewport.reserve
+                table.reloadRows(at: [JournalTable.spacer], with: .none)
+                updateInsets()
+                restore(anchor)
+                table.layoutIfNeeded()
+            }
+            lastOffset = table.contentOffset.y
+            layingOut = false
+        }
         dayFade?.cancel()
         guard !UIAccessibility.isVoiceOverRunning else { return }
         dayFade = Task { [weak self] in
@@ -1288,8 +1345,20 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let drop = combined.count - next.count
                 let change = JournalPageChange(count: rows.count, adding: combined.count - rows.count,
                                                dropping: drop, atTop: newer == indexOpen)
-                let prepared = await prepareLayouts(next, change: change, ticket: ticket)
+                var prepared = await prepareLayouts(next, change: change, ticket: ticket)
                 guard ticket == request else { return }
+                if table.isTracking || table.isDragging || table.isDecelerating {
+                    let height = prepared?.reduce(CGFloat.zero) { $0 + $1.height }
+                        ?? (indexOpen ? JournalDocuments(next, traits: traitCollection).total : .infinity)
+                    if JournalViewport.needsIdle(leading: leading, oldHeight: contentHeight, newHeight: height) {
+                        let version = measurement
+                        while table.isTracking || table.isDragging || table.isDecelerating {
+                            try await Task.sleep(for: .milliseconds(32))
+                            guard ticket == request else { return }
+                        }
+                        if measurement != version { prepared = nil }
+                    }
+                }
                 // The user may have reversed while we measured. Installing
                 // a distant page here would clamp a live overscroll as the
                 // reading anchor is restored. Let the next inward drag retry.
@@ -1298,7 +1367,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 if (newer == indexOpen ? below : above) < -0.5 { return }
                 // A resize or a programmatic scroll may also have brought
                 // the opposite edge on screen. Never evict visible rows.
-                if drop > 0, table.indexPathsForVisibleRows?.contains(where: { path in
+                if drop > 0, table.visibleMessages?.contains(where: { path in
                     let index = oppositeIndex(path.row)
                     return newer ? index < drop : index >= rows.count - drop
                 }) == true { return }
@@ -1355,7 +1424,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func jumpPositions() -> [JumpRow] {
-        (table.indexPathsForVisibleRows ?? []).compactMap { path in
+        (table.visibleMessages ?? []).compactMap { path in
             guard rows.indices.contains(path.row), let cell = table.cellForRow(at: path) else { return nil }
             let frame = table.rectForRow(at: path).offsetBy(dx: 0, dy: -table.bounds.minY)
             return (rows[oppositeIndex(path.row)].event, contentTop(path) - table.bounds.minY, frame, cell)
@@ -1382,7 +1451,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func markLanding(_ message: String?, passage: JournalPassage?) {
         guard let message, landedMessage == message, isCurrent, presentedViewController == nil,
               let index = rows.firstIndex(where: { $0.id == message }) else { return }
-        let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: 0))
+        let hit = table.cellForRow(at: IndexPath(row: oppositeIndex(index), section: JournalTable.messages))
         (hit as? JournalCell)?.indicate(passage)
         (hit as? JournalDocumentRow)?.indicate()
     }
@@ -1518,7 +1587,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if force || target != nil { navigationIntent &+= 1 }
         let intent = navigationIntent
         let pinned = target == nil && (force || atLatest)
-        let center = target ?? (pinned ? nil : table.indexPathsForVisibleRows?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
+        let center = target ?? (pinned ? nil : table.visibleMessages?.first.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil })
         request += 1
         let ticket = request
         fetch = .refresh(kind: kind)
@@ -1618,7 +1687,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 // current place in the conversation, even across filters.
                 if let i = rows.firstIndex(where: { $0.id == target.message }), !indexOpen {
                     cancelPage()
-                    let path = IndexPath(row: i, section: 0)
+                    let path = IndexPath(row: i, section: JournalTable.messages)
                     let top = safeTop + 54
                     let foot = footer.minY - notice.clearance - 10
                     let frame = layouts[i].bubbleFrame.offsetBy(dx: 0, dy: table.rectForRow(at: path).minY)
@@ -2007,7 +2076,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func offerPreview(for row: JournalEntry, urls: [URL]) {
         guard let index = rows.firstIndex(where: { $0.event.id == row.event.id }) else { return }
         let allowed = JournalLinkPreviews.candidates(in: row.body.text)
-        let rect = table.rectForRow(at: IndexPath(row: index, section: 0)).intersection(table.bounds)
+        let rect = table.rectForRow(at: IndexPath(row: index, section: JournalTable.messages)).intersection(table.bounds)
         previewSheet(urls.filter { allowed.contains($0) }, source: table, rect: rect) { [weak self] url in
             guard let self, isCurrent, UIApplication.shared.applicationState == .active,
                   rows.contains(where: { $0.event.id == row.event.id }) else { return }
@@ -2137,7 +2206,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         let offset = table.contentOffset.y
         let line = y + offset
         guard floatingDay.alpha > 0, !indexOpen, !rows.isEmpty, !table.isHidden,
-              let path = table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: line)),
+              let path = table.message(at: CGPoint(x: table.bounds.midX, y: line)),
               layouts.indices.contains(path.row), rows.indices.contains(path.row) else {
             floatingDay.isHidden = true
             return
@@ -2177,13 +2246,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         // A result at the first or last scroll position may not be centered.
         // Keep its month selected until the reader starts another scroll.
         let focused = landedMessage.flatMap { message in
-            table.indexPathsForVisibleRows?.first { path in
+            table.visibleMessages?.first { path in
                 guard rows.indices.contains(path.row), rows[oppositeIndex(path.row)].id == message else { return false }
                 let frame = table.rectForRow(at: path).offsetBy(dx: 0, dy: -table.contentOffset.y)
                 return frame.maxY > header.frame.maxY && frame.minY < footer.minY
             }
         }
-        let visible = focused ?? table.indexPathForRow(at: CGPoint(x: table.bounds.midX, y: middle + table.contentOffset.y))
+        let visible = focused ?? table.message(at: CGPoint(x: table.bounds.midX, y: middle + table.contentOffset.y))
         let anchor = visible.flatMap { rows.indices.contains($0.row) ? rows[oppositeIndex($0.row)].event : nil }
         let picker = JournalCalendar(store: store, kind: currentKind, anchor: stamp ?? anchor ?? rows.last?.event)
         picker.pick = { [weak self] record in self?.revealResult(record) }

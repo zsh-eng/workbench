@@ -567,11 +567,13 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
 
     private func reveal(_ range: NSRange) {
         guard let text = editor?.textView, NSMaxRange(range) <= text.textStorage.length else { return }
+        editor?.revealDiagramSource(range)
         text.scrollRangeToVisible(range)
         guard range.length > 0, let from = text.position(from: text.beginningOfDocument, offset: range.location),
               let to = text.position(from: from, offset: range.length), let target = text.textRange(from: from, to: to) else { return }
-        for part in text.selectionRects(for: target) where part.rect.width > 0 {
-            let highlight = UIView(frame: part.rect)
+        let frames = editor?.tableHighlight(range).map { [$0] } ?? text.selectionRects(for: target).map(\.rect)
+        for frame in frames where frame.width > 0 {
+            let highlight = UIView(frame: frame)
             highlight.isUserInteractionEnabled = false
             highlight.backgroundColor = text.tintColor.withAlphaComponent(0.16)
             highlight.layer.cornerRadius = 3

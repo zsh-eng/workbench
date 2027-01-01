@@ -194,6 +194,43 @@ damaged cache triggers a fresh parse. The in-memory search index checks
 candidates against the source and pages excerpts 24 at a time. Note bodies
 and Loro snapshots remain authoritative.
 
+With live preview enabled, iOS uses TextKit paragraphs and a horizontal
+scroll view to display Markdown pipe tables in Notes, Journal documents
+and history. Tap a cell to edit its Markdown, then move the caret out of
+the table to see the preview again. Tap a link to follow it. Table sizing
+follows the web editor in `packages/markdown-editor/tables.ts`. Only the
+Markdown is saved. Tables inside code fences and tables over 64 columns,
+4,096 cells or 65,536 UTF-16 units stay in source form.
+
+Closed `mermaid` and `pele` fences render offline. Tap a diagram to zoom,
+then use the code button to edit its source. With the keyboard already
+open, tap a diagram to edit it directly. Move the caret outside the block
+to redraw it. Search exposes the matching source. History stays read-only.
+
+The build copies Damai’s pinned Pele bundle and license. A background
+queue runs Pele in JavaScriptCore with links and images disabled. Native
+Core Graphics and Core Text draw its geometry and labels. Only derived
+images are cached in memory. The renderer accepts a subset of SVG and
+CSS colors. Unsupported graphics, invalid syntax and oversized diagrams
+stay editable as text. Limits include 20,000 UTF-16 units of diagram
+source, 500 edges and a 4-megapixel drawing budget.
+
+For math, enclose inline TeX in `$…$` or `\(…\)`. Put display equations
+on their own lines using `$$…$$` or `\[…\]`. Tap inline math to edit.
+Tap a display equation to zoom or open its source. With the keyboard
+open, tapping either form edits it directly. Moving the caret outside
+restores the preview. Only the original Markdown goes into history and sync.
+
+The native build stages the web editor’s pinned KaTeX, font metrics,
+TTFs and license. JavaScriptCore runs KaTeX in the background without
+a browser. `MathLayout.js` reads KaTeX’s internal HTML tree to position
+glyphs and rules for Core Text and Core Graphics. Check the native math
+fixtures when updating KaTeX. The adapter supports common fractions,
+radicals, scripts, large operators and matrices. Unrecognized layouts,
+custom colors, tags, unsafe commands and invalid expressions stay as
+source. Inline previews use the editor’s 4,096 UTF-16 unit paragraph
+limit. Display blocks are limited to 16,384 units and 160 line breaks.
+
 Journal pairing is independent. A crash can lose typing since the most
 recent local checkpoint. Renaming a file does not rewrite Markdown links.
 
@@ -311,6 +348,47 @@ Before releasing, verify native dialogs, keyboard opening and dismissal,
 rotation, hardware shortcuts, IME composition, dark mode, process restart
 and export cancellation on each target device. Confirm offline reading
 after a restart with a synthetic vault and inspect the resulting ZIP.
+
+### Check native tables, diagrams and math
+
+Set `SIM` to the UDID of a booted iPhone simulator. From the repository
+root, run `bun run heavy sh apps/damai/native/tests/note-tables.sh`.
+An isolated app checks preview, link and cell hit testing, search,
+resizing, editing, undo and history with synthetic Markdown. It exercises
+the bundled diagram and equation renderers, themes and edits in long notes. The Apple
+suite also checks parsing, column sizing and incremental invalidation.
+
+### Reproduce Journal scrolling and voice playback
+
+Set `SIM` to the UDID of a booted iPhone simulator, then run from the repository root.
+Use the same device size, language, type size and runtime across comparisons.
+Run one performance test at a time.
+
+```sh
+xcrun simctl list devices booted
+bun run heavy sh apps/damai/native/tests/journal-benchmark.sh
+```
+
+The script builds an isolated Release app with a temporary SQLite database,
+no hub, and two synthetic 620-message fixtures. The repeating heights exercise
+the case where a page swap changes the visible indices but leaves the total
+height unchanged. Each run checks 19 page changes in both directions, including
+a reversal, and fails if a normal page changes the physical scroll offset,
+loses the reading anchor or recreates visible cells. During a flick UIKit can
+resume the old trajectory on the next frame even when the anchor looked right
+at commit time. The test also moves the leading spacer near its limit and
+checks that recentering at rest preserves the visible message and its position.
+
+Avoid accessibility queries while timing the list. They can cause
+UIKit to instantiate offscreen cells.
+
+Compare the distribution of the 384 `scroll_step` times in milliseconds for
+each fixture, then compare new text view counts. Each step includes layout and
+a Core Animation flush. The muted voice test exercises the real playback
+button, cancelled presses, immediate stops, pause, resume and simulated audio
+interruptions. It times release to the app's playback state and first progress
+update. Measure actual frame presentation and audible onset separately on a
+phone.
 
 ### Measure interaction latency
 

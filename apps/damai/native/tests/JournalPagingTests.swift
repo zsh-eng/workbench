@@ -191,7 +191,22 @@ enum JournalPagingTests {
         }
     }
 
+    private static func scrollOrigin() {
+        let base = JournalViewport.reserve
+        for shift in stride(from: -32000, through: 32000, by: 137) {
+            let top = CGFloat(32000 + shift)
+            let leading = JournalViewport.origin(before: base + 32015, contentTop: top, screenY: -15)
+            precondition(leading + top == base + 32000)
+        }
+        precondition(!JournalViewport.needsIdle(leading: base, oldHeight: 9500, newHeight: 9700))
+        precondition(JournalViewport.needsIdle(leading: base, oldHeight: 9500, newHeight: 40 * 2200))
+        precondition(JournalViewport.needsIdle(leading: base, oldHeight: 40 * 2200, newHeight: 9500))
+        precondition(JournalViewport.needsIdle(leading: 1200, oldHeight: 9500, newHeight: 9700))
+        precondition(JournalViewport.origin(before: base, contentTop: 88000, screenY: 0) == base)
+    }
+
     static func main() {
+        scrollOrigin()
         paging()
         messageMenu()
         bubbleSizing()

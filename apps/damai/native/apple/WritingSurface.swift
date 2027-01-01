@@ -66,6 +66,10 @@ private final class CalloutView: UIView {
     }
 }
 
+private final class TypesetPreview: UIImageView {
+    var art: NoteTypeset?
+}
+
 // These marks live in the scrolling content, behind UIKit's caret and
 // selection. Lay them out after UIKit updates this frame's text fragments.
 private final class WritingMarks: UIView {
@@ -73,12 +77,53 @@ private final class WritingMarks: UIView {
     private var boxes: [CalloutView] = []
     var images: [NoteArtwork] = []
     private var previews: [NotePreview] = []
+    private var tables = [ObjectIdentifier: NoteTableView]()
+    private var diagrams = [TypesetPreview]()
+
+    func diagram(at point: CGPoint) -> TypesetPreview? {
+        diagrams.first { $0.frame.contains(point) }
+    }
+
+    func reveal(_ range: NSRange, in editor: UITextView) -> CGRect? {
+        for table in tables.values {
+            if let frame = table.reveal(range) { return table.convert(frame, to: editor) }
+        }
+        return nil
+    }
+
+    func cell(at point: CGPoint, in editor: UITextView) -> NoteTableHit? {
+        for table in tables.values where table.frame.contains(point) {
+            return table.cell(at: table.convert(point, from: editor))
+        }
+        return nil
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let editor = superview as? UITextView, let dots = layer as? CAShapeLayer else { return }
         var count = 0
-        let visible = NoteTypography.paintMarks(in: editor, on: dots) { [self] index, start, frame in
+        var charts = 0
+        var bands = [ObjectIdentifier: [NoteTableBand]]()
+        let visible = NoteTypography.paintMarks(in: editor, on: dots, table: { band in
+            bands[ObjectIdentifier(band.mark.layout), default: []].append(band)
+        }, diagram: { [self] diagram, start, frame in
+            guard let image = diagram.image() else { return }
+            if charts == diagrams.count {
+                let preview = TypesetPreview()
+                preview.contentMode = .scaleAspectFit
+                preview.isAccessibilityElement = true
+                addSubview(preview)
+                diagrams.append(preview)
+            }
+            let preview = diagrams[charts]
+            preview.art = diagram
+            preview.accessibilityIdentifier = diagram.math ? (diagram.inline ? "note.inlineMath" : "note.equation") : "note.diagram"
+            preview.accessibilityLabel = diagram.math ? "Equation, " + diagram.source : "Mermaid diagram"
+            preview.frame = frame
+            preview.image = image
+            preview.tag = start
+            charts += 1
+        }) { [self] index, start, frame in
             guard images.indices.contains(index) else { return }
             if count == previews.count {
                 let image = NotePreview()
@@ -96,6 +141,19 @@ private final class WritingMarks: UIView {
             count += 1
         }
         UIView.performWithoutAnimation {
+            for (key, table) in tables where bands[key] == nil {
+                table.removeFromSuperview()
+                tables[key] = nil
+            }
+            for (key, visibleRows) in bands {
+                let table = tables[key] ?? NoteTableView(visibleRows[0].mark.layout)
+                if table.superview == nil {
+                    editor.addSubview(table)
+                    tables[key] = table
+                }
+                table.display(visibleRows)
+            }
+            while diagrams.count > charts { diagrams.removeLast().removeFromSuperview() }
             while previews.count > count { previews.removeLast().removeFromSuperview() }
             while boxes.count > visible.count { boxes.removeLast().removeFromSuperview() }
             for (index, box) in visible.enumerated() {
@@ -171,11 +229,13 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
     private let size, lineHeight: CGFloat
     private var live: Bool
     private var dirty: NSRange?
+    private var sourceVersion = 0
     private var scheduled = false
     private var openingInset: CGFloat = 0
     private enum Tap {
         case link(String, String, NSRange)
         case image(UIImage, NativeNote)
+        case diagram(TypesetPreview)
         case caret(Int)
     }
     private var pendingTap: Tap?
@@ -286,6 +346,24 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         }
     }
 
+    func revealDiagramSource(_ range: NSRange) {
+        guard live, range.length > 0 else { return }
+        typography.revealDiagramSource(range)
+        refresh()
+    }
+
+    func tableHighlight(_ range: NSRange) -> CGRect? {
+        guard live, range.length > 0, let editor = textView as? WritingTextView else { return nil }
+        editor.layoutIfNeeded()
+        if typography.needsViewport(in: editor) {
+            refresh()
+            editor.scrollRangeToVisible(range)
+            editor.layoutIfNeeded()
+        }
+        editor.marks.layoutIfNeeded()
+        return editor.marks.reveal(range, in: editor)
+    }
+
     func setLive(_ enabled: Bool) {
         guard enabled != live else { return }
         pendingTap = nil
@@ -302,6 +380,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         guard let storage = notification.object as? NSTextStorage,
               storage.editedMask.contains(.editedCharacters) else { return }
         pendingTap = nil
+        sourceVersion &+= 1
         let edit = storage.editedRange
         typography.shiftImages(edit, delta: storage.changeInLength)
         onReplacement?(edit, storage.changeInLength, storage.mutableString)
@@ -333,6 +412,7 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
         guard textView.markedTextRange == nil else { return }
         let edit = dirty
         dirty = nil
+        typography.onDiagramChange = { [weak self] in self?.scheduleRefresh() }
         typography.apply(to: textView, font: font, size: size, lineHeight: lineHeight,
                          live: live, reading: reading, editedRange: edit)
         if openingInset != typography.openingInset {
@@ -362,6 +442,20 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
               !UIAccessibility.isVoiceOverRunning else { return false }
         let point = touch.location(in: textView)
         let marks = (textView as? WritingTextView)?.marks
+        if let diagram = marks?.diagram(at: point), diagram.tag < textView.textStorage.length {
+            let edit = !reading && (textView.isFirstResponder || diagram.art?.inline == true)
+            pendingTap = edit ? .caret(diagram.tag) : .diagram(diagram)
+            return true
+        }
+        if let cell = marks?.cell(at: point, in: textView) {
+            guard cell.range.location >= 0, NSMaxRange(cell.range) <= textView.textStorage.length else { return false }
+            if onLink != nil, let link = cell.link {
+                pendingTap = .link(link.target, link.syntax, cell.range)
+            } else if !reading && textView.isEditable {
+                pendingTap = .caret(cell.range.location)
+            }
+            return pendingTap != nil
+        }
         if onImage != nil, !textView.isFirstResponder, let (image, file) = marks?.image(at: point) {
             pendingTap = .image(image, file)
             return true
@@ -394,11 +488,37 @@ final class WritingSurface: UIView, UITextViewDelegate, UIGestureRecognizerDeleg
             onLink?(target, syntax, range)
         case .image(let image, let file):
             onImage?(image, file)
-        case .caret(let index):
-            if textView.becomeFirstResponder() {
-                textView.selectedRange = NSRange(location: index, length: 0)
+        case .diagram(let preview):
+            guard let image = preview.image, preview.window != nil else { return }
+            var responder: UIResponder? = self
+            while let current = responder {
+                if let host = current as? UIViewController {
+                    let target = preview.tag
+                    let version = sourceVersion
+                    let edit: (() -> Void)? = reading ? nil : { [weak self] in
+                        // Rotation or appearance changes can replace the preview
+                        // while zoomed. Only changes to the source invalidate its anchor.
+                        guard let self, self.window != nil, self.sourceVersion == version,
+                              self.live, self.dirty == nil else { return }
+                        self.placeCaret(target)
+                    }
+                    let math = preview.art?.math == true
+                    NoteMedia.present(from: host, name: math ? "Equation" : "Diagram", image: image,
+                                      source: preview, diagram: true, edit: edit)
+                    return
+                }
+                responder = current.next
             }
+        case .caret(let index):
+            placeCaret(index)
         }
+    }
+
+    private func placeCaret(_ index: Int) {
+        guard textView.isEditable, index <= textView.textStorage.length, textView.becomeFirstResponder() else { return }
+        textView.selectedRange = NSRange(location: index, length: 0)
+        refresh()
+        textView.scrollRangeToVisible(textView.selectedRange)
     }
 
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem,

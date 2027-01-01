@@ -193,6 +193,17 @@ enum NoteTypographyTests {
         let selected = plan(viewport: viewport, selection: NSRange(location: 0, length: text.length))
         check(selected.reduce(0) { $0 + $1.length } < 2400)
         check(plan(reset: true, live: false).isEmpty && !window.contains(middle))
+        let tallTable = ("a|b\n---|---\n" + String(repeating: "one|two\n", count: 2000)) as NSString
+        let middleRows = NSRange(location: 8000, length: 200)
+        let caret = NSRange(location: 8010, length: 0)
+        for editing in [true, false] {
+            let paint = window.plan(tallTable, edit: nil, old: editing ? nil : caret, selection: editing ? caret : nil,
+                                    caret: 8010, viewport: middleRows, reset: editing, live: true,
+                                    blocks: [NSRange(location: 0, length: tallTable.length)])
+            check(paint.reduce(0) { $0 + $1.length } < 1400)
+            check(window.missing(in: middleRows) == nil)
+            check(!window.contains(12_000))
+        }
         let shortLines = String(repeating: "\n", count: 100_000) as NSString
         check(NoteWindow.neighborhood(shortLines, at: 50_000).length < 100)
         let oneLine = String(repeating: "a", count: 100_000) as NSString
