@@ -1,0 +1,7 @@
+/build/
+/probe-logs/
+/.fuji-bt-state.json*
+__pycache__/
+xcuserdata/
+*.xcworkspace/
+/ios/Signing.local.xcconfig

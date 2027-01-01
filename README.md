@@ -12,6 +12,7 @@ A monorepo for personal apps and shared local-first software.
 | [apps/reader](apps/reader/README.md)                                   | Web EPUB Reader (React, IndexedDB, Cloudflare static Worker).               |
 | [apps/spaced2](apps/spaced2/README.md)                                 | Spaced flashcards, FSRS scheduling, local review and sync.                  |
 | [apps/arctic](apps/arctic/README.md)                                   | Arctic native iOS/Mac article reader, share extension, and web app.         |
+| [apps/keeps](apps/keeps/README.md)                                     | Keeps native iPhone and Mac photo browser for Fujifilm cameras.             |
 | [apps/med](apps/med/README.md)                                         | Local Git review host, file navigation, and agent threads.                  |
 | [apps/sync-backup](apps/sync-backup/README.md)                         | `wb` CLI for local Workbench backup mirror and Arctic/Spaced CLI saves.     |
 | [apps/podcast-lab](apps/podcast-lab/README.md)                         | Undertone local podcast library, transcription, and loopback player.        |
