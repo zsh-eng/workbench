@@ -98,11 +98,12 @@ export function ComposerBanner({
   );
 }
 
+const permissionInset = "10px";
 const styles = stylex.create({
   stack: { minHeight: 0, display: "flex", flexDirection: "column", gap: 8 },
   // As classic Med's permission request: a raised card with an accent hairline.
   permission: {
-    padding: 10,
+    padding: permissionInset,
     borderRadius: radius.lg,
     backgroundColor: tokens.raised,
     boxShadow: `inset 0 0 0 1px ${tokens.accentLine}`,
@@ -122,7 +123,13 @@ const styles = stylex.create({
     wordBreak: "break-all",
   },
   options: { display: "flex", gap: 6, flexWrap: "wrap" },
-  option: { height: 26, paddingBlock: 0, paddingInline: 10, fontSize: 12 },
+  option: {
+    borderRadius: `calc(${radius.lg} - ${permissionInset})`,
+    height: 26,
+    paddingBlock: 0,
+    paddingInline: 10,
+    fontSize: 12,
+  },
   // A line on the thread's text edge: 10 pixels in from the bar that holds it.
   hint: { paddingInline: 10, fontSize: 12, lineHeight: 1.5, color: tokens.muted },
   external: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 },

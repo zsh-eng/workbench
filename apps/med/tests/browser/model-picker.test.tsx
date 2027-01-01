@@ -85,3 +85,49 @@ test("on the new thread page, the agents come first in the picker; each shows it
   expect(panel.getByRole("combobox", { name: "Search models" }).query()).toBeNull();
   expect(panel.getByRole("option").elements()).toHaveLength(0);
 });
+
+test("the effort selection follows both the track and popup corners across themes", async () => {
+  initializeTheme();
+  mount = document.createElement("div");
+  document.body.append(mount);
+  root = createRoot(mount);
+  root.render(
+    <ModelPicker
+      models={AGENTS.claude}
+      model="opus"
+      onModel={() => {}}
+      levels={{
+        label: "Effort",
+        value: "low",
+        options: [
+          { value: "low", name: "Low" },
+          { value: "high", name: "High" },
+        ],
+        onChange: () => {},
+      }}
+    />,
+  );
+  await userEvent.click(page.getByRole("combobox", { name: "Model", exact: true }));
+  const group = page.getByRole("radiogroup", { name: "Effort" });
+  await expect.element(group).toBeVisible();
+  const track = group.element();
+  const popup = page.getByRole("dialog", { name: "Model" }).element();
+  const pill = track.querySelector('[aria-hidden="true"]')!;
+  const radius = (el: Element) => parseFloat(getComputedStyle(el).borderBottomLeftRadius);
+  const style = document.documentElement.style;
+  const saved = style.getPropertyValue("--med-round");
+  try {
+    for (const factor of [1.4, 1, 0.3]) {
+      style.setProperty("--med-round", String(factor));
+      const inset = (container: Element) => {
+        const css = getComputedStyle(container);
+        return parseFloat(css.borderBottomWidth) + parseFloat(css.paddingBottom);
+      };
+      expect(radius(popup)).toBeCloseTo(12 * factor);
+      expect(radius(track)).toBeCloseTo(Math.max(0, radius(popup) - inset(popup)));
+      expect(radius(pill)).toBeCloseTo(Math.max(0, radius(track) - inset(track)));
+    }
+  } finally {
+    style.setProperty("--med-round", saved);
+  }
+});

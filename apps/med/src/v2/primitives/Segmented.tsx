@@ -38,15 +38,15 @@ export function Segmented<Value extends string>({
 
 const NARROW = "@media (max-width: 640px)";
 
-// Classic Med's values at Codex's 1.4 rounding: an 8px ring, 6px choices.
+const inset = "2px";
 const styles = stylex.create({
   group: {
     display: "flex",
     maxWidth: "100%",
-    padding: 2,
+    padding: inset,
     gap: 2,
     overflowX: "auto",
-    borderRadius: "11.2px",
+    borderRadius: radius.segment,
     backgroundColor: tokens.fill,
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,
   },
@@ -57,7 +57,7 @@ const styles = stylex.create({
     paddingBlock: 0,
     paddingInline: { default: 11, [NARROW]: 8 },
     borderWidth: 0,
-    borderRadius: radius.sm,
+    borderRadius: `calc(${radius.segment} - ${inset})`,
     backgroundColor: "transparent",
     color: { default: tokens.muted, ":hover": tokens.text },
     fontFamily: font.ui,

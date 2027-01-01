@@ -1353,8 +1353,8 @@ const styles = stylex.create({
     backgroundColor: tokens.accent,
   },
   positioner: { zIndex: 60 },
-  menu: { minWidth: 180, width: "max-content", borderRadius: 12 },
-  item: { borderRadius: 8, whiteSpace: "nowrap" },
+  menu: { minWidth: 180, width: "max-content", "--med-popup-radius": "12px" },
+  item: { whiteSpace: "nowrap" },
   key: { color: tokens.faint, fontFamily: tokens.ui, fontSize: 12 },
   sep: { height: 1, marginBlock: 4, marginInline: 6, backgroundColor: tokens.line },
 });

@@ -248,6 +248,7 @@ export function SettingProblem({ settings }: { settings: ComposerSettings }) {
 const touch = "@media (pointer: coarse)";
 // At this width the five 40px buttons leave under 112px for settings.
 const smallTools = "@container (max-width: 312px)";
+const sheetInset = "6px";
 const styles = stylex.create({
   bar: {
     display: "flex",
@@ -310,7 +311,8 @@ const styles = stylex.create({
     maxHeight: "min(340px,var(--available-height))",
     overflowY: "auto",
     boxSizing: "border-box",
-    padding: 6,
+    padding: sheetInset,
+    "--med-setting-radius": `calc(${radius.md} - ${sheetInset})`,
     backgroundColor: tokens.menu,
     borderRadius: radius.md,
     boxShadow: tokens.shadowPop,

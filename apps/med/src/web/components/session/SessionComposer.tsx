@@ -1170,7 +1170,7 @@ const styles = stylex.create({
     gap: 8,
     paddingBlock: 4,
     paddingInline: 6,
-    borderRadius: `calc(6px * ${tokens.round})`,
+    borderRadius: "var(--med-popup-inner)",
     color: tokens.muted,
     fontSize: 12,
     cursor: "pointer",

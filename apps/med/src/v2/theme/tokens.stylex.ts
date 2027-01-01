@@ -155,14 +155,18 @@ export const font = stylex.defineConsts({
   mono: '"Paper Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
 });
 
-/** Corner radii, concentric from a chip to a card: classic Med's 5, 6, 10,
- * 12 and 16 pixel corners at Codex's 1.4 rounding. A list row keeps 8. */
+/** Scale the outer shape only. Derive an inset fill's radius by subtracting
+ * its actual distance from the outer edge, including any layout border. */
 export const radius = stylex.defineConsts({
   xs: "7px",
   sm: "8.4px",
   row: "8px",
+  segment: "11.2px",
+  menu: "12px",
+  panels: "12.6px",
   md: "14px",
   lg: "16.8px",
+  palette: "19.6px",
   xl: "22.4px",
   pill: "999px",
 });

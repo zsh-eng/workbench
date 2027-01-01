@@ -300,12 +300,13 @@ export function ModelPicker({
                 role="radiogroup"
                 aria-label={levels.label}
                 aria-disabled={levels.disabled || undefined}
-                {...stylex.props(styles.levels, wrapLevels && styles.wrapLevels)}
+                {...stylex.props(ui.segmentTrack, styles.levels, wrapLevels && styles.wrapLevels)}
               >
                 {!wrapLevels && (
                   <span
                     aria-hidden="true"
                     {...stylex.props(
+                      ui.segmentSlider,
                       styles.levelPill,
                       styles.levelPosition(levels.options.length, levelIndex),
                     )}
@@ -324,6 +325,7 @@ export function ModelPicker({
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => option.value !== levels.value && levels.onChange(option.value)}
                     {...stylex.props(
+                      ui.segmentCorner,
                       styles.levelButton,
                       wrapLevels && styles.wrapLevel,
                       wrapLevels && option.value === levels.value && styles.chosenLevel,
@@ -407,7 +409,7 @@ const styles = stylex.create({
     height: { default: 32, "@media (pointer: coarse)": 40 },
     marginBottom: 4,
     paddingInline: 8,
-    borderRadius: `calc(7px * ${tokens.round})`,
+    borderRadius: "var(--med-popup-inner)",
     backgroundColor: tokens.fill,
     color: tokens.faint,
   },
@@ -485,8 +487,6 @@ const styles = stylex.create({
     display: "flex",
     flexShrink: 0,
     marginTop: 6,
-    padding: 2,
-    borderRadius: `calc(8px * ${tokens.round})`,
     backgroundColor: tokens.fill,
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,
   },
@@ -499,10 +499,6 @@ const styles = stylex.create({
   chosenLevel: { backgroundColor: tokens.segment, boxShadow: `0 0 0 1px ${tokens.lineStrong}` },
   levelPill: {
     position: "absolute",
-    top: 2,
-    bottom: 2,
-    left: 2,
-    borderRadius: `calc(6px * ${tokens.round})`,
     backgroundColor: tokens.segment,
     boxShadow: `0 0 0 1px ${tokens.lineStrong}, 0 1px 2px #0000001f`,
     transitionProperty: "transform",
@@ -521,7 +517,6 @@ const styles = stylex.create({
     height: { default: 28, "@media (pointer: coarse)": 40 },
     paddingInline: 2,
     borderWidth: 0,
-    borderRadius: `calc(6px * ${tokens.round})`,
     backgroundColor: "transparent",
     color: { default: tokens.faint, ":hover:not(:disabled)": tokens.text },
     font: "inherit",

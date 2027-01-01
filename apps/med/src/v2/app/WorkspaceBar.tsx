@@ -475,6 +475,8 @@ const narrow = "@container (max-width: 508px)";
 const short = "@container (max-width: 365px)";
 const minimal = "@container (max-width: 289px)";
 const tiny = "@container (max-width: 178px)";
+const menuInset = "4px";
+const panelInset = "2px";
 const styles = stylex.create({
   // Level with the sidebar's top row. The hairline at its foot is a shadow.
   bar: {
@@ -562,7 +564,7 @@ const styles = stylex.create({
     maxHeight: "calc(100dvh - var(--med-top-row) - 16px)",
     overflowY: "auto",
     maxWidth: "min(320px, calc(100vw - 16px))",
-    padding: 4,
+    padding: menuInset,
     borderRadius: radius.md,
     backgroundColor: tokens.menu,
     boxShadow: tokens.shadowPop,
@@ -591,7 +593,7 @@ const styles = stylex.create({
     height: 28,
     paddingBlock: 0,
     paddingInline: 8,
-    borderRadius: radius.sm,
+    borderRadius: `calc(${radius.md} - ${menuInset})`,
     justifyContent: "flex-start",
     gap: 8,
     fontSize: 12.5,
@@ -627,15 +629,19 @@ const styles = stylex.create({
     fontWeight: 450,
     color: tokens.muted,
   },
-  // Classic Med's 9px and 7px corners at Codex's 1.4 rounding.
   panels: {
     display: { default: "flex", [minimal]: "none" },
     gap: 2,
-    padding: 2,
+    padding: panelInset,
     marginLeft: 6,
     marginRight: { default: 10, [narrow]: 0 },
-    borderRadius: "12.6px",
+    borderRadius: radius.panels,
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,
   },
-  panelToggle: { transform: "none", width: 30, height: 28, borderRadius: "9.8px" },
+  panelToggle: {
+    transform: "none",
+    width: 30,
+    height: 28,
+    borderRadius: `calc(${radius.panels} - ${panelInset})`,
+  },
 });

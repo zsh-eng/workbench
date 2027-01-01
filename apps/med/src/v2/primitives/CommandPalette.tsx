@@ -7,7 +7,7 @@ import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 import { searchPalette, type MatchRange, type PalettePlugin } from "@/v2/behaviors/palette";
 import { focusWhileMounted, scrollIntoViewOnMount } from "@/v2/effects/focus";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
-import { font, tokens } from "@/v2/theme/tokens.stylex";
+import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 export type CommandPalettePlugin = PalettePlugin<V2IconName>;
 
@@ -350,6 +350,7 @@ function Matched({ text, ranges }: { text: string; ranges?: readonly MatchRange[
 // Classic Med's palette at Codex's 1.4 rounding. The glass, the section
 // labels, and each row's icon share one left edge, 18px in; all text starts
 // 46px in.
+const listInset = "6px";
 const styles = stylex.create({
   // The page dims behind the palette, from its own canvas.
   scrim: {
@@ -373,7 +374,7 @@ const styles = stylex.create({
     color: tokens.text,
     fontFamily: font.ui,
     fontSize: 13,
-    borderRadius: 19.6,
+    borderRadius: radius.palette,
     boxShadow: tokens.shadowPalette,
     overflow: "hidden",
     outline: "none",
@@ -417,7 +418,6 @@ const styles = stylex.create({
     letterSpacing: "-0.006em",
     "::placeholder": { color: tokens.faint },
   },
-  // Rows sit 6px in, so a row's corner and the palette's stay concentric.
   list: {
     flexGrow: 1,
     flexShrink: 1,
@@ -425,9 +425,9 @@ const styles = stylex.create({
     maxHeight: 412,
     overflowY: "auto",
     boxSizing: "border-box",
-    padding: 6,
+    padding: listInset,
     // The selected row stops above the fade at the foot.
-    scrollPaddingTop: 6,
+    scrollPaddingTop: listInset,
     scrollPaddingBottom: 44,
     outline: "none",
   },
@@ -464,7 +464,7 @@ const styles = stylex.create({
     paddingInlineStart: 12,
     paddingInlineEnd: 10,
     borderWidth: 0,
-    borderRadius: 11.2,
+    borderRadius: `calc(${radius.palette} - ${listInset})`,
     backgroundColor: "transparent",
     color: tokens.text,
     fontFamily: font.ui,

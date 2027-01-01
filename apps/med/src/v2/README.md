@@ -84,6 +84,10 @@ element in this folder.
 - Theme values come from `tokens` in `theme/tokens.stylex.ts`; radii, curves
   and type families from `radius`, `ease`, `font` there. Do not write a colour
   that a token has.
+- For nested corners use `max(0, outer radius − inset)`. Measure the inset
+  from the outer border edge to the inner fill, including borders and padding.
+  A shadow adds no layout inset. Scale the outer radius once and derive the
+  inner one from the same spacing value used for layout.
 - `ThemeScope` is the root of a surface and sets the theme. Scopes nest.
 - `Button`, `IconButton`, `FloatingPill` (`primitives/controls.tsx`) are the
   buttons. `xstyle` changes one for one place.

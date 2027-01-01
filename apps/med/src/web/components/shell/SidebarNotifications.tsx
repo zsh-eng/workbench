@@ -501,6 +501,6 @@ const styles = stylex.create({
   },
   moreShown: { opacity: 1 },
   positioner: { zIndex: 60 },
-  menu: { minWidth: 164, width: "max-content", borderRadius: 12 },
-  item: { borderRadius: 8, whiteSpace: "nowrap" },
+  menu: { minWidth: 164, width: "max-content", "--med-popup-radius": "12px" },
+  item: { whiteSpace: "nowrap" },
 });

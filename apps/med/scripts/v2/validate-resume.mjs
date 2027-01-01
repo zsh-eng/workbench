@@ -24,6 +24,30 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
   const key = (name) => page.keyboard.press(name);
   const field = dialog.getByRole("combobox");
   const option = dialog.getByRole("option").filter({ hasText: title });
+  // A single result sits against both bottom corners. Measure the actual
+  // border boxes so a padding, border or theme change cannot break the fit.
+  const checkCorners = async (size) => {
+    await dialog.getByRole("option").nth(1).waitFor({ state: "hidden", timeout: 4000 });
+    const aligned = await option.evaluate((row) => {
+      const shell = row.closest('[role="dialog"]');
+      const a = shell.getBoundingClientRect();
+      const b = row.getBoundingClientRect();
+      const outer = getComputedStyle(shell);
+      const inner = getComputedStyle(row);
+      const left =
+        parseFloat(outer.borderBottomLeftRadius) - parseFloat(inner.borderBottomLeftRadius);
+      const right =
+        parseFloat(outer.borderBottomRightRadius) - parseFloat(inner.borderBottomRightRadius);
+      const near = (x, y) => Math.abs(x - y) < 0.1;
+      return (
+        near(b.left - a.left, left) &&
+        near(a.right - b.right, right) &&
+        near(a.bottom - b.bottom, left) &&
+        near(a.bottom - b.bottom, right)
+      );
+    });
+    check(`${size} result and palette share their bottom corner centers`, aligned);
+  };
   const finds = () => count((r) => r.path === "/api/sessions/find");
   const adopts = () => count((r) => r.path === "/api/sessions/adopt");
   const enter = async () => {
@@ -39,6 +63,8 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
     "an older session shows project, agent and activity",
     /Claude Code.*tide.*1 mo ago/s.test(await option.innerText()),
   );
+  await field.fill("autumn");
+  await checkCorners("Desktop");
   await page.screenshot({ path: join(out, "resume-desktop.png"), scale: "css" });
   await field.fill("nothing matches these words");
   await dialog.getByText("No local sessions match", { exact: false }).waitFor({ timeout: 4000 });
@@ -65,6 +91,7 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
   await enter();
   await field.fill("autumn");
   await option.waitFor({ timeout: 4000 });
+  await checkCorners("Phone");
   await page.screenshot({ path: join(out, "resume-phone.png"), scale: "css" });
   check(
     "the phone palette fits",

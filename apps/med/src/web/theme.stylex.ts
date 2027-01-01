@@ -91,6 +91,16 @@ const fill12 = "color-mix(in srgb, var(--med-text, #ececef) 12%, transparent)";
 const paletteRule =
   "color-mix(in srgb, var(--med-line-from, var(--med-text, #ececef)) 7%, transparent)";
 
+// The theme scales outer corners. Borders and padding stay in CSS pixels.
+const popupRadius = `var(--med-popup-radius, calc(12px * ${tokens.round}))`;
+const popupBorder = "1px";
+const listInset = "6px";
+const paletteRadius = `calc(14px * ${tokens.round})`;
+// In a model popup the effort track is itself an inset surface.
+const trackRadius = `var(--med-popup-inner, calc(8px * ${tokens.round}))`;
+const trackInset = "2px";
+const segmentRadius = `max(0px, ${trackRadius} - ${trackInset})`;
+
 const delayedReveal = stylex.keyframes({
   from: { opacity: 0 },
   to: { opacity: 1 },
@@ -194,6 +204,14 @@ export const ui = stylex.create({
     outline: "none",
     boxShadow: { default: "none", ":focus": `0 0 0 3px ${tokens.accentSoft}` },
   },
+  segmentTrack: { padding: trackInset, borderRadius: trackRadius },
+  segmentCorner: { borderRadius: segmentRadius },
+  segmentSlider: {
+    top: trackInset,
+    bottom: trackInset,
+    left: trackInset,
+    borderRadius: segmentRadius,
+  },
   popup: {
     boxSizing: "border-box",
     minWidth: 200,
@@ -201,12 +219,12 @@ export const ui = stylex.create({
     maxHeight: "min(420px, 70vh)",
     overflowY: "auto",
     backgroundColor: tokens.menu,
-    borderWidth: 1,
+    borderWidth: popupBorder,
     borderStyle: "solid",
     borderColor: tokens.lineStrong,
-    // Rows sit 6 px in, so the popup's corner and a row's stay concentric.
-    borderRadius: `calc(12px * ${tokens.round})`,
-    padding: 6,
+    borderRadius: popupRadius,
+    "--med-popup-inner": `max(0px, ${popupRadius} - ${popupBorder} - ${listInset})`,
+    padding: listInset,
     boxShadow: tokens.shadow,
     color: tokens.text,
     fontFamily: tokens.ui,
@@ -222,7 +240,7 @@ export const ui = stylex.create({
     // Roomy rows, as in Claude's apps: easier to aim at, calmer to read.
     minHeight: 32,
     paddingInline: 10,
-    borderRadius: `calc(6px * ${tokens.round})`,
+    borderRadius: `var(--med-popup-inner, calc(6px * ${tokens.round}))`,
     cursor: "default",
     outline: "none",
     backgroundColor: {
@@ -260,7 +278,7 @@ export const ui = stylex.create({
     fontSize: 13,
     // As the window's shell: a palette is portalled outside it.
     WebkitFontSmoothing: "antialiased",
-    borderRadius: `calc(14px * ${tokens.round})`,
+    borderRadius: paletteRadius,
     // A one-pixel ring, a top highlight, and a deep soft shadow (themes.ts).
     boxShadow: tokens.paletteShadow,
     overflow: "hidden",
@@ -328,8 +346,8 @@ export const ui = stylex.create({
   paletteSegments: {
     display: "flex",
     flexShrink: 0,
-    padding: 2,
-    borderRadius: `calc(8px * ${tokens.round})`,
+    padding: trackInset,
+    borderRadius: trackRadius,
     backgroundColor: fill7,
   },
   paletteSegment: {
@@ -337,7 +355,7 @@ export const ui = stylex.create({
     height: 22,
     paddingInline: 9,
     fontSize: 12,
-    borderRadius: `calc(6px * ${tokens.round})`,
+    borderRadius: segmentRadius,
     backgroundColor: { default: "transparent", ":hover:not(:disabled)": "transparent" },
     color: { default: tokens.faint, ":hover:not(:disabled)": tokens.muted },
   },
@@ -402,9 +420,9 @@ export const ui = stylex.create({
     maxHeight: "min(412px, calc(88vh - 86px))",
     overflowY: "auto",
     boxSizing: "border-box",
-    padding: 6,
+    padding: listInset,
     // The selected row stops above the fade at the foot.
-    scrollPaddingTop: 6,
+    scrollPaddingTop: listInset,
     scrollPaddingBottom: 44,
     outline: "none",
     maskImage: {
@@ -451,7 +469,7 @@ export const ui = stylex.create({
     paddingInlineStart: 12,
     paddingInlineEnd: 10,
     borderWidth: 0,
-    borderRadius: `calc(8px * ${tokens.round})`,
+    borderRadius: `max(0px, ${paletteRadius} - ${listInset})`,
     backgroundColor: "transparent",
     color: tokens.text,
     fontFamily: tokens.ui,

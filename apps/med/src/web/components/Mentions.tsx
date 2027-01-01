@@ -221,7 +221,7 @@ const styles = stylex.create({
     paddingBlock: 4,
     paddingInline: 6,
     borderWidth: 0,
-    borderRadius: `calc(6px * ${tokens.round})`,
+    borderRadius: "var(--med-popup-inner)",
     backgroundColor: "transparent",
     color: tokens.muted,
     fontFamily: tokens.ui,

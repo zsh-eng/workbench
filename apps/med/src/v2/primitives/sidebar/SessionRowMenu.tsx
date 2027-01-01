@@ -5,7 +5,7 @@ import { focusMenu, menuKey } from "@/v2/primitives/menu-keys";
 import { Keycaps } from "@/v2/primitives/Keycaps";
 import { useDocumentEvent } from "@/v2/effects/use-event";
 import { Button } from "@/v2/primitives/controls";
-import { tokens } from "@/v2/theme/tokens.stylex";
+import { radius, tokens } from "@/v2/theme/tokens.stylex";
 
 /**
  * 1:1 original Med SessionMenu: narrow floating menu with single-key shortcuts
@@ -138,13 +138,14 @@ export function SessionRowMenu({
   );
 }
 
+const menuInset = "4px";
 const styles = stylex.create({
   menu: {
     position: "fixed",
     zIndex: 80,
     minWidth: 180,
-    padding: 4,
-    borderRadius: 12,
+    padding: menuInset,
+    borderRadius: radius.menu,
     backgroundColor: tokens.menu,
     boxShadow: tokens.shadowPop,
     outline: "none",
@@ -155,7 +156,7 @@ const styles = stylex.create({
     width: "100%",
     height: 28,
     paddingInline: 8,
-    borderRadius: 8,
+    borderRadius: `calc(${radius.menu} - ${menuInset})`,
     justifyContent: "space-between",
     fontSize: 12.5,
     color: tokens.text,

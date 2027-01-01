@@ -587,6 +587,7 @@ export function TokenInput({
   );
 }
 
+const menuInset = "5px";
 const styles = stylex.create({
   // The message box, as classic Med's: a raised card with a hairline that
   // firms while anything inside has the focus, and a soft shadow under it.
@@ -618,8 +619,8 @@ const styles = stylex.create({
     zIndex: 30,
     maxHeight: 224,
     overflowY: "auto",
-    padding: 5,
-    borderRadius: 12,
+    padding: menuInset,
+    borderRadius: radius.menu,
     backgroundColor: tokens.menu,
     boxShadow: tokens.shadowPop,
   },
@@ -641,7 +642,7 @@ const styles = stylex.create({
     paddingBlock: 0,
     paddingInline: 8,
     borderWidth: 0,
-    borderRadius: 7,
+    borderRadius: `calc(${radius.menu} - ${menuInset})`,
     backgroundColor: "transparent",
     color: tokens.text,
     fontFamily: font.ui,

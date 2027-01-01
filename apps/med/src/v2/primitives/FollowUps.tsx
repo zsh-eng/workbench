@@ -206,6 +206,7 @@ export function SendOptions({
   );
 }
 const touch = "@media (pointer: coarse)";
+const menuInset = "5px";
 const styles = stylex.create({
   split: {
     position: "relative",
@@ -236,7 +237,7 @@ const styles = stylex.create({
     maxWidth: "100%",
     maxHeight: "min(360px,46dvh)",
     boxSizing: "border-box",
-    padding: 5,
+    padding: menuInset,
     backgroundColor: tokens.menu,
     boxShadow: tokens.shadowPop,
     borderRadius: radius.lg,
@@ -244,6 +245,7 @@ const styles = stylex.create({
     overscrollBehavior: "contain",
   },
   choice: {
+    borderRadius: `calc(${radius.lg} - ${menuInset})`,
     display: "flex",
     alignItems: "center",
     gap: 6,

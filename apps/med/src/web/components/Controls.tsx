@@ -1159,10 +1159,14 @@ export function SegmentedControl<T extends string>({
     options.findIndex((option) => option.value === value),
   );
   return (
-    <div role="group" aria-label={label} {...stylex.props(styles.segmented)}>
+    <div role="group" aria-label={label} {...stylex.props(ui.segmentTrack, styles.segmented)}>
       <span
         aria-hidden="true"
-        {...stylex.props(styles.segmentPill, styles.segmentPosition(options.length, index))}
+        {...stylex.props(
+          ui.segmentSlider,
+          styles.segmentPill,
+          styles.segmentPosition(options.length, index),
+        )}
       />
       {options.map((option) => (
         <button
@@ -1176,6 +1180,7 @@ export function SegmentedControl<T extends string>({
           {...stylex.props(
             ui.button,
             ui.iconButton,
+            ui.segmentCorner,
             styles.segment,
             option.value === value && styles.segmentActive,
             option.disabled && styles.disabled,
@@ -1408,17 +1413,11 @@ const styles = stylex.create({
   segmented: {
     position: "relative",
     display: "flex",
-    padding: 2,
-    borderRadius: `calc(8px * ${tokens.round})`,
     backgroundColor: tokens.fill,
     boxShadow: `inset 0 0 0 1px ${tokens.line}`,
   },
   segmentPill: {
     position: "absolute",
-    top: 2,
-    bottom: 2,
-    left: 2,
-    borderRadius: `calc(6px * ${tokens.round})`,
     backgroundColor: tokens.segment,
     boxShadow: `0 0 0 1px ${tokens.lineStrong}, 0 1px 2px #0000001f`,
     transitionProperty: "transform",
@@ -1436,7 +1435,6 @@ const styles = stylex.create({
     minWidth: 28,
     minHeight: 24,
     height: 24,
-    borderRadius: `calc(6px * ${tokens.round})`,
     backgroundColor: { default: "transparent", ":hover:not(:disabled)": "transparent" },
     color: { default: tokens.faint, ":hover:not(:disabled)": tokens.text },
   },

@@ -106,7 +106,13 @@ export function ComposerModel({
 }
 
 const styles = stylex.create({
-  field: { width: "100%", flexShrink: 0, justifyContent: "space-between", paddingInlineEnd: 8 },
+  field: {
+    borderRadius: `var(--med-setting-radius, ${radius.pill})`,
+    width: "100%",
+    flexShrink: 0,
+    justifyContent: "space-between",
+    paddingInlineEnd: 8,
+  },
   picker: {
     justifyContent: "flex-start",
     minWidth: 0,
