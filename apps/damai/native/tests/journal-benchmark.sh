@@ -20,7 +20,10 @@ xcodebuild -quiet -project "$work/apple/Damai.xcodeproj" -scheme Damai \
 xcrun simctl install "$SIM" "$derived/Build/Products/Release-iphonesimulator/Damai.app"
 for fixture in Plain Mixed; do
   echo "$fixture"
-  xcrun simctl launch --terminate-running-process --console "$SIM" "$bundle" "-$fixture" > "$work/log"
+  if ! xcrun simctl launch --terminate-running-process --console "$SIM" "$bundle" "-$fixture" > "$work/log" ||
+      ! grep -q '^JOURNAL PASS' "$work/log"; then
+    tail -40 "$work/log" >&2
+    exit 1
+  fi
   grep '^JOURNAL ' "$work/log"
-  grep -q '^JOURNAL PASS' "$work/log"
 done

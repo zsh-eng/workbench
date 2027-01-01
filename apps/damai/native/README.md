@@ -312,6 +312,33 @@ rotation, hardware shortcuts, IME composition, dark mode, process restart
 and export cancellation on each target device. Confirm offline reading
 after a restart with a synthetic vault and inspect the resulting ZIP.
 
+### Reproduce Journal scrolling and voice playback
+
+Set `SIM` to the UDID of a booted iPhone simulator, then run from the repository root.
+Use the same device size, language, type size and runtime across comparisons.
+Run one performance test at a time.
+
+```sh
+xcrun simctl list devices booted
+bun run heavy sh apps/damai/native/tests/journal-benchmark.sh
+```
+
+The script builds an isolated Release app with a temporary SQLite database,
+no hub, and two synthetic 620-message fixtures. The repeating heights exercise
+the case where a page swap changes the visible indices but leaves the total
+height unchanged. Each run checks 19 page changes in both directions, including
+a reversal, and fails if a page loses the reading anchor or recreates visible
+cells. Avoid accessibility queries while timing the list. They can cause
+UIKit to instantiate offscreen cells.
+
+Compare the distribution of the 384 `scroll_step` times in milliseconds for
+each fixture, then compare new text view counts. Each step includes layout and
+a Core Animation flush. The muted voice test exercises the real playback
+button, cancelled presses, immediate stops, pause, resume and simulated audio
+interruptions. It times release to the app's playback state and first progress
+update. Measure actual frame presentation and audible onset separately on a
+phone.
+
 ### Measure interaction latency
 
 Record the Damai process on a ProMotion phone using Instruments with
