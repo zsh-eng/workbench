@@ -146,6 +146,14 @@ private final class JournalHeader: UIView {
 final class JournalTable: UITableView {
     fileprivate var departing: UIView?
 
+    // Only set during a synchronous row transaction. A temporary write of
+    // the pre-insert offset would dequeue a whole viewport of unrelated rows.
+    fileprivate var pagingOffset: CGFloat?
+    override var contentOffset: CGPoint {
+        get { super.contentOffset }
+        set { super.contentOffset = CGPoint(x: newValue.x, y: pagingOffset ?? newValue.y) }
+    }
+
     // Deliver a press immediately, but let a vertical pan cancel it
     // before touch-up can play a clip or open a document.
     override func touchesShouldCancel(in view: UIView) -> Bool {
@@ -1048,19 +1056,23 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         updateEmpty()
         layingOut = true
         initial = false
-        if let page {
-            // UIKit carries surviving cells to their new indices. Disabling
-            // UIView animations around endUpdates makes the next layout
-            // restore the stale offset and build an extra viewport of cells.
-            // Suppress row transitions at their source instead.
-            func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: 0) }
-            table.beginUpdates()
-            table.deleteRows(at: page.deleted.map(path), with: .none)
-            table.insertRows(at: page.inserted.map(path), with: .none)
-            table.endUpdates()
-        }
         UIView.performWithoutAnimation {
             if let page {
+                func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: 0) }
+                table.beginUpdates()
+                table.deleteRows(at: page.deleted.map(path), with: .none)
+                table.insertRows(at: page.inserted.map(path), with: .none)
+                // All heights are known. Keep the first surviving bubble at
+                // its screen coordinate until UIKit commits the new indices.
+                if let anchor, let position = rows.firstIndex(where: { $0.id == anchor.id }) {
+                    let i = oppositeIndex(position)
+                    let top = (0..<i).reduce(CGFloat.zero) { $0 + (documents?.size(at: $1) ?? layouts[$1].height) }
+                    let gap = documents?.heading(at: i) ?? layouts[i].bubbleFrame.minY
+                    table.pagingOffset = min(bottom, max(-insets.top, top + gap - anchor.y))
+                }
+                table.endUpdates()
+                table.layoutIfNeeded()
+                table.pagingOffset = nil
                 if let first = page.retained.first, let last = page.retained.last {
                     let changesTop = page.inserted.lowerBound == 0 || !page.deleted.isEmpty
                     let changesBottom = page.inserted.lowerBound != 0 || !page.deleted.isEmpty
