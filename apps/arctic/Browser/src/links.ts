@@ -20,6 +20,8 @@ import {
   type LinkPreview,
 } from "@workbench/arctic-links";
 import { useSyncExternalStore } from "react";
+import { coverSource, keepCover } from "./coverCache";
+import { isCover } from "./text";
 import { API_ORIGIN } from "./api";
 import { edits, editLibrary, type Article } from "./articles";
 import { fetchTextNow } from "./fetch-text";
@@ -144,9 +146,13 @@ async function fetchPreview(url: string): Promise<LinkPreview | undefined> {
 function decoded(src: string, ms: number) {
   const image = new Image();
   image.referrerPolicy = "no-referrer";
-  image.src = src;
+  // Decode the exact URL the thumbnail will render, including the local
+  // worker route. Otherwise a warm preview could trigger a second fetch.
+  image.src = coverSource(src, "preview");
   return Promise.race([
-    image.decode().catch(() => {}),
+    image.decode().then(() => {
+      if (isCover(image)) void keepCover(image, src, "preview").catch(() => {});
+    }).catch(() => {}),
     new Promise((resolve) => setTimeout(resolve, ms)),
   ]);
 }
