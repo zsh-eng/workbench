@@ -327,8 +327,13 @@ The script builds an isolated Release app with a temporary SQLite database,
 no hub, and two synthetic 620-message fixtures. The repeating heights exercise
 the case where a page swap changes the visible indices but leaves the total
 height unchanged. Each run checks 19 page changes in both directions, including
-a reversal, and fails if a page loses the reading anchor or recreates visible
-cells. Avoid accessibility queries while timing the list. They can cause
+a reversal, and fails if a normal page changes the physical scroll offset,
+loses the reading anchor or recreates visible cells. During a flick UIKit can
+resume the old trajectory on the next frame even when the anchor looked right
+at commit time. The test also moves the leading spacer near its limit and
+checks that recentering at rest preserves the visible message and its position.
+
+Avoid accessibility queries while timing the list. They can cause
 UIKit to instantiate offscreen cells.
 
 Compare the distribution of the 384 `scroll_step` times in milliseconds for

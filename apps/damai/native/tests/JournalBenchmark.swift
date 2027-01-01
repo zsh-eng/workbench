@@ -17,7 +17,7 @@ enum JournalBenchmark {
                 try await store.seedBenchmark()
                 let start = CACurrentMediaTime()
                 timeline.beginOpening { window.rootViewController = timeline }
-                while !timeline.isViewLoaded || timeline.table.numberOfRows(inSection: 0) == 0 {
+                while !timeline.isViewLoaded || timeline.table.numberOfRows(inSection: JournalTable.messages) == 0 {
                     try await Task.sleep(for: .milliseconds(5))
                 }
                 print("JOURNAL opening_ms", (CACurrentMediaTime() - start) * 1000)
@@ -118,13 +118,14 @@ private extension JournalView {
             let forward = turn >= 11
             precondition(forward ? later : earlier)
             layingOut = true
-            setOffset(forward ? bottom - 350 : 350)
+            setOffset(forward ? bottom - 350 : leading + 350)
             table.layoutIfNeeded()
             layingOut = false
             try await Task.sleep(for: .milliseconds(40))
-            let cells = Dictionary(uniqueKeysWithValues: (table.indexPathsForVisibleRows ?? []).map {
+            let cells = Dictionary(uniqueKeysWithValues: (table.visibleMessages ?? []).map {
                 (rows[$0.row].id, ObjectIdentifier(table.cellForRow(at: $0)!))
             })
+            let physical = table.contentOffset.y
             let before = readingAnchor()!
             let edge = forward ? rows.last!.id : rows.first!.id
             JournalBenchmark.displays = 0
@@ -134,7 +135,7 @@ private extension JournalView {
             while fetching { try await Task.sleep(for: .milliseconds(1)) }
             let elapsed = CACurrentMediaTime() - start
             let after = readingAnchor()!
-            let kept = (table.indexPathsForVisibleRows ?? []).filter {
+            let kept = (table.visibleMessages ?? []).filter {
                 cells[rows[$0.row].id] == ObjectIdentifier(table.cellForRow(at: $0)!)
             }.count
             let times = JournalBenchmark.measurements
@@ -142,12 +143,28 @@ private extension JournalView {
                   (times.max() ?? 0) * 1000, elapsed * 1000, kept, cells.count, after.y - before.y)
             precondition(edge != (forward ? rows.last!.id : rows.first!.id) && rows.count <= 160)
             precondition(!cells.isEmpty && before.id == after.id && abs(before.y - after.y) < 0.5)
+            // During a flick UIKit resumes the old physical trajectory
+            // on the next frame, even if a translated anchor looks correct.
+            precondition(abs(physical - table.contentOffset.y) < 0.5, "Page changed the scroll origin")
             // The insertion and eviction are outside this viewport. Checking
             // position alone misses a second layout at the old coordinates.
             precondition(kept == cells.count && JournalBenchmark.displays == 0,
                          "Page \(turn) discarded or rebuilt visible rows")
             if turn == 8 { try await measureScroll() }
         }
+        let mark = readingAnchor()!
+        layingOut = true
+        UIView.performWithoutAnimation {
+            leading = JournalViewport.reserve / 4
+            table.reloadRows(at: [JournalTable.spacer], with: .none)
+            updateInsets()
+            restore(mark)
+            table.layoutIfNeeded()
+        }
+        layingOut = false
+        fadeDay()
+        let restored = readingAnchor()!
+        precondition(leading == JournalViewport.reserve && restored.id == mark.id && abs(restored.y - mark.y) < 0.5)
     }
 
     // Fixed distances let two builds render the same rows. A transaction
@@ -155,9 +172,9 @@ private extension JournalView {
     private func measureScroll() async throws {
         layingOut = true
         defer { layingOut = false }
-        let stride = min(60, (bottom - 700) / 96)
+        let stride = min(60, (bottom - leading - 700) / 96)
         precondition(stride > 0)
-        setOffset(350)
+        setOffset(leading + 350)
         table.layoutIfNeeded()
         CATransaction.flush()
         JournalBenchmark.displays = 0
@@ -167,7 +184,7 @@ private extension JournalView {
             for i in 1...96 {
                 let step = pass.isMultiple(of: 2) ? i : 96 - i
                 let start = CACurrentMediaTime()
-                setOffset(350 + CGFloat(step) * stride)
+                setOffset(leading + 350 + CGFloat(step) * stride)
                 table.layoutIfNeeded()
                 CATransaction.flush()
                 steps.append((CACurrentMediaTime() - start) * 1000)
