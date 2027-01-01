@@ -196,8 +196,76 @@ test("bindings match the imported cover and use the Reader stamp for a bare EPUB
   await expect(hero).toHaveAccessibleName(/Plain edition/);
   expect(await closed()).toBe(stamped);
   // Reader’s vermilion dot beside the pilcrow, well above the ribbon.
-  const dot = await pixel(0.628, 0.509);
+  const dot = await pixel(0.639, 0.553);
   expect(dot.r).toBeGreaterThan(Math.max(dot.g, dot.b) + 100);
   await page.getByRole("button", { name: "Mark as reading" }).tap();
   await expect(page.getByRole("status")).toContainText("Plain edition");
+});
+
+test("the binding follows the jacket and the ribbon stays inside every pose", async ({ page }) => {
+  await page.goto("/");
+  const results = await page.evaluate(async () => {
+    const module = "/src/features/reader/volume/bind.ts";
+    const { bind, lastFrame } = await import(module);
+    const hero = document.createElement("canvas");
+    const size = (hero.width = hero.height = 256);
+    const ctx = hero.getContext("2d", { willReadFrequently: true })!;
+    const results = [];
+    for (const ratio of [0.4, 0.66, 1, 1.5]) {
+      const art = document.createElement("canvas");
+      art.height = 400;
+      art.width = 400 * ratio;
+      const ink = art.getContext("2d")!;
+      ink.fillStyle = "#006fb0";
+      ink.fillRect(0, 0, art.width, art.height);
+      const paint = await bind(
+        { title: "Shapes", author: "Reader", cover: art.toDataURL() },
+        false,
+      );
+      let width = 0,
+        height = 0;
+      const clipped: number[] = [];
+      for (let i = 0; i <= lastFrame; i++) {
+        paint(hero, i);
+        const pixels = ctx.getImageData(0, 0, size, size).data;
+        const solid = (x: number, y: number) => pixels[4 * (y * size + x) + 3]! > 128;
+        for (let n = 0; n < size; n++) {
+          if (i === 0) {
+            if (solid(n, size / 2)) width++;
+            if (solid(size / 2, n)) height++;
+          }
+          if (solid(0, n) || solid(size - 1, n) || solid(n, 0) || solid(n, size - 1))
+            clipped.push(i);
+        }
+      }
+      results.push({ ratio, width, height, clipped: [...new Set(clipped)] });
+    }
+    return results;
+  });
+  for (const result of results) {
+    expect(result.clipped, JSON.stringify(result)).toEqual([]);
+    // The profile includes the curved spine, page block and perspective.
+    expect(
+      Math.abs(result.width / result.height / result.ratio - 1),
+      JSON.stringify(result),
+    ).toBeLessThan(0.3);
+  }
+});
+
+test("miniatures replay on request and respect reduced motion", async ({ page }) => {
+  await page.goto("/debug/reading-prompts");
+  await page.getByRole("link", { name: "Miniatures" }).tap();
+  const img = page.getByRole("button", { name: "Play again" }).locator("img[data-ready]");
+  await expect(img).toBeVisible();
+  await page.getByRole("button", { name: "Notebook", exact: true }).tap();
+  await expect(img).toHaveAttribute("src", /miniature-notes/);
+  await expect(img).toHaveCSS("animation-name", /miniature-column/);
+  await page.getByRole("button", { name: "Replay animation" }).tap();
+  await expect.poll(() => img.evaluate((node) => node.getAnimations().length)).toBe(2);
+  await expect(img).toHaveCSS("animation-duration", "0.15s, 0.9s");
+  await page.getByRole("button", { name: "Sessions", exact: true }).tap();
+  await expect(img).toHaveAttribute("src", /miniature-sessions/);
+  await expect(img).toHaveCSS("animation-duration", "0.2s, 1.2s");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(img).toHaveCSS("animation-name", "none");
 });

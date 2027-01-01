@@ -22,6 +22,30 @@ and [browser storage decision](docs/WB_QUERIES.md).
 The package depends on Zod. Adapter peers are optional for consumers that use
 only the core. The package ships ESM JavaScript and TypeScript declarations.
 
+## Namespace ownership
+
+[Workbench](src/workbench.ts) assigns one qualified name and one stable wire
+ID to each dataset. The registry rejects duplicate names or IDs at startup.
+Keep IDs stable. They select the remote route, account state, wakeups and
+local storage. App codecs stay with their owners.
+
+Owners use the registry entry. A tool declares the subset it understands in
+its own [bindings](../../apps/sync-backup/src/bindings.ts). For example,
+
+```ts
+import { registry } from "@zsh-eng/local-sync/workbench";
+
+const mirror = registry.bind("@reader/library");
+const cards = registry.bind("@spaced/cards", { schemas: { operations: 1 } });
+```
+
+The first binding supplies a namespace for opaque copies. The second pins
+the decoder version. Compare incoming records with the bound version before
+decoding. Request files explicitly with `files: true`. Declare a separate
+binding for each dataset. Never enumerate the registry for a tool. Bindings
+describe dependencies. The server checks credentials, paths and payloads
+independently. New bindings grant no server permissions.
+
 ## Sync status
 
 `createSyncController` decides when sync runs and keeps a status store

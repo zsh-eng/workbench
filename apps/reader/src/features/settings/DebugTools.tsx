@@ -43,21 +43,6 @@ const GROUPS: { title: string; tools: DebugTool[] }[] = [
         description: "Compare ways to start and finish a sample book.",
         to: "/debug/reading-prompts",
       },
-      {
-        title: "Design experiments",
-        description: "Interactive studies for marginalia, spreads, highlights, and reading habits.",
-        to: "/debug/experiments",
-      },
-      {
-        title: "Notes Lab",
-        description: "Prototypes for capturing, writing, and revisiting notes.",
-        to: "/debug/notes-lab",
-      },
-      {
-        title: "Chrome accessories",
-        description: "Reading and sync prompts, appearance, and dismissal.",
-        to: "/debug/chrome-accessories",
-      },
     ],
   },
   {
@@ -102,7 +87,7 @@ export function DebugTools() {
             <div className="size-8 md:hidden" aria-hidden="true" />
           </div>
           <p className="mt-1 text-center text-sm text-muted-foreground md:text-left">
-            Diagnostics and design studies. Turn Debug mode off in Settings to hide them.
+            Diagnostics and component previews. Turn Debug mode off in Settings to hide them.
           </p>
         </header>
         {GROUPS.map((group) => {

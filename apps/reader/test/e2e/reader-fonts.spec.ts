@@ -34,7 +34,7 @@ function pageFont(page: Page): Promise<string> {
 
 /**
  * How far the current spread's text runs past its page: the furthest last
- * character of a line past its block's right edge, and the furthest block
+ * character past the optical margin, and the furthest block
  * past the bottom of its page, in px. Negative values fit.
  */
 function textOverflow(page: Page) {
@@ -50,7 +50,12 @@ function textOverflow(page: Page) {
         for (const line of block.querySelectorAll(":scope > span")) {
           const range = document.createRange();
           range.selectNodeContents(line);
-          const lastGlyph = range.toString().trimEnd().length;
+          const text = range.toString().trimEnd();
+          const lastGlyph = text.length;
+          // Only punctuation may extend past the column, by at most 6 px.
+          const hang = /[”’»›"'.,:;‐)\]-]$/u.test(text)
+            ? Math.min(6, -parseFloat(getComputedStyle(line).marginRight))
+            : 0;
           if (lastGlyph === 0) continue;
           // Measure to the last visible character, not a trailing space.
           const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
@@ -65,7 +70,7 @@ function textOverflow(page: Page) {
             seen += node.length;
           }
           lines += 1;
-          right = Math.max(right, range.getBoundingClientRect().right - box.right);
+          right = Math.max(right, range.getBoundingClientRect().right - box.right - hang);
         }
       }
     }

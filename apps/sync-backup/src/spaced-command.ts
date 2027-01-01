@@ -1,3 +1,4 @@
+import { wb } from "./bindings";
 import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { scopedFetch } from "./arctic";
@@ -26,13 +27,13 @@ export function spacedFetch(origin: string, token: string) {
     allowed: ALLOWED,
     refusal: "wb spaced refused a request outside Spaced's sync",
     // A push is not repeated: a lost answer may hide a stored push.
-    once: ["/api/apps/spaced/sync/v3/push"],
+    once: [`/api/apps/${wb.spaced.namespace}/sync/v3/push`],
   });
 }
 
 /** Stores an image as the app does; the same bytes keep the same ID. */
 async function upload(send: typeof fetch, origin: string, image: LocalImage) {
-  const response = await send(`${origin}/api/apps/spaced/files/${image.id}`, {
+  const response = await send(`${origin}/api/apps/${wb.spaced.namespace}/files/${image.id}`, {
     method: "PUT",
     body: image.bytes,
     headers: { "Content-Type": image.type },
@@ -64,7 +65,7 @@ export async function spacedApplyCommand(options: {
     resolveImages(parseChangeSet(readFileSync(file, "utf8")), dirname(resolve(file)), origin);
   const set = local.set;
   console.error("Syncing spaced…");
-  await pull(store, origin, token, "spaced", []);
+  await pull(store, origin, token, wb.spaced.namespace, []);
   const spaced = readSpaced(store.db);
   const plan = planChangeSet(set, spaced);
   plan.problems.push(...local.problems);
@@ -107,7 +108,7 @@ export async function spacedApplyCommand(options: {
     chmodSync(ledger, 0o600);
   }
   console.error("Syncing spaced…");
-  await pull(store, origin, token, "spaced", []);
+  await pull(store, origin, token, wb.spaced.namespace, []);
   buildSpaced(store.db, join(directory, "spaced.sqlite"));
   const summary = {
     ...preview,

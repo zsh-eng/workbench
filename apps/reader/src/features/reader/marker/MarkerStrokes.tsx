@@ -64,7 +64,7 @@ const isCurrent = (page: HTMLElement) =>
 
 /**
  * The page's highlights as a highlighter's strokes (Paper → Highlights, a
- * nib other than Plain, on paper without grain), drawn by the pen in
+ * nib other than Plain), drawn by the pen in
  * `@zsh-eng/text-highlighter/pen`.
  *
  * The marks keep their place in the page, so selection, hit-testing, the

@@ -1,5 +1,5 @@
 import { InkStrokes } from "@/components/InkStrokes";
-import type { HighlightNib } from "@/features/reader/paper/paper-preference";
+import type { HighlightNib } from "@/features/reader/marker/highlight-preference";
 import { HIGHLIGHT_COLORS, type HighlightColor } from "@/lib/highlight-constants";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";

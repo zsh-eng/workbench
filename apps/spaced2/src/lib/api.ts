@@ -1,3 +1,4 @@
+import { spaced } from "@zsh-eng/local-sync/workbench";
 import { openBrowserSyncProfile } from "@zsh-eng/local-sync";
 // Fresh shared-profile storage keeps the previous local databases intact.
 const sharedApi =
@@ -8,7 +9,7 @@ export const syncProfile =
   SHARED_API_ORIGIN && typeof window !== "undefined"
     ? openBrowserSyncProfile({
         origin: SHARED_API_ORIGIN,
-        namespace: "spaced",
+        namespace: spaced.namespace,
         legacyStateKey: "spaced-records-v3-state" + originSuffix,
         legacyStatusKey: "spaced-sync-status" + originSuffix,
       })

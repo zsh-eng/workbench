@@ -27,10 +27,13 @@ function readLines(page: Page) {
       const box = line.parentElement!.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(line);
+      const bounds = range.getBoundingClientRect();
       return {
+        left: bounds.left - box.left,
+        rightHang: -parseFloat(getComputedStyle(line).marginRight),
         text: (line.textContent ?? "").trimEnd(),
         justified: (line as HTMLElement).style.wordSpacing !== "",
-        right: range.getBoundingClientRect().right - box.right,
+        right: bounds.right - box.right,
       };
     }),
   );
@@ -98,26 +101,35 @@ async function selectAcrossLines(
   );
 }
 
-test("a tablet justifies and hyphenates, and every line ends on the margin", async ({
+test("a tablet aligns justified lines and only punctuation hangs outside the column", async ({
   page,
   localBook,
 }) => {
   await openLocalBook(page, localBook.id);
   let hyphens = 0;
+  let hangingEnds = 0;
   let checked = 0;
   for (let turn = 0; turn < 16; turn++) {
     await nextSpread(page);
     const lines = await readLines(page);
     for (const line of lines) {
-      expect(line.right, line.text).toBeLessThanOrEqual(0.5);
+      if (line.rightHang) {
+        expect(line.justified).toBe(true);
+        expect(line.text).toMatch(/[”’»›"'.,:;‐)\]-]$/u);
+        expect(line.rightHang).toBeGreaterThan(0);
+        expect(line.rightHang).toBeLessThanOrEqual(6);
+        hangingEnds++;
+      }
+      expect(line.right - line.rightHang, line.text).toBeLessThanOrEqual(0.5);
       if (!line.justified) continue;
       checked += 1;
-      expect(line.right, line.text).toBeGreaterThan(-0.5);
+      expect(line.right - line.rightHang, line.text).toBeGreaterThan(-0.5);
       if (/\p{L}-$/u.test(line.text)) hyphens += 1;
     }
   }
   expect(checked).toBeGreaterThan(100);
   expect(hyphens).toBeGreaterThan(0);
+  expect(hangingEnds).toBeGreaterThan(0);
 });
 
 test("a hyphenated word stays one word to copy, search and reopen", async ({ page, localBook }) => {
@@ -201,10 +213,25 @@ test.describe("on a phone", () => {
     contextOptions: { screen: { width: 390, height: 844 } },
   });
 
-  test("Justify starts off", async ({ page, localBook }) => {
+  test("Justify starts off and opening quotes hang beside the text", async ({
+    page,
+    localBook,
+  }) => {
     await openLocalBook(page, localBook.id);
-    for (let turn = 0; turn < 10; turn++) await nextSpread(page);
-    expect((await readLines(page)).length).toBeGreaterThan(5);
-    expect((await readLines(page)).some((l) => l.justified)).toBe(false);
+    let quotes = 0;
+    for (let turn = 0; turn < 10; turn++) {
+      await nextSpread(page);
+      for (const line of await readLines(page)) {
+        expect(line.justified).toBe(false);
+        expect(line.rightHang).toBeCloseTo(0);
+        if (line.text.startsWith("“")) {
+          expect(line.left, line.text).toBeLessThan(-1);
+          quotes++;
+        }
+        expect(line.left, line.text).toBeGreaterThanOrEqual(-6.1);
+        if (/^\p{L}/u.test(line.text)) expect(line.left).toBeGreaterThanOrEqual(-0.1);
+      }
+    }
+    expect(quotes).toBeGreaterThan(0);
   });
 });

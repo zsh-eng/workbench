@@ -1,3 +1,4 @@
+import { wb } from "./bindings";
 import { Database } from "bun:sqlite";
 import { renameSync, rmSync, chmodSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -81,11 +82,14 @@ export function buildSpaced(mirror: Database, path: string, now = Date.now()) {
   const by = { cardContent: new Map<string, string>(), cardSuspended: new Map<string, string>(), cardDeleted: new Map<string, string>() };
 
   const rows = mirror
-    .query<{ key: string; value: string; device_id: string }, []>(
-      "SELECT key, value, device_id FROM records WHERE namespace='spaced' AND is_deleted=0",
+    .query<{ key: string; value: string; device_id: string; table_name: string; schema_version: number }, [string]>(
+      "SELECT key, value, device_id, table_name, schema_version FROM records WHERE namespace=? AND is_deleted=0",
     )
-    .iterate();
-  for (const { key, value, device_id } of rows) {
+    .iterate(wb.spaced.namespace);
+  for (const { key, value, device_id, table_name, schema_version } of rows) {
+    if (table_name !== "operations" && table_name !== "reviewLogOperations") continue;
+    if (schema_version !== wb.spaced.schemas[table_name])
+      throw Error(`Unsupported Spaced ${table_name} schema version ${schema_version}`);
     let op: { type?: string; payload?: Payload; timestamp?: number };
     try {
       op = JSON.parse(value);

@@ -207,7 +207,8 @@ test("Sample leaves this device's library as it was, and Yours shows it", async 
     tile(page, "Every state of the Library")
       .getByTitle(/^Arrived/)
       .contentFrame()
-      .getByText("In your library"),
+      .getByRole("status")
+      .filter({ hasText: "In your library" }),
   ).toBeVisible({ timeout: 45_000 });
   expect(await visitor()).toEqual(before);
 

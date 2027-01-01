@@ -1139,3 +1139,37 @@ fetchMissingText({ origin: process.argv[1], token: "fixture", directory: process
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("a conflict winner with a future schema cannot be decoded on a second save", async () => {
+  const api = fakeAPI();
+  const url = "https://example.com/conflict";
+  const results: LinkResult[] = [];
+  try {
+    await arctic({
+      command: "save",
+      origin: api.server.url.origin,
+      token: "fixture",
+      inputs: [url, url],
+      text: true,
+      onResult: result => results.push(result),
+      read: {
+        async read() {
+          // Another device wrote the copy between the initial pull and our push.
+          api.put("arctic-content", {
+            key: `content/${await articleId(url)}`,
+            hlc: { wallTimeMs: Date.now() + 60_000, counter: 0 },
+            value: '{"words":1000}',
+            isDeleted: false,
+            schemaVersion: 2,
+          }, "future");
+          return { title: "Conflict", words: 300, html: words(300) };
+        },
+        close: async () => {},
+      },
+    });
+    expect(results[0]?.error).toContain("another device changed");
+    expect(results[1]?.error).toContain("Unsupported arctic-content schema version 2");
+  } finally {
+    api.server.stop(true);
+  }
+});

@@ -2,25 +2,16 @@ import type { PaginationConfig } from "@/lib/pagination-v2";
 import { getBodyLineHeight } from "@/lib/pagination-v2/shared/spacing";
 import type { ResolvedSpread, SpreadConfig } from "@/lib/pagination-v2/types";
 import { motion, useIsPresent, usePresenceData } from "motion/react";
-import { lazy, memo, Suspense, useState } from "react";
-import { PenLayer } from "./marker/PenLayer";
+import { memo, useState } from "react";
 import { PageFurniture } from "./PageFurniture";
 import { PageSliceView } from "./PageSliceView";
-import type { PaperGrain } from "./paper/paper-grain";
+import type { HighlightNib } from "./marker/highlight-preference";
 import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
-import type { HighlightNib, PaperInk as PaperInkPlace } from "./paper/paper-preference";
 import { MOTION } from "@/lib/motion";
 import { getPageContentKey } from "./spread-identity";
 
-// The ink and pigment passes (Debug paper) load only with grain on.
-const PaperMarks = lazy(() =>
-  import("./paper/PaperMarks").then((module) => ({
-    default: module.PaperMarks,
-  })),
-);
-const PaperInk = lazy(() =>
-  import("./paper/PaperInk").then((module) => ({ default: module.PaperInk })),
-);
+import { PenLayer } from "./marker/PenLayer";
+
 export type NavDirection = "forward" | "backward" | "instant";
 
 /** The height a page's text fills: whole lines, where text keeps a grid. */
@@ -40,15 +31,6 @@ export interface SpreadViewProps {
   paddingBottomPx: number;
   paddingLeftPx: number;
   paddingRightPx: number;
-  /** Paper grain under the text (Debug); see paper/paper-grain.ts. */
-  paper?: PaperGrain;
-  /** Where the ink sits in the grain (Debug); see paper/paper-preference. */
-  ink?: PaperInkPlace;
-  /**
-   * The pen highlights are drawn with: with grain (Debug), a pen's
-   * highlight is pigment; without, its strokes. A plain underline or
-   * strike is a band in CSS (App.css).
-   */
   nib?: HighlightNib;
   mark?: HighlightMark;
 }
@@ -71,8 +53,6 @@ export const SpreadView = memo(function SpreadView({
   paddingBottomPx,
   paddingLeftPx,
   paddingRightPx,
-  paper = "off",
-  ink = "on",
   nib = "plain",
   mark = "highlight",
 }: SpreadViewProps) {
@@ -87,22 +67,7 @@ export const SpreadView = memo(function SpreadView({
         paddingRight: `${paddingRightPx}px`,
       }}
     >
-      {/* With the ink in the paper, both lie over the text, the tooth
-          first (App.css). */}
-      {paper !== "off" && <div className="reader-paper-tooth" aria-hidden="true" />}
-      {paper !== "off" && <div className="reader-paper-grain" aria-hidden="true" />}
-      {paper === "rich" && <div className="reader-paper-vignette" aria-hidden="true" />}
-      {paper !== "off" && nib !== "plain" && mark === "highlight" && (
-        <Suspense fallback={null}>
-          <PaperMarks grain={paper} content={spread} />
-        </Suspense>
-      )}
-      {paper === "off" && <PenLayer nib={nib} mark={mark} content={spread} />}
-      {paper !== "off" && ink === "gl" && (
-        <Suspense fallback={null}>
-          <PaperInk grain={paper} content={spread} />
-        </Suspense>
-      )}
+      <PenLayer nib={nib} mark={mark} content={spread} />
       <PageFurniture
         spread={spread}
         columns={spreadConfig.columns}
@@ -204,8 +169,6 @@ export function AnimatedSpread({
   paddingBottomPx,
   paddingLeftPx,
   paddingRightPx,
-  paper,
-  ink,
   nib,
   mark,
 }: AnimatedSpreadProps) {
@@ -261,8 +224,6 @@ export function AnimatedSpread({
         paddingBottomPx={paddingBottomPx}
         paddingLeftPx={paddingLeftPx}
         paddingRightPx={paddingRightPx}
-        paper={paper}
-        ink={ink}
         nib={nib}
         mark={mark}
       />

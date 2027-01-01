@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store";
-import { pull, syncFiles, readFetch } from "../src/sync";
+import { namespaces, pull, syncFiles, readFetch } from "../src/sync";
 import { completeness, snapshot, verifySnapshot } from "../src/snapshot";
 import { createSyncPullStream, type SyncRecord } from "@zsh-eng/local-sync";
 const record = (seq: number, table = "books", deleted = false): SyncRecord => ({
@@ -39,6 +39,8 @@ test("HTTP streaming to SQLite: independent selections, rollback/resume, epochs,
       if (req.headers.get("Authorization") !== "Bearer fixture")
         return new Response("", { status: 401 });
       if (req.method !== "GET") throw Error("Outbound write");
+      if (u.pathname === "/api/namespaces")
+        return Response.json({ namespaces: ["reader", "future", "spaced"] });
       if (u.pathname.endsWith("/state")) return Response.json(scope);
       if (req.headers.get("X-Sync-Scope") !== JSON.stringify(scope))
         return new Response("", { status: 409 });
@@ -97,6 +99,7 @@ test("HTTP streaming to SQLite: independent selections, rollback/resume, epochs,
   const origin = server.url.origin;
   let store = new Store(directory);
   try {
+    expect(await namespaces(readFetch(origin, "fixture"), origin)).toEqual(["reader", "spaced"]);
     await pull(store, origin, "fixture", "reader", ["books"]);
     expect(store.db.query("SELECT * FROM records").all()).toHaveLength(2);
     await pull(store, origin, "fixture", "reader");
@@ -268,5 +271,18 @@ test("writer lease excludes another process and recovers after termination", asy
   } finally {
     child.kill();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a new namespace or file API must be bound before the mirror opens it", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "wb-bindings-"));
+  const store = new Store(directory);
+  try {
+    await expect(pull(store, "https://example.test", "token", "future")).rejects.toThrow("Unbound namespace");
+    await expect(syncFiles(store, "https://example.test", "token", "arctic")).rejects.toThrow("Unbound file namespace");
+    expect(store.db.query("SELECT * FROM cursors").all()).toEqual([]);
+  } finally {
+    store.db.close();
+    rmSync(directory, { recursive: true });
   }
 });

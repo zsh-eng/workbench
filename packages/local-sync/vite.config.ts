@@ -4,7 +4,13 @@ export default defineConfig({
   test: { environment: "node", include: ["test/**/*.test.ts"] },
   pack: {
     fixedExtension: false,
-    entry: ["src/index.ts", "src/indexed/index.ts", "src/hono/index.ts", "src/react/index.ts"],
+    entry: [
+      "src/index.ts",
+      "src/workbench.ts",
+      "src/indexed/index.ts",
+      "src/hono/index.ts",
+      "src/react/index.ts",
+    ],
     format: ["esm"],
     dts: true,
     clean: true,

@@ -141,7 +141,7 @@ export function ReaderNotes({
   margin,
   desktop,
   embeddedNotebook = false,
-  jotDock = false,
+  jotDock = "auto",
   commentPosition,
   quote: incomingTarget,
   onClearQuote,
@@ -178,14 +178,12 @@ export function ReaderNotes({
   desktop: boolean;
   embeddedNotebook?: boolean;
   /**
-   * Jot on a phone as a keyboard dock, not the island's composer: the
-   * field is a bar over the keyboard, and a button beside it shows the
+   * Jot floats over the phone keyboard. A button beside it shows the
    * entries in the keyboard's place, never taller. The Notebook stays its
-   * sheet. Reader passes `auto` on a phone. In Debug mode, `?jot=island`
-   * passes `false` (the composer it replaced) and `?keyboard=system` passes
-   * `system`, for tests without an on-screen keyboard.
+   * sheet. Reader passes `auto` on a phone, or `system` for a test
+   * without an on-screen keyboard.
    */
-  jotDock?: false | "auto" | "system";
+  jotDock?: "auto" | "system";
   quote: NoteTarget | null;
   onClearQuote: () => void;
   margin: {
@@ -207,7 +205,7 @@ export function ReaderNotes({
   onVisit: (page: number) => void;
 }) {
   const reduceMotion = useReducedMotion();
-  const docked = !desktop && Boolean(jotDock);
+  const docked = !desktop;
   // The dock's panel shows entries under the Jot field; mobile Notebook uses MobileStreamNotebook.
   const dockPanel = docked;
   const embedded = docked;
@@ -295,14 +293,11 @@ export function ReaderNotes({
   useEffect(() => {
     if (composing) toast.dismiss(READING_STATUS_TOAST_ID);
   }, [composing]);
-  const islandState: "none" | "compose" | "note" | "tools" | "notice" =
+  const islandState: "none" | "note" | "tools" | "notice" =
     desktop || embeddedNotebook || notebook
       ? "none"
       : composing
-        ? // The dock is the composer, and the island waits under it.
-          docked
-          ? "none"
-          : "compose"
+        ? "none"
         : mobileAnnotation
           ? annotationNote && !toolsRequested
             ? "note"
@@ -528,7 +523,6 @@ export function ReaderNotes({
     [notebookEntries, kindFilter, colorFilter],
   );
 
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
   // Content width inside the island's 1 px border, 10 px from each edge.
   const [islandWidth, setIslandWidth] = useState(() => Math.min(window.innerWidth - 22, 520));
   useEffect(() => {
@@ -552,7 +546,6 @@ export function ReaderNotes({
     setNotice(null);
     if (composing) onActiveChange(false);
   }, [desktop, annotationIdentity, composing, onActiveChange, onReturnToReading]);
-  const composer = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const sidebarInput = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -605,37 +598,6 @@ export function ReaderNotes({
     retainedEntry.current = null;
   }, [order, scrollerOf]);
 
-  // Position updates bypass React and Motion: scrolling must not wait for a
-  // render or an animation. React only owns the keyboard-open layout variant.
-  const tracksKeyboard = desktop
-    ? false
-    : embeddedNotebook || notebook
-      ? false
-      : islandState === "compose";
-  useLayoutEffect(() => {
-    const element = composer.current;
-    const viewport = window.visualViewport;
-    if (!tracksKeyboard || !element || !viewport) return;
-    const update = () => {
-      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-      element.style.bottom = `${inset}px`;
-      setKeyboardOpen(viewport.scale === 1 && window.innerHeight - viewport.height > 100);
-    };
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("touchmove", update, { passive: true });
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("touchmove", update);
-      element.style.bottom = "";
-      setKeyboardOpen(false);
-    };
-  }, [tracksKeyboard]);
-
   // Desktop keeps its panel mounted for the sidebar exit. Focus only when
   // the notebook opens; ordinary edits and the exit must not move focus. A
   // tablet raises its keyboard for a focused field, over half the notebook,
@@ -671,14 +633,13 @@ export function ReaderNotes({
     setNotebook(false);
     onActiveChange(false);
     mobileAnnotation?.close();
-    setKeyboardOpen(false);
     setToolsRequested(false);
   }, [flush, setNotebook, onActiveChange, mobileAnnotation, docked]);
   const dock = useKeyboardDock({
     open: docked && composing,
     opensTo: "keyboard",
     fieldRef: input,
-    keyboard: jotDock === "system" ? "system" : "auto",
+    keyboard: jotDock,
   });
   // Without an on-screen keyboard the entries stay in view under the field.
   const dockEntriesShown = dock.mode === "panel" || (dock.mode === "keyboard" && dock.bare);
@@ -758,7 +719,7 @@ export function ReaderNotes({
     onReturnToReading();
   }
 
-  /** Opens the island composer within the user event, so the phone keyboard
+  /** Opens the composer within the user event, so the phone keyboard
    * opens with it. */
   function openComposer() {
     flushSync(() => {
@@ -804,7 +765,7 @@ export function ReaderNotes({
   const startEdit = useCallback(
     async (id: string) => {
       // Mobile must focus within the user event to open its keyboard. The
-      // island composer is not mounted yet, so render it first.
+      // composer is not mounted yet, so render it first.
       if (!desktop && !notebook) {
         flushSync(() => {
           mobileAnnotation?.close();
@@ -939,12 +900,11 @@ export function ReaderNotes({
   }, [desktop, open, notebook, marginRail, setNotebook, onActiveChange]);
   const commentSurface =
     "rounded-xl border border-border/80 bg-background/95 p-3 text-sm shadow-sm";
-  /** One note field for three surfaces: the phone's Notes Island, the
+  /** One note field for the phone keyboard dock, the
    * notebook (phone sheet or desktop sidebar), and the desktop margin. */
-  function renderNoteInput(surface: "island" | "notebook" | "margin" | "dock") {
+  function renderNoteInput(surface: "notebook" | "margin" | "dock") {
     const inNotebook = surface === "notebook";
     const inDock = surface === "dock";
-    const island = surface === "island";
     const editingInComposer = !desktop && Boolean(notes.editingId);
     const sendButton = (
       <button
@@ -957,20 +917,15 @@ export function ReaderNotes({
         // the field's focus, and the keyboard, before the click.
         onMouseDown={inDock ? (event) => event.preventDefault() : undefined}
         onClick={() => send()}
-        className={`${desktop || island ? "relative" : "absolute right-0 bottom-0"} ${island ? "mb-0.5" : ""} flex size-8 shrink-0 items-center justify-center rounded-full bg-primary before:absolute before:content-[''] before:-inset-1.5 text-primary-foreground transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transform-none ${hasDraftText ? "[transform:scale(1)] opacity-100 disabled:opacity-30" : "pointer-events-none [transform:scale(0.9)] opacity-0"}`}
+        className={`${desktop ? "relative" : "absolute right-0 bottom-0"} flex size-8 shrink-0 items-center justify-center rounded-full bg-primary before:absolute before:content-[''] before:-inset-1.5 text-primary-foreground transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transform-none ${hasDraftText ? "[transform:scale(1)] opacity-100 disabled:opacity-30" : "pointer-events-none [transform:scale(0.9)] opacity-0"}`}
       >
         {editingInComposer ? <Check size={20} /> : <ArrowUp size={20} />}
       </button>
     );
     const quoteRow = quote && (
-      <div
-        className={
-          island ? "mx-2.5 mt-1.5 mb-1 flex items-start gap-2" : "mx-3 mt-1 flex items-center gap-2"
-        }
-        data-testid="note-quote"
-      >
+      <div className="mx-3 mt-1 flex items-center gap-2" data-testid="note-quote">
         <span
-          className={`min-w-0 flex-1 border-l-[3px] py-1 pl-2 text-xs text-muted-foreground ${island ? "line-clamp-2" : "truncate"}`}
+          className="min-w-0 flex-1 border-l-[3px] py-1 pl-2 text-xs text-muted-foreground truncate"
           style={{
             borderColor:
               quote.color === "invisible"
@@ -1003,7 +958,7 @@ export function ReaderNotes({
       <NoteTextInput
         ref={inNotebook ? sidebarInput : input}
         {...(inDock ? dock.fieldProps : undefined)}
-        autoFocus={desktop ? open && !inNotebook : island}
+        autoFocus={desktop && open && !inNotebook}
         aria-label={editingInComposer ? "Edit note" : "Write a note"}
         placeholder="Write a note…"
         value={draft}
@@ -1031,42 +986,14 @@ export function ReaderNotes({
             else close();
           }
         }}
-        className={`${desktop ? "min-h-8 text-sm" : "min-h-8 text-base"} ${island ? "px-2.5" : ""} min-w-0 flex-1 resize-none bg-transparent py-1 leading-6 outline-none placeholder:text-muted-foreground`}
+        className={`${desktop ? "min-h-8 text-sm" : "min-h-8 text-base"} min-w-0 flex-1 resize-none bg-transparent py-1 leading-6 outline-none placeholder:text-muted-foreground`}
       />
     );
-    const error = notes.error && (island || inNotebook === notebook) && (
+    const error = notes.error && inNotebook === notebook && (
       <p role="alert" className="mx-3 mb-2 text-sm text-destructive">
         {notes.error}
       </p>
     );
-    if (island)
-      return (
-        <div style={{ width: islandWidth }} className="p-1.5">
-          {error}
-          {editingInComposer && (
-            <div
-              data-note-edit-strip
-              className="flex h-8 items-center justify-between gap-2 pr-1 pl-2.5 text-xs text-muted-foreground"
-            >
-              <span>Editing note</span>
-              <button
-                aria-label="Cancel editing"
-                disabled={notes.saving}
-                onPointerDown={(event) => event.preventDefault()}
-                className="relative h-7 rounded-full px-2.5 hover:bg-secondary hover:text-foreground before:absolute before:content-[''] before:-inset-y-2"
-                onClick={() => notes.cancelEdit()}
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-          {quoteRow}
-          <div data-note-input-surface className="flex items-end gap-1.5">
-            {field}
-            {sendButton}
-          </div>
-        </div>
-      );
     // The dock's composer floats over the page, after Telegram's message
     // field: a glass capsule 40 px high that grows with the note, with the
     // button that swaps the keyboard and the notes inside its right end,
@@ -1639,7 +1566,7 @@ export function ReaderNotes({
                 </button>
               )}
           {desktop && open && marginRail && (
-            <div ref={composer} data-note-composer className={marginEntries.length ? "mt-2" : ""}>
+            <div data-note-composer className={marginEntries.length ? "mt-2" : ""}>
               {renderNoteInput("margin")}
             </div>
           )}
@@ -1653,11 +1580,9 @@ export function ReaderNotes({
         >
           {islandState !== "none" && (
             <motion.div
-              ref={composer}
               key={`island-${islandDock}`}
               data-notes-island={islandState}
               data-notes-island-dock={islandDock}
-              data-note-composer={islandState === "compose" ? "" : undefined}
               initial={{
                 opacity: 0,
                 transform: reduceMotion
@@ -1684,7 +1609,7 @@ export function ReaderNotes({
                   islandDock === "top"
                     ? { paddingTop: "max(env(safe-area-inset-top), 14px)" }
                     : {
-                        paddingBottom: keyboardOpen ? 8 : "max(env(safe-area-inset-bottom), 14px)",
+                        paddingBottom: "max(env(safe-area-inset-bottom), 14px)",
                       }
                 }
               >
@@ -1717,7 +1642,6 @@ export function ReaderNotes({
                       onClose={() => mobileAnnotation?.close()}
                     />
                   )}
-                  {islandState === "compose" && renderNoteInput("island")}
                   {islandState === "notice" && notice && (
                     <IslandNotice key={notice.key} notice={notice} onUndo={() => notice.undo?.()} />
                   )}

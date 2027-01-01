@@ -104,15 +104,8 @@ test.describe("the Reader's Jot", () => {
     );
   });
 
-  test("the island it replaced still composes, with ?jot=island", async ({ page, localBook }) => {
-    await page.goto(`/reader/${localBook.id}?jot=island`);
-    await waitForReaderReady(page);
-    await turnPastCover(page);
-    await page.touchscreen.tap(195, 422);
-    await page.getByRole("button", { name: "Jot a note" }).tap();
-    await expect(field(page)).toBeFocused();
-    await expect(page.locator("[data-notes-island='compose']")).toBeVisible();
-    await expect(page.locator("[data-keyboard-dock]")).toHaveCount(0);
+  test("old Jot links open the standard keyboard dock", async ({ page, localBook }) => {
+    await jot(page, localBook.id, "?jot=island");
     await page.keyboard.type("Curiouser.");
     await page.getByRole("button", { name: "Save note" }).tap();
     await expect(page.locator("[data-notes-island='notice']")).toContainText("Saved to notebook");

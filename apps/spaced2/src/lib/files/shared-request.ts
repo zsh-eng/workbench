@@ -1,3 +1,4 @@
+import { spaced } from "@zsh-eng/local-sync/workbench";
 import { createNamespacedHttpClient, SyncHttpError } from "@zsh-eng/local-sync";
 import { SHARED_API_ORIGIN, syncProfile } from "../api";
 import { guardScope, persistenceReady, stateStore } from "../db/persistence";
@@ -18,7 +19,7 @@ export async function requestSharedFile(path: string, init?: RequestInit) {
     expectedUserId: syncProfile?.requireUserId(),
     signal: syncProfile?.signal,
     guardScope,
-    namespace: "spaced",
+    namespace: spaced.namespace,
     stateStore,
   });
   const read = ["GET", "HEAD"].includes(init?.method ?? "GET") || path === "/files/batch";

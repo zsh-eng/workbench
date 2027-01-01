@@ -5,10 +5,10 @@ import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import type { CSSProperties, ReactNode } from "react";
 import {
-  setPaperPreference,
-  usePaperPreference,
+  setHighlightPreference,
+  useHighlightPreference,
   type HighlightNib,
-} from "../paper/paper-preference";
+} from "./highlight-preference";
 import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
 import { PenArt } from "./PenArt";
 
@@ -90,7 +90,7 @@ function NibTray({ value }: { value: HighlightNib }) {
             type="button"
             aria-pressed={chosen}
             aria-label={`${nib.label} nib`}
-            onClick={() => setPaperPreference({ nib: nib.value })}
+            onClick={() => setHighlightPreference({ nib: nib.value })}
             className="flex w-16 flex-col items-center gap-1 rounded-xl pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="relative block h-[96px] w-[40px] overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]">
@@ -138,7 +138,7 @@ function MarkChoices({
             type="button"
             aria-pressed={chosen}
             aria-label={mark.label}
-            onClick={() => setPaperPreference({ mark: mark.value })}
+            onClick={() => setHighlightPreference({ mark: mark.value })}
             className={cn(
               "rounded-xl border bg-background px-2 py-3 text-center text-[15px] text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
               chosen ? "border-foreground/80" : "border-border/60 hover:border-foreground/30",
@@ -177,10 +177,9 @@ export function HighlightStyleGroup({
   description?: string;
   className?: string;
 }) {
-  const paper = usePaperPreference();
+  const { nib, mark } = useHighlightPreference();
   const { settings } = useReaderSettings();
   const face = getReadingFont(settings.fontFamily).stack;
-  const pigment = paper.grain !== "off" && paper.nib !== "plain" && paper.mark === "highlight";
   return (
     <SettingsSection
       compact={compact}
@@ -192,8 +191,8 @@ export function HighlightStyleGroup({
       <SettingsGroup compact={compact}>
         <div className="space-y-3 py-3" data-highlight-style="">
           <Drawn
-            nib={paper.nib}
-            mark={paper.mark}
+            nib={nib}
+            mark={mark}
             className="block rounded-xl border border-border/60 bg-background px-4 py-3 text-[17px] leading-[1.7] text-foreground"
             style={{ fontFamily: face }}
           >
@@ -203,14 +202,9 @@ export function HighlightStyleGroup({
             <Mark color="magenta">good English</Mark>).
           </Drawn>
           <h4 className={GROUP_LABEL_TYPE}>Nib</h4>
-          <NibTray value={paper.nib} />
+          <NibTray value={nib} />
           <h4 className={GROUP_LABEL_TYPE}>Mark</h4>
-          <MarkChoices nib={paper.nib} value={paper.mark} face={face} />
-          {pigment && (
-            <p className="text-[12px] text-muted-foreground">
-              On paper with grain, a pen’s highlight is pigment in the sheet, cut by a chisel.
-            </p>
-          )}
+          <MarkChoices nib={nib} value={mark} face={face} />
         </div>
       </SettingsGroup>
     </SettingsSection>

@@ -1,3 +1,4 @@
+import { spaced } from "@zsh-eng/local-sync/workbench";
 import { createLocalSyncState } from "./local-sync-state";
 import { API_BASE, SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX, syncProfile } from "@/lib/api";
 import {
@@ -315,7 +316,7 @@ function followOtherTab() {
  */
 export const spacedSync = createSyncController({
   wakeups: syncProfile?.userId
-    ? browserSyncWakeups(SHARED_API_ORIGIN, "spaced", () => stateStore.read())
+    ? browserSyncWakeups(SHARED_API_ORIGIN, spaced.namespace, () => stateStore.read())
     : undefined,
   run: runSync,
   intervalMs: 30_000,

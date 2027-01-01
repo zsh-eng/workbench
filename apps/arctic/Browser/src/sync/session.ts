@@ -1,3 +1,4 @@
+import { arctic } from "@zsh-eng/local-sync/workbench";
 import { downloadFiles } from "@workbench/file-batch";
 import {
   SyncClient,
@@ -24,13 +25,7 @@ import { xxh64 } from "./xxh64";
  * sessions, each apart (see apps/sync-server). The phone validates every
  * `arctic` record, so new record families have their own namespaces.
  */
-const NAMESPACES = {
-  library: "arctic",
-  content: "arctic-content",
-  annotations: "arctic-annotations",
-  reading: "arctic-reading",
-} as const;
-type Channels = Record<keyof typeof NAMESPACES, Channel>;
+type Channels = Record<keyof typeof arctic, Channel>;
 /** An upload stores its copy before the record that names it. */
 const UNNAMED_COPY_GRACE_MS = 24 * 60 * 60_000;
 /** Sync on open, on reconnect, on return to the tab, and every five minutes. */
@@ -190,13 +185,14 @@ export class Session {
    */
   static async open(account: Account, linksScope?: SyncScope) {
     const db = await openDatabase(account.userId);
-    const channel = async (ns: string, normalize?: typeof normalizeLibrary) => {
+    const channel = async (binding: (typeof arctic)[keyof typeof arctic], normalize?: typeof normalizeLibrary) => {
+      const ns = binding.namespace;
       const stateStore = createSyncClientStateStore(
         localStorage,
         stateKey(account.userId, ns),
       );
       getOrCreateSyncClientState(deviceId(), stateStore);
-      const storage = new RecordStorage(db, ns, stateStore, normalize);
+      const storage = new RecordStorage(db, binding, stateStore, normalize);
       await storage.load();
       const http = createNamespacedHttpClient({
         origin: API_ORIGIN,
@@ -205,7 +201,7 @@ export class Session {
         stateStore,
       });
       let known =
-        ns === NAMESPACES.library &&
+        ns === arctic.library.namespace &&
         linksScope?.userId === account.userId &&
         !stateStore.read()?.scope
           ? linksScope
@@ -230,10 +226,10 @@ export class Session {
       } satisfies Channel;
     };
     const [library, content, annotations, reading] = await Promise.all([
-      channel(NAMESPACES.library, normalizeLibrary),
-      channel(NAMESPACES.content),
-      channel(NAMESPACES.annotations),
-      channel(NAMESPACES.reading),
+      channel(arctic.library, normalizeLibrary),
+      channel(arctic.content),
+      channel(arctic.annotations),
+      channel(arctic.reading),
     ]);
     return new Session(account, db, { library, content, annotations, reading });
   }
@@ -466,7 +462,7 @@ export class Session {
     this.controller.signOut();
     this.close();
     await deleteDatabase(this.account.userId);
-    for (const ns of Object.values(NAMESPACES))
+    for (const { namespace: ns } of Object.values(arctic))
       localStorage.removeItem(stateKey(this.account.userId, ns));
     localStorage.removeItem(statusKey(this.account.userId));
   }

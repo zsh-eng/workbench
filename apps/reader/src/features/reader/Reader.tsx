@@ -18,10 +18,9 @@ import { ReaderController } from "./ReaderController";
 import { ReaderHeader } from "./ReaderHeader";
 import { ReaderSheetHost } from "./ReaderSheetHost";
 import { ReaderStateScreen } from "./ReaderStateScreen";
-import { SpreadStage, type PageTurner } from "./SpreadStage";
-import { PaperRow } from "./paper/PaperRow";
+import { SpreadStage } from "./SpreadStage";
 import { HighlightStyleGroup } from "./marker/HighlightStyle";
-import { resolvePaper, usePaperPreference } from "./paper/paper-preference";
+import { resolveHighlightPreference, useHighlightPreference } from "./marker/highlight-preference";
 import { ReaderProgressPeek } from "./footer/ReaderProgressPeek";
 import { ReaderFooter } from "./footer";
 import { ReaderHistoryPageIndicator } from "./footer/ReaderHistoryPageIndicator";
@@ -91,19 +90,13 @@ export function Reader({ bookId }: { bookId: string }) {
   // checks and tests; Debug mode only.
   const fontParam = searchParams.get("font");
   const previewFontFamily = debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
-  // Jot on a phone is the keyboard dock. Debug mode only: `?jot=island` is
-  // the composer it replaced, and `?keyboard=system` is for a test, which
-  // has no on-screen keyboard to wait for.
-  const jotDock =
-    debugEnabled && searchParams.get("jot") === "island"
-      ? false
-      : debugEnabled && searchParams.get("keyboard") === "system"
-        ? "system"
-        : "auto";
-  // Paper, in Debug mode only: the curl, grain and show-through.
-  const paper = resolvePaper(debugEnabled, usePaperPreference(), searchParams);
-  // Set while the curl turns pages, so a tap turns the page the same way.
-  const pageTurnerRef = useRef<PageTurner | null>(null);
+  // Tests without an on-screen keyboard can request the system layout.
+  const jotDock = debugEnabled && searchParams.get("keyboard") === "system" ? "system" : "auto";
+  const { nib, mark } = resolveHighlightPreference(
+    debugEnabled,
+    useHighlightPreference(),
+    searchParams,
+  );
   const isMobile = useCompactWindow();
   const isTablet = useDeviceClass() === "tablet";
   const pagesPreference = usePagesPreference();
@@ -500,12 +493,8 @@ export function Reader({ bookId }: { bookId: string }) {
       )}
       <div className="h-full">
         <ReaderController
-          onNextPage={() => {
-            if (!pageTurnerRef.current?.("next")) sessionActions.nextSpread();
-          }}
-          onPrevPage={() => {
-            if (!pageTurnerRef.current?.("previous")) sessionActions.prevSpread();
-          }}
+          onNextPage={sessionActions.nextSpread}
+          onPrevPage={sessionActions.prevSpread}
           canGoPrev={sessionState.navigation.canGoPrev}
           canGoNext={sessionState.navigation.canGoNext}
           chromeInteractionMode={chromeInteractionMode}
@@ -647,17 +636,8 @@ export function Reader({ bookId }: { bookId: string }) {
                           onSwipeSettled={resumeReadingFullscreen}
                           onSwipeNext={sessionActions.nextSpread}
                           onSwipePrevious={sessionActions.prevSpread}
-                          pageTurn={paper.pageTurn}
-                          paper={paper.grain}
-                          ink={paper.ink}
-                          nib={paper.nib}
-                          mark={paper.mark}
-                          grip={paper.grip}
-                          bookBlock={paper.bookBlock}
-                          showThrough={paper.showThrough}
-                          haptics={paper.haptics}
-                          sound={paper.sound}
-                          turnRef={pageTurnerRef}
+                          nib={nib}
+                          mark={mark}
                           paddingTopPx={stagePadding.paddingTop}
                           paddingBottomPx={stagePadding.paddingBottom}
                           paddingLeftPx={stagePadding.paddingX}
@@ -670,8 +650,8 @@ export function Reader({ bookId }: { bookId: string }) {
                     <ScrollStage
                       key={scrollMode.stageKey}
                       {...scrollMode.stage}
-                      nib={paper.nib}
-                      mark={paper.mark}
+                      nib={nib}
+                      mark={mark}
                       baseFontSize={sessionState.pagination.paginationConfig.fontConfig.baseSizePx}
                       bodyLineHeight={Math.round(
                         sessionState.pagination.paginationConfig.layoutTheme.baseFontSizePx *
@@ -963,7 +943,7 @@ export function Reader({ bookId }: { bookId: string }) {
                         chromeActions.closeReaderSheet();
                     }}
                     embeddedNotebook={isMobile && chromeState.activeReaderSheet === "notes"}
-                    jotDock={isMobile && jotDock}
+                    jotDock={jotDock}
                     desktop={!isMobile}
                     commentPosition={commentPosition}
                     quote={noteQuote}
@@ -1057,7 +1037,6 @@ export function Reader({ bookId }: { bookId: string }) {
                               <PagesRow twoPages={twoPages} />
                             )}
                             <FullscreenRow />
-                            {debugEnabled && <PaperRow />}
                             {debugEnabled && <TablesRow />}
                           </>
                         }

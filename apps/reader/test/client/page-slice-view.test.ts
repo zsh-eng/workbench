@@ -4,13 +4,62 @@ import {
   CONTENT_ANCHOR_START_ATTR,
 } from "@/lib/pagination-v2/content-anchor-dom";
 import { PageSliceView } from "@/features/reader/PageSliceView";
-import type { TextSlice } from "@/lib/pagination-v2";
+import type { PageFragment, TextSlice } from "@/lib/pagination-v2";
 import { EPUB_HIGHLIGHT_END_ATTRIBUTE, EPUB_HIGHLIGHT_START_ATTRIBUTE } from "@/types/reader.types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("PageSliceView", () => {
+  it("hangs a marked quote relative to its indent and keeps publisher alignment", () => {
+    const quote: PageFragment = {
+      kind: "text",
+      text: "“",
+      font: "400 18px Georgia",
+      leadingGap: 0,
+      isCode: false,
+      highlightMarks: [{ id: "quote", isStart: true, isEnd: true }],
+    };
+    const slice: TextSlice = {
+      type: "text",
+      blockId: "dialogue",
+      tag: "p",
+      lineHeight: 26,
+      textAlign: "left",
+      renderMode: "native",
+      lines: [
+        {
+          indentPx: 20,
+          fragments: [quote, { ...quote, text: "Come back!”", highlightMarks: undefined }],
+          isLastInBlock: true,
+        },
+      ],
+    };
+
+    function render(overrides: Partial<TextSlice>) {
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = renderToStaticMarkup(
+        createElement(PageSliceView, {
+          slice: { ...slice, ...overrides },
+          sliceIndex: 0,
+          baseFontSize: 18,
+        }),
+      );
+      return wrapper.querySelector<HTMLElement>("[data-reader-line]")!;
+    }
+
+    const line = render({});
+    expect(line.textContent).toBe("“Come back!”");
+    expect(line.querySelector("mark")?.textContent).toBe("“");
+    expect(parseFloat(line.style.marginLeft)).toBeCloseTo(20 - Number(line.dataset.readerLeftHang));
+    expect(parseFloat(line.style.marginLeft)).toBeLessThan(20);
+    expect(parseFloat(line.style.marginLeft)).toBeGreaterThanOrEqual(14);
+    expect(line.style.marginRight).toBe("");
+    expect(render({ textAlign: "center" }).style.marginLeft).toBe("20px");
+    expect(render({ textAlign: "right" }).style.marginLeft).toBe("20px");
+    expect(render({ tag: "h2" }).style.marginLeft).toBe("20px");
+  });
+
   it("renders linked text fragments as anchors with hrefs", () => {
     const slice: TextSlice = {
       type: "text",

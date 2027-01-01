@@ -1,3 +1,4 @@
+import { reader } from "@zsh-eng/local-sync/workbench";
 import { assertBookSyncValue, normalizeBookFileReferences } from "@/lib/book-file-references";
 import { decodeSyncValue, syncTablePrefix } from "@zsh-eng/local-sync";
 import type { SyncTableMap } from "@zsh-eng/local-sync";
@@ -9,7 +10,7 @@ import type { SyncTableMap } from "@zsh-eng/local-sync";
  */
 export const READER_SYNC_TABLES = {
   books: {
-    schemaVersion: 1,
+    schemaVersion: reader.schemas.books,
     encode(row) {
       assertBookSyncValue(row);
       return JSON.stringify(row);
@@ -18,12 +19,12 @@ export const READER_SYNC_TABLES = {
       return normalizeBookFileReferences(decodeSyncValue(value));
     },
   },
-  readingCheckpoints: { schemaVersion: 1 },
-  readingSessions: { schemaVersion: 1 },
-  highlights: { schemaVersion: 1 },
-  readingSettings: { schemaVersion: 1 },
-  readingState: { schemaVersion: 1 },
-  notes: { schemaVersion: 1 },
+  readingCheckpoints: { schemaVersion: reader.schemas.readingCheckpoints },
+  readingSessions: { schemaVersion: reader.schemas.readingSessions },
+  highlights: { schemaVersion: reader.schemas.highlights },
+  readingSettings: { schemaVersion: reader.schemas.readingSettings },
+  readingState: { schemaVersion: reader.schemas.readingState },
+  notes: { schemaVersion: reader.schemas.notes },
 } satisfies SyncTableMap;
 
 export const SYNC_V2_SYNCED_TABLES = Object.keys(

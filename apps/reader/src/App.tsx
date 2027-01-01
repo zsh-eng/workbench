@@ -74,13 +74,7 @@ const ReadingPrompts = lazyPage(
   () => import("@/features/reader/debug/ReadingPrompts"),
   "ReadingPrompts",
 );
-const ReaderChromeDebug = lazyPage(
-  () => import("@/features/reader/debug/ReaderChromeDebug"),
-  "ReaderChromeDebug",
-);
 const SheetLab = lazyPage(() => import("@/features/sheet-lab/SheetLab"), "SheetLab");
-const NotesLab = lazyPage(() => import("@/features/notes-lab/NotesLab"), "NotesLab");
-const Experiments = lazyPage(() => import("@/features/experiments/Experiments"), "Experiments");
 // The Design pages are public, and stay out of every other page's bundle.
 const Design = lazy(() =>
   import("@/features/design/Design").then((module) => ({
@@ -222,30 +216,6 @@ function App({ children }: { children?: ReactNode }) {
                       element={
                         <DebugPage>
                           <ReaderDebug />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/chrome-accessories"
-                      element={
-                        <DebugPage loading="Loading preview…">
-                          <ReaderChromeDebug />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/notes-lab"
-                      element={
-                        <DebugPage loading="Loading Notes Lab…">
-                          <NotesLab />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/experiments"
-                      element={
-                        <DebugPage loading="Loading experiments…">
-                          <Experiments />
                         </DebugPage>
                       }
                     />

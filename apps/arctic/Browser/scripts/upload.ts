@@ -1,3 +1,4 @@
+import { registry } from "@zsh-eng/local-sync/workbench";
 /**
  * Uploads article text copies from a folder to the account, as the web app's
  * Article text page does, with the Workbench Backup credential (`wb auth
@@ -92,7 +93,7 @@ async function send(path: string, init: RequestInit = {}) {
   }
 }
 
-async function namespace(name: string) {
+async function namespace({ namespace: name, schemas }: { namespace: string; schemas: { records: number } }) {
   const scope = JSON.stringify(
     await (await send(`/api/apps/${name}/sync/v3/state`)).json(),
   );
@@ -110,7 +111,11 @@ async function namespace(name: string) {
             )
           ).json(),
         );
-        for (const record of page.records) records.set(record.key, record);
+        for (const record of page.records) {
+          if (!record.isDeleted && record.schemaVersion !== schemas.records)
+            throw Error(`Unsupported ${name} schema version ${record.schemaVersion}`);
+          records.set(record.key, record);
+        }
         if (!page.hasMore) return records;
         cursor = page.cursor;
       }
@@ -124,8 +129,10 @@ const live = (record: SyncRecord | undefined) =>
     : undefined;
 
 // The library: articles whose phone records are live, with their copies.
-const arctic = await (await namespace("arctic")).records();
-const content = await namespace("arctic-content");
+const links = registry.bind("@arctic/library", { schemas: { records: 1 } });
+const contentBinding = registry.bind("@arctic/content", { schemas: { records: 1 }, files: true });
+const arctic = await (await namespace(links)).records();
+const content = await namespace(contentBinding);
 const copies = await content.records();
 const articles: Article[] = [];
 for (const [key, record] of arctic) {
@@ -216,7 +223,7 @@ const worker = async () => {
     const bytes = new TextEncoder().encode(item.html);
     const file = xxh64(bytes);
     try {
-      await send(`/api/apps/arctic-content/files/${file}`, {
+      await send(`/api/apps/${contentBinding.namespace}/files/${file}`, {
         method: "PUT",
         body: bytes,
         headers: {
@@ -240,7 +247,7 @@ const worker = async () => {
         source: item.source,
       }),
       isDeleted: false,
-      schemaVersion: 1,
+      schemaVersion: contentBinding.schemas.records,
       hlc: { wallTimeMs, counter: index },
     });
   }
@@ -250,7 +257,7 @@ await Promise.all([worker(), worker(), worker(), worker()]);
 for (let start = 0; start < changes.length; start += 200) {
   syncPushResponseSchema.parse(
     await (
-      await send("/api/apps/arctic-content/sync/v3/push", {
+      await send(`/api/apps/${contentBinding.namespace}/sync/v3/push`, {
         method: "POST",
         headers: { ...content.headers, "Content-Type": "application/json" },
         body: JSON.stringify({ changes: changes.slice(start, start + 200) }),

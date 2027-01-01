@@ -1,3 +1,4 @@
+import { arctic } from "@zsh-eng/local-sync/workbench";
 import { syncScopeSchema, type SyncScope } from "@zsh-eng/local-sync";
 
 /** The shared Workbench API. Local development uses `bun run dev:shared` on 8792. */
@@ -47,7 +48,7 @@ export async function checkAccount(): Promise<{
   account: Account;
   scope?: SyncScope;
 } | null> {
-  const response = await fetch(`${API_ORIGIN}/api/apps/arctic/me`, {
+  const response = await fetch(`${API_ORIGIN}/api/apps/${arctic.library.namespace}/me`, {
     credentials: "include",
     signal: AbortSignal.timeout(ACCOUNT_CHECK_MS),
   });
@@ -74,7 +75,7 @@ function linksScope(response: Response, account: Account) {
       JSON.parse(response.headers.get("X-Sync-Scope") ?? "null"),
     );
     return scope.origin === API_ORIGIN &&
-      scope.namespace === "arctic" &&
+      scope.namespace === arctic.library.namespace &&
       scope.userId === account.userId
       ? scope
       : undefined;

@@ -221,6 +221,7 @@ function createTextLayoutPlan(
       }
     : layoutTextLines(textBlock.items, textLayoutWidth, {
         textAlign,
+        balanceRag: textBlock.tag === "p",
         firstLineIndentPx,
         hyphenPoints: getHyphenPoints(theme.language),
       });

@@ -15,7 +15,7 @@ const precache = readerPrecache({
   // the network so `public/_headers` applies `frame-ancestors 'self'`). The
   // Library loads living covers itself, so those stay precached.
   onDemandPages: [
-    /\/src\/features\/(design|experiments|notes-lab|sheet-lab|sync-lab)\//,
+    /\/src\/features\/(design|sheet-lab|sync-lab)\//,
     /\/src\/features\/reader\/(debug|diagnostics)[/.]/,
     /\/src\/features\/settings\/DebugTools\.tsx$/,
     // Devices' syncing devices, behind Debug. Account → Activity is for

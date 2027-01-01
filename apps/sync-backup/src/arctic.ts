@@ -1,3 +1,4 @@
+import { wb } from "./bindings";
 /**
  * `wb arctic save` and `wb arctic text`: save links to the Arctic library and
  * fetch their text, with the Workbench Backup credential.
@@ -57,7 +58,7 @@ export function arcticFetch(origin: string, token: string): typeof fetch {
     refusal: "wb arctic refused a request outside Arctic's links and text",
     // A link push is not repeated: if a lost answer hid a stored push, the
     // server would refuse the repeat as already saved.
-    once: ["/api/apps/arctic/sync/v3/push"],
+    once: [`/api/apps/${wb.links.namespace}/sync/v3/push`],
   });
 }
 
@@ -125,8 +126,10 @@ type Namespace = Awaited<ReturnType<typeof openNamespace>>;
 async function openNamespace(
   origin: string,
   send: typeof fetch,
-  namespace: string,
+  binding: typeof wb.links | typeof wb.content,
 ) {
+  const { namespace } = binding;
+  const schemaVersion = binding.schemas.records;
   let state: SyncClientState = createSyncClientState(DEVICE);
   const { remote, request } = createNamespacedHttpClient({
     origin,
@@ -168,7 +171,11 @@ async function openNamespace(
     /** A record's value, unless it is missing or removed. */
     live(key: string) {
       const record = records.get(key);
-      return record && !record.isDeleted ? record.value : undefined;
+      // Both pulls and conflict winners populate the cache.
+      if (!record || record.isDeleted) return;
+      if (record.schemaVersion !== schemaVersion)
+        throw Error(`Unsupported ${namespace} schema version ${record.schemaVersion}`);
+      return record.value;
     },
     async push(changes: { key: string; value: string }[]) {
       const hlcs = tickSyncHlcBatch(clock, changes.length, Date.now());
@@ -176,7 +183,7 @@ async function openNamespace(
       const sent = changes.map((change, index) => ({
         ...change,
         isDeleted: false,
-        schemaVersion: 1,
+        schemaVersion,
         hlc: hlcs[index]!,
       }));
       const { results } = await remote.push!(DEVICE, sent);
@@ -186,6 +193,7 @@ async function openNamespace(
         const mine = sent[index]!;
         // A retried push finds its own change already stored.
         const stored =
+          winner.schemaVersion === schemaVersion &&
           winner.value === mine.value &&
           !winner.isDeleted &&
           winner.deviceId === DEVICE &&
@@ -417,8 +425,8 @@ export async function arctic(options: {
   };
   const send = arcticFetch(options.origin, options.token);
   const [library, content] = await Promise.all([
-    openNamespace(options.origin, send, "arctic"),
-    openNamespace(options.origin, send, "arctic-content"),
+    openNamespace(options.origin, send, wb.links),
+    openNamespace(options.origin, send, wb.content),
   ]).catch(async (error) => {
     throw Error(await refusal(error));
   });
@@ -719,7 +727,7 @@ export async function backfillPreviews(options: {
   onResult?: (result: PreviewResult) => void;
 }) {
   const send = arcticFetch(options.origin, options.token);
-  const library = await openNamespace(options.origin, send, "arctic").catch(
+  const library = await openNamespace(options.origin, send, wb.links).catch(
     async (error) => {
       throw Error(await refusal(error));
     },

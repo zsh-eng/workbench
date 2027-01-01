@@ -100,9 +100,10 @@ function useCurrentSection(): [string, (id: string) => void] {
     chosen.current = true;
     setCurrent(id);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document
-      .getElementById(id)
-      ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    document.getElementById(id)?.scrollIntoView({
+      behavior: reduce ? "auto" : "smooth",
+      block: "start",
+    });
   }, []);
   return [current, choose];
 }
@@ -300,7 +301,7 @@ export function Settings() {
                     <span className="min-w-0">
                       <span className="block text-sm font-medium text-foreground">Debug tools</span>
                       <span className="mt-0.5 block text-[13px] leading-[18px] text-muted-foreground">
-                        Performance, diagnostics, Design, experiments, and Sync Lab.
+                        Performance, diagnostics, Design and Sync Lab.
                       </span>
                     </span>
                     <ChevronRight

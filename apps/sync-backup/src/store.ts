@@ -9,19 +9,7 @@ import {
   type SyncClientStateStore,
 } from "@zsh-eng/local-sync";
 
-/** Namespaces this backup reads. Arctic syncs records only; its files stay on devices. */
-// `arctic-content` holds the article text that Arctic's web app reads;
-// `arctic-annotations` and `arctic-reading` hold highlights, notes and
-// reading sessions (records only).
-export const NAMESPACES = [
-  "reader",
-  "spaced",
-  "arctic",
-  "arctic-content",
-  "arctic-annotations",
-  "arctic-reading",
-];
-export const FILE_NAMESPACES = ["reader", "spaced", "arctic-content"];
+export { NAMESPACES, FILE_NAMESPACES } from "./bindings";
 
 export class Store {
   db: Database;
@@ -226,12 +214,17 @@ export class Store {
         recordId: row.record_id,
       }));
   }
-  liveRecord(namespace: string, key: string): string | undefined {
+  liveRecord(
+    binding: { namespace: string; schemas: { records: number } },
+    key: string,
+  ): string | undefined {
     const row = this.db
-      .query<{ value: string }, [string, string]>(
-        "SELECT value FROM records WHERE namespace=? AND key=? AND is_deleted=0",
+      .query<{ value: string; schema_version: number }, [string, string]>(
+        "SELECT value, schema_version FROM records WHERE namespace=? AND key=? AND is_deleted=0",
       )
-      .get(namespace, key);
+      .get(binding.namespace, key);
+    if (row && row.schema_version !== binding.schemas.records)
+      throw Error(`Unsupported ${binding.namespace} schema version ${row.schema_version}`);
     return row?.value;
   }
   getReactionCursor(name: string, namespace: string): number | null {

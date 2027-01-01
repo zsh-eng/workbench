@@ -1,22 +1,10 @@
 import type { Session, User } from "better-auth/types";
-/** Each app's records and files. `arctic-content` holds Arctic's article
- * text, `arctic-annotations` its highlights and notes, and `arctic-reading`
- * its reading sessions; native Arctic's library reads only `arctic`, so each
- * new record family has its own namespace. */
-export const NAMESPACES = [
-  "reader",
-  "spaced",
-  "arctic",
-  "arctic-content",
-  "arctic-annotations",
-  "arctic-reading",
-] as const;
-/** Namespaces that sync records only. */
-export const RECORDS_ONLY: readonly Namespace[] = [
-  "arctic",
-  "arctic-annotations",
-  "arctic-reading",
-];
+import { registry } from "@zsh-eng/local-sync/workbench";
+
+export const NAMESPACES = registry.entries.map(entry => entry.namespace);
+export const RECORDS_ONLY: readonly Namespace[] = registry.entries
+  .filter(entry => !entry.files)
+  .map(entry => entry.namespace);
 export type Namespace = (typeof NAMESPACES)[number];
 export const isNamespace = (value: string): value is Namespace =>
   (NAMESPACES as readonly string[]).includes(value);

@@ -1,3 +1,4 @@
+import { reader } from "@zsh-eng/local-sync/workbench";
 import { SHARED_API_ORIGIN, syncProfile } from "../shared-api";
 /** Reader composition: shared engine plus this app's database, codecs and transport. */
 import { getLabRuntime, getRuntimeStorage } from "@/features/sync-lab/runtime";
@@ -52,7 +53,7 @@ export class SyncV2Client extends SyncClient<readonly PreparedRemoteRecord[]> {
               origin: SHARED_API_ORIGIN,
               expectedUserId: syncProfile?.requireUserId(),
               guardScope: options.syncDb.guardScope,
-              namespace: "reader",
+              namespace: reader.namespace,
               signal: options.signal,
               stateStore: readerSyncStateStore(options.stateStorage ?? getRuntimeStorage()),
             }).remote

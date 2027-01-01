@@ -73,7 +73,7 @@ async function open(tab: Page, profile: string) {
         ),
       write: (s: unknown) => localStorage.setItem(user, JSON.stringify(s)),
     };
-    const store = new RecordStorage(db, "arctic", clock);
+    const store = new RecordStorage(db, { namespace: "arctic", schemas: { records: 1 } }, clock);
     await store.load();
     Object.assign(window, { store, db });
   }, profile);

@@ -1,3 +1,4 @@
+import { spaced } from "@zsh-eng/local-sync/workbench";
 import { API_BASE, SHARED_API_ORIGIN } from "@/lib/api";
 import {
   syncPullResponseSchema,
@@ -19,7 +20,7 @@ export function createRemote(
     if (!stateStore || !account) throw new Error("Shared sync requires a local state store");
     return createNamespacedHttpClient({
       origin: SHARED_API_ORIGIN,
-      namespace: "spaced",
+      namespace: spaced.namespace,
       expectedUserId: account.userId,
       guardScope: account.guardScope,
       stateStore,

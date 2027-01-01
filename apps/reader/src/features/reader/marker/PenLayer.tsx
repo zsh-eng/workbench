@@ -1,7 +1,5 @@
 import { lazy, Suspense } from "react";
-import type { PaperPreference } from "../paper/paper-preference";
-
-export type HighlightPreference = Pick<PaperPreference, "nib" | "mark">;
+import type { HighlightPreference } from "./highlight-preference";
 
 const MarkerStrokes = lazy(() =>
   import("./MarkerStrokes").then((module) => ({

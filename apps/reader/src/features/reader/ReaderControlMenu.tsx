@@ -42,7 +42,7 @@ interface ReaderControlMenuProps {
 export interface ReaderToolsHistory {
   startedAt: number;
   activeMs: number;
-  /** Each day read: its midnight and its time. */
+  /** Each day read or marked, with zero time for marks alone. */
   days: { day: number; activeMs: number }[];
   now: number;
 }
@@ -226,7 +226,8 @@ function HistoryCard({ history, onClick }: { history: ReaderToolsHistory; onClic
         </span>
         <span className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
-            {history.days.length} reading days since {format(history.startedAt, "d MMMM")}
+            {history.days.length} {history.days.some((day) => !day.activeMs) ? "active" : "reading"}{" "}
+            {history.days.length === 1 ? "day" : "days"} since {format(history.startedAt, "d MMMM")}
           </span>
           <ChevronRight
             className="size-4 shrink-0 text-muted-foreground"

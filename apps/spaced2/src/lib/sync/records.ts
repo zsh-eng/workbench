@@ -1,3 +1,4 @@
+import { spaced } from "@zsh-eng/local-sync/workbench";
 import { operationSchema, type Operation } from "./schema";
 import { syncTablePrefix } from "@zsh-eng/local-sync";
 import type { SyncTableMap } from "@zsh-eng/local-sync";
@@ -34,9 +35,9 @@ function decode(value: string, reviews: boolean) {
   return row;
 }
 export const syncTables: SyncTableMap = {
-  operations: { schemaVersion: 1, decode: (value) => decode(value, false) },
+  operations: { schemaVersion: spaced.schemas.operations, decode: (value) => decode(value, false) },
   reviewLogOperations: {
-    schemaVersion: 1,
+    schemaVersion: spaced.schemas.reviewLogOperations,
     decode: (value) => decode(value, true),
   },
 };

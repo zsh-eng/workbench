@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { HighlightNib } from "../paper/paper-preference";
+import type { HighlightNib } from "./highlight-preference";
 
 /**
  * The nib's own outline, above the collar: a chisel's wedge, cut on a

@@ -1,3 +1,4 @@
+import { reader } from "@zsh-eng/local-sync/workbench";
 /**
  * Reader's record sync on the shared sync controller (`@zsh-eng/local-sync`).
  * The controller decides when to sync, backs off after failures, and holds
@@ -83,7 +84,7 @@ class SyncService {
   private checkHistoryAt = 0;
   readonly controller = createSyncController({
     wakeups: syncProfile?.userId
-      ? browserSyncWakeups(SHARED_API_ORIGIN, "reader", readSyncClientState)
+      ? browserSyncWakeups(SHARED_API_ORIGIN, reader.namespace, readSyncClientState)
       : undefined,
     run: ({ signal, markRestoring, pass }) =>
       oneTabAtATime(signal, async () => {

@@ -1,3 +1,4 @@
+import { reader } from "@zsh-eng/local-sync/workbench";
 import { createNamespacedHttpClient, SyncHttpError } from "@zsh-eng/local-sync";
 import { SHARED_API_ORIGIN, syncProfile } from "./shared-api";
 import { syncV2SyncDb } from "./sync-v2/db";
@@ -36,7 +37,7 @@ export function readerApiFetch(
     expectedUserId: syncProfile?.requireUserId(),
     guardScope: syncV2SyncDb.guardScope,
     signal: syncProfile?.signal,
-    namespace: "reader",
+    namespace: reader.namespace,
     stateStore: readerSyncStateStore(),
   });
   return client

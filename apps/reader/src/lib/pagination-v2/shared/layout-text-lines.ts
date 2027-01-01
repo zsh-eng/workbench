@@ -6,6 +6,7 @@ import {
   materializeLineRange,
   prepareWithSegments,
 } from "@chenglou/pretext";
+import { balanceRag } from "./balance-rag";
 import type { HyphenPoints } from "./hyphenation";
 import {
   LINE_START_CURSOR,
@@ -37,6 +38,7 @@ type TextLineLayoutResult = {
 type TextLineLayoutOptions = {
   textAlign?: LayoutTheme["textAlign"];
   firstLineIndentPx?: number;
+  balanceRag?: boolean;
   /** Where words may take a hyphen in justified text. */
   hyphenPoints?: HyphenPoints | null;
 };
@@ -95,8 +97,9 @@ export function layoutTextLines(
     }
   }
 
+  const refine = options?.balanceRag && options.textAlign === "left";
   return {
-    lines: layoutTextLinesGreedy(items, safeWidth, firstLineIndentPx),
+    lines: layoutTextLinesGreedy(items, safeWidth, firstLineIndentPx, refine),
     renderMode: "native",
   };
 }
@@ -104,51 +107,73 @@ export function layoutTextLines(
 function layoutTextLinesGreedy(
   items: PreparedInlineItem[],
   safeWidth: number,
-  firstLineIndentPx = 0,
+  firstLineIndentPx: number,
+  refine = false,
 ): PageLine[] {
-  if (items.length === 0) return [];
-
+  if (!items.length) return [];
   const hasZeroWidthBreaks = items.some((item) => item.rawText.includes(ZERO_WIDTH_BREAK));
-  const wrapSafety = Math.max(
-    NATIVE_INLINE_WRAP_SAFETY_PX,
-    hasZeroWidthBreaks ? NATIVE_INLINE_ZERO_WIDTH_BREAK_SAFETY_PX : 0,
-  );
+  const wrapSafety = hasZeroWidthBreaks
+    ? NATIVE_INLINE_ZERO_WIDTH_BREAK_SAFETY_PX
+    : NATIVE_INLINE_WRAP_SAFETY_PX;
   const layoutWidth = Math.max(1, safeWidth - wrapSafety);
-  const words = groupItemsIntoWords(items);
+  const widths: number[] | undefined = refine && !hasZeroWidthBreaks ? [] : undefined;
+  const groups = groupItemsIntoWords(items, !!widths);
+  const joined = groups.length !== items.length;
+  const runs = joined ? groups.map((group) => group.item) : items;
+  const lines = wrapRuns(runs, layoutWidth, Math.min(firstLineIndentPx, safeWidth - 1), widths);
+  if (widths && lines.length > 1) balanceRag(runs, lines, widths, layoutWidth);
 
-  // Fast path: single group with no first-line indent and no inline chrome uses
-  // Pretext's single-pass batch line walker directly on the already-prepared text.
-  if (words.length === 1 && firstLineIndentPx === 0) {
-    const group = words[0]!;
-    if (group.item.chromeWidth === 0) {
-      const { lines: layoutLines } = layoutWithLines(group.item.prepared, layoutWidth, 1);
-      const lines: PageLine[] = [];
-      for (const line of layoutLines) {
-        if (!line.text) continue;
-        const fragments = splitGroupFragment(items, group, {
-          text: line.text,
-          gapBefore: 0,
-          start: line.start,
-          end: line.end,
-        });
-        if (fragments.length === 0) continue;
-        lines.push({
-          fragments,
-          startOffset: groupCursorToItemOffset(items, group, line.start, "start"),
-          endOffset: groupCursorToItemOffset(items, group, line.end, "end"),
-          isLastInBlock: false,
-        });
+  // A highlight may split the very word we moved. Restore its item boundaries
+  // only after the breaks are final, so the mark cannot change the rag.
+  if (joined) {
+    for (const line of lines) {
+      line.fragments = line.fragments.flatMap((fragment) =>
+        splitGroupFragment(items, groups[fragment.anchorStart!.itemIndex]!, {
+          text: fragment.text,
+          gapBefore: fragment.leadingGap,
+          start: fragment.anchorStart!,
+          end: fragment.anchorEnd!,
+        }),
+      );
+      if (line.fragments.length) {
+        line.startOffset = line.fragments[0]!.anchorStart;
+        line.endOffset = line.fragments.at(-1)!.anchorEnd;
       }
-      return lines;
     }
+  }
+  return lines;
+}
+
+function wrapRuns(
+  runs: PreparedInlineItem[],
+  layoutWidth: number,
+  firstLineIndentPx: number,
+  widths?: number[],
+): PageLine[] {
+  // Let Pretext walk the common single-run case in one pass.
+  if (runs.length === 1 && !firstLineIndentPx && runs[0]!.chromeWidth === 0) {
+    const { lines: layoutLines } = layoutWithLines(runs[0]!.prepared, layoutWidth, 1);
+    const lines: PageLine[] = [];
+    for (const line of layoutLines) {
+      if (!line.text) continue;
+      const fragment = createItemFragment(runs, 0, line.text, 0, line.start, line.end);
+      widths?.push(line.width);
+      lines.push({
+        fragments: [fragment],
+        startOffset: fragment.anchorStart,
+        endOffset: fragment.anchorEnd,
+        isLastInBlock: false,
+      });
+    }
+    return lines;
   }
 
   // General multi-item greedy stepper directly over already-prepared items,
   // avoiding redundant prepareWithSegments() calls during layout and relayout.
-  const breakBeforeGroup: boolean[] = new Array(words.length);
+  const breakBeforeGroup: boolean[] = new Array(runs.length);
   let breakAfterPrevious = false;
-  for (let i = 0; i < words.length; i++) {
-    const item = words[i]!.item;
+  for (let i = 0; i < runs.length; i++) {
+    const item = runs[i]!;
     breakBeforeGroup[i] = item.leadingGap > 0 || breakAfterPrevious;
     breakAfterPrevious = item.prepared.kinds[item.prepared.kinds.length - 1] === "zero-width-break";
   }
@@ -158,20 +183,17 @@ function layoutTextLinesGreedy(
   let segCursor: LayoutCursor = LINE_START_CURSOR;
   let isFirstLine = true;
 
-  while (groupIndex < words.length) {
-    const indentPx = isFirstLine ? Math.min(firstLineIndentPx, safeWidth - 1) : 0;
+  while (groupIndex < runs.length) {
+    const indentPx = isFirstLine ? firstLineIndentPx : 0;
     const currentLayoutWidth = Math.max(1, layoutWidth - indentPx);
 
     let hasContent = false;
     let lineWidth = 0;
     let remainingWidth = currentLayoutWidth;
     const fragments: PageFragment[] = [];
-    let startOffset: TextCursorOffset | undefined;
-    let endOffset: TextCursorOffset | undefined;
 
-    lineLoop: while (groupIndex < words.length) {
-      const group = words[groupIndex]!;
-      const { item } = group;
+    lineLoop: while (groupIndex < runs.length) {
+      const item = runs[groupIndex]!;
       const atItemStart = segCursor.segmentIndex === 0 && segCursor.graphemeIndex === 0;
 
       if (
@@ -197,15 +219,15 @@ function layoutTextLinesGreedy(
           : item.fullText;
         if (wholeText) {
           fragments.push(
-            ...splitGroupFragment(items, group, {
-              text: wholeText,
+            createItemFragment(
+              runs,
+              groupIndex,
+              wholeText,
               gapBefore,
-              start: LINE_START_CURSOR,
-              end: item.endCursor,
-            }),
+              LINE_START_CURSOR,
+              item.endCursor,
+            ),
           );
-          startOffset ??= groupCursorToItemOffset(items, group, LINE_START_CURSOR, "start");
-          endOffset = groupCursorToItemOffset(items, group, item.endCursor, "end");
         }
         hasContent = true;
         lineWidth += reservedWidth + item.fullWidth;
@@ -242,15 +264,15 @@ function layoutTextLinesGreedy(
       const materialized = materializeLineRange(item.prepared, range);
       if (materialized.text) {
         fragments.push(
-          ...splitGroupFragment(items, group, {
-            text: materialized.text,
+          createItemFragment(
+            runs,
+            groupIndex,
+            materialized.text,
             gapBefore,
-            start: materialized.start,
-            end: materialized.end,
-          }),
+            materialized.start,
+            materialized.end,
+          ),
         );
-        startOffset ??= groupCursorToItemOffset(items, group, materialized.start, "start");
-        endOffset = groupCursorToItemOffset(items, group, materialized.end, "end");
       }
 
       hasContent = true;
@@ -272,11 +294,12 @@ function layoutTextLinesGreedy(
 
     if (!hasContent) break;
 
-    if (fragments.length > 0 && startOffset && endOffset) {
+    if (fragments.length > 0) {
+      widths?.push(lineWidth + indentPx);
       lines.push({
         fragments,
-        startOffset,
-        endOffset,
+        startOffset: fragments[0]!.anchorStart,
+        endOffset: fragments.at(-1)!.anchorEnd,
         isLastInBlock: false,
         ...(indentPx > 0 ? { indentPx } : {}),
       });
@@ -324,9 +347,24 @@ function isPreparedAsNormalText(item: PreparedInlineItem): boolean {
   );
 }
 
-function canJoinWord(previous: PreparedInlineItem, next: PreparedInlineItem): boolean {
+function canJoinWord(
+  previous: PreparedInlineItem,
+  next: PreparedInlineItem,
+  joinMarkedSpace: boolean,
+): boolean {
+  // A whole-word highlight also splits off its surrounding spaces. Keep
+  // them in the measured run until the left-aligned breaks are settled.
+  const markedSpace =
+    joinMarkedSpace &&
+    (previous.highlightMarks?.length || next.highlightMarks?.length) &&
+    !previous.inlineRole &&
+    !next.inlineRole &&
+    !previous.isCode &&
+    !next.isCode &&
+    !previous.rawText.includes(SOFT_HYPHEN) &&
+    !next.rawText.includes(SOFT_HYPHEN);
   return (
-    next.leadingGap === 0 &&
+    (next.leadingGap === 0 || !!markedSpace) &&
     next.font === previous.font &&
     previous.chromeWidth === 0 &&
     next.chromeWidth === 0 &&
@@ -346,14 +384,14 @@ function canJoinWord(previous: PreparedInlineItem, next: PreparedInlineItem): bo
  * pages. Items in one font with no space between them are laid out as one
  * item, and their line fragments are split back into the items afterwards.
  */
-function groupItemsIntoWords(items: PreparedInlineItem[]): ItemGroup[] {
+function groupItemsIntoWords(items: PreparedInlineItem[], joinMarkedSpace = false): ItemGroup[] {
   const groups: { itemIndices: number[] }[] = [];
   for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
     const item = items[itemIndex]!;
     const group = groups[groups.length - 1];
     const previousIndex = group?.itemIndices[group.itemIndices.length - 1];
     const previous = previousIndex === undefined ? undefined : items[previousIndex];
-    if (group && previous && canJoinWord(previous, item)) {
+    if (group && previous && canJoinWord(previous, item, joinMarkedSpace)) {
       group.itemIndices.push(itemIndex);
     } else {
       groups.push({ itemIndices: [itemIndex] });
@@ -372,6 +410,7 @@ function groupItemsIntoWords(items: PreparedInlineItem[]): ItemGroup[] {
     const textStarts: number[] = [];
     let text = "";
     for (const itemIndex of itemIndices) {
+      if (text && items[itemIndex]!.leadingGap > 0) text += " ";
       textStarts.push(text.length);
       text += items[itemIndex]!.rawText;
     }
@@ -550,7 +589,7 @@ function splitGroupFragment(
         items,
         piece.itemIndex,
         piece.text,
-        index === 0 ? fragment.gapBefore : 0,
+        index === 0 ? fragment.gapBefore : item.leadingGap,
         textOffsetToCursor(item, piece.from),
         textOffsetToCursor(item, piece.to),
       );
@@ -682,12 +721,12 @@ function layoutTextLinesPreWrap(items: PreparedInlineItem[], safeWidth: number):
  */
 
 /**
- * Spaces stretch by half, as TeX's fonts do, and shrink only to 80%, as
- * InDesign's defaults do. TeX's third is cramped in a font with Lora's narrow
- * space, and a tight line beside a loose one reads worse than two loose ones.
+ * Prefer spaces between 80% and 150% of their natural width. Only in the
+ * last pass may they close to 75%, with a steep cost for that last 5%.
  */
 const SPACE_STRETCH = 0.5;
 const SPACE_SHRINK = 0.2;
+const EMERGENCY_SHRINK = 0.25;
 
 /**
  * Each paragraph takes the first pass that can set it. Hyphens wait until a
@@ -707,10 +746,13 @@ const BADNESS_LIMIT = 10_000;
 const BARE_LINE_DEMERITS = 1e15;
 const LINE_PENALTY = 10;
 const HYPHEN_DEMERITS = 2_500;
-const ADJACENT_HYPHENS_DEMERITS = 10_000;
+const ADJACENT_HYPHENS_DEMERITS = 120_000;
 const FINAL_HYPHEN_DEMERITS = 5_000;
 const FITNESS_JUMP_DEMERITS = 10_000;
 const SHORT_LAST_LINE_DEMERITS = 10_000;
+// A lone short word costs about two lines at the second pass's stretch
+// limit. Keep it if avoiding it would open still larger gaps.
+const LONE_WORD_DEMERITS = 250_000;
 const SHORT_LAST_LINE_SHARE = 0.1;
 
 /** Tight, decent, loose and very loose lines. */
@@ -872,18 +914,25 @@ function chooseLineBreaks(
   const previous = new Int32Array(stateCount).fill(-1);
   demerits[DECENT_FITNESS] = 0;
 
+  // Only a break reached from the paragraph start can start another line.
+  // Keep the original tie order (latest start first).
+  const reachable = [0];
+  const shrink = pass.allowBareLines ? EMERGENCY_SHRINK : SPACE_SHRINK;
+  const minRatio = -shrink / SPACE_SHRINK;
   const lastBreak = breaks.length - 1;
   for (let to = 1; to <= lastBreak; to++) {
     const end = breaks[to]!;
     const isLastLine = to === lastBreak;
 
-    for (let from = to - 1; from >= 0; from--) {
+    let reached = false;
+    for (let i = reachable.length - 1; i >= 0; i--) {
+      const from = reachable[i]!;
       const start = breaks[from]!;
       const availableWidth = from === 0 ? firstLineWidth : maxWidth;
       const wordsWidth = end.width - start.nextWidth;
       const spaceWidth = end.spaceWidth - start.nextSpaceWidth;
       // Starting earlier only makes this line longer.
-      if (wordsWidth - spaceWidth * SPACE_SHRINK > availableWidth) break;
+      if (wordsWidth - spaceWidth * shrink > availableWidth) break;
 
       const naturalWidth = wordsWidth + end.hyphenWidth;
       // A last line keeps its natural spaces, but one a little too long
@@ -895,7 +944,7 @@ function chooseLineBreaks(
         : getSpaceRatio(naturalWidth, spaceWidth, availableWidth);
       const isBareLine = ratio === Infinity;
       if (isBareLine && !pass.allowBareLines) continue;
-      if (ratio < -1 || (ratio > pass.maxStretchRatio && !isBareLine)) continue;
+      if (ratio < minRatio || (ratio > pass.maxStretchRatio && !isBareLine)) continue;
       // Short of the last resort, the tail of a broken word never stands
       // alone as a paragraph's last line.
       if (
@@ -907,7 +956,11 @@ function chooseLineBreaks(
         continue;
       }
 
-      const badness = Math.min(BADNESS_LIMIT, 100 * Math.abs(ratio) ** 3);
+      // Closing to 75% costs as much as doubling a space. Keep the ordinary
+      // cost curve up to 80% so earlier passes still prefer natural spaces.
+      const magnitude =
+        ratio < -1 ? 1 + (-ratio - 1) / (EMERGENCY_SHRINK / SPACE_SHRINK - 1) : Math.abs(ratio);
+      const badness = Math.min(BADNESS_LIMIT, 100 * magnitude * magnitude * magnitude);
       let lineDemerits = (LINE_PENALTY + badness) ** 2;
       if (isBareLine) lineDemerits += BARE_LINE_DEMERITS;
       if (end.showsHyphen) lineDemerits += HYPHEN_DEMERITS;
@@ -916,7 +969,9 @@ function chooseLineBreaks(
       }
       if (isLastLine) {
         if (start.showsHyphen) lineDemerits += FINAL_HYPHEN_DEMERITS;
-        if (naturalWidth < availableWidth * SHORT_LAST_LINE_SHARE) {
+        if (from > 0 && end.spaces === start.nextSpaces && naturalWidth < availableWidth / 4) {
+          lineDemerits += LONE_WORD_DEMERITS;
+        } else if (naturalWidth < availableWidth * SHORT_LAST_LINE_SHARE) {
           lineDemerits += SHORT_LAST_LINE_DEMERITS;
         }
       }
@@ -932,9 +987,11 @@ function chooseLineBreaks(
         if (total < demerits[state]!) {
           demerits[state] = total;
           previous[state] = priorState;
+          reached = true;
         }
       }
     }
+    if (reached) reachable.push(to);
   }
 
   let bestState = -1;
@@ -1094,20 +1151,18 @@ function layoutTextLinesJustified(
     }
   }
 
-  const breaksByHyphenation = new Map<boolean, LineBreak[]>();
+  const plain = collectLineBreaks(groups, null);
+  let hyphenated: LineBreak[] | undefined;
 
   for (const pass of JUSTIFY_PASSES) {
-    let breaks = breaksByHyphenation.get(pass.hyphenate);
-    if (!breaks) {
-      breaks = collectLineBreaks(groups, pass.hyphenate ? hyphenPoints : null);
-      breaksByHyphenation.set(pass.hyphenate, breaks);
+    if (pass.hyphenate && hyphenPoints && !hyphenated) {
+      hyphenated = collectLineBreaks(groups, hyphenPoints);
     }
-
-    const chosen = chooseLineBreaks(breaks, maxWidth, firstLineWidth, pass);
+    const lineBreaks = hyphenated ?? plain;
+    const chosen = chooseLineBreaks(lineBreaks, maxWidth, firstLineWidth, pass);
     if (!chosen) continue;
 
     const lastLine = chosen.length - 2;
-    const lineBreaks = breaks;
     return chosen.slice(1).map((breakIndex, lineIndex) =>
       buildJustifiedLine(
         items,

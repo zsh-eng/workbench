@@ -1,3 +1,4 @@
+import { wb } from "./bindings";
 /**
  * Local images in a `spaced-changes-v1` file. A create or edit may write
  * `![alt](figs/raft.png)`, a path relative to the change set. The file is
@@ -131,7 +132,7 @@ export function resolveImages(set: ChangeSet, directory: string, origin: string)
       if (!kept.changes.includes(index)) kept.changes.push(index);
       // The destination's offset in the original text, which `visible` keeps.
       const [start, end] = match.indices![1]!;
-      out += text.slice(at, start) + `${origin}/api/apps/spaced/files/${kept.id}`;
+      out += text.slice(at, start) + `${origin}/api/apps/${wb.spaced.namespace}/files/${kept.id}`;
       at = end;
     }
     out += text.slice(at);

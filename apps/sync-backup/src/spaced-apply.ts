@@ -1,3 +1,4 @@
+import { wb } from "./bindings";
 /**
  * `wb spaced apply FILE`: applies a `spaced-changes-v1` change set to Spaced
  * as a sync client. It reads the cards from the mirror (synced just before),
@@ -122,10 +123,10 @@ type Card = {
 /** The current Spaced cards and decks in the mirror. */
 export function readSpaced(db: Database) {
   const rows = db
-    .query<{ value: string }, []>(
-      "SELECT value FROM records WHERE namespace='spaced' AND table_name='operations' AND is_deleted=0",
+    .query<{ value: string; schema_version: number }, [string]>(
+      "SELECT value, schema_version FROM records WHERE namespace=? AND table_name='operations' AND is_deleted=0",
     )
-    .all();
+    .all(wb.spaced.namespace);
   const cards = new Map<string, Card>();
   const decks = new Map<string, string>();
   const protectedDecks = new Set<string>();
@@ -146,7 +147,9 @@ export function readSpaced(db: Database) {
     return found;
   };
   const exists = new Set<string>();
-  for (const { value } of rows) {
+  for (const { value, schema_version } of rows) {
+    if (schema_version !== wb.spaced.schemas.operations)
+      throw Error(`Unsupported Spaced operations schema version ${schema_version}`);
     let op: Stored;
     try {
       op = JSON.parse(value);
@@ -175,10 +178,10 @@ export function readSpaced(db: Database) {
   }
   for (const id of cards.keys()) if (!exists.has(id)) cards.delete(id);
   const latest = db
-    .query<{ wall_time: number; counter: number }, []>(
-      "SELECT wall_time,counter FROM records WHERE namespace='spaced' ORDER BY wall_time DESC,counter DESC LIMIT 1",
+    .query<{ wall_time: number; counter: number }, [string]>(
+      "SELECT wall_time,counter FROM records WHERE namespace=? ORDER BY wall_time DESC,counter DESC LIMIT 1",
     )
-    .get();
+    .get(wb.spaced.namespace);
   return {
     cards,
     decks,
@@ -358,7 +361,7 @@ export async function spacedPusher(origin: string, send: typeof fetch, clock: Sy
   let state: SyncClientState = createSyncClientState(DEVICE);
   const { remote } = createNamespacedHttpClient({
     origin,
-    namespace: "spaced",
+    namespace: wb.spaced.namespace,
     fetch: send,
     stateStore: { read: () => state, write: (next) => void (state = next) },
   });
@@ -369,7 +372,7 @@ export async function spacedPusher(origin: string, send: typeof fetch, clock: Sy
     const sent = changes.map((change, index) => ({
       ...change,
       isDeleted: false,
-      schemaVersion: 1,
+      schemaVersion: wb.spaced.schemas.operations,
       hlc: hlcs[index]!,
     }));
     const { results } = await remote.push!(DEVICE, sent);
@@ -379,7 +382,8 @@ export async function spacedPusher(origin: string, send: typeof fetch, clock: Sy
       // A record another device changed meanwhile keeps that device's version.
       return (
         accepted ||
-        (winner.value === mine.value &&
+        (winner.schemaVersion === mine.schemaVersion &&
+          winner.value === mine.value &&
           winner.deviceId === DEVICE &&
           compareSyncHlc(winner.hlc, mine.hlc) === 0)
       );

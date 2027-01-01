@@ -408,22 +408,45 @@ function renderInlineFragment(
 
 const getFragmentStyle = (fragment: PageFragment) => getFragmentTypographyStyle(fragment.font);
 
+// Shift the line box, leaving the text nodes and their selection anchors
+// intact. A quote has less ink than a bracket. Let more of it hang, with
+// a hard limit for large print and narrow gutters.
+function punctuationHang(fragment: PageFragment | undefined, start: boolean) {
+  if (!fragment || fragment.isCode || fragment.inlineRole) return 0;
+  const mark = start ? fragment.text[0] : fragment.text.trimEnd().at(-1);
+  if (!mark) return 0;
+
+  let fraction: number;
+  if ((start ? "“‘«‹" : "”’»›").includes(mark) || mark === '"' || mark === "'") fraction = 0.8;
+  else if (!start && ".,".includes(mark)) fraction = 0.6;
+  else if (!start && ":;-‐".includes(mark)) fraction = 0.35;
+  else if ((start ? "([" : ")]").includes(mark)) fraction = 0.25;
+  else return 0;
+  return Math.min(6, measureTextWidth(mark, fragment.font) * fraction);
+}
+
 /**
  * A text slice's lines: each a `nowrap` span, so the page keeps the worker's
  * breaks. The worker's word spacing sets a justified line just short of the
  * edge, and the browser's own justification closes what canvas measurement
- * cannot see, so every line ends on the margin in every font.
+ * cannot see, including the small allowance for hanging punctuation.
  */
-function renderSliceLines(slice: TextSlice, key: string): ReactNode {
+function renderSliceLines(slice: TextSlice, key: string, opticalMargins = false): ReactNode {
   return slice.lines.map((line, lineIndex) => {
     const isJustified = line.wordSpacingPx !== undefined;
+    const leftHang = opticalMargins ? punctuationHang(line.fragments[0], true) : 0;
+    // A ragged edge has no fixed right margin to align with.
+    const rightHang =
+      opticalMargins && isJustified ? punctuationHang(line.fragments.at(-1), false) : 0;
     return (
       <Fragment key={`${key}-line-${lineIndex}`}>
         <span
           data-reader-line=""
+          data-reader-left-hang={leftHang || undefined}
           data-reader-hyphen={line.addsHyphen ? "" : undefined}
           style={{
-            marginLeft: line.indentPx !== undefined ? `${line.indentPx}px` : undefined,
+            marginLeft: (line.indentPx ?? 0) - leftHang || undefined,
+            marginRight: -rightHang || undefined,
             whiteSpace: "nowrap",
             ...(isJustified
               ? {
@@ -660,7 +683,11 @@ export const PageSliceView = memo(function PageSliceView({
         marginRight: slice.marginRightPx !== undefined ? `${slice.marginRightPx}px` : undefined,
       }}
     >
-      {renderSliceLines(slice, key)}
+      {renderSliceLines(
+        slice,
+        key,
+        slice.tag === "p" && textAlign !== "center" && textAlign !== "right",
+      )}
     </p>
   );
 });

@@ -87,9 +87,12 @@ export default async function justifyMetrics({ page }: { page: Page }) {
             }
             // Word spacing stops short of the edge by a slack that the
             // browser's justification spreads over the same spaces.
-            const added = wordSpacing + edgeSlackPx / spaces;
+            // The used left margin also includes the first-line indent.
+            const leftHang = Number(line.dataset.readerLeftHang ?? 0);
+            const rightHang = -parseFloat(line.style.marginRight || "0");
+            const added = wordSpacing + (edgeSlackPx + leftHang + rightHang) / spaces;
             result.spaceRatios.push((natural + added) / natural);
-            result.edgeErrors.push(textRight - column.right);
+            result.edgeErrors.push(textRight - column.right - rightHang);
           });
         }
         return result;

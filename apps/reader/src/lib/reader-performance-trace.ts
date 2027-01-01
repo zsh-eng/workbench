@@ -1,8 +1,9 @@
+import { SHARED_STORAGE_SUFFIX } from "@/lib/shared-api";
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
 import { getDebugEnabled, subscribeDebugPreference } from "./debug-preference";
 import { useSyncExternalStore } from "react";
 
-export const READER_TRACE_STORAGE_KEY = "reader-performance-traces-v1";
+export const READER_TRACE_STORAGE_KEY = "reader-performance-traces-v1" + SHARED_STORAGE_SUFFIX;
 export const READER_TRACE_RECORDING_KEY = "reader-performance-tracing-enabled-v1";
 
 const READER_TRACE_SCHEMA_VERSION = 1;

@@ -13,6 +13,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./workbench": {
+      "types": "./dist/workbench.d.ts",
+      "import": "./dist/workbench.js"
+    },
     "./indexed": {
       "types": "./dist/indexed/index.d.ts",
       "import": "./dist/indexed/index.js"

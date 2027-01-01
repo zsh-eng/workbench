@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store";
+import { readSpaced } from "../src/spaced-apply";
 import { buildSpaced, LEDGER } from "../src/spaced";
 
 test("spaced build folds the latest records into cards, decks and reviews", () => {
@@ -167,5 +168,19 @@ test("spaced build credits wb spaced apply records to the ledger, and only while
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a mirror can retain a newer schema without the tool interpreting it", () => {
+  const directory = mkdtempSync(join(tmpdir(), "wb-schema-"));
+  const store = new Store(directory);
+  try {
+    store.db.run("INSERT INTO records VALUES('spaced','op','{}',2,0,0,'d',1,0,'operations','1')");
+    expect(() => readSpaced(store.db)).toThrow("Unsupported Spaced operations schema version 2");
+    expect(() => buildSpaced(store.db, join(directory, "spaced.sqlite"))).toThrow("Unsupported Spaced operations schema version 2");
+    expect(store.db.query("SELECT schema_version FROM records").get()).toEqual({schema_version: 2});
+  } finally {
+    store.db.close();
+    rmSync(directory, { recursive: true });
   }
 });

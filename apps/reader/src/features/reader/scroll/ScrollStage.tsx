@@ -23,7 +23,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { PageSliceView } from "../PageSliceView";
-import { PenLayer, type HighlightPreference } from "../marker/PenLayer";
+import { PenLayer } from "../marker/PenLayer";
+import type { HighlightPreference } from "../marker/highlight-preference";
 import { SWIPE_SETTLE_SPRING } from "../hooks/use-spread-swipe-navigation";
 import {
   buildScrollRows,

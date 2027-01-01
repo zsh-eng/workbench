@@ -156,12 +156,12 @@ test("a fresh install opens the Library and a book offline, and keeps Debug page
   await fresh.goto("/debug/sheet-lab");
   await expect(fresh.getByRole("heading", { name: "Sheet Lab" })).toBeVisible();
   // A Debug page never visited cannot download offline, and says so.
-  await fresh.goto("/debug/notes-lab");
+  await fresh.goto("/debug/jump-history");
   await expect(fresh.getByRole("heading", { name: "This page couldn’t open" })).toBeVisible();
   await context.unroute("**/*");
   await context.setOffline(false);
   await fresh.getByRole("button", { name: "Reload" }).click();
-  await expect(fresh.getByRole("heading", { name: "Notes Lab" })).toBeVisible();
+  await expect(fresh.getByRole("heading", { name: "Jump history playground" })).toBeVisible();
 });
 
 test("the tab icon switches inks with system appearance", async ({ page }) => {

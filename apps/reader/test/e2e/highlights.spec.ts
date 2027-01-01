@@ -339,7 +339,16 @@ test("A pen draws on a highlight the book opens at, and lifts one off", async ({
 }) => {
   // Each stroke's motion, as `[first clip, last clip, delay]`.
   await page.addInitScript(() => {
-    localStorage.setItem("reader-paper-v1", JSON.stringify({ nib: "chisel", mark: "highlight" }));
+    localStorage.setItem(
+      "reader-paper-v1",
+      JSON.stringify({
+        nib: "chisel",
+        mark: "highlight",
+        pageTurn: "curl",
+        grain: "rich",
+        ink: "gl",
+      }),
+    );
     const moves: [string, string, number][] = [];
     (window as unknown as { penMoves: typeof moves }).penMoves = moves;
     const animate = Element.prototype.animate;

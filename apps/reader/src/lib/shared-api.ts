@@ -1,3 +1,4 @@
+import { reader } from "@zsh-eng/local-sync/workbench";
 import { openBrowserSyncProfile } from "@zsh-eng/local-sync";
 import { getLabRuntime } from "@/features/sync-lab/runtime";
 /** Production uses shared sync; an explicit empty override retains the legacy profile. */
@@ -9,7 +10,7 @@ export const syncProfile =
   SHARED_API_ORIGIN && typeof window !== "undefined" && !getLabRuntime()
     ? openBrowserSyncProfile({
         origin: SHARED_API_ORIGIN,
-        namespace: "reader",
+        namespace: reader.namespace,
         legacyStateKey: "epub-reader-sync-v2-state" + originSuffix,
         legacyStatusKey: "epub-reader-sync-status" + originSuffix,
       })

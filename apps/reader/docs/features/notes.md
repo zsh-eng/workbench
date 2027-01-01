@@ -54,9 +54,6 @@ On phones one surface owns note capture. It never floats over plain reading.
   and the dock stays. Where no on-screen keyboard comes, the entries show
   under the field. Deleting from the island shows Note deleted with Undo
   inside the island.
-- Debug mode only: `?jot=island` is the composer the dock replaced, a field
-  on the island above the keyboard, kept to compare until the dock is
-  settled.
 - The notebook opens as a sheet from the capsule. Closing it returns to
   reading; the draft waits in the capsule.
 

@@ -1,3 +1,4 @@
+import { arctic } from "@zsh-eng/local-sync/workbench";
 import {
   compareSyncHlc,
   observeSyncHlc,
@@ -64,15 +65,18 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
   /** While set, pulled pages wait for it before they commit (Session). */
   hold: Promise<unknown> | undefined;
 
+  readonly ns: string;
+
   constructor(
     private readonly db: IDBDatabase,
-    readonly ns: string,
+    private readonly binding: (typeof arctic)[keyof typeof arctic],
     private readonly clock: SyncClientStateStore,
     /** Restores invariants after fields merge, such as "unsaved is not archived". */
     private readonly normalize: (fields: Fields) => Fields = (fields) => fields,
   ) {
+    this.ns = binding.namespace;
     if (typeof BroadcastChannel !== "undefined") {
-      this.peers = new BroadcastChannel("sync:" + db.name + ":" + ns);
+      this.peers = new BroadcastChannel("sync:" + db.name + ":" + this.ns);
       this.peers.onmessage = ({ data }) => {
         if (
           !Array.isArray(data) ||
@@ -208,8 +212,8 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     changes: Write[],
   ) {
     if (
-      this.ns !== "arctic" ||
-      reading.ns !== "arctic-reading" ||
+      this.ns !== arctic.library.namespace ||
+      reading.ns !== arctic.reading.namespace ||
       this.db !== reading.db
     )
       throw new Error("Invalid Arctic shelf stores");
@@ -320,7 +324,7 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
             key: item.key,
             value: view.value,
             isDeleted: view.isDeleted,
-            schemaVersion: 1,
+            schemaVersion: this.binding.schemas.records,
             hlc: item.hlc,
           });
       });

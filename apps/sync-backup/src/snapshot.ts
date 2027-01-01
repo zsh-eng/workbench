@@ -1,3 +1,4 @@
+import { wb } from "./bindings";
 import { Database } from "bun:sqlite";
 import {
   mkdirSync,
@@ -71,7 +72,7 @@ export function completeness(store: Store) {
     .all()
     .map((r) => r.namespace);
   // A namespace stays required once its scope is bound, so a failed run shows.
-  const required = new Set(["reader", "spaced"]);
+  const required = new Set<string>([wb.reader.namespace, wb.spaced.namespace]);
   for (const r of store.db
     .query<{ namespace: string }, []>("SELECT namespace FROM scopes")
     .all())

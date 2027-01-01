@@ -387,6 +387,99 @@ function spaceRatio(line: PageLine, spaceWidth: number): number {
 const PROSE =
   "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, and what is the use of a book, thought Alice, without pictures or conversations?";
 
+describe("left-aligned body paragraphs", () => {
+  const left = { textAlign: "left", balanceRag: true } as const;
+  const sentence = "He hurried down the path to the garden door.";
+
+  it("moves whole words without stretching the type or changing line count", () => {
+    const items = prepareParagraph([{ text: sentence }]);
+    const width = measureTextWidth("He hurried down the path to the garden", items[0]!.font) + 2;
+    const ordinary = layoutTextLines(items, width, { textAlign: "left" });
+    const balanced = layoutTextLines(items, width, left);
+    expect(lineText(ordinary.lines.at(-1)!)).toBe("door.");
+    expect(balanced.lines.map(lineText)).toEqual([
+      "He hurried down the path to the ",
+      "garden door.",
+    ]);
+    expect(balanced.lines).toHaveLength(ordinary.lines.length);
+    expect(balanced.lines[0]!.endOffset).toEqual(balanced.lines[1]!.startOffset);
+    expect(
+      balanced.lines.every((line) => !line.addsHyphen && line.wordSpacingPx === undefined),
+    ).toBe(true);
+    expect(layoutTextLines(items, width, { ...left, textAlign: "right" })).toEqual(ordinary);
+  });
+
+  it("keeps the same breaks and highlight anchors when the moved word is split", () => {
+    const items = prepareParagraph([{ text: sentence }]);
+    const split = prepareParagraph([
+      { text: "He hurried down the path to the ga" },
+      {
+        text: "rd",
+        highlightMarks: [{ id: "note", isStart: true, isEnd: true }],
+      },
+      { text: "en door." },
+    ]);
+    const width = measureTextWidth("He hurried down the path to the garden", items[0]!.font) + 2;
+    const { lines } = layoutTextLines(split, width, left);
+    expect(lines.map(lineText)).toEqual(layoutTextLines(items, width, left).lines.map(lineText));
+    const marked = lines.at(-1)!.fragments.find((f) => f.highlightMarks);
+    expect(marked?.text).toBe("rd");
+    expect(marked?.highlightMarks).toEqual([{ id: "note", isStart: true, isEnd: true }]);
+    expect(marked?.anchorStart?.itemIndex).toBe(1);
+    expect(marked?.anchorEnd?.itemIndex).toBe(1);
+  });
+
+  it("keeps the same rag when a complete word is highlighted", () => {
+    const items = prepareParagraph([
+      { text: "He hurried down the path to the " },
+      {
+        text: "garden",
+        highlightMarks: [{ id: "mark", isStart: true, isEnd: true }],
+      },
+      { text: " door." },
+    ]);
+    const width = measureTextWidth("He hurried down the path to the garden", items[0]!.font) + 2;
+    const { lines } = layoutTextLines(items, width, left);
+    expect(lines.map((line) => lineText(line).trim())).toEqual([
+      "He hurried down the path to the",
+      "garden door.",
+    ]);
+    expect(lines[0]!.endOffset!.itemIndex).toBe(0);
+    expect(lines[1]!.startOffset!.itemIndex).toBe(1);
+    expect(lines[1]!.fragments[0]!.highlightMarks?.[0]?.id).toBe("mark");
+    expect(lineText(layoutTextLines(items, width * 2, left).lines[0]!)).toBe(sentence);
+  });
+
+  it("preserves the text, line budget and cursors at different indents and widths", () => {
+    const items = prepareParagraph([{ text: PROSE }]);
+    for (const width of [208, 260, 342, 480, 620]) {
+      for (const firstLineIndentPx of [0, 20]) {
+        const before = layoutTextLines(items, width, {
+          firstLineIndentPx,
+        }).lines;
+        const after = layoutTextLines(items, width, {
+          ...left,
+          firstLineIndentPx,
+        }).lines;
+        expect(after).toHaveLength(before.length);
+        expect(after.map(lineText).join("")).toBe(PROSE);
+        expect(after[0]!.indentPx ?? 0).toBe(firstLineIndentPx);
+        for (const [index, line] of after.entries()) {
+          const text = lineText(line);
+          expect(
+            measureTextWidth(text.trimEnd(), items[0]!.font) + (line.indentPx ?? 0),
+          ).toBeLessThanOrEqual(width);
+          if (index) expect(line.startOffset).toEqual(after[index - 1]!.endOffset);
+          const segments = items[0]!.prepared.segments;
+          expect(
+            segments.slice(line.startOffset!.segmentIndex, line.endOffset!.segmentIndex).join(""),
+          ).toBe(text);
+        }
+      }
+    }
+  });
+});
+
 describe("justified text", () => {
   const justified = (
     items: PreparedInlineItem[],
@@ -455,6 +548,36 @@ describe("justified text", () => {
       const isTail = before && lineText(before).endsWith("-") && !lineText(last).includes(" ");
       expect(isTail, `at ${width}px`).toBeFalsy();
     }
+  });
+
+  it("moves a short word down instead of leaving one word alone", () => {
+    const items = prepareParagraph([{ text: "She saw him walk past a barn." }]);
+    const width = measureTextWidth("She saw him walk past a", items[0]!.font);
+    const { lines } = justified(items, width);
+    expect(lines.map((line) => lineText(line).trim())).toEqual([
+      "She saw him walk past",
+      "a barn.",
+    ]);
+  });
+
+  it("keeps an ordinary break before trying tighter emergency spaces", () => {
+    const text = "They had reached platform A";
+    const items = prepareParagraph([{ text }]);
+    const font = items[0]!.font;
+    // One line would take 21% shrink. A normal first line and a short
+    // second one fit on the first pass, so there is no emergency.
+    const width = measureTextWidth(text, font) - 4 * measureCollapsedSpaceWidth(font) * 0.21;
+    expect(justified(items, width).lines).toHaveLength(2);
+  });
+
+  it("uses the extra shrink only as a last resort and stops at 75%", () => {
+    const text = "We walked along the river yesterday.";
+    const items = prepareParagraph([{ text }]);
+    const space = measureCollapsedSpaceWidth(items[0]!.font);
+    const natural = measureTextWidth(text, items[0]!.font);
+    const at = (shrink: number) => justified(items, natural - 5 * space * shrink).lines;
+    expect(at(0.24).map(lineText)).toEqual([text]);
+    expect(at(0.26).length).toBeGreaterThan(1);
   });
 
   it("sets a last line flush when it nearly fills the column", () => {

@@ -1,3 +1,4 @@
+import { wb } from "./bindings";
 /**
  * Generic derived-action runner over the local SQLite sync mirror.
  *
@@ -73,8 +74,8 @@ export function arcticTextReaction(
 ): Reaction {
   return {
     name: "arctic-text",
-    namespaces: ["arctic"],
-    auxNamespaces: ["arctic-content"],
+    namespaces: [wb.links.namespace],
+    auxNamespaces: [wb.content.namespace],
     startAtHead: true,
     async handle(_namespace, changes, ctx) {
       const candidateIds = new Set<string>();
@@ -87,16 +88,16 @@ export function arcticTextReaction(
       if (!candidateIds.size) return;
 
       // Ensure arctic-content is current before checking which links lack text.
-      await ctx.syncNamespace("arctic-content");
+      await ctx.syncNamespace(wb.content.namespace);
 
       const now = Date.now();
       const targets = await ctx.withWriteLock((store) => {
         const list: { id: string; url: string }[] = [];
         for (const id of candidateIds) {
-          const articleRaw = store.liveRecord("arctic", `article/${id}`);
-          const libraryRaw = store.liveRecord("arctic", `library/${id}`);
+          const articleRaw = store.liveRecord(wb.links, `article/${id}`);
+          const libraryRaw = store.liveRecord(wb.links, `library/${id}`);
           if (!articleRaw || !libraryRaw) continue;
-          if (store.liveRecord("arctic-content", `content/${id}`)) continue;
+          if (store.liveRecord(wb.content, `content/${id}`)) continue;
           try {
             const library = JSON.parse(libraryRaw) as Record<string, unknown>;
             const article = JSON.parse(articleRaw) as Record<string, unknown>;
@@ -167,7 +168,7 @@ export function arcticTextReaction(
       }
 
       if (uploadedAny && !ctx.signal?.aborted) {
-        await ctx.syncNamespace("arctic-content").catch(() => undefined);
+        await ctx.syncNamespace(wb.content.namespace).catch(() => undefined);
       }
       if (aborted) {
         throw ctx.signal?.reason ?? Error("arctic-text aborted");
@@ -180,7 +181,7 @@ export function arcticTextReaction(
 export function spacedBuildReaction(): Reaction {
   return {
     name: "spaced-build",
-    namespaces: ["spaced"],
+    namespaces: [wb.spaced.namespace],
     startAtHead: true,
     coalesce: true,
     async handle(_namespace, changes, ctx) {

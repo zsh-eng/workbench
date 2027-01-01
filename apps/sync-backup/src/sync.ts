@@ -83,13 +83,15 @@ export async function identity(send: typeof fetch, origin: string) {
 export async function namespaces(send: typeof fetch, origin: string) {
   const r = await send(origin + "/api/namespaces");
   if (!r.ok) throw Error(`Namespace discovery failed (${r.status})`);
-  const b = (await r.json()) as any;
-  if (
-    !Array.isArray(b.namespaces) ||
-    b.namespaces.some((n: any) => !NAMESPACES.includes(n))
-  )
+  const body = (await r.json()) as { namespaces?: unknown };
+  const names = body?.namespaces;
+  if (!Array.isArray(names) ||
+      names.some(name => typeof name !== "string" || !/^[a-z][a-z0-9-]*$/.test(name)))
     throw Error("Unsupported namespace registry");
-  return b.namespaces as string[];
+  // An older backup must keep working when another app joins the server.
+  const available = NAMESPACES.filter(name => names.includes(name));
+  if (!available.length) throw Error("No bound namespaces available");
+  return available;
 }
 export async function pull(
   store: Store,
@@ -99,6 +101,7 @@ export async function pull(
   tables: string[] = [],
   batchSize = 5000,
 ) {
+  if (!NAMESPACES.includes(namespace)) throw Error(`Unbound namespace: ${namespace}`);
   const started = performance.now(),
     selection = tables.length
       ? JSON.stringify([...new Set(tables)].sort())
@@ -186,6 +189,7 @@ export async function syncFiles(
   token: string,
   namespace: string,
 ) {
+  if (!FILE_NAMESPACES.includes(namespace)) throw Error(`Unbound file namespace: ${namespace}`);
   const start = performance.now(),
     send = readFetch(origin, token),
     state = store.state(namespace, "*");

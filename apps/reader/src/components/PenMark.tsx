@@ -1,10 +1,10 @@
 import type { SVGProps } from "react";
 
-/** The icon's open book (public/icon.svg). */
+/** The original open-book mark. */
 const SPREAD =
   "M58 190C73 176 81 159 100 152C120 145 139 145 158 152C177 159 185 176 200 190C215 176 223 159 242 152C262 145 281 145 300 152C319 159 331 173 342 190C346 196 348 201 347 208C346 216 346 226 338 228C319 233 314 201 296 194C277 187 259 187 240 194C222 201 214 217 200 230C186 217 178 201 160 194C141 187 123 187 104 194C86 201 74 212 62 228C58 234 55 239 55 246C56 254 58 264 66 266C84 270 89 242 106 236C124 230 142 229 160 236C178 243 186 258 200 270C214 258 222 243 240 236C258 229 276 230 294 236C311 242 320 255 334 266";
 
-/** The icon's band (public/icon.svg), which the open book lies over. */
+/** The band behind the open book. */
 const ICON_BAND =
   "M68 178H343Q348 178 348 187V204Q348 230 332 230H57Q52 230 52 221V204Q52 178 68 178Z";
 
@@ -80,7 +80,7 @@ type Shape = {
 };
 
 /**
- * Reader's pen marks, drawn as its icon is (public/icon.svg): one path laid
+ * Reader's pen marks use one path laid
  * down along a nib. Icon is the icon's open book over the highlighter's
  * band; Manicule is a pointing hand, a fist with its finger out, which
  * points at the one action on a page or names a mark; Word is "reader"

@@ -13,3 +13,4 @@ export * from "./journal.js";
 export * from "./history.js";
 export * from "./profile.js";
 export * from "./wakeups.js";
+export * from "./registry.js";
