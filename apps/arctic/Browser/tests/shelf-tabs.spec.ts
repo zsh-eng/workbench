@@ -178,7 +178,7 @@ test("sliding the selected tab previews, cancels and commits on release", async 
 
 test.describe("phone layout viewport", () => {
   test.use({ isMobile: true, hasTouch: true });
-  test("mobile dock expands beside search and only an article pops on a right drag", async ({
+  test("centered tabs slide below search and only an article pops on a right drag", async ({
     page,
     context,
   }) => {
@@ -196,19 +196,26 @@ test.describe("phone layout viewport", () => {
     const nav = page.locator(".shelf-tabs");
     const first = page.locator(".shelf-row .shelf-link").first();
     await expect(first).toContainText("Story 0");
-    await page.evaluate(() => scrollTo(0, 320));
-    const expand = page.getByRole("button", { name: "Show tabs" });
-    await expect(expand).toBeVisible();
-    const input = page.getByRole("searchbox");
+    const search = page.locator(".shelf-find label");
+    const before = (await search.boundingBox())!;
+    const center = (await nav.locator("button").nth(1).boundingBox())!;
+    expect(center.x + center.width / 2).toBeCloseTo(195, 0);
+    await page.evaluate(() => scrollTo(0, 360));
+    await expect(nav).toBeHidden();
+    const after = (await search.boundingBox())!;
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.width).toBeCloseTo(before.width);
+    expect(after.y - before.y).toBeCloseTo(54, 0);
     const paste = page.getByRole("button", { name: "Paste", exact: true });
     await expect(paste.locator("svg")).toBeVisible();
     await expect(paste.locator("span")).toBeHidden();
     await expect(paste).toHaveCSS("width", "48px");
+    expect((await paste.boundingBox())!.y).toBeCloseTo(after.y, 0);
+    await page.evaluate(() => scrollBy(0, -40));
+    await expect(nav).not.toHaveAttribute("data-hidden");
     await expect
-      .poll(async () => (await input.boundingBox())!.x)
-      .toBeGreaterThan(75);
-    await expand.click();
-    await expect(nav).not.toHaveAttribute("data-compact");
+      .poll(async () => (await search.boundingBox())!.y)
+      .toBeCloseTo(before.y, 0);
     await expect
       .poll(async () => {
         const search = await page.locator(".shelf-find label").boundingBox();
@@ -253,9 +260,13 @@ test.describe("phone layout viewport", () => {
       await expect
         .poll(async () => (await prose.boundingBox())!.x)
         .toBeGreaterThan(160);
-      await expect
-        .poll(async () => Math.abs((await anchor.boundingBox())!.y - top))
-        .toBeLessThan(2);
+      const preview = (await page.locator(".shelf-underlay").boundingBox())!;
+      const scale = preview.width / 390;
+      expect(scale).toBeCloseTo(0.985, 2);
+      expect(preview.x + preview.width / 2).toBeCloseTo(195 - 190 * 0.28, 0);
+      expect(
+        Math.abs((await anchor.boundingBox())!.y / scale - top),
+      ).toBeLessThan(2);
       expect(await shelf.evaluate((el) => el.clientWidth)).toBe(width);
       expect(
         await page.locator(".shelf-underlay").evaluate((el) => el.clientWidth),

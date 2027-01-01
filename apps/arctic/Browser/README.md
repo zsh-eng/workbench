@@ -93,8 +93,8 @@ type the address in the field that opens. Use **Undo** to remove a new save.
 On phones, switch between **Inbox**, **Article** and **Settings** below
 the page. Inbox keeps your search. Article returns to the open text.
 With no open article, it uses Continue reading, then the queue, then
-the first saved article. On the shelf, scroll down to tuck the tabs beside
-Search. Tap the round Inbox button or scroll up to expand them. In an article,
+the first saved article. On the shelf, scroll down to hide the tabs. Search
+and Paste stay in reach. Scroll up to bring the tabs back. In an article,
 scroll up or tap the text to bring the bars back. Swipe right across the
 article to return to the shelf. Swiping a row still operates on that row.
 Open **Settings** with the gear or **⌘,** / **Ctrl+,**. At 810 px and

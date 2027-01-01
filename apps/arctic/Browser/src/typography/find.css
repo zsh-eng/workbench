@@ -148,25 +148,20 @@
       color-mix(in srgb, var(--bg) 74%, transparent) 65%,
       var(--bg)
     );
-    padding: 36px var(--dock-side) calc(66px + var(--dock-floor));
+    padding: 36px var(--dock-side) calc(54px + var(--dock-floor));
   }
   .shelf-find > * {
     pointer-events: auto;
   }
-  .shelf-tabs[data-compact] ~ .shelf-study .shelf-find:not([data-keyboard]) {
-    padding-left: calc(var(--dock-side) + 58px);
-    padding-bottom: var(--dock-floor);
+  .shelf-tabs[data-hidden] ~ .shelf-study .shelf-find:not([data-keyboard]) {
+    translate: 0 54px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .shelf-study .shelf-find:not([data-keyboard]) {
-      transition:
-        padding-bottom 310ms var(--dock-settle),
-        padding-left 300ms var(--dock-settle) 90ms;
+      transition: translate 260ms cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .shelf-tabs[data-compact] ~ .shelf-study .shelf-find:not([data-keyboard]) {
-      transition:
-        padding-left 250ms var(--dock-settle),
-        padding-bottom 260ms var(--dock-settle) 170ms;
+    .shelf-tabs[data-hidden] ~ .shelf-study .shelf-find:not([data-keyboard]) {
+      transition: translate 180ms cubic-bezier(0.32, 0, 0.67, 0);
     }
   }
   .shelf-study .shelf-find[data-keyboard] {

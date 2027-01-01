@@ -1,4 +1,4 @@
-import { useCompactDock, useSwipeHome } from "./mobileNavigation";
+import { useHideTabs, useSwipeHome } from "./mobileNavigation";
 import { ArcticMark } from "./ArcticMark";
 import {
   ArchiveBox,
@@ -962,11 +962,15 @@ export function Shelf({
           CSS.escape(anchor.id) +
           '"]',
       );
+    // The preview scales from its top edge. Restore in layout coordinates.
+    const scale = underlay
+      ? underlay.getBoundingClientRect().width / underlay.clientWidth
+      : 1;
     (underlay ?? window).scrollTo(
       0,
       row?.offsetHeight && anchor
         ? (underlay?.scrollTop ?? scrollY) +
-            row.getBoundingClientRect().top -
+            row.getBoundingClientRect().top / scale -
             anchor.top
         : listY.current,
     );
@@ -990,7 +994,7 @@ export function Shelf({
     }
   }, [browsing, origin]);
   // A restored row is the starting point, not a downward gesture.
-  const [compactDock, expandDock] = useCompactDock(browsing && !searching);
+  const hideTabs = useHideTabs(browsing && !searching);
   useEffect(() => {
     if (!inSettings) setOrigin(undefined);
   }, [inSettings]);
@@ -1056,12 +1060,11 @@ export function Shelf({
   const tabs = (
     <nav
       className="shelf-tabs"
-      data-compact={compactDock || undefined}
+      data-hidden={hideTabs || undefined}
       aria-label="Reading shelf"
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
         consumed.current = false;
-        if (compactDock) return;
         const tab = (e.target as Element).closest("button[aria-current]");
         if (!tab) return;
         tab.setPointerCapture(e.pointerId);
@@ -1118,10 +1121,9 @@ export function Shelf({
       data-page={active ? "article" : inSettings ? "settings" : "inbox"}
     >
       <button
-        aria-label={compactDock ? "Show tabs" : "Inbox"}
-        aria-expanded={compactDock ? false : undefined}
+        aria-label="Inbox"
         aria-current={browsing ? "page" : undefined}
-        onClick={compactDock ? expandDock : inbox}
+        onClick={inbox}
       >
         <Inbox />
       </button>
