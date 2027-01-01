@@ -102,6 +102,7 @@ export async function desktopAntigravity(home = userHome()): Promise<SessionInfo
         result.push({
           agent: "agy",
           id: desktopAgyPrefix + id,
+          application: "antigravity",
           title: title.trim().slice(0, 200),
           cwd,
           createdAt: at,

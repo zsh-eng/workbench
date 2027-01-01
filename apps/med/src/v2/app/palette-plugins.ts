@@ -1,4 +1,5 @@
-import { isDesktopAgy } from "@/shared/found-sessions";
+import { desktopLogos } from "@/v2/primitives/sidebar/ExternalWriter";
+import { desktopAppNames, isDesktopAgy } from "@/shared/found-sessions";
 import type { SessionEntry } from "@/shared/found-sessions";
 import { findSessions } from "@/web/data/found-threads";
 import { relativeTime } from "@/v2/behaviors/turn-work";
@@ -149,7 +150,7 @@ export function createPalettePlugins({
       id: "resume-thread",
       icon: "thread",
       title: "Resume thread",
-      keywords: "session history local Claude Code Codex Pi",
+      keywords: "session history local desktop ChatGPT Claude Code Codex Pi Antigravity",
       opens: "resume",
     },
     {
@@ -348,6 +349,52 @@ export function createPalettePlugins({
       })),
   ];
 
+  const resume = (desktopOnly: boolean): CommandPalettePlugin => ({
+    id: desktopOnly ? "resume" : "resume-all",
+    scopeSwitch: desktopOnly
+      ? { label: "Desktop apps", next: "resume-all", hint: "Search all local sessions" }
+      : { label: "All local", next: "resume", hint: "Search desktop apps only" },
+    title: "Resume thread",
+    placeholder: desktopOnly ? "Search threads…" : "Search sessions…",
+    noun: desktopOnly ? "desktop threads" : "local sessions",
+    items: () => [],
+    async load(query, signal, preview) {
+      const agents = { claude: "Claude Code", codex: "Codex", pi: "Pi", agy: "Antigravity" };
+      const now = Date.now();
+      const render = (sessions: SessionEntry[]) =>
+        sessions.map((session) => {
+          const folder = session.repository || session.cwd?.split("/").filter(Boolean).at(-1);
+          return {
+            id: session.agent + ":" + session.id,
+            title: session.title,
+            ...(session.application && { logo: desktopLogos[session.application] }),
+            detail: [
+              session.application ? desktopAppNames[session.application] : agents[session.agent],
+              session.agent === "agy" && isDesktopAgy(session.id) ? "Read only" : undefined,
+              folder,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            aside: Date.parse(session.updatedAt)
+              ? relativeTime(Date.parse(session.updatedAt), now)
+              : undefined,
+            icon: "thread" as const,
+            run: () => onResumeSession(session),
+          };
+        });
+      let result = await findSessions(query, signal, "recent", desktopOnly);
+      if (result.more === "local") {
+        preview(render(result.sessions));
+        result = await findSessions(query, signal, "local", desktopOnly);
+      }
+      if (result.more === "full") {
+        preview(render(result.sessions));
+        result = await findSessions(query, signal, "full", desktopOnly);
+      }
+      return render(result.sessions);
+    },
+  });
+
   return [
     {
       id: "core",
@@ -463,48 +510,8 @@ export function createPalettePlugins({
       noun: "threads or drafts",
       items: switcher,
     },
-    {
-      id: "resume",
-      title: "Resume thread",
-      placeholder: "Search local sessions by title, project or agent…",
-      noun: "local sessions",
-      items: () => [],
-      async load(query, signal, preview) {
-        const agents = { claude: "Claude Code", codex: "Codex", pi: "Pi", agy: "Antigravity" };
-        const now = Date.now();
-        const render = (sessions: SessionEntry[]) =>
-          sessions.map((session) => {
-            const folder = session.repository || session.cwd?.split("/").filter(Boolean).at(-1);
-            return {
-              id: session.agent + ":" + session.id,
-              title: session.title,
-              detail: [
-                session.agent === "agy" && isDesktopAgy(session.id)
-                  ? "Antigravity Desktop · Read only"
-                  : agents[session.agent],
-                folder,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-              aside: Date.parse(session.updatedAt)
-                ? relativeTime(Date.parse(session.updatedAt), now)
-                : undefined,
-              icon: "thread" as const,
-              run: () => onResumeSession(session),
-            };
-          });
-        let result = await findSessions(query, signal, "recent");
-        if (result.more === "local") {
-          preview(render(result.sessions));
-          result = await findSessions(query, signal, "local");
-        }
-        if (result.more === "full") {
-          preview(render(result.sessions));
-          result = await findSessions(query, signal, "full");
-        }
-        return render(result.sessions);
-      },
-    },
+    resume(true),
+    resume(false),
     {
       id: "shortcuts",
       title: "Keyboard shortcuts",

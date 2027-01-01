@@ -9,6 +9,7 @@ export interface PaletteCommandItem<Icon extends string = string> {
   /** The section's label while the query is empty. */
   readonly group?: string;
   readonly icon?: Icon;
+  readonly logo?: string;
   /** Quiet text at the row's end, such as a note's folder. */
   readonly aside?: string;
   /** Secondary line for a result whose title alone is ambiguous. */
@@ -35,6 +36,8 @@ export interface PalettePlugin<Icon extends string = string> {
   readonly title: string;
   /** Names the list on screen, such as "Search commands…". */
   readonly placeholder: string;
+  /** An alternate list that can answer the same query. */
+  readonly scopeSwitch?: { label: string; next: string; hint: string };
   /** What a row is, plural, for "No notes match …". */
   readonly noun: string;
   items(): readonly PaletteCommandItem<Icon>[];

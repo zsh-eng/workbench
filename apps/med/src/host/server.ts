@@ -745,27 +745,22 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     ),
   );
   const sessionSearch = createSessionSearch({
-    indexed: async () => {
+    desktop: async () => {
+      if (!ownedSessions.agy) return [];
+      const rows = await desktopAntigravity();
+      const project = found.projectNames();
+      return rows.filter((row) => row.cwd && project(row.cwd));
+    },
+    indexed: async (desktopOnly) => {
       const antigravity = async () => {
-        if (!ownedSessions.agy) return [];
+        if (desktopOnly || !ownedSessions.agy) return [];
         const cli = (await (options.agents?.() ?? findAgents(options.stateDir))).find(
           (agent) => agent.kind === "agy" && agent.available,
         );
         return cli ? listAntigravity(cli) : [];
       };
       return (
-        await Promise.all([
-          codexHistory.list().catch(() => []),
-          antigravity().catch(() => []),
-          ownedSessions.agy
-            ? desktopAntigravity()
-                .then((rows) => {
-                  const project = found.projectNames();
-                  return rows.filter((row) => row.cwd && project(row.cwd));
-                })
-                .catch(() => [])
-            : [],
-        ])
+        await Promise.all([codexHistory.list().catch(() => []), antigravity().catch(() => [])])
       ).flat();
     },
     codexNames: () => found.codexNames(),
@@ -2374,7 +2369,11 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           const input = sessionFindSchema.parse(await readBody(request));
           const limit = input.limit ?? 20;
           const palette = input.interactive
-            ? { project: found.projectNames(), exclude: threads.superagent() }
+            ? {
+                desktopOnly: input.desktopOnly,
+                project: found.projectNames(),
+                exclude: threads.superagent(),
+              }
             : undefined;
           const result =
             input.session !== undefined

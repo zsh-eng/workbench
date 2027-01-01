@@ -62,6 +62,7 @@ export async function findSessions(
   text: string,
   signal: AbortSignal,
   stage: "recent" | "local" | "full",
+  desktopOnly = false,
 ) {
   const result = await createApi(browserFetch, readBrowserToken()).json(
     "/api/sessions/find",
@@ -70,7 +71,7 @@ export async function findSessions(
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, interactive: true, stage, limit: 51 }),
+      body: JSON.stringify({ text, interactive: true, desktopOnly, stage, limit: 51 }),
     },
   );
   return result;

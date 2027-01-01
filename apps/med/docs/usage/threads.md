@@ -154,15 +154,24 @@ To remove it yourself, choose **Discard draft**, then **Discard**.
 
 ## Resume a local conversation
 
-Open `⌘K` and choose **Resume thread**. Search by agent, project, folder,
+Open `⌘K` and choose **Resume thread**. **Desktop apps** lists local agent
+threads that Med can identify as coming from ChatGPT, Claude or Antigravity.
+The icon shows the app that recorded the session. It does not say which app
+can send messages now. Opening a result in Med does not open that app.
+
+Press Tab or click **Desktop apps** to switch to **All local** without losing
+the query. This includes terminal sessions, Pi and sessions with no known
+app. Tab again returns to desktop results. The command line always searches
+all local sources.
+
+Search by app, agent, project, folder,
 title, first prompt or session ID. The most recently changed sessions come
 first. Type more to narrow the first 50 matches. Use the arrow keys and Enter
 to open one. Backspace with an empty search returns to commands. Escape
 dismisses the palette without keeping a session.
 
-**Switch thread** lists open threads and drafts. **Resume thread** searches
-local Claude Code, Codex and Pi conversations of any age. When signed in,
-Antigravity can list conversations through ACP. Register the original
+**Switch thread** lists open threads and drafts. When signed in,
+Antigravity can list CLI conversations through ACP in **All local**. Register the original
 project before resuming one. Use `med thread adopt agy:<id>` from the CLI. Recent matches appear while Med searches
 older files. Med also asks
 the local Codex app server for active and archived threads. This includes

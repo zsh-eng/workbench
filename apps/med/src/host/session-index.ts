@@ -19,6 +19,8 @@ import {
 import { createPiTranscriptReader } from "../shared/agent-session-pi";
 import {
   FOUND_DAYS,
+  type DesktopApp,
+  codexDesktopApp,
   foundSettingsSchema,
   type FoundAgent,
   type FoundSettings,
@@ -121,6 +123,7 @@ export async function readEdge(path: string, edge: "head" | "tail", bytes: numbe
 
 /** What a transcript says about its session. */
 interface SessionFile {
+  application?: DesktopApp;
   agent: FoundAgent;
   id: string;
   path: string;
@@ -150,11 +153,13 @@ interface SessionFile {
   automatic?: RolloutSource["kind"];
 }
 
-/** A transcript's head: its first 64 KB, or for a Codex rollout whose first
- * line is longer, its first 1 MB. */
+/** Usually 64 KB. Codex instructions and Claude's initial image prompt can
+ * put the first complete identifying record beyond that window. */
 export const readHead = (agent: FoundAgent, path: string) =>
   readEdge(path, "head", HEAD_BYTES).then(async (read) =>
-    agent === "codex" && read.lines.length === 0 && read.size > HEAD_BYTES
+    read.size > HEAD_BYTES &&
+    ((agent === "codex" && !read.lines.length) ||
+      (agent === "claude" && !read.lines.some((line) => /"(?:entrypoint|role)"\s*:/.test(line))))
       ? readEdge(path, "head", META_BYTES)
       : read,
   );
@@ -185,6 +190,8 @@ export function scanLines(
     summary?: string;
     id?: string;
     source?: RolloutSource;
+    application?: DesktopApp;
+    entrypoint?: string;
   } = {};
   const updates: SessionEvent[] = [];
   let changedAt: number | undefined;
@@ -214,8 +221,19 @@ export function scanLines(
     const at = Date.parse(text(entry.timestamp) ?? "");
     if (!Number.isNaN(at)) found.createdAt ??= at;
     if (agent === "codex" && entry.type === "session_meta") {
+      // A fork can include another session's metadata after its own.
+      if (!found.source) found.application = codexDesktopApp(payload?.originator);
       found.id ??= text(payload?.id);
       found.source ??= rolloutSource(payload);
+    }
+    if (
+      agent === "claude" &&
+      !found.entrypoint &&
+      !entry.isSidechain &&
+      (entry.type === "user" || entry.type === "assistant")
+    ) {
+      found.entrypoint = text(entry.entrypoint);
+      if (found.entrypoint === "claude-desktop") found.application = "claude";
     }
     if (agent === "pi" && entry.type === "session") {
       found.id ??= text(entry.id);
@@ -287,6 +305,10 @@ async function readSession(
     id,
     path,
     ...(source && source !== "session" ? { automatic: source } : {}),
+    application: headDone
+      ? known.application
+      : (first?.application ??
+        (!first?.entrypoint && agent === "claude" ? tail.application : undefined)),
     mtimeMs: info.mtimeMs,
     ...(changedAt && { changedAt }),
     size: info.size,
@@ -696,17 +718,20 @@ export function createSessionIndex(options: {
     /** The last completed scan, including recent sessions outside registered projects.
      * Reading the preview must never trigger another scan. */
     recentSessions: () =>
-      recent.map(({ agent, id, path, cwd, title, prompt, summary, createdAt, mtimeMs }) => ({
-        agent,
-        id,
-        path,
-        cwd,
-        title,
-        text: prompt,
-        summary,
-        createdAt,
-        mtimeMs,
-      })),
+      recent.map(
+        ({ agent, application, id, path, cwd, title, prompt, summary, createdAt, mtimeMs }) => ({
+          application,
+          agent,
+          id,
+          path,
+          cwd,
+          title,
+          text: prompt,
+          summary,
+          createdAt,
+          mtimeMs,
+        }),
+      ),
     /** Match project names in the palette, including linked worktrees.
      * Only results need a full filesystem check via locate(). */
     projectNames() {

@@ -60,7 +60,37 @@ export async function nativeQuotes({ page, check, world, dialog, out }) {
   await page.keyboard.press("Meta+k");
   await dialog.getByRole("combobox").fill("resume thread");
   await page.keyboard.press("Tab");
-  await dialog.getByRole("combobox", { name: "Resume thread" }).fill("Morning crossing");
+  const search = dialog.getByRole("combobox", { name: "Resume thread" });
+  await search.waitFor();
+  const optionFor = (name) => dialog.getByRole("option").filter({ hasText: name }).first();
+  for (const app of ["ChatGPT", "Claude", "Antigravity"])
+    await optionFor(app).waitFor({ timeout: 9000 });
+  const logos = dialog.locator('[data-slot="session-origin"]');
+  check(
+    "three different desktop apps have loaded icons",
+    await logos.evaluateAll(
+      (nodes) =>
+        nodes.every((n) => n.naturalWidth > 0) && new Set(nodes.map((n) => n.src)).size === 3,
+    ),
+  );
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: join(out, "apps.png"), scale: "css", animations: "disabled" });
+  await page.setViewportSize({ width: 390, height: 790 });
+  await page.waitForTimeout(300);
+  await page.screenshot({
+    path: join(out, "apps-phone.png"),
+    scale: "css",
+    animations: "disabled",
+  });
+  await search.fill("ChatGPT");
+  await optionFor("Claude").waitFor({ state: "hidden", timeout: 3000 });
+  await optionFor("ChatGPT").waitFor({ timeout: 5000 });
+  check(
+    "application names filter with no extra actions",
+    (await optionFor("ChatGPT").isVisible()) && !(await optionFor("Antigravity").count()),
+  );
+  await page.setViewportSize({ width: 1150, height: 770 });
+  await search.fill("Morning crossing");
   const row = dialog.getByRole("option").filter({ hasText: "Morning crossing" });
   await row.first().waitFor({ timeout: 10000 });
   check(

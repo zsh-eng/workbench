@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, open, readFile, writeFile, utimes } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-// An older transcript from a local CLI, missing from Recent and never opened
+// An older Desktop transcript and a local CLI session, missing from Recent and never opened
 // in Med. Everything here lives inside the disposable world.
 export async function resumeThreads({ page, world, check, dialog, count, out, row }) {
   const source = world.sessions.glossary;
@@ -18,6 +18,17 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
       "\n" +
       JSON.stringify({ type: "custom-title", customTitle: title, sessionId: id }) +
       "\n",
+  );
+  const cli = randomUUID();
+  await writeFile(
+    join(dirname(source.path), cli + ".jsonl"),
+    JSON.stringify({
+      type: "user",
+      entrypoint: "cli",
+      sessionId: cli,
+      cwd: world.repo,
+      message: { role: "user", content: "Compare buoy measurements" },
+    }) + "\n",
   );
   const then = new Date(Date.now() - 45 * 86_400_000);
   await utimes(path, then, then);
@@ -65,13 +76,29 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
   console.log("Resume from command, first option and older file (ms)", first, Date.now() - start);
   check(
     "an older session shows project, agent and activity",
-    /Claude Code.*tide.*1 mo ago/s.test(await option.innerText()),
+    /Claude.*tide.*1 mo ago/s.test(await option.innerText()),
   );
   await field.fill("autumn");
   await checkCorners("Desktop");
   await page.screenshot({ path: join(out, "resume-desktop.png"), scale: "css" });
+  await field.fill("buoy measurements");
+  await dialog.getByText("No desktop threads match", { exact: false }).waitFor({ timeout: 4000 });
+  await key("Tab");
+  const other = dialog.getByRole("option").filter({ hasText: "Compare buoy measurements" });
+  await other.waitFor({ timeout: 4000 });
+  check(
+    "Tab keeps the query and makes CLI history reachable",
+    (await field.inputValue()) === "buoy measurements" &&
+      !(await other.locator('[data-slot="session-origin"]').count()),
+  );
+  await dialog.getByRole("button", { name: "Search desktop apps only" }).click({ timeout: 2500 });
+  await dialog.getByText("No desktop threads match", { exact: false }).waitFor({ timeout: 4000 });
+  check(
+    "switching back keeps input focus and removes the CLI result",
+    (await field.evaluate((n) => n === document.activeElement)) && !(await other.count()),
+  );
   await field.fill("nothing matches these words");
-  await dialog.getByText("No local sessions match", { exact: false }).waitFor({ timeout: 4000 });
+  await dialog.getByText("No desktop threads match", { exact: false }).waitFor({ timeout: 4000 });
   await field.fill("");
   await key("Backspace");
   check("Backspace returns to commands", (await field.getAttribute("aria-label")) === "Commands");
@@ -230,6 +257,7 @@ export async function resumeThreads({ page, world, check, dialog, count, out, ro
   const now = new Date().toISOString();
   const results = Array.from({ length: 52 }, (_, index) => ({
     agent: "codex",
+    application: "chatgpt",
     id: "mock-session-" + index,
     title: "Sailing " + index,
     createdAt: now,

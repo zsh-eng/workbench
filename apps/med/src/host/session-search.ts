@@ -1,6 +1,13 @@
+import { createClaudeDesktopTitles } from "./claude-desktop";
 import { realpath, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
-import type { FoundAgent, SessionEntry } from "../shared/found-sessions";
+import {
+  desktopAppNames,
+  isDesktopAgy,
+  type DesktopApp,
+  type FoundAgent,
+  type SessionEntry,
+} from "../shared/found-sessions";
 import { parseSessionKey, sessionKey } from "../shared/threads";
 import {
   HEAD_BYTES,
@@ -34,6 +41,7 @@ const MIN_PREFIX = 6;
 
 /** What a transcript says about its session, for a search. */
 export interface SessionInfo {
+  application?: DesktopApp;
   agent: FoundAgent | "agy";
   id: string;
   path?: string;
@@ -61,7 +69,7 @@ type Listed = { agent: FoundAgent; path: string; id?: string; archived?: true };
 const validId = (id: string | undefined): id is string => !!id && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 
 /** Every transcript: Claude Code's projects, and Codex's day folders and archive. */
-async function listTranscripts(home: string) {
+async function listTranscripts(home: string, desktopOnly = false) {
   const files: Listed[] = [];
   const projects = join(home, ".claude", "projects");
   for (const folder of await names(projects))
@@ -85,6 +93,7 @@ async function listTranscripts(home: string) {
         id: rolloutId(name),
         archived: true,
       });
+  if (desktopOnly) return files;
   const piRoot = piSessionsRoot(home);
   for (const folder of await names(piRoot))
     for (const name of await names(join(piRoot, folder)))
@@ -141,6 +150,9 @@ async function readInfo(file: Listed, mtimeMs: number): Promise<SessionInfo | un
   const summary = last?.summary ?? first.summary;
   return {
     agent: file.agent,
+    application:
+      first.application ??
+      (!first.entrypoint && file.agent === "claude" ? last?.application : undefined),
     id,
     path: file.path,
     ...(file.archived ? { archived: true as const } : {}),
@@ -163,6 +175,7 @@ export function sessionEntry(
 ): SessionEntry {
   return {
     agent: info.agent,
+    ...(info.application && { application: info.application }),
     id: info.id,
     title: info.title,
     ...(info.text ? { prompt: info.text.replace(/\s+/g, " ").slice(0, 200) } : {}),
@@ -184,15 +197,20 @@ export function createSessionSearch(options: {
   /** Codex Desktop's thread names, by session ID. */
   codexNames(): Promise<Map<string, string>>;
   home?: () => string;
-  indexed?: () => Promise<SessionInfo[]>;
+  indexed?: (desktopOnly: boolean) => Promise<SessionInfo[]>;
+  desktop?: () => Promise<SessionInfo[]>;
 }) {
   const home = options.home ?? userHome;
+  const desktopTitles = createClaudeDesktopTitles();
   const cache = new Map<string, { mtimeMs: number; size: number; info?: SessionInfo }>();
 
   /** The sessions of these transcripts, newest first: one per session, from
    * its newest file, and only those with a prompt or a name. */
   const sessions = async (files: readonly Listed[]) => {
     const infos: SessionInfo[] = [];
+    const readingTitles = files.some((f) => f.agent === "claude")
+      ? desktopTitles(home()).catch(() => new Map<string, string>())
+      : new Map<string, string>();
     let next = 0;
     const worker = async () => {
       while (next < files.length) {
@@ -213,11 +231,15 @@ export function createSessionSearch(options: {
     const codexNames = files.some((file) => file.agent === "codex")
       ? await options.codexNames().catch(() => new Map<string, string>())
       : new Map<string, string>();
+    const claudeTitles = await readingTitles;
     const newest = new Map<string, SessionInfo>();
     for (const info of infos) {
-      const name = (info.agent === "codex" && codexNames.get(info.id)) || info.name;
+      const name =
+        (info.agent === "codex" && codexNames.get(info.id)) ||
+        info.name ||
+        (info.application === "claude" && claudeTitles.get(info.id));
       // A session without a prompt or a name has done nothing to show.
-      if (!info.prompt && !name) continue;
+      if (!info.prompt && !name && !(info.application && info.title !== "Agent session")) continue;
       const session = name ? { ...info, name, title: name } : info;
       const key = `${info.agent}:${info.id}`;
       const known = newest.get(key);
@@ -228,15 +250,24 @@ export function createSessionSearch(options: {
 
   // Start both sources once per search burst. The palette can use recent
   // results and the on-disk listing while Desktop is still paging its index.
-  function scan() {
-    const local = listTranscripts(home()).then(sessions);
-    const indexed = options.indexed?.().catch(() => []) ?? [];
+  function scan(desktopOnly = false) {
+    // Desktop's local index should never wait for either CLI to start.
+    const files = listTranscripts(home(), desktopOnly).then(sessions);
+    const local = options.desktop
+      ? Promise.all([files, options.desktop().catch(() => [])]).then(([rows, desktop]) =>
+          [...rows, ...desktop].sort((a, b) => b.mtimeMs - a.mtimeMs),
+        )
+      : files;
+    const indexed = options.indexed?.(desktopOnly).catch(() => []) ?? [];
     const full = Promise.all([local, indexed]).then(([files, desktop]) => {
       if (!desktop.length) return files;
       const byId = new Map(files.map((row) => [discoveryKey(row), row]));
       for (const row of desktop) {
         const key = discoveryKey(row);
-        if (!byId.has(key)) byId.set(key, row);
+        const known = byId.get(key);
+        if (!known) byId.set(key, row);
+        else if (!known.application && row.application)
+          byId.set(key, { ...known, application: row.application });
       }
       return [...byId.values()].sort((a, b) => b.mtimeMs - a.mtimeMs);
     });
@@ -244,36 +275,43 @@ export function createSessionSearch(options: {
       local,
       full,
       filesReady: false,
-      ready: false,
+      resolved: undefined as SessionInfo[] | undefined,
     };
   }
-  let snapshot: ReturnType<typeof scan> | undefined;
-  function listing() {
+  const snapshots = new Map<boolean, ReturnType<typeof scan>>();
+  function listing(desktopOnly = false) {
+    const snapshot = snapshots.get(desktopOnly);
     if (snapshot) return snapshot;
-    const current = scan();
-    snapshot = current;
+    const current = scan(desktopOnly);
+    snapshots.set(desktopOnly, current);
     const forget = () => {
-      if (snapshot === current) snapshot = undefined;
+      if (snapshots.get(desktopOnly) === current) snapshots.delete(desktopOnly);
     };
     void current.local.then(() => {
       current.filesReady = true;
     }, forget);
-    void current.full.then(() => {
-      current.ready = true;
+    void current.full.then((rows) => {
+      current.resolved = rows;
       setTimeout(forget, 10_000).unref();
     }, forget);
     return current;
   }
 
-  type Palette = { project: (cwd: string) => string | undefined; exclude?: string };
+  type Palette = {
+    desktopOnly?: boolean;
+    project: (cwd: string) => string | undefined;
+    exclude?: string;
+  };
   function match(rows: readonly SessionInfo[], text: string, limit: number, palette?: Palette) {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     const matches: SessionInfo[] = [];
     for (const session of rows) {
       // Guardian reviews and subagents show in their parents.
       if (session.automatic || palette?.exclude === discoveryKey(session)) continue;
+      if (palette?.desktopOnly && !session.application) continue;
       if (words.length) {
         const haystack = [
+          session.application && desktopAppNames[session.application] + " Desktop",
           session.agent === "claude"
             ? "Claude Code"
             : session.agent === "agy"
@@ -299,7 +337,12 @@ export function createSessionSearch(options: {
 
   return {
     async find(text: string, limit = 20, palette?: Palette) {
-      return match(await (palette ? listing() : scan()).full, text, limit, palette);
+      return match(
+        await (palette ? listing(palette.desktopOnly) : scan()).full,
+        text,
+        limit,
+        palette,
+      );
     },
     async progress(
       text: string,
@@ -308,13 +351,13 @@ export function createSessionSearch(options: {
       stage: "recent" | "local",
       recent: () => SessionInfo[],
     ) {
-      const current = listing();
+      const current = listing(palette.desktopOnly);
       if (!current.filesReady && stage === "recent") {
         const sessions = match(recent(), text, limit, palette);
         if (sessions.length) return { sessions, more: "local" as const };
       }
       const local = await current.local;
-      if (!current.ready) {
+      if (!current.resolved) {
         const sessions = match(local, text, limit, palette);
         if (sessions.length) return { sessions, more: "full" as const };
       }
@@ -335,9 +378,12 @@ export function createSessionSearch(options: {
       if (value.startsWith("agy:")) {
         const prefix = value.slice(4);
         if (!validId(prefix) || prefix.length < MIN_PREFIX) return [];
-        const matches = (await listing().full).filter(
-          (row) => row.agent === "agy" && row.id.startsWith(prefix),
-        );
+        const listingForAgent = listing(isDesktopAgy(prefix));
+        const matches = (
+          await (isDesktopAgy(prefix) && options.desktop
+            ? listingForAgent.local
+            : listingForAgent.full)
+        ).filter((row) => row.agent === "agy" && row.id.startsWith(prefix));
         const exact = matches.find((row) => row.id === prefix);
         return exact ? [exact] : matches;
       }
@@ -355,7 +401,21 @@ export function createSessionSearch(options: {
       const local = await sessions(exact.length ? exact : listed);
       if (!options.indexed || (agent && agent !== "codex") || local.some((row) => row.id === id))
         return local;
-      const indexed = (await listing().full).filter(
+      if (agent === "codex") {
+        for (const cached of snapshots.values()) {
+          const match = cached.resolved?.find(
+            (row) => row.agent === "codex" && !row.path && row.id === id,
+          );
+          if (match) return [match];
+        }
+      }
+      // A Codex result can exist only in the Desktop index. Reuse that
+      // lookup without starting Antigravity's CLI to open a Codex thread.
+      const current =
+        agent === "codex"
+          ? (snapshots.get(true) ?? snapshots.get(false) ?? listing(true))
+          : listing();
+      const indexed = (await current.full).filter(
         (row) => !row.path && (!agent || row.agent === agent) && row.id.startsWith(id),
       );
       const full = indexed.find((row) => row.id === id);

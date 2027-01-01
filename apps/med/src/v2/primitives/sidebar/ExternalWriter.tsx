@@ -7,6 +7,8 @@ import claude from "@/web/markdown/site-icons/claude.png";
 import codex from "./chatgpt.svg";
 import agy from "./antigravity.svg";
 
+export const desktopLogos = { chatgpt: codex, claude, antigravity: agy } as const;
+
 const writers = {
   claude: [claude, "Claude Code"],
   codex: [codex, "Codex"],

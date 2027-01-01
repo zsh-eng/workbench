@@ -1,3 +1,4 @@
+import { codexDesktopApp } from "../shared/found-sessions";
 import { agentExchange } from "../shared/agent-session";
 import { codexInput } from "../shared/codex-input";
 import { isAbsolute } from "node:path";
@@ -32,6 +33,7 @@ type Summary = {
   updatedAt: number;
   createdAt: number;
   source?: unknown;
+  originator?: string;
 };
 type Page<T> = { data: T[]; nextCursor?: string | null };
 const valid = (s: string) => typeof s === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(s);
@@ -171,6 +173,7 @@ export function createCodexHistory(agent: () => Promise<RunnableAgent | undefine
             if (typeof t.source === "object" && t.source && "subAgent" in t.source) continue;
             rows.push({
               agent: "codex",
+              application: codexDesktopApp(t.originator),
               id: t.id,
               cwd: t.cwd,
               title: title.slice(0, 200),

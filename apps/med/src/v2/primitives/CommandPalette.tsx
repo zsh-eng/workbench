@@ -79,11 +79,11 @@ export function CommandPalette({
     document.getElementById(`${id}-results`)?.scrollTo({ top: 0 });
   };
 
-  const openScope = (next: string | undefined) => {
+  const openScope = (next: string | undefined, keepQuery = false) => {
     remote.reset();
     setScopeId(next);
     onScopeChange?.(next);
-    setQuery("");
+    if (!keepQuery) setQuery("");
     showFirst();
   };
 
@@ -151,6 +151,8 @@ export function CommandPalette({
         )}
       >
         <p id={`${id}-help`} {...stylex.props(styles.srOnly)}>
+          {plugin?.scopeSwitch &&
+            `${plugin.scopeSwitch.label}. Tab to ${plugin.scopeSwitch.hint.toLowerCase()}. `}
           {inScope
             ? "Use arrows to select. Enter opens an available command. Backspace in an empty query goes back."
             : "Use arrows to select, Enter to run a command, or Tab to open a list."}
@@ -194,7 +196,9 @@ export function CommandPalette({
                 // Focus stays in the palette; on a scope row, Tab opens it.
                 event.preventDefault();
                 const opens = rows[safeActive]?.item.opens;
-                if (opens && !event.shiftKey) openScope(opens);
+                if (plugin?.scopeSwitch) {
+                  if (!event.repeat) openScope(plugin.scopeSwitch.next, true);
+                } else if (opens && !event.shiftKey) openScope(opens);
               } else if (event.key === "Enter") {
                 event.preventDefault();
                 if (!event.repeat) run(safeActive);
@@ -223,6 +227,19 @@ export function CommandPalette({
             }
             {...stylex.props(styles.field)}
           />
+          {plugin?.scopeSwitch && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={plugin.scopeSwitch.hint}
+              title={plugin.scopeSwitch.hint + " (Tab)"}
+              onClick={() => openScope(plugin.scopeSwitch!.next, true)}
+              {...stylex.props(styles.scopeSwitch)}
+            >
+              {plugin.scopeSwitch.label}
+              <Keycaps chord="Tab" />
+            </button>
+          )}
         </div>
         <div
           id={`${id}-results`}
@@ -265,7 +282,19 @@ export function CommandPalette({
                     </span>
                   )}
                   <span {...stylex.props(styles.rowIcon, selected && styles.rowIconOn)}>
-                    {!item.reference && <V2Icon name={item.icon ?? "command"} size={16} />}
+                    {!item.reference &&
+                      (item.logo ? (
+                        <img
+                          data-slot="session-origin"
+                          src={item.logo}
+                          alt=""
+                          width={18}
+                          height={18}
+                          draggable={false}
+                        />
+                      ) : (
+                        <V2Icon name={item.icon ?? "command"} size={16} />
+                      ))}
                   </span>
                   <span {...stylex.props(styles.rowText)}>
                     <Matched text={item.title} ranges={ranges} />
@@ -413,6 +442,24 @@ const styles = stylex.create({
     borderBottomStyle: "solid",
     borderBottomColor: tokens.paletteRule,
     color: tokens.faint,
+  },
+  scopeSwitch: {
+    borderWidth: 0,
+    fontFamily: font.ui,
+    minWidth: 106,
+    justifyContent: "space-between",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 7,
+    flexShrink: 0,
+    height: 36,
+    paddingInline: 7,
+    fontSize: 12,
+    fontWeight: 500,
+    color: { default: tokens.muted, ":hover": tokens.text },
+    backgroundColor: { default: "transparent", ":hover": tokens.fill },
+    borderRadius: 8,
+    cursor: "pointer",
   },
   field: {
     flex: "1",

@@ -16,7 +16,7 @@ const {createInterface}=require('node:readline');
 createInterface({input:process.stdin}).on('line',line=>{
  const {method,id,params:p}=JSON.parse(line);
  if(id===undefined)return;
- const row=id=>({id,name:id,cwd:'/repo',preview:'crossing',createdAt:1,updatedAt:2});
+ const row=id=>({id,originator:id==="first1"?"Codex Desktop":"codex_cli_rs",name:id,cwd:'/repo',preview:'crossing',createdAt:1,updatedAt:2});
  const turn=id=>({id,status:'completed',items:[{type:'agentMessage',id:"message",text:id},{type:'commandExecution',id:"call",command:'date',aggregatedOutput:"private output"}]});
  let result={};
  if(method==="thread/list")result=p.archived?{data:[row("archive")]}:p.cursor?{data:[row("second"),row("first1")]}:{data:[row("first1")],nextCursor:"more"};
@@ -205,4 +205,122 @@ test("Med-owned Pi prompts use native IDs only where the logs agree", () => {
   const repeated = [message("continue"), message("continue")];
   expect(withPiPrompts(repeated, [message("continue", "pi-prompt:1")])).toEqual(repeated);
   expect(withPiPrompts(log, [message("different", "pi-prompt:3")])).toEqual(log);
+});
+
+test("Resume scopes the first page before limiting and reuses the selected indexed result", async () => {
+  const { home, history } = await fixture();
+  // An additional indexed session arrives between opening Desktop and All local.
+  // Resolving the selection against the older Desktop snapshot would miss it.
+  const indexed = vi.fn<(desktop: boolean) => ReturnType<typeof history.list>>(async (desktop) => {
+    const rows = await history.list();
+    return desktop ? rows.filter((row) => row.id !== "second") : rows;
+  });
+  const search = createSessionSearch({
+    home: () => home,
+    codexNames: async () => new Map(),
+    indexed,
+  });
+  const scope = { project: () => undefined, desktopOnly: true };
+  const recent = () => [
+    { agent: "codex" as const, id: "ignored", title: "newest", mtimeMs: 3, createdAt: 3 },
+    {
+      agent: "codex" as const,
+      application: "chatgpt" as const,
+      id: "test2",
+      title: "second",
+      mtimeMs: 2,
+      createdAt: 2,
+    },
+  ];
+  expect((await search.progress("", 1, scope, "recent", recent)).sessions.map((r) => r.id)).toEqual(
+    ["test2"],
+  );
+  expect((await search.find("ChatGPT", 10, scope)).map((r) => r.id)).toEqual(["first1"]);
+  expect((await search.lookup("codex:first1")).map((r) => r.id)).toEqual(["first1"]);
+  expect(indexed).toHaveBeenCalledExactlyOnceWith(true);
+  expect(await search.find("", 20, { ...scope, desktopOnly: false })).toHaveLength(3);
+  expect((await search.lookup("codex:second")).map((r) => r.id)).toEqual(["second"]);
+  expect(indexed).toHaveBeenCalledTimes(2);
+});
+test("Desktop Claude uses the title for the matching CLI session only, including a large first prompt", async () => {
+  const { home } = await fixture();
+  const projects = join(home, ".claude/projects/repo");
+  const desktop = join(
+    home,
+    "Library/Application Support/Claude/claude-code-sessions/account/workspace",
+  );
+  for (const dir of [projects, desktop]) await mkdir(dir, { recursive: true });
+  for (const [id, entrypoint] of [
+    ["desktop1", "claude-desktop"],
+    ["console1", "cli"],
+    ["unknown1", "sdk-cli"],
+  ] as const) {
+    const row = {
+      type: "user",
+      entrypoint,
+      cwd: "/repo",
+      sessionId: id,
+      message: { role: "user", content: "Check this harbour" },
+      padding: "x".repeat(80000),
+    };
+    await writeFile(join(projects, id + ".jsonl"), JSON.stringify(row) + "\n");
+  }
+  const sidecar = async (n: number, cliSessionId: string, title: string) =>
+    writeFile(
+      join(desktop, `local_00000000-0000-4000-8000-00000000000${n}.json`),
+      JSON.stringify({ cliSessionId, title, unrelated: "private settings" }),
+    );
+  await sidecar(1, "desktop1", "North pier");
+  await sidecar(2, "unmatched", "Unlinked");
+  await sidecar(3, "console1", "Another app");
+  const search = createSessionSearch({ home: () => home, codexNames: async () => new Map() });
+  const rows = await search.find("Claude North", 10, {
+    project: () => undefined,
+    desktopOnly: true,
+  });
+  expect(rows).toMatchObject([
+    { agent: "claude", application: "claude", title: "North pier", id: "desktop1" },
+  ]);
+  expect(JSON.stringify(rows)).not.toContain("private settings");
+  expect(await search.find("", 10, { project: () => undefined, desktopOnly: true })).toHaveLength(
+    1,
+  );
+  expect(await search.find("harbour", 10)).toHaveLength(3);
+});
+test("Desktop search gets Antigravity without waiting for a provider and keeps it distinct from the CLI", async () => {
+  const { home } = await fixture();
+  const id = "agy-desktop-01234567";
+  const desktop = async () => [
+    {
+      id,
+      agent: "agy" as const,
+      application: "antigravity" as const,
+      title: "Harbour",
+      mtimeMs: 1,
+      createdAt: 1,
+    },
+  ];
+  let release!: (rows: []) => void;
+  const waiting = new Promise<[]>((resolve) => {
+    release = resolve;
+  });
+  const search = createSessionSearch({
+    home: () => home,
+    codexNames: async () => new Map(),
+    desktop,
+    indexed: () => waiting,
+  });
+  try {
+    const result = await search.progress(
+      "antigravity",
+      10,
+      { desktopOnly: true, project: () => undefined },
+      "local",
+      () => [],
+    );
+    expect(result).toMatchObject({ sessions: [{ id, application: "antigravity" }], more: "full" });
+    expect((await search.lookup("agy:" + id))[0]?.id).toBe(id);
+  } finally {
+    release([]);
+  }
 });

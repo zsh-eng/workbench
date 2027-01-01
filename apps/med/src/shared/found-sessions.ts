@@ -36,6 +36,7 @@ export type FoundUpdate = z.infer<typeof foundUpdateSchema>;
  * or ID has each word of `text`, newest first; or the sessions that `session`
  * names, by ID, by the start of an ID, or by transcript path. */
 export const sessionFindSchema = z.object({
+  desktopOnly: z.boolean().optional(),
   text: z.string().max(1000).optional(),
   /** Consecutive keystrokes may share a short-lived transcript listing. */
   interactive: z.boolean().optional(),
@@ -46,8 +47,22 @@ export const sessionFindSchema = z.object({
 });
 export type SessionFind = z.infer<typeof sessionFindSchema>;
 
-/** A Claude Code, Codex, or Pi session on this computer, at any age. */
+/** The app that wrote the session, independent of the harness, current
+ * writer lock, model and the mechanism available for continuing it. */
+const desktopAppSchema = z.enum(["chatgpt", "claude", "antigravity"]);
+export type DesktopApp = z.infer<typeof desktopAppSchema>;
+export const desktopAppNames: Record<DesktopApp, string> = {
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  antigravity: "Antigravity",
+};
+
+export const codexDesktopApp = (originator: unknown) =>
+  originator === "Codex Desktop" ? ("chatgpt" as const) : undefined;
+
+/** Local history of any age. No app means that the origin is unconfirmed. */
 export const sessionEntrySchema = z.object({
+  application: desktopAppSchema.optional(),
   agent: z.enum(["claude", "codex", "pi", "agy"]),
   id: z.string(),
   title: z.string(),

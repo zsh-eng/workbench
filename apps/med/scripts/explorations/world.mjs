@@ -528,6 +528,7 @@ class ClaudeTranscript {
     return this.push({
       ...this.base(at),
       type: "user",
+      entrypoint: "claude-desktop",
       message: { role: "user", content },
       ...extra,
     });
@@ -824,7 +825,8 @@ export function formatHeight(metres: number, unit: "m" | "ft" = "m") {
         id,
         timestamp: t(0),
         cwd,
-        originator: "codex_cli_rs",
+        originator: "Codex Desktop",
+        source: "vscode",
         cli_version: "0.160.0",
         git: { branch: "feet", commit_hash: "" },
       },
