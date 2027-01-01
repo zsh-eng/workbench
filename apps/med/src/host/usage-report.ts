@@ -2,101 +2,27 @@ import { randomUUID } from "node:crypto";
 import { readdir, stat, readFile as readCache, rename, rm, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { join } from "node:path";
-import { canonicalModel, PRICE_TABLE, requestCost } from "../shared/model-usage";
-import { usageRowSchema, type UsageReport, type UsageRow } from "../shared/usage-report";
-import { newRead, readMore, type Read } from "./session-usage";
+import { PRICE_TABLE } from "../shared/model-usage";
+import { usageRowSchema, type UsageReport } from "../shared/usage-report";
+import { hashOf, requestKey, scan, type FileInfo } from "./usage-scan";
+import { readFiles } from "./usage-readers";
+import {
+  activeSchema,
+  addRequest,
+  byDay,
+  checkpoint,
+  hourSchema,
+  localDay,
+  merge,
+  type Active,
+  type Hour,
+  type Kind,
+  type Stamp,
+} from "./usage-hours";
 import { userHome } from "./service/discover";
+export { localDay } from "./usage-hours";
 
-// What every session on this Mac spent, for the Usage page
-// (docs/usage/usage.md): Claude Code's transcripts and their subagents',
-// Codex's rollouts, Pi's sessions, and Med's files of the other ACP sessions
-// that it ran, such as Antigravity's. A file that changed before the range
-// starts has nothing in it. Each file's requests stay as numbers; a file that grows is
-// read from where it ended while it is recent, and again in full after.
-//
-// Claude Code copies requests into other files: a resumed or forked session
-// starts with its original's, and a subagent's file can be in two sessions'
-// folders. A request counts once, by its message ID. Pi copies a forked
-// session's entries the same way, and its requests count once by entry.
-
-type Kind = "claude" | "codex" | "acp" | "pi";
-
-/** A file's requests, `FIELDS` numbers each. */
-const FIELDS = 9;
-const [KEY, AT, MODEL, INPUT, OUTPUT, CACHE_READ, CACHE_WRITE, COST, AGENT_PRICED] = [
-  0, 1, 2, 3, 4, 5, 6, 7, 8,
-];
-/** A read file stays ready to read on from its end this long after it changed. */
 const RECENT_MS = 30 * 60 * 1000;
-/** Files read at once. */
-const READERS = 6;
-
-interface Kept {
-  size: number;
-  modified: number;
-  /** The agent: Claude Code, Codex, Pi, or another ACP agent that Med ran. */
-  agent: string;
-  models: string[];
-  requests: Float64Array;
-  /** The read state of a recent file, to read on from its end. */
-  read?: Read;
-}
-
-/** A 53-bit hash of a request's ID: two FNV-1a hashes. */
-function hashOf(text: string) {
-  let a = 0x811c9dc5;
-  let b = 0x01000193;
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    a = Math.imul(a ^ code, 0x01000193);
-    b = Math.imul(b ^ code, 0x5bd1e995);
-  }
-  return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
-}
-
-/** The requests of a read file, priced as each was on its day. */
-function pack(kind: Kind, path: string, read: Read) {
-  const models: string[] = [];
-  const index = new Map<string, number>();
-  const requests = new Float64Array(read.requests.size * FIELDS);
-  let at = 0;
-  for (const [id, request] of read.requests) {
-    const model = canonicalModel(request.model);
-    let slot = index.get(model);
-    if (slot === undefined) index.set(model, (slot = models.push(model) - 1));
-    const listed = requestCost(request.model, request.tokens, {
-      ...(request.at ? { at: request.at } : {}),
-      ...(request.whole ? { whole: true } : {}),
-    });
-    const cost = listed ?? request.agentCost?.cost;
-    const { tokens } = request;
-    requests.set(
-      [
-        // Codex's and Med's keys are their file's own; Claude Code's and Pi's
-        // are the same in every file that copies the request.
-        hashOf(kind === "claude" || kind === "pi" ? id : `${path}\n${id}`),
-        request.at ?? Number.NaN,
-        slot,
-        tokens.input,
-        tokens.output,
-        tokens.cacheRead,
-        tokens.cacheWrite5m + tokens.cacheWrite1h,
-        cost ?? Number.NaN,
-        listed === undefined && cost !== undefined ? 1 : 0,
-      ],
-      at,
-    );
-    at += FIELDS;
-  }
-  return { models, requests };
-}
-
-/** The local day of a time, as YYYY-MM-DD. */
-export function localDay(at: number) {
-  const date = new Date(at);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 /** The start of a local day, YYYY-MM-DD. */
 const dayStart = (day: string, offset = 0) => {
@@ -110,9 +36,9 @@ function absent(error: NodeJS.ErrnoException): never[] {
   if (error.code === "ENOENT") return [];
   throw error;
 }
-const jsonl = async (folder: string) =>
+const jsonl = async (folder: string, archives = false) =>
   (await readdir(folder).catch(absent))
-    .filter((name) => name.endsWith(".jsonl"))
+    .filter((name) => name.endsWith(".jsonl") || (archives && name.endsWith(".jsonl.zst")))
     .map((name) => join(folder, name));
 
 /** Claude Code's transcripts: each project's sessions and their subagents. */
@@ -161,19 +87,29 @@ async function codexFiles(home: string) {
   const days = (
     await Promise.all((await Promise.all((await level(root)).map(level))).flat().map(level))
   ).flat();
-  const files = await Promise.all(days.map(jsonl));
-  return [...files.flat(), ...(await jsonl(join(home, ".codex", "archived_sessions")))];
+  const files = await Promise.all(days.map((day) => jsonl(day, true)));
+  return [...files.flat(), ...(await jsonl(join(home, ".codex", "archived_sessions"), true))];
 }
 
-// A contiguous interval of completed local dates, including zero-spend
-// days. No prompts, request IDs or paths are written to disk.
+// Closed days include zero-spend hours implicitly. Keep today's hours per
+// file, so replacing a file removes its old contribution in the same update.
 const dailySchema = z.object({
   scope: z.string(),
   from: usageRowSchema.shape.day,
   until: usageRowSchema.shape.day,
-  rows: z.array(usageRowSchema),
+  rows: z.array(hourSchema),
+  active: z.array(activeSchema),
 });
 type Daily = z.infer<typeof dailySchema>;
+function same(a: Stamp, b: Stamp) {
+  return (
+    a.identity === b.identity &&
+    a.size === b.size &&
+    a.modified === b.modified &&
+    a.changed === b.changed
+  );
+}
+
 async function persist(path: string, data: Daily) {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
@@ -197,44 +133,11 @@ export function createUsageReport(
 ) {
   const home = options.home ?? userHome;
   const now = options.now ?? Date.now;
-  const kept = new Map<string, Kept>();
-  const reading = new Map<string, Promise<Kept | undefined>>();
-
-  /** A file's requests, read again where it changed. */
-  const readFile = (kind: Kind, path: string, size: number, modified: number) => {
-    const known = kept.get(path);
-    if (known && known.size === size && known.modified === modified) return Promise.resolve(known);
-    let running = reading.get(path);
-    if (running) return running;
-    running = (async () => {
-      // A file that got shorter, or that Med no longer reads on, is read again.
-      const read = known?.read && size > known.size ? known.read : newRead();
-      await readMore(kind, path, read);
-      if (read.offset < size) return undefined;
-      const agent = kind === "acp" ? (read.acp?.agent ?? "acp") : kind;
-      // Pi's own files have the requests of the Pi sessions that Med ran.
-      const { models, requests } =
-        kind === "acp" && agent === "pi"
-          ? { models: [], requests: new Float64Array(0) }
-          : pack(kind, path, read);
-      const next: Kept = {
-        size: read.offset,
-        modified,
-        agent,
-        models,
-        requests,
-        ...(now() - modified < RECENT_MS ? { read } : {}),
-      };
-      kept.set(path, next);
-      return next;
-    })()
-      .catch(() => undefined)
-      .finally(() => reading.delete(path));
-    reading.set(path, running);
-    return running;
-  };
-
+  // The serialized report queue below owns the only mutable snapshot.
   let daily: Daily | undefined;
+  // Never seal a partial interval. While retrying it, keep the successful
+  // files in memory so a broken archive cannot force another full scan.
+  let retry: { scope: string; first: string; today: string; files: Active[] } | undefined;
   async function report(from: string, to: string): Promise<UsageReport> {
     usageRowSchema.shape.day.parse(from);
     usageRowSchema.shape.day.parse(to);
@@ -242,6 +145,7 @@ export function createUsageReport(
     const root = home();
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const scope = JSON.stringify([
+      "hours-v1",
       PRICE_TABLE.version,
       zone,
       hashOf(JSON.stringify([root, options.logs, process.env.PI_CODING_AGENT_DIR])),
@@ -256,22 +160,20 @@ export function createUsageReport(
       daily.scope !== scope ||
       daily.until > today ||
       daily.from > daily.until ||
-      daily.rows.some((row) => row.day < daily!.from || row.day >= daily!.until)
+      daily.rows.some((row) => row.day < daily!.from || row.day >= daily!.until) ||
+      daily.active.some((file) => file.hours.some((row) => row.day !== daily!.until))
     ) {
-      kept.clear();
-      daily = { scope, from: today, until: today, rows: [] };
+      daily = { scope, from: today, until: today, rows: [], active: [] };
     }
     const saved = daily;
-    const result = (rows: UsageRow[], files: number): UsageReport => ({
+    let complete = true;
+    const result = (hours: Hour[], files: number): UsageReport => ({
       from,
       to,
       files,
+      ...(!complete && { incomplete: true }),
       prices: PRICE_TABLE,
-      rows: rows
-        .filter((row) => row.day >= from && row.day <= to)
-        .sort(
-          (a, b) => a.day.localeCompare(b.day) || b.cost - a.cost || a.model.localeCompare(b.model),
-        ),
+      rows: byDay(hours, from, to),
     });
     if (from >= saved.from && to < saved.until) return result(saved.rows, 0);
 
@@ -282,108 +184,152 @@ export function createUsageReport(
     const end = dayStart(to > today ? to : today, 1);
     const skipFrom = dayStart(saved.from);
     const skipUntil = dayStart(saved.until);
-    let complete = true;
-    const listed = [
-      ...(await claudeFiles(root)).map((path) => ({ kind: "claude" as const, path })),
-      ...(await codexFiles(root)).map((path) => ({ kind: "codex" as const, path })),
-      ...(await piFiles(root)).map((path) => ({ kind: "pi" as const, path })),
-      ...(options.logs ? await jsonl(options.logs) : []).map((path) => ({
-        kind: "acp" as const,
-        path,
-      })),
-    ];
-    // A file that last changed before the range has none of its requests.
-    const files = (
-      await Promise.all(
-        listed.map(async (file) => {
-          const info = await stat(file.path).catch(() => {
-            complete = false;
-            return undefined;
-          });
-          return info && info.mtimeMs >= start
-            ? { ...file, size: info.size, modified: info.mtimeMs }
-            : undefined;
-        }),
-      )
-    ).filter((file) => !!file);
-    // Files that left the range, or the disk, leave Med's memory too.
-    const wanted = new Set(files.map((file) => file.path));
-    for (const path of kept.keys()) if (!wanted.has(path)) kept.delete(path);
-
-    const read: Kept[] = [];
-    for (let next = 0; next < files.length; next += READERS)
-      read.push(
-        ...(
-          await Promise.all(
-            files
-              .slice(next, next + READERS)
-              .map((file) => readFile(file.kind, file.path, file.size, file.modified)),
-          )
-        ).filter((file) => !!file),
-      );
-    // A request can still be arriving across midnight. Retry before sealing
-    // it, without letting one abandoned partial line block all later dates.
-    for (const file of read) {
-      if (now() - file.modified >= RECENT_MS) delete file.read;
-      if (file.read?.rest.length) complete = false;
-    }
-
-    const rows = new Map<string, UsageRow>();
-    const counted = new Set<number>();
-    for (const file of read) {
-      const { requests } = file;
-      for (let at = 0; at < requests.length; at += FIELDS) {
-        const time = requests[at + AT]!;
-        if (!(time >= start && time < end) || (time >= skipFrom && time < skipUntil)) continue;
-        const key = requests[at + KEY]!;
-        if (counted.has(key)) continue;
-        counted.add(key);
-        const day = localDay(time);
-        const model = file.models[requests[at + MODEL]!]!;
-        const id = `${day}\n${file.agent}\n${model}`;
-        let row = rows.get(id);
-        if (!row)
-          rows.set(
-            id,
-            (row = {
-              day,
-              agent: file.agent,
-              model,
-              requests: 0,
-              input: 0,
-              output: 0,
-              cacheRead: 0,
-              cacheWrite: 0,
-              cost: 0,
-              unpriced: 0,
-              agentPriced: 0,
-            }),
-          );
-        row.requests++;
-        row.input += requests[at + INPUT]!;
-        row.output += requests[at + OUTPUT]!;
-        row.cacheRead += requests[at + CACHE_READ]!;
-        row.cacheWrite += requests[at + CACHE_WRITE]!;
-        const cost = requests[at + COST]!;
-        if (Number.isNaN(cost)) row.unpriced++;
-        else row.cost += cost;
-        row.agentPriced += requests[at + AGENT_PRICED]!;
+    const sources = await Promise.all([
+      claudeFiles(root),
+      codexFiles(root),
+      piFiles(root),
+      options.logs ? jsonl(options.logs) : [],
+    ]);
+    const kinds: Kind[] = ["claude", "codex", "pi", "acp"];
+    const listed = sources.flatMap((paths, i) => paths.map((path) => ({ path, kind: kinds[i]! })));
+    const files: FileInfo[] = [];
+    let index = 0;
+    async function inspect() {
+      while (index < listed.length) {
+        const { path, kind } = listed[index++]!;
+        const info = await stat(path).catch(() => undefined);
+        if (!info || !info.isFile()) {
+          complete = false;
+          continue;
+        }
+        if (info.mtimeMs < start) continue;
+        const archive = path.endsWith(".jsonl.zst");
+        files.push({
+          kind,
+          path,
+          archive,
+          stamp: {
+            file: String(hashOf(path)),
+            identity: String(hashOf(info.dev + ":" + info.ino + ":" + info.birthtimeMs)),
+            modified: info.mtimeMs,
+            changed: info.ctimeMs,
+            size: info.size,
+          },
+        });
       }
     }
-    const fresh = [...rows.values()];
-    if (complete && read.length === files.length && first < today) {
+    await Promise.all(Array.from({ length: 32 }, inspect));
+    // Extending backwards needs earlier records even from active files.
+    const retrying = retry?.scope === scope && retry.first === first && retry.today === today;
+    const snapshots = retrying ? retry!.files : first === saved.until ? saved.active : [];
+    const previous = new Map(snapshots.map((f) => [f.file, f]));
+    const next: Active[] = [];
+    // A fork can omit a copied prefix only while the file that counted
+    // those requests still contributes. Invalidate dependent forks together.
+    const stable = new Set<string>();
+    for (const { stamp } of files) {
+      const known = previous.get(stamp.file);
+      if (known && same(known, stamp)) stable.add(stamp.file);
+    }
+    let invalidated: boolean;
+    do {
+      invalidated = false;
+      for (const file of snapshots)
+        if (stable.has(file.file) && file.dependsOn.some((id) => !stable.has(id))) {
+          stable.delete(file.file);
+          invalidated = true;
+        }
+    } while (invalidated);
+    const fresh = new Map<string, Hour>();
+    const counted = new Map<number, string>();
+    const midnight = dayStart(today);
+    let reads = 0;
+    const todo: FileInfo[] = [];
+    for (const file of files) {
+      const id = file.stamp.file;
+      const known = previous.get(id);
+      if (known && stable.has(id)) {
+        for (const row of known.hours) merge(fresh, row);
+        for (const key of known.keys) counted.set(key, id);
+        next.push(known);
+      } else {
+        if (known?.dependsOn.some((owner) => !stable.has(owner))) previous.delete(id);
+        todo.push(file);
+      }
+    }
+    const changed = retrying || first < today || todo.length || next.length !== saved.active.length;
+    for await (const [file, initial] of readFiles(todo, previous)) {
+      // The copied prefix of a new fork may already have claimed an old
+      // request of a growing file. Reconcile it from the source in that case.
+      const data = initial?.prior?.keys.some((key) => counted.has(key))
+        ? await scan(file).catch(() => undefined)
+        : initial;
+      if (!data) {
+        complete = false;
+        continue;
+      }
+      reads++;
+      const { read, prior } = data;
+      const { kind, stamp } = file;
+      const agent = kind === "acp" ? (read.acp?.agent ?? "acp") : kind;
+      const sums = new Map<string, Hour>();
+      const keys: number[] = [];
+      const dependsOn = new Set(prior?.dependsOn);
+      if (prior) {
+        for (const row of prior.hours) merge(sums, row);
+        for (const key of prior.keys) {
+          counted.set(key, stamp.file);
+          keys.push(key);
+        }
+      }
+      if (kind !== "acp" || agent !== "pi")
+        for (const [id, request] of read.requests) {
+          const at = request.at;
+          if (at === undefined || at >= end) continue;
+          // A final block may arrive after midnight. Keep the membership
+          // hashes of an active file's prefix even after its hours close.
+          const closed = at < start || (at >= skipFrom && at < skipUntil);
+          if (closed && stamp.modified < midnight) continue;
+          const key = requestKey(file, id, read);
+          const owner = counted.get(key);
+          if (owner !== undefined) {
+            if (owner !== stamp.file) dependsOn.add(owner);
+            continue;
+          }
+          counted.set(key, stamp.file);
+          keys.push(key);
+          if (!closed) addRequest(sums, agent, request, at);
+        }
+      const hours = [...sums.values()];
+      for (const row of hours) merge(fresh, row);
+      if (read.rest.length && now() - stamp.modified < RECENT_MS) complete = false;
+      else
+        next.push({
+          ...stamp,
+          hours,
+          keys,
+          dependsOn: [...dependsOn],
+          cursor: file.archive || read.rest.length || read.skipping ? undefined : checkpoint(read),
+        });
+    }
+    const hours = [...fresh.values()];
+    retry = complete ? undefined : { scope, first, today, files: next };
+    if (complete && changed) {
       daily = {
         scope,
         from: first < saved.from ? first : saved.from,
         until: today,
-        rows: [...saved.rows, ...fresh.filter((row) => row.day < today)],
+        rows: [...saved.rows, ...hours.filter((row) => row.day < today)],
+        active: next
+          .filter((f) => f.modified >= midnight)
+          .map((f) => ({
+            ...f,
+            hours: f.hours.filter((row) => row.day === today),
+          })),
       };
       if (options.cachePath) await persist(options.cachePath, daily);
-      // Completed files no longer need per-request arrays.
-      const midnight = dayStart(today);
-      for (const [path, file] of kept) if (file.modified < midnight) kept.delete(path);
     }
-    return result([...saved.rows, ...fresh], read.length);
+    return result([...saved.rows, ...hours], reads);
   }
 
   // Several windows can request overlapping ranges at once. Serialize

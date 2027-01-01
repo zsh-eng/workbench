@@ -35,6 +35,7 @@ export const usageReportSchema = z.object({
   rows: z.array(usageRowSchema),
   /** How many files Med read for the range. */
   files: z.number(),
+  incomplete: z.boolean().optional(),
   prices: threadUsageSchema.shape.prices,
 });
 export type UsageReport = z.infer<typeof usageReportSchema>;

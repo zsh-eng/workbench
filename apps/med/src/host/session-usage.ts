@@ -1,4 +1,10 @@
 import { scalarText } from "../shared/scalar-text";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { isMainThread } from "node:worker_threads";
+import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import * as zlib from "node:zlib";
 import { open, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -61,6 +67,10 @@ export interface Read {
   rest: Buffer;
   /** Discard the rest of a Codex record known to contain no usage. */
   skipping?: boolean;
+  /** The report reader must reconcile later records with an earlier count. */
+  replacedTotals?: Set<number>;
+  /** Digest of the bytes immediately before a persisted resume offset. */
+  boundary?: string;
   /** Claude Code: the requests, by message ID. */
   requests: Map<string, Request>;
   /** The last request of the main conversation: its prompt's tokens. */
@@ -185,11 +195,19 @@ function codexLine(line: string, state: Read) {
     if (!usage || !id) return;
     // A total that counted before this record is this response.
     const totals = record(payload?.thread_token_usage);
+    let at = time;
     if (totals) {
-      state.requests.delete(`${codex.file}:${totalOf(totals)}`);
+      const key = `${codex.file}:${totalOf(totals)}`;
+      // A delayed final record belongs to the hour of its provisional count.
+      at = state.requests.get(key)?.at ?? at;
+      if (!state.requests.delete(key)) state.replacedTotals?.add(totalOf(totals));
       if (totalOf(totals) >= totalOf(codex.totals)) codex.totals = totals;
     }
-    state.requests.set(id, { model: model(), tokens: codexTokens(usage), ...when });
+    state.requests.set(id, {
+      model: model(),
+      tokens: codexTokens(usage),
+      ...(Number.isFinite(at) ? { at } : {}),
+    });
     return;
   }
   if (entry?.type !== "event_msg") return;
@@ -325,7 +343,10 @@ function skipCodexLine(prefix: string) {
   if (!header) return false;
   if (header[1] !== "event_msg")
     return header[1] !== "token_usage_record" && header[1] !== "turn_context";
-  const item = completedItem.exec(prefix.slice(header[0].length));
+  const payload = prefix.slice(header[0].length);
+  const event = /^\{"type":"(\w+)"/.exec(payload)?.[1];
+  if (event && event !== "item_completed") return event !== "token_count";
+  const item = completedItem.exec(payload);
   return !!item && item[1] !== "SubAgentActivity";
 }
 
@@ -334,10 +355,11 @@ function codexChunk(bytes: Buffer, state: Read) {
   while (start < bytes.length) {
     const end = bytes.indexOf(10, start);
     const stop = end < 0 ? bytes.length : end;
-    if (!state.skipping && stop - start + state.rest.length > 512 && state.rest.length <= 512) {
-      const prefix =
-        state.rest.toString("latin1", 0, 256) +
-        bytes.toString("latin1", start, start + Math.max(0, 256 - state.rest.length));
+    if (!state.skipping && stop - start + state.rest.length > 256 && state.rest.length <= 256) {
+      const prefix = state.rest.length
+        ? state.rest.toString("latin1") +
+          bytes.toString("latin1", start, start + 256 - state.rest.length)
+        : bytes.toString("latin1", start, start + 256);
       if (skipCodexLine(prefix)) {
         state.skipping = true;
         state.rest = Buffer.alloc(0);
@@ -358,18 +380,61 @@ function codexChunk(bytes: Buffer, state: Read) {
   }
 }
 
+/** Compressed rollouts are immutable snapshots. Stream them through the
+ * same parser without materializing the decompressed transcript. */
+export async function readArchive(path: string, state: Read, size: number) {
+  if (!zlib.createZstdDecompress)
+    throw new Error("Reading compressed Codex sessions requires Node 22.15 or later.");
+  let decoded: Buffer | undefined;
+  if (!isMainThread && size <= 1024 * 1024) {
+    try {
+      decoded = zlib.zstdDecompressSync(await readFile(path), {
+        maxOutputLength: 12 * 1024 * 1024,
+      });
+    } catch {
+      // Oversize frames and older codecs take the streaming path.
+    }
+  }
+  if (decoded) codexChunk(decoded, state);
+  else
+    await pipeline(
+      createReadStream(path, { highWaterMark: 256 * 1024 }),
+      zlib.createZstdDecompress({ chunkSize: 256 * 1024 }),
+      new Writable({
+        write(chunk: Buffer, _encoding, done) {
+          try {
+            codexChunk(chunk, state);
+            done();
+          } catch (error) {
+            done(error as Error);
+          }
+        },
+      }),
+    );
+  if (state.rest.length) {
+    codexLine(state.rest.toString("utf8"), state);
+    state.rest = Buffer.alloc(0);
+  }
+}
+
+// A writer may truncate a file and grow past the old size between visits.
+// Verify a bounded tail before accepting a persisted offset.
+const BOUNDARY = 256;
+const digest = (tail: Buffer) => createHash("sha256").update(tail).digest("base64url");
+
 /** Reads the lines that a transcript gained since the last read. */
 export async function readMore(
   agent: "claude" | "codex" | "acp" | "pi",
   path: string,
   state: Read,
   name = "",
+  knownSize?: number,
 ) {
   // A finished transcript, such as a done subagent's, costs one stat.
-  if (!(await changedSince(path, state.offset))) return;
+  if (knownSize === undefined && !(await changedSince(path, state.offset))) return;
   const handle = await open(path, "r");
   try {
-    const { size } = await handle.stat();
+    const size = knownSize ?? (await handle.stat()).size;
     // A file that got shorter is a new file: read it again.
     if (size < state.offset)
       Object.assign(state, {
@@ -382,12 +447,29 @@ export async function readMore(
         codex: undefined,
         acp: undefined,
       });
+    const boundarySize = Math.min(BOUNDARY, state.offset);
+    let tail = Buffer.alloc(0) as Buffer;
+    if (knownSize !== undefined && state.offset) {
+      tail = Buffer.allocUnsafe(boundarySize);
+      const { bytesRead } = await handle.read(tail, 0, boundarySize, state.offset - boundarySize);
+      if (bytesRead !== boundarySize || digest(tail) !== state.boundary) {
+        state.boundary = undefined;
+        return;
+      }
+    }
     const buffer = Buffer.allocUnsafe(Math.min(CHUNK, size - state.offset));
     while (state.offset < size) {
       const length = Math.min(CHUNK, size - state.offset);
       const { bytesRead } = await handle.read(buffer, 0, length, state.offset);
       if (!bytesRead) break;
       state.offset += bytesRead;
+      if (knownSize !== undefined && state.offset > size - BOUNDARY) {
+        const part = buffer.subarray(Math.max(0, bytesRead - BOUNDARY), bytesRead);
+        tail =
+          bytesRead >= BOUNDARY
+            ? Buffer.from(part)
+            : Buffer.concat([tail, part]).subarray(-BOUNDARY);
+      }
       if (agent === "codex") {
         codexChunk(buffer.subarray(0, bytesRead), state);
         continue;
@@ -401,6 +483,7 @@ export async function readMore(
         else if (agent === "pi") piLine(line, state);
         else acpLine(line, state, name);
     }
+    if (knownSize !== undefined) state.boundary = digest(tail);
   } finally {
     await handle.close();
   }

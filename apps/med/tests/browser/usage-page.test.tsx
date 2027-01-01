@@ -144,6 +144,7 @@ test("Usage stops on timeout, retries, and ignores a late response from the firs
                 from,
                 to,
                 files: 1,
+                incomplete: cost === 12,
                 rows: [row(from, "codex", "gpt-6.2-sol", cost)],
                 prices: { version: 1, source: "https://example.com", readAt: "2026-11-24" },
               }),
@@ -170,6 +171,7 @@ test("Usage stops on timeout, retries, and ignores a late response from the firs
     await act(async () => reads[0]!.finish(99));
     const total = () => mount!.querySelector('[data-slot="usage-total"]')?.textContent;
     expect(total()).toBe("$12.00");
+    expect(mount.textContent).toContain("Some transcripts couldn’t be read");
 
     // A failed revalidation keeps the numbers of the selected range.
     const select = async (label: string) =>
@@ -192,6 +194,7 @@ test("Usage stops on timeout, retries, and ignores a late response from the firs
     expect(mount.textContent).toContain("Updating usage");
     await act(async () => reads[5]!.finish(23));
     expect(total()).toBe("$23.00");
+    expect(mount.textContent).not.toContain("Some transcripts couldn’t be read");
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();

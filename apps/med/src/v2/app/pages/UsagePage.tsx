@@ -125,6 +125,11 @@ export function UsagePage() {
           )
         ) : (
           <>
+            {report?.incomplete && (
+              <p role="status" {...stylex.props(styles.note)}>
+                Some transcripts couldn’t be read. These totals may be low.
+              </p>
+            )}
             <p data-slot="usage-total" {...stylex.props(styles.hero)}>
               {money(shown.total.cost)}
             </p>

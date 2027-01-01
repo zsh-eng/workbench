@@ -42,8 +42,15 @@ try {
 };\nif(process.argv[2]==="__hold")await import(${JSON.stringify(join(root, "src", "host", "holder.ts"))});\nelse if(process.argv[2]==="__pi")await import(${JSON.stringify(join(root, "src", "host", "pi-acp.ts"))});\nelse await import(${JSON.stringify(join(root, "src", "cli", "index.ts"))});\n`,
   );
   await mkdir(resolve(output, ".."), { recursive: true });
+  // Bun preserves the relative paths of multiple entry points. Keep the
+  // worker beside the CLI so its import.meta.url resolves inside the binary.
+  const worker = join(temporary, "usage-worker.ts");
+  await writeFile(
+    worker,
+    `import ${JSON.stringify(join(root, "src", "host", "usage-worker.ts"))};`,
+  );
   const build = await Bun.build({
-    entrypoints: [entry],
+    entrypoints: [entry, worker],
     compile: { outfile: output },
     target: "bun",
   });

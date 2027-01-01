@@ -236,7 +236,7 @@ async function history() {
   folders.push(home);
   const dir = join(home, ".claude", "projects", "one");
   await mkdir(dir, { recursive: true });
-  const cachePath = join(home, "usage-days.json");
+  const cachePath = join(home, "usage-hours.json");
   const file = join(dir, "first.jsonl");
   let now = new Date(2027, 0, 1, 12).getTime();
   const start = () => createUsageReport({ home: () => home, cachePath, now: () => now });

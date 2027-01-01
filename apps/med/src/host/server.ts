@@ -717,7 +717,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   const sessionEdits = createSessionEdits();
   // The Usage page: every session's spend on this Mac (usage-report.ts).
   const usageReport = createUsageReport({
-    cachePath: join(options.stateDir ?? temporaryState!, "usage-days.json"),
+    cachePath: join(options.stateDir ?? temporaryState!, "usage-hours.json"),
     logs: join(options.stateDir ?? temporaryState!, "sessions"),
   });
   const sessionUsage = createSessionUsage({

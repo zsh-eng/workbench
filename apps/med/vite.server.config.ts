@@ -24,6 +24,7 @@ export default defineConfig({
       // bridge that runs Pi as an ACP agent (pi-acp.ts).
       input: {
         cli: "src/cli/index.ts",
+        "usage-worker": "src/host/usage-worker.ts",
         holder: "src/host/holder.ts",
         "pi-acp": "src/host/pi-acp.ts",
       },
