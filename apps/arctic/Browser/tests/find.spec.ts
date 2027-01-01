@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { addText, article, phone, signUp, paragraphs } from "./phone";
 
 for (const width of [320, 390, 1280]) {
@@ -130,8 +130,37 @@ for (const width of [320, 390, 1280]) {
   );
 }
 
+function panViewport(page: Page, offset: number) {
+  return page.evaluate((value) => {
+    Object.defineProperty(visualViewport, "offsetTop", {
+      configurable: true,
+      value,
+    });
+    visualViewport!.dispatchEvent(new Event("scroll"));
+  }, offset);
+}
+
 test.describe("phone keyboard", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("pulling past the top keeps the shelf tabs and search in place", async ({
+    page,
+    context,
+  }) => {
+    await signUp(context);
+    await page.goto("/");
+    const tabs = page.locator(".shelf-tabs");
+    const dock = page.locator(".shelf-find");
+    const field = page.getByRole("searchbox", { name: "Search articles" });
+    await expect(field).toBeVisible();
+    const resting = await field.boundingBox();
+    // iOS reports a negative visual offset throughout the pull and rebound.
+    for (const offset of [-160, -70, 0]) {
+      await panViewport(page, offset);
+      await expect(dock).not.toHaveAttribute("data-keyboard");
+      await expect(tabs).toBeVisible();
+      expect(await field.boundingBox()).toEqual(resting);
+    }
+  });
   test("the dock follows the visual viewport and stays still for taps", async ({
     page,
     context,
@@ -176,6 +205,14 @@ test.describe("phone keyboard", () => {
     });
     await expect.poll(top).toBeLessThan(500);
     expect(await top()).toBeGreaterThan(465);
+    const raised = await top();
+    // A pull while typing must not add distance to the keyboard lift.
+    await panViewport(page, -70);
+    expect(await top()).toBe(raised);
+    // Safari can also pan down to keep a focused field visible.
+    await panViewport(page, 40);
+    expect(await top()).toBe(raised + 40);
+    await panViewport(page, 0);
     await page.getByRole("button", { name: "Match case" }).tap();
     await expect(page.locator(".shelf-row")).toHaveCount(0);
     await page

@@ -34,9 +34,11 @@ export function useWide() {
  */
 export function keyboardHeight() {
   const viewport = window.visualViewport;
-  return viewport
-    ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop)
-    : 0;
+  if (!viewport) return 0;
+  // iOS reports a negative offset while bouncing past the top. Only a
+  // positive pan moves the bottom of the viewport closer to the keyboard.
+  const pan = Math.max(0, viewport.offsetTop);
+  return Math.max(0, innerHeight - viewport.height - pan);
 }
 
 /** Keeps a bar fixed at the bottom above the keyboard while `active`. */

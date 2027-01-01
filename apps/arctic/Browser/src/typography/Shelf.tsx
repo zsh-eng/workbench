@@ -1170,13 +1170,29 @@ export function Shelf({
         />
       </>
     );
-  // Keep the reader in the same React slot while the destination appears.
+  // Keep the tabs mounted across routes and promote the preview in place.
+  // The inner scroller restores the list independently of its fixed search bar.
   let readerView: React.ReactNode;
-  function stack(underlay?: React.ReactNode) {
+  function stack(shelf?: React.ReactNode) {
     return (
       <>
+        {tabs}
         {readerView}
-        {underlay}
+        {shelf && (
+          <div
+            className={readerView ? "shelf-underlay" : "shelf-page"}
+            inert={!!readerView}
+          >
+            <div
+              className="shelf-scroll"
+              ref={(el) => {
+                if (el && readerView) restoreList(el);
+              }}
+            >
+              {shelf}
+            </div>
+          </div>
+        )}
       </>
     );
   }
@@ -1209,7 +1225,6 @@ export function Shelf({
     };
     readerView = (
       <>
-        {tabs}
         {reader?.keys}
         <StudyReader
           preferences={preferences}
@@ -1420,7 +1435,6 @@ export function Shelf({
   };
   const shelfView = (
     <>
-      {!readerView && tabs}
       {preview && peek && (
         <PassageSheet<SearchHit>
           title={preview.title}
@@ -1981,16 +1995,5 @@ export function Shelf({
       </main>
     </>
   );
-  if (!readerView) return shelfView;
-  return stack(
-    <div
-      className="shelf-underlay"
-      inert
-      ref={(el) => {
-        if (el) restoreList(el);
-      }}
-    >
-      {shelfView}
-    </div>,
-  );
+  return stack(shelfView);
 }

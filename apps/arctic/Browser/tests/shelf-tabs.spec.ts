@@ -240,9 +240,6 @@ test.describe("phone layout viewport", () => {
     await expect
       .poll(async () => (await bar.boundingBox())!.y)
       .toBeLessThan(-50);
-    await page.evaluate(() => scrollBy(0, -40));
-    await expect(bar).toHaveCSS("translate", "none");
-    const y = await page.evaluate(() => scrollY);
     const client = await context.newCDPSession(page);
     const touch = (
       type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
@@ -252,6 +249,73 @@ test.describe("phone layout viewport", () => {
         type,
         touchPoints: x === undefined ? [] : [{ x, y: 410 }],
       });
+    // A short release must never paint a full shelf, even between
+    // the end of the slide and React removing the inert preview.
+    await touch("touchStart", 90);
+    await touch("touchMove", 135);
+    await expect(page.locator(".shelf-underlay")).toBeVisible();
+    await expect(nav).toHaveCSS("visibility", "visible");
+    const flashed = await page.evaluateHandle(() => {
+      const root = document.documentElement;
+      let visible = false;
+      const observer = new MutationObserver(() => {
+        if (root.hasAttribute("data-swipe-home")) return;
+        observer.disconnect();
+        visible = !!document.querySelector(".shelf-underlay")?.getClientRects()
+          .length;
+      });
+      observer.observe(root, {
+        attributes: true,
+        attributeFilter: ["data-swipe-home"],
+      });
+      return () => visible;
+    });
+    await touch("touchEnd");
+    await expect(page.locator(".shelf-underlay")).toHaveCount(0);
+    expect(await flashed.evaluate((read) => read())).toBe(false);
+    await expect(nav).toBeHidden();
+    await page.evaluate(() => scrollBy(0, -40));
+    await expect(bar).toHaveCSS("translate", "none");
+    const y = await page.evaluate(() => scrollY);
+    await expect(nav).toHaveAttribute("data-page", "article");
+    const indicator = () =>
+      nav.evaluate(
+        (el) =>
+          new DOMMatrix(
+            getComputedStyle(el, "::before").transform.replace("none", ""),
+          ).m41,
+      );
+    expect(await indicator()).toBeCloseTo(0);
+    // A short swipe can take over a long canceled drag without inheriting
+    // enough distance to leave the article.
+    await touch("touchStart", 90);
+    await touch("touchMove", 290);
+    await expect(page.locator(".shelf-underlay")).toBeVisible();
+    await touch("touchCancel");
+    const reader = page.locator(".type-study");
+    const offset = await reader.evaluate((el) => {
+      const slide = el
+        .getAnimations()
+        .find(
+          (a) =>
+            a instanceof CSSTransition && a.transitionProperty === "transform",
+        )!;
+      slide.pause();
+      slide.currentTime = 24;
+      return el.getBoundingClientRect().left;
+    });
+    expect(offset).toBeGreaterThan(140);
+    await touch("touchStart", 275);
+    await touch("touchMove", 310);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-swipe-home",
+      "drag",
+    );
+    expect((await reader.boundingBox())!.x).toBeCloseTo(offset + 35, 0);
+    await touch("touchEnd");
+    await expect(page.locator(".shelf-underlay")).toHaveCount(0);
+    await expect(nav).toHaveAttribute("data-page", "article");
+    const tabs = await nav.elementHandle();
     for (const end of ["touchCancel", "touchEnd"] as const) {
       await touch("touchStart", 90);
       await touch("touchMove", 154);
@@ -271,8 +335,21 @@ test.describe("phone layout viewport", () => {
       expect(
         await page.locator(".shelf-underlay").evaluate((el) => el.clientWidth),
       ).toBe(390);
+      expect(await indicator()).toBeCloseTo(-44, 0);
+      const field = await search.elementHandle();
+      expect(
+        Number(await search.evaluate((el) => getComputedStyle(el).opacity)),
+      ).toBeCloseTo(200 / 390, 2);
+      const rect = (await search.boundingBox())!;
+      expect(rect.y / scale).toBeCloseTo(before.y, 0);
       await touch(end);
       await expect(page.locator(".shelf-underlay")).toHaveCount(0);
+      if (end === "touchEnd") {
+        expect(await field!.evaluate((el) => el.isConnected)).toBe(true);
+        expect(await tabs!.evaluate((el) => el.isConnected)).toBe(true);
+        await expect(search).toHaveCSS("opacity", "1");
+        expect(await indicator()).toBeCloseTo(-85.8, 0);
+      }
       if (end === "touchCancel") {
         await expect(prose).toBeVisible();
         expect(await page.evaluate(() => scrollY)).toBe(y);
