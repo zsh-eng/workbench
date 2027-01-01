@@ -176,9 +176,15 @@ export class Controller extends Files {
     if (e.defaultPrevented || composingKey(e)) return;
     const { state: s } = this.w;
     if (s.journal) {
-      if ((e.ctrlKey || e.metaKey) && matchChord(s.settings, chordOf(e)) === "view.journal") {
-        e.preventDefault();
-        this.run("view.journal");
+      if (e.ctrlKey || e.metaKey) {
+        const id = matchChord(s.settings, chordOf(e));
+        if (
+          id === "view.journal" ||
+          (id === "view.sidebar" && !s.mobile && !document.querySelector("dialog[open]"))
+        ) {
+          e.preventDefault();
+          if (!e.repeat) this.run(id);
+        }
       }
       return;
     }
@@ -326,6 +332,7 @@ export class Controller extends Files {
       this.stopLeader();
       w.update({
         journal: next,
+        vaultSearch: undefined,
         journalOverlay: false,
         layer: undefined,
         drawer: undefined,
@@ -334,7 +341,7 @@ export class Controller extends Files {
       });
       return;
     }
-    if (s.journal) {
+    if (s.journal && (s.mobile || id !== "view.sidebar")) {
       if (["view.search", "view.quickOpen", "editor.find"].includes(id))
         window.dispatchEvent(new Event("damai:journal-search"));
       if (id === "note.new") window.dispatchEvent(new Event("damai:journal-document"));
