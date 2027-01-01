@@ -160,10 +160,15 @@ export class Controller extends Files {
     this.bring(this.w.state.layout);
   };
   dismiss = () => {
+    const preferences = this.w.state.layer?.type === "preferences";
     this.w.layer();
     const target = this.overlayFocus;
     const search = this.w.state.vaultSearch;
     this.overlayFocus = undefined;
+    if (preferences && (!target?.isConnected || target === document.body)) {
+      this.resumeVim();
+      return;
+    }
     if (target?.isConnected && !this.w.state.mobile)
       requestAnimationFrame(() => {
         if (!this.w.state.layer && this.w.state.vaultSearch === search)

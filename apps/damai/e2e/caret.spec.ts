@@ -72,3 +72,18 @@ test("Vim takes the first motion after reload and returning from Journal without
   await key(app, "i");
   await expect(focus(app).locator(".cm-cursor.cm-cursor-primary")).toBeVisible();
 });
+
+test("enabling Vim from Settings before clicking a note starts normal mode", async ({ app }) => {
+  await key(app, "Mod+,");
+  const dialog = app.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Editor", exact: true }).click();
+  await dialog.getByRole("switch", { name: "Vim keys" }).click();
+  await key(app, "Escape");
+  await expect(editor(app)).toBeFocused();
+  await expect(focus(app).locator(".cm-fat-cursor.cm-cursor-primary")).toBeVisible();
+  await key(app, "i");
+  await expect(focus(app).locator('[aria-label="Vim mode"]')).toHaveAttribute(
+    "data-mode",
+    "insert",
+  );
+});
