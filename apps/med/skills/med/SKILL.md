@@ -76,6 +76,10 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
   and spans and drops custom styles. Readers can copy the cells directly.
 - Keep each Mermaid diagram in a complete fenced block. Readers can open
   **Full screen** and copy a PNG, SVG, or the source from the diagram.
+- **Resume thread** in `⌘K` searches local Claude Code, Codex and Pi
+  transcripts of any age. For an agent, use `med thread find <words> --json`
+  and reuse the returned thread when present. Use `med thread adopt <agent>:<id>`
+  to keep the identified session when requested. Opening it sends no message.
 - **New** saves drafts in the browser. A draft has no session or CLI thread
   ID until the user starts it. Unsent replies, including image references,
   survive reload in that tab. Never turn a draft into a message.

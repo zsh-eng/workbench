@@ -567,7 +567,7 @@ when a thread that you name is not a tab, and 4 when no Med runs.
 
 ## Find and adopt sessions
 
-Med finds the Claude Code and Codex sessions of the last 7 days in the
+Med finds Claude Code, Codex and Pi sessions from the last 7 days in the
 registered repositories by itself, also when no agent hands them off
 ([found sessions](SESSIONS.md#found-sessions)). One whose agent works opens as
 a tab; the others are archived (`med thread list --archived`). When the user
@@ -575,7 +575,9 @@ asks for an older session, or one that Med did not find, find it and make it
 a Med thread.
 
 `med thread find <words>` lists the sessions on this computer of any age,
-newest first: those whose title, first prompt, folder, or ID has each word.
+newest first. Each word must occur in the title, agent, first prompt, folder
+or ID. The reader can search the same transcripts with
+[Resume thread](usage/threads.md#resume-a-local-conversation) in `⌘K`.
 Each line has the session, the time of its last change, its folder, and its
 title, with tabs between them. A session that a thread holds ends with the
 thread's ID. `--json` gives all the details, and `--limit` the number of lines

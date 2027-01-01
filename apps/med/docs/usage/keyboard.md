@@ -5,6 +5,11 @@ press `⌘K` and choose **Keyboard shortcuts**. Search by action or key, such
 as `file` or `cmd shift k`. Enter runs a command. Shortcuts for editing,
 sending, and starting a thread are reminders only.
 
+In `⌘K`, use **Switch thread** for open threads and drafts. Choose
+[Resume thread](threads.md#resume-a-local-conversation) for a local agent
+conversation of any age. Tab opens the list, Enter opens a result and
+Backspace with an empty query returns to commands.
+
 On Windows and Linux read `⌘` as Ctrl and `⌥` as Alt. The browser may keep
 some keys, including `⌘O` or `Ctrl+Tab`. Use the command palette in that case.
 

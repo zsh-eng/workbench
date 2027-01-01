@@ -118,6 +118,25 @@ Med warns you to keep the window open.
 A successful start clears that draft. A failed start leaves it editable.
 To remove it yourself, choose **Discard draft**, then **Discard**.
 
+## Resume a local conversation
+
+Open `⌘K` and choose **Resume thread**. Search by agent, project, folder,
+title, first prompt or session ID. The most recently changed sessions come
+first. Type more to narrow the first 50 matches. Use the arrow keys and Enter
+to open one. Backspace with an empty search returns to commands. Escape
+dismisses the palette without keeping a session.
+
+**Switch thread** lists open threads and drafts. **Resume thread** searches
+local Claude Code, Codex and Pi transcripts of any age, including Codex
+rollouts in its archive. It can only find Desktop conversations that have
+a readable local transcript on this host. Opening a result restores its tab or
+keeps the session in Med. It sends nothing to the agent. If another app
+holds the session, finish there before continuing here.
+
+For an independent copy in v2, use **Fork thread from here** below a saved
+Claude reply. The new thread shares the checkout and starts with the history
+through that reply. Changes to files are shared between the two conversations.
+
 ## Reply drafts and screenshots
 
 Select a passage in a message and click **Quote**. The draft shows a short
