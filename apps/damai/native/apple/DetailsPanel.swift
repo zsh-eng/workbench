@@ -22,6 +22,8 @@ final class DetailsPanel: SidebarDrawer, UITableViewDataSource, UITableViewDeleg
     private let table = UITableView(frame: .zero, style: .plain)
     private let loading = UIActivityIndicatorView(style: .medium)
     private var model: Model?
+    private var displayedFile = ""
+    private var pending: (model: Model?, detail: String)?
     private var tab = 0
     private var offsets: [Int: CGFloat] = [:]
 
@@ -59,16 +61,30 @@ final class DetailsPanel: SidebarDrawer, UITableViewDataSource, UITableViewDeleg
     required init?(coder: NSCoder) { fatalError("Storyboard not supported") }
 
     func display(file: String, model: Model?, detail: String, open: Bool, blocked: Bool, dark: Bool) {
-        let different = self.file != file
+        update(file: file, open: open, blocked: blocked, dark: dark)
+        // An outgoing link opens another note. Keep the old details
+        // visible until the moving page has covered them.
+        if !open && isShowing && file != displayedFile {
+            pending = (model, detail)
+        } else {
+            pending = nil
+            render(model, detail: detail)
+        }
+    }
+
+    private func render(_ model: Model?, detail: String) {
+        let different = displayedFile != file
+        displayedFile = file
         let next = sections.firstIndex(of: detail) ?? 0
         let reload = different || self.model != model
         self.model = model
         if different { offsets.removeAll() }
         select(next, reload: reload, reset: different)
-        update(file: file, open: open, blocked: blocked, dark: dark)
     }
 
     override func reset() {
+        pending = nil
+        displayedFile = ""
         model = nil
         offsets.removeAll()
         select(0, reload: true, reset: true)
@@ -76,6 +92,10 @@ final class DetailsPanel: SidebarDrawer, UITableViewDataSource, UITableViewDeleg
     }
 
     override func visibilityChanged(_ visible: Bool) {
+        if !visible, let pending {
+            self.pending = nil
+            render(pending.model, detail: pending.detail)
+        }
         if visible && model == nil { loading.startAnimating() }
         else { loading.stopAnimating() }
     }

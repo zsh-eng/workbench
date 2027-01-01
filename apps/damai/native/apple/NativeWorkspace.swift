@@ -30,6 +30,10 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private let paper = UIView()
     private let bar = UINavigationBar()
     private let item = UINavigationItem()
+    private lazy var backButton = button("chevron.left", "Back") { $0.travel(back: true) }
+    private lazy var forwardButton = button("chevron.right", "Forward") { $0.travel(back: false) }
+    private lazy var detailsButton = button("sidebar.right", "Note details") { $0.drawer(.info) }
+    private lazy var moreButton = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu())
     private let status = UILabel()
     private lazy var files = SidebarBridge(in: view, page: page)
     private lazy var details = DetailsPanel(in: view, page: page)
@@ -43,6 +47,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private var indexing: Task<Void, Never>?
     private var dirty = false
     private var busy = false
+    private var pendingSelection: Task<Void, Never>?
     private var loaded = false
     private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
     private var prefsKey: String { "NativeNotes.recent." + (manifest?.active ?? "") }
@@ -256,23 +261,35 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     private func refresh() {
         rows = index?.rows(expanded: expanded) ?? []
         info = active.flatMap { index?.details($0) }
-        let back = button("chevron.left", "Back") { $0.travel(back: true) }
-        let forward = button("chevron.right", "Forward") { $0.travel(back: false) }
-        back.isEnabled = !past.isEmpty
-        forward.isEnabled = !future.isEmpty
-        item.leftBarButtonItems = [button("sidebar.left", "Files") { $0.drawer(.files) }, back, forward]
-        let right = button("sidebar.right", "Note details") { $0.drawer(.info) }
-        right.isEnabled = current != nil
-        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu())
-        more.accessibilityLabel = "More"
-        item.rightBarButtonItems = [right, more, button("journal", "Journal") { $0.openJournal?() }]
+        // Keep the system glass and button hit targets mounted as the
+        // note changes, including the follow-up refresh from indexing.
+        if item.rightBarButtonItems?.first !== detailsButton {
+            moreButton.accessibilityLabel = "More"
+            item.leftBarButtonItems = [button("sidebar.left", "Files") { $0.drawer(.files) }, backButton, forwardButton]
+            item.rightBarButtonItems = [detailsButton, moreButton, button("journal", "Journal") { $0.openJournal?() }]
+            item.backButtonDisplayMode = .minimal
+        }
+        backButton.isEnabled = !past.isEmpty
+        forwardButton.isEnabled = !future.isEmpty
+        detailsButton.isEnabled = current != nil
+        moreButton.menu = menu()
         item.title = active?.title ?? "Notes"
-        item.backButtonDisplayMode = .minimal
         displayDrawers()
     }
 
     private func drawer(_ value: Drawer?) {
-        if value != nil { editor?.textView.resignFirstResponder() }
+        // A tap on the dimmed page or a swipe can withdraw a selection
+        // while its image dimensions are still being read.
+        if let pendingSelection {
+            pendingSelection.cancel()
+            self.pendingSelection = nil
+            busy = false
+            editor?.isUserInteractionEnabled = true
+        }
+        if value != nil {
+            timeline?.dismiss()
+            editor?.textView.resignFirstResponder()
+        }
         showing = value
         displayDrawers()
     }
@@ -299,7 +316,10 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 displayDrawers()
             } else if op == "actions", let note = notes[value] {
                 choose(note)
-            } else { open(value) }
+            } else if !busy || pendingSelection != nil {
+                files.select(row)
+                open(value)
+            }
         case "note.new": rename(nil)
         case "vault.import": pick(folder: true)
         case "view.quickOpen": search()
@@ -388,17 +408,28 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
 
     // Seal the old editor before changing profiles, history or selection.
     // A failed write leaves the old text and undo stack on screen.
-    private func performSaved(_ work: @escaping () async throws -> Void) {
-        guard !busy else { return }
+    private func performSaved(selecting: Bool = false, _ work: @escaping () async throws -> Void) {
+        guard !busy || (selecting && pendingSelection != nil) else { return }
+        // Only a pending read may be superseded. Save, import, and vault
+        // operations still run to completion before navigation can start.
+        pendingSelection?.cancel()
         busy = true
         view.endEditing(true)
         editor?.finishComposition()
         editor?.isUserInteractionEnabled = false
-        Task {
-            defer { busy = false; editor?.isUserInteractionEnabled = true }
-            guard await checkpoint() else { return }
-            do { try await work() } catch { report(error) }
+        let task = Task {
+            defer {
+                if !Task.isCancelled {
+                    pendingSelection = nil
+                    busy = false
+                    editor?.isUserInteractionEnabled = true
+                    if selecting && showing != nil { displayDrawers() }
+                }
+            }
+            guard !Task.isCancelled, await checkpoint(), !Task.isCancelled else { return }
+            do { try await work() } catch { if !Task.isCancelled { report(error) } }
         }
+        if selecting { pendingSelection = task }
     }
 
     private func travel(back: Bool) {
@@ -413,18 +444,34 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     }
 
     private func open(_ id: String, range: NSRange? = nil) {
-        drawer(nil)
-        performSaved { [self] in try await show(id, range: range) }
+        guard !busy || pendingSelection != nil else { return }
+        if id == current {
+            drawer(nil)
+            if let range { reveal(range) }
+            return
+        }
+        performSaved(selecting: true) { [self] in try await show(id, range: range, closeDrawer: true) }
     }
 
-    private func show(_ id: String?, remember: Bool = true, range: NSRange? = nil) async throws {
+    private func show(_ id: String?, remember: Bool = true, range: NSRange? = nil, closeDrawer: Bool = false) async throws {
         let next = id.flatMap { notes[$0] }
         if id != nil && next?.deleted != false { return }
         if let next, let asset = next.asset {
             let data = try await store.bytes(asset)
+            try Task.checkCancellation()
+            if closeDrawer {
+                showing = nil
+                displayDrawers()
+            }
             NoteMedia.present(from: self, name: next.title, data: data)
             return
         }
+        // Keep the current editor, file identity and drawer intact until
+        // we can swap the entire page in one main-thread turn.
+        var artwork = [NoteTypography.Illustration]()
+        if let next { artwork = await illustrations(next) }
+        try Task.checkCancellation()
+        if closeDrawer { showing = nil }
         if let current, let editor {
             offsets[current] = editor.textView.contentOffset.y
             selection[current] = editor.textView.selectedRange
@@ -436,12 +483,11 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         current = id
         editor?.removeFromSuperview()
         editor = nil
-        pictures = []
+        pictures = artwork
         status.isHidden = next != nil
         status.text = next == nil ? "Open Files to create or import a note." : nil
         if let note = next {
             rememberOpen(note)
-            await illustrations(note)
             mount(note)
             if let range { reveal(range) }
         }
@@ -489,8 +535,9 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         }
     }
 
-    private func illustrations(_ note: NativeNote) async {
-        guard note.text.contains("!["), let index else { return }
+    private func illustrations(_ note: NativeNote) async -> [NoteTypography.Illustration] {
+        guard note.text.contains("!["), let index else { return [] }
+        var pictures = [NoteTypography.Illustration]()
         let snapshot = notes
         let requests = await Task.detached(priority: .userInitiated) {
             let source = note.text as NSString
@@ -510,10 +557,12 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         }.value
         var byID = [String: NoteArtwork]()
         for (start, source, file) in requests {
+            guard !Task.isCancelled else { return [] }
             if byID[file.id] == nil { byID[file.id] = await NoteArtwork.prepare(file, store: store) }
             guard let art = byID[file.id] else { continue }
             pictures.append(.init(start: start, source: source, size: art.size, image: art))
         }
+        return pictures
     }
 
     private func reveal(_ range: NSRange) {
@@ -533,8 +582,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     }
 
     private func follow(_ target: String, syntax: String) {
-        drawer(nil)
-        if let url = Browser.webURL(target) { present(Browser.preview(url), animated: true) }
+        if let url = Browser.webURL(target) { drawer(nil); present(Browser.preview(url), animated: true) }
         else if let active, let id = index?.resolve(target, from: active, syntax: syntax) { open(id) }
         else if let indexing {
             // An alias may still be resolving on the first open.
@@ -550,19 +598,24 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
     }
 
     private func history() {
-        drawer(nil)
         performSaved { [self] in
             guard let active, timeline == nil else { return }
-            let panel = NoteTimeline(note: active, illustrations: pictures, sample: manifest?.active == "sample") { [weak self] in
+            let panel = NoteTimeline(note: active, illustrations: pictures, sample: manifest?.active == "sample",
+                                     initialY: editor?.textView.contentOffset.y ?? 0) { [weak self] in
                 self?.timeline?.removeFromSuperview()
                 self?.timeline = nil
-                self?.page.accessibilityElementsHidden = false
+                self?.paper.accessibilityElementsHidden = false
+                self?.bar.accessibilityElementsHidden = false
             }
-            panel.frame = view.bounds
+            panel.frame = page.bounds
             panel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            page.accessibilityElementsHidden = true
+            paper.accessibilityElementsHidden = true
+            bar.accessibilityElementsHidden = true
             timeline = panel
-            view.addSubview(panel)
+            // Ride the moving page in from Details. Covering the root
+            // instead would make the drawer vanish on the first frame.
+            page.addSubview(panel)
+            drawer(nil)
         }
     }
 

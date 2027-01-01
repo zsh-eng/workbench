@@ -88,12 +88,17 @@ final class SidebarBridge: SidebarDrawer {
         if open, let reveal { list.reveal(reveal) }
     }
 
+    func select(_ row: Int) { list.select(row) }
+
     override func reset() {
         list.clear()
         super.reset()
     }
 
     override func placeContent(safe: UIEdgeInsets) {
+        // The parallax transform can change the list's own safe area.
+        // Keep row geometry tied to the stationary window throughout.
+        list.windowInsets = UIEdgeInsets(top: safe.top, left: safe.left, bottom: safe.bottom, right: 0)
         list.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
     }
 }
@@ -255,7 +260,7 @@ class SidebarDrawer: UIView, UIGestureRecognizerDelegate {
         let progress = min(1, x / max(1, width))
         let shift = CGAffineTransform(translationX: sign * x, y: 0)
         page?.transform = shift
-        page?.layer.cornerRadius = 30 * min(1, progress * 3)
+        page?.layer.cornerRadius = 30 * progress
         edge.transform = shift
         edge.layer.shadowOpacity = Float(progress) * 0.13
         shade.transform = shift
@@ -268,7 +273,7 @@ class SidebarDrawer: UIView, UIGestureRecognizerDelegate {
         guard let animator else { return }
         let x = page?.layer.presentation().map { sign * $0.affineTransform().tx } ?? offset
         self.animator = nil
-        animator.stopAnimation(true)
+        if animator.state == .active { animator.stopAnimation(true) }
         paint(max(0, x))
     }
 
