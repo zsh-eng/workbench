@@ -1215,7 +1215,7 @@ test("magazines only indexes saved publications and never writes an Inbox record
     const batch = await refreshMagazines({
       ...opts,
       apply: true,
-      archive: true,
+      archive: "asterisk",
       loadPage: async (url) => {
         if (url.endsWith("/issues")) {
           api.put("arctic-content", {
@@ -1261,9 +1261,9 @@ test("RSS discovers the issue but the contents supply order and exclude other is
 });
 
 test("archive keeps padded issue numbers and rejects off-site and mismatched editions", async () => {
-  const { asteriskArchive } = await import("../../arctic/Browser/scripts/magazines");
+  const { publicationArchive } = await import("../../arctic/Browser/scripts/magazines");
   const loaded: string[] = [];
-  const result = await asteriskArchive(async (url) => {
+  const result = await publicationArchive("asterisk", async (url) => {
     loaded.push(url);
     if (url.endsWith("/issues")) return `<div class="issues-list"><h2>
       <a href="/issues/02">Food</a><a href="/issues/02">Again</a>
@@ -1275,4 +1275,16 @@ test("archive keeps padded issue numbers and rejects off-site and mismatched edi
   expect(loaded).toEqual(["https://asteriskmag.com/issues","https://asteriskmag.com/issues/02","https://asteriskmag.com/issues/01"]);
   expect(result.issues.map((i)=>i.id)).toEqual(["asterisk-02"]);
   expect(result.errors).toEqual(["https://asteriskmag.com/issues/01: Mismatched edition"]);
+});
+
+test("Works in Progress imports each numbered edition once", async () => {
+  const { publicationArchive } = await import("../../arctic/Browser/scripts/magazines");
+  const result = await publicationArchive("works", async (url) =>
+    url === "https://worksinprogress.co/"
+      ? '<a href="/issue-02/">Two</a><a href="/issue-02">Two</a><a href="/issue-01/">One</a>'
+      : `<div class="single-issue-grid">${["a","b","c"].map((x) =>
+          `<article><a href="/issue/${x}/">${x}</a></article>`).join("")}</div>`
+  );
+  expect(result.errors).toEqual([]);
+  expect(result.issues.map(i => i.id)).toEqual(["works-02", "works-01"]);
 });

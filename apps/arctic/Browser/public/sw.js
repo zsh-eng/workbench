@@ -124,28 +124,96 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// A small, device-only working set for Continue reading. Cross-origin
+// Device-only publisher images, separate from the shell. Cross-origin
 // responses are opaque. Cache only after the page has decoded the image,
 // including on refresh, so a 404 cannot replace the last good picture.
 const COVERS = "arctic-covers-v1";
 const pending = new Map();
+const smallPreview = 640 * 480;
+const limits = { resume: 9, preview: 36, magazine: 64 };
+let archived = new Set();
+let writes = Promise.resolve();
+
+// Serialize inserts and eviction: simultaneous loads must not evict each
+// other's replacement, or restore a response removed by an archive action.
+function changeImages(fn) {
+  writes = writes.then(fn).catch(() => {});
+  return writes;
+}
+
+async function trim(cache) {
+  const seen = new Set();
+  const counts = { resume: 0, preview: 0, magazine: 0 };
+  for (const request of (await cache.keys()).reverse()) {
+    const { pathname, searchParams } = new URL(request.url);
+    const kind = searchParams.get("kind") || "resume";
+    const pixels = Number(searchParams.get("pixels")) || Infinity;
+    if (
+      seen.has(pathname) ||
+      (archived.has(pathname) && pixels > smallPreview) ||
+      (kind in limits && counts[kind] >= limits[kind])
+    ) {
+      await cache.delete(request);
+    } else {
+      seen.add(pathname);
+      if (kind in limits) counts[kind]++;
+    }
+  }
+}
+
 self.addEventListener("message", (event) => {
   if (event.data?.type === "cover-loaded")
-    pending.get(event.source.id + event.data.url)?.();
+    pending.get(event.source.id + event.data.url)?.(event.data);
+  if (event.data?.type === "archive-covers") {
+    archived = new Set(
+      event.data.urls.map((src) => "/.cover/" + encodeURIComponent(src)),
+    );
+    if (archived.size)
+      event.waitUntil(
+        changeImages(async () => {
+          if (await caches.has(COVERS)) await trim(await caches.open(COVERS));
+        }),
+      );
+  }
 });
+
+const coverMatch = { ignoreVary: true, ignoreSearch: true };
+
+async function storedKey(cache, path) {
+  const [key] = await cache.keys(path, coverMatch);
+  return key && new URL(key.url);
+}
+
+// An Inbox preview can become a Continue reading card without a fetch.
+// Protect it from thumbnail churn while preserving the refresh timestamp.
+async function promote(cache, path) {
+  const key = await storedKey(cache, path);
+  if (key?.searchParams.get("kind") !== "preview") return;
+  const hit = await cache.match(key, { ignoreVary: true });
+  if (!hit) return;
+  key.searchParams.set("kind", "resume");
+  await cache.put(key, hit);
+  await trim(cache);
+}
 
 async function serveCover(event, url) {
   const refresh = url.pathname === "/.arctic-refresh";
   const remote = new URL(decodeURIComponent(url.hash.slice(1)));
   if (!/^https?:$/.test(remote.protocol) || remote.origin === location.origin)
     return Response.error();
-  const path = "/.cover/" + encodeURIComponent(remote.href);
+  const kind = url.searchParams.get("kind") || "resume";
+  const preview = kind !== "magazine" && kind !== "icon";
+  const path =
+    (preview ? "/.cover/" : "/." + kind + "/") +
+    encodeURIComponent(remote.href);
   const cache = await caches.open(COVERS).catch(() => undefined);
   if (cache && !refresh) {
-    const hit = await cache
-      .match(path, { ignoreVary: true, ignoreSearch: true })
-      .catch(() => undefined);
-    if (hit) return hit;
+    const hit = await cache.match(path, coverMatch).catch(() => undefined);
+    if (hit) {
+      if (kind === "resume")
+        event.waitUntil(changeImages(() => promote(cache, path)));
+      return hit;
+    }
   }
   const response = await fetch(remote, {
     mode: "no-cors",
@@ -159,9 +227,9 @@ async function serveCover(event, url) {
     const id = event.clientId + url.href;
     const valid = new Promise((resolve) => {
       const timeout = setTimeout(() => resolve(false), 15000);
-      pending.set(id, () => {
+      pending.set(id, (decoded) => {
         clearTimeout(timeout);
-        resolve(true);
+        resolve(decoded);
       });
     });
     event.waitUntil(
@@ -169,17 +237,29 @@ async function serveCover(event, url) {
         .then(async (accepted) => {
           pending.delete(id);
           if (!accepted) return;
-          // WebKit can retain the old request headers on overwrite.
-          // Commit a new version before dropping the last good response.
-          await cache.put(path + "?saved=" + Date.now(), copy);
-          const kept = new Set();
-          // Opaque bodies do not expose a byte count. Keep the newest
-          // response per URL, for at most nine URLs.
-          for (const key of (await cache.keys()).reverse()) {
-            const name = new URL(key.url).pathname;
-            if (kept.has(name) || kept.size >= 9) await cache.delete(key);
-            else kept.add(name);
-          }
+          const pixels = accepted.pixels || Infinity;
+          return changeImages(async () => {
+            if (
+              preview &&
+              pixels > smallPreview &&
+              (accepted.archived || archived.has(path))
+            )
+              return;
+            // WebKit can retain old request headers on overwrite. Commit a
+            // new version before dropping the last known good response.
+            const previous =
+              kind === "preview" && (await storedKey(cache, path));
+            const params = new URLSearchParams({
+              saved: String(Date.now()),
+              kind:
+                previous && previous.searchParams.get("kind") !== "preview"
+                  ? "resume"
+                  : kind,
+              pixels: String(pixels),
+            });
+            await cache.put(path + "?" + params, copy);
+            await trim(cache);
+          });
         })
         .catch(() => {}),
     );

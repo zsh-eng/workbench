@@ -116,10 +116,34 @@ for (const browser of [chromium, webkit]) {
             { timeout: 10000 },
           )
           .toBe(3);
+        // Simulate a cover first seen as an Inbox preview.
+        const saved = await first.evaluate(async () => {
+          const cache = await caches.open("arctic-covers-v1");
+          const key = (await cache.keys()).find((k) =>
+            new URL(k.url).pathname.endsWith("west"),
+          )!;
+          const url = new URL(key.url);
+          url.searchParams.set("kind", "preview");
+          await cache.put(url, (await cache.match(key))!);
+          await cache.delete(key);
+          return url.searchParams.get("saved");
+        });
         await reopen();
         hits.length = 0;
         const again = await shelf();
         expect(hits).toEqual([]);
+        await expect
+          .poll(() =>
+            again.evaluate(async () => {
+              const cache = await caches.open("arctic-covers-v1");
+              const key = (await cache.keys()).find((k) =>
+                new URL(k.url).pathname.endsWith("west"),
+              )!;
+              const params = new URL(key.url).searchParams;
+              return [params.get("kind"), params.get("saved")];
+            }),
+          )
+          .toEqual(["resume", saved]);
         // Age one entry. An opaque error must never evict a valid picture.
         await again.evaluate(async () => {
           const cache = await caches.open("arctic-covers-v1");
@@ -181,3 +205,87 @@ for (const browser of [chromium, webkit]) {
     },
   );
 }
+
+test("archive releases large previews but keeps shared artwork, small previews, icons and issues", async ({
+  page,
+  context,
+}) => {
+  const server = createServer((req, res) => {
+    const width = req.url === "/small" ? 360 : req.url === "/icon" ? 32 : 1024;
+    res.setHeader("Content-Type", "image/svg+xml");
+    res.setHeader("Cache-Control", "no-store");
+    res.end(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${width}"><rect width="100%" height="100%" fill="orange"/></svg>`,
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw Error("Expected TCP address");
+    const origin = "http://127.0.0.1:" + address.port;
+    await signUp(context);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const remote = phone(context.request);
+    const items = ["large", "small", "shared", "shared"].map((name, i) => {
+      const item = article("https://asteriskmag.com/issues/01/story-" + i, {
+        title: "Title " + i,
+        image: origin + "/" + name,
+      });
+      const meta = item.records[0]!;
+      meta.value = JSON.stringify({
+        ...JSON.parse(meta.value),
+        faviconURL: origin + "/icon",
+      });
+      return item;
+    });
+    await remote.push(items.flatMap((a) => a.records));
+    const { id, url } = items[0]!;
+    const issue = {
+      id: "asterisk-01",
+      publisher: "asterisk",
+      edition: "First",
+      url: "https://asteriskmag.com/issues/01",
+      cover: origin + "/issue",
+      stories: [{ id, url, title: "First" }],
+    };
+    await phone(context.request, "arctic-content").push([
+      { key: "magazine/asterisk-01", value: JSON.stringify(issue) },
+    ]);
+    await page.goto("/");
+    const keys = () =>
+      page.evaluate(async () =>
+        (await (await caches.open("arctic-covers-v1")).keys())
+          .map((k) =>
+            decodeURIComponent(new URL(k.url).pathname).split("/").pop(),
+          )
+          .sort((a, b) => a!.localeCompare(b!)),
+      );
+    await expect.poll(keys).toEqual(["icon", "large", "shared", "small"]);
+    await page.locator(".shelf-tabs").getByLabel("Magazines").click();
+    await expect
+      .poll(keys)
+      .toEqual(["icon", "issue", "large", "shared", "small"]);
+    await remote.push(
+      items.slice(0, 3).map((a) => {
+        const row = a.records[1]!;
+        return {
+          ...row,
+          value: JSON.stringify({ ...JSON.parse(row.value), archived: true }),
+        };
+      }),
+    );
+    await page.reload();
+    await expect.poll(keys).toEqual(["icon", "issue", "shared", "small"]);
+    server.close();
+    await page.reload();
+    await expect(page.locator(".issue-cover img")).toBeVisible();
+    await page.locator(".shelf-tabs").getByLabel("Inbox").click();
+    await expect(page.locator("img.shelf-favicon").first()).toBeVisible();
+    await expect(
+      page.locator(".shelf-thumb img[data-loaded]").first(),
+    ).toBeVisible();
+  } finally {
+    if (server.listening) server.close();
+  }
+});

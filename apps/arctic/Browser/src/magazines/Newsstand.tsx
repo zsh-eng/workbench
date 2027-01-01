@@ -1,3 +1,4 @@
+import { CachedImage } from "../Cover";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -24,7 +25,9 @@ function Cover({ issue }: { issue: Issue }) {
       aria-hidden="true"
     >
       {issue.cover && !failed && (
-        <img
+        <CachedImage
+          kind="magazine"
+          loading="lazy"
           src={issue.cover}
           alt=""
           referrerPolicy="no-referrer"

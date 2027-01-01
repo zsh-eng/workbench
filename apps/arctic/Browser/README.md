@@ -265,14 +265,20 @@ six requests at once, and keeps each text as it arrives
 ([bulk file downloads](../../../docs/FILE_BATCH.md)); against a server without
 that route it asks for one text at a time.
 
-Continue reading keeps up to nine recently saved cover images in a separate
-browser cache. On reopening, the three visible cards use local copies first.
-After a week, Arctic checks for replacements in the background. A failed
-refresh leaves the previous image in place. Cross-origin images hide their
-size, so the limit counts images. Sign-out clears them. Only the image URL
-syncs. Other images load directly from the publisher.
+Publisher images stay on this device. The production service worker keeps up
+to nine Continue reading covers, 36 other article previews and 64 issue covers
+as they load. An Inbox preview reused in Continue reading gets a protected
+slot. After an archive or removal, a preview larger than 307,200 decoded
+pixels leaves the cache unless another Inbox item still uses it. Smaller
+images can stay until displaced. Cross-origin image responses hide byte
+counts, so this uses natural width times height.
 
-Neither store grows with time alone. The service worker (`public/sw.js`)
+Favicons have no app-imposed expiry. Arctic rechecks images older than a week
+when shown, keeping the last decoded version if the replacement fails.
+Sign-out clears this cache. The browser may evict entries under storage
+pressure. Only URLs sync. Inline article images use the browser HTTP cache.
+
+The service worker (`public/sw.js`)
 keeps the files of two versions, the newest and the one before, which an
 open tab may still run; a page of a new version replaces the older one.
 After the first sync of a visit, a copy that no text record names any more
@@ -596,7 +602,7 @@ Base UI menus, popovers and tooltips, DOMPurify, zod/mini (through local-sync),
 the file-batch downloader and the app. The sheet (22 kB, 7.6 kB gzip) and
 Defuddle (309 kB, 87 kB gzip, only to extract a page) load separately.
 
-## Magazines (preview)
+## Magazines
 
 A synced issue adds the Magazines tab to the mobile shelf and a Magazines
 button to the desktop header. Open a cover to browse in editorial order.
@@ -618,8 +624,9 @@ failure leaves previous issues intact.
   initial run. A refresh can send public story URLs to Unwall for The Atlantic
   and The New Yorker. Publisher extraction follows when that fails. The
   length and challenge checks are heuristics and cannot prove completeness.
-- `bun run wb arctic magazines archive asterisk` previews numbered editions
-  linked from the publisher’s archive for accounts with Asterisk saved.
+- `bun run wb arctic magazines archive asterisk` and
+  `bun run wb arctic magazines archive works` preview numbered issues of
+  Asterisk and Works in Progress for accounts that have saved their stories.
   Add `--apply` to sync the index and up to 12 missing copies, or use
   `--apply --limit 250` for a larger backfill. Run imports through
   `bun run heavy`. Daily refreshes still fetch just the latest issue.

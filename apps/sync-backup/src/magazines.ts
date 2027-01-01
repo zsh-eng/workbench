@@ -6,7 +6,7 @@ import {
   type Issue,
 } from "../../arctic/Browser/src/magazines/model";
 import {
-  asteriskArchive,
+  publicationArchive,
   latest,
   MagazineReader,
 } from "../../arctic/Browser/scripts/magazines";
@@ -19,7 +19,7 @@ export async function refreshMagazines(options: {
   token: string;
   apply: boolean;
   limit: number;
-  archive?: boolean;
+  archive?: "asterisk" | "works";
   loadPage?: (url: string) => Promise<string>;
   load?: typeof latest;
   reader?: Pick<MagazineReader, "read" | "close">;
@@ -43,8 +43,8 @@ export async function refreshMagazines(options: {
   for (const pub of pubs) {
     try {
       if (options.archive) {
-        if (pub !== "asterisk") continue;
-        const batch = await asteriskArchive(options.loadPage);
+        if (pub !== options.archive) continue;
+        const batch = await publicationArchive(pub, options.loadPage);
         discovered.push(...batch.issues);
         errors.push(...batch.errors);
       } else {

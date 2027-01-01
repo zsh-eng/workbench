@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { coverSource, keepCover } from "./coverCache";
 import { isCover } from "./text";
 
@@ -14,7 +14,8 @@ export function Cover({
   onFail: () => void;
 }) {
   const [failed, setFailed] = useState<string>();
-  const source = persist && failed !== src ? coverSource(src) : src;
+  const kind = persist ? "resume" : "preview";
+  const source = failed !== src ? coverSource(src, kind) : src;
   const cached = source !== src;
   return (
     <img
@@ -36,8 +37,7 @@ export function Cover({
         const image = event.currentTarget;
         if (!isCover(image)) return onFail();
         loaded(image);
-        if (persist && failed !== src)
-          void keepCover(image, src).catch(() => {});
+        if (failed !== src) void keepCover(image, src, kind).catch(() => {});
       }}
       onError={() => {
         if (!cached) return onFail();
@@ -52,4 +52,29 @@ function loaded(image: HTMLImageElement) {
   if (image.naturalWidth / image.naturalHeight < 1.6)
     image.dataset.shape = "upright";
   image.dataset.loaded = "";
+}
+
+// Magazine covers and favicons may be smaller than an article preview.
+export function CachedImage({
+  src,
+  kind,
+  onError,
+  ...props
+}: ComponentProps<"img"> & { src: string; kind: "icon" | "magazine" }) {
+  const [failed, setFailed] = useState<string>();
+  const source = failed !== src ? coverSource(src, kind) : src;
+  return (
+    <img
+      {...props}
+      src={source}
+      onLoad={(e) => {
+        if (failed !== src)
+          void keepCover(e.currentTarget, src, kind).catch(() => {});
+      }}
+      onError={(e) => {
+        if (source !== src) setFailed(src);
+        else onError?.(e);
+      }}
+    />
+  );
 }

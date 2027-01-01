@@ -59,26 +59,31 @@ async function page(url: string) {
 
 // Only follow numbered editions linked by the publication. Preserve leading
 // zeroes in paths, since they are also part of the canonical article URL.
-export async function asteriskArchive(load = page) {
-  const base = templates.asterisk[0];
-  const index = parseHTML(await load(base + "issues")).document;
+export async function publicationArchive(
+  pub: "asterisk" | "works",
+  load = page,
+) {
+  const base = templates[pub][0];
+  const works = pub === "works";
+  const index = parseHTML(await load(works ? base : base + "issues")).document;
+  const selector = works ? "a[href]" : ".issues-list h2 a[href]";
+  const pattern = works ? /^\/issue-\d{1,4}\/?$/ : /^\/issues\/\d{1,4}\/?$/;
   const urls = new Set<string>();
-  for (const a of index.querySelectorAll(".issues-list h2 a[href]")) {
+  for (const a of index.querySelectorAll(selector)) {
     const href = a.getAttribute("href")!;
     if (!URL.canParse(href, base)) continue;
     const url = new URL(href, base);
-    if (
-      url.origin + "/" === base &&
-      /^\/issues\/\d{1,4}\/?$/.test(url.pathname)
-    )
-      urls.add(url.origin + url.pathname.replace(/\/$/, ""));
+    if (url.origin + "/" === base && pattern.test(url.pathname))
+      urls.add(
+        url.origin + url.pathname.replace(/\/$/, "") + (works ? "/" : ""),
+      );
   }
-  if (!urls.size) throw Error("No numbered editions in the Asterisk archive");
+  if (!urls.size) throw Error("No numbered editions in the archive");
   const issues: Issue[] = [];
   const errors: string[] = [];
   for (const url of urls) {
     try {
-      const issue = await readIssue("asterisk", url, load);
+      const issue = await readIssue(pub, url, load);
       if (issue.url !== url) throw Error("Mismatched edition");
       issues.push(issue);
     } catch (e) {
@@ -112,14 +117,21 @@ async function readIssue(
   let number = "",
     edition = "";
   if (pub === "works") {
-    const path = Array.from(d.querySelectorAll("a[href]"), (a) =>
-      a.getAttribute("href")!,
-    ).find((s) => /^\/(?:issue-)\d+\/$/.test(s));
+    const path =
+      start !== home
+        ? new URL(start).pathname
+        : Array.from(d.querySelectorAll("a[href]"), (a) =>
+            a.getAttribute("href")!,
+          ).find((s) => /^\/(?:issue-)\d+\/$/.test(s));
     if (!path) throw Error("No issue link");
     number = path.split("-")[1]!.replace("/", "");
     url = new URL(path, home).href;
-    d = parseHTML(await load(url)).document;
+    if (start === home) d = parseHTML(await load(url)).document;
     edition = "Issue " + number;
+    const heading = plain(
+      d.querySelector("h1.issue-card__title-bar-text")?.textContent,
+    );
+    if (heading && heading !== edition) throw Error("Mismatched edition");
   } else if (pub === "newyorker") {
     const path = Array.from(
       d.querySelectorAll("item"),
@@ -196,8 +208,10 @@ async function readIssue(
     throw Error("Unexpected contents length");
   const img = d.querySelector(image);
   const large =
-    pub === "asterisk" &&
-    img?.getAttribute("srcset")?.match(/(?:^|,\s*)(\S+)\s+600w(?:,|$)/)?.[1];
+    (pub === "asterisk" || pub === "works") &&
+    img
+      ?.getAttribute("srcset")
+      ?.match(/(?:^|,\s*)(\S+)\s+6(?:00|40)w(?:,|$)/)?.[1];
   const src = large || img?.getAttribute("src");
   const cover = src ? new URL(src, url).href : undefined;
   return {
