@@ -13,15 +13,15 @@ import { medCommand } from "../host/runtime/med-command";
 import { request, showReview } from "./review";
 import { UsageError } from "./exit-status";
 
-// `med thread find` and `med thread adopt`: an agent finds a Claude Code or
-// Codex session of any age and makes it a Med thread. The thread list finds
+// `med thread find` and `med thread adopt`: an agent finds a Claude Code,
+// Codex or Pi session of any age and makes it a Med thread. The thread list finds
 // only the sessions of the last FOUND_DAYS days by itself.
 
 export const threadSessionsHelp = `Usage: med thread find [<words>] [--limit <n>] [--json]
        med thread adopt <session> [--title <title>] [--open] [--json]
 
-find lists the Claude Code and Codex sessions on this computer, of any age,
-newest first: those whose title, first prompt, folder, or ID has each word.
+find lists the Claude Code, Codex and Pi sessions on this computer, of any age,
+newest first: matching each word in the title, agent, first prompt, folder, or ID.
 Each line has the session, the time of its last change, its folder, and its
 title, with tabs between them. A session that a Med thread holds ends with the
 thread's ID. --limit sets the number of lines (default 20). --json prints all
@@ -30,8 +30,8 @@ the details.
 adopt keeps a session in Med, as Keep in Med does: its thread stays in the
 list however old it is. The thread shows the session, the live Changes of the
 checkout it works in, and the reviews it hands off with med review create.
-<session> is a session ID or its first 6 or more characters, claude:<id> or
-codex:<id>, a thread's ID, or the path of a transcript. It prints the thread's
+<session> is a session ID or its first 6 or more characters, claude:<id>,
+codex:<id>, pi:<id>, a thread's ID, or the path of a transcript. It prints the thread's
 ID and link. --title names the thread. --open shows it.
 
 The thread list shows the sessions of the last ${FOUND_DAYS} days by itself.

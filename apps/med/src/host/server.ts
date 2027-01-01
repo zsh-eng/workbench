@@ -712,28 +712,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   const sessionSearch = createSessionSearch({
     codexNames: () => found.codexNames(),
   });
-  /** The thread of each session that Med keeps: by its ID, or for a
-   * session that Med runs through ACP, by the agent's own ID. */
-  const sessionThreads = async () => {
-    const known = new Map<string, { id: string; archived?: boolean }>();
-    for (const id of store.ids()) {
-      const session = parseSessionKey(id);
-      // `archived`: the thread is archived, not a tab.
-      if (session) known.set(session.id, { id, ...(!store.isOpen(id) && { archived: true }) });
-    }
-    for (const [own, id] of ownedSessions.agentSessions()) {
-      const thread = known.get(id);
-      if (thread && !known.has(own)) known.set(own, thread);
-    }
-    return known;
-  };
   /** Sessions for the API, with their threads and registered repositories. */
   const sessionEntries = async (sessions: readonly SessionInfo[]) => {
-    const threads = await sessionThreads();
+    const lookup = threads.sessionLookup();
     return Promise.all(
       sessions.map(async (session) => {
         const place = session.cwd ? await found.locate(session.cwd, false) : undefined;
-        const thread = threads.get(session.id);
+        const thread = lookup(sessionKey(session));
         const repository = place?.checkout?.repository.name;
         return sessionEntry(session, {
           ...(thread && { thread }),
@@ -2203,13 +2188,19 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           send(await found.update(foundUpdateSchema.parse(await readBody(request))));
           return;
         }
-        // Claude Code and Codex sessions of any age: by words, or the ones
+        // Claude Code, Codex and Pi sessions of any age: by words, or the ones
         // that an ID or a transcript path names (`med thread find`).
         if (url.pathname === "/api/sessions/find" && request.method === "POST") {
           const input = sessionFindSchema.parse(await readBody(request));
           const sessions =
             input.session === undefined
-              ? await sessionSearch.find(input.text ?? "", input.limit ?? 20)
+              ? await sessionSearch.find(
+                  input.text ?? "",
+                  input.limit ?? 20,
+                  input.interactive
+                    ? { project: found.projectNames(), exclude: threads.superagent() }
+                    : undefined,
+                )
               : (await sessionSearch.lookup(input.session)).slice(0, input.limit ?? 20);
           send({ sessions: await sessionEntries(sessions) });
           return;
@@ -2911,7 +2902,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               throw new HostError("agent-unavailable", "Antigravity is off in Med.", 404);
             if (!/^[A-Za-z0-9_-]{1,128}$/.test(id))
               throw new HostError("session-not-found", "Choose an agy conversation ID.", 400);
-            const named = (await sessionThreads()).get(id);
+            const named = threads.sessionLookup()(sessionKey({ agent: "acp", id }));
             if (named) {
               const thread = await threads.open(named.id);
               return { id: thread.id, title: thread.title, created: false };
@@ -2937,7 +2928,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             const thread = await threads.keep(runner.session, { title });
             return { id: thread, title, created: true };
           };
-          // `med thread adopt`: a Claude Code or Codex session of any age
+          // `med thread adopt`: a Claude Code, Codex or Pi session of any age
           // becomes a saved thread, as Keep in Med makes one. A session that
           // a thread names already gives that thread, back from history as a tab.
           if (url.pathname === "/api/sessions/adopt" && request.method === "POST") {
@@ -2957,17 +2948,20 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               );
             const info = matches[0]!;
             const [entry] = await sessionEntries([info]);
-            const key = sessionKey(info);
+            const key = entry?.thread?.id ?? sessionKey(info);
             const known = store.known(key);
             // A session works wherever it goes: it needs no checkout to be
             // kept, and its Changes follow the folder it works in.
             const cwd = info.cwd ?? input.repo ?? homedir();
             const title = input.title ?? info.title.slice(0, 200);
-            await threads.keep({ agent: info.agent, id: info.id, cwd }, { title });
+            // An ACP session can have its own transcript ID. Do not keep
+            // a second tab under that alias.
+            if (key === sessionKey(info))
+              await threads.keep({ agent: info.agent, id: info.id, cwd }, { title });
             if (input.title) await threads.rename(key, input.title);
             const thread = await threads.open(key);
             send({
-              id: key,
+              id: thread.id,
               title: thread.title,
               created: !known,
               session: entry!,

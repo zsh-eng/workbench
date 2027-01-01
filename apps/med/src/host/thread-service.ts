@@ -649,6 +649,16 @@ export function createThreadService(options: ThreadServiceOptions) {
       return named({ ...thread, open: true });
     },
 
+    /** Resolve a batch of search results just as open() does. Native IDs
+     * include their provider. An ACP bridge can own a separate transcript. */
+    sessionLookup() {
+      const aliases = aliasMap();
+      return (key: string) => {
+        const id = canonicalThreadId(key, aliases);
+        return store.known(id) ? { id, ...(!store.isOpen(id) && { archived: true }) } : undefined;
+      };
+    },
+
     /** Keeps a session in Med as a tab: Med started it, or the reader kept
      * it. `prompt` names a session that Med starts with it. */
     async keep(

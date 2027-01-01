@@ -1,7 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import type { FoundAgent, SessionEntry } from "../shared/found-sessions";
-import { parseSessionKey } from "../shared/threads";
+import { parseSessionKey, sessionKey } from "../shared/threads";
 import {
   HEAD_BYTES,
   codexDayFolders,
@@ -16,7 +16,7 @@ import {
 import { piSessionsRoot } from "./agent-transcripts";
 import { userHome } from "./service/discover";
 
-// `med thread find` and `med thread adopt` reach the Claude Code and Codex
+// `med thread find` and `med thread adopt` reach the Claude Code, Codex and Pi
 // sessions of any age on this computer. The thread list shows only the recent
 // ones in the registered repositories (session-index.ts). A search lists
 // every transcript and reads its head once per change of the file; for Claude
@@ -174,7 +174,7 @@ export function sessionEntry(
 }
 
 /**
- * Finds Claude Code and Codex sessions of any age: by words, for `med thread
+ * Finds Claude Code, Codex and Pi sessions of any age: by words, for `med thread
  * find`, and by ID or path, for `med thread adopt`.
  */
 export function createSessionSearch(options: {
@@ -222,23 +222,56 @@ export function createSessionSearch(options: {
     return [...newest.values()].sort((a, b) => b.mtimeMs - a.mtimeMs);
   };
 
+  // Share one listing across a burst of palette queries. A CLI lookup or
+  // adoption still resolves against the files on disk, even during a search.
+  let snapshot: Promise<SessionInfo[]> | undefined;
+  function listing(interactive: boolean) {
+    const scan = async () => sessions(await listTranscripts(home()));
+    if (!interactive) return scan();
+    if (snapshot) return snapshot;
+    snapshot = scan();
+    const forget = () => {
+      snapshot = undefined;
+    };
+    void snapshot.then(() => setTimeout(forget, 10_000).unref(), forget);
+    return snapshot;
+  }
+
   return {
     /** Sessions whose title, first prompt, folder, or ID has each word of
      * `text`, ignoring case; newest first. No words lists the newest. */
-    async find(text: string, limit = 20) {
+    async find(
+      text: string,
+      limit = 20,
+      palette?: {
+        project: (cwd: string) => string | undefined;
+        exclude?: string;
+      },
+    ) {
       const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-      const all = await sessions(await listTranscripts(home()));
-      return all
-        .filter((session) => {
-          // Codex's guardian reviews and subagents show in their parents.
-          if (session.automatic) return false;
-          const haystack = [session.title, session.summary, session.text, session.cwd, session.id]
+      const matches: SessionInfo[] = [];
+      for (const session of await listing(!!palette)) {
+        // Guardian reviews and subagents show in their parents.
+        if (session.automatic || palette?.exclude === sessionKey(session)) continue;
+        if (words.length) {
+          const haystack = [
+            session.agent === "claude" ? "Claude Code" : session.agent,
+            session.title,
+            session.summary,
+            session.text,
+            session.cwd,
+            session.id,
+            session.cwd && palette?.project(session.cwd),
+          ]
             .filter(Boolean)
             .join("\n")
             .toLowerCase();
-          return words.every((word) => haystack.includes(word));
-        })
-        .slice(0, limit);
+          if (!words.every((word) => haystack.includes(word))) continue;
+        }
+        matches.push(session);
+        if (matches.length === limit) break;
+      }
+      return matches;
     },
     /**
      * The sessions that `input` names: the path of a transcript in the

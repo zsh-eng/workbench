@@ -693,6 +693,15 @@ export function createSessionIndex(options: {
     settings: () => ({ shown: settings.shown }),
     /** Scans now, or joins the scan that runs, for measurements. */
     scan: () => refresh(true) ?? Promise.resolve(),
+    /** Match project names in the palette, including linked worktrees.
+     * Only results need a full filesystem check via locate(). */
+    projectNames() {
+      const checkouts = checkoutsOf(options.repositories());
+      return (cwd: string) => {
+        const path = realPaths.get(cwd) || cwd;
+        return checkouts.find((entry) => within(path, entry.path))?.repository.name;
+      };
+    },
     /** Shows or hides found sessions, or one of them. */
     async update(input: FoundUpdate) {
       if (input.shown !== undefined) settings = { ...settings, shown: input.shown };

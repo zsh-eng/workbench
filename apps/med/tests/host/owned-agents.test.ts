@@ -870,6 +870,17 @@ test("Pi reviews and aliased pi-<uuid> routes stay attached to the canonical acp
     .split("\n")
     .filter(Boolean).length;
 
+  // Resume thread and explicit adoption both reuse the existing ACP tab.
+  const matches = await api<{ sessions: { thread?: { id: string } }[] }>("/api/sessions/find", {
+    text: piId,
+    interactive: true,
+  });
+  expect(matches.data.sessions[0]?.thread?.id).toBe(session.thread);
+  const adopted = await api<{ id: string; created: boolean }>("/api/sessions/adopt", {
+    session: "pi:" + piId,
+  });
+  expect(adopted.data).toMatchObject({ id: session.thread, created: false });
+
   // 1. Creating a review with Pi's inner session ID canonicalizes to `acp-<med-uuid>`.
   const createdByInner = await api<{ id: string; session?: { agent: string; id: string } }>(
     "/api/reviews",

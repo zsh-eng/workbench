@@ -269,11 +269,30 @@ async function fixture() {
     glossary,
     elsewhere,
     glossaryPath,
+    home,
     archivedPath,
     host,
     stateDir,
   };
 }
+
+test("Resume thread distinguishes providers, even for the same transcript ID", async () => {
+  const { api, run, repo, home } = await fixture();
+  await run("adopt", "codex:" + ids.feet);
+  await claude(home, repo, ids.feet, "Check the west pier.");
+  const find = async (text: string) =>
+    (await api<{ sessions: SessionEntry[] }>("/api/sessions/find", { text, interactive: true }))
+      .data.sessions;
+  const matches = await find(ids.feet);
+  expect(matches).toHaveLength(2);
+  expect(matches.find((row) => row.agent === "claude")?.thread).toBeUndefined();
+  expect(matches.find((row) => row.agent === "codex")?.thread?.id).toBe("codex-" + ids.feet);
+  expect((await find("claude west pier")).map((row) => row.id)).toEqual([ids.feet]);
+  // A new transcript created during a palette search is immediately available
+  // to explicit lookups. The interactive snapshot is only for typing.
+  await claude(home, repo, "new-session", "Inspect the quay.");
+  expect(await run("find", "quay")).toContain("claude:new-session");
+});
 
 test("find lists sessions of any age by title, first prompt, or folder, newest first", async () => {
   const { run, repo, glossary } = await fixture();

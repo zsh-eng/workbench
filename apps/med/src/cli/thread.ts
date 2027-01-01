@@ -80,7 +80,7 @@ wait         waits until a thread's agent stops: it comes to need the user, or
              --timeout <seconds> (default 100, within a shell tool's two
              minutes) ends the wait as a check-in: it says so, prints the
              states, and exits 0, so wait again to go on waiting.
-find, adopt  find a Claude Code or Codex session of any age and make it a
+find, adopt  find a Claude Code, Codex or Pi session of any age and make it a
              thread, which opens as a tab. med thread find --help tells more.
              To show the user your changes, hand them off with med review
              create: the review joins your session's thread.

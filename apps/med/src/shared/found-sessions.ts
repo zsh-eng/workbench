@@ -32,11 +32,13 @@ export const foundUpdateSchema = z.object({
 });
 export type FoundUpdate = z.infer<typeof foundUpdateSchema>;
 
-/** `POST /api/sessions/find`: the sessions whose title, first prompt, folder,
+/** `POST /api/sessions/find`: the sessions whose title, agent, first prompt, folder,
  * or ID has each word of `text`, newest first; or the sessions that `session`
  * names, by ID, by the start of an ID, or by transcript path. */
 export const sessionFindSchema = z.object({
   text: z.string().max(1000).optional(),
+  /** Consecutive keystrokes may share a short-lived transcript listing. */
+  interactive: z.boolean().optional(),
   session: z.string().trim().min(1).max(4096).optional(),
   limit: z.number().int().min(1).max(500).optional(),
 });

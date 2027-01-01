@@ -3361,16 +3361,6 @@ export class OwnedSessions {
     this.records[sessionId] = { ...record, agentSessionId };
     this.save();
   }
-  /**
-   * The ACP sessions that Med started, as the agent's own session ID and
-   * Med's ID. A Codex session through codex-acp also writes a rollout with
-   * the agent's ID, which the found sessions must not list again.
-   */
-  agentSessions(): [string, string][] {
-    return Object.entries(this.records).flatMap(([id, record]) =>
-      record.agentSessionId ? [[record.agentSessionId, id] as [string, string]] : [],
-    );
-  }
   /** Every session that Med started and keeps, with an ACP agent's own ID
    * for it. */
   sessions(): { session: AgentSession; agentId?: string }[] {

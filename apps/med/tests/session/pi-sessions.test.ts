@@ -367,11 +367,19 @@ test("Pi sessions are discovered into Recent, readable via transcripts, searchab
     ],
     home: () => home,
   });
-  const resumed = await ownedManager.resume({ agent: "pi", id: freshId, cwd: repo });
-  expect(resumed.session).toEqual({ agent: "pi", name: "Pi", id: freshId, cwd: repo });
-  expect(resumed.state().settings).toEqual([]);
-  // Resuming a discovered Pi session must not alias its own ID away.
-  expect(
-    ownedManager.sessions().find((entry) => entry.session.id === freshId)?.agentId,
-  ).toBeUndefined();
+  try {
+    const resumed = await ownedManager.resume({ agent: "pi", id: freshId, cwd: repo });
+    expect(resumed.session).toEqual({ agent: "pi", name: "Pi", id: freshId, cwd: repo });
+    expect(resumed.state().settings).toEqual([]);
+    // Resuming a discovered Pi session must not alias its own ID away.
+    expect(
+      ownedManager.sessions().find((entry) => entry.session.id === freshId)?.agentId,
+    ).toBeUndefined();
+  } finally {
+    // Resume queues the owned.json write. Drain it before afterEach
+    // removes the fixture, just as host shutdown does.
+    await ownedManager.detachAll();
+    await threads.stop();
+    sessions.close();
+  }
 });
