@@ -101,7 +101,8 @@ diagram. Press Escape to cancel or Enter to edit the match.
   shortcuts. One undo reverses a format.
 
 [Oxfmt](oxfmt/README.md) runs locally in a worker. On desktop, pausing in
-a supported code block prepares the engine. Formatting only runs when requested.
+a supported code block prepares the engine. For small blocks it also computes
+the edits locally. Only a format command changes the document.
 Supported languages include
 JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS, YAML
 and Markdown. Other languages can have syntax colors without a formatter.
@@ -205,6 +206,16 @@ bun run heavy bun run kit frames "$out/split.trace.json" --out "$out/split.png"
 Omit `--desktop --size 1400x840` to measure the phone drawer. Inspect the
 presentation trace for late and missed frames. A display refresh rate alone
 does not establish input latency.
+
+To time a prepared 20-line TypeScript block, use the shortcut in an isolated
+profile. The step returns milliseconds from keydown to the formatted DOM.
+Inspect the trace separately for layout, paint and frame delivery.
+
+```sh
+bun run heavy bun run kit time http://127.0.0.1:4279/ --desktop --size 1280x800 \
+  --scale 2 --steps apps/damai/scripts/format-frames.ts --warmup 2 --runs 12 \
+  --trace "$out/format.trace.json" --out "$out/format.json"
+```
 
 To exercise both sidebar dividers and fast file scrolling, import 4,096
 synthetic notes in a fresh agent-kit browser. The fixture is restricted to
