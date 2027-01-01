@@ -16,7 +16,24 @@ struct NoteTable: Equatable {
 
     static func parse(_ source: NSString) -> [NoteTable] {
         guard source.range(of: "|", options: .literal).location != NSNotFound else { return [] }
-        return Scanner(source: source).tables()
+        return blocks(source).compactMap { if case .table(let table) = $0 { return table }; return nil }
+    }
+
+    enum Block {
+        case table(NoteTable)
+        case diagram(range: NSRange, body: NSRange)
+        var range: NSRange {
+            switch self {
+            case .table(let table): return table.range
+            case .diagram(let range, _): return range
+            }
+        }
+    }
+
+    // Tables and diagrams must agree about fence boundaries. One scan
+    // also handles longer outer fences used to document Markdown examples.
+    static func blocks(_ source: NSString) -> [Block] {
+        Scanner(source: source).blocks()
     }
 }
 
@@ -45,10 +62,10 @@ private extension NoteTable {
             return Line(start: start, first: first, end: end, next: next)
         }
 
-        func tables() -> [NoteTable] {
-            var result = [NoteTable]()
+        func blocks() -> [Block] {
+            var result = [Block]()
             var previous: Line?
-            var fence: (marker: unichar, length: Int)?
+            var fence: (marker: unichar, length: Int, diagram: Line?)?
             var offset = 0
             while offset < source.length {
                 let line = line(at: offset)
@@ -61,13 +78,29 @@ private extension NoteTable {
                     let count = end - line.first
                     if let active = fence {
                         if first == active.marker, count >= active.length, skipSpace(end, line.end) == line.end {
+                            if let open = active.diagram, line.start > open.next {
+                                var last = 0
+                                source.getLineStart(nil, end: nil, contentsEnd: &last,
+                                                    for: NSRange(location: line.start - 1, length: 0))
+                                let body = NSRange(location: open.next, length: last - open.next)
+                                if (1...20_000).contains(body.length) {
+                                    result.append(.diagram(range: NSRange(location: open.start, length: line.next - open.start),
+                                                           body: body))
+                                }
+                            }
                             fence = nil
                         }
                         continue
                     }
                     if count >= 3, first == 126 || source.range(of: "`", options: .literal,
                         range: NSRange(location: end, length: line.end - end)).location == NSNotFound {
-                        fence = (first, count)
+                        let info = skipSpace(end, line.end)
+                        var stop = info
+                        while stop < line.end && stop - info < 8 && ![9, 32].contains(source.character(at: stop)) {
+                            stop += 1
+                        }
+                        let lang = source.substring(with: NSRange(location: info, length: stop - info)).lowercased()
+                        fence = (first, count, lang == "mermaid" || lang == "pele" ? line : nil)
                         previous = nil
                         continue
                     }
@@ -78,7 +111,7 @@ private extension NoteTable {
                 if let header = previous, first == 124 || first == 58 || first == 45,
                    line.end - header.start <= Self.maxLength,
                    let columns = alignments(line), let titles = fields(header), titles.count == columns.count {
-                    if let table = table(header, titles, columns, end: &offset) { result.append(table) }
+                    if let table = table(header, titles, columns, end: &offset) { result.append(.table(table)) }
                     previous = nil
                 } else {
                     previous = interrupts(line) ? nil : line

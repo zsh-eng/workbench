@@ -3,12 +3,31 @@ import Foundation
 @main
 enum NoteTableTests {
     static func main() {
+        diagramFences()
         offsets()
         boundaries()
         limits()
         randomized()
         incremental()
         print("Native tables passed alignment, escaped pipes, block boundaries and UTF-16 source checks")
+    }
+
+    private static func diagramFences() {
+        let code = "flowchart LR\r\nA -->|🪶| B"
+        for fence in ["```", "~~~"] {
+            let block = "  \(fence) MeRmAiD example\r\n\(code)\r\n\(fence)\(fence)\r\n"
+            let note = "🌱\n" + block + "a|b\n-|-\nc|d\n"
+            let blocks = NoteTable.blocks(note as NSString)
+            guard blocks.count == 2, case .diagram(let range, let body) = blocks[0],
+                  case .table = blocks[1] else { fatalError("Unexpected diagram boundaries") }
+            precondition((note as NSString).substring(with: range) == block)
+            precondition((note as NSString).substring(with: body) == code)
+        }
+        precondition(NoteTable.blocks("```pele\ngraph TD\nA --> B\n```").count == 1)
+        for invalid in ["````md\n```mermaid\nx\n```\n````", "```mermaid\nx\n~~~", "```mermaid\nx",
+                        "```mermaids\nx\n```", "    ```pele\nx\n```", "~~~pele\n" + String(repeating: "x", count: 20001) + "\n~~~"] {
+            precondition(NoteTable.blocks(invalid as NSString).isEmpty)
+        }
     }
 
     private static func incremental() {
