@@ -246,6 +246,22 @@ final class NoteTimeline: UIView {
             let view = surface.textView
             guard !view.isTracking, !view.isDecelerating, view.selectedRange.length == 0,
                   let position = view.position(from: view.beginningOfDocument, offset: offset) else { return }
+            let height = view.bounds.height - dial.bounds.height
+            if let target = HistoryViewport.destination(line: view.caretRect(for: position),
+                start: view.contentOffset.y, height: height, limit: view.contentSize.height - view.bounds.height) {
+                // Never fly past pages of unrelated writing.
+                scrolling = !UIAccessibility.isReduceMotionEnabled && abs(target - view.contentOffset.y) < height
+                view.setContentOffset(CGPoint(x: view.contentOffset.x, y: target), animated: scrolling)
+                // TextKit estimates positions outside the current viewport.
+                // Resolve the marker against the actual lines after landing.
+                if #available(iOS 17.4, *) {
+                    repeat {
+                        do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+                    } while scrolling && view.isScrollAnimating && window != nil
+                }
+                guard !Task.isCancelled, window != nil, !view.isTracking, !view.isDecelerating else { return }
+                view.layoutIfNeeded()
+            }
             let line = view.caretRect(for: position)
             guard !line.isNull, line.height > 0, line.midY.isFinite else { return }
             // A temporary margin rule travels with the text. It changes
@@ -265,12 +281,6 @@ final class NoteTimeline: UIView {
             pulse.duration = 1.55
             rule.add(pulse, forKey: "history.change")
             CATransaction.commit()
-            let height = view.bounds.height - dial.bounds.height
-            guard let target = HistoryViewport.destination(line: line, start: view.contentOffset.y,
-                height: height, limit: view.contentSize.height - view.bounds.height) else { return }
-            // Never fly past pages of unrelated writing.
-            scrolling = !UIAccessibility.isReduceMotionEnabled && abs(target - view.contentOffset.y) < height
-            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: target), animated: scrolling)
         }
     }
 
