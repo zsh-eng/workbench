@@ -74,6 +74,15 @@ enum JournalPagingTests {
     }
 
     private static func travel() {
+        for shift: CGFloat in [-620, -250, 250, 620] {
+            let end: CGFloat = 830
+            for step in -2...102 {
+                let displacement = shift * CGFloat(step) / 100
+                let y = JournalViewport.interruptedOffset(target: end, translation: displacement, shift: shift)
+                let clamped = min(100, max(0, step))
+                precondition(abs(y - (end - shift * CGFloat(clamped) / 100)) < 0.001)
+            }
+        }
         // The status area and composer stay still while partial rows join.
         // Test both directions with one-line rows, short lists, fractional
         // offsets and messages many screens tall (bounded outgoing snapshots).

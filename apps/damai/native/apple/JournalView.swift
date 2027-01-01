@@ -56,6 +56,13 @@ enum JournalViewport {
         return Travel(shift: start - end, outgoing: start..<height, incoming: after.minY..<end)
     }
 
+    // On a second touch, convert the in-flight presentation transform
+    // back into real scroll position. Only continuous jumps have intermediate
+    // rows available. A discontinuous page jump already owns its destination.
+    static func interruptedOffset(target: CGFloat, translation: CGFloat, shift: CGFloat) -> CGFloat {
+        target - min(max(shift, 0), max(min(shift, 0), translation))
+    }
+
     static func opening<Entry, Row>(_ entries: [Entry], height: CGFloat,
                                     layout: (Entry, Entry?, Entry?) -> (Row, CGFloat)) -> [Row] {
         let target = height > 0 ? max(2600, 3 * height) : .infinity
@@ -269,6 +276,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 && isCurrent
                 && view.keyboardLayoutGuide.layoutFrame.minY >= view.bounds.height - view.safeAreaInsets.bottom - 8
         }) { [weak self] in self?.search() }
+        // The pencil projects past the top-right corner of the square.
+        // Balance the ink inside the glass without moving the 44 pt target.
+        write.configuration?.contentInsets = .init(top: 0.8, leading: 0, bottom: 0, trailing: 1.4)
         jump.alpha = 0
         // Keep the glass within the 44-point control so its optical size
         // can be tuned without sacrificing the edges of the hit area.
@@ -285,6 +295,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         back.addAction(UIAction { [weak self] _ in self?.backToNotes() }, for: .touchUpInside)
         empty.newDocument = { [weak self] in self?.openDocument() }
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
+        jump.addAction(UIAction { [weak self] _ in self?.interruptScroll() }, for: .touchDown)
         jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
 
         composer.host = self
@@ -360,6 +371,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        scrollTrace.end()
         navigationIntent &+= 1
         pull.cancel()
         table.scrollsToTop = false
@@ -370,6 +382,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     @objc private func background() {
+        scrollTrace.end()
         navigationIntent &+= 1
         webPreviews.cancel()
         recognition?.cancel()
@@ -555,7 +568,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer.view === table else { return true }
         if table.departing != nil {
-            cancelTravel()
+            interruptTravel()
             return false
         }
         var hit = touch.view
@@ -1090,7 +1103,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         dayFade = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(1250)) } catch { return }
             guard let self, !floatingDay.isTracking, !table.isDragging, !table.isDecelerating else { return }
-            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0) {
+            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.floatingDay.alpha = 0
             } completion: { [weak self] _ in
                 self?.updateDay()
@@ -1181,9 +1195,21 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private typealias JumpRow = (event: JournalRecord, y: CGFloat, frame: CGRect, cell: UITableViewCell)
     private var movingCells = [UITableViewCell]()
     private var travelMask: CALayer?
+    private var continuousShift: CGFloat?
+
+    private func interruptTravel() {
+        guard let shift = continuousShift,
+              let live = movingCells.first?.layer.presentation() else { cancelTravel(); return }
+        let y = JournalViewport.interruptedOffset(target: table.contentOffset.y,
+                                                  translation: live.transform.m42, shift: shift)
+        cancelTravel()
+        setOffset(y)
+        updateJump()
+    }
 
     private func cancelTravel() {
         guard let strip = table.departing else { return }
+        continuousShift = nil
         table.departing = nil
         for cell in movingCells {
             cell.layer.removeAnimation(forKey: "journal.travel")
@@ -1278,6 +1304,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         table.insertSubview(strip, at: 0)
         table.departing = strip
+        if let overlap, abs(overlap - plan.shift) < 0.5 { continuousShift = plan.shift }
         movingCells = now.map(\.cell)
 
         // An exceptional multi-screen message must not cross the join.
@@ -1321,8 +1348,22 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
+    // Stop inertia on touch-down, even when reaching Latest requires a
+    // database read. Releasing outside the button still cancels the jump.
+    private func interruptScroll() {
+        pull.cancel()
+        interruptTravel()
+        if table.isDragging {
+            table.panGestureRecognizer.isEnabled = false
+            table.panGestureRecognizer.isEnabled = true
+        }
+        if #available(iOS 17.4, *) { table.stopScrollingAndZooming() }
+        else if table.isDecelerating { table.setContentOffset(table.contentOffset, animated: false) }
+        fadeDay()
+    }
+
     private func latest() {
-        guard !table.isDragging else { return }
+        interruptScroll()
         navigationIntent &+= 1
         landedMessage = nil
         cancelPage()
@@ -1936,6 +1977,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
 
     private func search() {
         guard ready && session == nil && presentedViewController == nil else { return }
+        scrollTrace.end()
         let results = JournalSheet(store: store, kind: currentKind)
         results.pick = { [weak self] entry, query in self?.revealResult(entry.event, matching: query) }
         showSheet(results)
