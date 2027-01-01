@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, 
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
 import { IconButton } from "@/v2/primitives/controls";
 import { RenameField } from "@/v2/primitives/sidebar/fields";
+import { ExternalWriter } from "./ExternalWriter";
 import { StatusIndicator } from "@/v2/primitives/sidebar/StatusIndicator";
 import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
@@ -93,6 +94,7 @@ export function SidebarRow({
         />
       ) : (
         <>
+          {item.externalWriter && <ExternalWriter agent={item.externalWriter} />}
           <span {...stylex.props(styles.title, styles.rowTitle, text.truncate)}>{item.title}</span>
 
           {detail && <span {...stylex.props(styles.detail, text.truncate)}>{detail}</span>}
@@ -138,6 +140,7 @@ export function LiftedRow({
       data-slot="sidebar-lifted"
       {...stylex.props(styles.lifted, styles.liftedAt(left, width))}
     >
+      {item.externalWriter && <ExternalWriter agent={item.externalWriter} />}
       <span {...stylex.props(styles.title, text.truncate)}>{item.title}</span>
       <StatusIndicator item={item} />
     </div>

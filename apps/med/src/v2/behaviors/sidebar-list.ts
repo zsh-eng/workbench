@@ -15,6 +15,7 @@ export interface SidebarItem {
   readonly unread: boolean;
   readonly activity: ThreadActivity;
   readonly diffStat?: { readonly added: number; readonly removed: number };
+  readonly externalWriter?: "codex" | "claude" | "agy";
   readonly agent?: "claude" | "codex" | "pi";
   readonly updatedAt: number;
   readonly archived?: boolean;

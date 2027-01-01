@@ -28,12 +28,14 @@ function useDisclosure(reveal?: WorkMatch["target"], initiallyOpen = false) {
 
 export function WorkRow({
   block,
+  live,
   find,
   number,
   calls,
   initiallyOpen,
 }: {
   block: ToolBlock;
+  live: boolean;
   find?: WorkMatch;
   number?: number;
   calls?: readonly ToolBlock[];
@@ -83,24 +85,19 @@ export function WorkRow({
         }}
         {...stylex.props(styles.row, command && styles.command)}
       >
-        <span
-          {...stylex.props(
-            styles.rowIcon,
-            running && styles.rowIconRunning,
-            block.status === "error" && styles.rowIconError,
-          )}
-        >
+        <span {...stylex.props(styles.rowIcon, block.status === "error" && styles.rowIconError)}>
           <V2Icon name={block.name === "Thought" ? "review" : "terminal"} size={14} />
         </span>
         <span
           {...stylex.props(
             find && !find.detail ? styles.wrap : text.truncate,
             !command && styles.rowLabel,
+            live && running && styles.gleam,
           )}
         >
           {commandLabel() ?? (
             <>
-              <span {...stylex.props(styles.rowVerb)}>{block.name}</span> {target}
+              <span {...stylex.props(!running && styles.rowVerb)}>{block.name}</span> {target}
             </>
           )}
         </span>
@@ -117,6 +114,7 @@ export function WorkRow({
           {calls.map((call, index) => (
             <div key={call.id} data-turn-block-id={call.id}>
               <WorkRow
+                live={false}
                 block={call}
                 initiallyOpen={index === 0 && inspecting}
                 number={index + 1}
@@ -173,12 +171,17 @@ export function LoadingRow() {
 export function WorkingRow() {
   return (
     <div role="status" data-slot="working-row" {...stylex.props(styles.row, styles.working)}>
-      <span aria-hidden="true" {...stylex.props(styles.workingDot, motion.pulse)} />
-      <span>Working…</span>
+      <span {...stylex.props(styles.gleam)}>Working…</span>
     </div>
   );
 }
 
+const sweep = stylex.keyframes({
+  "0%": { backgroundPosition: "100% 50%" },
+  "75%": { backgroundPosition: "0% 50%" },
+  "100%": { backgroundPosition: "0% 50%" },
+});
+const animate = "@media (prefers-reduced-motion: no-preference) and (forced-colors: none)";
 const styles = stylex.create({
   // The shared row of a turn's work: the fold, a tool call, a thought.
   row: {
@@ -238,7 +241,6 @@ const styles = stylex.create({
     flexShrink: 0,
     color: tokens.faint,
   },
-  rowIconRunning: { color: tokens.accent },
   rowIconError: { color: tokens.red },
   wrap: { overflowWrap: "anywhere" },
   rowLabel: { flex: "1", minWidth: 0 },
@@ -262,12 +264,17 @@ const styles = stylex.create({
   },
   loading: { color: tokens.faint, cursor: "default" },
   working: { color: tokens.muted, cursor: "default" },
-  workingDot: {
-    width: 7,
-    height: 7,
-    marginInlineStart: 2,
-    borderRadius: "50%",
-    backgroundColor: tokens.accent,
-    flexShrink: 0,
+  gleam: {
+    backgroundImage: {
+      default: "none",
+      [animate]: `linear-gradient(100deg, ${tokens.muted} 40%, ${tokens.text} 50%, ${tokens.muted} 60%)`,
+    },
+    backgroundSize: "250% 100%",
+    backgroundClip: "text",
+    color: { default: tokens.muted, [animate]: "transparent" },
+    animationName: { default: "none", [animate]: sweep },
+    animationDuration: "2.1s",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite",
   },
 });

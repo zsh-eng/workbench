@@ -770,6 +770,7 @@ describe("v2 turn work fold", () => {
   });
 
   it("words the fold row as classic Med does", () => {
+    expect(formatWorked(891_000, 0)).toBe("Worked for 14m 51s");
     expect(formatWorked(24 * 60_000, 8)).toBe("Worked for 24 min · 8 tool calls");
     expect(formatWorked(65_000, 1)).toBe("Worked for 1m 05s · 1 tool call");
     expect(formatWorked(42_000, 0)).toBe("Worked for 42s");

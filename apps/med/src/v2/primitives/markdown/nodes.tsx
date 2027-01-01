@@ -1,4 +1,5 @@
 import "@workbench/markdown-reader/marks.css";
+import { AnnotationText } from "@/v2/primitives/Annotation";
 import { ThreadFile } from "@/v2/primitives/markdown/ThreadFile";
 import * as stylex from "@stylexjs/stylex";
 import { createElement, Fragment, type ReactNode } from "react";
@@ -253,7 +254,12 @@ const withoutSpace = (nodes: readonly MarkdownNode[]) =>
 
 /** One node of a document as React, with the type and the rhythm of prose. */
 function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactNode {
-  if (node.type === "text") return node.value;
+  if (node.type === "text")
+    return !given.insideLink && node.value.includes(":codex-annotation{") ? (
+      <AnnotationText key={key} value={node.value} />
+    ) : (
+      node.value
+    );
   if (node.type !== "element") return null;
   const { tagName, properties } = node;
   const classes = classesOf(node);
@@ -404,7 +410,7 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
       if (classes.includes("language-math"))
         return <Formula key={key} tex={textOf(node)} display={classes.includes("math-display")} />;
       {
-        const code = plain("code", [text.mono, styles.inlineCode]);
+        const code = plain("code", [text.mono, styles.inlineCode], undefined, [textOf(node)]);
         const value = textOf(node);
         return context.insideLink || !/[./]/.test(value) ? (
           code

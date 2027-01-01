@@ -4,6 +4,8 @@
  * host's session snapshot.
  */
 
+import type { ResponseAnnotation } from "./annotations";
+
 export type AgentRunStatus = "idle" | "streaming" | "interrupted" | "error";
 
 export type TurnBlock =
@@ -11,6 +13,7 @@ export type TurnBlock =
       readonly id: string;
       readonly kind: "markdown";
       readonly text: string;
+      readonly commentary?: boolean;
       /**
        * The text is a notice from the session, not the agent's words, so it is
        * never the turn's reply. `scheduled` is a prompt that a schedule enqueued.
@@ -45,6 +48,7 @@ export interface SessionTurn {
   readonly createdAt: string;
   /** When the turn's last item came, in epoch milliseconds: the thread shows its age. */
   readonly at?: number;
+  readonly annotations?: readonly ResponseAnnotation[];
   readonly images?: readonly { data: string; mimeType: string }[];
   readonly agentLabel?: string;
   /** Transcript message ID valid for `POST /api/sessions/:id/fork`; empty string if non-forkable. */
@@ -83,5 +87,9 @@ export function blockSearchText(block: TurnBlock) {
 }
 
 export function extractTurnSearchText(turn: SessionTurn): string {
-  return turn.blocks.map(blockSearchText).join("\n");
+  const prompt =
+    turn.role === "user"
+      ? turn.annotations?.map((a) => [a.text, a.annotation].join("\n"))
+      : undefined;
+  return [...(prompt ?? []), ...turn.blocks.map(blockSearchText)].join("\n");
 }

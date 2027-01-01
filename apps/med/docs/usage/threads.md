@@ -42,10 +42,16 @@ name you gave it in Med, else the session's: the name you gave it in the agent,
 else the title that Claude Code gives a session from its work, else its first
 prompt. `⌘1`–`⌘9` open the thread at that
 place in the list, with the Superagent first.
-A row shows the session's name and at most one dot: blue
-in a ring when the agent needs you, blue when its work finished since you
-looked, amber when the work stopped. While the agent works, its name dims
-under a passing light. A thread with comments that you wrote and have not
+
+A rotating ring on the right means the agent is working. A reply arrow
+means it needs you. A blue dot marks an unread update. The ring stays
+still when you prefer reduced motion.
+
+A coloured icon on the left means Med detected an outside writer for
+Codex, Claude Code or Antigravity. The icon can remain while the agent is
+idle. Pi has no equivalent writer check in Med.
+
+A thread with comments that you wrote and have not
 sent says how many before the dot, such as "2 comments", and one with a
 message that you started says "Draft", so neither is forgotten in a thread
 that you left. The thread on screen says neither: its message box does. The
@@ -70,9 +76,19 @@ does not load them or read their agents until you open one again.
 
 Choose [Resume thread](#resume-a-local-conversation) to search local history.
 **Open in another app** means Med detected a writer on this machine.
-A Codex writer lock or a matching Claude process can trigger it. It cannot
+A Codex or Antigravity lock or a matching Claude process can trigger it. Med cannot
 identify who is looking at a thread. You can read and draft. A message
 requires an explicit send after the other app releases the session.
+
+### Follow a Codex turn
+
+While Codex works, its public progress messages appear between commands.
+The active label brightens from left to right. When the answer arrives,
+expand **Worked for** to read those steps again. Failed calls stay visible.
+
+A comment on a previous answer appears above the request. Hover, tap or
+press Enter on that card or its numbered reference in the answer to read
+the whole passage and comment. Escape closes it.
 
 ### Read subagents and earlier messages
 

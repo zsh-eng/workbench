@@ -4,6 +4,7 @@
  * behavior states with zero React or DOM coupling.
  */
 
+import { annotatedPrompt } from "@/v2/behaviors/annotations";
 import { PROMPT_IMAGE_TYPES } from "@/shared/agent-inbox";
 import type { z } from "zod";
 import type { OwnedState } from "@/shared/owned-session";
@@ -108,6 +109,7 @@ export function threadToSidebarItem(thread: Thread): SidebarItem | null {
       ? { diffStat: { added: thread.changes.additions, removed: thread.changes.deletions } }
       : {}),
     agent: mapAgentKind(thread.agent),
+    ...(thread.externalWriter && { externalWriter: thread.externalWriter }),
     updatedAt: thread.updatedAt,
   };
 }
@@ -258,6 +260,7 @@ export function sessionSnapshotToStreamStore(
   } | null = null;
   // A prompt that the agent took, until the turn that it starts has its first item.
   let promptAt: number | undefined;
+  let annotations: SessionTurn["annotations"];
   // Queued messages: they show after the turn that runs, which they do not split.
   let waiting: SessionTurn[] = [];
 
@@ -266,6 +269,7 @@ export function sessionSnapshotToStreamStore(
       turns.push({
         id: currentAssistant.id,
         role: "assistant",
+        ...(annotations && { annotations }),
         createdAt: currentAssistant.createdAt,
         ...(timed(currentAssistant.at) ? { at: currentAssistant.at } : {}),
         agentLabel: currentAssistant.agentLabel,
@@ -329,14 +333,18 @@ export function sessionSnapshotToStreamStore(
           flushAssistant();
           promptAt = item.at;
         }
-        const text = userTextOf(item).trim();
+        const raw = userTextOf(item).trim();
+        const parsed = threadId.startsWith("codex-") ? annotatedPrompt(raw) : undefined;
+        const text = parsed?.request ?? raw;
+        if (!parked) annotations = parsed?.annotations;
         const images = item.content.flatMap((block) =>
           block.type === "image" && displayImage(block) ? [block] : [],
         );
-        if (!text && !images.length) break;
+        if (!text && !parsed && !images.length) break;
         (parked ? waiting : turns).push({
           id: item.id,
           role: "user",
+          ...(parsed && { annotations: parsed.annotations }),
           ...((threadId.startsWith("pi-") || threadId.startsWith("acp-")) &&
           !parked &&
           item.id.startsWith("pi-prompt:")
@@ -361,8 +369,13 @@ export function sessionSnapshotToStreamStore(
               ? ""
               : item.id;
         }
-        turn.repliedAt = item.at;
-        turn.blocks.push({ id: `${item.id}:md`, kind: "markdown", text: item.text });
+        if (!item.commentary) turn.repliedAt = item.at;
+        turn.blocks.push({
+          id: `${item.id}:md`,
+          kind: "markdown",
+          text: item.text,
+          ...(item.commentary && { commentary: true }),
+        });
         if (item.endsTurn) flushAssistant();
         break;
       }

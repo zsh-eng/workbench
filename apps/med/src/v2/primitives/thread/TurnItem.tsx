@@ -1,3 +1,4 @@
+import { Annotation, AnnotationContext } from "@/v2/primitives/Annotation";
 import { QueueActions, type QueuedReply } from "@/v2/primitives/FollowUps";
 import { Pictures } from "@/v2/primitives/PromptImages";
 import * as stylex from "@stylexjs/stylex";
@@ -89,50 +90,55 @@ export function PureTurnItem({
       >
         <div {...stylex.props(styles.unit)}>
           <div {...stylex.props(styles.userRow, threadReply)}>
-            <div
-              data-quote-source=""
-              {...stylex.props(
-                styles.userBubble,
-                styles.markable,
-                highlighted && styles.turnHighlighted,
-              )}
-            >
-              {turn.images && <Pictures sent={turn.images} />}
-              {turn.blocks.map((block) => {
-                if (block.kind !== "markdown") return null;
-                // What the user typed is plain text, with its line breaks and
-                // its `<tags>`, unless it holds Markdown.
-                if (block.text.includes("<quote>")) {
-                  return (
+            {turn.annotations?.map((item, i) => (
+              <Annotation key={i} item={item} index={i + 1} />
+            ))}
+            {(turn.blocks.length > 0 || turn.images?.length) && (
+              <div
+                data-quote-source=""
+                {...stylex.props(
+                  styles.userBubble,
+                  styles.markable,
+                  highlighted && styles.turnHighlighted,
+                )}
+              >
+                {turn.images && <Pictures sent={turn.images} />}
+                {turn.blocks.map((block) => {
+                  if (block.kind !== "markdown") return null;
+                  // What the user typed is plain text, with its line breaks and
+                  // its `<tags>`, unless it holds Markdown.
+                  if (block.text.includes("<quote>")) {
+                    return (
+                      <div key={block.id} {...stylex.props(styles.userText)}>
+                        {splitInlineQuotes(block.text).map((part, index) =>
+                          part.kind === "quote" ? (
+                            <span key={index} {...stylex.props(styles.quoted)}>
+                              {part.text}
+                            </span>
+                          ) : (
+                            part.text
+                          ),
+                        )}
+                      </div>
+                    );
+                  }
+                  const markdown = promptMarkdown(block.text);
+                  return markdown === undefined ? (
                     <div key={block.id} {...stylex.props(styles.userText)}>
-                      {splitInlineQuotes(block.text).map((part, index) =>
-                        part.kind === "quote" ? (
-                          <span key={index} {...stylex.props(styles.quoted)}>
-                            {part.text}
-                          </span>
-                        ) : (
-                          part.text
-                        ),
-                      )}
+                      {block.text}
                     </div>
+                  ) : (
+                    <MarkdownSurface
+                      key={block.id}
+                      size="thread"
+                      kind="reply"
+                      markdown={markdown}
+                      onWikiLink={onWikiLink}
+                    />
                   );
-                }
-                const markdown = promptMarkdown(block.text);
-                return markdown === undefined ? (
-                  <div key={block.id} {...stylex.props(styles.userText)}>
-                    {block.text}
-                  </div>
-                ) : (
-                  <MarkdownSurface
-                    key={block.id}
-                    size="thread"
-                    kind="reply"
-                    markdown={markdown}
-                    onWikiLink={onWikiLink}
-                  />
-                );
-              })}
-            </div>
+                })}
+              </div>
+            )}
             {onForkTurn && turn.forkId && (
               <div {...stylex.props(styles.turnActions)}>
                 <Button
@@ -194,6 +200,7 @@ export function PureTurnItem({
           return (
             <div key={block.id} {...stylex.props(styles.unit)}>
               <WorkRow
+                live={live}
                 block={block.calls[0]!}
                 calls={block.calls}
                 find={
@@ -217,14 +224,16 @@ export function PureTurnItem({
                 data-quote-source={live && block.id === reply?.id ? "live" : ""}
                 {...stylex.props(styles.reply)}
               >
-                <MarkdownSurface
-                  size="thread"
-                  kind="reply"
-                  wideTables
-                  streaming={live && block.id === reply?.id}
-                  markdown={block.text}
-                  onWikiLink={onWikiLink}
-                />
+                <AnnotationContext value={turn.annotations}>
+                  <MarkdownSurface
+                    size="thread"
+                    kind="reply"
+                    wideTables
+                    streaming={live && block.id === reply?.id}
+                    markdown={block.text}
+                    onWikiLink={onWikiLink}
+                  />
+                </AnnotationContext>
               </div>
               {isReply && (
                 <div
@@ -280,7 +289,11 @@ export function PureTurnItem({
         if (block.kind === "tool") {
           return (
             <div key={block.id} data-turn-block-id={block.id} {...stylex.props(styles.unit)}>
-              <WorkRow block={block} find={findHit?.id === block.id ? findHit : undefined} />
+              <WorkRow
+                live={live}
+                block={block}
+                find={findHit?.id === block.id ? findHit : undefined}
+              />
             </div>
           );
         }

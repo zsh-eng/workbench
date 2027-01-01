@@ -15,7 +15,9 @@ export interface FoldedTurn {
 
 /** A turn's reply: the agent's last text. A notice from the session is not a reply. */
 export function replyIndex(turn: SessionTurn): number {
-  return turn.blocks.findLastIndex((block) => block.kind === "markdown" && !block.notice);
+  return turn.blocks.findLastIndex(
+    (block) => block.kind === "markdown" && !block.notice && !block.commentary,
+  );
 }
 
 /**
@@ -27,6 +29,10 @@ export function replyIndex(turn: SessionTurn): number {
 export function foldTurn(turn: SessionTurn, live: boolean): FoldedTurn {
   if (turn.role !== "assistant" || live) return { work: [], shown: turn.blocks };
   const final = replyIndex(turn);
+  // Losing the live signal (reconnect, interruption, or a snapshot from
+  // the Desktop index) isn't a final answer. Keep public updates readable.
+  if (final < 0 && turn.blocks.some((block) => block.kind === "markdown" && block.commentary))
+    return { work: [], shown: turn.blocks };
   const work: TurnBlock[] = [];
   const shown: TurnBlock[] = [];
   turn.blocks.forEach((block, index) => {
@@ -34,7 +40,10 @@ export function foldTurn(turn: SessionTurn, live: boolean): FoldedTurn {
       index === final ||
       block.kind === "review-card" ||
       (block.kind === "tool" && block.status === "error") ||
-      (block.kind === "markdown" && (block.notice === "error" || block.notice === "scheduled")) ||
+      (block.kind === "markdown" &&
+        (block.notice === "error" ||
+          block.notice === "scheduled" ||
+          (final < 0 && block.notice === "warning"))) ||
       // What follows the final reply was not work towards it.
       (final >= 0 && index > final);
     (stays ? shown : work).push(block);
@@ -100,8 +109,9 @@ export function formatDuration(milliseconds: number): string | undefined {
   const seconds = Math.floor(milliseconds / 1000);
   const minutes = Math.floor(seconds / 60);
   if (seconds < 1) return undefined;
-  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${two(minutes % 60)}m`;
-  if (minutes >= 10) return `${minutes} min`;
+  if (minutes >= 60)
+    return `${Math.floor(minutes / 60)}h ${two(minutes % 60)}m${seconds % 60 ? " " + two(seconds % 60) + "s" : ""}`;
+  if (minutes >= 10 && seconds % 60 === 0) return `${minutes} min`;
   if (minutes >= 1) return `${minutes}m ${two(seconds % 60)}s`;
   return `${seconds}s`;
 }

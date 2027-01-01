@@ -13,7 +13,7 @@ export function StatusIndicator({ item }: { item: SidebarItem }) {
         role="img"
         aria-label="Agent working"
         {...tooltip("Agent working")}
-        {...stylex.props(styles.status, motion.pulse)}
+        {...stylex.props(styles.running, motion.spin)}
       />
     );
   }
@@ -43,6 +43,17 @@ export function StatusIndicator({ item }: { item: SidebarItem }) {
 }
 
 const styles = stylex.create({
+  running: {
+    width: 13,
+    height: 13,
+    boxSizing: "border-box",
+    flexShrink: 0,
+    borderRadius: "50%",
+    borderWidth: 1.6,
+    borderStyle: "solid",
+    borderColor: tokens.muted,
+    borderRightColor: tokens.line,
+  },
   // Its right edge is 13px from the row's.
   status: {
     width: 7,

@@ -54,6 +54,10 @@ const groups = {
     const { editor } = await import("./validate-editor.mjs");
     await editor(args);
   },
+  async activity(args) {
+    const { activity } = await import("./validate-activity.mjs");
+    await activity(args);
+  },
   async resume(args) {
     const { resumeThreads } = await import("./validate-resume.mjs");
     await resumeThreads(args);

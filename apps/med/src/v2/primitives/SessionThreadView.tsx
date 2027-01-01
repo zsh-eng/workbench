@@ -110,6 +110,14 @@ export function SessionThreadView({
   const [composer] = useState(() => replyBox ?? createReplyBox(store.threadId));
 
   const liveTurnId = useMemo(() => liveAssistant(store), [store]);
+  const runningTool = useMemo(
+    () =>
+      liveTurnId &&
+      store.turns
+        .findLast((t) => t.id === liveTurnId)
+        ?.blocks.some((block) => block.kind === "tool" && block.status === "running"),
+    [liveTurnId, store.turns],
+  );
   const latestReplyTurnId = useMemo(() => lastReply(store, liveTurnId), [store, liveTurnId]);
 
   const searchable = useMemo(
@@ -389,7 +397,7 @@ export function SessionThreadView({
                 {...stylex.props(styles.spacer(virtualWindow.bottomSpacer))}
               />
             )}
-            {store.status === "streaming" && !firstRead && <WorkingRow />}
+            {store.status === "streaming" && !runningTool && !firstRead && <WorkingRow />}
 
             {reviewDock && !firstRead && (
               <TurnRecap
