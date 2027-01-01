@@ -13,9 +13,10 @@ headers="$lib/Headers/loroFFI"
 xcrun swiftc -swift-version 5 -module-name Loro -emit-module -emit-library \
     -I "$headers" -L "$lib" -lloro_swift -o "$out/libLoro.dylib" \
     -emit-module-path "$out/Loro.swiftmodule" "$packages"/checkouts/loro-swift/Sources/Loro/*.swift
-for test in NoteHistory NoteIndex NoteCatalog NoteLookup NativeTransfer; do
+for test in NoteHistory NoteIndex NoteCatalog NoteLookup NativeTransfer NoteSync; do
     set --
     case "$test" in
+        NoteSync) set -- "$base/apple/NoteSync.swift";;
         NoteIndex) set -- "$base/tests/NotePanelFixtures.swift" "$base/apple/NoteIndex.swift";;
         NoteCatalog) set -- "$base/tests/NotePanelFixtures.swift" "$base/apple/NoteIndex.swift" "$base/apple/NoteCatalog.swift";;
         NoteLookup) set -- "$base/tests/NotePanelFixtures.swift" "$base/apple/NoteIndex.swift" "$base/apple/NoteTools.swift" \
@@ -26,4 +27,5 @@ for test in NoteHistory NoteIndex NoteCatalog NoteLookup NativeTransfer; do
         "$base/apple/NativeVault.swift" "$base/apple/NativeTransfer.swift" "$@" \
         "$base/tests/${test}Tests.swift" -o "$out/$test"
     "$out/$test"
+    if [ "$test" = NoteSync ]; then bun "$base/tests/note-sync.ts" "$out/$test"; fi
 done

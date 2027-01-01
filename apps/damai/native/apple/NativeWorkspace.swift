@@ -582,11 +582,48 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
             action("Rename", "pencil") { $0.rename($0.active) },
             action("Export", "square.and.arrow.up") { if let note = $0.active { $0.export(note) } }]
         }
+        if let manifest, manifest.active != "sample" {
+            actions.append(action("Sync Notes…", "arrow.triangle.2.circlepath") { $0.syncNotes() })
+        }
         return UIMenu(children: [UIMenu(options: .displayInline, children: actions),
             UIMenu(title: "Import", image: UIImage(systemName: "square.and.arrow.down"), children: [
                 action("Files", "doc") { $0.pick(folder: false) }, action("Folder", "folder") { $0.pick(folder: true) }
             ]), action("Trash", "trash") { $0.trash() },
             action("Settings", "gearshape") { $0.settings() }])
+    }
+
+    private func syncNotes() {
+        drawer(nil)
+        performSaved { [self] in
+            guard let manifest, let profile = manifest.profiles.first(where: { $0.id == manifest.active }),
+                  profile.id != "sample" else { return }
+            let panel = NoteSyncPanel(store: store, profile: profile) { [weak self] in
+                guard let self else { return }
+                // Reconcile partial transfers too. The modal sheet excludes
+                // edits until this callback finishes, even on cancellation.
+                let library = await self.store.library
+                guard library.manifest.active == profile.id else { throw NoteSyncError.identity }
+                self.indexing?.cancel()
+                let before = self.active
+                self.notes = Dictionary(uniqueKeysWithValues: library.notes.map { ($0.id, $0) })
+                let usable: (String) -> Bool = { [self] in self.notes[$0]?.deleted == false && self.notes[$0]?.asset == nil }
+                self.past = self.past.filter(usable)
+                self.future = self.future.filter(usable)
+                self.recent = self.recent.filter(usable)
+                self.index = await Task.detached { NoteIndex.navigation(entries: library.notes) }.value
+                let target = self.current.flatMap { usable($0) ? $0 : nil } ?? self.recent.first ??
+                    library.notes.first(where: { usable($0.id) })?.id
+                if let before, before.id == target, let after = self.active,
+                   before.text.utf8.elementsEqual(after.text.utf8), !after.text.contains("![") {
+                    // Keep undo history and the exact viewport on an unchanged note.
+                    self.refresh()
+                } else {
+                    try await self.show(target, remember: false)
+                }
+                self.rebuild(fromDisk: true)
+            }
+            self.present(UINavigationController(rootViewController: panel), animated: true)
+        }
     }
 
     private func search() {

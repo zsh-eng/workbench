@@ -101,6 +101,22 @@ enum NoteHistory {
         return try doc.exportSnapshot().base64EncodedString()
     }
 
+    static func verify(id: String, text: String, snapshot: String) throws {
+        _ = try open(id, text, snapshot)
+    }
+
+    // Import the peer history itself. Diffing the peer’s displayed text would
+    // assign new IDs to its edits and duplicate them on the next delivery.
+    static func merge(id: String, text: String, snapshot: String,
+                      verifiedRemote: String) throws -> (String, String) {
+        let doc = try open(id, text, snapshot)
+        guard let data = Data(base64Encoded: verifiedRemote) else { throw Problem.invalid }
+        let status = try doc.import(bytes: data)
+        guard status.pending?.isEmpty != false else { throw Problem.incomplete }
+        if status.success.isEmpty { return (text, snapshot) }
+        return (doc.getText(id: "markdown").toString(), try doc.exportSnapshot().base64EncodedString())
+    }
+
     private static func known(_ ms: Int64) -> Int64? {
         (1...8_640_000_000_000_000).contains(ms) ? ms : nil
     }

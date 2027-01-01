@@ -6,7 +6,16 @@ import UniformTypeIdentifiers
 /// Mirrors vault/types.ts. Keep the exact source and the Loro bytes together
 /// so a crash can never leave a new projection paired with an older clock.
 struct NativeNote: Codable, Sendable {
-    struct Stamp: Codable, Sendable { let n: Int64; let actor: String }
+    struct Stamp: Codable, Sendable, Equatable {
+        let n: Int64
+        let actor: String
+
+        // Match the desktop's exact actor identity even for canonically
+        // equivalent strings. Swift String equality normalizes them.
+        static func == (left: Self, right: Self) -> Bool {
+            left.n == right.n && left.actor.utf8.elementsEqual(right.actor.utf8)
+        }
+    }
     struct Asset: Codable, Sendable { let digest: String; let type: String; let size: Int }
     struct Encoding: Codable, Sendable { let bom: Bool; let eol: String; let endings: String? }
     let id: String
@@ -20,6 +29,9 @@ struct NativeNote: Codable, Sendable {
     var snapshot: String?
     var encoding: Encoding?
     var asset: Asset?
+    // Local-only receipt. A nil or older generation is the durable outbox.
+    // Persist alongside the edit so a crash cannot commit a change without it.
+    var syncedGeneration: UUID?
 
     var title: String { (path as NSString).lastPathComponent.removingNoteSuffix }
     var folder: String { (path as NSString).deletingLastPathComponent }
@@ -61,6 +73,7 @@ actor NativeVault {
     private struct Recovery: Decodable { let id, text: String; let at: Int64 }
     let fm = FileManager.default
     private let home: URL
+    private var syncing = false
     private let writer = UUID().uuidString.lowercased()
     var profile: URL
     private(set) var paths = ImportedPaths()
@@ -115,6 +128,7 @@ actor NativeVault {
     }
 
     func start(extract: @Sendable (URL) async throws -> Bool) async throws -> Library {
+        guard !syncing else { throw Problem("Finish syncing before reopening the vault.") }
         if !fm.fileExists(atPath: home.path) {
             let stage = home.deletingLastPathComponent().appending(path: "Staging-\(UUID())")
             try fm.createDirectory(at: stage, withIntermediateDirectories: true)
@@ -173,6 +187,7 @@ actor NativeVault {
     }
 
     func select(_ id: String) throws -> Library {
+        guard !syncing else { throw Problem("Finish syncing before switching vaults.") }
         guard let p = manifest.profiles.first(where: { $0.id == id }), let n = Int(p.directory), String(n) == p.directory, n >= 0 else {
             throw Problem("Vault unavailable.")
         }
@@ -240,33 +255,39 @@ actor NativeVault {
     }
     func update(_ base: NativeNote, text: String? = nil, path: String? = nil, deleted: Bool? = nil,
                 at: Int64? = nil) throws -> NativeNote {
-        guard var note = entries[base.id], note.editedAt.n == base.editedAt.n, note.editedAt.actor == base.editedAt.actor else {
+        guard var note = entries[base.id], note.editedAt == base.editedAt,
+              note.snapshot == base.snapshot, note.nameAt == base.nameAt, note.trashAt == base.trashAt else {
             throw Problem("This note has changed. Keep your draft open.")
         }
         let now = at ?? clock
+        let counter = max(note.editedAt.n, note.nameAt.n, note.trashAt.n)
+        guard counter < 9_007_199_254_740_991 else { throw Problem("Invalid edit clock.") }
+        let next = NativeNote.Stamp(n: counter + 1, actor: writer)
         if let text, !note.text.utf8.elementsEqual(text.utf8), note.asset == nil {
             let after = text.normalizedLines
             note.snapshot = try NoteHistory.edit(id: note.id, before: note.text, snapshot: note.snapshot, after: after, at: now)
             note.text = after
-            note.editedAt = .init(n: note.editedAt.n + 1, actor: writer)
+            note.editedAt = next
         }
         if let path {
             let name = note.asset == nil && !path.isNotePath ? path + ".md" : path
             try validate(name, except: note.id)
             guard name.isNotePath == (note.asset == nil) else { throw Problem("Keep the original file type.") }
             note.path = name
-            note.nameAt = .init(n: note.nameAt.n + 1, actor: writer)
+            note.nameAt = next
         }
         if let deleted {
             if !deleted { try validate(note.path, except: note.id) }
             note.deleted = deleted
-            note.trashAt = .init(n: note.trashAt.n + 1, actor: writer)
+            note.trashAt = next
         }
-        note.updatedAt = now
+        note.updatedAt = max(now, note.updatedAt)
+        note.syncedGeneration = nil
         return try put(note)
     }
 
     func newVault(_ name: String) throws -> Library {
+        guard !syncing else { throw Problem("Finish syncing before switching vaults.") }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !manifest.profiles.contains(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
             throw Problem("Choose a different vault name.")
@@ -287,6 +308,23 @@ actor NativeVault {
         entries.removeAll()
         paths = ImportedPaths()
         return library
+    }
+
+    // Only one session may publish a cursor. Local saves can still run between
+    // network awaits. The session re-reads the latest record before merging.
+    func beginSync(profile id: String) throws {
+        guard !syncing, id == manifest.active, !id.isEmpty, id != "sample" else {
+            throw Problem("Choose a personal vault and finish any previous sync first.")
+        }
+        syncing = true
+    }
+
+    func endSync() { syncing = false }
+    func syncRecord(_ id: String) -> NativeNote? { entries[id] }
+
+    func publishSynced(_ note: NativeNote) throws {
+        guard syncing else { throw Problem("Sync ended.") }
+        _ = try put(note)
     }
 
     private func examples() throws {
