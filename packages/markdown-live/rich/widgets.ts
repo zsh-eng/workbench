@@ -3,9 +3,10 @@ import { WidgetType, type EditorView } from "@codemirror/view";
 import type { LiveApi } from "../live";
 import { editAt, localTarget, type Reference } from "./links";
 import { mountEmbed } from "./media";
-import { action, element, formula, icon, table, type SymbolName } from "./render";
+import { disclosure, action, element, formula, icon, table, type SymbolName } from "./render";
 
 export type RichBlock =
+  | { kind: "details"; source: string; open: boolean; summary: string; body: string }
   | { kind: "table"; source: string }
   | { kind: "code" | "diagram"; source: string; code: string; lang: string }
   | { kind: "math"; source: string; tex: string }
@@ -85,7 +86,10 @@ export class Preview extends WidgetType {
     root.append(body);
     root.onclick = (e) => {
       const target = e.target instanceof Element ? e.target : root;
-      if (target.closest("audio,video,button") || window.getSelection()?.isCollapsed === false)
+      if (
+        target.closest("audio,video,button,summary") ||
+        window.getSelection()?.isCollapsed === false
+      )
         return;
       if (content.kind === "embed" && !e.altKey && localTarget(content.ref.target)) {
         open(e);
@@ -97,7 +101,7 @@ export class Preview extends WidgetType {
     if (block) {
       if (content.kind === "embed" && localTarget(content.ref.target))
         tools.append(action("Open " + content.ref.target, "open", open));
-      if (content.kind === "code" || content.kind === "diagram") {
+      if (content.kind === "code" || (content.kind === "diagram" && !api.diagram)) {
         const copy = action("Copy code", "copy", () => {
           void navigator.clipboard
             ?.writeText(content.code)
@@ -122,6 +126,32 @@ export class Preview extends WidgetType {
       return root;
     }
 
+    if (content.kind === "diagram" && api.diagram) {
+      api.diagram(body, content.code, signal);
+      const observer = new ResizeObserver(measure);
+      observer.observe(body);
+      signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+      return root;
+    }
+    if (content.kind === "details") {
+      const details = element("details");
+      details.open = content.open;
+      details.append(element("summary", "", content.summary || "Details"));
+      details.ontoggle = measure;
+      body.append(details);
+      void disclosure(content.body, api)
+        .then((result) => {
+          if (!signal.aborted) {
+            details.append(result);
+            measure();
+          }
+        })
+        .catch(() => {
+          details.append(content.body);
+          measure();
+        });
+      return root;
+    }
     if (content.kind === "code") {
       if (content.lang) body.append(element("span", "dm-language", content.lang));
       const pre = element("pre");

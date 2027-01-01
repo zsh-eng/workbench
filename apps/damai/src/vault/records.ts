@@ -68,9 +68,8 @@ export const isNotePath = (path: string) => /\.(?:md|markdown|txt)$/i.test(path)
 export function displayName(path: string) {
   return (path.split("/").pop() ?? path).replace(/\.(md|markdown|txt)$/i, "");
 }
-export function directory(path: string) {
-  return path.slice(0, Math.max(0, path.lastIndexOf("/")));
-}
+import { directory } from "@workbench/markdown-live/paths";
+export { directory };
 export function notePath(path: string) {
   const file = path.trim();
   if (!file) throw Error("Enter a note name.");

@@ -1,0 +1,20 @@
+{
+  "name": "@workbench/markdown-live",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./*.ts"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.12.4",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.13",
+    "@lezer/common": "1.5.3",
+    "@workbench/markdown-editor": "workspace:*",
+    "@workbench/markdown-reader": "workspace:*",
+    "katex": "0.19.4",
+    "pele": "1.6.0"
+  }
+}

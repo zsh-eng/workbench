@@ -68,6 +68,45 @@ function scan(state: EditorState, api: LiveApi, range: Span) {
   for (let i = first; i <= last; i++) {
     const line = doc.line(i);
     if (line.length > 8192) continue;
+    // Fold only complete, top-level disclosures. The parser below never
+    // inserts user-supplied HTML into the document.
+    if (
+      /^<details(?:\s+open)?\s*>/i.test(line.text) &&
+      !/CodeBlock|FencedCode/.test(tree.resolveInner(line.from, 1).name)
+    ) {
+      let end = line;
+      while (
+        !/<\/details\s*>/i.test(end.text) &&
+        end.number < doc.lines &&
+        end.number - i < 160 &&
+        end.to - line.from < 32768
+      )
+        end = doc.line(end.number + 1);
+      const source = state.sliceDoc(line.from, end.to);
+      const match =
+        /^<details(\s+open)?\s*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details\s*>\s*$/i.exec(
+          source,
+        );
+      if (
+        match &&
+        source.length <= 32768 &&
+        !/<\/?(?:details|summary)\b/i.test(match[2] + match[3])
+      ) {
+        for (let j = marks.length - 1; j >= 0; j--)
+          if (marks[j].from >= line.from && marks[j].to <= end.to) marks.splice(j, 1);
+        if (!marks.some((m) => m.from < end.to && m.to > line.from)) {
+          add(line.from, end.to, {
+            kind: "details",
+            source,
+            open: !!match[1],
+            summary: match[2].trim(),
+            body: match[3].trim(),
+          });
+          i = end.number;
+          continue;
+        }
+      }
+    }
     const open = /^(\$\$|\\\[)/.exec(line.text);
     if (!open || literal(tree.resolveInner(line.from, 1))) continue;
     const end = open[1] === "$$" ? "$$" : "\\]";

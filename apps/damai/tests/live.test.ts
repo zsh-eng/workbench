@@ -4,20 +4,20 @@ import { Compartment, EditorState, type TransactionSpec } from "@codemirror/stat
 import { EditorView } from "@codemirror/view";
 import { parseHTML } from "linkedom";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { markdownSupport as language } from "../src/editor/markdown";
-import { livePreview, type LiveApi } from "../src/editor/live";
-import { blockPreview } from "../src/editor/rich/blocks";
-import { formulas } from "../src/editor/rich/inline";
+import { markdownSupport as language } from "@workbench/markdown-live/markdown";
+import { livePreview, type LiveApi } from "@workbench/markdown-live/live";
+import { blockPreview } from "@workbench/markdown-live/rich/blocks";
+import { formulas } from "@workbench/markdown-live/rich/inline";
 import {
   atCaret,
   canFollow,
   localTarget,
   wikiCompletion,
   wikiTokens,
-} from "../src/editor/rich/links";
-import { mountEmbed } from "../src/editor/rich/media";
-import { noteExcerpt, table } from "../src/editor/rich/render";
-import type { Preview } from "../src/editor/rich/widgets";
+} from "@workbench/markdown-live/rich/links";
+import { mountEmbed } from "@workbench/markdown-live/rich/media";
+import { noteExcerpt, table } from "@workbench/markdown-live/rich/render";
+import type { Preview } from "@workbench/markdown-live/rich/widgets";
 
 const api: LiveApi = {
   follow: () => {},
@@ -197,6 +197,25 @@ describe("Markdown references", () => {
 });
 
 describe("Bounded block decorations", () => {
+  it("keeps disclosures intact and respects code and incomplete examples", () => {
+    const disclosure = "<details open>\n<summary>Notes</summary>\n\nA **tide**.\n\n</details>";
+    const doc = [
+      disclosure,
+      "~~~html",
+      disclosure,
+      "~~~",
+      "<details><summary>unfinished</summary>",
+    ].join("\n\n");
+    const { field, extension } = blockPreview(api);
+    const state = EditorState.create({ doc, extensions: [language, extension] });
+    const kinds: string[] = [];
+    state.field(field).visible.between(0, doc.length, (from, to, deco) => {
+      const { content } = deco.spec.widget as Preview;
+      expect(content.source).toBe(doc.slice(from, to));
+      kinds.push(content.kind);
+    });
+    expect(kinds).toEqual(["details", "code"]);
+  });
   const fenced = "```mermaid\nflowchart LR\nA-->B\n```";
   const grid = "| Item | Total |\n|---|---:|\n| One | 2 |";
   const doc = [

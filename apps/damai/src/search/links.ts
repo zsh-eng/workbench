@@ -2,9 +2,8 @@ import { parser } from "@lezer/markdown";
 import { lineCounter } from "./text";
 import type { NoteLink, NoteMetadata, Span } from "./types";
 
-export const escapeWiki = (path: string) =>
-  path.replace(/[%#|[\]]|^\s+|\s+$/gu, (match) => encodeURIComponent(match));
-
+import { escapeWiki } from "@workbench/markdown-live/paths";
+export { escapeWiki };
 export function basename(path: string) {
   return path.slice(path.lastIndexOf("/") + 1);
 }

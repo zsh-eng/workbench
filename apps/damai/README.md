@@ -127,7 +127,7 @@ site data removes the local vault and recovery data.
 ## What runs where
 
 - [Editor](src/editor/editor.ts) uses CodeMirror 6 for text input, selection,
-  viewport layout and undo. [Live preview](src/editor/live.ts) decorates the
+  viewport layout and undo. [Live preview](../../packages/markdown-live/live.ts) decorates the
   Markdown. The [cursor and yank animation](../../packages/markdown-editor/cursor.ts)
   also run in Papers and Med. The [shared reader](../../packages/markdown-reader/README.md)
   builds table and excerpt previews. Damai decides which references can open.

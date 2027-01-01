@@ -2,13 +2,8 @@ import type { EditorView } from "@codemirror/view";
 import { appleWriteAtPoint } from "../design/platform";
 import type { Controller } from "../shell/controller";
 
-const writers = new WeakMap<EditorView, (at?: number) => boolean>();
-
-// Widget edit buttons and new-note autofocus know the source offset already.
-export function editOnPhone(view: EditorView, at?: number) {
-  return writers.get(view)?.(at) ?? false;
-}
-
+import { writers } from "@workbench/markdown-live/phone";
+export { editOnPhone } from "@workbench/markdown-live/phone";
 const interactive =
   "a,button,input,textarea,select,audio,video,img,[role=link],[role=button],[data-damai-path],.dm-preview,.cm-gutters,.cm-panels";
 

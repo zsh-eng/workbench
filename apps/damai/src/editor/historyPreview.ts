@@ -3,8 +3,8 @@ import { EditorView } from "@codemirror/view";
 import type { Controller } from "../shell/controller";
 import type { Entry } from "../vault/types";
 import { editorTheme } from "./editor";
-import { livePreview } from "./live";
-import { markdownSupport } from "./markdown";
+import { livePreview } from "@workbench/markdown-live/live";
+import { markdownSupport } from "@workbench/markdown-live/markdown";
 
 const load = Annotation.define<boolean>();
 

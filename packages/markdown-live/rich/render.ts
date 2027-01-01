@@ -108,6 +108,11 @@ export async function table(host: HTMLElement, source: string, api: LiveApi) {
   fitTable(el, host);
 }
 
+export async function disclosure(text: string, api: LiveApi) {
+  const { localBlocks } = await import("@workbench/markdown-reader/local");
+  return localBlocks(text, content(api));
+}
+
 export async function noteExcerpt(text: string, api: LiveApi) {
   const { localExcerpt } = await import("@workbench/markdown-reader/local");
   const host = localExcerpt(text, content(api));

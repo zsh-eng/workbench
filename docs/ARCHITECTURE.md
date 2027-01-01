@@ -52,6 +52,9 @@ and local development files. Shared packages must not import app code.
 - **local-sync** (`packages/local-sync`) owns the generic record protocol,
   HLC, sync engine, and IndexedDB/Hono adapters. See
   [local-sync README](../packages/local-sync/README.md).
+- **markdown-live** provides Damai and Med’s editable Markdown presentation,
+  including Vim-friendly inline decorations, block widgets and safe disclosures.
+  Host apps own saving, navigation and media resolution.
 - **markdown-editor** shares CodeMirror selection, cursor motion and Vim
   search across Damai, Papers and Med’s Classic editor. Damai and Papers
   also share list and heading marker alignment and task checkboxes. Med V2

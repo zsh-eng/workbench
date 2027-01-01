@@ -25,6 +25,7 @@
     "@lezer/markdown": "1.8.3",
     "@stylexjs/stylex": "0.19.1",
     "@workbench/markdown-editor": "workspace:*",
+    "@workbench/markdown-live": "workspace:*",
     "@workbench/markdown-reader": "workspace:*",
     "@workbench/pdf-runtime": "workspace:*",
     "@workbench/workspace-icons": "workspace:*",

@@ -11,10 +11,9 @@ import {
 } from "@codemirror/autocomplete";
 import { EditorView, keymap } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
-import { directory } from "../../vault/records";
-import { escapeWiki } from "../../search/links";
+import { directory, escapeWiki } from "../paths";
 import type { LiveApi } from "../live";
-import { editOnPhone } from "../phone-writing";
+import { editOnPhone } from "../phone";
 
 export type Reference = {
   syntax: "wiki" | "markdown";

@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { appleWriteAtPoint, appleWriting } from "../design/platform";
 import { displayName } from "../vault/records";
-import { localBlockImage } from "../editor/rich/media";
+import { localBlockImage } from "@workbench/markdown-live/rich/media";
 import type { Controller } from "./controller";
 
 type Packet = {

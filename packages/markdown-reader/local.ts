@@ -115,14 +115,18 @@ export function localTable(source: string, api: LocalContent) {
 }
 
 export function localExcerpt(text: string, api: LocalContent) {
+  return localBlocks(text.slice(0, 4096), api, true);
+}
+
+export function localBlocks(text: string, api: LocalContent, excerpt = false) {
   const host = element("div");
-  const parts = documentTokens(text.slice(0, 4096));
-  for (const part of parts.slice(0, 12)) {
+  const parts = documentTokens(text);
+  for (const part of excerpt ? parts.slice(0, 12) : parts) {
     if (part.type === "space") continue;
     if (part.type === "list") {
       const list = part as Tokens.List;
       const el = element(list.ordered ? "ol" : "ul");
-      for (const item of list.items.slice(0, 8)) {
+      for (const item of excerpt ? list.items.slice(0, 8) : list.items) {
         const li = element("li");
         inline(li, item.tokens, api);
         el.append(li);
