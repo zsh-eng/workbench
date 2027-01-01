@@ -379,9 +379,12 @@ private final class JournalPlayer: NSObject, @unchecked Sendable {
         try session.setActive(true)
     }
 
-    func pause(forDrag: Bool) {
+    func pause(forDrag: Bool, paused: (@Sendable @MainActor (TimeInterval) -> Void)? = nil) {
         lane.perform { [self] in
             item?.pause()
+            if let paused, let time = item?.currentTime {
+                DispatchQueue.main.async { paused(time) }
+            }
             if !forDrag {
                 restore?()
                 restore = nil
@@ -448,6 +451,7 @@ fileprivate final class JournalTrack: NSObject {
     private lazy var startup = MotionTrace("Voice playback start")
     private var timer: CADisplayLink?
     private var resumeAfterDrag = false
+    private var positionRevision = 0
     private(set) var playing = false
     var started: Bool { player != nil && loading == nil }
 
@@ -506,9 +510,17 @@ fileprivate final class JournalTrack: NSObject {
         guard output === sound, !sound.isHidden, JournalSound.capture == nil, dragging == nil,
               let scene = sound.window?.windowScene, scene.activationState == .foregroundActive else { return }
         if loading != nil { stop(); return }
+        positionRevision &+= 1
         if playing {
             playing = false
-            player?.pause(forDrag: false)
+            // A paused cell may have been offscreen for several seconds.
+            // Publish its exact final sample unless a newer seek owns it.
+            let revision = positionRevision
+            player?.pause(forDrag: false) { [weak self] time in
+                guard let self, revision == positionRevision, duration > 0 else { return }
+                position = max(0, min(1, time / duration))
+                output?.update(force: true)
+            }
             controlsChanged()
             return
         }
@@ -609,6 +621,7 @@ fileprivate final class JournalTrack: NSObject {
                 // Remember a silent seek across reuse without interrupting a
                 // different recording that is playing or paused.
                 if Self.current == nil, owner != nil { select(in: scene) }
+                positionRevision &+= 1
                 position = fraction
             }
             finishDrag(seek: state == .ended ? fraction : nil)
@@ -629,6 +642,7 @@ fileprivate final class JournalTrack: NSObject {
     }
 
     @objc func stop() {
+        positionRevision &+= 1
         NotificationCenter.default.removeObserver(self)
         if owner?.active === self { owner?.active = nil }
         scene = nil
