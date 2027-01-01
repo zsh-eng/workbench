@@ -9,10 +9,15 @@ enum SidebarTravel {
     }
 
     static func offset(start: CGFloat, delta: CGFloat, width: CGFloat) -> CGFloat {
+        // A spring can be caught beyond full width. Carry only its visible
+        // travel into the next drag, so reversing never owes hidden distance.
         let x = max(0, start + delta)
-        if x <= width { return x }
-        let excess = (x - width) * 0.36
-        return width + excess / (1 + excess / 14)
+        let edge = max(width, start)
+        if x <= edge { return x }
+        let remaining = width + 14 - edge
+        guard remaining > 0 else { return edge }
+        let excess = (x - edge) * 0.36
+        return edge + excess / (1 + excess / remaining)
     }
 
     static func settle(open: Bool, offset: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {

@@ -23,6 +23,9 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
     private let table = UITableView(frame: .zero, style: .plain)
     private var rows: [Row] = []
     private var selected: Int?
+    var windowInsets = UIEdgeInsets.zero {
+        didSet { if windowInsets != oldValue { setNeedsLayout() } }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -142,7 +145,7 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let safe = bounds.inset(by: safeAreaInsets)
+        let safe = bounds.inset(by: windowInsets)
         let top = max(58, ceil(name.font.lineHeight) + 18)
         vault.frame = CGRect(x: safe.minX + 12, y: safe.minY, width: max(0, safe.width - 108), height: top)
         compose.frame = CGRect(x: safe.maxX - 96, y: safe.minY, width: 44, height: top)
@@ -152,10 +155,10 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
         let y = search.frame.maxY + 8
         empty.frame = CGRect(x: search.frame.minX, y: y, width: search.frame.width, height: table.rowHeight)
         table.frame = CGRect(x: safe.minX, y: y, width: safe.width, height: max(0, bounds.maxY - y))
-        let bottom = safeAreaInsets.bottom + 12
+        let bottom = windowInsets.bottom + 12
         if table.contentInset.bottom != bottom {
             table.contentInset.bottom = bottom
-            table.verticalScrollIndicatorInsets.bottom = safeAreaInsets.bottom
+            table.verticalScrollIndicatorInsets.bottom = windowInsets.bottom
         }
     }
 
@@ -166,15 +169,22 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
         warningDot.isHidden = !warning
         table.isHidden = rows.isEmpty
         empty.isHidden = !rows.isEmpty
-        let previous = self.selected
-        self.selected = selected
         if self.rows != rows {
             self.rows = rows
+            self.selected = selected
             table.reloadData()
-        } else if selected != previous {
-            // Selection-only changes leave the current scroll position untouched.
-            let changed = [previous, selected].compactMap { $0 }.filter { rows.indices.contains($0) }
-            table.reconfigureRows(at: changed.map { IndexPath(row: $0, section: 0) })
+        } else { select(selected) }
+    }
+
+    func select(_ index: Int?) {
+        guard selected != index else { return }
+        let previous = selected
+        selected = index
+        // Keep the pressed cell in place while the page is being prepared.
+        // Offscreen cells read the same selection when they are dequeued.
+        for row in [previous, index].compactMap({ $0 }) where rows.indices.contains(row) {
+            let path = IndexPath(row: row, section: 0)
+            (table.cellForRow(at: path) as? FileCell)?.show(rows[row], selected: row == index)
         }
     }
 

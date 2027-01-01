@@ -4,7 +4,7 @@ import type { Vault } from "./store";
 
 // This small fictional collection is a separate workspace. No sample file
 // should ever be interleaved with an imported folder or an existing hub.
-function soundings() {
+export function soundings() {
   // A field sketch of two coves, drawn from nested bathymetric contours.
   const lines: string[] = [];
   for (let line = 0; line < 68; line++) {
@@ -44,7 +44,7 @@ function soundings() {
 export const examples = [
   [
     "Coast/The shape of silence.md",
-    String.raw`# The shape of silence
+    `# The shape of silence
 
 The first thing I heard on the island was the refrigerator. Then the fan. It took most of the morning to notice what was happening outside.
 
@@ -69,7 +69,7 @@ I left the original take in [[Field recordings]]. The clicks are easier to hear 
   ],
   [
     "Coast/Field recordings.md",
-    String.raw`# Field recordings
+    `# Field recordings
 
 The hydrophone picks up the engine a full minute before we can see the boat.
 
@@ -99,7 +99,7 @@ flowchart LR
   C --> D[Headphones]
 ~~~
 
-For two microphones a distance $d$ apart, the delay is $\Delta t = d \cos(\theta) / c$. The speed of sound in seawater is roughly $1{,}500 \, \mathrm{m/s}$.
+For two microphones a distance $d$ apart, the delay is $\\Delta t = d \\cos(\\theta) / c$. The speed of sound in seawater is roughly $1{,}500 \\, \\mathrm{m/s}$.
 `,
   ],
   [

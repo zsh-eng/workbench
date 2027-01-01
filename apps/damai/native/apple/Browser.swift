@@ -1,8 +1,8 @@
-import WebKit
 #if os(iOS)
 import UIKit
 import SafariServices
 #else
+import WebKit
 import AppKit
 import UniformTypeIdentifiers
 #endif
@@ -58,7 +58,7 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
         if let coordinator = transitionCoordinator {
             follow(coordinator)
         } else {
-            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
                 self.updateDepth(transitioning: true)
             } completion: { [weak self] finished in
                 if finished { self?.updateDepth() }
@@ -139,8 +139,39 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
         workspace = nil
     }
 }
-#endif
+@MainActor
+enum Browser {
+    static func webURL(_ text: String) -> URL? {
+        guard text.utf8.count <= 8192,
+              let url = URL(string: text, encodingInvalidCharacters: false),
+              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
+        return url
+    }
 
+    static func preview(_ url: URL) -> SFSafariViewController {
+        // Keep the Safari controls in the expanded arrangement throughout
+        // this scrollable preview. Safari owns the page menu and Reader.
+        let configuration = SFSafariViewController.Configuration()
+        configuration.barCollapsingEnabled = false
+        let sheet = WebPreview(url: url, configuration: configuration)
+        sheet.dismissButtonStyle = .close
+        sheet.modalPresentationStyle = .pageSheet
+        if let presentation = sheet.sheetPresentationController {
+            presentation.delegate = sheet
+            presentation.detents = [.medium(), .large()]
+            presentation.selectedDetentIdentifier = .medium
+            presentation.prefersGrabberVisible = true
+            presentation.preferredCornerRadius = 34
+            // Let a link scroll in place. The grabber expands the preview.
+            presentation.prefersScrollingExpandsWhenScrolledToEdge = false
+            presentation.prefersEdgeAttachedInCompactHeight = true
+        }
+        return sheet
+    }
+
+}
+#else
 struct Shortcut {
     let title: String
     let id: String
@@ -190,29 +221,6 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
               url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
         return url
     }
-
-    #if os(iOS)
-    static func preview(_ url: URL) -> SFSafariViewController {
-        // Keep the Safari controls in the expanded arrangement throughout
-        // this scrollable preview. Safari owns the page menu and Reader.
-        let configuration = SFSafariViewController.Configuration()
-        configuration.barCollapsingEnabled = false
-        let sheet = WebPreview(url: url, configuration: configuration)
-        sheet.dismissButtonStyle = .close
-        sheet.modalPresentationStyle = .pageSheet
-        if let presentation = sheet.sheetPresentationController {
-            presentation.delegate = sheet
-            presentation.detents = [.medium(), .large()]
-            presentation.selectedDetentIdentifier = .medium
-            presentation.prefersGrabberVisible = true
-            presentation.preferredCornerRadius = 34
-            // Let a link scroll in place. The grabber expands the preview.
-            presentation.prefersScrollingExpandsWhenScrolledToEdge = false
-            presentation.prefersEdgeAttachedInCompactHeight = true
-        }
-        return sheet
-    }
-    #endif
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -524,3 +532,4 @@ private final class DocumentBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 }
+#endif

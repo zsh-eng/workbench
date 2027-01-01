@@ -1,6 +1,29 @@
 import Foundation
 import CoreGraphics
 
+// A page only adds rows at one end and evicts from the other. UIKit
+// deletes in old coordinates and inserts in new coordinates. Documents
+// display newest first, so their table direction is reversed.
+struct JournalPageChange {
+    let deleted, inserted, retained: Range<Int>
+    let oldStart: Int
+
+    init(count: Int, adding: Int, dropping: Int, atTop: Bool) {
+        let kept = count - dropping
+        oldStart = atTop ? 0 : dropping
+        deleted = atTop ? kept..<count : 0..<dropping
+        inserted = atTop ? 0..<adding : kept..<(kept + adding)
+        retained = atTop ? adding..<(adding + kept) : 0..<kept
+    }
+
+    // Only the two ends of the retained range can change day headings
+    // or bubble grouping. An interior layout has the same neighbors.
+    func unchangedLayout(at index: Int) -> Int? {
+        guard index > retained.lowerBound, index < retained.upperBound - 1 else { return nil }
+        return oldStart + index - retained.lowerBound
+    }
+}
+
 // Distances include content insets and may go negative during overscroll.
 // A nil result also keeps any in-flight page alive.
 enum JournalPageEdge {
@@ -9,6 +32,9 @@ enum JournalPageEdge {
     static func approaching(up: Bool, above: CGFloat, below: CGFloat, moreAbove: Bool, moreBelow: Bool,
                             ahead: CGFloat) -> Self? {
         guard (up ? moreAbove : moreBelow), (up ? above : below) < ahead else { return nil }
+        // The spring is still outside the opposite edge, even when only
+        // one end has more history and its buffer spans the whole screen.
+        if (up ? below : above) <= 0.5 { return nil }
         // On short pages the two prefetch regions overlap. Rebounding
         // from one edge is not a request to fetch the distant edge.
         if moreAbove && moreBelow && (up ? above > below : below > above) { return nil }
@@ -53,6 +79,13 @@ enum JournalViewport {
         return Travel(shift: start - end, outgoing: start..<height, incoming: after.minY..<end)
     }
 
+    // On a second touch, convert the in-flight presentation transform
+    // back into real scroll position. Only continuous jumps have intermediate
+    // rows available. A discontinuous page jump already owns its destination.
+    static func interruptedOffset(target: CGFloat, translation: CGFloat, shift: CGFloat) -> CGFloat {
+        target - min(max(shift, 0), max(min(shift, 0), translation))
+    }
+
     static func opening<Entry, Row>(_ entries: [Entry], height: CGFloat,
                                     layout: (Entry, Entry?, Entry?) -> (Row, CGFloat)) -> [Row] {
         let target = height > 0 ? max(2600, 3 * height) : .infinity
@@ -68,6 +101,16 @@ enum JournalViewport {
             measured += size
         }
         return rows.reversed()
+    }
+
+    // Relayouts can run every frame of a rubber-band return. Near the
+    // latest message even negative distances count as pinned. Only a real
+    // resize needs a correction, and UIKit owns the offset during motion
+    // unless the text itself reflows and the old row positions are gone.
+    static func layoutOffset(previous: CGFloat, latest: CGFloat?, reflow: Bool,
+                             resized: Bool, moving: Bool) -> CGFloat? {
+        guard reflow || (resized && !moving) else { return nil }
+        return latest ?? previous
     }
 
     // A short transcript can open without losing the live end of the chat.
@@ -103,6 +146,20 @@ private final class JournalHeader: UIView {
 final class JournalTable: UITableView {
     fileprivate var departing: UIView?
 
+    // Only set during a synchronous row transaction. A temporary write of
+    // the pre-insert offset would dequeue a whole viewport of unrelated rows.
+    fileprivate var pagingOffset: CGFloat?
+    override var contentOffset: CGPoint {
+        get { super.contentOffset }
+        set { super.contentOffset = CGPoint(x: newValue.x, y: pagingOffset ?? newValue.y) }
+    }
+
+    // Deliver a press immediately, but let a vertical pan cancel it
+    // before touch-up can play a clip or open a document.
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        view is UIControl || super.touchesShouldCancel(in: view)
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let hit = super.hitTest(point, with: event) else { return nil }
         return departing == nil ? hit : self
@@ -137,27 +194,26 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var width: CGFloat = 0
     private var contentHeight: CGFloat = 0
     private var layouts = [JournalLayout]()
+    // One recently evicted edge (at most 40 short messages) handles a
+    // reversal. Reuse still requires the identical entry and neighbors.
+    private var trimmed = [String: JournalLayout]()
     private var measurement = 0
     private var documents: JournalDocuments?
     private var expanded = Set<String>()
     private var transcripts = Set<String>()
-    private(set) var transcribing: String?
+    private var acceptsSpeech = false
+    private var sentSpeech = [JournalRecord]()
+    private var speechGeneration = 0
+    private var speechFailures = Set<String>()
     private var recognition: Task<Void, Never>?
     private var rows = [JournalEntry]()
     private var earlier = false, later = false
     private var failedOlderEdge: String?
     private enum Fetch { case refresh(kind: JournalKind?), page(newer: Bool) }
-    private var completedSpeech = [(String, JournalEntry, Int)]()
     // A user's intent can change without fetching another page. Do not
     // let an older quote lookup or delayed transcript move the new focus.
     private var navigationIntent = 0 { didSet { cancelTravel() } }
-    private var fetch: Fetch? {
-        didSet {
-            if fetch == nil && !completedSpeech.isEmpty {
-                Task { [weak self] in self?.renderCompletedSpeech() }
-            }
-        }
-    }
+    private var fetch: Fetch?
     private var fetching: Bool { fetch != nil }
     private var request = 0
     private var pendingComposer: Task<Void, Never>?
@@ -177,8 +233,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var meter: Task<Void,Never>?
     private var stoppingVoice = false
     private var afterVoice: ((JournalView) -> Void)?
-    private var start: ContinuousClock.Instant?
-    private var samples = JournalEnvelope()
+    private var recordingStarted = false
     var switchJournal: (() -> Void)?
     private let demo: Bool
     private var ready = false
@@ -217,6 +272,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         table.automaticallyAdjustsScrollIndicatorInsets = false
         table.showsVerticalScrollIndicator = false
         table.keyboardDismissMode = .interactive
+        table.delaysContentTouches = false
         table.allowsSelection = false
         table.estimatedRowHeight = 0
         table.estimatedSectionHeaderHeight = 0
@@ -257,6 +313,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 && isCurrent
                 && view.keyboardLayoutGuide.layoutFrame.minY >= view.bounds.height - view.safeAreaInsets.bottom - 8
         }) { [weak self] in self?.search() }
+        // The pencil projects past the top-right corner of the square.
+        // Balance the ink inside the glass without moving the 44 pt target.
+        write.configuration?.contentInsets = .init(top: 0.8, leading: 0, bottom: 0, trailing: 1.4)
         jump.alpha = 0
         // Keep the glass within the 44-point control so its optical size
         // can be tuned without sacrificing the edges of the hit area.
@@ -273,6 +332,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         back.addAction(UIAction { [weak self] _ in self?.backToNotes() }, for: .touchUpInside)
         empty.newDocument = { [weak self] in self?.openDocument() }
         write.addAction(UIAction { [weak self] _ in self?.openDocument() }, for: .touchUpInside)
+        jump.addAction(UIAction { [weak self] _ in self?.interruptScroll() }, for: .touchDown)
         jump.addAction(UIAction { [weak self] _ in self?.latest() }, for: .touchUpInside)
 
         composer.host = self
@@ -346,8 +406,17 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         installFirstPage()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        acceptsSpeech = true
+        scheduleSpeech()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        acceptsSpeech = false
+        if sentSpeech.isEmpty { recognition?.cancel() }
+        endScroll()
         navigationIntent &+= 1
         pull.cancel()
         table.scrollsToTop = false
@@ -357,7 +426,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if composer.isRecording { finishVoice(false) }
     }
 
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        trimmed.removeAll()
+    }
+
     @objc private func background() {
+        trimmed.removeAll()
+        endScroll()
         navigationIntent &+= 1
         webPreviews.cancel()
         recognition?.cancel()
@@ -366,6 +442,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if composer.isRecording { finishVoice(false) }
     }
     @objc private func active() {
+        speechFailures.removeAll()
+        speechGeneration &+= 1
+        scheduleSpeech()
         if ready, isCurrent {
             checkDraft()
             refresh()
@@ -373,6 +452,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
     @objc private func remote(_ event: Notification) {
         guard (event.userInfo?["sender"] as? UIViewController) !== self else { return }
+        // A previously missing voice attachment may have arrived.
+        speechFailures.removeAll()
+        speechGeneration &+= 1
+        scheduleSpeech()
         guard ready, isCurrent, !sending else {
             deferredRefresh = true
             return
@@ -458,6 +541,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 earlier = recent.count > opening.count
                 apply(Array(recent.suffix(opening.count)), pin: true, prepared: opening)
                 ready = true
+                scheduleSpeech()
                 if switchJournal != nil { configureTitle() }
                 checkDraft()
                 composer.busy(false)
@@ -543,7 +627,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer.view === table else { return true }
         if table.departing != nil {
-            cancelTravel()
+            interruptTravel()
             return false
         }
         var hit = touch.view
@@ -657,6 +741,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         defer { layingOut = false }
         let pinned = initial || atLatest
         let offset = table.contentOffset.y
+        let oldHeight = table.bounds.height
+        let oldInsets = insets
+        let moving = table.isTracking || table.isDragging || table.isDecelerating
         let bounds = view.bounds
         let safe = view.safeAreaInsets
         let left = max(12, safe.left + 9), right = max(12, safe.right + 9)
@@ -678,26 +765,35 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             composer.frame = CGRect(x: 0, y: floor(foot - height), width: bounds.width, height: height)
         }
         let tableFrame = CGRect(x: safe.left, y: 0, width: bounds.width - safe.left - safe.right, height: typing ? anchor : bounds.height)
-        let mark = !pinned && width != tableFrame.width ? readingAnchor() : nil
+        let reflow = width != tableFrame.width
+        let mark = !pinned && reflow ? readingAnchor() : nil
         if table.transform.isIdentity && table.frame != tableFrame {
             cancelTravel()
             table.frame = tableFrame
         }
-        jump.frame = CGRect(x: bounds.width-right-44, y: footer.minY-jumpClearance-2, width: 44, height: 44)
+        // The jump button may still be translating as the last row arrives.
+        jump.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        jump.center = CGPoint(x: bounds.width - right - 22, y: footer.minY - jumpClearance + 20)
         notice.layout(in: bounds, above: footer)
         empty.layout(between: header.frame.maxY, and: footer.minY - notice.clearance, width: bounds.width)
         opening.center = CGPoint(x: bounds.midX, y: (header.frame.maxY + footer.minY) / 2)
-        if width != tableFrame.width {
+        if reflow {
             width = tableFrame.width
             measure(rows, invalidate: true)
             table.reloadData()
         }
         updateInsets()
-        if pinned { setOffset(newestOffset) }
-        else if let mark {
+        let resized = oldHeight != table.bounds.height || oldInsets != insets
+        if let mark {
             table.layoutIfNeeded()
             restore(mark)
-        } else if !table.isDragging && !table.isDecelerating { setOffset(offset) }
+        } else if let target = JournalViewport.layoutOffset(
+            previous: offset, latest: pinned ? newestOffset : nil, reflow: reflow,
+            resized: resized, moving: moving
+        ) {
+            setOffset(target)
+        }
+        if reflow || resized { lastOffset = table.contentOffset.y }
         updateDay()
     }
 
@@ -729,6 +825,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
         cancelTravel()
         measurement += 1
+        trimmed.removeAll()
         if indexOpen {
             let list = JournalDocuments(entries, traits: traitCollection)
             documents = list
@@ -736,16 +833,16 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             return
         }
         let cache = invalidate ? [:] : Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
-        install(entries.indices.map { layout(entries, at: $0, reusing: cache) })
+        install(entries.indices.map { layout(entries, at: $0, reusing: cache[entries[$0].id]) })
     }
 
-    private func layout(_ entries: [JournalEntry], at index: Int, reusing cache: [String: JournalLayout]) -> JournalLayout {
+    private func layout(_ entries: [JournalEntry], at index: Int, reusing old: JournalLayout?) -> JournalLayout {
         let item = entries[index]
         let prior = index == 0 ? nil : entries[index-1]
         let following = index + 1 == entries.count ? nil : entries[index+1]
         let full = expanded.contains(item.event.id)
-        let speech = transcripts.contains(item.event.id) && item.body.transcript?.isEmpty == false
-        if let old = cache[item.id], old.row == item, old.transcriptVisible == speech, (!full || old.badge == nil),
+        let speech = transcripts.contains(item.event.id) && item.transcript != nil
+        if let old, old.row == item, old.transcriptVisible == speech, (!full || old.badge == nil),
            old.previous == JournalLayout.group(prior, item),
            old.next == JournalLayout.group(item, following),
            (old.day == nil) == (prior?.event.day == item.event.day) { return old }
@@ -763,15 +860,20 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     // TextKit measures against the same view as the bubble. Keep it on the
     // main actor, but prepare a page in short turns while there's still a
     // screen of content ahead. Never expose a partially measured table.
-    private func prepareLayouts(_ entries: [JournalEntry], ticket: Int) async -> [JournalLayout]? {
+    private func prepareLayouts(_ entries: [JournalEntry], change: JournalPageChange, ticket: Int) async -> [JournalLayout]? {
         guard !indexOpen, width > 0 else { return nil }
         let version = measurement
-        let cache = Dictionary(uniqueKeysWithValues: layouts.map { ($0.row.id, $0) })
         var result = [JournalLayout]()
         result.reserveCapacity(entries.count)
         var start = CACurrentMediaTime()
         for index in entries.indices {
-            result.append(layout(entries, at: index, reusing: cache))
+            if let source = change.unchangedLayout(at: index) {
+                result.append(layouts[source])
+            } else {
+                let previous = change.oldStart + index - change.retained.lowerBound
+                let old = change.retained.contains(index) ? layouts[previous] : trimmed[entries[index].id]
+                result.append(layout(entries, at: index, reusing: old))
+            }
             if CACurrentMediaTime() - start >= 0.0015 {
                 try? await Task.sleep(for: .milliseconds(4))
                 // A width, type size, or expanded message change retires
@@ -783,95 +885,99 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         return result
     }
 
-    static var canTranscribe: Bool {
-        #if DAMAI_EMBED_TINYASR
-        return true
-        #else
-        return false
-        #endif
-    }
-
     func toggleTranscript(_ event: JournalRecord) {
         guard isCurrent, !indexOpen, event.body.kind == .voice,
-              let index = rows.firstIndex(where: { $0.event.id == event.id }) else { return }
-        if event.body.transcript != nil {
-            if !transcripts.insert(event.id).inserted { transcripts.remove(event.id) }
-            resizeEntry(index, speech: true)
-            return
-        }
+              let index = rows.firstIndex(where: { $0.event.id == event.id }),
+              rows[index].transcript != nil else { return }
+        if !transcripts.insert(event.id).inserted { transcripts.remove(event.id) }
+        resizeEntry(index, speech: true)
+    }
+
+    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt path: IndexPath) {
+        guard !indexOpen, rows.indices.contains(path.row), rows[path.row].needsSpeech else { return }
+        scheduleSpeech()
+    }
+
+    // New sends have priority even when the writer immediately pops to
+    // Notes. Once visible messages are handled, service one older clip at
+    // a time while Journal remains in the foreground. Never scan on a flick.
+    private func scheduleSpeech() {
         #if DAMAI_EMBED_TINYASR
-        if let task = recognition {
-            if transcribing == event.message { task.cancel() }
-            else { notice.show("Finishing another recording", image: "waveform") {} }
-            return
-        }
-        guard let file = event.body.file, let resources = Bundle.main.resourceURL else { return }
-        if rows[index].conflict { history(rows[index]); return }
-        guard writer.draft.base != event.message else {
-            notice.show("Finish editing this recording first", image: "pencil") {}
-            return
-        }
-        let intent = navigationIntent
-        transcribing = event.message
-        updateVoiceControl(event.message)
-        recognition = Task { [weak self, store, link] in
+        guard acceptsSpeech || !sentSpeech.isEmpty, recognition == nil,
+              let resources = Bundle.main.resourceURL else { return }
+        let models = resources.appending(path: "TinyASR")
+        recognition = Task(priority: .utility) { [weak self] in
             defer {
                 self?.recognition = nil
-                self?.transcribing = nil
-                self?.updateVoiceControl(event.message)
+                // An interactive pop or a background transition can reverse
+                // before the decoder finishes cancelling the last read.
+                if Task.isCancelled || self?.sentSpeech.isEmpty == false,
+                   UIApplication.shared.applicationState == .active { self?.scheduleSpeech() }
             }
-            do {
-                let bytes = try await store.bytes(file)
-                let text = try await JournalTranscriber.shared.transcribe(bytes, models: resources.appending(path: "TinyASR"))
-                try Task.checkCancellation()
-                guard let self else { return }
-                guard writer.draft.base != event.message else { throw JournalProblem.changed }
-                let saved = try await store.addTranscript(text, for: event)
-                transcribing = nil
-                link.submitted(in: self)
-                completedSpeech.append((event.id, saved, intent))
-                renderCompletedSpeech()
-            } catch is CancellationError {
-                // Cancellation leaves the original voice message untouched.
-            } catch {
-                guard let self, isCurrent else { return }
-                journalError(error)
+            var generation = self?.speechGeneration
+            var cursor: JournalRecord?
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
+                guard let self, ready, UIApplication.shared.applicationState == .active else { return }
+                if composer.isRecording || stoppingVoice { continue }
+                let event: JournalRecord
+                if let pending = sentSpeech.first { event = pending }
+                else {
+                    guard acceptsSpeech, isCurrent else { return }
+                    if fetching || table.isTracking || table.isDecelerating { continue }
+                    if !indexOpen, let path = table.indexPathsForVisibleRows?.last(where: {
+                        self.rows.indices.contains($0.row) && self.rows[$0.row].needsSpeech &&
+                            !self.speechFailures.contains(self.rows[$0.row].event.id)
+                    }) {
+                        event = rows[path.row].event
+                    } else {
+                        if generation != speechGeneration { cursor = nil; generation = speechGeneration }
+                        let next = try? await store.nextSpeech(before: cursor, skipping: speechFailures)
+                        guard !Task.isCancelled, acceptsSpeech, isCurrent else { return }
+                        if composer.isRecording || table.isTracking || table.isDecelerating { continue }
+                        guard generation == speechGeneration, sentSpeech.isEmpty else { continue }
+                        guard let next else { return }
+                        event = next
+                        cursor = next
+                    }
+                }
+                defer {
+                    if !Task.isCancelled, sentSpeech.first?.id == event.id { sentSpeech.removeFirst() }
+                }
+                do {
+                    let result = try await store.recognize(event) { audio in
+                        do { return try await JournalTranscriber.shared.transcribe(audio, models: models) }
+                        catch JournalTranscriber.Failure.silence { return "" }
+                    }
+                    try Task.checkCancellation()
+                    // A page already in flight may still contain the old entry.
+                    // Never cancel navigation or force a table update mid-drag.
+                    while fetching || (acceptsSpeech && (table.isTracking || table.isDecelerating)) {
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    guard let result, result.localSpeech != nil,
+                          result.body.file == event.body.file else {
+                        speechFailures.insert(event.id)
+                        continue
+                    }
+                    guard !indexOpen, let i = rows.firstIndex(where: {
+                        $0.id == event.message && $0.body.file == event.body.file && $0.needsSpeech
+                    }) else { continue }
+                    // The collapsed bubble has exactly the same height. Update
+                    // just this row's metadata and controls, never its position.
+                    rows[i].localSpeech = result.localSpeech
+                    layouts[i].row.localSpeech = result.localSpeech
+                    if result.transcript != nil,
+                       let cell = table.cellForRow(at: IndexPath(row: i, section: 0)) as? JournalCell {
+                        cell.display(layouts[i], store: store, host: self)
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    speechFailures.insert(event.id)
+                }
             }
         }
         #endif
-    }
-
-    // Allow a page read to finish. A recognition callback cannot supersede
-    // a search result, change the user's filter or evict the reading anchor.
-    private func renderCompletedSpeech() {
-        guard !fetching else { return }
-        let completed = completedSpeech
-        completedSpeech.removeAll()
-        guard isCurrent, !sending else { deferredRefresh = true; return }
-        guard !indexOpen else { return }
-        for (source, saved, intent) in completed {
-            guard let i = rows.firstIndex(where: { $0.id == saved.id }) else { continue }
-            guard rows[i].event.id == source || rows[i].event.id == saved.event.id else {
-                refresh()
-                continue
-            }
-            let path = IndexPath(row: i, section: 0)
-            let control = table.rectForRow(at: path).minY - table.contentOffset.y +
-                layouts[i].bubbleFrame.minY + layouts[i].mediaFrame.midY
-            let show = navigationIntent == intent && presentedViewController == nil &&
-                !table.isTracking && !table.isDecelerating &&
-                control >= header.frame.maxY && control < footer.minY - notice.clearance
-            if show { transcripts.insert(saved.event.id) }
-            // A backfill may have added a competing tip without changing the winner.
-            if rows[i].event.id != saved.event.id { rows[i] = saved }
-            resizeEntry(i, speech: show, preserveReading: !show)
-        }
-    }
-
-    private func updateVoiceControl(_ message: String) {
-        guard !indexOpen, let index = rows.firstIndex(where: { $0.id == message }),
-              let cell = table.cellForRow(at: IndexPath(row: index, section: 0)) as? JournalCell else { return }
-        cell.display(layouts[index], store: store, host: self)
     }
 
     private func expand(_ event: JournalRecord) {
@@ -880,12 +986,11 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         resizeEntry(index)
     }
 
-    private func resizeEntry(_ index: Int, speech: Bool = false, preserveReading: Bool = false) {
+    private func resizeEntry(_ index: Int, speech: Bool = false) {
         let path = IndexPath(row: index, section: 0)
         let previous = layouts[index]
         let start = table.contentOffset.y
         let top = table.rectForRow(at: path).minY - start
-        let anchor = preserveReading ? readingAnchor() : nil
         let pinned = atLatest
         layingOut = true
         UIView.performWithoutAnimation {
@@ -901,8 +1006,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 setOffset(JournalViewport.transcriptOffset(
                     bubble: bubble, wasAt: top + previous.bubbleFrame.minY, latest: pinned ? newestOffset : nil,
                     top: header.frame.maxY + 4, foot: footer.minY - notice.clearance - 10))
-            } else if let anchor {
-                restore(anchor)
             } else {
                 setOffset(frame.minY - top)
             }
@@ -922,7 +1025,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func apply(_ entries: [JournalEntry], pin: Bool, reveal: String? = nil, animate: Bool = false,
-                       prepared: [JournalLayout]? = nil, passage: JournalPassage? = nil) {
+                       prepared: [JournalLayout]? = nil, page: JournalPageChange? = nil, passage: JournalPassage? = nil) {
         if width == 0 { view.layoutIfNeeded() }
         cancelTravel()
         let old = rows
@@ -940,6 +1043,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             view.setNeedsLayout()
         }
         let append = !index && animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
+        if let page, prepared != nil {
+            trimmed.removeAll(keepingCapacity: true)
+            for prior in layouts[page.deleted] where prior.row.body.kind == .text
+                && prior.row.body.text.utf8.count <= 480 && prior.row.event.reply == nil {
+                trimmed[prior.row.id] = prior
+            }
+        }
         if let prepared { install(prepared) }
         else { measure(entries) }
         rows = entries
@@ -947,7 +1057,29 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         layingOut = true
         initial = false
         UIView.performWithoutAnimation {
-            if append {
+            if let page {
+                func path(_ index: Int) -> IndexPath { IndexPath(row: index, section: 0) }
+                table.beginUpdates()
+                table.deleteRows(at: page.deleted.map(path), with: .none)
+                table.insertRows(at: page.inserted.map(path), with: .none)
+                // All heights are known. Keep the first surviving bubble at
+                // its screen coordinate until UIKit commits the new indices.
+                if let anchor, let position = rows.firstIndex(where: { $0.id == anchor.id }) {
+                    let i = oppositeIndex(position)
+                    let top = (0..<i).reduce(CGFloat.zero) { $0 + (documents?.size(at: $1) ?? layouts[$1].height) }
+                    let gap = documents?.heading(at: i) ?? layouts[i].bubbleFrame.minY
+                    table.pagingOffset = min(bottom, max(-insets.top, top + gap - anchor.y))
+                }
+                table.endUpdates()
+                table.layoutIfNeeded()
+                table.pagingOffset = nil
+                if let first = page.retained.first, let last = page.retained.last {
+                    let changesTop = page.inserted.lowerBound == 0 || !page.deleted.isEmpty
+                    let changesBottom = page.inserted.lowerBound != 0 || !page.deleted.isEmpty
+                    if changesTop || (first == last && !index) { refreshBoundary(first) }
+                    if last != first && !index && changesBottom { refreshBoundary(last) }
+                }
+            } else if append {
                 table.insertRows(at: [IndexPath(row: rows.count-1, section: 0)], with: .none)
                 if rows.count >= 2 {
                     let index = rows.count - 2
@@ -1011,12 +1143,26 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         documents?.size(at: indexPath.row) ?? layouts[indexPath.row].height
     }
+    // Preserve the cell and its playback when a neighbor changes.
+    private func refreshBoundary(_ index: Int) {
+        let cell = table.cellForRow(at: IndexPath(row: index, section: 0))
+        if let message = cell as? JournalCell {
+            message.display(layouts[index], store: store, host: self)
+        } else if let document = cell as? JournalDocumentRow, let documents {
+            showDocument(document, at: index, in: documents)
+        }
+    }
+
+    private func showDocument(_ cell: JournalDocumentRow, at index: Int, in documents: JournalDocuments) {
+        let row = rows[oppositeIndex(index)]
+        cell.show(row, index: index, style: documents, open: { [weak self] in self?.openDocument(row.event) },
+                  history: { [weak self] in self?.history(row) })
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if let documents {
-            let row = rows[oppositeIndex(indexPath.row)]
             let cell = tableView.dequeueReusableCell(withIdentifier: "document", for: indexPath) as! JournalDocumentRow
-            cell.show(row, index: indexPath.row, style: documents, open: { [weak self] in self?.openDocument(row.event) },
-                      history: { [weak self] in self?.history(row) })
+            showDocument(cell, at: indexPath.row, in: documents)
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as! JournalCell
@@ -1045,7 +1191,28 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             self.jump.transform = show ? .identity : CGAffineTransform(translationX: 0, y: 10)
         }, duration: 0.2)
     }
+    private let scrollTrace = MotionTrace("Journal scroll")
+    private var releaseRate: (() -> Void)?
+
+    private func endScroll() {
+        releaseRate?()
+        releaseRate = nil
+        scrollTrace.end()
+    }
+
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        JournalMessageMenu.finishOutsideDismissal(in: scrollView.window)
+        // A passive update link asks for the screen's native cadence
+        // only while UIKit is already producing scrolling frames.
+        if #available(iOS 18, *), releaseRate == nil,
+           let hz = scrollView.window?.windowScene?.screen.maximumFramesPerSecond, hz > 60 {
+            let link = UIUpdateLink(view: scrollView)
+            let maximum = Float(hz)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: maximum, maximum: maximum, preferred: maximum)
+            link.isEnabled = true
+            releaseRate = { link.isEnabled = false }
+        }
+        scrollTrace.begin(in: scrollView)
         navigationIntent &+= 1
         landedMessage = nil
         dayFade?.cancel()
@@ -1057,12 +1224,14 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { fadeDay() }
 
     private func fadeDay() {
+        endScroll()
         dayFade?.cancel()
         guard !UIAccessibility.isVoiceOverRunning else { return }
         dayFade = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(1250)) } catch { return }
             guard let self, !floatingDay.isTracking, !table.isDragging, !table.isDecelerating else { return }
-            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0) {
+            UIView.animate(withDuration: JournalChrome.moving ? 0.18 : 0, delay: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.floatingDay.alpha = 0
             } completion: { [weak self] _ in
                 self?.updateDay()
@@ -1116,11 +1285,19 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 guard ticket == request else { return }
                 let combined = newer ? rows + page.prefix(40) : page.suffix(40) + rows
                 let next = Array(newer ? combined.suffix(160) : combined.prefix(160))
-                let prepared = await prepareLayouts(next, ticket: ticket)
+                let drop = combined.count - next.count
+                let change = JournalPageChange(count: rows.count, adding: combined.count - rows.count,
+                                               dropping: drop, atTop: newer == indexOpen)
+                let prepared = await prepareLayouts(next, change: change, ticket: ticket)
                 guard ticket == request else { return }
+                // The user may have reversed while we measured. Installing
+                // a distant page here would clamp a live overscroll as the
+                // reading anchor is restored. Let the next inward drag retry.
+                let above = table.contentOffset.y + insets.top
+                let below = bottom - table.contentOffset.y
+                if (newer == indexOpen ? below : above) < -0.5 { return }
                 // A resize or a programmatic scroll may also have brought
                 // the opposite edge on screen. Never evict visible rows.
-                let drop = combined.count - next.count
                 if drop > 0, table.indexPathsForVisibleRows?.contains(where: { path in
                     let index = oppositeIndex(path.row)
                     return newer ? index < drop : index >= rows.count - drop
@@ -1133,7 +1310,8 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     earlier = page.count > 40
                     if combined.count > 160 { later = true }
                 }
-                apply(next, pin: false, prepared: prepared)
+                if change.inserted.isEmpty { updateJump(); return }
+                apply(next, pin: false, prepared: prepared, page: change)
             } catch {
                 guard ticket == request else { return }
                 // A presented error can cause another keyboard layout. Only
@@ -1147,9 +1325,21 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private typealias JumpRow = (event: JournalRecord, y: CGFloat, frame: CGRect, cell: UITableViewCell)
     private var movingCells = [UITableViewCell]()
     private var travelMask: CALayer?
+    private var continuousShift: CGFloat?
+
+    private func interruptTravel() {
+        guard let shift = continuousShift,
+              let live = movingCells.first?.layer.presentation() else { cancelTravel(); return }
+        let y = JournalViewport.interruptedOffset(target: table.contentOffset.y,
+                                                  translation: live.transform.m42, shift: shift)
+        cancelTravel()
+        setOffset(y)
+        updateJump()
+    }
 
     private func cancelTravel() {
         guard let strip = table.departing else { return }
+        continuousShift = nil
         table.departing = nil
         for cell in movingCells {
             cell.layer.removeAnimation(forKey: "journal.travel")
@@ -1244,6 +1434,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
         table.insertSubview(strip, at: 0)
         table.departing = strip
+        if let overlap, abs(overlap - plan.shift) < 0.5 { continuousShift = plan.shift }
         movingCells = now.map(\.cell)
 
         // An exceptional multi-screen message must not cross the join.
@@ -1287,8 +1478,23 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         }
     }
 
+    // Stop inertia on touch-down, even when reaching Latest requires a
+    // database read. Releasing outside the button still cancels the jump.
+    private func interruptScroll() {
+        JournalMessageMenu.finishOutsideDismissal(in: table.window)
+        pull.cancel()
+        interruptTravel()
+        if table.isDragging {
+            table.panGestureRecognizer.isEnabled = false
+            table.panGestureRecognizer.isEnabled = true
+        }
+        if #available(iOS 17.4, *) { table.stopScrollingAndZooming() }
+        else if table.isDecelerating { table.setContentOffset(table.contentOffset, animated: false) }
+        fadeDay()
+    }
+
     private func latest() {
-        guard !table.isDragging else { return }
+        interruptScroll()
         navigationIntent &+= 1
         landedMessage = nil
         cancelPage()
@@ -1352,11 +1558,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                     // This is the latest revision, which can differ from the
                     // search result. Expand only that revision before sizing.
                     var passage: JournalPassage?
-                    if let query, let target, let live = entries.first(where: { $0.id == target.message }),
-                       let result = JournalPassage(live, query: query) {
-                        passage = result
-                        expanded.insert(result.revision)
-                        if live.body.transcript != nil { transcripts.insert(result.revision) }
+                    if let target, let live = entries.first(where: { $0.id == target.message }) {
+                        if live.transcript != nil { transcripts.insert(live.event.id) }
+                        if let query, let result = JournalPassage(live, query: query) {
+                            passage = result
+                            expanded.insert(result.revision)
+                        }
                     }
                     travel(to: target?.message, passage: passage) {
                         apply(Array(entries), pin: pinned, reveal: target?.message, passage: passage)
@@ -1633,6 +1840,12 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func sent(_ entry: JournalEntry, edit: Bool) {
+        #if DAMAI_EMBED_TINYASR
+        if entry.needsSpeech {
+            sentSpeech.append(entry.event)
+            scheduleSpeech()
+        }
+        #endif
         if !edit, let key = pinKey(for: entry.event) { UserDefaults.standard.set(true, forKey: key) }
         link.submitted(in: self)
         if edit && entry.conflict {
@@ -1842,18 +2055,10 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 self?.expand(row.event)
             })
         }
-        if row.body.kind == .voice {
-            if let transcript = row.body.transcript {
-                items.append(JournalMessageAction(title: "Copy transcript", image: UIImage(systemName: "text.quote")) {
-                    UIPasteboard.general.string = transcript
-                })
-            } else if Self.canTranscribe {
-                let running = transcribing == row.id
-                items.append(JournalMessageAction(title: running ? "Cancel transcription" : "Transcribe in English",
-                                      image: UIImage(systemName: running ? "stop" : "text.quote")) { [weak self] in
-                    self?.toggleTranscript(row.event)
-                })
-            }
+        if let transcript = row.transcript {
+            items.append(JournalMessageAction(title: "Copy transcript", image: UIImage(systemName: "text.quote")) {
+                UIPasteboard.general.string = transcript
+            })
         }
         if row.body.kind == .text {
             // Reading and importing never trigger this. Only a held message
@@ -1896,15 +2101,23 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     }
 
     private func revealResult(_ record: JournalRecord, matching query: String? = nil) {
-        if record.body.transcript != nil { transcripts.insert(record.id) }
         refresh(kind: currentKind, force: false, target: record, indicate: true, matching: query)
     }
 
     private func search() {
         guard ready && session == nil && presentedViewController == nil else { return }
+        endScroll()
         let results = JournalSheet(store: store, kind: currentKind)
         results.pick = { [weak self] entry, query in self?.revealResult(entry.event, matching: query) }
-        showSheet(results)
+        // Search has its own header and no navigation stack. Hand off
+        // directly to its field, including when the composer has focus.
+        results.modalPresentationStyle = .pageSheet
+        if let sheet = results.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.prefersGrabberVisible = true
+        }
+        results.focusTrace.begin(in: view)
+        present(results, animated: true)
     }
 
     // A date that has crossed the top of the viewport stays reachable
@@ -1916,8 +2129,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             if inline !== mirroredDay {
                 mirroredDay?.alpha = 1
                 mirroredDay = inline
-                inline?.alpha = 0
             }
+            // A page install can reuse the very same cell and reset alpha.
+            if let inline, inline.alpha != 0 { inline.alpha = 0 }
         }
         let y = header.frame.maxY + 6
         let offset = table.contentOffset.y
@@ -1999,10 +2213,6 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 let date = UISheetPresentationController.Detent.Identifier("journal.date")
                 sheet.detents = [.custom(identifier: date) { min(measured, $0.maximumDetentValue) }, .large()]
                 sheet.selectedDetentIdentifier = date
-            } else if let list = screen as? JournalSheet, list.item == nil {
-                // Results share the viewport with the keyboard from the first frame.
-                nav.setNavigationBarHidden(true, animated: false)
-                sheet.detents = [.large()]
             } else {
                 sheet.detents = [.medium(), .large()]
                 sheet.selectedDetentIdentifier = .medium
@@ -2019,7 +2229,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             session.cancel()
             JournalSound.endCapture(session)
         }
-        start = nil
+        recordingStarted = false
         meter?.cancel()
         if voice {
             stoppingVoice = true
@@ -2176,87 +2386,65 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             return
         }
         composer.finishComposition()
+        recognition?.cancel()
         heading.isEnabled = false
         composer.recording(true)
         self.session = session
-        samples = JournalEnvelope()
+        session.onLevels = { [weak self, weak session] levels in
+            guard let self, let session, session === self.session, !stoppingVoice else { return }
+            composer.meter(levels)
+        }
+        session.onWords = { [weak self, weak session] words in
+            guard let self, let session, session === self.session, !stoppingVoice else { return }
+            composer.liveWords(words)
+        }
         session.start("record") { [weak self, weak session] _, error in
             guard let self, let session, session === self.session else { return }
             if let error { fail(error); return }
-            start = .now
-            updateMeter(session)
-        }
-    }
-
-    private func updateMeter(_ session: JournalSession) {
-        session.receive("level", [:]) { [weak self, weak session] value, _ in
-            guard let self, let session, session === self.session, let start else { return }
-            guard let level = value as? Double else { finishVoice(false); return }
-            samples.add(level)
-            composer.meter(level, time: elapsed(start))
-            meter = Task { [weak self = self, weak session = session] in
-                try? await Task.sleep(for: .milliseconds(45))
-                guard !Task.isCancelled, let self, let session, session === self.session else { return }
-                updateMeter(session)
+            recordingStarted = true
+            // Watch interruptions and the duration cap. Animation and meter
+            // data are driven independently by display and audio clocks.
+            meter = Task { [weak self, weak session] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                    guard let self, let session, session === self.session, !stoppingVoice else { return }
+                    session.receive("level", [:]) { [weak self, weak session] level, _ in
+                        guard let self, let session, self.session === session, !self.stoppingVoice else { return }
+                        if !(level is Double) { self.finishVoice(false) }
+                    }
+                }
             }
         }
-    }
-
-    private func elapsed(_ origin: ContinuousClock.Instant) -> Double {
-        let delta = origin.duration(to: .now).components
-        return Double(delta.seconds) + Double(delta.attoseconds) * 1e-18
     }
 
     private func finishVoice(_ discard: Bool) {
         guard let session, composer.isRecording, !stoppingVoice else { return }
         meter?.cancel()
         stoppingVoice = true
-        guard !discard, let start else { fail(nil); return }
-        let ms = Int(elapsed(start) * 1_000)
-        self.start = nil
+        guard !discard, recordingStarted else { fail(nil); return }
+        recordingStarted = false
         // Keep the meter in place until the preview can replace it in one
         // transition, even if finalizing the audio takes a few frames.
         composer.busy(true)
         session.receive("stop", [:]) { [weak self, weak session] _, error in
             guard let self, let session, session === self.session else { return }
-            guard let audio = session.takeAttachment() else { fail(error); return }
+            guard let audio = session.takeAttachment(), let summary = session.audioSummary else { fail(error); return }
             Task { [self] in
                 let file = await Task.detached { JournalFile(data: audio.data, type: audio.type) }.value
                 guard self.session === session else { return }
-                self.writer.draft.body = JournalBody(kind: .voice, text: self.composer.field.text, file: file, duration: ms, peaks: self.samples.bars())
+                self.writer.draft.body = JournalBody(kind: .voice, text: self.composer.field.text, file: file, duration: summary.duration, peaks: summary.peaks)
                 self.writer.files = [file.digest: audio.data]
                 self.persist()
                 self.composer.recording(false, preview: self.writer.draft)
                 self.fail(nil)
+                if summary.interrupted {
+                    self.notice.show("Recording interrupted · Check preview", image: "waveform") {}
+                }
             }
         }
     }
 }
 
-private struct JournalEnvelope {
-    var samples: [UInt8] = []
-    var peak: UInt8 = 0
-    var count = 0
-    var group = 1
-    mutating func add(_ value: Double) {
-        peak = max(peak, UInt8(clamping: Int(value * 255)))
-        count += 1
-        guard count == group else { return }
-        samples.append(peak)
-        peak = 0
-        count = 0
-        guard samples.count >= 512 else { return }
-        for i in 0..<256 { samples[i] = max(samples[i*2], samples[i*2+1]) }
-        samples.removeLast(256)
-        group *= 2
-    }
-    func bars() -> [UInt8] {
-        let all = count > 0 ? samples + [peak] : samples
-        let limit = 128 // The shared Journal record format's envelope capacity.
-        if all.count <= limit { return all }
-        return (0..<limit).map { i in all[(i*all.count/limit)..<((i+1)*all.count/limit)].max() ?? 0 }
-    }
-}
 #endif
 
 #if os(iOS) && targetEnvironment(simulator)

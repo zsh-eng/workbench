@@ -18,7 +18,9 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
     private var query = ""
     private var scope: JournalKind?
     private var find: JournalFindBar?
+    let focusTrace = MotionTrace("Journal search focus")
     private var focused = false
+    private var started = false
 
     init(store: JournalLocal, kind: JournalKind? = nil, item: JournalEntry? = nil) {
         self.store = store
@@ -63,6 +65,7 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
             tableView.accessibilityIdentifier = "journal.results"
             tableView.register(JournalHitCell.self, forCellReuseIdentifier: "hit")
             tableView.keyboardDismissMode = .interactive
+            tableView.isPrefetchingEnabled = false
             tableView.estimatedRowHeight = 0
             tableView.contentInsetAdjustmentBehavior = .never
             tableView.separatorInset = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 18)
@@ -84,16 +87,33 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
                 sheet.tableView.reloadData()
             }
         }
-        load(reset: true)
+        if item != nil { load(reset: true) }
+    }
+
+    private func takeFocus() {
+        guard !focused, let field = find?.field, field.window != nil, !isBeingDismissed else { return }
+        focused = field.isFirstResponder || field.becomeFirstResponder()
+        if focused { focusTrace.end() }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        if !focused, let find { focused = find.field.becomeFirstResponder() }
+        guard item == nil, !started else { return }
+        started = true
+        // Attach the field first. Loading recents before the sheet has
+        // keyboard geometry creates cells for an entire second viewport.
+        takeFocus()
+        load(reset: true)
     }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if !focused, let find { focused = find.field.becomeFirstResponder() }
+        takeFocus()
+        focusTrace.end()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        focusTrace.end()
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -129,7 +149,11 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
                     let versions = try await store.history(item.id, limit: 31, skip: start)
                     next = versions.map { JournalSearchHit(entry: JournalEntry(event: $0, count: 1, tips: [$0.id])) }
                 } else {
-                    if reset && !query.isEmpty { try await Task.sleep(for: .milliseconds(120)) }
+                    // Coalesce bursts before entering the SQLite actor.
+                    // Clearing the field or opening recents stays immediate.
+                    if reset && !query.isEmpty {
+                        try await Task.sleep(for: .milliseconds(55))
+                    }
                     next = try await store.search(query, kind: scope, edge: edge, limit: 31)
                 }
                 guard let self, !Task.isCancelled else { return }
@@ -251,7 +275,7 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         guard tableView.allowsSelection, rows.indices.contains(indexPath.row),
-              navigationController?.isBeingDismissed != true else { return }
+              !isBeingDismissed, navigationController?.isBeingDismissed != true else { return }
         let hit = rows[indexPath.row]
         let row = hit.entry
         let passage: String?
@@ -261,7 +285,7 @@ final class JournalSheet: UIViewController, UITableViewDataSource, UITableViewDe
         let go = { [weak self] in
             guard let self else { return }
             let callback = self.pick
-            self.navigationController?.dismiss(animated: true) { callback?(row, passage) }
+            (self.navigationController ?? self).dismiss(animated: true) { callback?(row, passage) }
         }
         if let item {
             let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
@@ -506,7 +530,7 @@ private final class JournalHitCell: UITableViewCell {
         case .voice:
             let seconds = Int((Double(body.duration ?? 0) / 1000).rounded())
             title = String(format: "Voice message · %d:%02d", seconds / 60, seconds % 60)
-            if text.isEmpty { text = body.transcript ?? "" }
+            if text.isEmpty { text = hit.entry.transcript ?? "" }
             icon = "waveform"
         case .place:
             title = body.label?.isEmpty == false ? body.label : "Location"

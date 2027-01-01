@@ -58,6 +58,7 @@ final class JournalMessageMenu: UIView {
     private var resting = CGRect.zero
     private var selected: Int?
     private var closing = false
+    private var expansion: UIViewPropertyAnimator?
 
     init(source: UIView, host: UIView, actions: [JournalMessageAction]) {
         self.source = source
@@ -218,17 +219,29 @@ final class JournalMessageMenu: UIView {
         finger = nil
         if let selected { choose(selected); return }
         guard !closing, panel.frame != resting else { return }
-        // UIKit hit-tests the destination frames as soon as a spring begins.
-        // Don't let a second touch on a moving Reply trigger Copy underneath it.
-        scroll.isUserInteractionEnabled = false
-        JournalChrome.animate({
+        let expand = {
             self.lifted.frame.origin.y = self.resting.minY - JournalMenuPlacement.gap - self.lifted.bounds.height
             self.panel.frame = self.resting
             self.scroll.frame = self.panel.bounds
-        }, duration: 0.23, bounce: 0.94) { [weak self] _ in
-            self?.scroll.isUserInteractionEnabled = true
         }
+        guard JournalChrome.moving else { expand(); return }
+        let motion = UIViewPropertyAnimator(duration: 0.23, dampingRatio: 0.94, animations: expand)
+        motion.isUserInteractionEnabled = true
+        motion.addCompletion { [weak self] _ in self?.expansion = nil }
+        expansion = motion
+        motion.startAnimation()
     }
+
+    // A second finger can catch the menu while it unfolds above the
+    // keyboard. Freeze at the visible rows before UIKit picks a button.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if event?.type == .touches, let expansion, expansion.isRunning {
+            expansion.stopAnimation(false)
+            expansion.finishAnimation(at: .current)
+        }
+        return super.hitTest(point, with: event)
+    }
+
     private func choose(_ index: Int) { dismiss(actions[index].run) }
     func close() { dismiss(nil) }
     override func accessibilityPerformEscape() -> Bool { close(); return true }
@@ -236,6 +249,9 @@ final class JournalMessageMenu: UIView {
     private func dismiss(_ completion: (() -> Void)?) {
         guard !closing else { return }
         closing = true
+        // Outside dismissal has no pending action. Immediately return
+        // subsequent touches to the conversation during the visual fade.
+        if completion == nil { isUserInteractionEnabled = false }
         JournalChrome.animate({
             self.background.effect = nil
             self.panel.alpha = 0
@@ -247,6 +263,16 @@ final class JournalMessageMenu: UIView {
             guard let self, self.superview != nil else { return }
             self.cancel()
             completion?()
+        }
+    }
+
+    // The lifted snapshot targets a fixed point in the window. Restore
+    // the real bubble before an interrupting drag can move it away.
+    static func finishOutsideDismissal(in window: UIWindow?) {
+        guard let window else { return }
+        for case let menu as JournalMessageMenu in window.subviews
+            where menu.closing && !menu.isUserInteractionEnabled {
+            menu.cancel()
         }
     }
 

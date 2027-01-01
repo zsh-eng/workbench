@@ -21,6 +21,9 @@ def encode(source, name):
 with tempfile.TemporaryDirectory(dir=root / "tmp") as work:
     run("/usr/bin/say", "-v", "Samantha", "-o", "speech.aiff", phrase)
     encode("speech.aiff", "test.m4a")
+    run("/usr/bin/afconvert", "speech.aiff", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", "preview.wav")
+    with wave.open(str(Path(work) / "preview.wav"), "rb") as src:
+        (Path(work) / "test.pcm").write_bytes(src.readframes(src.getnframes()))
     run("/usr/bin/afconvert", "speech.aiff", "-f", "WAVE", "-d", "LEI16@24000", "-c", "1", "chunk.wav")
     with wave.open(str(Path(work) / "silence.wav"), "wb") as silence:
         silence.setparams((1, 2, 16000, 0, "NONE", "NONE"))

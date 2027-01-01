@@ -235,6 +235,16 @@ struct JournalEntry: Equatable, Sendable {
     var count: Int
     var tips: [String]
     var preview: JournalPreviewChoice? = nil
+    // Derived on this device. Never merge these words into the immutable
+    // record, an edit draft, a backup, or a revision sent to another client.
+    var localSpeech: String? = nil
+    var transcript: String? {
+        if let text = body.transcript, !text.trimmingCharacters(in: .journalSpaces).isEmpty { return text }
+        return localSpeech?.isEmpty == false ? localSpeech : nil
+    }
+    var needsSpeech: Bool {
+        body.kind == .voice && !conflict && localSpeech == nil && transcript == nil
+    }
     var body: JournalBody { event.body }
     var id: String { event.message }
     var conflict: Bool { tips.count > 1 }

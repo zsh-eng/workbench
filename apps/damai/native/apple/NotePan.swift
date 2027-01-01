@@ -1,65 +1,5 @@
 #if os(iOS)
 import UIKit
-import WebKit
-
-/// The editor grants a single physical touch. No document text, touch-move
-/// stream or haptic requests cross the bridge while UIKit tracks the pull.
-@MainActor
-final class NotePan: NSObject, WKScriptMessageHandlerWithReply {
-    private weak var browser: Browser?
-    private let motion: NoteMotion
-
-    func allowNotes(_ enabled: Bool) {
-        motion.enabled = enabled
-    }
-
-    init(_ browser: Browser, sidebar: SidebarBridge) {
-        self.browser = browser
-        motion = NoteMotion(in: browser.web) { [weak browser] command, file in
-            guard let browser, browser.host?.presentedViewController == nil,
-                  browser.web.window?.windowScene?.activationState == .foregroundActive else { return }
-            browser.command(command, target: file)
-        }
-        super.init()
-        motion.sidebar = sidebar
-        browser.web.configuration.userContentController.addScriptMessageHandler(
-            self, contentWorld: .page, name: "damaiPan"
-        )
-    }
-
-    func userContentController(_ userContentController: WKUserContentController,
-                               didReceive message: WKScriptMessage,
-                               replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
-        guard let browser, browser.accepts(message),
-              let body = message.body as? [String: Any] else {
-            reply(false, nil)
-            return
-        }
-        if let id = body["cancel"] as? Int {
-            motion.cancel(id)
-            reply(true, nil)
-            return
-        }
-        guard motion.enabled, let host = browser.host, host.presentedViewController == nil,
-              browser.web.window?.windowScene?.activationState == .foregroundActive,
-              let id = body["id"] as? Int, let file = body["file"] as? String,
-              !file.isEmpty, file.utf8.count <= 1024,
-              let x = body["x"] as? Double, let y = body["y"] as? Double,
-              let top = body["top"] as? Double, (0...160).contains(top),
-              let atTop = body["atTop"] as? Bool, let dark = body["dark"] as? Bool else {
-            reply(false, nil)
-            return
-        }
-        // The app pins WebKit above the keyboard. Its visual viewport and
-        // innerHeight can therefore still match while a software keyboard is up.
-        let keyboard = host.view.keyboardLayoutGuide.layoutFrame.height > 110
-        let edge = x <= 20 || browser.web.bounds.width - x <= 20
-        guard !keyboard || edge else { reply(false, nil); return }
-        let start = NoteMotion.Start(id: id, file: file, point: CGPoint(x: x, y: y),
-                                     search: atTop && !keyboard, header: top, dark: dark)
-        reply(motion.allow(start), nil)
-    }
-}
 
 /// The same stroke is both a progress trace and the finished magnifier.
 /// Draw from the end of the handle so even a short drag reads as search.
@@ -144,7 +84,9 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
     }
 
     weak var sidebar: SidebarBridge?
-    private enum Axis { case pull, library, horizontal(CGFloat), scroll }
+    weak var details: DetailsPanel?
+    var context: (() -> (file: String, text: UITextView?, dark: Bool)?)?
+    private enum Axis { case pull, library, details, scroll }
     private let action: (String, String) -> Void
     private let pan = UIPanGestureRecognizer()
     var enabled: Bool {
@@ -182,6 +124,14 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
         guard let view = pan.view, pan.state == .possible, !UIAccessibility.isVoiceOverRunning else { return false }
         origin = touch.location(in: view)
         size = view.bounds.size
+        guard let context = context?(), let origin, sidebar?.isShowing != true, details?.isShowing != true else { return false }
+        let text = context.text
+        let atEdge = min(origin.x, size.width - origin.x) <= 24
+        guard text?.markedTextRange == nil, (text?.selectedRange.length ?? 0) == 0 else { return false }
+        if !atEdge && text?.isFirstResponder == true { return false }
+        let top = (text?.contentOffset.y ?? 0) <= 1
+        start = Start(id: 0, file: context.file, point: origin, search: top && text?.isFirstResponder != true,
+                      header: 0, dark: context.dark)
         return true
     }
 
@@ -190,19 +140,6 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
         // A long press can acquire the text-selection handles after a
         // valid start. Never track that drag as a pull or drawer swipe.
         !(other is UILongPressGestureRecognizer)
-    }
-
-    func allow(_ request: Start) -> Bool {
-        guard let origin, start == nil,
-              abs(origin.x - request.point.x) < 12, abs(origin.y - request.point.y) < 12 else { return false }
-        start = request
-        // The first movement can arrive before WebKit delivers touchstart.
-        if pan.state == .began || pan.state == .changed { update() }
-        return true
-    }
-
-    func cancel(_ id: Int) {
-        if start?.id == id { reset() }
     }
 
     @objc private func update() {
@@ -223,8 +160,10 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
             if x > y {
                 if delta.x > 0, sidebar?.begin(file: start.file) == true {
                     axis = .library
+                } else if delta.x < 0, details?.begin(file: start.file) == true {
+                    axis = .details
                 } else {
-                    axis = .horizontal(delta.x > 0 ? 1 : -1)
+                    axis = .scroll
                 }
             } else if delta.y > 0 && start.search {
                 axis = .pull
@@ -274,15 +213,11 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
                 sidebar?.finish(velocity: pan.velocity(in: view.window).x)
                 axis = nil
             }
-        case .horizontal(let sign):
-            // Direct DOM tracking revokes this fallback. When WebKit instead
-            // captures the scroll before a directional move, rescue on release.
-            guard ended else { return }
-            let distance = delta.x * sign
-            let speed = min(1300, max(-1300, pan.velocity(in: view.window).x * sign))
-            let width = min(364, size.width * 0.9)
-            if distance >= 22 && (distance + speed * 0.145 > width * 0.34 || distance > width * 0.79) {
-                action(sign > 0 ? "view.sidebar" : "view.inspector", start.file)
+        case .details:
+            details?.move(delta.x)
+            if ended {
+                details?.finish(velocity: pan.velocity(in: view.window).x)
+                axis = nil
             }
         default: break
         }
@@ -298,6 +233,7 @@ final class NoteMotion: NSObject, UIGestureRecognizerDelegate {
             carry = 0
         }
         if case .library = axis { sidebar?.cancel() }
+        if case .details = axis { details?.cancel() }
         guard case .pull = axis, let view = pan.view else { return }
         let baseline = view.center.y - size.height / 2 + (start?.header ?? 0)
         let restore = { [weak view, weak symbol] in

@@ -1,19 +1,21 @@
 # Damai native companions
 
-The Mac, iPhone, iPad and Android apps package the web build from [Damai](../).
-They share the web app’s Markdown workspace and importer. Each installation
-has its own IndexedDB. Opening a folder imports a copy. The app never writes
+Mac and Android package the web build from [Damai](../) with a local
+IndexedDB. iPhone and iPad use UIKit and TextKit for Notes and Journal.
+Opening a folder imports a copy. The app never writes
 back to the original tree or retains a bookmark for unattended access.
 
 ## Build locally
 
 Run from the Workbench root. Use the repository’s pinned Node and Bun. Build the
 web app first, including `dist/index.html` and `dist/icon.svg`. Native packaging
-uses Python 3 and Bun. The native builds and Mac preview share the same checks
+uses Python 3 and Bun. Mac and Android packaging and the Mac preview share checks
 for unexpected files, links and altered PDF resources. Keep workspace
 dependencies installed so the packager can verify the PDF.js files.
 Android requires `rsvg-convert` from librsvg. Apple builds require
-Xcode 26 or later for the layered icon. Packaging leaves the web build untouched.
+Xcode 26 or later for the layered icon. Xcode resolves the pinned Loro Swift
+package for the native workspace. iOS uses Bun at build time to bundle the
+Fieldwork examples as JSON. No web workspace ships in the iOS bundle.
 
 The four icon layers live in `native/apple/AppIcon.icon`. Edit those SVG paths
 first, then run `bun apps/damai/scripts/render-icons.ts` at the repository root
@@ -51,16 +53,16 @@ Debug builds and keys are for local evaluation only.
 | Platform | Local origin                            |
 | -------- | --------------------------------------- |
 | macOS    | `http://127.0.0.1:48637`                |
-| iOS      | `http://127.0.0.1:48638`                |
+| iOS      | Application Support/NativeNotes         |
 | Android  | `https://appassets.androidplatform.net` |
 
-Apple uses a loopback listener for the bundled files. It never serves picked
+macOS uses a loopback listener for the bundled files. It never serves picked
 documents. A port collision fails startup so the app cannot silently switch
 to a new database. Android intercepts the local origin in the WebView. Both
 origins support module workers, WebAssembly and browser storage. Keep the
 platform origin and app identity stable across upgrades.
 
-Web content is local by default. Set `DAMAI_HUB_ORIGIN` to allow requests
+Mac and Android web content is local by default. Set `DAMAI_HUB_ORIGIN` to allow requests
 to a Notes hub. Android and Mac builds use the separate
 `DAMAI_JOURNAL_ORIGIN` setting for Journal. Supply a public HTTPS origin
 without a path, query, credentials or fragment. Mac also accepts a loopback
@@ -99,12 +101,18 @@ top-right corner to select it, or drag across photos to select several.
 Use the microphone beside an empty message field to record a voice
 message. Once you start typing, Send takes its place.
 
-With the optional [TinyASR build](tinyasr/README.md), tap the transcript
-button on a saved voice message to recognize English on-device. Tap again
-to cancel a running job or fold a finished transcript. Long-press the
-message to copy the transcript. It is a searchable revision of the same
-message, with the original audio and caption intact. Sync, if enabled,
-includes the transcript. Other builds can display saved transcripts.
+The optional [TinyASR build](tinyasr/README.md) shows live English captions
+as you record. Words can change as you speak. These on-device previews
+are discarded when you stop or cancel. If recognition falls behind, the
+audio continues recording. Stop to listen before sending.
+
+The TinyASR build transcribes saved voice messages automatically on this
+device. New sends and visible clips go first. While Journal is open it
+works through older recordings one at a time. A chevron appears
+only when there are words to show. Tap to expand or fold, or long-press
+the message to copy the transcript. Automatic results are searchable on
+this device. They stay out of synced edits and Journal exports. Existing
+transcripts saved as revisions still travel with their messages.
 
 A selected Apple Maps place supplies its name. Otherwise iOS can look up
 a suggested name or address after you confirm the pin. This sends the
@@ -127,7 +135,7 @@ Links open in Safari's in-app sheet. Its Reader option depends on the
 page and the OS. Pull up on the grabber to expand the sheet.
 
 The native iPhone and iPad timeline and TextKit document editor are separate
-from the Notes browser. The Journal database lives in Application Support.
+from the Notes vault. The Journal database lives in Application Support.
 Its opt-in native sync client can reach a user-selected HTTPS endpoint.
 Allow `https://journal.damai.invalid` as its client origin at the Journal
 hub. The native client doesn't use the web content's hub settings.
@@ -149,27 +157,53 @@ See [Journal](../JOURNAL.md) for storage, backup, restore and pairing.
 
 ## Writing on iPhone and iPad
 
-Tap editable text on iPhone to start native writing at that position. The
-iPad retains **Focus writing** in the **…** menu. UIKit handles the keyboard,
-composition, undo, selection and caret. Use **…** to switch between live
-formatting and Markdown source. Choose **Done** or press Command-Return
-to return to the full workspace.
+The same native view handles reading, typing, undo and selection. Swipe
+right for Files, left for note details, or pull down at the top for Quick
+Open. The menu includes Find, Settings, Import, Export and Version history.
+The history ruler previews a disposable Loro checkout. Closing returns to
+the original editor. Only unmodified Fieldwork examples show fictional
+history. Choose the vault name in Files to create an empty personal vault.
 
-Each confirmed batch is in the local Notes recovery log or a saved checkpoint.
-Marked text stays in the input method until committed. The session keeps
-its current text stable while changes from another editor are mapped
-into the shared buffer. Those changes appear on return. **Done** checks
-the complete string and waits for a local checkpoint. Network sync
-runs independently.
+The first upgrade reads the previous app’s local storage and IndexedDB
+at `http://127.0.0.1:48638` using a temporary WebKit instance with no
+visible UI. It loads a blank document offline and copies each profile,
+including the original objects and metadata, into a staging directory.
+A successful rename publishes the new store. If it fails, retry with the
+same app identity. The original IndexedDB is left in place. An older
+build sees that database as it was at upgrade time. Export new or changed
+files before downgrading.
 
-If the connection to the local workspace is interrupted, **Save paused**
-keeps the text on screen. Choose **Retry** or **Copy & Close**. The latter
-copies the full text to this device’s clipboard. Paste it into a new note
-before copying anything else. A forced quit can lose unconfirmed input.
+Native Notes saves on the device first. It keeps the portable entry format,
+attachments by digest and Loro snapshots. Old hub bindings, upload queues
+and legacy restore points remain in the migration copy. Opening an upgraded
+vault never contacts the previous hub. To exchange a personal vault with
+a trusted hub, use **More → Sync Notes…** and follow
+[Pair native Notes](../HUB.md#pair-native-notes). Each sync is explicit.
+The device keeps the hub identity and progress between sessions. The
+pairing key lasts only while the sheet stays open. A partial transfer can
+apply some changes. Run sync again to continue.
+
+When reopening a text-only page, the editor can show the committed note
+before scanning the rest of its profile. Editing starts once the loaded
+vault confirms that page. Image references need the file index first.
+Raster images reserve space based on their dimensions. The editor asks
+for thumbnails as their text comes into view. The file list and image
+references use a lightweight path index before backlinks finish loading. An optional, checksummed `outline.cache` in the
+profile stores derived headings, links, tags and counts. A missing or
+damaged cache triggers a fresh parse. The in-memory search index checks
+candidates against the source and pages excerpts 24 at a time. Note bodies
+and Loro snapshots remain authoritative.
+
+Journal pairing is independent. A crash can lose typing since the most
+recent local checkpoint. Renaming a file does not rewrite Markdown links.
+
+On an external keyboard use Command-B for Files, Shift-Command-B for
+note details, Command-P for Quick Open and Command-O for importing files.
+Shift-Command-O imports a folder. Shift-Command-E exports the active note.
 
 ## Native controls
 
-The Mac menu, iPad hardware keyboard commands and Android system shortcut
+The Mac menu and Android system shortcut
 reference expose the same actions. Use Command on Apple platforms or Ctrl
 on Android. P opens a note, K opens commands, Shift-F searches, O selects
 files, Shift-O selects a folder, Shift-E exports, and backslash splits to
@@ -205,6 +239,8 @@ its temporary export when the operation ends.
 node --test apps/damai/native/tests/bridge.test.mjs apps/damai/native/tests/JournalCapture.test.mjs
 python3 -B apps/damai/native/tests/test_prepare.py
 bun run heavy sh apps/damai/native/build.sh test-macos "$out"
+# After the ios build above, using the same output directory
+bun run heavy sh apps/damai/native/tests/notes.sh "$out"
 # After the Android build above, with Playwright Chromium installed
 bun run heavy node apps/damai/native/tests/app.mjs "$out/android/Damai-debug.apk"
 ```
@@ -213,6 +249,24 @@ The Apple tests run the [writing queue](tests/WritingEditsTests.swift)
 against 16,384 generated replacements and compare exact UTF-16 sequences.
 See [collaboration tests](../HUB.md#replay-a-collaboration-failure) for
 the live buffer, concurrent edits, interrupted saves and retries.
+
+### iOS upgrade and history check
+
+Use a disposable simulator with the same test bundle ID for both builds.
+Keep it disconnected from personal services. Open Fieldwork on the old
+build, add a note and an image, and quit. Install the native build over it.
+
+1. Check the old text, image, lightbox and active vault. Open both drawers
+   with swipes and close each from the middle of the document.
+2. In **The shape of silence**, open Version history. Drag from stop 12 to
+   stop 1, reverse direction and repeat while changing orientation. The
+   earliest title is **Pool 3, falling tide**. The dial, time and preview
+   should agree after every release.
+3. In Quick Open, choose **Weather log**. Make a short edit and inspect
+   its real history. Close on the earlier version and quit. Relaunch and
+   verify the latest text is still visible. Open Journal and return.
+4. Test interactive frame pacing on a high-refresh iPhone. Simulator
+   recordings establish behavior and cannot certify 120 Hz.
 
 The Mac test runs an isolated WKWebView on port 48639 twice, with synthetic
 picker results. It checks process-to-process IndexedDB persistence, native
@@ -257,3 +311,18 @@ Before releasing, verify native dialogs, keyboard opening and dismissal,
 rotation, hardware shortcuts, IME composition, dark mode, process restart
 and export cancellation on each target device. Confirm offline reading
 after a restart with a synthetic vault and inspect the resulting ZIP.
+
+### Measure interaction latency
+
+Record the Damai process on a ProMotion phone using Instruments with
+Animation Hitches and Points of Interest. Compare opening and closing each
+drawer, reversing the history ruler at both edges without lifting, scrolling
+a media-rich Journal and making a recording. Check frame presentation
+intervals and hitch time during each marked gesture. Keep device, refresh
+rate, thermal state and power mode consistent. Verify the timestamp and
+preview change together on release.
+
+A Debug build launched with `DAMAI_TRACE_FRAMES=1` also logs aggregate
+display-link callback intervals at the end of each interaction. The probe
+includes no text, file names or audio. Callback intervals alone cannot
+establish displayed frame rates. Leave the probe off for the device baseline.

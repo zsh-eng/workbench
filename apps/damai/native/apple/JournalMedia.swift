@@ -140,7 +140,7 @@ final class JournalSound: UIView {
         return true
     }
 
-    // Call after session.cancel(). Discard can still be stopping AVAudioRecorder
+    // Call after session.cancel(). Discard can still be stopping the audio engine
     // and restoring the previous category on the recording actor.
     static func endCapture(_ session: JournalSession) {
         guard capture === session else { return }
@@ -157,7 +157,6 @@ final class JournalSound: UIView {
     private let wave = JournalWave(frame: .zero)
     private var transcription: UIButton?
     private var tapTranscript: (() -> Void)?
-    private var indicatorTask: Task<Void, Never>?
     private let time = UILabel()
     private var track: JournalTrack?
     private var displayedSecond: Int?
@@ -174,6 +173,9 @@ final class JournalSound: UIView {
         button.configuration?.baseForegroundColor = .systemBackground
         button.accessibilityTraits.insert(.startsMediaSession)
         JournalButtonPress.playback.install(on: button)
+        button.addAction(UIAction { [weak self] _ in self?.track?.prime() }, for: .touchDown)
+        button.addAction(UIAction { [weak self] _ in self?.track?.cancelPrime() },
+                         for: [.touchUpOutside, .touchCancel])
         button.addAction(UIAction { [weak self] _ in
             if let self { track?.play(from: self) }
         }, for: .touchUpInside)
@@ -196,12 +198,23 @@ final class JournalSound: UIView {
         return controls
     }
 
-    func setTranscription(_ event: JournalRecord, host: JournalView, expanded: Bool) {
-        guard event.body.transcript != nil || JournalView.canTranscribe else { return }
+    func setTranscription(_ entry: JournalEntry, host: JournalView, expanded: Bool) {
+        // Reused cells must give the waveform all its space back, including
+        // the old button's touch target and VoiceOver slot.
+        guard entry.transcript != nil else {
+            if let control = transcription {
+                control.removeFromSuperview()
+                transcription = nil
+                tapTranscript = nil
+                setNeedsLayout()
+            }
+            return
+        }
+        let event = entry.event
         let control: UIButton
         if let transcription { control = transcription }
         else {
-            control = JournalChrome.button("text.quote", "Transcribe", "journal.transcribe", size: 15, glass: false)
+            control = JournalChrome.button("chevron.down", "Show transcript", "journal.transcribe", size: 15, glass: false)
             JournalButtonPress.transcript.install(on: control)
             control.configuration?.baseForegroundColor = JournalChrome.action
             control.configuration?.background.backgroundInsets = .init(top: 4, leading: 7, bottom: 14, trailing: 1)
@@ -213,31 +226,8 @@ final class JournalSound: UIView {
             setNeedsLayout()
         }
         tapTranscript = { [weak host] in host?.toggleTranscript(event) }
-        let exists = event.body.transcript != nil
-        let active = !exists && host.transcribing == event.message
-        let glyph = active ? "stop.fill" : (exists ? (expanded ? "chevron.up" : "chevron.down") : "text.quote")
-        control.configuration?.image = JournalChrome.symbol(glyph, size: active ? 10 : (exists ? 12 : 14), weight: .medium)
-        control.accessibilityLabel = active ? "Cancel transcription" :
-            (exists ? (expanded ? "Hide transcript" : "Show transcript") : "Transcribe in English")
-        control.accessibilityHint = exists || active ? nil : "Runs on this device"
-        indicatorTask?.cancel()
-        control.imageView?.layer.removeAnimation(forKey: "speech")
-        // Most short clips finish quickly. Longer clips get a quiet pulse
-        // behind the Stop glyph, with no repeating motion under Reduce Motion.
-        if active && JournalChrome.moving {
-            indicatorTask = Task { [weak control] in
-                do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
-                guard let control, control.window != nil else { return }
-                let pulse = CABasicAnimation(keyPath: "opacity")
-                pulse.fromValue = 1
-                pulse.toValue = 0.42
-                pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                pulse.duration = 0.56
-                pulse.autoreverses = true
-                pulse.repeatCount = .infinity
-                control.imageView?.layer.add(pulse, forKey: "speech")
-            }
-        }
+        control.configuration?.image = JournalChrome.symbol(expanded ? "chevron.up" : "chevron.down", size: 12, weight: .medium)
+        control.accessibilityLabel = expanded ? "Hide transcript" : "Show transcript"
     }
 
     // A draft preview belongs to the composer, never to a timeline row.
@@ -308,8 +298,8 @@ final class JournalSound: UIView {
         let failed = track.failed
         let name = wave.compact ? "voice preview" : "recording"
         var config = button.configuration
-        config?.showsActivityIndicator = loading != nil
-        config?.image = JournalChrome.symbol(active ? "pause.fill" : "play.fill", size: 14, weight: .medium)
+        config?.showsActivityIndicator = track.waiting
+        config?.image = JournalChrome.symbol(active || loading != nil ? "pause.fill" : "play.fill", size: 14, weight: .medium)
         config?.contentInsets = .init(top: 0, leading: active || loading != nil ? 0 : 2, bottom: 0, trailing: 0)
         button.configuration = config
         button.accessibilityLabel = loading != nil ? "Cancel loading" : (active ? "Pause " : "Play ") + name
@@ -340,8 +330,113 @@ final class JournalSound: UIView {
     }
 }
 
+// A player stays on the playback queue for its entire lifetime. UIKit owns
+// the track, so late callbacks from an old selection cannot drive a new one.
+private final class JournalPlayer: NSObject, @unchecked Sendable {
+    private let lane = JournalPlaybackLane()
+    private var item: AVAudioPlayer?
+    private var restore: (() -> Void)?
+    @MainActor private weak var track: JournalTrack?
+
+    @MainActor init(track: JournalTrack) {
+        self.track = track
+        super.init()
+    }
+
+    func start(data: Data?, position: CGFloat) {
+        lane.perform { [self] in
+            do {
+                if let data {
+                    let player = try AVAudioPlayer(data: data)
+                    guard player.duration > 0, player.duration <= 86_401 else { throw JournalProblem.corrupt }
+                    player.delegate = self
+                    item = player
+                }
+                guard let item else { throw JournalProblem.corrupt }
+                try activate()
+                guard !lane.isCancelled else { return }
+                if data != nil, position > 0, position < 1 { item.currentTime = position * item.duration }
+                guard item.prepareToPlay() else { throw JournalProblem.corrupt }
+                guard !lane.isCancelled else { return }
+                guard item.play() else { throw JournalProblem.corrupt }
+                let duration = item.duration
+                DispatchQueue.main.async { self.track?.didStart(self, duration: duration) }
+            } catch {
+                finished(failed: true)
+            }
+        }
+    }
+
+    private func activate() throws {
+        guard !lane.isCancelled else { return }
+        let session = AVAudioSession.sharedInstance()
+        let prior = (session.category, session.mode, session.categoryOptions)
+        guard !lane.isCancelled else { return }
+        try session.setCategory(.playback, mode: .spokenAudio)
+        restore = {
+            guard session.category == .playback && session.mode == .spokenAudio else { return }
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            try? session.setCategory(prior.0, mode: prior.1, options: prior.2)
+        }
+        guard !lane.isCancelled else { return }
+        try session.setActive(true)
+    }
+
+    func pause(forDrag: Bool, paused: (@Sendable @MainActor (TimeInterval) -> Void)? = nil) {
+        lane.perform { [self] in
+            item?.pause()
+            if let paused, let time = item?.currentTime {
+                DispatchQueue.main.async { paused(time) }
+            }
+            if !forDrag {
+                restore?()
+                restore = nil
+            }
+        }
+    }
+
+    func seek(to fraction: CGFloat?, resume: Bool) {
+        lane.perform { [self] in
+            guard let item else { return }
+            if let fraction { item.currentTime = item.duration * fraction }
+            if resume, !lane.isCancelled, !item.play() { finished(failed: true) }
+        }
+    }
+
+    func sample(_ receive: @escaping @Sendable @MainActor (TimeInterval) -> Void) {
+        lane.perform { [self] in
+            let value = item?.currentTime ?? 0
+            DispatchQueue.main.async { receive(value) }
+        }
+    }
+
+    func stop() {
+        lane.cancel { [self] in
+            item?.delegate = nil
+            item?.stop()
+            item = nil
+            restore?()
+            restore = nil
+        }
+    }
+
+    private func finished(failed: Bool) {
+        DispatchQueue.main.async { self.track?.didFinish(self, failed: failed) }
+    }
+}
+
+extension JournalPlayer: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        finished(failed: !flag)
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        finished(failed: true)
+    }
+}
+
 @MainActor
-fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
+fileprivate final class JournalTrack: NSObject {
     static weak var current: JournalTrack?
     private weak var owner: JournalPlayback?
     private weak var output: JournalSound?
@@ -354,13 +449,17 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
     private(set) var position: CGFloat = 0
     private(set) var dragging: CGFloat?
     private(set) var loading: Task<Void, Never>?
+    private var primed: Task<Data, Error>?
+    private var indicator: Task<Void, Never>?
+    private(set) var waiting = false
     private(set) var failed = false
-    private var player: AVAudioPlayer?
-    private var restore: (() -> Void)?
+    private var player: JournalPlayer?
+    private lazy var startup = MotionTrace("Voice playback start")
     private var timer: CADisplayLink?
     private var resumeAfterDrag = false
-    var playing: Bool { player?.isPlaying == true || resumeAfterDrag }
-    var started: Bool { player != nil }
+    private var positionRevision = 0
+    private(set) var playing = false
+    var started: Bool { player != nil && loading == nil }
 
     init(_ body: JournalBody, store: JournalLocal, message: String? = nil,
          owner: JournalPlayback? = nil, writer: JournalWriter? = nil) {
@@ -374,11 +473,11 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
     }
 
     deinit {
+        primed?.cancel()
+        indicator?.cancel()
         loading?.cancel()
         timer?.invalidate()
-        player?.delegate = nil
         player?.stop()
-        restore?()
     }
 
     func attach(_ sound: JournalSound) {
@@ -389,6 +488,7 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
 
     func detach(_ sound: JournalSound) {
         guard output === sound else { return }
+        cancelPrime()
         output = nil
         timer?.invalidate()
         timer = nil
@@ -415,39 +515,76 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
         JournalSound.capture == nil && scene?.activationState == .foregroundActive
     }
 
+    // File reads and integrity checks can overlap the press. Keep audio
+    // session activation behind touch-up so scrolling over a play button
+    // never interrupts music. Limit speculative work on large recordings.
+    func prime() {
+        guard loading == nil, player == nil, primed == nil, JournalSound.capture == nil,
+              let source, source.size <= 2_097_152, let store else { return }
+        let staged = writer?.files[source.digest]
+        primed = Task { try await store.audioBytes(source, staged: staged) }
+    }
+
+    func cancelPrime() {
+        primed?.cancel()
+        primed = nil
+    }
+
+    private func finishWaiting() {
+        indicator?.cancel()
+        indicator = nil
+        waiting = false
+        startup.end()
+    }
+
     func play(from sound: JournalSound) {
+        defer { cancelPrime() }
         guard output === sound, !sound.isHidden, JournalSound.capture == nil, dragging == nil,
               let scene = sound.window?.windowScene, scene.activationState == .foregroundActive else { return }
         if loading != nil { stop(); return }
-        if let player, player.isPlaying {
-            player.pause()
-            restore?()
-            restore = nil
+        positionRevision &+= 1
+        if playing {
+            playing = false
+            // A paused cell may have been offscreen for several seconds.
+            // Publish its exact final sample unless a newer seek owns it.
+            let revision = positionRevision
+            player?.pause(forDrag: false) { [weak self] time in
+                guard let self, revision == positionRevision, duration > 0 else { return }
+                position = max(0, min(1, time / duration))
+                output?.update(force: true)
+            }
             controlsChanged()
             return
         }
         guard let source, let store else { return }
         select(in: scene)
         failed = false
+        startup.begin(in: sound)
         let staged = writer?.files[source.digest]
+        let needsData = player == nil
+        let pending = primed
+        primed = nil
+        indicator = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
+            guard let self, loading != nil else { return }
+            waiting = true
+            output?.controlsChanged()
+        }
         loading = Task { [weak self] in
             do {
-                if self?.player == nil {
-                    let data = try await store.audioBytes(source, staged: staged)
-                    guard !Task.isCancelled, let self, Self.current === self else { return }
-                    guard canPlay else { stop(); return }
-                    let item = try AVAudioPlayer(data: data)
-                    guard (0...86_401).contains(item.duration), item.duration > 0 else { throw JournalProblem.corrupt }
-                    duration = item.duration
-                    if position < 1 { item.currentTime = position * duration }
-                    item.delegate = self
-                    player = item
+                let data: Data?
+                if let pending {
+                    data = try await withTaskCancellationHandler {
+                        try await pending.value
+                    } onCancel: { pending.cancel() }
+                } else {
+                    data = needsData ? try await store.audioBytes(source, staged: staged) : nil
                 }
                 guard !Task.isCancelled, let self, Self.current === self else { return }
                 guard canPlay else { stop(); return }
-                loading = nil
-                try startPlayback()
-                controlsChanged()
+                let device = player ?? JournalPlayer(track: self)
+                player = device
+                device.start(data: data, position: position)
             } catch {
                 guard !Task.isCancelled, let self, Self.current === self else { return }
                 stop()
@@ -458,24 +595,29 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
         controlsChanged()
     }
 
-    private func startPlayback() throws {
-        let session = AVAudioSession.sharedInstance()
-        let prior = (session.category, session.mode, session.categoryOptions)
-        try session.setCategory(.playback, mode: .spokenAudio)
-        restore = {
-            guard session.category == .playback && session.mode == .spokenAudio else { return }
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
-            try? session.setCategory(prior.0, mode: prior.1, options: prior.2)
+    fileprivate func didStart(_ device: JournalPlayer, duration: TimeInterval) {
+        guard player === device else { return }
+        guard canPlay else { stop(); return }
+        finishWaiting()
+        self.duration = duration
+        loading = nil
+        playing = true
+        controlsChanged()
+    }
+
+    fileprivate func didFinish(_ device: JournalPlayer, failed: Bool) {
+        guard player === device else { return }
+        stop()
+        if failed {
+            self.failed = true
+            controlsChanged()
         }
-        try session.setActive(true)
-        guard player?.play() == true else { throw JournalProblem.corrupt }
     }
 
     private func controlsChanged() {
         timer?.invalidate()
         timer = nil
         guard let output else { return }
-        if let player, duration > 0 { position = max(0, min(1, player.currentTime / duration)) }
         output.controlsChanged()
         if playing, duration > 0 {
             // A weak display-link target keeps the player releasable. Match
@@ -493,12 +635,19 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
     @MainActor
     private final class PlaybackClock: NSObject {
         weak var track: JournalTrack?
+        private var pending = false
         @objc func tick(_ link: CADisplayLink) {
-            guard let track, let output = track.output, let player = track.player,
+            guard let track, let player = track.player, track.output != nil,
                   track.duration > 0 else { link.invalidate(); return }
-            guard track.dragging == nil else { return }
-            track.position = max(0, min(1, player.currentTime / track.duration))
-            output.update()
+            guard !pending, track.dragging == nil else { return }
+            pending = true
+            player.sample { [weak self, weak link] time in
+                guard let self, let link, let track = self.track else { return }
+                pending = false
+                guard track.timer === link, track.dragging == nil else { return }
+                track.position = max(0, min(1, time / track.duration))
+                track.output?.update()
+            }
         }
     }
 
@@ -510,8 +659,8 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
         switch state {
         case .began, .changed:
             if state == .began {
-                resumeAfterDrag = player?.isPlaying == true
-                player?.pause()
+                resumeAfterDrag = playing
+                if playing { player?.pause(forDrag: true) }
             }
             dragging = fraction
         case .ended, .cancelled, .failed:
@@ -519,37 +668,44 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
                 // Remember a silent seek across reuse without interrupting a
                 // different recording that is playing or paused.
                 if Self.current == nil, owner != nil { select(in: scene) }
+                positionRevision &+= 1
                 position = fraction
-                player?.currentTime = duration * fraction
             }
-            finishDrag()
+            finishDrag(seek: state == .ended ? fraction : nil)
         default: return
         }
         sound.update(force: true)
     }
 
-    private func finishDrag() {
+    private func finishDrag(seek: CGFloat? = nil) {
         dragging = nil
-        guard resumeAfterDrag else { return }
-        resumeAfterDrag = false
-        if !canPlay || player?.play() != true { stop() }
+        defer { resumeAfterDrag = false }
+        guard !resumeAfterDrag || canPlay else { stop(); return }
+        if seek != nil || resumeAfterDrag {
+            player?.seek(to: seek, resume: resumeAfterDrag)
+            // Invalidate any pending pre-seek progress sample.
+            if playing { controlsChanged() }
+        }
     }
 
     @objc func stop() {
+        positionRevision &+= 1
         NotificationCenter.default.removeObserver(self)
         if owner?.active === self { owner?.active = nil }
         scene = nil
         resumeAfterDrag = false
-        loading?.cancel()
-        loading = nil
-        player?.delegate = nil
+        cancelPrime()
+        if let loading {
+            loading.cancel()
+            self.loading = nil
+            finishWaiting()
+        }
+        playing = false
         player?.stop()
         player = nil
         position = 0
         dragging = nil
         failed = false
-        restore?()
-        restore = nil
         if Self.current === self { Self.current = nil }
         controlsChanged()
     }
@@ -561,25 +717,6 @@ fileprivate final class JournalTrack: NSObject, AVAudioPlayerDelegate {
            event.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt != AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { return }
         Task { @MainActor [weak self] in
             if let self, Self.current === self { stop() }
-        }
-    }
-
-    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        finished(player, failed: !flag)
-    }
-
-    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        finished(player, failed: true)
-    }
-
-    nonisolated private func finished(_ player: AVAudioPlayer, failed: Bool) {
-        Task { @MainActor [weak self, weak player] in
-            guard let self, let player, player === self.player else { return }
-            stop()
-            if failed {
-                self.failed = true
-                controlsChanged()
-            }
         }
     }
 }

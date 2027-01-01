@@ -6,6 +6,9 @@ base=$(cd "$(dirname "$0")/.." && pwd)
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 test=$(mktemp -d "$out/apple-test.XXXXXX")
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
+    "$base/apple/JournalAudio.swift" "$base/tests/JournalAudioTests.swift" -o "$test/JournalAudio"
+"$test/JournalAudio"
+xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \
     "$base/apple/NoteTypography.swift" "$base/tests/NoteTypographyTests.swift" -o "$test/Typography"
 "$test/Typography"
 xcrun swiftc -swift-version 5 -warnings-as-errors -module-cache-path "$out/modules" \

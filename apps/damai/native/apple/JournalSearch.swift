@@ -85,7 +85,7 @@ struct JournalPassage {
     init?(_ entry: JournalEntry, query: String) {
         let body = entry.body
         guard body.kind != .document else { return nil }
-        let speech = body.transcript ?? ""
+        let speech = entry.transcript ?? ""
         if var caption = JournalSnippet.messageRange(in: body.text, query: query) {
             if !speech.isEmpty { caption.location += speech.utf16.count + 2 }
             range = caption
@@ -120,7 +120,7 @@ extension JournalLocal {
             if !query.isEmpty {
                 let body = entry.body
                 var fields: [(String?, JournalSearchHit.Source)] = [
-                    (body.title, .heading), (body.text, .body), (body.label, .heading), (body.transcript, .body)
+                    (body.title, .heading), (body.text, .body), (body.label, .heading), (entry.transcript, .body)
                 ]
                 for (index, photo) in (body.photos ?? []).enumerated() {
                     fields.append((photo.name, .photo(index)))
