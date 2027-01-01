@@ -117,3 +117,19 @@ test("indented code preserves exact whitespace in multiline strings", async () =
   const source = '    x="""foo  \n    bar    \n    """\n';
   expect(await formatted(source, "markdown")).toBe(source);
 });
+
+test("format 400 functions without replacing their identifiers or braces", async () => {
+  const code = Array.from(
+    { length: 400 },
+    (_, i) => "export function level" + i + "(x:number){return x>" + i + "}",
+  ).join("\n");
+  const result = await formatSource({ source: code, language: "ts", prefix: "", tabWidth: 2 });
+  if ("error" in result) throw Error(result.error);
+  expect(result.edits).toHaveLength(2400);
+  expect(result.edits.every((e) => e.from === e.to && /^[\s;]+$/.test(e.insert))).toBe(true);
+  const output = EditorState.create({ doc: code })
+    .update({ changes: result.edits })
+    .state.doc.toString();
+  expect(output).toContain("return x > 399;");
+  expect(await formatted(output, "ts")).toBe(output);
+});

@@ -1,4 +1,5 @@
-import { diffChars } from "diff";
+import { parsers } from "./format-languages";
+import { formatEdits, type Edit } from "./format-edits";
 import { format, loadOxfmt } from "./oxfmt";
 
 export type FormatRequest = {
@@ -8,35 +9,7 @@ export type FormatRequest = {
   tabWidth: number;
   prefix: string;
 };
-export type Edit = { from: number; to: number; insert: string };
 export type FormatResult = { edits: Edit[] } | { error: string };
-
-const parsers = new Map([
-  ["javascript", "js"],
-  ["typescript", "ts"],
-  ["md", "markdown"],
-  ["yml", "yaml"],
-]);
-for (const language of [
-  "js",
-  "jsx",
-  "mjs",
-  "cjs",
-  "ts",
-  "tsx",
-  "mts",
-  "cts",
-  "json",
-  "jsonc",
-  "json5",
-  "css",
-  "scss",
-  "less",
-  "html",
-  "markdown",
-  "yaml",
-])
-  parsers.set(language, language);
 
 export async function formatSource({
   source,
@@ -64,24 +37,8 @@ export async function formatSource({
   if (output === source) return { edits: [] };
   // Keep the original character IDs and positions of unchanged spans in
   // split panes and in Loro. Never fall back to overwriting the whole note.
-  const diff = diffChars(source, output, { timeout: 800, maxEditLength: 8192 });
-  if (!diff) return { error: "Too many changes at once. Try formatting one code block." };
-  const edits: Edit[] = [];
-  let at = 0;
-  for (const part of diff) {
-    if (part.added || part.removed) {
-      let last = edits.at(-1);
-      if (!last || last.to !== at) {
-        last = { from: at, to: at, insert: "" };
-        edits.push(last);
-      }
-      if (part.added) last.insert += part.value;
-      else {
-        at += part.value.length;
-        last.to = at;
-      }
-    } else at += part.value.length;
-  }
+  const edits = formatEdits(source, output);
+  if (!edits) return { error: "Too many changes at once. Try formatting one code block." };
   return { edits };
 }
 
