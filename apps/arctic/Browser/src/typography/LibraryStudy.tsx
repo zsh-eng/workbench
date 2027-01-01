@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   useMatch,
+  useParams,
   useLocation,
   Navigate,
   useNavigate,
@@ -22,11 +23,18 @@ import {
 import type { Position } from "../place";
 import { positions, useReadingPosition } from "../position";
 import { useReadingClock } from "../reading";
-import { queueIds, shelfRecords, outcome } from "../shelfSync";
+import { queueIds, shelfRecords, outcome, setOutcome } from "../shelfSync";
 import { articleText } from "../text";
+import { useDesk } from "../Desk";
+import {
+  ArticleDetails,
+  Missing,
+  ReaderKeys,
+  ArticleOpening,
+} from "./ArticleTools";
 import { Study } from "./Study";
 import { Shelf } from "./Shelf";
-import { usePageTitle } from "../ui";
+import { useActions, usePageTitle } from "../ui";
 
 function Tracking({
   id,
@@ -51,11 +59,6 @@ function Tracking({
     finding,
   });
   useReadingClock(session, url, true);
-  useEffect(() => {
-    void session.arctic
-      .edit("library/" + id, edits.visit())
-      .then(() => session.syncSoon(5000), reportError);
-  }, [session, id]);
   return null;
 }
 
@@ -72,18 +75,43 @@ export function Component() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const notebook = params.get("view") === "highlights";
-  const current = params.get("article") ?? "";
+  const { id } = useParams();
+  const desk = useDesk();
+  const actions = useActions();
+  const location = useLocation();
+  const { from, passage, tag, find } = (location.state ?? {}) as {
+    from?: string;
+    passage?: string;
+    tag?: string;
+    find?: { query: string; sensitive: boolean };
+  };
+  const current = id ?? params.get("article") ?? "";
+  const back = () => {
+    if (from && location.key !== "default") void navigate(-1);
+    else void navigate(from ?? "/");
+  };
   const restoring = useRestoring();
   const places = useDerived(session.reading, positions);
   const records = useDerived(session.reading, shelfRecords);
   const library = useArticles();
-  const articles = library.filter((a) => a.saved && (shelf || a.copy));
+  const articles = library.filter((a) =>
+    shelf ? a.saved || a.id === current : a.saved && a.copy,
+  );
   const active = articles.find((a) => a.id === current);
+  // Opening a link counts as a visit even before the text arrives.
+  const visit = shelf ? active?.id : undefined;
+  useEffect(() => {
+    if (visit)
+      void session.arctic
+        .edit("library/" + visit, edits.visit())
+        .then(() => session.syncSoon(5000), reportError);
+  }, [session, visit]);
   const annotations = useAnnotations();
-  const passage = (useLocation().state as { passage?: string } | null)?.passage;
+
+  const activeUrl = active?.url;
   const marks = useMemo(
-    () => annotations.filter((a) => a.articleURL === active?.url && a.quote),
-    [annotations, active?.url],
+    () => annotations.filter((a) => a.articleURL === activeUrl && a.quote),
+    [annotations, activeUrl],
   );
   usePageTitle(
     active?.title ??
@@ -96,7 +124,7 @@ export function Component() {
     return text.html;
   };
   // Bookmarks created by the classic library include folder filters.
-  if (shelf && (params.has("topic") || params.has("q")))
+  if (shelf && !id && (params.has("topic") || params.has("q")))
     return <Navigate replace to={"/library?" + params.toString()} />;
   if (shelf) sortFolder(articles, "saved");
   const samples = articles.map(
@@ -127,20 +155,21 @@ export function Component() {
   // Keep Shelf mounted during first sync so opening a result preserves search.
   let pending: string | undefined;
   if (active && opening && navigator.onLine) pending = "Finding your place…";
-  else if (active && !active.copy) {
-    if (!waitingForCopies)
-      return (
-        <Navigate
-          replace
-          to={"/read/" + active.id}
-          state={{
-            from: notebook ? "/highlights" : "/shelf",
-            passage: passage?.startsWith("note:") ? undefined : passage,
-          }}
-        />
-      );
+  else if (active && !active.copy && waitingForCopies)
     pending = "Opening article…";
-  }
+  if (id && !active)
+    return (
+      <div className="quiet-page">
+        <button className="button" onClick={back}>
+          Back to library
+        </button>
+        <p role="status">
+          {syncing || restoring
+            ? "Opening the article…"
+            : "This article is not in your library."}
+        </p>
+      </div>
+    );
   const decisions = Object.fromEntries(
     articles.map((a) => [
       a.id,
@@ -159,6 +188,71 @@ export function Component() {
         session,
         library,
         pending,
+        tag,
+        find,
+        returnToArticle:
+          current === "settings" && from?.startsWith("/read/")
+            ? back
+            : undefined,
+        findOnShelf: id
+          ? (query, sensitive) =>
+              void navigate("/shelf", { state: { find: { query, sensitive } } })
+          : undefined,
+        reader: active && {
+          article: active,
+          missing: !active.copy ? <Missing article={active} /> : undefined,
+          opening: (body) => <ArticleOpening article={active} body={body} />,
+          details: <ArticleDetails article={active} />,
+          save: active.saved ? undefined : () => void actions.save(active),
+          remove: () => {
+            void actions.remove(active);
+            if (desk) desk.afterLeave();
+            else
+              void setParams(notebook ? { view: "highlights" } : {}, {
+                replace: true,
+              });
+          },
+          back: id ? back : undefined,
+          next: desk?.next,
+          search: id
+            ? (tag) => void navigate("/shelf", { state: { tag } })
+            : undefined,
+          // Leaving the route unmounts Shelf. Use the global Undo toast and
+          // keep the original folder order for Finish & next.
+          decide: desk
+            ? async (status, advance) => {
+                if (active.archived && status !== "saved") {
+                  try {
+                    await setOutcome(session, active.id, status);
+                  } catch (error) {
+                    reportError(error);
+                    return;
+                  }
+                } else if (
+                  !(await actions.archive(
+                    active,
+                    status === "finished" || status === "dnf"
+                      ? status
+                      : undefined,
+                  ))
+                )
+                  return;
+                if (advance) desk.step(1);
+                else back();
+              }
+            : undefined,
+          step: desk ? () => desk.step(1) : undefined,
+          keys: (
+            <ReaderKeys
+              article={active}
+              back={
+                id
+                  ? back
+                  : () => void setParams(notebook ? { view: "highlights" } : {})
+              }
+            />
+          ),
+        },
         notebook,
         showNotebook: (show) =>
           void setParams(show ? { view: "highlights" } : {}, {
@@ -194,20 +288,14 @@ export function Component() {
       current={current}
       passage={passage}
       navigate={(id, replace, passage, keepNotebook = notebook) => {
-        // A link can arrive before its copy on a new device. Keep the
-        // shelf and search mounted until we know whether it has text.
-        const target = articles.find((a) => a.id === id);
-        if (
-          id &&
-          id !== "settings" &&
-          (!target || (!target.copy && !waitingForCopies))
-        ) {
-          void navigate("/read/" + id, {
-            state: {
-              from: notebook ? "/highlights" : "/shelf",
-              passage: passage?.startsWith("note:") ? undefined : passage,
-            },
-          });
+        if (desk) {
+          if (!id) back();
+          else if (id === "settings")
+            void navigate("/shelf?article=settings", {
+              state: { from: location.pathname },
+            });
+          else
+            void navigate("/read/" + id, { replace, state: { from, passage } });
           return;
         }
         void setParams(

@@ -14,7 +14,14 @@ import { ArticleLinks } from "./ArticleLinks";
 import type { Sample } from "./Study";
 import type { Annotation } from "../annotations";
 import { Popover } from "@base-ui/react/popover";
-import { ArrowRight, Check, ChevronDown, Ellipsis, Hash, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Ellipsis,
+  Hash,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 
 export type Outcome = "saved" | "finished" | "dnf" | "archived";
@@ -162,6 +169,8 @@ export function RemoveFromLibrary({ remove }: { remove: () => void }) {
 }
 
 export function ReadingMenu({
+  details,
+  save,
   remove,
   article,
   queuePosition,
@@ -174,6 +183,8 @@ export function ReadingMenu({
   search,
 }: {
   remove?: () => void;
+  details?: React.ReactNode;
+  save?: () => void;
   actions: Actions;
   article: Sample;
   queuePosition: number;
@@ -215,27 +226,41 @@ export function ReadingMenu({
             {!notes ? (
               <>
                 <ArticleLinks article={article} close={() => setOpen(false)} />
-                {status === "saved" && (
+                {!save && status === "saved" && (
                   <button onClick={toggleQueue}>
                     {queuePosition ? <QueueRemove /> : <QueueAdd />}
                     {queuePosition ? "Remove from queue" : "Add to queue"}
                     {queuePosition > 0 && <span>#{queuePosition}</span>}
                   </button>
                 )}
-                <Favourite actions={actions} />
+                {save ? (
+                  <button
+                    onClick={() => {
+                      setOpen(false);
+                      save();
+                    }}
+                  >
+                    <SavedBook />
+                    Save to library
+                  </button>
+                ) : (
+                  <Favourite actions={actions} />
+                )}
                 {highlights.length > 0 && (
                   <button onClick={() => showNotes(true)}>
                     <Marker />
                     Highlights<span>{highlights.length}</span>
                   </button>
                 )}
-                <OutcomeChoices
-                  status={status}
-                  setOutcome={(value) => {
-                    setOpen(false);
-                    setOutcome(value);
-                  }}
-                />
+                {!save && (
+                  <OutcomeChoices
+                    status={status}
+                    setOutcome={(value) => {
+                      setOpen(false);
+                      setOutcome(value);
+                    }}
+                  />
+                )}
                 {tags.length > 0 && (
                   <div className="decision-group">
                     {tags.map((tag) => (
@@ -246,6 +271,7 @@ export function ReadingMenu({
                     ))}
                   </div>
                 )}
+                {details}
                 {remove && (
                   <RemoveFromLibrary
                     remove={() => {

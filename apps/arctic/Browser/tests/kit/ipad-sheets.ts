@@ -49,7 +49,7 @@ async function swipeAway(page: Page, context: BrowserContext, name: string) {
 
 /**
  * agent-kit `--steps`, after `account.ts`: opens the article's menu and
- * swipes it away, then opens the article and its Text and theme sheet, and
+ * swipes it away, then opens the article and its Typography sheet, and
  * swipes that away. A window narrower than 600 px shows them as sheets.
  */
 export default async function ipadSheets({ page, context }: KitContext) {
@@ -64,10 +64,10 @@ export default async function ipadSheets({ page, context }: KitContext) {
     .click();
   await page.locator(".prose").getByText("Paragraph 12.").waitFor();
   await page
-    .getByRole("toolbar", { name: "Article" })
-    .getByRole("button", { name: "Text and theme" })
+    .getByRole("navigation", { name: "Reading controls" })
+    .getByRole("button", { name: "Typography" })
     .click();
   await rested(page);
   await page.waitForTimeout(500);
-  await swipeAway(page, context, "Text and theme");
+  await swipeAway(page, context, "Typography");
 }

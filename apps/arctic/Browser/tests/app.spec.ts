@@ -134,7 +134,9 @@ test("saves article text from files and reads it; refuses previews and strangers
   const file = await (
     await context.request.get(
       `${API}/api/apps/arctic-content/files/${record.file}`,
-      { headers: { "X-Sync-Scope": scope } },
+      {
+        headers: { "X-Sync-Scope": scope },
+      },
     )
   ).text();
   expect(file).toContain("Paragraph 12.");
@@ -143,7 +145,7 @@ test("saves article text from files and reads it; refuses previews and strangers
   await page.goto("/library");
   await page.locator(TITLE, { hasText: "How sea ice keeps time" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
-  await expect(page.locator(".byline")).toContainText("Ann Lee");
+  await expect(page.locator(".study-source")).toContainText("Ann Lee");
 });
 
 test("archive and favourite write records in the phone's format and keep its fields", async ({
@@ -160,16 +162,19 @@ test("archive and favourite write records in the phone's format and keep its fie
   await expect(page.locator(".card")).toHaveCount(2);
 
   await page.locator(TITLE, { hasText: "How sea ice keeps time" }).click();
-  await expect(page.locator(".article-title")).toHaveText(
+  await expect(page.locator(".study-sheet > h1")).toHaveText(
     "How sea ice keeps time",
   );
   await page.keyboard.press("f");
+  await page.getByRole("button", { name: "Article actions" }).click();
   await expect(
-    page.getByRole("button", { name: "Favourite" }).first(),
+    page.getByRole("button", { name: "Remove from Favourites" }),
   ).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".decision-menu")).toHaveCount(0);
   await page.keyboard.press("e");
   // In a wide window the list is beside the article: the next one opens.
-  await expect(page.locator(".article-title")).toHaveText(
+  await expect(page.locator(".study-sheet > h1")).toHaveText(
     "The tundra in winter",
   );
   await expect(page.locator(".toast")).toContainText("Archived");

@@ -32,17 +32,15 @@ test("a sheet whose code failed to load opens on the next tap", async ({
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = page
-    .getByRole("toolbar", { name: "Article" })
-    .getByRole("button", { name: "Text and theme" });
+    .getByRole("navigation", { name: "Reading controls" })
+    .getByRole("button", { name: "Typography" });
   await text.click();
   await expect(page.locator(".toast")).toContainText("could not open");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   offline = false;
   await text.click();
-  await expect(
-    page.getByRole("dialog", { name: "Text and theme" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Typography" })).toBeVisible();
 });
 
 test("Undo takes archives back, from the toast, with ⌘Z, and several at once", async ({
@@ -201,11 +199,11 @@ test("a sheet closes every way, from each place it rests, without an error", asy
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = page
-    .getByRole("toolbar", { name: "Article" })
-    .getByRole("button", { name: "Text and theme" });
+    .getByRole("navigation", { name: "Reading controls" })
+    .getByRole("button", { name: "Typography" });
   for (const full of [false, true])
     for (const way of Object.keys(ways)) {
-      const sheet = await open(text, "Text and theme");
+      const sheet = await open(text, "Typography");
       if (full) {
         await drag(sheet, -800);
         await expect(

@@ -41,7 +41,7 @@ import {
   type Folder,
 } from "./articles";
 import { updateSettings, useSettings } from "./settings";
-import { Choice } from "./SettingsPage";
+import { Choice } from "./Preferences";
 import { AddLinkButton, isFresh, LinkDock, usePasteToSave } from "./AddLink";
 import { useTextFetch } from "./fetch-text";
 import { useReservedPictures } from "./links";

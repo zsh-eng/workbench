@@ -26,6 +26,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { Sheet, useCompact } from "../surface";
 import { copyLink } from "./ArticleLinks";
 import { useReadingBar } from "../useReadingBar";
 import {
@@ -231,6 +232,60 @@ function Controls({
   themes?: Parameters<typeof Themes>[0];
 }) {
   const [showThemes, switchPanel] = useState(false);
+  const [open, setOpen] = useState(false);
+  const compact = useCompact();
+  const panel = (
+    <>
+      {" "}
+      {themes && (
+        <div className="reader-sections" role="group" aria-label="Appearance">
+          <button aria-pressed={!showThemes} onClick={() => switchPanel(false)}>
+            Type
+          </button>
+          <button aria-pressed={showThemes} onClick={() => switchPanel(true)}>
+            Themes
+          </button>
+        </div>
+      )}
+      {themes && showThemes ? (
+        <ThemeChoices {...themes} />
+      ) : (
+        <TypeEditor name={name} value={value} change={change} />
+      )}
+    </>
+  );
+  if (compact && themes && location.protocol !== "file:")
+    return (
+      <>
+        <button
+          className="study-aa"
+          aria-label="Typography"
+          aria-expanded={open}
+          onClick={() => {
+            switchPanel(false);
+            setOpen(true);
+          }}
+        >
+          Aa
+        </button>
+        <Sheet
+          isOpen={open}
+          onOpenChange={setOpen}
+          title="Typography"
+          dim={false}
+          snapPoints={["min(46dvh, 100%)"]}
+        >
+          <div
+            className={
+              "study-menu type-sheet reader-options " +
+              (showThemes ? "theme-menu" : "type-palette")
+            }
+          >
+            {panel}
+          </div>
+        </Sheet>
+      </>
+    );
   return (
     <Popover.Root
       onOpenChange={(open) => {
@@ -256,31 +311,7 @@ function Controls({
             }
             aria-label="Typography"
           >
-            {themes && (
-              <div
-                className="reader-sections"
-                role="group"
-                aria-label="Appearance"
-              >
-                <button
-                  aria-pressed={!showThemes}
-                  onClick={() => switchPanel(false)}
-                >
-                  Type
-                </button>
-                <button
-                  aria-pressed={showThemes}
-                  onClick={() => switchPanel(true)}
-                >
-                  Themes
-                </button>
-              </div>
-            )}
-            {themes && showThemes ? (
-              <ThemeChoices {...themes} />
-            ) : (
-              <TypeEditor name={name} value={value} change={change} />
-            )}
+            {panel}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -513,6 +544,9 @@ function Picker({
 const host = (a: Sample) => new URL(a.url).hostname.replace(/^www\./, "");
 
 type Library = {
+  missing?: React.ReactNode;
+  opening?: (body: string) => React.ReactNode;
+  feature?: boolean;
   backLabel?: string;
   back: () => void;
   place?: Position;
@@ -558,11 +592,13 @@ function Page({
   // A new page samples the checkpoint once. Changing fonts or receiving
   // a newer checkpoint must not move a page that is already open.
   const initial = useRef(library);
-  const notes = useTypeset(prose, body ?? undefined, false);
+  const notes = useTypeset(prose, body ?? undefined, !!library?.feature);
   const gallery = useArticleGallery(prose, body ?? undefined);
   const [attempt, retry] = useState(0);
   const load = useEffectEvent(read);
+  const missing = !!library?.missing;
   useEffect(() => {
+    if (missing) return;
     let current = true;
     load(sample.id).then(
       (html) => {
@@ -575,7 +611,7 @@ function Page({
     return () => {
       current = false;
     };
-  }, [sample.id, attempt]);
+  }, [sample.id, attempt, missing]);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [sample.id]);
@@ -616,7 +652,10 @@ function Page({
     };
   }, [body]);
   useLayoutEffect(() => {
-    if (body) ready(true);
+    if (body) {
+      performance.mark("arctic:text");
+      ready(true);
+    }
   }, [body, ready]);
   useLayoutEffect(() => {
     // Reserve both gutters even if only the right one carries notes.
@@ -659,30 +698,32 @@ function Page({
           </button>
         )}
       </div>
-      {body === undefined ? (
-        <p role="status">Opening…</p>
-      ) : body === null ? (
-        <div className="missing">
-          <p role="alert">This copy could not be opened.</p>
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              setBody(undefined);
-              retry((count) => count + 1);
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      ) : (
-        <div
-          ref={prose}
-          className="prose"
-          dangerouslySetInnerHTML={{ __html: body }}
-          onClick={followFootnote}
-        />
-      )}
+      {body && library?.opening?.(body)}
+      {library?.missing ??
+        (body === undefined ? (
+          <p role="status">Opening…</p>
+        ) : body === null ? (
+          <div className="missing">
+            <p role="alert">This copy could not be opened.</p>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setBody(undefined);
+                retry((count) => count + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div
+            ref={prose}
+            className="prose"
+            dangerouslySetInnerHTML={{ __html: body }}
+            onClick={followFootnote}
+          />
+        ))}
       {body && library?.after}
       <PassageLayer
         {...marks}
@@ -819,11 +860,11 @@ export function StudyReader({
   // direction. The automatic jump is not a downward reading gesture.
   const [finding, find] = useState(!!library?.jump);
   const [initialJump, forget] = useState(library?.jump);
-  const [loaded, setLoaded] = useState(!library?.resume);
+  const [loaded, setLoaded] = useState(false);
   const bar = useReadingBar<HTMLElement>(
     sample.id,
     false,
-    autoHide && loaded && !finding,
+    autoHide && (!library?.resume || loaded) && !finding,
   );
   const hasLibrary = !!library;
   useLayoutEffect(() => {
@@ -865,6 +906,7 @@ export function StudyReader({
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
     if (
       library &&
+      loaded &&
       !e.defaultPrevented &&
       !e.altKey &&
       !document.querySelector("dialog[open],.study-menu,.passage-bar") &&
@@ -881,6 +923,26 @@ export function StudyReader({
       );
       field?.focus({ preventScroll: true });
       field?.select();
+      return;
+    }
+    if (
+      library &&
+      loaded &&
+      !e.defaultPrevented &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      ["-", "+", "="].includes(e.key) &&
+      !(e.target as Element).closest(
+        "input,textarea,select,[contenteditable],[role=dialog]",
+      ) &&
+      !document.querySelector(
+        "dialog[open],.article-find,.detent-sheet-overlay",
+      )
+    ) {
+      e.preventDefault();
+      const size = v.size + (e.key === "-" ? -1 : 1);
+      if (size >= 15 && size <= 26) update(name, { ...v, size });
       return;
     }
     const next = names[Number(e.key) - 1];
@@ -943,6 +1005,7 @@ export function StudyReader({
           {library && (
             <button
               type="button"
+              disabled={!loaded}
               aria-label="Find in article"
               title="Find in article"
               onClick={() => {

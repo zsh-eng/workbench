@@ -79,8 +79,8 @@ Arctic opens **Reading shelf** at `/`. Existing `/shelf` bookmarks still work.
 Settings includes sync, account controls and **Classic library** (`/library`).
 Long press an article or right-click it for queue, favourite and reading actions.
 Tap an article image, including a linked image, to browse the pictures in
-order. Swipe or use the arrow keys. Links without a copy open
-in the regular reader. The shelf starts with saved, unarchived articles.
+order. Swipe or use the arrow keys. Links without text stay open while Arctic fetches a copy.
+If the fetch fails, the page offers the original and **Keep a copy**. The shelf starts with saved, unarchived articles.
 All article lists, including search, show available thumbnails. New links
 reserve space for a cover while the preview loads. The queue and
 **Compact list** keep text rows. Continue reading shows up to three
@@ -427,10 +427,8 @@ suits its hands:
   controls keep the field focused on mousedown, because Safari on iOS sends a
   mousedown for each tap, even when pointerdown is cancelled. Chromium does
   not, so check changes to the dock in the iOS Simulator.
-  The library is a list by default. The reader has no top bar: one toolbar at
-  the bottom holds Back, Notes, Text, Favourite, Archive and More, and steps
-  down while you read on. A selection turns that toolbar into the highlight
-  bar, clear of the system's selection menu.
+  The library is a list by default. The reader has the same controls as the
+  shelf. Aa opens a sheet so type changes are visible above it.
 - **Wide** (840 px and wider, the expanded class, in a window 480 px or
   taller, so not a phone on its side). The library is one column on the
   desk (`src/Index.tsx`, `src/calm.css`): a top line with Inbox, Favourites
@@ -461,66 +459,36 @@ headlines in whole rows. Its pictures show how far this browser has read
 each article. [docs/MAGAZINE.md](docs/MAGAZINE.md) has the design, its
 references and its sizes.
 
-**Reading.** In a wide window an article is a sheet on the desk, and its
-bar holds Back, Notes, Aa, Favourite, More and **Done**. An article keeps the
-run it was opened from (`src/Desk.tsx`: its folder, topic and search, in the
-library's order), so finishing one leads to the next without the list: the
-end of the article offers **Done, next**, and the next article waits below the
-sheet, its top showing like the next page in a pile. Done (or `E`) archives
-this one and opens that one; the next sheet (or `N`) opens it and leaves this
-one where it is; `J` and `K` step through the run. After the last one, Done
-returns to the list. An archived article keeps its place in the run until
-another opens.
+**Reading.** The shelf, Classic library, History, search, highlights and
+bookmarks at `/read/:id` use [the same reader](src/typography/Study.tsx).
+[LibraryStudy](src/typography/LibraryStudy.tsx) supplies the account, article,
+notes and reading position. Opening a History entry leaves it unsaved until
+you choose **Save to library**.
 
-**The opening.** Above the text, the site's icon and name, the title, the
-description (unless the text opens with it) and a byline: the author, then
-the minutes and the day it was saved, parted by hairlines, in Geist (or the
-author in the reading serif's italic). A long read (10 minutes or more) with
-a title of at most 90 characters opens as a magazine feature: the title
-centred, with room above it and below, and the author on a line of their
-own. Titles are discreet: 34 px at most in the usual opening, and a
-feature's is only a step larger, its size following its length
-(`titleLength` in `src/Reader.tsx`): up to 32 characters it reaches 40 px, up
-to 60 it reaches 36 px, and longer ones 32 px (30, 28 and 26 px on a phone).
-So a feature title takes at most three lines in a wide window and four on a
-phone, and a long word breaks rather than runs off the sheet. The text
-itself stays ragged right. A title's publisher suffix that names the
-site ("| Internals for Interns" on internals-for-interns.com) is dropped, as
-on the phone, and becomes the site's name wherever the article shows its
-source: the opening, the list's rows and the next sheet. Nothing new is
-synced for it; the name comes from the title each time.
+From a Classic folder, [Desk](src/Desk.tsx) keeps the folder order and
+filters. **Finish & next** advances within that list. From the shelf it
+advances through the queue. **Back** returns to the originating view.
+
+**The opening.** The title is followed by the author, a link to the publisher
+and Copy link. **Article actions** holds the publication date, estimated
+reading time, date saved and recorded reading time when available. A description
+that repeats the opening is omitted.
 
 **Finishing touches** (`src/typeset.ts`) are attributes on the text's own
 elements, so the text never changes and passages keep their places. A
 picture with no words beside it reaches past the measure in a wide window,
-and its caption stays small and grey. A feature's first paragraph opens with
-a three-line initial in a serif (Iowan Old Style, or the reading serif when
-one is chosen), when it is long enough and starts with a letter. The last
-paragraph ends with a small glacier mark. A footnote's mark stays in the
-page: in a window 1,200 px or wider its note sits in the margin beside it,
-as a sidenote, and following the mark lights the note; the list at the end
-is hidden once every note is in the margin. Narrower windows scroll to the
-note in that list, set small under the text.
+and its caption stays small and grey. For a long article with a short title,
+a sufficiently long opening paragraph gets a drop cap.
 
-**Notes in the margin** (`src/Margin.tsx`). In a window 1,200 px or wider a
-passage with a note has a card beside the sheet at its height, as comments
-sit beside a document; the sheet steps left to leave them a column, and stays
-centred while no passage has one. A card steps down when the one above runs
-long. Choosing a highlight, or the bar's note button, opens its card to write
-in; pointing at a card deepens its passage's ink. Narrower windows keep the
-note in the passage's bar.
+**Notes in the margin** ([Margin](src/Margin.tsx)). When the reading width
+leaves enough room, footnotes and notes on highlights sit beside the article.
+The article stays centred. Narrow windows keep notes in the passage bar and
+footnotes at the end.
 
 **⌘K** (`src/Palette.tsx`) is one field for nearly everything: articles by
 title or site (first, up to 12), the folders and pages, light or dark, and
 what the page in view adds (`usePaletteCommands`; an article adds next and
 previous).
-
-**Typography** is Med's. Text reads in Geist at 18 px, ragged right, with
-`text-wrap: pretty`; titles are set tight (-0.035em, Med's heading
-tracking), and the source line and byline are in Geist, small and grey. The Aa panel
-and Settings still offer the platform serif and Iowan Old Style, justified or
-not. Settings saved before this type (version 2 of `arctic:settings`) give up
-their type fields once, so the new defaults apply.
 
 **The minimap** (`Minimap` in `src/Passages.tsx`) marks each highlight on the
 window's right edge in its colour, and the headings on the left, at their
@@ -562,19 +530,10 @@ their places and the card fades (`src/motion.ts`); only on-screen cards take
 part. Bars slide away while reading down. With reduced motion, changes are
 instant.
 
-The reader sets 18 px text on a 640 px measure and hides its bar while you
-read down. It shows the cover image once: when the text starts with the same
-picture (through an image proxy or at another size, `src/text.ts`), or with
-any picture under a Substack quote card, the text's own image and caption take
-the cover's place.
-
-**Settings** (`/settings`, and the **Aa** panel in the reader) follow Reader's:
-they belong to the browser (`src/settings.ts`, localStorage). Appearance is
-System, Light or Dark; a theme is a pair of palettes: Arctic (neutral), Flexoki
-(warm paper and ink) and Night (Arctic by day, black by night).
-`public/appearance.js` applies the theme before the first paint. Reading
-settings are the font (Geist, `ui-serif`, or Iowan Old Style), size, line
-spacing, width and alignment.
+The reader uses the shelf's Daily preset by default. Both settings pages
+and Aa share the same typography preferences. The Classic library keeps
+its own layout and appearance. The reader shows each cover once, keeping
+the article's own image and caption when the text opens with the cover.
 
 Shortcuts: `⌘K` finds an article or runs a command, `/` searches, `G` then
 `1` to `4` goes to a folder, `⌘V` saves a copied link, and `⌘Z` takes back a

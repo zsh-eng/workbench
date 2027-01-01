@@ -628,31 +628,6 @@ img.favicon {
   margin: 0 auto;
   padding: 40px var(--gutter) 140px;
 }
-.article-source {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--ui);
-  font-size: 14px;
-  color: var(--fg-2);
-  text-decoration: none;
-}
-.article-source img {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-}
-a.article-source:hover {
-  color: var(--fg);
-}
-.article-title {
-  margin: 18px 0 0;
-  font-size: clamp(31px, 2.6vw + 18px, 46px);
-  font-weight: 720;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
-}
 .dek {
   margin: 16px 0 0;
   font-size: 21px;
@@ -660,15 +635,6 @@ a.article-source:hover {
   letter-spacing: -0.01em;
   color: var(--fg-2);
   text-wrap: pretty;
-}
-.byline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin-top: 22px;
-  font-family: var(--ui);
-  font-size: 14px;
-  color: var(--fg-2);
 }
 .hero {
   width: min(100vw - 2 * var(--gutter), calc(var(--measure) + 160px));
@@ -714,23 +680,10 @@ a.article-source:hover {
   hyphens: manual;
   text-align: left;
 }
-:root[data-reading-font="serif"] .article-title,
-:root[data-reading-font="book"] .article-title {
-  font-weight: 600;
-  letter-spacing: -0.018em;
-  line-height: 1.1;
-}
 :root[data-reading-font="serif"] .dek,
 :root[data-reading-font="book"] .dek {
   font-style: italic;
   letter-spacing: 0;
-}
-/* The site, in small capitals tracked a little, as a running head. */
-.article-source {
-  font-size: 12.5px;
-  font-weight: 560;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 @media (width < 600px) {
   .prose {
@@ -859,16 +812,6 @@ a.article-source:hover {
   line-height: 0;
 }
 
-.end {
-  font-family: var(--ui);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 64px;
-  padding-top: 28px;
-  border-top: 1px solid var(--rule);
-}
 .button {
   display: inline-flex;
   align-items: center;
@@ -958,22 +901,6 @@ a.article-source:hover {
 .bar .spacer {
   margin-left: auto;
 }
-.reader-bar .actions {
-  display: flex;
-  gap: 2px;
-  margin-left: auto;
-}
-.progress {
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  height: 1px;
-  width: 100%;
-  background: var(--fg-3);
-  transform-origin: left;
-  transform: scaleX(var(--progress, 0));
-}
-
 /* Menus, tooltips and notices */
 /* Menus, popovers and tips open over the page's bars, the restore island
    (z-index 25) and sheets (60), under toasts (70). */
@@ -1104,9 +1031,6 @@ a.article-source:hover {
 }
 /* 12 px above the bar: its 57 px and the home indicator's inset. */
 :root:has(
-    .dock:not([data-hidden]),
-    .dock :focus-visible,
-    .dock [aria-expanded="true"],
     .library-dock
   )
   .toaster {
@@ -1611,45 +1535,6 @@ a.article-source:hover {
   accent-color: var(--accent);
 }
 
-/* Reading panel in the reader bar */
-.type-panel {
-  width: min(340px, calc(100vw - 24px));
-  max-height: calc(100dvh - 90px);
-  overflow-y: auto;
-  padding: 6px 16px 10px;
-}
-.type-panel .field {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  padding: 10px 0;
-}
-.type-panel .field:last-child {
-  border-bottom: 0;
-}
-.type-panel .field-label {
-  font-size: 13px;
-  color: var(--fg-2);
-}
-.type-panel .segmented,
-.type-panel .stepper {
-  display: flex;
-}
-.type-panel .segmented label {
-  flex: 1;
-  padding: 6px 4px;
-}
-.type-panel .stepper button {
-  flex: 1;
-}
-.type-panel .swatches,
-.type-panel .fonts {
-  justify-content: space-between;
-}
-.type-panel :is(.swatch, .glyph) {
-  width: 88px;
-}
-
 /* Library as a list */
 .layout-toggle {
   display: inline-flex;
@@ -1893,22 +1778,6 @@ a.article-source:hover {
   grid-column: 1 / 3;
 }
 
-.panel-link {
-  display: block;
-  padding: 12px 0 4px;
-  font-size: 14px;
-  color: var(--accent);
-  text-decoration: none;
-}
-
-/* Reading time */
-.byline .read-for {
-  color: inherit;
-  text-decoration: none;
-}
-.byline .read-for:hover {
-  color: var(--fg);
-}
 .week {
   margin-top: 36px;
   padding: 26px 26px 20px;
@@ -2405,8 +2274,7 @@ a.article-source:hover {
   font-size: 16px;
 }
 
-.library-dock,
-.dock {
+.library-dock {
   position: fixed;
   left: 0;
   right: 0;
@@ -2568,24 +2436,14 @@ a.article-source:hover {
   }
 }
 
-/* The reader's toolbar: Back, then the article's actions, evenly spaced. It
-   returns after a short upward scroll. */
-.dock {
-  justify-content: space-between;
-  gap: 0;
-  padding-top: 6px;
-  padding-bottom: calc(6px + env(safe-area-inset-bottom));
-  --bar-exit: 8px;
-}
-
 /* Fade over the text without changing the article's layout. */
-:is(.reader-bar, .study-bar, .dock) {
+.study-bar {
   transition:
     opacity 160ms ease-out,
     translate 200ms var(--ease),
     border-color 200ms;
 }
-:is(.reader-bar, .study-bar, .dock)[data-hidden]:not(
+.study-bar[data-hidden]:not(
     :has(:focus-visible, [aria-expanded="true"])
   ) {
   opacity: 0;
@@ -2593,40 +2451,11 @@ a.article-source:hover {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.reader-bar, .study-bar, .dock) {
+  .study-bar {
     transition: none;
     --bar-exit: 0px;
   }
 }
-.dock .actions {
-  display: contents;
-}
-.dock :is(.icon-button, .back) {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 22px;
-  background: none;
-  color: var(--fg-2);
-}
-.dock .back {
-  color: var(--fg);
-}
-.dock .progress {
-  top: -1px;
-  bottom: auto;
-  background: var(--accent);
-  opacity: 0.7;
-}
-.dock .notes-button .count {
-  top: 5px;
-  right: 3px;
-}
-
 /* Sheets on a phone */
 .action-sheet {
   --action-inset: 14px;
@@ -2709,13 +2538,6 @@ button.action-row:active {
 .segmented.action-choice label {
   padding: 5px 12px;
 }
-.sheet .type-panel {
-  width: auto;
-  max-height: none;
-  overflow: visible;
-  padding: 0 20px 12px;
-}
-
 /* Saving a link */
 .link-popover {
   width: 360px;

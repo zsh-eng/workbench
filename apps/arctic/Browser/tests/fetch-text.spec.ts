@@ -244,3 +244,34 @@ test("with Save-Data on, nothing downloads in the background", async ({
     xxh64(new TextEncoder().encode(html)),
   );
 });
+
+test("the shelf keeps its URL and reader while a publisher copy arrives", async ({
+  page,
+  context,
+}) => {
+  const post = article(site.longRead, { title: "Waiting for the polar night" });
+  await phone(context.request).push(post.records);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/arctic/page", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto("/");
+    await page.locator(".shelf-link").click();
+    await expect(page.locator(".study-sheet .missing")).toContainText(
+      "Getting the text",
+    );
+    await expect(page).toHaveURL("/?article=" + post.id);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".study-sheet .prose")).toContainText(
+    "Paragraph 24.",
+  );
+  await expect(page.locator(".study-source")).toContainText("Ada Frost");
+  await expect(page).toHaveURL("/?article=" + post.id);
+});

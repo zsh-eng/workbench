@@ -8,11 +8,12 @@ import {
   SavedBook,
   StoppedSeal,
 } from "./MenuArt";
+import { NotesPanel } from "../Passages";
 import { ArticleNotes } from "./ArticleNotes";
 import { copyLink } from "./ArticleLinks";
 import { ShelfLink } from "./ShelfLink";
 import type { LiftMenuItem } from "@workbench/elements/lift-menu";
-import { typing } from "../Palette";
+import { typing, usePaletteCommands } from "../Palette";
 import { useReservedPictures } from "../links";
 import { ShelfPaste } from "../AddLink";
 import { ShelfArt, ContinueStrip, ShelfFavicon } from "./ShelfArt";
@@ -309,6 +310,24 @@ export function Shelf({
     session: Session;
     library: Article[];
     pending?: string;
+    tag?: string;
+    find?: { query: string; sensitive: boolean };
+    findOnShelf?: (query: string, sensitive: boolean) => void;
+    returnToArticle?: () => void;
+    reader?: {
+      article: Article;
+      missing?: React.ReactNode;
+      opening: (body: string) => React.ReactNode;
+      details: React.ReactNode;
+      keys: React.ReactNode;
+      save?: () => void;
+      remove: () => void;
+      back?: () => void;
+      next?: Article;
+      step?: () => void;
+      search?: (tag: string) => void;
+      decide?: (status: Outcome, advance?: boolean) => void;
+    };
     notebook: boolean;
     showNotebook: (show: boolean) => void;
     ids: string[];
@@ -332,6 +351,17 @@ export function Shelf({
 }) {
   const preferences = useStudyPreferences();
   const { prefs } = preferences;
+  const dark =
+    prefs.mode === "Dark" ||
+    (prefs.mode === "Auto" &&
+      matchMedia("(prefers-color-scheme: dark)").matches);
+  usePaletteCommands([
+    {
+      id: "theme",
+      label: dark ? "Light mode" : "Dark mode",
+      run: () => preferences.change({ mode: dark ? "Light" : "Dark" }),
+    },
+  ]);
   const inSettings = current === "settings";
   const gear = useRef<HTMLButtonElement>(null);
   const mobileGear = useRef<HTMLButtonElement>(null);
@@ -357,8 +387,8 @@ export function Shelf({
   );
   const decisions = account?.decisions ?? localDecisions;
   const [folded, fold] = useState<Set<string>>(() => new Set());
-  const [selected, setView] = useState<View>("saved");
-  const [full, setFull] = useState(false);
+  const [selected, setView] = useState<View>(account?.tag ? "all" : "saved");
+  const [full, setFull] = useState(!!account?.find);
   const [previews, setPreviews] = useState(() => new Map<string, number>());
   // The browser history entry owns the notebook. The offline study has no router.
   const view = full
@@ -369,8 +399,10 @@ export function Shelf({
         ? "saved"
         : selected;
   const priorView = useRef<View>("saved");
-  const [searching, setSearching] = useState(false);
-  const [filters, filter] = useState<string[]>([]);
+  const [searching, setSearching] = useState(!!(account?.tag || account?.find));
+  const [filters, filter] = useState<string[]>(
+    account?.tag ? [account.tag] : [],
+  );
   const [expanded, setExpanded] = useState(false);
   const [undo, offerUndo] = useState<{
     id: string;
@@ -385,8 +417,8 @@ export function Shelf({
     const timer = setTimeout(() => offerUndo(null), 7000);
     return () => clearTimeout(timer);
   }, [undo]);
-  const { draft, query, edit: search, submit } = useQuery();
-  const [sensitive, matchCase] = useState(false);
+  const { draft, query, edit: search, submit } = useQuery(account?.find?.query);
+  const [sensitive, matchCase] = useState(!!account?.find?.sensitive);
   const [jump, setJump] = useState<{ id: string; match: Jump }>();
   const searchBar = useRef<HTMLDivElement>(null);
 
@@ -425,7 +457,7 @@ export function Shelf({
   const [notice, announce] = useState("");
   const [temporary, setTemporary] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  const focusOnReturn = useRef(false);
+  const focusOnReturn = useRef(!!account?.find);
   const listY = useRef(0);
   const queueY = useRef(0);
   const restoreUndo = useRef(false);
@@ -885,6 +917,7 @@ export function Shelf({
     navigate("");
   }
   function article() {
+    if (account?.returnToArticle) return account.returnToArticle();
     if (active || !book) return;
     if (browsing) rememberList();
     if (!resume) {
@@ -957,6 +990,18 @@ export function Shelf({
         e.key.toLowerCase() === "f"
       ) {
         e.preventDefault();
+        if (account.findOnShelf) {
+          const input = document.querySelector<HTMLInputElement>(
+            ".article-find input",
+          );
+          account.findOnShelf(
+            input?.value ?? "",
+            !!document.querySelector(
+              '.article-find .match-case[aria-pressed="true"]',
+            ),
+          );
+          return;
+        }
         focusOnReturn.current = !browsing;
         switchScope(true);
         inbox();
@@ -1064,9 +1109,13 @@ export function Shelf({
       </button>
       <button
         aria-label="Article"
-        title={active?.title ?? (book && byId.get(book)?.title)}
+        title={
+          account?.returnToArticle
+            ? "Back to article"
+            : (active?.title ?? (book && byId.get(book)?.title))
+        }
         aria-current={active ? "page" : undefined}
-        disabled={!active && !book}
+        disabled={!active && !book && !account?.returnToArticle}
         onClick={article}
       >
         <BookOpen />
@@ -1089,10 +1138,13 @@ export function Shelf({
           connected={!!account}
           preferences={preferences}
           backLabel={
-            origin === "article" ? "Back to article" : "Back to library"
+            origin === "article" || account?.returnToArticle
+              ? "Back to article"
+              : "Back to library"
           }
           back={() => {
-            if (origin) history.back();
+            if (account?.returnToArticle) account.returnToArticle();
+            else if (origin) history.back();
             else navigate("", true);
           }}
         />
@@ -1105,7 +1157,10 @@ export function Shelf({
           {account.pending}
         </p>
       );
-    const next = queue.find((a) => a.id !== active.id);
+    const reader = account?.reader;
+    const next = reader?.step
+      ? reader.next
+      : queue.find((a) => a.id !== active.id);
     // Another reader (or browser Back after scrolling further) may have
     // advanced the synced checkpoint while this tab was parked.
     const held = resume?.id === active.id ? resume.place : undefined;
@@ -1118,25 +1173,30 @@ export function Shelf({
       kept: active.kept,
       toggleFavourite: () => change(active.id, { kept: !active.kept }),
       setOutcome: (status: Outcome, advance?: boolean) =>
-        decide(active, status, advance),
+        reader?.decide
+          ? reader.decide(status, advance)
+          : decide(active, status, advance),
     };
     return (
       <>
         {tabs}
+        {reader?.keys}
         <StudyReader
           preferences={preferences}
           scope={scope}
-          key={active.id}
+          key={JSON.stringify([active.id, reader?.article.copy?.file])}
           articles={[active]}
           read={read}
           library={{
-            back: inbox,
+            back: reader?.back ?? inbox,
+            missing: reader?.missing,
+            opening: reader?.opening,
+            feature: minutes(active.words) >= 10 && active.title.length <= 90,
             resume: start,
             place: active.status === "finished" ? undefined : active.place,
             marks: account?.marks,
             passage,
-            // Only an explicit Finish ends a shelf read. The classic reader
-            // still infers completion from reaching the bottom of the page.
+            // Only an explicit Finish ends a read.
             lookup,
             jump:
               !passage && jump?.id === active.id && !start
@@ -1162,28 +1222,39 @@ export function Shelf({
                   persist(placeKey + active.id, place, scope !== "offline");
                 },
             actions: (highlights, reveal) => (
-              <ReadingMenu
-                article={active}
-                queuePosition={queue.indexOf(active) + 1}
-                refreshQueue={() => session?.syncSoon(0)}
-                toggleQueue={() => toggle(active)}
-                highlights={highlights}
-                reveal={reveal}
-                actions={actions}
-                tags={active.tags}
-                search={(tag) => {
-                  if (!searching) priorView.current = view;
-                  setFull(false);
-                  setView("all");
-                  setSearching(true);
-                  showQueue(false);
-                  filter([tag]);
-                  search("");
-                  listY.current = 0;
-                  returnRow.current = null;
-                  navigate("", false, undefined, false);
-                }}
-              />
+              <>
+                {reader?.article.copy && (
+                  <NotesPanel article={reader.article} onReveal={reveal} />
+                )}
+                <ReadingMenu
+                  details={reader?.details}
+                  save={reader?.save}
+                  remove={reader?.remove}
+                  article={active}
+                  queuePosition={queue.indexOf(active) + 1}
+                  refreshQueue={() => session?.syncSoon(0)}
+                  toggleQueue={() => toggle(active)}
+                  highlights={highlights}
+                  reveal={reveal}
+                  actions={actions}
+                  tags={active.tags}
+                  search={
+                    reader?.search ??
+                    ((tag) => {
+                      if (!searching) priorView.current = view;
+                      setFull(false);
+                      setView("all");
+                      setSearching(true);
+                      showQueue(false);
+                      filter([tag]);
+                      search("");
+                      listY.current = 0;
+                      returnRow.current = null;
+                      navigate("", false, undefined, false);
+                    })
+                  }
+                />
+              </>
             ),
             after: (
               <>
@@ -1201,11 +1272,17 @@ export function Shelf({
                     }
                   />
                 )}
-                <EndChoices
-                  actions={actions}
-                  next={next?.title}
-                  go={() => navigate(next?.id ?? "")}
-                />
+                {reader?.save ? (
+                  <footer className="reading-choices">
+                    <button onClick={reader.save}>Save to library</button>
+                  </footer>
+                ) : (
+                  <EndChoices
+                    actions={actions}
+                    next={next?.title}
+                    go={reader?.step ?? (() => navigate(next?.id ?? ""))}
+                  />
+                )}
               </>
             ),
           }}

@@ -18,7 +18,10 @@ test("theme, reading type and layout stay with this browser", async ({
   await page.getByRole("radio", { name: "Flexoki" }).check({ force: true });
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: /^Typography/ }).click();
-  await page.getByRole("radio", { name: "Book" }).check({ force: true });
+  await page.getByRole("button", { name: "Typeface" }).click();
+  await page
+    .getByRole("button", { name: "Iowan Old Style", exact: true })
+    .click();
   await page.getByRole("button", { name: "Larger text" }).click();
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: /^Layout/ }).click();
@@ -33,11 +36,11 @@ test("theme, reading type and layout stay with this browser", async ({
 
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   const prose = page.locator(".prose");
-  await expect(prose).toHaveCSS("font-size", "19px");
+  await expect(prose).toHaveCSS("font-size", "18px");
   await expect(prose).toHaveCSS("font-family", /Iowan Old Style/);
   // The reader's own shortcut makes the text larger again.
   await page.keyboard.press("=");
-  await expect(prose).toHaveCSS("font-size", "20px");
+  await expect(prose).toHaveCSS("font-size", "19px");
 });
 
 test("a phone can keep reading controls visible and change the preview without leaving settings", async ({
@@ -75,17 +78,20 @@ test("a phone can keep reading controls visible and change the preview without l
   }
   await page.getByText("Dark", { exact: true }).click();
   await page.getByRole("button", { name: /^Typography/ }).click();
-  await page.locator(".fonts label").filter({ hasText: "Book" }).click();
+  await page.getByRole("button", { name: "Typeface" }).click();
+  await page
+    .getByRole("button", { name: "Iowan Old Style", exact: true })
+    .click();
   await expect(page.locator(".reading-sample")).toHaveCSS(
     "font-family",
     /Iowan Old Style/,
   );
   const sample = page.locator(".reading-sample p").first();
   const normal = await sample.boundingBox();
-  await page.getByText("Narrow", { exact: true }).click();
-  expect((await sample.boundingBox())!.width).toBeLessThan(normal!.width);
-  await page.getByText("Wide", { exact: true }).click();
-  expect((await sample.boundingBox())!.width).toBeGreaterThan(normal!.width);
+  await page.getByRole("button", { name: "Larger text" }).click();
+  await expect
+    .poll(async () => (await sample.boundingBox())!.height)
+    .toBeGreaterThan(normal!.height);
   await page.screenshot({ path: info.outputPath("settings-type.png") });
   await page.getByRole("button", { name: "Done" }).click();
   await toggle.click();
@@ -95,7 +101,7 @@ test("a phone can keep reading controls visible and change the preview without l
   await page.locator(TITLE, { hasText: "Notes by the river" }).click();
   await page.locator(".prose").waitFor();
   await page.evaluate(() => scrollBy(0, 680));
-  const dock = page.getByRole("toolbar", { name: "Article" });
-  await expect(page.locator(".dock")).toHaveAttribute("data-scrolled", "");
+  const dock = page.getByRole("navigation", { name: "Reading controls" });
+  await expect(page.locator(".study-bar")).toHaveAttribute("data-scrolled", "");
   await expect(dock).toHaveCSS("opacity", "1");
 });

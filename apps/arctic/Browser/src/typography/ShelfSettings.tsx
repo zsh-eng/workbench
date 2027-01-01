@@ -83,7 +83,7 @@ export function ShelfSettings({
   back: () => void;
   backLabel: string;
 }) {
-  const { prefs, change, style, setStyle } = preferences;
+  const { prefs, change, style } = preferences;
   const title = useRef<HTMLHeadingElement>(null);
   usePageTitle("Settings");
   useLayoutEffect(() => {
@@ -195,44 +195,7 @@ export function ShelfSettings({
           )}
         </PreferencePicker>
       </PreferenceGroup>
-      <PreferenceGroup title="Reading">
-        <PreferencePicker
-          title="Typography"
-          value={
-            (style.face === "Iowan" ? "Iowan Old Style" : style.face) +
-            " · " +
-            style.size +
-            "px"
-          }
-          icon={Type}
-        >
-          {(_, inline) => (
-            <>
-              <div
-                className="sample-edition"
-                style={readingStyle(style)}
-                data-edition={prefs.name}
-              >
-                <ReadingSample title={inline ? "An hour of rain" : undefined} />
-              </div>
-              <div className="preference-detail study-menu type-palette">
-                <TypeEditor
-                  inline={inline}
-                  name={prefs.name}
-                  value={style}
-                  change={setStyle}
-                />
-              </div>
-            </>
-          )}
-        </PreferencePicker>
-        <SwitchRow
-          label="Hide bars on scroll"
-          icon={PanelTop}
-          checked={prefs.autoHide}
-          change={(autoHide) => change({ autoHide })}
-        />
-      </PreferenceGroup>
+      <ReaderPreferences preferences={preferences} />
       <PreferenceGroup
         title="Library"
         caption={
@@ -274,5 +237,53 @@ function Swatch({ palette, name }: { palette: PaletteName; name: string }) {
       data-paper={palette}
       data-edition={name}
     />
+  );
+}
+
+export function ReaderPreferences({
+  preferences,
+}: {
+  preferences: StudyPreferences;
+}) {
+  const { prefs, change, style, setStyle } = preferences;
+  return (
+    <PreferenceGroup title="Reading">
+      <PreferencePicker
+        title="Typography"
+        value={
+          (style.face === "Iowan" ? "Iowan Old Style" : style.face) +
+          " · " +
+          style.size +
+          "px"
+        }
+        icon={Type}
+      >
+        {(_, inline) => (
+          <>
+            <div
+              className="sample-edition"
+              style={readingStyle(style)}
+              data-edition={prefs.name}
+            >
+              <ReadingSample title={inline ? "An hour of rain" : undefined} />
+            </div>
+            <div className="preference-detail study-menu type-palette">
+              <TypeEditor
+                inline={inline}
+                name={prefs.name}
+                value={style}
+                change={setStyle}
+              />
+            </div>
+          </>
+        )}
+      </PreferencePicker>
+      <SwitchRow
+        label="Hide bars on scroll"
+        icon={PanelTop}
+        checked={prefs.autoHide}
+        change={(autoHide) => change({ autoHide })}
+      />
+    </PreferenceGroup>
   );
 }
