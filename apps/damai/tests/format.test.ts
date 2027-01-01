@@ -1,0 +1,63 @@
+import { describe, expect, test } from "vite-plus/test";
+import { EditorState } from "@codemirror/state";
+import { markdownSupport } from "@workbench/markdown-live/markdown";
+import { formatSource } from "../src/editor/format-source";
+import { codeTarget } from "../src/editor/format";
+
+function target(doc: string, anchor: number) {
+  return codeTarget(
+    EditorState.create({ doc, selection: { anchor }, extensions: markdownSupport }),
+  );
+}
+
+async function formatted(source: string, language: string, prefix = "", tabWidth = 2) {
+  const result = await formatSource({ source, language, prefix, tabWidth });
+  if ("error" in result) throw Error(result.error);
+  return EditorState.create({ doc: source }).update({ changes: result.edits }).state.doc.toString();
+}
+
+describe("format in place", () => {
+  test("only a complete top-level fence can be targeted independently", () => {
+    const doc = "Essay\n\n  ~~~TS meta\n  const value=1\n  ~~~\n\nEnd";
+    for (const anchor of [
+      doc.indexOf("~~~"),
+      doc.indexOf("meta"),
+      doc.indexOf("const"),
+      doc.lastIndexOf("~~~") + 3,
+    ]) {
+      const { from, to, prefix, language } = target(doc, anchor);
+      expect({ prefix, language }).toEqual({ prefix: "  ", language: "ts" });
+      expect(doc.slice(from, to)).toBe("  const value=1\n");
+    }
+    expect(() => target(doc, 1)).toThrow("cursor");
+    expect(() => target("~~~js\nlet a", 8)).toThrow("Close");
+    expect(() => target("> ~~~js\n> let a\n> ~~~", 11)).toThrow("list or quote");
+  });
+  test("format an indented fence with the configured width and preserve Unicode", async () => {
+    expect(await formatted('  function go(){return "🌊"}\n', "ts", "  ", 4)).toBe(
+      '  function go() {\n      return "🌊";\n  }\n',
+    );
+  });
+  test("GFM with embedded code keeps wiki links, tasks and diagram source", async () => {
+    const md =
+      "> [!note] Tide\n> [[Pier|Map]]\n\n- [x] 🌊\n\n~~~ts\nconst x=1\n~~~\n\n~~~mermaid\nflowchart LR\nA-->B\n~~~";
+    const output = await formatted(md, "markdown");
+    expect(output).toContain("[[Pier|Map]]");
+    expect(output).toContain("- [x] 🌊");
+    expect(output).toContain("const x = 1;");
+    expect(output).toContain("flowchart LR\nA-->B");
+    expect(await formatted(output, "markdown")).toBe(output);
+  });
+  test.each([
+    ["js", "let a=1", "let a = 1;"],
+    ["json", '{"ok":true}', '{ "ok": true }'],
+    ["css", "a{x:y}", "a {\n  x: y;\n}"],
+    ["html", "<div>ABC</div>", "<div>ABC</div>"],
+  ])("formats %s", async (language, source, expected) => {
+    expect(await formatted(source, language)).toBe(expected);
+  });
+  test("invalid and unsupported snippets return no edits", async () => {
+    await expect(formatted("const =", "js")).rejects.toThrow("syntax");
+    await expect(formatted("A-->B", "mermaid")).rejects.toThrow("formatter");
+  });
+});

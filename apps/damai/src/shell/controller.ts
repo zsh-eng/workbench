@@ -1,3 +1,4 @@
+import { formatEditor } from "../editor/format";
 import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
 import { opensNativeJournal, openNativeJournal } from "../journal/native";
@@ -92,6 +93,8 @@ export class Controller extends Files {
       if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
         return [];
       if (cmd.id === "note.attach" && (entry?.id !== this.w.active || this.settings.reading))
+        return [];
+      if (cmd.id.startsWith("editor.format") && (this.settings.reading || this.w.state.mobile))
         return [];
       return [this.show(cmd.id, entry)];
     });
@@ -279,6 +282,11 @@ export class Controller extends Files {
         "view.outline",
         "view.tabs",
       ].includes(id)
+    )
+      return;
+    if (
+      id.startsWith("editor.format") &&
+      (!editor || !this.view || this.view.state.readOnly || s.mobile)
     )
       return;
     if (id === "editor.find" && this.w.current?.kind !== "note") return;
@@ -517,6 +525,13 @@ export class Controller extends Files {
         return toSettings("vault");
       case "file.open":
         return this.choose();
+      case "editor.formatCode":
+      case "editor.formatNote": {
+        const view = this.view;
+        if (!view || s.mobile || settings.reading || entry?.id !== w.active) return;
+        this.bring(s.layout);
+        return formatEditor(view, id === "editor.formatCode");
+      }
       case "editor.save":
         await w.documents.flush();
         void w.sync.now();

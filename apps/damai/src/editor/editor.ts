@@ -38,6 +38,7 @@ import { mirrored } from "./documents";
 import { livePreview } from "@workbench/markdown-live/live";
 import { markdownInput, markdownSupport } from "@workbench/markdown-live/markdown";
 
+import { editableMarkdown } from "@workbench/markdown-live/fences";
 import { theme } from "@workbench/markdown-live/theme";
 const clearPulse = StateEffect.define<null>();
 const currentFlash = StateField.define<DecorationSet>({
@@ -56,11 +57,13 @@ const currentFlash = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-type JournalCommand = "write" | "quit" | "wq";
+type JournalCommand = "write" | "quit" | "wq" | "format" | "formatnote";
 const journalCommands = new WeakMap<EditorView, (action: JournalCommand) => void>();
 const running = new WeakMap<EditorView, { c: Controller; pane: string; tab: string }>();
 for (const [name, short, id] of [
   ["write", "w", "editor.save"],
+  ["format", undefined, "editor.formatCode"],
+  ["formatnote", undefined, "editor.formatNote"],
   ["quit", "q", "pane.close"],
   ["split", "sp", "pane.down"],
   ["vsplit", "vs", "pane.right"],
@@ -72,7 +75,8 @@ for (const [name, short, id] of [
   Vim.defineEx(name, short, (cm) => {
     const action = journalCommands.get(cm.cm6);
     if (action) {
-      if (name === "write" || name === "quit") queueMicrotask(() => action(name));
+      if (name === "write" || name === "quit" || name === "format" || name === "formatnote")
+        queueMicrotask(() => action(name));
       return;
     }
     queueMicrotask(() => running.get(cm.cm6)?.c.run(id));
@@ -227,7 +231,7 @@ export function writer(
         placeholder("Start writing…"),
         mode.of(input(current)),
         rich.of(formatted(current)),
-        markdownSupport,
+        native || touch ? markdownSupport : editableMarkdown,
         history(),
         c.undoMemory.resume(pane, tab, buffer.doc),
         bracketMatching(),
@@ -401,7 +405,7 @@ export function journalWriter(
             }),
           ],
       settings.live || readOnly ? rich : [],
-      markdownSupport,
+      mobile ? markdownSupport : editableMarkdown,
       history(),
       bracketMatching(),
     ],

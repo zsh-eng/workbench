@@ -2,6 +2,8 @@ import { createRef, PureComponent, type ReactNode } from "react";
 import type { EditorView } from "@codemirror/view";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronLeft, Download, History, X } from "lucide-react";
+import { formatEditor } from "../editor/format";
+import { matchChord, chordOf } from "../shell/commands";
 import { journalWriter } from "../editor/editor";
 import type { SettingsValue } from "../shell/workspace";
 import { d, t } from "../design/tokens.stylex";
@@ -147,6 +149,12 @@ export class DocumentView extends PureComponent<Props, State> {
   private error = (e: unknown) => {
     if (this.live) this.setState({ warning: describe(e), busy: false });
   };
+  private format(block: boolean) {
+    if (!this.editor || this.pending || this.committed || this.props.mobile) return;
+    void formatEditor(this.editor, block).catch((e) => {
+      if (this.live && !this.pending) this.setState({ warning: describe(e) });
+    });
+  }
   private start = async () => {
     const {
       db,
@@ -196,6 +204,8 @@ export class DocumentView extends PureComponent<Props, State> {
           readOnly,
           (action) => {
             if (!this.live) return;
+            if (action === "format" || action === "formatnote")
+              return this.format(action === "format");
             if (action === "quit") void this.close();
             else void this.save(action === "wq");
           },
@@ -351,6 +361,20 @@ export class DocumentView extends PureComponent<Props, State> {
         data-journal-document=""
         aria-label="Markdown document"
         onKeyDown={(e) => {
+          if (
+            !readOnly &&
+            !this.props.mobile &&
+            !e.defaultPrevented &&
+            this.editor?.hasFocus &&
+            (e.altKey || e.ctrlKey || e.metaKey)
+          ) {
+            const id = matchChord(this.props.settings, chordOf(e.nativeEvent));
+            if (id === "editor.formatCode" || id === "editor.formatNote") {
+              e.preventDefault();
+              this.format(id === "editor.formatCode");
+              return;
+            }
+          }
           if ((e.metaKey || e.ctrlKey) && ["Enter", "s"].includes(e.key)) {
             e.preventDefault();
             if (!readOnly) void this.save(e.key === "Enter");
