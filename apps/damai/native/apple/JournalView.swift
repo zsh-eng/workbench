@@ -2529,6 +2529,18 @@ extension JournalLocal {
             _ = try self.send(JournalDraft(body: JournalBody(kind: .text, text: text)),
                               replacing: nil, at: base.addingTimeInterval(offset))
         }
+        // Exercise paging and far jumps with a throwaway history, including
+        // several days outside the 160-row retention window.
+        if ProcessInfo.processInfo.arguments.contains("-JournalHistory") {
+            let entries = ["Down to the pier before sunrise.", "The water was perfectly still.",
+                           "Two boats at the landing.", "Walk back along the shore.",
+                           "The path is open again.", "Picked up the prints on the way home."]
+            for day in (2...42).reversed() {
+                for (index, text) in entries.enumerated() {
+                    try send(text, Double(index * 900 - day * 86_400))
+                }
+            }
+        }
         try send("Found the little ferry landing again.", -86400)
         try send("Next time, take the path behind the theatre.", -86310)
         try send("Walked the long way home.", 0)

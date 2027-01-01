@@ -89,7 +89,8 @@ the Journal title menu. Filter by photos, voice, documents or locations.
 Selecting a result moves to the entry in its original context.
 
 Swipe left on a message and release after the feedback to reply, or
-choose **Reply** from its menu. Dragging the waveform still seeks.
+choose **Reply** from its menu. Drag horizontally on a waveform to seek.
+Vertical and diagonal drags scroll the conversation.
 Tap the quoted text in a sent reply to find the original entry.
 
 Tap the paperclip for the photo grid, camera, location or a document.
@@ -141,6 +142,14 @@ Allow `https://journal.damai.invalid` as its client origin at the Journal
 hub. The native client doesn't use the web content's hub settings.
 
 ### Private test library
+
+For a simulator gesture check, launch with `-JournalDemo -JournalHistory`
+and open Journal in Notes. This adds six weeks of synthetic entries to a
+temporary store. Drag vertically from the waveform, play button and document
+preview. The timeline should scroll without seeking, playing or opening a
+document. Drag horizontally to seek, then flick back several weeks and tap
+the down arrow. Only the outgoing and latest screens should move through
+the viewport. With Reduce Motion enabled, the jump is immediate.
 
 For a device test, stage a Journal backup in the app container at
 `tmp/JournalSample.tar` before opening Journal. The first visit imports
