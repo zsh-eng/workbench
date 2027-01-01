@@ -180,6 +180,9 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private var width: CGFloat = 0
     private var contentHeight: CGFloat = 0
     private var layouts = [JournalLayout]()
+    // One recently evicted edge (at most 40 short messages) handles a
+    // reversal. Reuse still requires the identical entry and neighbors.
+    private var trimmed = [String: JournalLayout]()
     private var measurement = 0
     private var documents: JournalDocuments?
     private var expanded = Set<String>()
@@ -408,7 +411,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
         if composer.isRecording { finishVoice(false) }
     }
 
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        trimmed.removeAll()
+    }
+
     @objc private func background() {
+        trimmed.removeAll()
         scrollTrace.end()
         navigationIntent &+= 1
         webPreviews.cancel()
@@ -801,6 +810,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private func measure(_ entries: [JournalEntry], invalidate: Bool = false) {
         cancelTravel()
         measurement += 1
+        trimmed.removeAll()
         if indexOpen {
             let list = JournalDocuments(entries, traits: traitCollection)
             documents = list
@@ -846,7 +856,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
                 result.append(layouts[source])
             } else {
                 let previous = change.oldStart + index - change.retained.lowerBound
-                let old = change.retained.contains(index) ? layouts[previous] : nil
+                let old = change.retained.contains(index) ? layouts[previous] : trimmed[entries[index].id]
                 result.append(layout(entries, at: index, reusing: old))
             }
             if CACurrentMediaTime() - start >= 0.0015 {
@@ -1018,6 +1028,13 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
             view.setNeedsLayout()
         }
         let append = !index && animate && pin && !wasStart && entries.count == old.count + 1 && entries.dropLast().elementsEqual(old)
+        if let page, prepared != nil {
+            trimmed.removeAll(keepingCapacity: true)
+            for prior in layouts[page.deleted] where prior.row.body.kind == .text
+                && prior.row.body.text.utf8.count <= 480 && prior.row.event.reply == nil {
+                trimmed[prior.row.id] = prior
+            }
+        }
         if let prepared { install(prepared) }
         else { measure(entries) }
         rows = entries
