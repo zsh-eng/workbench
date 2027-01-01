@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import { WindowColumn } from "@/v2/app/WindowColumn";
 import { newThreadKeys } from "@/web/data/title-bar";
 import { Keycaps } from "@/v2/primitives/Keycaps";
@@ -13,7 +14,7 @@ import {
 import type { ReplyDrafts } from "@/v2/app/reply-drafts";
 import { draftTitle, type ThreadDrafts } from "@/v2/app/thread-drafts";
 import type { DraftPage } from "@/v2/behaviors/main-mode";
-import { motion, text } from "@/v2/theme/shared";
+import { text } from "@/v2/theme/shared";
 import type { PageName, SidebarView } from "@/v2/app/types";
 import type { Notifications } from "@/v2/app/use-notifications";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
@@ -163,7 +164,9 @@ export function LeftSidebar({
             onMarkAllRead={() => notifications.markRead()}
           />
         ) : connecting ? (
-          <div {...stylex.props(styles.connecting, motion.delayed)}>Connecting to Med…</div>
+          <div {...stylex.props(styles.connecting)}>
+            <LoadingText>Connecting to Med…</LoadingText>
+          </div>
         ) : (
           <SidebarList
             drafted={drafted}

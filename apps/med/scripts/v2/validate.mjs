@@ -1461,8 +1461,52 @@ groups.pages = async ({ page, out, check, row, panel, origin, count, world }) =>
   await page.waitForTimeout(900);
 
   // Usage: the page, its figures, the range in the address.
-  await footer("Usage").click();
   const usage = pageMain("Usage");
+  // threadUnderPage opened Usage earlier. Start this check with a cold page.
+  await page.reload();
+  const request = "**/api/usage?*";
+  const pending = Promise.withResolvers();
+  await page.route(request, async (route) => {
+    await pending.promise;
+    if (!route.request().failure())
+      await route.fulfill({ status: 503, json: { error: { message: "Usage unavailable" } } });
+  });
+  try {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await footer("Usage").click();
+    const loading = usage.getByText("Reading the transcripts…", { exact: true });
+    await loading.waitFor({ state: "attached" });
+    const delay = await loading.evaluate((el) => getComputedStyle(el.parentElement).animationDelay);
+    await loading.waitFor();
+    const moving = await loading.evaluate(
+      (el) =>
+        getComputedStyle(el).animationIterationCount === "infinite" &&
+        getComputedStyle(el).backgroundClip === "text",
+    );
+    check("usage: the label reserves its place and gleams after 300ms", delay === "0.3s" && moving);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(out, "usage-loading.png"), scale: "css" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    check(
+      "usage: reduced motion keeps the label readable and still",
+      await loading.evaluate(
+        (el) =>
+          getComputedStyle(el).animationName === "none" &&
+          getComputedStyle(el).color !== "rgba(0, 0, 0, 0)",
+      ),
+    );
+  } finally {
+    pending.resolve();
+    await page.emulateMedia({ reducedMotion: null });
+  }
+  await usage.getByRole("alert").waitFor({ timeout: 5000 });
+  await page.unroute(request);
+  check(
+    "usage: failure retires the loading state",
+    !(await usage.locator('[aria-busy="true"]').count()) &&
+      !(await usage.getByText("Reading the transcripts…").count()),
+  );
+  await usage.getByRole("button", { name: "Try again" }).click();
   await usage.getByText(/^\$\d/).first().waitFor({ timeout: 15000 });
   check(
     "usage: opens in the main column beside the sidebar, at /usage",

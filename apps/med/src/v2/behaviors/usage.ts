@@ -97,7 +97,8 @@ const PERIOD = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 /** "December 1 – 6, 2026". */
-export const periodOf = ({ from, to }: UsageRange) => PERIOD.formatRange(dateOf(from), dateOf(to));
+export const periodOf = ({ from, to }: Pick<UsageRange, "from" | "to">) =>
+  PERIOD.formatRange(dateOf(from), dateOf(to));
 
 const DAY_SHORT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 const DAY_LONG = new Intl.DateTimeFormat(undefined, {

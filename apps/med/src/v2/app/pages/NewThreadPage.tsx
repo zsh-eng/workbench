@@ -1,6 +1,6 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import { ComposerModel } from "@/v2/app/ComposerModel";
 import { AddImages, Pictures } from "@/v2/primitives/PromptImages";
-import { motion } from "@/v2/theme/shared";
 import { composing } from "@/v2/effects/keyboard";
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useState } from "react";
@@ -201,8 +201,8 @@ export function NewThreadPage({
                 </Button>
               ) : (
                 agent && (
-                  <span role="status" {...stylex.props(styles.waiting, motion.delayed)}>
-                    Loading models…
+                  <span role="status" {...stylex.props(styles.waiting)}>
+                    <LoadingText>Loading models…</LoadingText>
                   </span>
                 )
               )}
@@ -223,13 +223,15 @@ export function NewThreadPage({
           </div>
         </div>
         {starting && (
-          <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
-            Starting thread…
+          <div role="status" {...stylex.props(styles.hint)}>
+            <LoadingText>Starting thread…</LoadingText>
           </div>
         )}
         {(waitingForRepos || (loading && !form.agentsFailed)) && (
-          <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
-            {waitingForRepos ? "Loading repositories…" : "Loading agents…"}
+          <div role="status" {...stylex.props(styles.hint)}>
+            <LoadingText>
+              {waitingForRepos ? "Loading repositories…" : "Loading agents…"}
+            </LoadingText>
           </div>
         )}
         {!waitingForRepos && !repos.length && (
@@ -252,8 +254,8 @@ export function NewThreadPage({
           </div>
         )}
         {agent && picker.last && picker.options && !picker.verified && (
-          <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
-            Checking saved model…
+          <div role="status" {...stylex.props(styles.hint)}>
+            <LoadingText>Checking saved model…</LoadingText>
           </div>
         )}
         {agent && picker.last && (picker.failed || (picker.unavailable && picker.verified)) && (

@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
+import { act } from "react";
+import { UsagePage as CurrentUsagePage } from "@/v2/app/pages/UsagePage";
 import { createRoot, type Root } from "react-dom/client";
 import { UsagePage } from "../../src/web/components/UsagePage";
 import type { UsageReport, UsageRow } from "../../src/shared/usage-report";
@@ -121,4 +123,77 @@ test("Usage shows a range's spend, each day's by agent, and the spend by agent a
   await page.getByLabelText("From").fill("2026-02-03");
   await expect.poll(() => asked.at(-1)?.from).toBe("2026-02-03");
   expect(location.search).toMatch(/^\?from=2026-02-03&to=/);
+});
+
+test("Usage stops on timeout, retries, and ignores a late response from the first read", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  try {
+    const reads: { signal: AbortSignal; finish: (cost: number) => void }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = new URL(String(input), location.href);
+      if (url.pathname !== "/api/usage") return Response.json({ agents: [] });
+      const from = url.searchParams.get("from")!;
+      const to = url.searchParams.get("to")!;
+      return new Promise<Response>((resolve) =>
+        reads.push({
+          signal: init!.signal!,
+          finish: (cost) =>
+            resolve(
+              Response.json({
+                from,
+                to,
+                files: 1,
+                rows: [row(from, "codex", "gpt-6.2-sol", cost)],
+                prices: { version: 1, source: "https://example.com", readAt: "2026-11-24" },
+              }),
+            ),
+        }),
+      );
+    });
+    mount = document.createElement("div");
+    document.body.append(mount);
+    root = createRoot(mount);
+    history.replaceState(null, "", "/usage?from=2026-04-01&to=2026-04-02");
+    await act(async () => root!.render(<CurrentUsagePage />));
+    expect(mount.textContent).toContain("Reading the transcripts");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(reads[0]!.signal.aborted).toBe(true);
+    expect(mount.textContent).not.toContain("Reading the transcripts");
+    expect(mount.querySelector('[aria-busy="true"]')).toBeNull();
+    await act(async () =>
+      mount!.querySelector<HTMLButtonElement>('[role="alert"] button')!.click(),
+    );
+    await act(async () => reads[1]!.finish(12));
+    await act(async () => reads[0]!.finish(99));
+    const total = () => mount!.querySelector('[data-slot="usage-total"]')?.textContent;
+    expect(total()).toBe("$12.00");
+
+    // A failed revalidation keeps the numbers of the selected range.
+    const select = async (label: string) =>
+      act(async () =>
+        Array.from(mount!.querySelectorAll("button"))
+          .find((button) => button.textContent === label)!
+          .click(),
+      );
+    await select("7 days");
+    await act(async () => reads[2]!.finish(22));
+    await select("Today");
+    await act(async () => reads[3]!.finish(8));
+    await select("7 days");
+    expect(total()).toBe("$22.00");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(total()).toBe("$22.00");
+    await select("Try again");
+    expect(mount.textContent).toContain("Updating usage");
+    await act(async () => reads[5]!.finish(23));
+    expect(total()).toBe("$23.00");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });

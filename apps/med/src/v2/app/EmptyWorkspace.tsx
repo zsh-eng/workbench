@@ -1,4 +1,4 @@
-import { motion } from "@/v2/theme/shared";
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
@@ -50,8 +50,8 @@ export function EmptyWorkspace({
           </>
         ) : (
           pendingReview && (
-            <div role="status" {...stylex.props(styles.hint, motion.delayed)}>
-              Opening review…
+            <div role="status" {...stylex.props(styles.hint)}>
+              <LoadingText>Opening review…</LoadingText>
             </div>
           )
         )}

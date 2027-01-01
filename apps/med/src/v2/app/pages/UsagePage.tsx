@@ -1,4 +1,5 @@
-import { motion } from "@/v2/theme/shared";
+import { Button } from "@/v2/primitives/controls";
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment, useMemo, useState } from "react";
 import type { UsageReport } from "@/shared/usage-report";
@@ -41,7 +42,11 @@ import { useUsageReport } from "@/web/data/usage-report";
 export function UsagePage() {
   useDocumentTitle("Usage", 3);
   const [range, setRange] = useState(() => rangeOfSearch(location.search));
-  const { report, stale, error } = useUsageReport(range.from, range.to, browserFetch);
+  const { report, stale, pending, error, retry } = useUsageReport(
+    range.from,
+    range.to,
+    browserFetch,
+  );
   const presets = useAgentPresets(true, browserFetch);
   const nameOf = (agent: string) =>
     AGENT_NAMES[agent] ?? presets?.find((preset) => preset.id === agent)?.name ?? agent;
@@ -92,20 +97,32 @@ export function UsagePage() {
 
       {error && (
         <p role="alert" {...stylex.props(styles.error)}>
-          {error}
+          {error}{" "}
+          <Button variant="ghost" onClick={retry}>
+            Try again
+          </Button>
         </p>
       )}
 
       <section
         aria-label="Spend"
-        aria-busy={stale || undefined}
-        {...stylex.props(styles.body, stale && styles.stale)}
+        aria-busy={pending || undefined}
+        {...stylex.props(styles.body, stale && shown && !error && styles.stale)}
       >
         <p data-slot="usage-period" {...stylex.props(styles.period)}>
-          {periodOf(range)}
+          {periodOf(report ?? range)}
+          {pending && shown && (
+            <span role="status">
+              <LoadingText> · Updating usage…</LoadingText>
+            </span>
+          )}
         </p>
         {!shown ? (
-          <p {...stylex.props(styles.reading, motion.delayed)}>Reading the transcripts…</p>
+          !error && (
+            <p role="status" {...stylex.props(styles.reading)}>
+              <LoadingText>Reading the transcripts…</LoadingText>
+            </p>
+          )
         ) : (
           <>
             <p data-slot="usage-total" {...stylex.props(styles.hero)}>

@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import type { Thread } from "@/shared/threads";
@@ -5,7 +6,7 @@ import { useArchived } from "@/v2/app/use-archived";
 import { V2Icon } from "@/v2/theme/icons";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { Page, PageHeading } from "@/v2/primitives/Page";
-import { motion, text } from "@/v2/theme/shared";
+import { text } from "@/v2/theme/shared";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
 import { useDocumentTitle } from "@/web/data/document-title";
 
@@ -58,8 +59,8 @@ export function ArchivedPage({
       <div>
         {!items ? (
           !error && (
-            <div role="status" {...stylex.props(styles.empty, motion.delayed)}>
-              Loading threads…
+            <div role="status" {...stylex.props(styles.empty)}>
+              <LoadingText>Loading threads…</LoadingText>
             </div>
           )
         ) : filtered.length === 0 ? (

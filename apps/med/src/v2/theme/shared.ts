@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { font } from "@/v2/theme/tokens.stylex";
+import { font, tokens } from "@/v2/theme/tokens.stylex";
 
 const pulse = stylex.keyframes({
   "0%": { opacity: 1 },
@@ -24,7 +24,44 @@ export const text = stylex.create({
   truncate: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 });
 
+const sweep = stylex.keyframes({
+  "0%": { backgroundPosition: "100% 50%" },
+  "75%": { backgroundPosition: "0% 50%" },
+  "100%": { backgroundPosition: "0% 50%" },
+});
+const maskSweep = stylex.keyframes({
+  "0%": { maskPosition: "100% 50%" },
+  "75%": { maskPosition: "0% 50%" },
+  "100%": { maskPosition: "0% 50%" },
+});
+const animate = "@media (prefers-reduced-motion: no-preference) and (forced-colors: none)";
 export const motion = stylex.create({
+  gleam: {
+    backgroundImage: {
+      default: "none",
+      [animate]: `linear-gradient(100deg, ${tokens.muted} 40%, ${tokens.text} 50%, ${tokens.muted} 60%)`,
+    },
+    backgroundSize: "250% 100%",
+    backgroundClip: "text",
+    color: { default: tokens.muted, [animate]: "transparent" },
+    animationName: { default: "none", [animate]: sweep },
+    animationDuration: "2.1s",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite",
+  },
+
+  // A button supplies its own foreground, including on inverted fills.
+  actionGleam: {
+    maskImage: {
+      default: "none",
+      [animate]: "linear-gradient(100deg, #0009 40%, #000 50%, #0009 60%)",
+    },
+    maskSize: "250% 100%",
+    animationName: { default: "none", [animate]: maskSweep },
+    animationDuration: "2.1s",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite",
+  },
   delayed: {
     animationName: reveal,
     animationDuration: { default: "150ms", "@media (prefers-reduced-motion: reduce)": "0ms" },

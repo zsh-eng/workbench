@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { isCommand } from "@/v2/behaviors/turn-work";
@@ -110,7 +111,7 @@ export function WorkRow({
           {...stylex.props(
             find && !find.detail ? styles.wrap : text.truncate,
             !command && styles.rowLabel,
-            live && running && styles.gleam,
+            live && running && motion.gleam,
           )}
         >
           {commandLabel() ?? (
@@ -186,8 +187,8 @@ export function FoldRow({
 /** The row that an empty thread shows while its first view loads. */
 export function LoadingRow() {
   return (
-    <div role="status" {...stylex.props(styles.row, styles.loading, motion.delayed)}>
-      Loading the thread…
+    <div role="status" {...stylex.props(styles.row, styles.loading)}>
+      <LoadingText>Loading the thread…</LoadingText>
     </div>
   );
 }
@@ -196,17 +197,11 @@ export function LoadingRow() {
 export function WorkingRow() {
   return (
     <div role="status" data-slot="working-row" {...stylex.props(styles.row, styles.working)}>
-      <span {...stylex.props(styles.gleam)}>Working…</span>
+      <span {...stylex.props(motion.gleam)}>Working…</span>
     </div>
   );
 }
 
-const sweep = stylex.keyframes({
-  "0%": { backgroundPosition: "100% 50%" },
-  "75%": { backgroundPosition: "0% 50%" },
-  "100%": { backgroundPosition: "0% 50%" },
-});
-const animate = "@media (prefers-reduced-motion: no-preference) and (forced-colors: none)";
 const styles = stylex.create({
   // The shared row of a turn's work: the fold, a tool call, a thought.
   row: {
@@ -298,17 +293,4 @@ const styles = stylex.create({
   },
   loading: { color: tokens.faint, cursor: "default" },
   working: { color: tokens.muted, cursor: "default" },
-  gleam: {
-    backgroundImage: {
-      default: "none",
-      [animate]: `linear-gradient(100deg, ${tokens.muted} 40%, ${tokens.text} 50%, ${tokens.muted} 60%)`,
-    },
-    backgroundSize: "250% 100%",
-    backgroundClip: "text",
-    color: { default: tokens.muted, [animate]: "transparent" },
-    animationName: { default: "none", [animate]: sweep },
-    animationDuration: "2.1s",
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite",
-  },
 });

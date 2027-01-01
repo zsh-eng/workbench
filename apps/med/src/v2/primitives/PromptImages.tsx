@@ -1,9 +1,9 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { useRef, useState } from "react";
 import { imageAccept, type DraftPictures } from "@/v2/effects/use-prompt-images";
 import { IconButton } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
-import { motion } from "@/v2/theme/shared";
 import { tokens, radius } from "@/v2/theme/tokens.stylex";
 import { ImageViewer, imageSource, type ThumbImage } from "@/web/components/session/ImageThumbs";
 
@@ -91,8 +91,8 @@ export function Pictures({
                   <img alt="" src={imageSource(image)} {...stylex.props(styles.image)} />
                 </button>
               ) : (
-                <span {...stylex.props(styles.empty, reading && motion.delayed)}>
-                  {reading ? "Reading…" : "Missing"}
+                <span {...stylex.props(styles.empty)}>
+                  {reading ? <LoadingText>Reading…</LoadingText> : "Missing"}
                 </span>
               )}
               {pictures && (

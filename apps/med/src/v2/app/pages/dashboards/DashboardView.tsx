@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import { inputValues, panelChartText, valuesOfSearch } from "@/shared/dashboards";
@@ -8,7 +9,6 @@ import { useDashboardFile, useDashboardReports } from "@/v2/app/use-dashboards";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { Page } from "@/v2/primitives/Page";
 import { tooltip } from "@/v2/primitives/Tooltip";
-import { motion } from "@/v2/theme/shared";
 import { V2Icon } from "@/v2/theme/icons";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { chartSourceName } from "@/web/components/chart/ChartBlock";
@@ -141,8 +141,8 @@ export function DashboardView({ id, search, onValues, onList }: DashboardViewPro
         )}
       </div>
       {!file && !error && (
-        <p role="status" {...stylex.props(styles.lead, motion.delayed)}>
-          Reading dashboard…
+        <p role="status" {...stylex.props(styles.lead)}>
+          <LoadingText>Reading dashboard…</LoadingText>
         </p>
       )}
       {dashboard?.description && <p {...stylex.props(styles.lead)}>{dashboard.description}</p>}

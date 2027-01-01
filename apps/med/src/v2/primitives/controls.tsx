@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import { ariaKeys } from "@/v2/theme/keys";
 import * as stylex from "@stylexjs/stylex";
 import type { StyleXStyles } from "@stylexjs/stylex";
@@ -258,8 +259,8 @@ export function ActionLabel({
   return (
     <span {...stylex.props(styles.labels)}>
       <span {...stylex.props(styles.label, active && motion.untilDelayed)}>{label}</span>
-      <span {...stylex.props(styles.label, active ? motion.delayed : styles.hidden)}>
-        {pending}
+      <span {...stylex.props(styles.label, !active && styles.hidden)}>
+        {active ? <LoadingText action>{pending}</LoadingText> : pending}
       </span>
     </span>
   );

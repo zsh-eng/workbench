@@ -71,8 +71,7 @@ Both entries lazy-load `LiveMarkdown` from the same shared editor.
 No private page mounts before authorization.
 
 Render available data immediately. For a pending operation, disable its
-duplicate action immediately too. Use `motion.delayed` for feedback only
-after 300 ms. Keep the final geometry from the first frame. `ActionLabel`
+duplicate action immediately too. Use `LoadingText` for pending labels. It reserves the text and shows a gleam after 300 ms, with static text for reduced motion or forced colors. Keep the final geometry from the first frame. `ActionLabel`
 lays both labels in the same space. Preserve usable content on refresh and
 surface any error immediately. The small-diff reader shows patch text while
 syntax loads. A text selection holds the plain reader until released.

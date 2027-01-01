@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import {
   type DiffLineAnnotation,
   type FileDiffMetadata,
@@ -11,7 +12,6 @@ import { visibleDiffLines } from "@/v2/behaviors/diff-lines";
 import { useDiffReady } from "@/v2/primitives/code/use-diff-ready";
 import { PlainDiff } from "@/v2/primitives/code/PlainDiff";
 import { CODE_HIGHLIGHTER, CODE_THEMES } from "@/v2/theme/code";
-import { motion } from "@/v2/theme/shared";
 import { useScopeTheme } from "@/v2/theme/ThemeScope";
 import { font, tokens } from "@/v2/theme/tokens.stylex";
 
@@ -118,7 +118,9 @@ export function DiffLines<Annotation>({
     >
       {plain && <PlainDiff file={file} />}
       {!plain && !painted && (
-        <span {...stylex.props(styles.reading, motion.delayed)}>Drawing changes…</span>
+        <span {...stylex.props(styles.reading)}>
+          <LoadingText>Drawing changes…</LoadingText>
+        </span>
       )}
       <div {...stylex.props(plain && styles.layer)}>
         <FileDiff<Annotation>

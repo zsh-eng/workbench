@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useOpenInHosts } from "@/v2/app/use-settings-page";
@@ -10,7 +11,6 @@ import {
   Switch,
   field,
 } from "@/v2/primitives/settings/SettingsParts";
-import { motion } from "@/v2/theme/shared";
 import { tokens } from "@/v2/theme/tokens.stylex";
 import { browserFetch } from "@/web/data/live";
 import { writeSetting, type SettingsFile } from "@/web/data/settings-file";
@@ -70,11 +70,7 @@ export function OpenInSettings({ file }: { file: SettingsFile }) {
         </p>
       )}
       <SettingsGroup title="Code hosts">
-        {!found && (
-          <SettingsRow
-            label={<span {...stylex.props(motion.delayed)}>Reading your remotes…</span>}
-          />
-        )}
+        {!found && <SettingsRow label={<LoadingText>Reading your remotes…</LoadingText>} />}
         {found && found.hosts.length === 0 && (
           <SettingsRow
             label="No code hosts yet"
@@ -119,11 +115,7 @@ export function OpenInSettings({ file }: { file: SettingsFile }) {
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title="Editors">
-        {!found && (
-          <SettingsRow
-            label={<span {...stylex.props(motion.delayed)}>Looking for editors…</span>}
-          />
-        )}
+        {!found && <SettingsRow label={<LoadingText>Looking for editors…</LoadingText>} />}
         {found && editors.length === 0 && (
           <SettingsRow
             label="No editors found"

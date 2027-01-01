@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import { replyKey } from "@/v2/behaviors/document-drafts";
 import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
@@ -26,7 +27,7 @@ import {
   type CommentThreadProps,
 } from "@/v2/primitives/markdown/CommentThread";
 import { V2Icon } from "@/v2/theme/icons";
-import { motion, text } from "@/v2/theme/shared";
+import { text } from "@/v2/theme/shared";
 import { ease, font, tokens } from "@/v2/theme/tokens.stylex";
 
 /** A diff with more lines than this starts closed: the reader opens it. */
@@ -208,8 +209,8 @@ function DiffFile({
             <span {...stylex.props(styles.removed)}>−{counts.removed}</span>
           </span>
         ) : (
-          <span {...stylex.props(styles.none, loading && motion.delayed)}>
-            {loading ? "Loading…" : "Not in this change"}
+          <span {...stylex.props(styles.none)}>
+            {loading ? <LoadingText>Loading…</LoadingText> : "Not in this change"}
           </span>
         )}
       </button>
@@ -279,8 +280,8 @@ export function DiffBlock({
   if (loading && !diffs.size && !threads.length && !draftOnly) {
     return (
       <div data-slot="diff-block" {...stylex.props(styles.pending)}>
-        <span role="status" {...stylex.props(motion.delayed)}>
-          Reading changes…
+        <span role="status">
+          <LoadingText>Reading changes…</LoadingText>
         </span>
       </div>
     );

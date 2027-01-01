@@ -18,6 +18,7 @@ export function openUsage() {
 
 /** The last answer for each range, so a revisit shows it at once. */
 const kept = new Map<string, UsageReport>();
+const REQUEST_MS = 30_000;
 
 /**
  * The spend of the days from `from` to `to`, both included. While another
@@ -25,38 +26,55 @@ const kept = new Map<string, UsageReport>();
  */
 export function useUsageReport(from: string, to: string, fetcher: typeof fetch = browserFetch) {
   const key = `${from}/${to}`;
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     key: string;
     report: UsageReport | null;
     error: string | null;
-  }>(() => ({ key, report: kept.get(key) ?? null, error: null }));
+    pending: boolean;
+  }>(() => ({ key, report: kept.get(key) ?? null, error: null, pending: true }));
+  if (state.key !== key)
+    setState({ key, report: kept.get(key) ?? state.report, error: null, pending: true });
   useEffect(() => {
-    let live = true;
+    const request = new AbortController();
+    const timeout = setTimeout(() => {
+      request.abort();
+      setState((last) => ({ ...last, pending: false, error: "Reading usage took too long." }));
+    }, REQUEST_MS);
     createApi(fetcher, readBrowserToken())
-      .call(usageReportRoutes.report, { from, to })
+      .call(usageReportRoutes.report, { from, to }, request.signal)
       .then(
         (report) => {
+          clearTimeout(timeout);
+          if (request.signal.aborted) return;
           kept.set(key, report);
-          if (live) setState({ key, report, error: null });
+          setState({ key, report, error: null, pending: false });
         },
         (reason: unknown) => {
-          if (live)
+          clearTimeout(timeout);
+          if (!request.signal.aborted)
             setState((last) => ({
               ...last,
-              key,
+              pending: false,
               error: reason instanceof Error ? reason.message : "Med could not read the usage.",
             }));
         },
       );
     return () => {
-      live = false;
+      clearTimeout(timeout);
+      request.abort();
     };
-  }, [key, from, to, fetcher]);
-  const report = state.key === key ? state.report : (kept.get(key) ?? state.report);
+  }, [key, from, to, fetcher, attempt]);
+  const { report, pending, error } = state;
   return {
     report,
     /** The report is another range's, or none yet. */
     stale: !report || report.from !== from || report.to !== to,
-    error: state.key === key ? state.error : null,
+    error,
+    pending,
+    retry() {
+      setState((last) => ({ ...last, pending: true, error: null }));
+      setAttempt((n) => n + 1);
+    },
   };
 }

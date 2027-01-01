@@ -3,6 +3,8 @@ import { useState } from "react";
 import { keychainCommand, type GrafanaSite } from "@/shared/charts";
 import { useGrafanaSites } from "@/v2/app/use-settings-page";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
+import { LoadingText } from "@/v2/primitives/LoadingText";
+import { ActionLabel } from "@/v2/primitives/controls";
 import { Segmented } from "@/v2/primitives/Segmented";
 import {
   RowButton,
@@ -34,9 +36,9 @@ export function GrafanaSettings({ file }: { file: SettingsFile }) {
   const { sites, setSites, failure, setFailure } = useGrafanaSites(
     JSON.stringify(file.settings["grafana.sites"] ?? []),
   );
-  const [checks, setChecks] = useState<Record<string, string>>({});
+  const [checks, setChecks] = useState<Record<string, string | null>>({});
   const check = async (address: string) => {
-    setChecks((last) => ({ ...last, [address]: "Checking…" }));
+    setChecks((last) => ({ ...last, [address]: null }));
     try {
       const answer = await connectGrafana(address);
       setChecks((last) => ({ ...last, [address]: connectedText(answer) }));
@@ -66,16 +68,27 @@ export function GrafanaSettings({ file }: { file: SettingsFile }) {
           key={site.address}
           label={shortAddress(site.address)}
           note={
-            checks[site.address] ??
-            (site.keychain
-              ? `Token in Keychain item ${site.keychain}`
-              : site.token
-                ? `Token ending ${site.hint}`
-                : "No token: add one below to draw its panels.")
+            checks[site.address] === null ? (
+              <LoadingText>Checking…</LoadingText>
+            ) : (
+              (checks[site.address] ??
+              (site.keychain
+                ? `Token in Keychain item ${site.keychain}`
+                : site.token
+                  ? `Token ending ${site.hint}`
+                  : "No token: add one below to draw its panels."))
+            )
           }
         >
           <div {...stylex.props(styles.controls)}>
-            {site.token && <RowButton onClick={() => void check(site.address)}>Check</RowButton>}
+            {site.token && (
+              <RowButton
+                disabled={checks[site.address] === null}
+                onClick={() => void check(site.address)}
+              >
+                Check
+              </RowButton>
+            )}
             <RowButton
               aria-label={`Remove ${shortAddress(site.address)}`}
               onClick={() => void remove(site.address)}
@@ -226,7 +239,7 @@ function Connect({
           />
         )}
         <RowButton type="submit" disabled={!ready}>
-          {busy ? "Checking…" : "Connect"}
+          <ActionLabel active={busy} label="Connect" pending="Checking…" />
         </RowButton>
       </form>
       {error && (

@@ -1,9 +1,9 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import type { AgentMessage } from "@/shared/agent-inbox";
 import { reviewPath } from "@/shared/review-link";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { IconButton } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
-import { motion } from "@/v2/theme/shared";
 import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
 import { memo, useState } from "react";
@@ -204,8 +204,8 @@ const FileView = memo(function FileView({
     return <div {...stylex.props(styles.message, styles.messageFile)}>{failure}</div>;
   if (text === undefined)
     return (
-      <div {...stylex.props(styles.message, styles.messageFile, motion.delayed)}>
-        Loading review…
+      <div {...stylex.props(styles.message, styles.messageFile)}>
+        <LoadingText>Loading review…</LoadingText>
       </div>
     );
   return (
@@ -261,7 +261,11 @@ function GuideView({ review, isSession, agentLabel, inbox, onNotice }: ReviewPan
     persistNoteMutation,
   } = review;
   if (review.reviewLoading) {
-    return <div {...stylex.props(styles.message, motion.delayed)}>Loading review…</div>;
+    return (
+      <div {...stylex.props(styles.message)}>
+        <LoadingText>Loading review…</LoadingText>
+      </div>
+    );
   }
   if (!guidedReview && review.activeReviewId) return <ReadError review={review} />;
   if (!guidedReview) {

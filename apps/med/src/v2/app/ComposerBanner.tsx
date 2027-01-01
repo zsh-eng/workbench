@@ -1,10 +1,11 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import type { SessionPlace } from "@/shared/agent-inbox";
 import { AgentQuestions } from "@/v2/app/AgentQuestions";
 import type { OwnedPermission, PermissionReply } from "@/shared/owned-session";
 import { V2Icon } from "@/v2/theme/icons";
 import { Button } from "@/v2/primitives/controls";
-import { motion, text } from "@/v2/theme/shared";
+import { text } from "@/v2/theme/shared";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
 import { SESSION_PLACES } from "@/web/data/agent-inbox";
 
@@ -87,8 +88,8 @@ export function ComposerBanner({
         </div>
       )}
       {reconnecting && (
-        <div role="status" {...stylex.props(styles.hint, styles.warning, motion.delayed)}>
-          Reconnecting to session stream…
+        <div role="status" {...stylex.props(styles.hint, styles.warning)}>
+          <LoadingText>Reconnecting to session stream…</LoadingText>
         </div>
       )}
       {!isSession && (

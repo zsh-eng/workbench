@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import { SendOptions, type FollowUps } from "@/v2/primitives/FollowUps";
 import { AddImages, Pictures } from "@/v2/primitives/PromptImages";
 import { usePromptImages, type DraftPictures } from "@/v2/effects/use-prompt-images";
@@ -25,7 +26,7 @@ import type { ReplyBox, SendReply } from "@/v2/behaviors/reply-box";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
-import { motion, text } from "@/v2/theme/shared";
+import { text } from "@/v2/theme/shared";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const TOKEN_ICON: Record<PromptToken["kind"], V2IconName> = {
@@ -523,12 +524,14 @@ export function TokenInput({
             </span>
           )}
           {(sending > 0 || agentTools?.pending) && (
-            <span {...stylex.props(styles.sending, text.truncate, motion.delayed)}>
-              {agentTools?.pending
-                ? `Changing ${agentTools.pending.toLowerCase()}…`
-                : sending === 1
-                  ? "Sending…"
-                  : `Sending ${sending} replies…`}
+            <span {...stylex.props(styles.sending, text.truncate)}>
+              <LoadingText>
+                {agentTools?.pending
+                  ? `Changing ${agentTools.pending.toLowerCase()}…`
+                  : sending === 1
+                    ? "Sending…"
+                    : `Sending ${sending} replies…`}
+              </LoadingText>
             </span>
           )}
           {saved && (

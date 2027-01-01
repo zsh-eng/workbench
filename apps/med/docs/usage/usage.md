@@ -41,7 +41,8 @@ The first read can take a few seconds for a large history. Med saves totals
 by local day, agent and model in `usage-days.json` in its state directory.
 The file contains no prompts or transcript paths. Finished days, including
 days without usage, load from these totals even after a restart. Today stays
-live. Med checks for new activity and reads additions to recent files.
+live. While a new range loads, the dates above the figures still describe
+the visible totals. If the request fails or times out, choose **Try again**. Med checks for new activity and reads additions to recent files.
 
 After midnight, the next read that includes the new day closes the previous
 day. Later changes to closed days are ignored. A change to the time zone,

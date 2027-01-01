@@ -1,3 +1,4 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useSourcesPage, type RegisteredSource } from "@/v2/app/use-sources-page";
@@ -14,10 +15,10 @@ interface SourcesPageProps {
   onOpenNotes?: () => void;
 }
 
-function indexNote(source: RegisteredSource): string | undefined {
+function indexNote(source: RegisteredSource) {
   if (source.kind !== "vault" || !source.index) return undefined;
   if (source.index.error) return source.index.error;
-  if (source.index.state === "indexing") return "Indexing…";
+  if (source.index.state === "indexing") return <LoadingText>Indexing…</LoadingText>;
   const count = source.index.result?.notes ?? source.index.result?.files;
   return typeof count === "number" ? `${count} ${count === 1 ? "note" : "notes"}` : undefined;
 }
@@ -97,8 +98,12 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
         note="Local Git repositories available for threads and reviews."
       >
         {repos.length === 0 ? (
-          <p {...stylex.props(styles.empty, !loaded && motion.delayed)}>
-            {loaded ? "No repositories registered yet." : "Loading repositories…"}
+          <p {...stylex.props(styles.empty)}>
+            {loaded ? (
+              "No repositories registered yet."
+            ) : (
+              <LoadingText>Loading repositories…</LoadingText>
+            )}
           </p>
         ) : (
           repos.map((repo) => (
@@ -118,8 +123,8 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
 
       <SettingsSection title="Obsidian vaults" note="Vaults open in Notes and ⌘K Open note.">
         {vaults.length === 0 ? (
-          <p {...stylex.props(styles.empty, !loaded && motion.delayed)}>
-            {loaded ? "No vaults registered yet." : "Loading vaults…"}
+          <p {...stylex.props(styles.empty)}>
+            {loaded ? "No vaults registered yet." : <LoadingText>Loading vaults…</LoadingText>}
           </p>
         ) : (
           vaults.map((vault) => {
@@ -129,7 +134,15 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
               <SettingsRow
                 key={vault.id}
                 label={vault.name}
-                note={detail ? `${pathLabel} · ${detail}` : pathLabel}
+                note={
+                  detail ? (
+                    <>
+                      {pathLabel} · {detail}
+                    </>
+                  ) : (
+                    pathLabel
+                  )
+                }
               >
                 <div {...stylex.props(styles.rowActions)}>
                   {onOpenNotes && (

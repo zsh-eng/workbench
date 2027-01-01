@@ -1,5 +1,5 @@
+import { LoadingText } from "@/v2/primitives/LoadingText";
 import { lazy, Suspense, useState } from "react";
-import { motion } from "@/v2/theme/shared";
 import type { DocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
 import type { MainMode } from "@/v2/app/types";
@@ -36,7 +36,9 @@ export function NoteView({ note, drafts, close, onFollowLink, onNotice }: NoteVi
   if (file.loading || file.text === undefined) {
     return (
       <div data-slot="note-view" {...stylex.props(styles.frame)}>
-        <div {...stylex.props(styles.message, motion.delayed)}>Loading note…</div>
+        <div {...stylex.props(styles.message)}>
+          <LoadingText>Loading note…</LoadingText>
+        </div>
       </div>
     );
   }
