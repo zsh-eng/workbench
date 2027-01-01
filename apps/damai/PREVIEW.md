@@ -13,9 +13,14 @@ originals stay where they are.
 
 ## Journal
 
-Switch from **Notes** to **Journal** to write a message or attach a photo,
+Choose **Journal** above the file tree to write a message or attach a photo,
 recording or location. Choose **Document** to write a longer Markdown entry
-with its own title. Find it again in **Documents** or on the day you sent it.
+with its own title. Click the Journal title and choose **Documents** to find it
+again. Click any file in the tree to return to notes.
+
+Inside a fenced code block use **Option Shift F** to format the code. Open
+**Settings → Editor** to change the tab width or turn on Vim. Use **⌘ K** and
+choose **Format Markdown note** to format an entire note.
 
 All vaults on this installation share one Journal. It has its own storage.
 The vault ZIP and the Notes hub leave it out. To keep a copy, choose

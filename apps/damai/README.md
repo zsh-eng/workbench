@@ -86,6 +86,30 @@ Space then `|` to split right, or Space then `-` to split below. Use `zz` to
 center the current line and `yy` to copy a line. A brief flash marks the copy.
 Check **Settings → Shortcuts** for remapping and conflicting bindings.
 
+### Code in notes and Journal documents
+
+On desktop, move into a fenced block with the arrow keys or Vim motions.
+**Tab** inserts spaces, **Shift Tab** outdents, and **Settings → Editor →
+Tab width** sets the width for literal tabs, indentation and formatting.
+Vim search temporarily exposes matching source under a rendered table or
+diagram. Press Escape to cancel or Enter to edit the match.
+
+- **Format code block** (Option Shift F or Vim `:format`) formats the block
+  under the cursor. Put a language such as `ts` after the opening fence.
+- **Format Markdown note** (Vim `:formatnote`) formats Markdown and supported
+  embedded code. In a Journal document use the Vim commands or the configured
+  shortcuts. One undo reverses a format.
+
+Formatting runs on request, locally, in a short-lived worker. It supports
+JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS
+and Markdown. Other languages can have syntax colors without a formatter.
+Unknown fenced examples keep their original contents. A malformed block or a
+change to the note during formatting cancels the edit. Select a top-level
+fence for block formatting. Nested examples in lists and quotes are left
+alone or the command stops if their structure cannot be preserved.
+
+### Reading and writing
+
 Type Markdown directly. Moving the caret into formatted text exposes the
 source. The editor handles emphasis, tasks, tables, callouts, wiki links and
 embeds, LaTeX math and the Mermaid syntax supported by Pele. Use reading mode

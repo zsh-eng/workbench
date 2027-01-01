@@ -156,7 +156,7 @@ One spread per place. An illustration on the left, a field note on the right.
 `,
   ],
   [
-    "Journal/First light.md",
+    "Field notes/First light.md",
     `# First light
 
 An osprey crossed the bay this morning. For a moment its shadow and the bird were the same size.
