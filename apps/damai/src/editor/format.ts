@@ -27,8 +27,7 @@ export function codeTarget(state: EditorState) {
   const close = node.lastChild;
   if (!close || close.name !== "CodeMark" || close.from === node.from)
     throw Error("Close the code block before formatting.");
-  if (node.parent?.name !== "Document")
-    throw Error("Format the whole note for code in a list or quote.");
+  if (node.parent?.name !== "Document") throw Error("Code in a list or quote is kept unchanged.");
   const start = doc.lineAt(node.from);
   return {
     from: start.to + 1,
@@ -63,6 +62,7 @@ function release(worker: Worker) {
 }
 
 export function warmFormatter() {
+  if (started) return;
   const start = () => {
     if (started) return;
     try {
@@ -71,8 +71,12 @@ export function warmFormatter() {
       // An explicit command can retry and report a startup failure.
     }
   };
-  if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 2000 });
-  else window.setTimeout(start, 300);
+  if (window.requestIdleCallback) {
+    const id = window.requestIdleCallback(start, { timeout: 2000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const timer = window.setTimeout(start, 300);
+  return () => window.clearTimeout(timer);
 }
 
 function request(data: FormatRequest): Promise<FormatResult> {

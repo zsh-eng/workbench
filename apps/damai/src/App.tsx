@@ -13,6 +13,7 @@ import { X } from "lucide-react";
 import { NativeSidebar } from "./shell/NativeSidebar";
 import { Drawer } from "./shell/Drawer";
 import { Phone } from "./shell/Phone";
+import { warmFormatter } from "./editor/format";
 import { syncNativeBindings } from "./design/bindings";
 import { android, applePalette, appleSidebar } from "./design/platform";
 import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
@@ -356,6 +357,10 @@ export function App({ c }: { c: Controller }) {
   const title = w.current?.path;
   const native = mobile && state.layer?.type === "palette" ? palette : undefined;
   const material = mobile && android;
+  useEffect(() => {
+    if (!mobile && (!window.damaiNative || window.damaiNative.platform === "macos"))
+      return warmFormatter();
+  }, [mobile]);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document

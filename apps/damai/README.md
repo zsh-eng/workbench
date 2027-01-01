@@ -95,7 +95,7 @@ Vim search temporarily exposes matching source under a rendered table or
 diagram. Press Escape to cancel or Enter to edit the match.
 
 - **Format Markdown note** (Option Shift F or Vim `:format` and `:formatnote`)
-  formats the whole document, including supported embedded code.
+  formats the whole document, including supported top-level code fences.
 - **Format code block** (Vim `:formatcode`) formats only the fenced block
   under the cursor. Put a language such as `ts` after the opening fence.
   Both commands work in Journal documents. One undo reverses a format.

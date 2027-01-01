@@ -69,7 +69,7 @@ test("four-space tab stops apply immediately to both typing and formatting", asy
   await expect.poll(() => editor(app).evaluate((el) => getComputedStyle(el).tabSize)).toBe("4");
 });
 
-test("formatting cannot overwrite typing during a cold worker start", async ({ app }) => {
+test("a delayed format cannot overwrite newer typing", async ({ app }) => {
   await addNote(app, "Buoy", sample);
   const gate = await app.evaluateHandle(() => {
     const send = Worker.prototype.postMessage;
@@ -230,4 +230,22 @@ test("an engine failure retires the worker and the next command recovers", async
   await expect(editor(app)).toContainText("n:number");
   await key(app, "Alt+Shift+f");
   await expect(editor(app)).toContainText(formatted);
+});
+
+test("widening a narrow Mac window warms the engine without a format command", async ({ app }) => {
+  await app.setViewportSize({ width: 650, height: 800 });
+  await app.addInitScript(() => {
+    window.damaiNative = {
+      platform: "macos",
+      async saveBlob() {
+        return false;
+      },
+    };
+  });
+  await app.reload();
+  await expect(app.locator('[data-platform="ios"]').first()).toBeVisible();
+  const workers = () => app.workers().filter((w) => w.url().includes("format.worker"));
+  expect(workers()).toHaveLength(0);
+  await app.setViewportSize({ width: 1240, height: 800 });
+  await expect.poll(() => workers().length).toBe(1);
 });
