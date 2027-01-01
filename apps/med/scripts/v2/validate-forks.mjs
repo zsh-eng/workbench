@@ -33,7 +33,7 @@ async function seed(world) {
     MED_SHELL_ENVIRONMENT: "0",
   });
   const sid = randomUUID(),
-    turns = [randomUUID(), randomUUID()];
+    turns = Array.from({ length: 21 }, () => randomUUID());
   const dt = new Date(Date.now() - 16 * 86400000);
   const date = () => dt.toISOString();
   const file = join(
@@ -61,6 +61,11 @@ async function seed(world) {
       "Plan the morning crossing",
       "**Take the 08:10 ferry.** You’ll reach the island before the first walking tour.\n\n| Leave | Arrive | Duration |\n| --- | --- | --- |\n| 08:10 | 08:45 | 35 min |\n| 09:30 | 10:15 | 45 min |",
     ],
+    // Push the first answer onto a separate page of native Codex history.
+    ...Array.from({ length: turns.length - 2 }, (_, i) => [
+      `Check stop ${i + 1}`,
+      `Stop ${i + 1} is open.`,
+    ]),
     [
       "What about the return trip?",
       "The **17:20** sailing gives you time for dinner on the mainland. The last boat leaves at 19:40.",
@@ -233,6 +238,10 @@ try {
   await shot("claude-fork");
   await resume("morning crossing");
   await text("last boat").waitFor();
+  const earlier = button("Load earlier messages");
+  await earlier.click();
+  await text("first walking tour").waitFor();
+  await earlier.waitFor({ state: "hidden" });
   const first = button("Fork from here").first();
   await first.hover();
   await shot("codex");
@@ -241,7 +250,14 @@ try {
   await text("first walking tour").waitFor();
   await shot("codex-fork");
   assert.equal(await text("last boat").isVisible(), false);
+  assert.equal(await text("Stop 1 is open").isVisible(), false);
+  assert.equal(await earlier.count(), 0);
   await row("Plan the morning crossing").click();
+  // The original can reopen at the earlier reading position. A virtualized
+  // thread mounts its last answer only after we travel to the end.
+  const latest = page.locator('[data-slot="jump-to-latest"]');
+  await latest.or(text("last boat")).first().waitFor();
+  if (await latest.isVisible()) await latest.click();
   await text("last boat").waitFor();
   await resume("pier signs");
   await text("Bicycles board last").waitFor();
