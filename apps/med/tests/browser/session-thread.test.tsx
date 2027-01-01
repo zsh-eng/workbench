@@ -752,7 +752,12 @@ test("a prompt's images are square thumbnails, and a click shows one at full siz
   await expect.element(second).toBeVisible();
   // A drag can send its final click to the newly mounted picture.
   const picture = page.elementLocator(second.element().querySelector("img")!);
-  await userEvent.dragAndDrop(picture, picture, { targetPosition: { x: 110, y: 160 } });
+  // Cross the gallery's distance threshold even when the test browser
+  // delivers the pointer events too slowly to count as a flick.
+  await userEvent.dragAndDrop(picture, picture, {
+    sourcePosition: { x: 530, y: 160 },
+    targetPosition: { x: 110, y: 160 },
+  });
   await expect.element(viewer).toBeVisible();
   await expect
     .element(viewer.getByRole("button", { name: "Reset zoom" }))
