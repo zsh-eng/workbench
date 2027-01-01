@@ -172,6 +172,8 @@ function options(settings: SettingsValue, label = "Note", native = false): Exten
     EditorView.editable.of(!settings.reading && !native),
     settings.lineNumbers ? [lineNumbers(), foldGutter()] : [],
     settings.wrap ? EditorView.lineWrapping : [],
+    indentUnit.of(" ".repeat(settings.tabSize)),
+    EditorState.tabSize.of(settings.tabSize),
   ];
 }
 export function writer(
@@ -229,8 +231,6 @@ export function writer(
         history(),
         c.undoMemory.resume(pane, tab, buffer.doc),
         bracketMatching(),
-        indentUnit.of("  "),
-        EditorState.tabSize.of(2),
         search({
           top: true,
           createPanel: () => {
@@ -318,6 +318,7 @@ export function writer(
       if (current === next) return;
       const effects: StateEffect<unknown>[] = [];
       if (
+        next.tabSize !== current.tabSize ||
         next.lineNumbers !== current.lineNumbers ||
         next.spellcheck !== current.spellcheck ||
         next.reading !== current.reading ||
@@ -403,8 +404,6 @@ export function journalWriter(
       markdownSupport,
       history(),
       bracketMatching(),
-      indentUnit.of("  "),
-      EditorState.tabSize.of(2),
     ],
   });
   if (vim && command) journalCommands.set(journal, command);

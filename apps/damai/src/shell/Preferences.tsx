@@ -382,6 +382,23 @@ function Writing({ c, state: { settings, mobile } }: Props) {
       </Group>
       <Caption mobile={mobile}>Editing</Caption>
       <Group mobile={mobile}>
+        {!mobile && (
+          <Setting mobile={false} label="Tab width">
+            <div role="group" aria-label="Tab width" {...stylex.props(s.switch)}>
+              {([2, 4] as const).map((tabSize) => (
+                <button
+                  type="button"
+                  key={tabSize}
+                  {...stylex.props(s.option, tabSize === settings.tabSize && s.checked)}
+                  aria-pressed={tabSize === settings.tabSize}
+                  onClick={() => w.settings({ tabSize })}
+                >
+                  {tabSize} spaces
+                </button>
+              ))}
+            </div>
+          </Setting>
+        )}
         {(
           [
             ["vim", "Vim keys", "In normal mode, hold a moment after Space to see shortcuts."],

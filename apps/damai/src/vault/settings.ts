@@ -7,6 +7,7 @@ const settings = z.object({
     ),
   ),
   theme: z.optional(z.enum(["system", "light", "dark"])),
+  tabSize: z.optional(z.literal([2, 4])),
   vim: z.optional(z.boolean()),
   fontSize: z.optional(z.int().check(z.gte(12), z.lte(26))),
   measure: z.optional(z.int().check(z.gte(42), z.lte(116))),
@@ -22,6 +23,7 @@ export type Settings = z.infer<typeof settings>;
 export const defaults: Required<Settings> = {
   theme: "system",
   vim: false,
+  tabSize: 2,
   fontSize: 15,
   measure: 61,
   lineHeight: 1.5,
