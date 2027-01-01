@@ -61,3 +61,36 @@ describe("format in place", () => {
     await expect(formatted("A-->B", "mermaid")).rejects.toThrow("formatter");
   });
 });
+
+test("Markdown preserves opaque fenced literals, diff context, markers and metadata", async () => {
+  const examples = [
+    '```python title="hello"',
+    's = """foo  ',
+    "bar   ",
+    '"""',
+    "```",
+    "",
+    "~~~~diff",
+    " hello",
+    " ",
+    "+bye",
+    "~~~~",
+  ].join("\n");
+  expect(await formatted("#  Heading\n\n" + examples, "markdown")).toBe("# Heading\n\n" + examples);
+});
+
+test("Markdown inside Markdown cannot close the outer fence", async () => {
+  const source = "~~~ts\nconst a=2\n~~~\n";
+  const result = await formatSource({
+    source,
+    language: "md",
+    prefix: "",
+    marker: "```",
+    tabWidth: 2,
+  });
+  if ("error" in result) throw Error(result.error);
+  const doc = EditorState.create({ doc: source })
+    .update({ changes: result.edits })
+    .state.doc.toString();
+  expect(doc).toBe("~~~ts\nconst a = 2;\n~~~\n");
+});

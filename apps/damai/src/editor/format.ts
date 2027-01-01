@@ -27,6 +27,7 @@ export function codeTarget(state: EditorState) {
     from: start.to + 1,
     to: doc.lineAt(close.from).from,
     prefix: state.sliceDoc(start.from, node.from),
+    marker: state.sliceDoc(node.from, node.firstChild!.to),
     language,
   };
 }
@@ -50,9 +51,9 @@ const active = new WeakSet<EditorView>();
 export async function formatEditor(view: EditorView, block: boolean) {
   if (active.has(view) || view.state.readOnly || view.composing) return;
   const { state } = view;
-  const { from, to, language, prefix } = block
+  const { from, to, language, prefix, marker } = block
     ? codeTarget(state)
-    : { from: 0, to: state.doc.length, language: "markdown", prefix: "" };
+    : { from: 0, to: state.doc.length, language: "markdown", prefix: "", marker: undefined };
   if (to - from > 512_000) throw Error("Format a smaller block of code.");
   active.add(view);
   try {
@@ -60,6 +61,7 @@ export async function formatEditor(view: EditorView, block: boolean) {
       source: state.sliceDoc(from, to),
       language,
       prefix,
+      marker,
       tabWidth: state.tabSize,
     });
     if (!view.dom.isConnected || view.state.readOnly || view.dom.closest("[inert]")) return;
