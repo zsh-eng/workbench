@@ -1,3 +1,4 @@
+import { CachedImage } from "./Cover";
 import { Link2, Search } from "lucide-react";
 import { memo, useMemo, useState, type ReactNode, type RefObject } from "react";
 import type { SyncSummary } from "@zsh-eng/local-sync";
@@ -364,7 +365,8 @@ export function Favicon({ src, host }: { src?: string; host: string }) {
       </span>
     );
   return (
-    <img
+    <CachedImage
+      kind="icon"
       className="favicon"
       src={src}
       alt=""

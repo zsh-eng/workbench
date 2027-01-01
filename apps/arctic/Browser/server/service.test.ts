@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fromHTML } from "./extractor";
 import { DownloadService, createHandler } from "./service";
 const prose =
   "A well designed reading tool leaves enough space for ideas. Readers can keep the useful parts of an article and return to them later. This fixture has real paragraphs so the production extractor can find the main text without any mocked extraction results.";
@@ -128,4 +129,13 @@ test("local endpoint rejects foreign origins, private destinations and private r
       })
     ).status,
   ).toBe(400);
+});
+
+test("New Yorker reviews keep book titles inside sponsored links", () => {
+  const { content } = fromHTML(
+    `<html><body><article><p>${prose}</p><p>She wrote “<a rel="sponsored nofollow" href="https://shop.example/book"><em>A Book</em></a>” last year. ${prose}</p></article></body></html>`,
+    "https://www.newyorker.com/magazine/2026/01/01/review",
+  );
+  expect(content.replace(/<[^>]+>/g, "")).toContain("She wrote “A Book” last year.");
+  expect(content).not.toContain("shop.example");
 });

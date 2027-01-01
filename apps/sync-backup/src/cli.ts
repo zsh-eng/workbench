@@ -76,6 +76,10 @@ Usage: wb <command> [options]
   snapshot list                 List local snapshots
   snapshot verify ID            Verify SQLite and object checksums
   export --output DIRECTORY     Write a portable, verified snapshot
+  arctic magazines              Discover the latest issues for saved publications
+                                --apply syncs contents and up to --limit stories
+  arctic magazines archive <asterisk|works>  Discover back issues [--apply] [--limit N]
+  arctic magazines install      Refresh daily (also status and uninstall)
   arctic save [URL...]          Save links to Arctic, then fetch their text
                                 (URLs from stdin when none are given)
   arctic text [URL...]          Fetch the text of links already in Arctic
@@ -118,7 +122,8 @@ Options:
 Query and command help: wb query, wb command. Use --json for scripts.
 Sync is download-only. Table selections have independent cursors. Counts are
 local, including tombstones. No remote restore or automatic pruning. The only
-writes are arctic save, arctic text and arctic backfill-previews --apply: new
+writes are arctic magazines --apply (issue contents and text), arctic save,
+arctic text and arctic backfill-previews --apply: new
 or restored links, their text, and previews where a link has none; and spaced
 apply --apply: card content, suspension, deletion, decks, new cards and
 their images. The spaced.add and spaced.deck commands use these same writes
@@ -263,7 +268,9 @@ async function main() {
               : command === "snapshot"
                 ? ["create", "list", "verify"].includes(sub)
                 : command === "arctic"
-                  ? ["save", "text", "backfill-previews"].includes(sub)
+                  ? ["save", "text", "backfill-previews", "magazines"].includes(
+                      sub,
+                    )
                   : command === "spaced"
                     ? ["build", "path", "apply"].includes(sub)
                     : ["sync", "status", "tree", "export", "hourly"].includes(
@@ -310,6 +317,7 @@ async function main() {
     throw Error("--no-browser is only valid for auth login");
   if (v["no-text"] && !(command === "arctic" && sub === "save"))
     throw Error("--no-text is only valid for arctic save");
+  const magazines = command === "arctic" && sub === "magazines";
   const backfill = command === "arctic" && sub === "backfill-previews";
   if (
     v.unwall &&
@@ -329,11 +337,18 @@ async function main() {
   if (spacedApply && !id) throw Error("spaced apply needs a change set FILE");
   if ((v.model !== undefined || v.effort !== undefined) && !spacedApply)
     throw Error("--model and --effort are only valid for spaced apply");
-  if (v.apply && !backfill && !spacedApply)
-    throw Error("--apply is only valid for arctic backfill-previews and spaced apply");
-  if ((v["dry-run"] || v.limit !== undefined) && !backfill && !missing)
+  if (v.apply && !backfill && !magazines && !spacedApply)
     throw Error(
-      "--dry-run and --limit are only valid for arctic backfill-previews and arctic text --missing",
+      "--apply is only valid for arctic magazines, arctic backfill-previews and spaced apply",
+    );
+  if (
+    (v["dry-run"] || v.limit !== undefined) &&
+    !backfill &&
+    !magazines &&
+    !missing
+  )
+    throw Error(
+      "--dry-run and --limit are only valid for arctic magazines, arctic backfill-previews and arctic text --missing",
     );
   if (v.apply && v["dry-run"])
     throw Error("Choose --apply or --dry-run, not both");
@@ -354,6 +369,40 @@ async function main() {
     throw Error("--table requires exactly one --namespace");
   if (v.namespace?.some((n) => !NAMESPACES.includes(n)))
     throw Error(`Supported namespaces: ${NAMESPACES.join(", ")}`);
+  if (magazines) {
+    if (v.unwall)
+      throw Error("Magazines already use Unwall for supported paid sites");
+    let archive: "asterisk" | "works" | undefined;
+    if (id === "archive") {
+      if (p.length !== 4 || (p[3] !== "asterisk" && p[3] !== "works"))
+        throw Error("Expected magazines archive asterisk or magazines archive works");
+      archive = p[3];
+    } else if (id) {
+      if (
+        !["install", "uninstall", "status"].includes(id) ||
+        p.length > 3 ||
+        v.apply ||
+        v.limit ||
+        v["dry-run"]
+      )
+        throw Error("Expected magazines install, uninstall or status");
+      print(schedule(id, origin, directory, true), json);
+      return;
+    }
+    const token = getCredential(origin, directory);
+    if (!token) throw Error("Not signed in. Run wb auth login.");
+    const { refreshMagazines } = await import("./magazines");
+    const result = await refreshMagazines({
+      token,
+      origin,
+      apply: !!v.apply,
+      archive,
+      limit: Number(v.limit ?? 12),
+    });
+    print(result, json);
+    if (result.errors.length) process.exitCode = 1;
+    return;
+  }
   if (command === "schedule") {
     print(schedule(sub, origin, directory), json);
     return;

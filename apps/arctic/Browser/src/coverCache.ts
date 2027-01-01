@@ -1,12 +1,32 @@
 import { xxh64 } from "./sync/xxh64";
-import { isCover } from "./text";
+import type { Article } from "./articles";
+
+export type ImageKind = "resume" | "preview" | "magazine" | "icon";
+let archived = new Set<string>();
+
+// A shared OG URL stays while any Inbox item still needs it. Use library
+// state so changes from another device follow the same rule as a local swipe.
+export function reconcileImages(articles: Article[]) {
+  const active = new Set<string>();
+  const removed = new Set<string>();
+  for (const a of articles) {
+    if (!a.image || !URL.canParse(a.image)) continue;
+    (a.saved && !a.archived ? active : removed).add(new URL(a.image).href);
+  }
+  for (const url of active) removed.delete(url);
+  archived = removed;
+  navigator.serviceWorker.controller?.postMessage({
+    type: "archive-covers",
+    urls: [...removed],
+  });
+}
 
 export const coverCache = "arctic-covers-v1";
 const week = 7 * 24 * 60 * 60 * 1000;
 
 // Only the worker sees the publisher URL. Fragments don't reach our host,
 // even if an older worker is still in control.
-export function coverSource(src: string) {
+export function coverSource(src: string, kind: ImageKind) {
   if (
     !import.meta.env.PROD ||
     !URL.canParse(src) ||
@@ -23,24 +43,32 @@ export function coverSource(src: string) {
     performance.timeOrigin +
     "&" +
     key +
+    "&kind=" +
+    kind +
     "#" +
     encodeURIComponent(url.href)
   );
 }
 
-function confirmCover(image: HTMLImageElement) {
+function confirmCover(image: HTMLImageElement, src: string) {
   navigator.serviceWorker.controller?.postMessage({
     type: "cover-loaded",
     url: image.src,
+    pixels: image.naturalWidth * image.naturalHeight,
+    archived: archived.has(new URL(src).href),
   });
 }
 
 // Warm a first visit that beat activation. A stale hit stays visible while
 // we validate its replacement, even when the publisher is unreachable.
-export async function keepCover(image: HTMLImageElement, src: string) {
+export async function keepCover(
+  image: HTMLImageElement,
+  src: string,
+  kind: ImageKind,
+) {
   if (!import.meta.env.PROD || !navigator.serviceWorker) return;
   const controlled = image.src.startsWith(location.origin + "/.arctic-cover?");
-  if (controlled) confirmCover(image);
+  if (controlled) confirmCover(image, src);
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve) =>
@@ -49,11 +77,12 @@ export async function keepCover(image: HTMLImageElement, src: string) {
       }),
     );
   }
-  const source = coverSource(src);
+  const source = coverSource(src, kind);
   if (source === src || !image.isConnected) return;
   const cache = await caches.open(coverCache);
   const [stored] = await cache.keys(
-    "/.cover/" + encodeURIComponent(new URL(src).href),
+    (kind === "icon" || kind === "magazine" ? "/." + kind + "/" : "/.cover/") +
+      encodeURIComponent(new URL(src).href),
     { ignoreVary: true, ignoreSearch: true },
   );
   if (!stored && controlled) return; // The worker is saving this load.
@@ -71,5 +100,6 @@ export async function keepCover(image: HTMLImageElement, src: string) {
     "/.arctic-refresh?" + Date.now() + "&",
   );
   await fresh.decode();
-  if (isCover(fresh)) confirmCover(fresh);
+  if (kind === "icon" || kind === "magazine" || fresh.naturalWidth >= 300)
+    confirmCover(fresh, src);
 }

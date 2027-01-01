@@ -265,14 +265,20 @@ six requests at once, and keeps each text as it arrives
 ([bulk file downloads](../../../docs/FILE_BATCH.md)); against a server without
 that route it asks for one text at a time.
 
-Continue reading keeps up to nine recently saved cover images in a separate
-browser cache. On reopening, the three visible cards use local copies first.
-After a week, Arctic checks for replacements in the background. A failed
-refresh leaves the previous image in place. Cross-origin images hide their
-size, so the limit counts images. Sign-out clears them. Only the image URL
-syncs. Other images load directly from the publisher.
+Publisher images stay on this device. The production service worker keeps up
+to nine Continue reading covers, 36 other article previews and 64 issue covers
+as they load. An Inbox preview reused in Continue reading gets a protected
+slot. After an archive or removal, a preview larger than 307,200 decoded
+pixels leaves the cache unless another Inbox item still uses it. Smaller
+images can stay until displaced. Cross-origin image responses hide byte
+counts, so this uses natural width times height.
 
-Neither store grows with time alone. The service worker (`public/sw.js`)
+Favicons have no app-imposed expiry. Arctic rechecks images older than a week
+when shown, keeping the last decoded version if the replacement fails.
+Sign-out clears this cache. The browser may evict entries under storage
+pressure. Only URLs sync. Inline article images use the browser HTTP cache.
+
+The service worker (`public/sw.js`)
 keeps the files of two versions, the newest and the one before, which an
 open tab may still run; a page of a new version replaces the older one.
 After the first sync of a visit, a copy that no text record names any more
@@ -595,3 +601,44 @@ The first load is 697 kB of JavaScript (229 kB gzip): React, React Router,
 Base UI menus, popovers and tooltips, DOMPurify, zod/mini (through local-sync),
 the file-batch downloader and the app. The sheet (22 kB, 7.6 kB gzip) and
 Defuddle (309 kB, 87 kB gzip, only to extract a page) load separately.
+
+## Magazines
+
+A synced issue adds the Magazines tab to the mobile shelf and a Magazines
+button to the desktop header. Open a cover to browse in editorial order.
+Choose All issues under a cover or in the issue header to browse that
+publication’s archive. Use Search to find stories across issues. The bookmark or a swipe on the
+contents row saves one story to Inbox. A story marked Original opens a
+publisher link from its detail screen.
+
+From the Workbench root, use `bun run wb arctic magazines` to preview
+discovery for the signed-in account. It checks saved article domains against
+four templates in `scripts/magazines.ts`. Asterisk and The Atlantic publish
+contents directly, Works in Progress links to numbered issues, and The New
+Yorker publishes a magazine RSS feed that identifies the current contents
+page. Each parser accepts only that publication's own story links. A layout
+failure leaves previous issues intact.
+
+- `bun run heavy bun run wb arctic magazines --apply` publishes the latest
+  contents and tries up to 12 missing stories. Set `--limit 65` for a longer
+  initial run. A refresh can send public story URLs to Unwall for The Atlantic
+  and The New Yorker. Publisher extraction follows when that fails. The
+  length and challenge checks are heuristics and cannot prove completeness.
+- `bun run wb arctic magazines archive asterisk` and
+  `bun run wb arctic magazines archive works` preview numbered issues of
+  Asterisk and Works in Progress for accounts that have saved their stories.
+  Add `--apply` to sync the index and up to 12 missing copies, or use
+  `--apply --limit 250` for a larger backfill. Run imports through
+  `bun run heavy`. Daily refreshes still fetch just the latest issue.
+- `bun run wb arctic magazines install` opts this account into a separate
+  macOS LaunchAgent that runs on load and daily. Keep the checkout in place.
+  Use `bun run wb arctic magazines status` or `bun run wb arctic magazines uninstall`
+  to inspect or remove that job. The hourly backup is independent.
+
+The CLI writes `magazine/<publisher>-<edition>` records to `arctic-content`.
+Story bodies are separate, reuse `content/<id>` and are read through the
+usual file cache. A daily run refreshes current issues and retains earlier
+editions. Cover images come from publishers. Opening an unsaved story can
+sync progress and annotations using the ordinary article identity. Only
+explicit Save writes the article to the library. The magazine index is
+web-only. No new service or sync schema is required.

@@ -145,6 +145,13 @@ export function prepareDocumentForDefuddle(doc: Document, url: string): Prepared
   ])
     el.remove();
 
+  // Defuddle drops sponsored links entirely. New Yorker reviews link book
+  // titles this way, so preserve the words in prose without the referral.
+  if (host === "newyorker.com" || host.endsWith(".newyorker.com")) {
+    for (const link of [...doc.querySelectorAll('article p a[rel~="sponsored"]')])
+      link.replaceWith(...link.childNodes);
+  }
+
   // X.com React SSR streaming shells (fallback when extracting X DOM directly).
   if (host === "x.com" || host === "twitter.com") {
     for (const el of [

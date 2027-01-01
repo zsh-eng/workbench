@@ -45,6 +45,7 @@ import {
   ArrowRight,
   Bookmark,
   BookOpen,
+  Newspaper,
   Inbox,
   GripVertical,
   ListPlus,
@@ -290,6 +291,7 @@ function Queue({
 }
 
 export function Shelf({
+  magazines,
   articles,
   annotations,
   sources = articles,
@@ -301,6 +303,7 @@ export function Shelf({
   passage,
   navigate,
 }: {
+  magazines?: { open: () => void; view: React.ReactNode };
   articles: Entry[];
   annotations: Annotation[];
   sources?: Sample[];
@@ -507,7 +510,7 @@ export function Shelf({
     .flatMap((id) => byId.get(id) ?? [])
     .filter((a) => a.status === "saved");
   const active = byId.get(current);
-  const browsing = !active && !inSettings;
+  const browsing = !active && !inSettings && !magazines?.view;
   useAboveKeyboard(searchBar, browsing);
   const readerKey =
     active && JSON.stringify([active.id, account?.reader?.article.copy?.file]);
@@ -1057,9 +1060,11 @@ export function Shelf({
     start: number;
   } | null>(null);
   const consumed = useRef(false);
+  const radius = magazines ? 1.5 : 1;
   const tabs = (
     <nav
       className="shelf-tabs"
+      data-editions={!!magazines || undefined}
       data-hidden={hideTabs || undefined}
       aria-label="Reading shelf"
       onPointerDown={(e) => {
@@ -1075,7 +1080,8 @@ export function Shelf({
           x: e.clientX,
           y: e.clientY,
           width,
-          start: Math.round((left + width / 2 - middle) / width),
+          start:
+            Math.round((left + width / 2 - middle) / width + radius) - radius,
         };
       }}
       onPointerMove={(e) => {
@@ -1085,7 +1091,7 @@ export function Shelf({
         if (!consumed.current && Math.abs(dx) < 7) return;
         consumed.current = true;
         const t = d.start + dx / d.width;
-        const spill = t - Math.max(-1, Math.min(1, t));
+        const spill = t - Math.max(-radius, Math.min(radius, t));
         e.currentTarget.style.setProperty(
           "--slide",
           (t - spill * 0.86) * d.width + "px",
@@ -1101,8 +1107,11 @@ export function Shelf({
         nav.removeAttribute("data-sliding");
         if (!consumed.current || Math.abs(e.clientY - d.y) > 64) return;
         const index = Math.min(
-          2,
-          Math.max(0, 1 + d.start + Math.round((e.clientX - d.x) / d.width)),
+          2 * radius,
+          Math.max(
+            0,
+            radius + d.start + Math.round((e.clientX - d.x) / d.width),
+          ),
         );
         nav.querySelectorAll("button")[index]?.click();
       }}
@@ -1118,7 +1127,15 @@ export function Shelf({
           e.stopPropagation();
         }
       }}
-      data-page={active ? "article" : inSettings ? "settings" : "inbox"}
+      data-page={
+        magazines?.view
+          ? "magazines"
+          : active
+            ? "article"
+            : inSettings
+              ? "settings"
+              : "inbox"
+      }
     >
       <button
         aria-label="Inbox"
@@ -1140,6 +1157,15 @@ export function Shelf({
       >
         <BookOpen />
       </button>
+      {magazines && (
+        <button
+          aria-label="Magazines"
+          aria-current={magazines.view ? "page" : undefined}
+          onClick={magazines.open}
+        >
+          <Newspaper />
+        </button>
+      )}
       <button
         ref={mobileGear}
         aria-label="Settings"
@@ -1150,6 +1176,13 @@ export function Shelf({
       </button>
     </nav>
   );
+  if (magazines?.view)
+    return (
+      <>
+        {tabs}
+        {magazines.view}
+      </>
+    );
   if (inSettings)
     return (
       <>
@@ -1521,6 +1554,11 @@ export function Shelf({
             <ArcticMark />
             Arctic
           </h1>
+          {magazines && (
+            <button className="magazines-desktop" onClick={magazines.open}>
+              <Newspaper size={17} /> Magazines
+            </button>
+          )}
           <div className="shelf-find" ref={searchBar}>
             <label>
               <Search size={16} />

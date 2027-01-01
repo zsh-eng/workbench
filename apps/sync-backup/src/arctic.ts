@@ -122,7 +122,7 @@ export function scopedFetch(
 type Namespace = Awaited<ReturnType<typeof openNamespace>>;
 
 /** One namespace's latest records, and pushes that keep them current. */
-async function openNamespace(
+export async function openNamespace(
   origin: string,
   send: typeof fetch,
   namespace: string,
@@ -170,14 +170,15 @@ async function openNamespace(
       const record = records.get(key);
       return record && !record.isDeleted ? record.value : undefined;
     },
-    async push(changes: { key: string; value: string }[]) {
+    async push(changes: { key: string; value: string }[], initialOnly = false) {
       const hlcs = tickSyncHlcBatch(clock, changes.length, Date.now());
       clock = hlcs.at(-1) ?? clock;
       const sent = changes.map((change, index) => ({
         ...change,
         isDeleted: false,
         schemaVersion: 1,
-        hlc: hlcs[index]!,
+        // Like the web client, let a concurrent edit beat a provisional copy.
+        hlc: initialOnly ? { wallTimeMs: 0, counter: 0 } : hlcs[index]!,
       }));
       const { results } = await remote.push!(DEVICE, sent);
       results.forEach(({ accepted, winner }, index) => {

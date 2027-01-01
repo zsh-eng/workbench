@@ -1139,3 +1139,152 @@ fetchMissingText({ origin: process.argv[1], token: "fixture", directory: process
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("magazines only indexes saved publications and never writes an Inbox record", async () => {
+  const { refreshMagazines } = await import("../src/magazines");
+  const { latest } = await import("../../arctic/Browser/scripts/magazines");
+  const api = fakeAPI();
+  try {
+    const seed = [
+      ...(await phoneArticle("https://asteriskmag.com/old", { saved: true })),
+      ...(await phoneArticle("https://www.newyorker.com/visited", {
+        saved: false,
+      })),
+    ];
+    seed.forEach((r, counter) =>
+      api.put(
+        "arctic",
+        {
+          ...r,
+          isDeleted: false,
+          schemaVersion: 1,
+          hlc: { wallTimeMs: Date.now() - 1000, counter },
+        },
+        "phone",
+      ),
+    );
+    const html = `<h1>16: Flourishing</h1><main>${["alpha", "alpha", "beta", "gamma", "https://invalid.test"].map((a) => `<h2 class="title"><a href="${a.startsWith("https") ? a : "/issues/16/" + a}">${a}</a></h2>`).join("")}</main>`;
+    let reads = 0;
+    const opts: Parameters<typeof refreshMagazines>[0] = {
+      origin: api.server.url.origin,
+      token: "fixture",
+      limit: 3,
+      apply: false,
+      load: (pub) => latest(pub, async () => html),
+      reader: {
+        read: async () => {
+          reads++;
+          return {
+            title: "Test",
+            html: words(450),
+            words: 450,
+            via: "publisher",
+          };
+        },
+        close: async () => {},
+      },
+    };
+    expect((await refreshMagazines(opts)).issues).toEqual([
+      { issue: "asterisk-16", stories: 3, available: 0 },
+    ]);
+    expect(reads).toBe(0);
+    expect(api.stores.get("arctic-content")!.size).toBe(0);
+    const result = await refreshMagazines({ ...opts, apply: true });
+    expect(result.errors).toEqual([]);
+    expect(result.issues[0]!.available).toBe(3);
+    await refreshMagazines({ ...opts, apply: true });
+    expect(reads).toBe(3);
+    const store = api.stores.get("arctic-content")!;
+    const copy = [...store.values()].find((r) => r.key.startsWith("content/"))!;
+    expect(copy.hlc).toEqual({ wallTimeMs: 0, counter: 0 });
+    api.put(
+      "arctic-content",
+      {
+        ...copy,
+        hlc: { wallTimeMs: Date.now(), counter: 1 },
+        isDeleted: true,
+        value: "",
+      },
+      "phone",
+    );
+    await refreshMagazines({ ...opts, apply: true });
+    expect(reads).toBe(3);
+    expect(store.get(copy.key)?.isDeleted).toBe(true);
+
+    // A concurrent update of one edition must not block the next edition.
+    const batch = await refreshMagazines({
+      ...opts,
+      apply: true,
+      archive: "asterisk",
+      loadPage: async (url) => {
+        if (url.endsWith("/issues")) {
+          api.put("arctic-content", {
+            key: "magazine/asterisk-02", value: "concurrent",
+            schemaVersion: 1, isDeleted: false,
+            hlc: { wallTimeMs: Date.now() + 60000, counter: 1 },
+          }, "phone");
+          return '<div class="issues-list"><h2><a href="/issues/02">Two</a><a href="/issues/01">One</a></h2></div>';
+        }
+        return html.replaceAll("16", url.slice(-2));
+      },
+    });
+    expect(batch.errors).toHaveLength(1);
+    expect(batch.errors[0]).toContain("asterisk-02");
+    expect(batch.issues).toEqual([{ issue: "asterisk-01", stories: 3, available: 3 }]);
+    expect(reads).toBe(6);
+    expect(
+      api.requests.filter((r) => r.startsWith("POST /api/apps/arctic/")),
+    ).toEqual([]);
+  } finally {
+    api.server.stop(true);
+  }
+});
+
+test("RSS discovers the issue but the contents supply order and exclude other issues", async () => {
+  const { latest } = await import("../../arctic/Browser/scripts/magazines");
+  const issue = await latest("newyorker", async (url) =>
+    url.endsWith("rss")
+      ? "<rss><channel><title>The New Yorker March 3</title><item><link>https://www.newyorker.com/magazine/2025/03/03/third</link></item></channel></rss>"
+      : ["first", "second", "third"]
+          .map(
+            (t) =>
+              `<a class="SummaryItemHedLink" href="/magazine/2025/03/03/${t}">${t}</a>`,
+          )
+          .join("") +
+        '<a class="SummaryItemHedLink" href="/magazine/2024/01/01/no">no</a>',
+  );
+  expect(issue.stories.map((s) => s.title)).toEqual([
+    "first",
+    "second",
+    "third",
+  ]);
+});
+
+test("archive keeps padded issue numbers and rejects off-site and mismatched editions", async () => {
+  const { publicationArchive } = await import("../../arctic/Browser/scripts/magazines");
+  const loaded: string[] = [];
+  const result = await publicationArchive("asterisk", async (url) => {
+    loaded.push(url);
+    if (url.endsWith("/issues")) return `<div class="issues-list"><h2>
+      <a href="/issues/02">Food</a><a href="/issues/02">Again</a>
+      <a href="/issues/01">First</a><a href="https://example.com/issues/03">Other</a>
+      <a href="/issues/02/a">Story</a>
+    </h2></div>`;
+    return `<main><h1>02: Food</h1>${["a","b","c"].map((x)=>`<h2 class="title"><a href="/issues/02/${x}">${x}</a></h2>`).join("")}</main>`;
+  });
+  expect(loaded).toEqual(["https://asteriskmag.com/issues","https://asteriskmag.com/issues/02","https://asteriskmag.com/issues/01"]);
+  expect(result.issues.map((i)=>i.id)).toEqual(["asterisk-02"]);
+  expect(result.errors).toEqual(["https://asteriskmag.com/issues/01: Mismatched edition"]);
+});
+
+test("Works in Progress imports each numbered edition once", async () => {
+  const { publicationArchive } = await import("../../arctic/Browser/scripts/magazines");
+  const result = await publicationArchive("works", async (url) =>
+    url === "https://worksinprogress.co/"
+      ? '<a href="/issue-02/">Two</a><a href="/issue-02">Two</a><a href="/issue-01/">One</a>'
+      : `<div class="single-issue-grid">${["a","b","c"].map((x) =>
+          `<article><a href="/issue/${x}/">${x}</a></article>`).join("")}</div>`
+  );
+  expect(result.errors).toEqual([]);
+  expect(result.issues.map(i => i.id)).toEqual(["works-02", "works-01"]);
+});

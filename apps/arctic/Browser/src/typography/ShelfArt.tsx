@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Cover } from "../Cover";
+import { CachedImage, Cover } from "../Cover";
 import "./shelf-art.css";
 
 // Until the publisher identifies its icon, borrow pixels only from a
@@ -32,7 +32,8 @@ export function ShelfFavicon({
   if (!src)
     return <canvas ref={placeholder} width={42} height={42} className="shelf-favicon" aria-hidden />;
   return (
-    <img
+    <CachedImage
+      kind="icon"
       key={src}
       className="shelf-favicon"
       data-origin={pending ? undefined : origin}

@@ -3,7 +3,6 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const label = "app.zsheng.workbench-backup";
 const xml = (value: string) =>
   value.replace(
     /[<>&"']/g,
@@ -17,7 +16,18 @@ const xml = (value: string) =>
       })[c]!,
   );
 
-export function schedule(action: string, origin: string, directory: string) {
+export function schedule(
+  action: string,
+  origin: string,
+  directory: string,
+  magazines = false,
+) {
+  const label = magazines
+    ? "app.zsheng.arctic-magazines"
+    : "app.zsheng.workbench-backup";
+  const intervalSeconds = magazines ? 86400 : 3600;
+  const command = magazines ? "arctic magazines" : "schedule";
+  const prefix = magazines ? "magazines" : "sync";
   if (process.platform !== "darwin")
     throw Error("Scheduling requires macOS launchd");
   const domain = `gui/${process.getuid!()}`;
@@ -47,7 +57,7 @@ export function schedule(action: string, origin: string, directory: string) {
   }
   if (existsSync(plist) || current.exitCode === 0)
     throw Error(
-      "Schedule already exists. Use schedule status, or uninstall before replacing it.",
+      `Schedule already exists. Use ${command} status, or uninstall before replacing it.`,
     );
   mkdirSync(dirname(plist), { recursive: true });
   const logs = join(directory, "logs");
@@ -56,15 +66,15 @@ export function schedule(action: string, origin: string, directory: string) {
   const args = [
     process.execPath,
     cli,
-    "hourly",
+    ...(magazines ? ["arctic", "magazines", "--apply"] : ["hourly"]),
     "--origin",
     origin,
     "--data-dir",
     directory,
     "--json",
   ];
-  const stdout = join(logs, "sync.stdout.log");
-  const stderr = join(logs, "sync.stderr.log");
+  const stdout = join(logs, prefix + ".stdout.log");
+  const stderr = join(logs, prefix + ".stderr.log");
   writeFileSync(
     plist,
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -74,7 +84,7 @@ export function schedule(action: string, origin: string, directory: string) {
 <key>ProgramArguments</key><array>${args.map((arg) => `<string>${xml(arg)}</string>`).join("")}</array>
 <key>WorkingDirectory</key><string>${xml(dirname(cli))}</string>
 <key>RunAtLoad</key><true/>
-<key>StartInterval</key><integer>3600</integer>
+<key>StartInterval</key><integer>${intervalSeconds}</integer>
 <key>ProcessType</key><string>Background</string>
 <key>Umask</key><integer>63</integer>
 <key>StandardOutPath</key><string>${xml(stdout)}</string>
@@ -86,9 +96,9 @@ export function schedule(action: string, origin: string, directory: string) {
   const result = launchctl("bootstrap", domain, plist);
   if (result.exitCode !== 0)
     throw Error(
-      `Could not load schedule: ${result.stderr.toString().trim()}. Remove it with schedule uninstall before retrying.`,
+      `Could not load schedule: ${result.stderr.toString().trim()}. Remove it with ${command} uninstall before retrying.`,
     );
-  return { installed: true, intervalSeconds: 3600, plist, stdout, stderr };
+  return { installed: true, intervalSeconds, plist, stdout, stderr };
 }
 
 const watchLabel = "app.zsheng.workbench-watch";

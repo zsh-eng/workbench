@@ -17,6 +17,7 @@ import {
   type Account,
 } from "./api";
 import type { Folder } from "./articles";
+import { reconcileImages } from "./coverCache";
 import { Copies } from "./Copies";
 import { ReadingDesk } from "./Desk";
 import { Library } from "./Library";
@@ -183,6 +184,22 @@ export function App() {
       },
       () => {},
     );
+  }, [session]);
+  useEffect(() => {
+    if (!session || !import.meta.env.PROD || !navigator.serviceWorker) return;
+    let timer: number;
+    const update = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => reconcileImages(articles(session)), 100);
+    };
+    const unsubscribe = session.arctic.subscribe(update);
+    navigator.serviceWorker.addEventListener("controllerchange", update);
+    update();
+    return () => {
+      unsubscribe();
+      window.clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("controllerchange", update);
+    };
   }, [session]);
   // Opening reads IndexedDB only; a blank frame is shorter than a message.
   // Only the account check of a browser with no account can take longer.
