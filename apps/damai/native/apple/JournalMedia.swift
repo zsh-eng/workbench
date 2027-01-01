@@ -573,8 +573,13 @@ fileprivate final class JournalTrack: NSObject {
         loading = Task { [weak self] in
             do {
                 let data: Data?
-                if let pending { data = try await pending.value }
-                else { data = needsData ? try await store.audioBytes(source, staged: staged) : nil }
+                if let pending {
+                    data = try await withTaskCancellationHandler {
+                        try await pending.value
+                    } onCancel: { pending.cancel() }
+                } else {
+                    data = needsData ? try await store.audioBytes(source, staged: staged) : nil
+                }
                 guard !Task.isCancelled, let self, Self.current === self else { return }
                 guard canPlay else { stop(); return }
                 let device = player ?? JournalPlayer(track: self)
