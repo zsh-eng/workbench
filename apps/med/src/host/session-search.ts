@@ -34,7 +34,7 @@ const MIN_PREFIX = 6;
 
 /** What a transcript says about its session, for a search. */
 export interface SessionInfo {
-  agent: FoundAgent;
+  agent: FoundAgent | "agy";
   id: string;
   path?: string;
   archived?: true;
@@ -52,6 +52,9 @@ export interface SessionInfo {
   /** A Codex guardian review or subagent: its parent shows it. */
   automatic?: true;
 }
+
+export const discoveryKey = (row: SessionInfo) =>
+  sessionKey({ agent: row.agent === "agy" ? "acp" : row.agent, id: row.id });
 
 type Listed = { agent: FoundAgent; path: string; id?: string; archived?: true };
 
@@ -230,9 +233,9 @@ export function createSessionSearch(options: {
     const indexed = options.indexed?.().catch(() => []) ?? [];
     const full = Promise.all([local, indexed]).then(([files, desktop]) => {
       if (!desktop.length) return files;
-      const byId = new Map(files.map((row) => [sessionKey(row), row]));
+      const byId = new Map(files.map((row) => [discoveryKey(row), row]));
       for (const row of desktop) {
-        const key = sessionKey(row);
+        const key = discoveryKey(row);
         if (!byId.has(key)) byId.set(key, row);
       }
       return [...byId.values()].sort((a, b) => b.mtimeMs - a.mtimeMs);
@@ -268,10 +271,14 @@ export function createSessionSearch(options: {
     const matches: SessionInfo[] = [];
     for (const session of rows) {
       // Guardian reviews and subagents show in their parents.
-      if (session.automatic || palette?.exclude === sessionKey(session)) continue;
+      if (session.automatic || palette?.exclude === discoveryKey(session)) continue;
       if (words.length) {
         const haystack = [
-          session.agent === "claude" ? "Claude Code" : session.agent,
+          session.agent === "claude"
+            ? "Claude Code"
+            : session.agent === "agy"
+              ? "Antigravity agy"
+              : session.agent,
           session.title,
           session.summary,
           session.text,
@@ -325,6 +332,15 @@ export function createSessionSearch(options: {
         const file = await transcriptAt(value, home());
         return file ? sessions([file]) : [];
       }
+      if (value.startsWith("agy:")) {
+        const prefix = value.slice(4);
+        if (!validId(prefix) || prefix.length < MIN_PREFIX) return [];
+        const matches = (await listing().full).filter(
+          (row) => row.agent === "agy" && row.id.startsWith(prefix),
+        );
+        const exact = matches.find((row) => row.id === prefix);
+        return exact ? [exact] : matches;
+      }
       let agent: FoundAgent | undefined;
       let id = value;
       const found = parseSessionKey(value);
@@ -339,7 +355,9 @@ export function createSessionSearch(options: {
       const local = await sessions(exact.length ? exact : listed);
       if (!options.indexed || (agent && agent !== "codex") || local.some((row) => row.id === id))
         return local;
-      const indexed = (await listing().full).filter((row) => !row.path && row.id.startsWith(id));
+      const indexed = (await listing().full).filter(
+        (row) => !row.path && (!agent || row.agent === agent) && row.id.startsWith(id),
+      );
       const full = indexed.find((row) => row.id === id);
       return full ? [full] : [...local, ...indexed];
     },

@@ -31,7 +31,7 @@ adopt keeps a session in Med, as Keep in Med does: its thread stays in the
 list however old it is. The thread shows the session, the live Changes of the
 checkout it works in, and the reviews it hands off with med review create.
 <session> is a session ID or its first 6 or more characters, claude:<id>,
-codex:<id>, pi:<id>, a thread's ID, or the path of a transcript. It prints the thread's
+codex:<id>, pi:<id>, agy:<id>, a thread's ID, or the path of a transcript. It prints the thread's
 ID and link. --title names the thread. --open shows it.
 
 The thread list shows the sessions of the last ${FOUND_DAYS} days by itself.

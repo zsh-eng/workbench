@@ -94,6 +94,7 @@ export function useThreadSession(thread: Thread, refreshSettings = 0) {
 
   const agentLabel =
     owned.state?.name ??
+    thread.session?.name ??
     (thread.agent === "codex" ? "Codex" : thread.agent === "pi" ? "Pi" : "Claude");
 
   // Keep partial paragraphs, but drop a live copy as soon as its transcript arrives.

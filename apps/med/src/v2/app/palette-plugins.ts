@@ -480,7 +480,7 @@ export function createPalettePlugins({
       noun: "local sessions",
       items: () => [],
       async load(query, signal, preview) {
-        const agents = { claude: "Claude Code", codex: "Codex", pi: "Pi" };
+        const agents = { claude: "Claude Code", codex: "Codex", pi: "Pi", agy: "Antigravity" };
         const now = Date.now();
         const render = (sessions: SessionEntry[]) =>
           sessions.map((session) => {
@@ -489,7 +489,9 @@ export function createPalettePlugins({
               id: session.agent + ":" + session.id,
               title: session.title,
               detail: [agents[session.agent], folder].filter(Boolean).join(" · "),
-              aside: relativeTime(Date.parse(session.updatedAt), now),
+              aside: Date.parse(session.updatedAt)
+                ? relativeTime(Date.parse(session.updatedAt), now)
+                : undefined,
               icon: "thread" as const,
               run: () => onResumeSession(session),
             };

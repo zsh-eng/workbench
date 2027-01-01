@@ -149,7 +149,23 @@ export async function probeServer<T>(
   timeout: number,
   read: (rpc: JsonRpc) => Promise<T>,
 ) {
-  const child = spawn(agent.command, [...agent.args, "app-server"], {
+  return probeRpc(agent, "app-server", cwd, env, timeout, async (rpc) => {
+    await rpc.request("initialize", initialize);
+    rpc.notify("initialized", undefined);
+    return read(rpc);
+  });
+}
+
+/** Bounded read-only probe. Only the caller speaks the agent's protocol. */
+export async function probeRpc<T>(
+  agent: Pick<RunnableAgent, "command" | "args">,
+  mode: "app-server" | "acp",
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  timeout: number,
+  read: (rpc: JsonRpc) => Promise<T>,
+) {
+  const child = spawn(agent.command, [...agent.args, mode], {
     cwd,
     env,
     stdio: ["pipe", "pipe", "ignore"],
@@ -173,13 +189,7 @@ export async function probeServer<T>(
       createInterface({ input: child.stdout, crlfDelay: Infinity }).on("line", (line) =>
         rpc.receive(line),
       );
-      void rpc
-        .request("initialize", initialize)
-        .then(() => {
-          rpc.notify("initialized", undefined);
-          return read(rpc);
-        })
-        .then(done, () => done());
+      void read(rpc).then(done, () => done());
     });
   } finally {
     child.kill("SIGTERM");

@@ -48,7 +48,7 @@ export type SessionFind = z.infer<typeof sessionFindSchema>;
 
 /** A Claude Code, Codex, or Pi session on this computer, at any age. */
 export const sessionEntrySchema = z.object({
-  agent: z.enum(["claude", "codex", "pi"]),
+  agent: z.enum(["claude", "codex", "pi", "agy"]),
   id: z.string(),
   title: z.string(),
   /** The start of the user's first prompt, on one line. */

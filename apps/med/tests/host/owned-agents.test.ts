@@ -586,6 +586,36 @@ test("an agy conversation from elsewhere continues in Med, from its history: at 
       );
     };
     await transcript(agy);
+    await writeFile(
+      join(home, "agy-pages.json"),
+      JSON.stringify({
+        first: {
+          sessions: [{ sessionId: "escape/path", title: "Name the files", cwd: repo }],
+          nextCursor: "older",
+        },
+        older: {
+          sessions: [
+            {
+              sessionId: agy,
+              title: "Name the files",
+              cwd: repo,
+              updatedAt: "2026-01-03T10:00:00Z",
+            },
+          ],
+          nextCursor: "older",
+        },
+      }),
+    );
+    const history = async () =>
+      (
+        await api<{ sessions: { thread?: { id: string } }[] }>("/api/sessions/find", {
+          interactive: true,
+          text: "antigravity name",
+        })
+      ).data.sessions;
+    expect(await history()).toMatchObject([
+      { agent: "agy", id: agy, title: "Name the files", cwd: repo },
+    ]);
     const agyTerminal = await holdOpen(repo, [
       join(home, ".gemini", "antigravity-cli", "presence", `${agy}.lock`),
     ]);
@@ -608,8 +638,11 @@ test("an agy conversation from elsewhere continues in Med, from its history: at 
         repo,
         title: "Name the files",
       });
-    const adopted = await adopt();
+    const adopted = await api<{ id: string; created: boolean }>("/api/sessions/adopt", {
+      session: "agy:" + agy,
+    });
     expect(adopted.data).toMatchObject({ created: true });
+    expect((await history())[0]?.thread?.id).toBe(adopted.data.id);
     const listed = await api<ThreadList>("/api/threads");
     const row = listed.data.threads.find((each) => each.id === adopted.data.id);
     expect(row?.session).toMatchObject({ agent: "acp", name: "Antigravity" });

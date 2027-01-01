@@ -76,7 +76,7 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
   and spans and drops custom styles. Readers can copy the cells directly.
 - Keep each Mermaid diagram in a complete fenced block. Readers can open
   **Full screen** and copy a PNG, SVG, or the source from the diagram.
-- **Resume thread** in `⌘K` searches local Claude Code, Codex and Pi
+- **Resume thread** in `⌘K` searches local Claude Code, Codex, Pi and signed-in Antigravity
   conversations of any age, including Codex app server history on this host.
   An indexed result may have no transcript path. For an agent, use `med thread find <words> --json`
   and reuse the returned thread when present. Use `med thread adopt <agent>:<id>`

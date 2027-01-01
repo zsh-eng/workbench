@@ -151,8 +151,14 @@ import { createSessionIndex } from "./session-index";
 import { createThreadStore } from "./thread-store";
 import { createThreadComments } from "./thread-comments";
 import { migrateTabs } from "./thread-migration";
+import { listAntigravity } from "./agy-history";
 import { createCodexHistory } from "./codex-history";
-import { createSessionSearch, sessionEntry, type SessionInfo } from "./session-search";
+import {
+  discoveryKey,
+  createSessionSearch,
+  sessionEntry,
+  type SessionInfo,
+} from "./session-search";
 import { createCheckoutWork } from "./checkout-work";
 import { createPullRequestLinks } from "./pull-request-links";
 import {
@@ -619,17 +625,23 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     const running = ids.length
       ? await ownedSessions.elsewhere(ids, maxAgeMs)
       : new Map<string, SessionPlace>();
-    const codex = await Promise.all(
-      sessions
-        .filter((session) => session.agent === "codex" && !ownedSessions.get(session.id))
-        .map(async (session): Promise<[string, SessionPlace][]> =>
-          (await ownedSessions.lockedElsewhere("codex", session.id).catch(() => false))
-            ? [[session.id, "other-app"]]
-            : [],
-        ),
+    const writers = await Promise.all(
+      sessions.map(async (session): Promise<[string, SessionPlace][]> => {
+        const runner = ownedSessions.get(session.id);
+        const agy =
+          session.agent === "acp" && runner?.dormant()
+            ? ownedSessions.externalConversation(session.id)
+            : undefined;
+        if (!agy && (session.agent !== "codex" || runner)) return [];
+        return (await ownedSessions
+          .lockedElsewhere(agy ? "agy" : "codex", agy ?? session.id)
+          .catch(() => false))
+          ? [[session.id, "other-app"]]
+          : [];
+      }),
     );
     return {
-      elsewhere: Object.fromEntries<SessionPlace>([...running, ...codex.flat()]),
+      elsewhere: Object.fromEntries<SessionPlace>([...running, ...writers.flat()]),
       resumable: ids.filter((id) => !running.has(id)),
     };
   };
@@ -716,7 +728,18 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     ),
   );
   const sessionSearch = createSessionSearch({
-    indexed: codexHistory.list,
+    indexed: async () => {
+      const antigravity = async () => {
+        if (!ownedSessions.agy) return [];
+        const cli = (await (options.agents?.() ?? findAgents(options.stateDir))).find(
+          (agent) => agent.kind === "agy" && agent.available,
+        );
+        return cli ? listAntigravity(cli) : [];
+      };
+      return (
+        await Promise.all([codexHistory.list().catch(() => []), antigravity().catch(() => [])])
+      ).flat();
+    },
     codexNames: () => found.codexNames(),
   });
   /** Sessions for the API, with their threads and registered repositories. */
@@ -725,7 +748,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     return Promise.all(
       sessions.map(async (session) => {
         const place = session.cwd ? await found.locate(session.cwd, false) : undefined;
-        const thread = lookup(sessionKey(session));
+        const thread = lookup(discoveryKey(session));
         const repository = place?.checkout?.repository.name;
         return sessionEntry(session, {
           ...(thread && { thread }),
@@ -3019,14 +3042,25 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 matches.length ? "session-ambiguous" : "session-not-found",
                 matches.length
                   ? `${JSON.stringify(input.session)} names ${matches.length} sessions. Give a full session ID or a transcript path.`
-                  : `No Claude Code, Codex, or Pi session matches ${JSON.stringify(input.session)}.`,
+                  : `No Claude Code, Codex, Pi or Antigravity session matches ${JSON.stringify(input.session)}.`,
                 matches.length ? 409 : 404,
               );
             const info = matches[0]!;
+            if (info.agent === "agy") {
+              send(
+                await continueAgy({
+                  agent: "agy",
+                  session: info.id,
+                  repo: info.cwd,
+                  title: input.title ?? info.title,
+                }),
+              );
+              return;
+            }
             // A stale index entry must not leave an empty permanent tab.
             if (info.agent === "codex" && !info.path) await codexHistory.verify(info.id);
             const [entry] = await sessionEntries([info]);
-            const key = entry?.thread?.id ?? sessionKey(info);
+            const key = entry?.thread?.id ?? discoveryKey(info);
             const known = store.known(key);
             // A session works wherever it goes: it needs no checkout to be
             // kept, and its Changes follow the folder it works in.
@@ -3034,7 +3068,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             const title = input.title ?? info.title.slice(0, 200);
             // An ACP session can have its own transcript ID. Do not keep
             // a second tab under that alias.
-            if (key === sessionKey(info))
+            if (key === discoveryKey(info))
               await threads.keep({ agent: info.agent, id: info.id, cwd }, { title });
             if (input.title) await threads.rename(key, input.title);
             const thread = await threads.open(key);

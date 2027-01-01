@@ -109,6 +109,11 @@ async function handle(method, params) {
         agentInfo: { name: "Antigravity ACP Server", version: "1.5.15" },
         authMethods: [],
       };
+    case "session/list": {
+      const file = join(home, "agy-pages.json");
+      if (!existsSync(file)) return { sessions: [] };
+      return JSON.parse(readFileSync(file, "utf8"))[params.cursor ?? "first"];
+    }
     case "session/new":
       session = randomUUID();
       note({ method, sessionId: session });

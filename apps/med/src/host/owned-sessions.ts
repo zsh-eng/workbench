@@ -2511,6 +2511,10 @@ export class OwnedSessions {
   }
   /** Whether a process that Med does not run has a Codex thread or an agy
    * conversation open (agent-locks.ts). */
+  externalConversation(id: string) {
+    const record = this.records[id];
+    return record?.kind === "agy" ? record.agentSessionId : undefined;
+  }
   async lockedElsewhere(agent: "codex" | "agy", id: string) {
     const folder = lockFolders(this.options.home?.())[agent];
     const own = new Set(this.pids());

@@ -127,8 +127,9 @@ to open one. Backspace with an empty search returns to commands. Escape
 dismisses the palette without keeping a session.
 
 **Switch thread** lists open threads and drafts. **Resume thread** searches
-local Claude Code, Codex and Pi conversations of any age. Antigravity
-sessions are not listed here. Recent matches appear while Med searches
+local Claude Code, Codex and Pi conversations of any age. When signed in,
+Antigravity can list conversations through ACP. Register the original
+project before resuming one. Use `med thread adopt agy:<id>` from the CLI. Recent matches appear while Med searches
 older files. Med also asks
 the local Codex app server for active and archived threads. This includes
 Desktop history available through that server, even when Med cannot find
