@@ -25,10 +25,9 @@ whole-session forks. Treat the message boundary flag as version sensitive.
   assistant message ID. [Med](../src/host/owned-sessions.ts) keeps the
   original and creates a new session on the same checkout. The new transcript
   materializes on the first prompt. The two conversations can edit the same files.
-- Classic also offered **Fork in Med** when another process was writing.
-  V2 lacks that whole-thread action. Restore it in the external-session
-  notice and in the command palette for eligible Claude sessions. Keep it
-  distinct from choosing an earlier reply.
+- **Fork in Med** in the external-session notice or command palette opens
+  the whole conversation in a new tab. Queued messages stay on the original.
+  Forking never sends a message.
 
 ### Codex
 
@@ -41,15 +40,16 @@ The stable experimental schema includes `turn/settings/update`.
   steers, interrupts, compacts, handles questions and approvals, and requests
   live reasoning changes. Keep the existing next-turn fallback for servers
   that reject live changes.
-- [Discovery](../src/host/session-search.ts) depends on rollout files in the
-  host's local session and archive folders. An indexed or paginated Desktop
-  thread without a readable rollout can be invisible. This is not account sync.
-  Prioritize a read-only `thread/list` adapter that follows cursors, deduplicates
-  by provider and ID, and reads turns and items on demand. Verify the history
-  can be displayed before offering Resume. Keep the writer-lock check.
-- Add a fork on a **completed** turn. Use the provider turn ID, never a
-  rendered message ID. The boundary is inclusive. Check the original still
-  opens and that the fork has no turns beyond that boundary.
+- [Discovery](../src/host/session-search.ts) merges local transcripts with
+  active and archived [app server history](../src/host/codex-history.ts)
+  by agent and ID. Transcripts take precedence. An index-only match needs
+  a readable page before adoption. Med requests 20 turns at a time and
+  displays text and command summaries. Rich tool output, attachments and
+  reasoning are not fully replayed on this path. Reopen the thread to see
+  work done externally. Only conversations on this host are searched.
+- **Fork from here** uses the completed turn ID as an inclusive boundary.
+  Med checks the new ID and last turn before opening the result. A server
+  that ignores the boundary can leave an unwanted local copy in Codex.
 
 ### Pi
 
@@ -62,8 +62,10 @@ Both answered offline RPC state, model and fork-message queries. Only
   An extension question is distinct from tool authorization. Verify a
   single-writer policy before attaching to sessions active in another Pi.
 - [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-commands.md)
-  forks from a user entry and returns editable text. Offer **Edit in new
-  thread** on that prompt. Put the text in the composer and wait for Send.
+  forks from a user entry and returns editable text. **Edit in new thread**
+  uses a private snapshot because opening a Pi session can append settings
+  even offline. The new composer waits for Send. Med maps its own log to
+  native Pi prompt IDs only when the saved text agrees.
   The newer `clone` operation copies the active branch at its tip. Keep tree
   navigation conditional on the running version.
 

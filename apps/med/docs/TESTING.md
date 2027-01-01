@@ -18,6 +18,21 @@ bun run check:med
 CLI and browser against temporary repositories. `check:med` also checks
 formatting, lint, and types. The push tests use temporary local bare remotes.
 
+## Forks and indexed history
+
+From the root, with Codex and Pi on PATH and Playwright Chromium installed,
+leave port 6873 free and run
+
+```sh
+bun run heavy bun run --cwd apps/med build
+bun run heavy sh -ec 'cd apps/med && node scripts/v2/validate-forks.mjs'
+```
+
+The test uses temporary homes, a separate Codex index, offline Pi and a
+simulated external Claude session. It checks the selected history boundary,
+original files, draft recovery, focus, phone width and absence of message
+requests. Screenshots go in `apps/med/.test-artifacts/fork/shots`.
+
 ## Replaying V2 races
 
 Run from the Workbench root. The browser tests use an isolated Chromium

@@ -15,7 +15,7 @@ exact flags; `med docs agents` has the full examples.
 
 - **`MED_SESSION=owned`** (inside a Med thread): hand off each round of work.
   `MED_THREAD_KEY` and `MED_THREAD_REPO` supply default `--key` and `--repo`.
-  Forked sessions start in Auto permission mode.
+  Forked Claude sessions start in Auto permission mode.
 - **Elsewhere**: hand off when asked, when project instructions request it, or
   if this session already handed off; otherwise ask the user once.
 - If `med` is not on `PATH`, tell the user you cannot hand off here.
@@ -77,9 +77,14 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
 - Keep each Mermaid diagram in a complete fenced block. Readers can open
   **Full screen** and copy a PNG, SVG, or the source from the diagram.
 - **Resume thread** in `⌘K` searches local Claude Code, Codex and Pi
-  transcripts of any age. For an agent, use `med thread find <words> --json`
+  conversations of any age, including Codex app server history on this host.
+  An indexed result may have no transcript path. For an agent, use `med thread find <words> --json`
   and reuse the returned thread when present. Use `med thread adopt <agent>:<id>`
   to keep the identified session when requested. Opening it sends no message.
+- **Fork in Med** copies a Claude conversation. **Fork from here** includes
+  the selected Claude or completed Codex reply. **Edit in new thread** turns
+  a saved Pi text prompt into an unsent draft. The checkout stays shared.
+  Leave queued messages and drafts with their original thread.
 - **New** saves drafts in the browser. A draft has no session or CLI thread
   ID until the user starts it. Unsent replies, including image references,
   survive reload in that tab. Never turn a draft into a message.

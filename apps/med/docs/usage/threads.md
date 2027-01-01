@@ -127,15 +127,25 @@ to open one. Backspace with an empty search returns to commands. Escape
 dismisses the palette without keeping a session.
 
 **Switch thread** lists open threads and drafts. **Resume thread** searches
-local Claude Code, Codex and Pi transcripts of any age, including Codex
-rollouts in its archive. It can only find Desktop conversations that have
-a readable local transcript on this host. Opening a result restores its tab or
-keeps the session in Med. It sends nothing to the agent. If another app
-holds the session, finish there before continuing here.
+local Claude Code, Codex and Pi conversations of any age. Med also asks
+the local Codex app server for active and archived threads. This includes
+Desktop history available through that server, even when Med cannot find
+a transcript file. It does not sync your account. Open a result to restore
+its tab or keep it in Med. Use **Load earlier messages** to read further back.
 
-For an independent copy in v2, use **Fork thread from here** below a saved
-Claude reply. The new thread shares the checkout and starts with the history
-through that reply. Changes to files are shared between the two conversations.
+## Start from an earlier point
+
+- **Fork in Med** appears above the composer when Claude Code is open
+  elsewhere. You can also choose it in `⌘K` in a Claude thread. The external
+  session keeps running. Queued messages stay with the original.
+- **Fork from here** under a saved Claude reply or a completed Codex answer
+  includes that answer and leaves out everything after it.
+- **Edit in new thread** beside a saved Pi text prompt keeps the conversation
+  before the prompt and puts the prompt in the new composer. Edit it there.
+  The draft survives a reload in that browser tab.
+
+Each action opens a separate thread without sending a message. The original
+stays available. Both threads use the same checkout and can edit the same files.
 
 ## Reply drafts and screenshots
 
@@ -721,11 +731,13 @@ Med can run it:
   prompt. Med then runs the session, with the pickers and **Stop**, also
   after a restart. The session goes on with the model and effort of its last
   reply, which the pickers show, so it reads the prompt cache that it wrote.
-- When Claude Code has it open in a terminal, you read the thread in Med, and
+- When Claude Code has it open elsewhere, v2 shows a notice above the
+  composer. Messages you send will wait. In classic Med,
   one line takes the message box's place: Claude's mark and "In a terminal"
   ("In the Claude app", "In another app"); its tooltip says Med can't type
   there. Copy the comments into that session, or fork it here.
-- **Fork in Med**, at that line's end or in `⌘K`, forks the session into one
+- In v2, [Fork in Med](#start-from-an-earlier-point) opens a separate tab.
+  In classic Med, **Fork in Med** at that line's end or in `⌘K` forks the session into one
   that Med runs, with the model and effort of its last reply, and the message
   box opens on the fork. The thread follows the fork; the terminal or app
   keeps its own session.

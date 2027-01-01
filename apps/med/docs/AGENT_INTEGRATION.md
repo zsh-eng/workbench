@@ -583,6 +583,11 @@ title, with tabs between them. A session that a thread holds ends with the
 thread's ID. `--json` gives all the details, and `--limit` the number of lines
 (default 20).
 
+Codex results include the local app server's active and archived index.
+An indexed result can omit `path`. Use its `codex:<id>` to adopt it. Med
+checks that it can read history first. Index-only history includes text
+and command summaries. It can omit attachments and other tool details.
+
 ```sh
 med thread find tide prediction
 # claude:2f0c…	2026-09-12 16:40	~/code/tide	Explain the tide prediction model
