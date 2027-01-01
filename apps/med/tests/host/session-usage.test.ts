@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { newRead, readMore } from "../../src/host/session-usage";
 import { startHost, type RunningHost } from "../../src/host/server";
 import type { ThreadUsage } from "../../src/shared/model-usage";
 
@@ -290,4 +291,65 @@ test("a session with hundreds of subagents reads each transcript once, not on ev
   // A transcript that grows is read from where Med stopped.
   await appendFile(join(subagents, "agent-1.jsonl"), agent(1001, 500));
   expect((await usage()).spend.total).toBeGreaterThan(first.spend.total);
+});
+
+test("Codex skips large media across reads without losing usage, UTF-8 or subagents", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "med usage chunks "));
+  directories.push(dir);
+  const path = join(dir, "rollout.jsonl");
+  const state = newRead();
+  const header = { timestamp: "2027-01-01T10:00:00Z", ordinal: 12 };
+  const image = line({
+    ...header,
+    type: "response_item",
+    payload: { image: "x".repeat(5 * 1024 * 1024) },
+  });
+  await writeFile(path, image.slice(0, 382));
+  await readMore("codex", path, state);
+  await appendFile(path, image.slice(382, -3));
+  await readMore("codex", path, state);
+  expect(state.rest.length).toBe(0);
+  const model = Buffer.from(
+    line({ ...header, type: "turn_context", payload: { model: "試験", extra: "a".repeat(800) } }),
+  );
+  const split = model.indexOf("試") + 1;
+  await appendFile(path, image.slice(-3));
+  await appendFile(path, model.subarray(0, split));
+  await readMore("codex", path, state);
+  await appendFile(path, model.subarray(split));
+  const item = (type: string) =>
+    line({
+      ...header,
+      type: "event_msg",
+      payload: {
+        type: "item_completed",
+        thread_id: "root",
+        turn_id: "t",
+        item: { type, kind: "started", agent_thread_id: "child", extra: "z".repeat(1200) },
+      },
+    });
+  const payload = {
+    response_id: "one",
+    usage: { input_tokens: 123, output_tokens: 45 },
+    extra: "b".repeat(1000),
+  };
+  await appendFile(
+    path,
+    item("Image") +
+      item("SubAgentActivity") +
+      line({ ...header, type: "token_usage_record", payload }) +
+      line({ payload: { ...payload, response_id: "two" }, type: "token_usage_record" }),
+  );
+  await readMore("codex", path, state);
+  expect(state.codex?.children).toEqual(new Set(["child"]));
+  expect([...state.requests.keys()]).toEqual(["one", "two"]);
+  expect(state.requests.get("one")).toMatchObject({
+    model: "試験",
+    tokens: { input: 123, output: 45 },
+  });
+  await appendFile(path, image.slice(0, 2048));
+  await readMore("codex", path, state);
+  await writeFile(path, line({ type: "token_usage_record", payload }));
+  await readMore("codex", path, state);
+  expect([...state.requests.keys()]).toEqual(["one"]);
 });

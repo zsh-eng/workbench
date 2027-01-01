@@ -59,6 +59,8 @@ export interface Read {
   offset: number;
   /** A line that the agent has not finished writing. */
   rest: Buffer;
+  /** Discard the rest of a Codex record known to contain no usage. */
+  skipping?: boolean;
   /** Claude Code: the requests, by message ID. */
   requests: Map<string, Request>;
   /** The last request of the main conversation: its prompt's tokens. */
@@ -312,6 +314,50 @@ function piLine(line: string, state: Read) {
   state.requests.set(`pi:${entry.id}:${at ?? ""}`, usageRequest(update, at, "pi"));
 }
 
+// Codex embeds images and entire conversations in its JSONL. Skip the
+// common large, irrelevant envelopes before decoding them. Unknown layouts
+// (including reordered fields) still take the ordinary parser.
+const codexHeader = /^\{(?:"timestamp":"[^"\\]*",)?(?:"ordinal":\d+,)?"type":"(\w+)","payload":/;
+const completedItem =
+  /^\{"type":"item_completed",(?:"(?:thread_id|turn_id)":"[^"\\]*",)*"item":\{"type":"(\w+)"/;
+function skipCodexLine(prefix: string) {
+  const header = codexHeader.exec(prefix);
+  if (!header) return false;
+  if (header[1] !== "event_msg")
+    return header[1] !== "token_usage_record" && header[1] !== "turn_context";
+  const item = completedItem.exec(prefix.slice(header[0].length));
+  return !!item && item[1] !== "SubAgentActivity";
+}
+
+function codexChunk(bytes: Buffer, state: Read) {
+  let start = 0;
+  while (start < bytes.length) {
+    const end = bytes.indexOf(10, start);
+    const stop = end < 0 ? bytes.length : end;
+    if (!state.skipping && stop - start + state.rest.length > 512 && state.rest.length <= 512) {
+      const prefix =
+        state.rest.toString("latin1", 0, 256) +
+        bytes.toString("latin1", start, start + Math.max(0, 256 - state.rest.length));
+      if (skipCodexLine(prefix)) {
+        state.skipping = true;
+        state.rest = Buffer.alloc(0);
+      }
+    }
+    if (!state.skipping) {
+      const part = bytes.subarray(start, stop);
+      const line = state.rest.length ? Buffer.concat([state.rest, part]) : part;
+      if (end < 0) state.rest = state.rest.length ? line : Buffer.from(part);
+      else {
+        codexLine(line.toString("utf8"), state);
+        if (state.rest.length) state.rest = Buffer.alloc(0);
+      }
+    }
+    if (end < 0) break;
+    state.skipping = false;
+    start = end + 1;
+  }
+}
+
 /** Reads the lines that a transcript gained since the last read. */
 export async function readMore(
   agent: "claude" | "codex" | "acp" | "pi",
@@ -328,6 +374,7 @@ export async function readMore(
     if (size < state.offset)
       Object.assign(state, {
         offset: 0,
+        skipping: false,
         rest: Buffer.alloc(0),
         requests: new Map(),
         last: undefined,
@@ -335,19 +382,22 @@ export async function readMore(
         codex: undefined,
         acp: undefined,
       });
+    const buffer = Buffer.allocUnsafe(Math.min(CHUNK, size - state.offset));
     while (state.offset < size) {
       const length = Math.min(CHUNK, size - state.offset);
-      const buffer = Buffer.alloc(length);
       const { bytesRead } = await handle.read(buffer, 0, length, state.offset);
       if (!bytesRead) break;
       state.offset += bytesRead;
+      if (agent === "codex") {
+        codexChunk(buffer.subarray(0, bytesRead), state);
+        continue;
+      }
       const bytes = Buffer.concat([state.rest, buffer.subarray(0, bytesRead)]);
       const end = bytes.lastIndexOf(10);
       state.rest = Buffer.from(end < 0 ? bytes : bytes.subarray(end + 1));
       if (end < 0) continue;
       for (const line of bytes.toString("utf8", 0, end).split("\n"))
         if (agent === "claude") claudeLine(line, state);
-        else if (agent === "codex") codexLine(line, state);
         else if (agent === "pi") piLine(line, state);
         else acpLine(line, state, name);
     }
