@@ -68,7 +68,13 @@ export function ShelfArt({
       aria-hidden
     >
       {show && (
-        <Cover key={src} src={src} eager={large} onFail={() => fail(src)} />
+        <Cover
+          key={src}
+          src={src}
+          eager={large}
+          persist={large}
+          onFail={() => fail(src)}
+        />
       )}
     </span>
   );

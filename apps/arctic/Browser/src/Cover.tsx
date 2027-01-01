@@ -1,17 +1,24 @@
+import { useState } from "react";
+import { coverSource, keepCover } from "./coverCache";
 import { isCover } from "./text";
 
 export function Cover({
   src,
   eager,
+  persist = false,
   onFail,
 }: {
   src: string;
   eager: boolean;
+  persist?: boolean;
   onFail: () => void;
 }) {
+  const [failed, setFailed] = useState<string>();
+  const source = persist && failed !== src ? coverSource(src) : src;
+  const cached = source !== src;
   return (
     <img
-      src={src}
+      src={source}
       alt=""
       draggable={false}
       loading={eager ? "eager" : "lazy"}
@@ -26,10 +33,16 @@ export function Cover({
         else onFail();
       }}
       onLoad={(event) => {
-        if (isCover(event.currentTarget)) loaded(event.currentTarget);
-        else onFail();
+        const image = event.currentTarget;
+        if (!isCover(image)) return onFail();
+        loaded(image);
+        if (persist && failed !== src)
+          void keepCover(image, src).catch(() => {});
       }}
-      onError={onFail}
+      onError={() => {
+        if (!cached) return onFail();
+        setFailed(src);
+      }}
     />
   );
 }
