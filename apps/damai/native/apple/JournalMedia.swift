@@ -29,17 +29,24 @@ private final class JournalWave: UIView {
         accessibilityLabel = "Playback position"
         accessibilityTraits = .adjustable
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(scrub(_:))))
-        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(scrub(_:))))
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(scrub(_:)))
+        pan.maximumNumberOfTouches = 1
+        addGestureRecognizer(pan)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
             (view: JournalWave, _) in view.setNeedsLayout()
         }
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    // Filter only our seek recognizer. A UIView override also gets asked
+    // about ancestor gestures, including the timeline's vertical pan.
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        guard let pan = gesture as? UIPanGestureRecognizer else { return true }
-        let velocity = pan.velocity(in: self)
-        return abs(velocity.x) > abs(velocity.y)
+        guard gesture.view === self, let pan = gesture as? UIPanGestureRecognizer else {
+            return super.gestureRecognizerShouldBegin(gesture)
+        }
+        let translation = pan.translation(in: self)
+        let delta = translation == .zero ? pan.velocity(in: self) : translation
+        return JournalDrag.isHorizontal(delta)
     }
     @objc private func scrub(_ gesture: UIGestureRecognizer) {
         seek?(min(1, max(0, gesture.location(in: self).x / max(1, bounds.width))), gesture.state)

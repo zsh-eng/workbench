@@ -30,7 +30,7 @@ export const t = stylex.defineVars({
   miniShadow: "0 0 0 1px rgba(25,32,30,.065),0 1px 3px rgba(15,19,18,.08)",
 });
 export const night = stylex.createTheme(t, {
-  canvas: "#1b1c1d",
+  canvas: "var(--dark-canvas, #1b1c1d)",
   panel: "#171819",
   prose: "#d6d9d8",
   well: "#242628",
@@ -151,7 +151,7 @@ export const tonal = stylex.createTheme(t, {
   miniShadow: "0 1px 3px rgba(23,30,26,.16)",
 });
 export const tonalNight = stylex.createTheme(t, {
-  canvas: "#101412",
+  canvas: "#000",
   panel: "#191d1b",
   prose: "#d4d9d7",
   well: "#242a27",

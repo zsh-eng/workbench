@@ -218,7 +218,10 @@ enum JournalPagingTests {
         for x in stride(from: -120, through: 120, by: 2) {
             for y in stride(from: -60, through: 60, by: 2) {
                 let result = JournalReplyMotion.direction(dx: CGFloat(x), dy: CGFloat(y))
-                if max(abs(x), abs(y)) > 2 { precondition(result == (x < 0 && abs(x) > 2 * abs(y))) }
+                let seek = JournalDrag.isHorizontal(CGPoint(x: x, y: y))
+                precondition(seek == (abs(x) > 2 * abs(y)))
+                if max(abs(x), abs(y)) < 6 { precondition(result == nil) }
+                else { precondition(result == (x < 0 && seek)) }
             }
         }
         var last: CGFloat = 0

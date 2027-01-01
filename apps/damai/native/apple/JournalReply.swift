@@ -1,12 +1,21 @@
 import Foundation
 
+// Do not let a little horizontal drift at touch-down steal scrolling.
+// Both actions resolve against the same cone, before the table starts
+// dragging. Once the user commits, they can move freely off the target.
+enum JournalDrag {
+    static func isHorizontal(_ delta: CGPoint) -> Bool {
+        abs(delta.x) > 2 * abs(delta.y)
+    }
+}
+
 // Outgoing messages move left. Keep the finger and the paper together
 // until the reply threshold, then absorb excess travel without a hard stop.
 struct JournalReplyMotion {
     static let threshold: CGFloat = 60
     static func direction(dx: CGFloat, dy: CGFloat) -> Bool? {
-        if max(abs(dx), abs(dy)) <= 2 { return nil }
-        return -dx > 2 * abs(dy)
+        if max(abs(dx), abs(dy)) < 6 { return nil }
+        return dx < 0 && JournalDrag.isHorizontal(CGPoint(x: dx, y: dy))
     }
 
     let distance: CGFloat

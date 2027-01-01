@@ -356,9 +356,9 @@ export function App({ c }: { c: Controller }) {
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute(
         "content",
-        material ? (dark ? "#101412" : "#f9faf5") : dark ? "#1b1c1d" : "#fdfdfc",
+        dark ? (mobile ? "#000000" : "#1b1c1d") : material ? "#f9faf5" : "#fdfdfc",
       );
-  }, [dark, material]);
+  }, [dark, material, mobile]);
   useLayoutEffect(() => {
     document.title = state.journal
       ? "Journal — Damai"

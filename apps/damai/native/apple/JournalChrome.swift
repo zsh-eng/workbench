@@ -5,10 +5,10 @@ import UIKit
 enum JournalChrome {
     static let ink = UIColor { $0.userInterfaceStyle == .dark ? .white : UIColor(red: 0.035, green: 0.08, blue: 0.077, alpha: 1) }
     static let bubble = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.10, green: 0.26, blue: 0.24, alpha: 1)
+        ? UIColor(red: 0.08, green: 0.32, blue: 0.29, alpha: 1)
         : UIColor(red: 0.87, green: 0.993, blue: 0.92, alpha: 1) }
     static let time = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.67, green: 0.87, blue: 0.79, alpha: 1)
+        ? UIColor(red: 0.63, green: 0.85, blue: 0.79, alpha: 1)
         : UIColor(red: 0.105, green: 0.49, blue: 0.38, alpha: 1) }
     // One ink family for actions, links, replies and media. Only the live
     // microphone and the audio playhead have a warm color.
@@ -19,12 +19,12 @@ enum JournalChrome {
         ? UIColor(red: 1, green: 0.52, blue: 0.38, alpha: 1)
         : UIColor(red: 0.85, green: 0.19, blue: 0.115, alpha: 1) }
     static let secondary = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.76, green: 0.87, blue: 0.89, alpha: 1)
+        ? UIColor(red: 0.73, green: 0.84, blue: 0.82, alpha: 1)
         : UIColor(red: 0.27, green: 0.38, blue: 0.36, alpha: 1) }
     static let dayFill = UIColor { traits in
         let solid = traits.accessibilityContrast == .high
         return traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.03, green: 0.12, blue: 0.17, alpha: solid ? 1 : 0.73)
+            ? UIColor(red: 0.125, green: 0.15, blue: 0.145, alpha: solid ? 1 : 0.86)
             : UIColor(red: 0.96, green: 1, blue: 0.99, alpha: solid ? 1 : 0.68)
     }
     static let dayInk = UIColor { $0.userInterfaceStyle == .dark
@@ -243,8 +243,7 @@ final class JournalWallpaper: UIImageView {
 
     private func render() {
         let dark = traitCollection.userInterfaceStyle == .dark
-        let flat = dark ? UIColor(red: 0.054, green: 0.111, blue: 0.155, alpha: 1)
-                        : UIColor(red: 0.80, green: 0.90, blue: 0.87, alpha: 1)
+        let flat = dark ? UIColor.black : UIColor(red: 0.80, green: 0.90, blue: 0.87, alpha: 1)
         backgroundColor = flat
         if traitCollection.accessibilityContrast == .high {
             drawing?.cancel()
@@ -293,14 +292,17 @@ final class JournalWallpaper: UIImageView {
                 guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) else { return }
                 ctx.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center, endRadius: r, options: [])
             }
-            glow(45, 45, 670, dark ? 0x113F43 : 0xB4DECB)
-            glow(442, 164, 505, dark ? 0x173449 : 0xADCEE6)
-            glow(185, 568, 526, dark ? 0x152B35 : 0xE2EDD2)
-            glow(-12, 810, 425, dark ? 0x123037 : 0x95CDBF)
-            glow(452, 1024, 570, dark ? 0x091E2A : 0x9ECEDD)
+            // Keep the gaps between strokes pure black on OLED.
+            if !dark {
+                glow(45, 45, 670, 0xB4DECB)
+                glow(442, 164, 505, 0xADCEE6)
+                glow(185, 568, 526, 0xE2EDD2)
+                glow(-12, 810, 425, 0x95CDBF)
+                glow(452, 1024, 570, 0x9ECEDD)
+            }
             // Scattered line illustrations are rendered once at the same
             // scale as a paper notebook. Keep a clear tonal gap to ink.
-            let line = dark ? UIColor(red: 0.56, green: 0.91, blue: 0.94, alpha: 0.103)
+            let line = dark ? UIColor(red: 0.76, green: 0.90, blue: 0.86, alpha: 0.08)
                             : UIColor(red: 0.06, green: 0.29, blue: 0.28, alpha: 0.13)
             let motifs = ["moon.stars", "paperplane", "fish", "camera", "sun.max", "leaf", "cup.and.saucer",
                           "cloud", "mountain.2", "bird", "sailboat", "pencil.and.ruler", "book", "umbrella",
