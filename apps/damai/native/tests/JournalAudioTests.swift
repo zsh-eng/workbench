@@ -8,7 +8,34 @@ struct JournalAudioTests {
         var points = [Double]()
     }
 
-    static func main() throws {
+    // Model an audio-service call that blocks while the user cancels,
+    // changes selection, or reserves the microphone. No sleeps or device.
+    private static func playbackBarrier() async {
+        let old = JournalPlaybackLane(), next = JournalPlaybackLane()
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let readings = Readings()
+        old.perform {
+            precondition(!Thread.isMainThread)
+            entered.signal()
+            precondition(release.wait(timeout: .now() + 5) == .success)
+            precondition(old.isCancelled, "A cancelled activation must not start sound")
+            readings.points.append(1)
+        }
+        precondition(entered.wait(timeout: .now() + 5) == .success)
+        old.perform { preconditionFailure("A queued seek must not resume cancelled audio") }
+        old.cancel { readings.points.append(2) }
+        next.perform { readings.points.append(3) }
+        release.signal()
+        await JournalPlaybackLane.waitForRelease()
+        precondition(readings.points == [1, 2, 3])
+        next.cancel { readings.points.append(4) }
+        await JournalPlaybackLane.waitForRelease()
+        precondition(readings.points.last == 4)
+    }
+
+    static func main() async throws {
+        await playbackBarrier()
         for hz in [60, 120] {
             var clock = JournalWaveClock()
             var previous: Double?

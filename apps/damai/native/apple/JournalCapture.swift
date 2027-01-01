@@ -374,7 +374,12 @@ final class JournalSession: NSObject, PHPickerViewControllerDelegate, UIImagePic
             answer(nil, "Allow \(permission) access for Damai in Settings to continue.")
             return
         }
-        if !camera { await Self.releasingAudio?.value }
+        if !camera {
+            await Self.releasingAudio?.value
+            // beginCapture already reserved the microphone. Let a cancelled
+            // playback restore the process-wide category before taking it.
+            await JournalPlaybackLane.waitForRelease()
+        }
         // On first grant the system prompt can still be leaving the screen.
         for _ in 0..<20 {
             if cancelled || host?.viewIfLoaded?.window?.windowScene?.activationState != .foregroundInactive { break }

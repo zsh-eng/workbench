@@ -231,3 +231,32 @@ struct JournalWaveClock {
         return max(0, queued - speed * (time - anchor) / JournalVoiceMeter.interval)
     }
 }
+
+// Every scene and the recorder share one AVAudioSession. Submit teardown
+// synchronously to the same FIFO as startup. Neither the UI nor the Swift
+// cooperative executor should wait inside a blocking audio service call.
+final class JournalPlaybackLane: @unchecked Sendable {
+    private static let queue = DispatchQueue(label: "app.zsheng.damai.playback", qos: .userInitiated)
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    func perform(_ operation: @escaping @Sendable () -> Void) {
+        Self.queue.async { [self] in
+            guard !isCancelled else { return }
+            operation()
+        }
+    }
+
+    // Cancellation can arrive *during* an activation. Check again before
+    // emitting sound. Cleanup is ordered even if startup hasn't returned.
+    func cancel(_ cleanup: @escaping @Sendable () -> Void) {
+        lock.withLock { cancelled = true }
+        Self.queue.async(execute: cleanup)
+    }
+
+    static func waitForRelease() async {
+        await withCheckedContinuation { done in queue.async { done.resume() } }
+    }
+}
