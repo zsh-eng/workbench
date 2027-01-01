@@ -100,6 +100,7 @@ export class Controller extends Files {
     });
   }
   mount() {
+    this.resumeVim();
     const release = this.w.documents.observeChanges((file, changes) => {
       this.undoMemory.map(file, changes);
       this.remapPositions(file, changes);
@@ -347,6 +348,7 @@ export class Controller extends Files {
         zen: false,
         hint: undefined,
       });
+      if (!next) this.resumeVim();
       return;
     }
     if (s.journal && (s.mobile || id !== "view.sidebar")) {

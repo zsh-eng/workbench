@@ -61,7 +61,7 @@ type Position = {
   scroll: number;
   left: number;
 };
-type Arrival = { file: string; tab: string; seek?: Seek; focus?: boolean };
+type Arrival = { file: string; tab: string; seek?: Seek; focus?: boolean | "resume" };
 export const pulse = StateEffect.define<Seek>();
 function getPosition(view: EditorView, file: string): Position {
   const { anchor, head } = view.state.selection.main;
@@ -225,6 +225,19 @@ export class Navigation {
           effects: [EditorView.scrollIntoView(from, { y: "center" }), pulse.of({ from, to })],
         });
       }
+      // Restoring Vim should never take focus back from a newer interaction.
+      const { mobile, journal, settings, drawer, vaultSearch } = this.w.state;
+      if (
+        journal ||
+        (next.focus === "resume" &&
+          (mobile ||
+            drawer ||
+            vaultSearch ||
+            settings.reading ||
+            !settings.vim ||
+            document.activeElement !== document.body))
+      )
+        return;
       // A Tab can reach a link or widget before this frame. Respect that
       // focus instead of moving it back to the editor after the command.
       if (
@@ -235,12 +248,17 @@ export class Navigation {
       ) {
         // Only explicit keyboard requests (new notes) should start a writing
         // session. A wide phone in landscape may otherwise autofocus on visit.
-        if (next.focus && editOnPhone(view)) return;
+        if (next.focus === true && editOnPhone(view)) return;
         view.focus();
       }
     });
   }
-  bring(layout: Layout, seek?: Seek, focus?: boolean) {
+  protected resumeVim() {
+    const { layout, settings, mobile } = this.w.state;
+    if (!mobile && settings.vim && !settings.reading && !this.pending.has(layout.focused))
+      this.bring(layout, undefined, "resume");
+  }
+  bring(layout: Layout, seek?: Seek, focus?: Arrival["focus"]) {
     const file = fileIn(active(layout));
     if (this.w.vault.entries.get(file)?.kind !== "note") return;
     const next = { file, tab: active(layout).current, seek, focus };
