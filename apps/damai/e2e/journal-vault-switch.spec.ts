@@ -8,7 +8,7 @@ import {
   journal,
   rows,
   send,
-  tabs,
+  destination,
   title,
   track,
 } from "./journal-steps";
@@ -18,6 +18,16 @@ async function switchVault(p: Page, name = "South") {
   await p.getByRole("textbox", { name: "New vault" }).fill(name);
   await key(p, "Enter");
 }
+
+test("Journal can return to an empty vault with the sidebar hidden", async ({ app }) => {
+  await Promise.all([app.waitForURL("**/?vault=*"), switchVault(app)]);
+  await journal(app);
+  await button(app, "Hide sidebar").click();
+  await destination(app, "Notes").click();
+  await expect(app.getByRole("main", { name: "Workspace" })).toBeVisible();
+  await button(app, "Show sidebar").click();
+  await expect(app.getByRole("tree").getByRole("button", { name: "Import folder" })).toBeVisible();
+});
 
 for (const kind of ["message", "edit", "document"] as const) {
   test(`switching vaults returns to the only copy of a conflicting ${kind}`, async ({
@@ -37,7 +47,7 @@ for (const kind of ["message", "edit", "document"] as const) {
     }
     await field(peer).fill("Their draft");
     if (kind === "message") {
-      await tabs(peer, "Notes").click();
+      await destination(peer, "Notes").click();
       await Promise.all([peer.waitForURL("**/?vault=*"), switchVault(peer, "North")]);
       await journal(peer);
       await expect(input(peer)).toHaveValue("Their draft");
@@ -57,7 +67,7 @@ for (const kind of ["message", "edit", "document"] as const) {
       await title(app).fill("Parked document");
     }
     const before = app.url();
-    await tabs(app, "Notes").click();
+    await destination(app, "Notes").click();
     await switchVault(app);
     await expect(field(app)).toHaveValue("Keep this draft");
     expect(app.url()).toBe(before);
@@ -65,7 +75,7 @@ for (const kind of ["message", "edit", "document"] as const) {
       // Sending the local copy resolves the block without clearing the peer's draft.
       await button(app, "Send message").click();
       await expect(rows(app).last()).toContainText("Keep this draft");
-      await tabs(app, "Notes").click();
+      await destination(app, "Notes").click();
       await Promise.all([app.waitForURL("**/?vault=*"), switchVault(app)]);
       await journal(app);
       await expect(input(app)).toHaveValue("Their draft");
@@ -88,7 +98,7 @@ test("a vault switch keeps the message, edit and open document unsent", async ({
   await title(app).fill("Harbour");
   await doc(app).click();
   await app.keyboard.insertText("The last crossing.");
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await Promise.all([app.waitForURL("**/?vault=*"), switchVault(app)]);
   await journal(app);
   await expect(input(app)).toHaveValue("New thought");
@@ -141,7 +151,7 @@ test("a vault switch waits for the last recording bytes before unloading Journal
 }) => {
   await journal(app);
   await record(app);
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await expect(app.locator("body")).toHaveAttribute("data-audio", "held");
   await switchVault(app);
   await expect(button(app, "Create")).toBeDisabled();
@@ -262,7 +272,7 @@ test("the phone Retry Notes menu keeps a conflicting fallback message editable",
   await peer.goto("/");
   await journal(peer);
   await input(peer).fill("Other window");
-  await tabs(peer, "Notes").click();
+  await destination(peer, "Notes").click();
   await Promise.all([peer.waitForURL("**/?vault=*"), switchVault(peer)]);
   await input(app).fill("Keep this one");
   await expect(app.getByText(/another window/).first()).toBeVisible();

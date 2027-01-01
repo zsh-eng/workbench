@@ -4,6 +4,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type ReactNode,
   memo,
   useRef,
 } from "react";
@@ -64,6 +65,7 @@ const s = stylex.create({
   },
   parked: { visibility: "hidden", pointerEvents: "none" },
   panels: { display: "flex", alignItems: "stretch", flex: "1 1 0", minWidth: 0, minHeight: 0 },
+  content: { position: "relative", display: "flex", flex: "1 1 0", minWidth: 0 },
   rail: { flexShrink: 0, position: "relative", minHeight: 0 },
   status: {
     position: "absolute",
@@ -250,7 +252,7 @@ const NotePanel = memo(Inspector);
 
 // Size the rails and editor in a single pass. Measuring the middle column
 // after changing a rail width made every pointer move lay out the page twice.
-function Panels({ c, state }: { c: Controller; state: State }) {
+function Panels({ c, state, children }: { c: Controller; state: State; children: ReactNode }) {
   const { sidebar, mobile, drawer, zen } = state;
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: state.width, h: 0 });
@@ -307,30 +309,34 @@ function Panels({ c, state }: { c: Controller; state: State }) {
     );
   }
   return (
-    <div
-      ref={ref}
-      {...stylex.props(s.panels, state.journal && s.parked)}
-      inert={!!drawer || !!state.journal}
-      aria-hidden={!!drawer || !!state.journal}
-    >
+    <div ref={ref} {...stylex.props(s.panels)} inert={!!drawer} aria-hidden={!!drawer}>
       {visible.width && (
         <div {...stylex.props(s.rail)} style={{ width: leftWidth }}>
           <FilePanel c={c} state={state} />
           {rule("width")}
         </div>
       )}
-      <Panes
-        c={c}
-        state={state}
-        size={{ w: Math.max(0, size.w - leftWidth - rightWidth), h: size.h }}
-        resizing={!!drag}
-      />
-      {visible.wide && (
-        <div {...stylex.props(s.rail)} style={{ width: rightWidth }}>
-          {rule("wide")}
-          <NotePanel c={c} state={state} />
+      <div {...stylex.props(s.content)}>
+        <div
+          {...stylex.props(s.panels, state.journal && s.parked)}
+          inert={!!state.journal}
+          aria-hidden={!!state.journal}
+        >
+          <Panes
+            c={c}
+            state={state}
+            size={{ w: Math.max(0, size.w - leftWidth - rightWidth), h: size.h }}
+            resizing={!!drag}
+          />
+          {visible.wide && (
+            <div {...stylex.props(s.rail)} style={{ width: rightWidth }}>
+              {rule("wide")}
+              <NotePanel c={c} state={state} />
+            </div>
+          )}
         </div>
-      )}
+        {children}
+      </div>
     </div>
   );
 }
@@ -425,8 +431,9 @@ export function App({ c }: { c: Controller }) {
         }
       }}
     >
-      <Panels c={c} state={state} />
-      {journal && <journal.default c={c} state={state} keyboard={keyboard} />}
+      <Panels c={c} state={state}>
+        {journal && <journal.default c={c} state={state} keyboard={keyboard} />}
+      </Panels>
       <Phone
         nativeSidebar={!!files}
         nativeSheet={!!native}

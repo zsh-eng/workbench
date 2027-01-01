@@ -17,7 +17,7 @@ import { d, t } from "../design/tokens.stylex";
 import { android, appleNavigation, type PhoneChrome } from "../design/platform";
 import { Material, type MaterialName } from "../design/Material";
 import { displayName } from "../vault/records";
-import { Destinations } from "../journal/Nav";
+import { PhoneDestinations } from "../journal/Nav";
 import { ui } from "../design/ui";
 import type { Controller } from "./controller";
 import { paneActions } from "./commands";
@@ -386,7 +386,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
           {...stylex.props(s.row, s.below, android && s.dock, s.singleGroup)}
         >
           <div {...stylex.props(android ? s.joined : s.glass)}>
-            <Destinations c={c} phone journal />
+            <PhoneDestinations c={c} journal />
           </div>
         </nav>
       </div>
@@ -499,7 +499,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
                       {key(forward)}
                     </>
                   )}
-                  <Destinations c={c} phone />
+                  <PhoneDestinations c={c} />
                   {android && key(tabs, s.tabsCompact)}
                 </>
               )}

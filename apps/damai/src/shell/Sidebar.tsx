@@ -9,7 +9,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, ChevronRight, FolderInput, X } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderInput, MessageCircle, X } from "lucide-react";
 import { SidebarLeft, Magnifier } from "@workbench/workspace-icons";
 import { t, d } from "../design/tokens.stylex";
 import { Icon, ui, Label } from "../design/ui";
@@ -18,7 +18,6 @@ import { android, composingKey } from "../design/platform";
 import type { State } from "./workspace";
 import type { Controller } from "./controller";
 import { flatten, matchName, type Row } from "./tree";
-import { Destinations } from "../journal/Nav";
 import { VaultSearch } from "./VaultSearch";
 import { anchor, dragTab } from "./Panes";
 
@@ -85,6 +84,16 @@ const s = stylex.create({
     color: { default: t.muted, ":hover": t.ink },
     backgroundColor: { default: "transparent", ":hover": t.hover, ":active": t.chosen },
   },
+  journal: {
+    marginInline: 9,
+    width: "auto",
+    paddingInlineStart: 9,
+    height: 31,
+    flexShrink: 0,
+    gap: 6,
+    marginBottom: 10,
+    color: t.ink,
+  },
   folder: { color: t.ink },
   caret: { display: "inline-flex", width: 20, color: t.quiet, alignItems: "center", flexShrink: 0 },
   cursor: { boxShadow: "var(--tree-cursor)" },
@@ -122,6 +131,16 @@ const s = stylex.create({
   },
   nofiles: { paddingInline: 9, marginTop: 2, gap: 10, color: t.muted },
 });
+// File actions belong to the notes workspace even when Journal is in front.
+function showNotes(c: Controller) {
+  if (c.w.state.journal) c.run("journal.notes");
+}
+
+function openFile(c: Controller, file: string, beside: boolean) {
+  showNotes(c);
+  c.open(file, { side: beside ? "right" : undefined });
+}
+
 type Target = { row: Row; index: number };
 // During a flick, only rows entering or leaving the window change. Keep
 // their neighbors' labels, event handlers and style props stable.
@@ -184,13 +203,14 @@ const FileRow = memo(function FileRow({
         if (!file && e.button === 0) e.preventDefault();
       }}
       onClick={(e) => {
-        if (file) c.open(file, { side: e.metaKey || e.ctrlKey ? "right" : undefined });
+        if (file) openFile(c, file, e.metaKey || e.ctrlKey);
         else onToggle?.();
       }}
       onContextMenu={(e) => {
         e.preventDefault();
         if (!mobile && e.currentTarget.closest('[role="tree"]')?.contains(document.activeElement))
           choose({ row, index });
+        showNotes(c);
         c.w.layer({
           type: "actions",
           kind: file ? "file" : "folder",
@@ -374,7 +394,8 @@ function Files({ c, state }: { c: Controller; state: State }) {
           if (cursor < start || cursor >= end)
             flushSync(() => setZone({ scroll: el.scrollTop, height: el.clientHeight }));
           const target = el.querySelector<HTMLElement>("#file-row-" + cursor);
-          if (target)
+          if (target) {
+            showNotes(c);
             c.w.layer({
               type: "actions",
               kind: row.file ? "file" : "folder",
@@ -382,8 +403,9 @@ function Files({ c, state }: { c: Controller; state: State }) {
               id: row.file,
               at: anchor(target, "left"),
             });
+          }
         } else if (e.key === "Enter" || e.key === " ") {
-          if (row.file) c.open(row.file, { side: e.shiftKey ? "right" : undefined });
+          if (row.file) openFile(c, row.file, e.shiftKey);
           else expand(row.path);
         } else return;
         e.preventDefault();
@@ -392,7 +414,10 @@ function Files({ c, state }: { c: Controller; state: State }) {
       {!nodes.length && (
         <button
           {...stylex.props(ui.listItem, s.nofiles, mobile && s.phoneRow, material && s.materialRow)}
-          onClick={() => c.run("vault.import")}
+          onClick={() => {
+            showNotes(c);
+            c.run("vault.import");
+          }}
         >
           <FolderInput size={mobile ? 21 : 15} />
           Import folder
@@ -411,7 +436,7 @@ function Files({ c, state }: { c: Controller; state: State }) {
                 mobile={mobile}
                 size={size}
                 marked={cursor === index}
-                selected={row.file === active}
+                selected={!state.journal && !!row.file && row.file === active}
                 open={!row.file && visible.has(row.path)}
                 choose={choose}
                 onToggle={
@@ -461,9 +486,10 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
             mobile && s.phoneProfile,
             mobile && android && s.materialProfile,
           )}
-          onClick={(e) =>
-            c.w.layer({ type: "actions", kind: "vault", at: anchor(e.currentTarget, "left") })
-          }
+          onClick={(e) => {
+            showNotes(c);
+            c.w.layer({ type: "actions", kind: "vault", at: anchor(e.currentTarget, "left") });
+          }}
         >
           <span {...stylex.props(ui.truncate)}>{c.w.profile.name}</span>
           <ChevronDown size={mobile ? 18 : 13} {...stylex.props(ui.faint)} aria-hidden />
@@ -491,7 +517,10 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
               label="Quick open"
               size={15}
               icon={Magnifier}
-              onClick={() => c.run("view.quickOpen")}
+              onClick={() => {
+                showNotes(c);
+                c.run("view.quickOpen");
+              }}
               shortcut={c.key("view.quickOpen")}
             />
             <Icon
@@ -503,12 +532,21 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
           </>
         )}
       </header>
+      {!mobile && (
+        <button
+          {...stylex.props(s.item, s.journal, !!state.journal && s.selected)}
+          aria-current={state.journal ? "page" : undefined}
+          onClick={() => c.run("journal.open")}
+        >
+          <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
+          Journal
+        </button>
+      )}
       {!mobile && state.vaultSearch ? (
         <VaultSearch c={c} state={state} />
       ) : (
         <Files c={c} state={state} />
       )}
-      {!mobile && <Destinations c={c} />}
     </aside>
   );
 }

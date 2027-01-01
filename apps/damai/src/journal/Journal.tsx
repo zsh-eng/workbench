@@ -26,7 +26,7 @@ import { ReviewDraft, type Selection } from "./ReviewDraft";
 import { Icon, Options, Option } from "./controls";
 import type { JournalEvent } from "./model";
 import { type Kind, describe } from "./stream";
-import { Destinations } from "./Nav";
+import { SidebarLeft } from "@workbench/workspace-icons";
 import { Composer, type ComposerHandle } from "./Composer";
 import { Timeline } from "./Timeline";
 import { ViewingJournal } from "./Media";
@@ -48,10 +48,7 @@ const filters = [
 const s = stylex.create({
   page: {
     position: "absolute",
-    top: "env(safe-area-inset-top)",
-    left: "env(safe-area-inset-left)",
-    right: "env(safe-area-inset-right)",
-    bottom: 0,
+    inset: 0,
     display: "flex",
     backgroundColor: t.canvas,
   },
@@ -64,42 +61,24 @@ const s = stylex.create({
     minHeight: 0,
     position: "relative",
   },
-  sidebar: {
-    backgroundColor: t.panel,
-    borderRight: "1px solid var(--border)",
-    display: "flex",
-    flexDirection: "column",
-    flexShrink: 0,
-    minHeight: 0,
+  desktopSpot: { marginInlineStart: 0, marginInlineEnd: "auto" },
+  desktopTitle: {
+    fontSize: 15,
+    letterSpacing: "-.022em",
+    fontWeight: 595,
+    minHeight: 32,
+    paddingInline: 7,
+    borderRadius: d.m,
+    backgroundColor: { default: "transparent", ":hover": t.hover },
   },
-  head: {
-    display: "flex",
-    alignItems: "center",
-    height: 49,
-    gap: 5,
-    flexShrink: 0,
-    padding: "4px 11px 0 20px",
-  },
-  title: { fontSize: 15, letterSpacing: "-.022em", fontWeight: 595, marginRight: "auto" },
-  sync: { paddingInline: 12, color: t.muted },
-  filters: {
-    padding: "9px 12px",
-    flex: 1,
-    minHeight: 0,
-    overflowY: "auto",
-    gap: 2,
-    display: "flex",
-    flexDirection: "column",
-  },
-  recover: { flex: "0 0 auto", paddingBottom: 14 },
-  label: { fontSize: d.small, color: t.faint, padding: "17px 10px 7px", fontWeight: 520 },
+  desktopPanel: { left: 0, transform: "none", zIndex: 1 },
   header: {
     display: "flex",
     alignItems: "center",
     height: 49,
     flexShrink: 0,
-    paddingInline: 20,
-    gap: 8,
+    paddingInline: 12,
+    gap: 4,
     backgroundColor: t.canvas,
     position: "relative",
     zIndex: 4,
@@ -171,7 +150,7 @@ const s = stylex.create({
 type Props = {
   c?: Controller;
   state: Pick<State, "settings" | "mobile" | "journal" | "journalOverlay"> & {
-    sidebar: { width: number };
+    sidebar: { open: boolean };
   };
   keyboard: boolean;
   retryNotes?: () => void;
@@ -257,6 +236,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
     [select],
   );
   if (!active && selection) setSelection(undefined);
+  if (!active && menu) show(false);
   useLayoutEffect(() => {
     if (!active) {
       session.current++;
@@ -412,9 +392,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
   }, [write, navigate]);
   const choose = useCallback(
     (k?: Kind) => {
+      show(false);
       navigate(() => {
         write();
-        show(false);
         find(false);
         filter(k);
       });
@@ -586,6 +566,48 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       onClick={() => choose(k)}
     />
   ));
+  const navigation = (
+    <>
+      {!mobile && c && !sidebar.open && (
+        <Icon glyph={SidebarLeft} label="Show sidebar" onClick={() => c.run("view.sidebar")} />
+      )}
+      {!mobile && c && (
+        <Icon glyph={ArrowLeft} label="Back to Notes" onClick={() => c.run("journal.notes")} />
+      )}
+      {!mobile && retryNotes && (
+        <Icon glyph={ArrowLeft} label="Retry Notes" onClick={() => void retry()} />
+      )}
+      <div {...stylex.props(s.spot, !mobile && s.desktopSpot)}>
+        <button
+          {...stylex.props(s.phoneTitle, !mobile && s.desktopTitle)}
+          aria-label={mobile ? undefined : "Browse Journal"}
+          aria-expanded={menu}
+          onClick={() => show(!menu)}
+        >
+          {kind ? current : "Journal"}
+          <ChevronDown size={14} strokeWidth={2} {...stylex.props(s.chevron)} />
+        </button>
+        {menu && (
+          <div {...stylex.props(s.panel, !mobile && s.desktopPanel)}>
+            <Options label="Browse Journal" dismiss={() => show(false)}>
+              {mobile && <Option glyph={Magnifier} label="Search Journal" onClick={startSearch} />}
+              {mobile && (
+                <Option glyph={CalendarDays} label="Jump to date" onClick={() => dates()} />
+              )}
+              {categories}
+              {mobile && retryNotes && (
+                <Option glyph={ArrowLeft} label="Retry Notes" onClick={() => void retry()} />
+              )}
+              <Option glyph={RefreshCw} label="Sync & backup" onClick={sync} />
+            </Options>
+          </div>
+        )}
+      </div>
+      {!mobile && !search && (
+        <Icon glyph={Magnifier} label="Search Journal" onClick={startSearch} />
+      )}
+    </>
+  );
   const editorActive = active && !overlay;
   return (
     <div
@@ -600,75 +622,11 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       inert={!active}
       aria-hidden={!active}
     >
-      {!mobile && (
-        <aside
-          {...stylex.props(s.sidebar)}
-          style={{ width: Math.min(Math.max(208, sidebar.width), 332) }}
-          aria-label="Journal navigation"
-        >
-          <div {...stylex.props(s.head)}>
-            <div {...stylex.props(s.title)}>Journal</div>
-            <Icon glyph={Magnifier} label="Search Journal" onClick={startSearch} />
-            <Icon
-              glyph={SquarePen}
-              label={index && unfinished ? "Resume draft" : "New document"}
-              onClick={compose}
-            />
-          </div>
-          <div {...stylex.props(s.filters)}>
-            {categories[0]}
-            <div {...stylex.props(s.label)}>Browse</div>
-            {categories.slice(1)}
-          </div>
-          <div {...stylex.props(s.sync)}>
-            <Option glyph={RefreshCw} label="Sync & backup" onClick={sync} />
-          </div>
-          {c ? (
-            <Destinations c={c} journal />
-          ) : (
-            retryNotes && (
-              <div {...stylex.props(s.filters, s.recover)}>
-                <Option glyph={ArrowLeft} label="Retry Notes" onClick={() => void retry()} />
-              </div>
-            )
-          )}
-        </aside>
-      )}
       <main {...stylex.props(s.column)} aria-label="Journal">
         <div {...stylex.props(s.column, !!doc && s.parked)} inert={!!doc}>
           {mobile && editorActive && !menu && !keyboard && <Pull open={startSearch} />}
           <header {...stylex.props(s.header, mobile && s.phone)}>
-            {mobile ? (
-              <div {...stylex.props(s.spot)}>
-                <button
-                  {...stylex.props(s.phoneTitle)}
-                  aria-expanded={menu}
-                  onClick={() => show(!menu)}
-                >
-                  {kind ? current : "Journal"}
-                  <ChevronDown size={14} strokeWidth={2} {...stylex.props(s.chevron)} />
-                </button>
-                {menu && (
-                  <div {...stylex.props(s.panel)}>
-                    <Options label="Browse Journal" dismiss={() => show(false)}>
-                      <Option glyph={Magnifier} label="Search Journal" onClick={startSearch} />
-                      <Option glyph={CalendarDays} label="Jump to date" onClick={() => dates()} />
-                      {categories}
-                      {retryNotes && (
-                        <Option
-                          glyph={ArrowLeft}
-                          label="Retry Notes"
-                          onClick={() => void retry()}
-                        />
-                      )}
-                      <Option glyph={RefreshCw} label="Sync & backup" onClick={sync} />
-                    </Options>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div {...stylex.props(s.title)}>{current}</div>
-            )}
+            {!doc && navigation}
             {index && mobile && (
               <div {...stylex.props(s.shortcut)}>
                 <Icon
@@ -695,6 +653,9 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
                 aria-haspopup="dialog"
                 onClick={() => dates()}
               />
+            )}
+            {!mobile && !(index && unfinished) && (
+              <Icon glyph={SquarePen} label="New document" onClick={compose} />
             )}
           </header>
           <div {...stylex.props(s.column, search && s.parked)} inert={search}>
@@ -758,6 +719,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             key={doc.session}
             db={db}
             target={doc}
+            navigation={!mobile && navigation}
             mobile={mobile}
             settings={state.settings}
             close={() => write(undefined)}

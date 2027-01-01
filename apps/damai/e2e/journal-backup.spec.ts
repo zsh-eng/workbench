@@ -11,11 +11,12 @@ import {
   input,
   stageJetty,
   doc,
+  browse,
 } from "./journal-steps";
 
 const sync = (page: Page) => page.getByRole("dialog", { name: "Sync & backup" });
 async function openBackup(p: Page) {
-  await button(p, "Sync & backup").click();
+  await browse(p, "Sync & backup");
   await expect(sync(p)).toBeVisible();
 }
 async function choose(p: Page, buffer: Buffer) {

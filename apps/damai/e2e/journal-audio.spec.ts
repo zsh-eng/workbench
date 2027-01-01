@@ -1,6 +1,16 @@
 import { expect, type Page } from "@playwright/test";
 import { button, test } from "./steps";
-import { attach, editing, input, journal, rows, send, tabs, track } from "./journal-steps";
+import {
+  attach,
+  editing,
+  input,
+  journal,
+  rows,
+  send,
+  destination,
+  track,
+  browse,
+} from "./journal-steps";
 
 // Real MediaRecorder, playback and IndexedDB. Use a locally generated
 // oscillator for input; the tests never request a physical microphone.
@@ -60,7 +70,7 @@ test("holding previews a recording, suspends the microphone and keeps an unsent 
   await expect.poll(() => inputs(app)).toBe(0);
   await expect(rows(app)).toHaveCount(0);
   await input(app).fill("Under the jetty.");
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await app.reload();
   await journal(app);
   await expect(input(app)).toHaveValue("Under the jetty.");
@@ -70,7 +80,7 @@ test("holding previews a recording, suspends the microphone and keeps an unsent 
   await expect(rows(app).getByRole("slider")).toBeEnabled();
   await button(app, "Play recording").click();
   await expect(button(app, "Pause recording")).toBeVisible();
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await journal(app);
   await expect(button(app, "Play recording")).toBeEnabled();
   await expect
@@ -93,7 +103,7 @@ test("saved speech folds without replacing playback and stays separate from capt
   await button(app, "Send message").click();
   await expect(rows(app)).toHaveCount(1);
   await expect(button(app, "Show transcript")).toHaveCount(0);
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
 
   // Stand in for a recording transcribed on another device. Keep the real
   // recorded bytes, so the browser can play and edit this saved entry.
@@ -199,7 +209,7 @@ test("sliding left discards, sliding up locks and leaving Journal stops capture 
   await app.mouse.up();
   await expect(button(app, "Stop recording")).toBeVisible();
   await expect.poll(() => inputs(app)).toBe(1);
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await expect.poll(() => inputs(app)).toBe(0);
   await journal(app);
   await expect(button(app, "Play recording")).toBeEnabled();
@@ -221,12 +231,12 @@ test("opening Documents stops a locked recording and pauses the unsent preview",
   await app.mouse.move(p.x, p.y - 90, { steps: 4 });
   await app.mouse.up();
   await expect.poll(() => inputs(app)).toBe(1);
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   await expect.poll(() => inputs(app)).toBe(0);
-  await button(app, "All entries").and(app.locator("[aria-pressed]")).click();
+  await browse(app, "All entries");
   await button(app, "Play recording").click();
   await expect(button(app, "Pause recording")).toBeVisible();
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   await expect
     .poll(() =>
       app
@@ -234,7 +244,7 @@ test("opening Documents stops a locked recording and pauses the unsent preview",
         .evaluateAll((nodes) => nodes.every((a) => a instanceof HTMLAudioElement && a.paused)),
     )
     .toBe(true);
-  await button(app, "All entries").and(app.locator("[aria-pressed]")).click();
+  await browse(app, "All entries");
   await expect(button(app, "Play recording")).toBeEnabled();
   await expect(rows(app)).toHaveCount(0);
 });
@@ -257,11 +267,11 @@ test("accepting a pending microphone request after switching to Documents cannot
   });
   await attach(app, "Voice");
   await expect.poll(() => inputs(app)).toBe(1);
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   await expect(input(app)).not.toBeVisible();
   await app.evaluate(() => Reflect.get(window, "grant")());
   await expect.poll(() => inputs(app)).toBe(0);
-  await button(app, "All entries").and(app.locator("[aria-pressed]")).click();
+  await browse(app, "All entries");
   await expect(button(app, "Record voice message")).toBeEnabled();
   await expect(rows(app)).toHaveCount(0);
 });
@@ -329,7 +339,7 @@ test("leaving Journal cancels a pending place and ignores a late position", asyn
   await input(app).fill("Before the walk");
   await attach(app, "Location");
   await expect(app.getByText("Finding location…")).toBeVisible();
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await expect.poll(() => app.evaluate(() => Reflect.get(window, "released"))).toBe(73);
   await app.evaluate(() => Reflect.get(window, "givePosition")());
   await journal(app);

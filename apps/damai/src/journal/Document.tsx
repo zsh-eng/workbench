@@ -1,7 +1,7 @@
-import { createRef, PureComponent } from "react";
+import { createRef, PureComponent, type ReactNode } from "react";
 import type { EditorView } from "@codemirror/view";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronLeft, Download, History } from "lucide-react";
+import { ChevronLeft, Download, History, X } from "lucide-react";
 import { journalWriter } from "../editor/editor";
 import type { SettingsValue } from "../shell/workspace";
 import { d, t } from "../design/tokens.stylex";
@@ -100,6 +100,7 @@ export type Target = {
 };
 type Props = {
   db: Journal;
+  navigation?: ReactNode;
   settings: SettingsValue;
   mobile: boolean;
   target: Target;
@@ -365,14 +366,16 @@ export class DocumentView extends PureComponent<Props, State> {
         }}
       >
         <div {...stylex.props(s.nav)}>
-          <button
-            {...stylex.props(s.back)}
-            onClick={() => void this.close()}
-            aria-label="Back to Journal"
-          >
-            <ChevronLeft size={19} />
-            Journal
-          </button>
+          {this.props.navigation || (
+            <button
+              {...stylex.props(s.back)}
+              onClick={() => void this.close()}
+              aria-label="Back to Journal"
+            >
+              <ChevronLeft size={19} />
+              Journal
+            </button>
+          )}
           <div {...stylex.props(s.actions)}>
             {current && !readOnly && (
               <Icon
@@ -392,6 +395,9 @@ export class DocumentView extends PureComponent<Props, State> {
               >
                 {current ? "Save" : "Send"}
               </button>
+            )}
+            {this.props.navigation && (
+              <Icon glyph={X} label="Back to Journal" onClick={() => void this.close()} />
             )}
           </div>
         </div>

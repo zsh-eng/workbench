@@ -8,8 +8,9 @@ import {
   rows,
   send,
   stageJetty,
-  tabs,
+  destination,
   track,
+  browse,
 } from "./journal-steps";
 
 test("reply preserves a staged photo and caption, follows across filters and quotes the original version", async ({
@@ -35,7 +36,7 @@ test("reply preserves a staged photo and caption, follows across filters and quo
   await actions.click();
   await button(app, "Reply").click();
   await expect(preview).toContainText(original);
-  await tabs(app, "Notes").click();
+  await destination(app, "Notes").click();
   await app.reload();
   await journal(app);
   await expect(preview).toContainText(original);
@@ -46,7 +47,7 @@ test("reply preserves a staged photo and caption, follows across filters and quo
   const quote = button(app, "Go to original entry");
   await expect(quote).toHaveText(original);
   await expect(rows(app).last()).toContainText(caption);
-  await button(app, "Photos").click();
+  await browse(app, "Photos");
   await expect(rows(app)).toHaveCount(1);
   await quote.click();
   await expect(rows(app)).toHaveCount(2);
@@ -67,7 +68,7 @@ test("reply from Documents resumes the parked message and never changes an activ
   await send(app, "First");
   await input(app).fill("Parked draft");
   await create(app, "Tide tables", "Readings from the pier.");
-  await button(app, "Documents").click();
+  await browse(app, "Documents");
   await expect(rows(app)).toHaveCount(1);
   await button(app, "Entry actions").click();
   await button(app, "Reply").click();

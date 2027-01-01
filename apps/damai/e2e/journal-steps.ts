@@ -6,10 +6,25 @@ export const editing = (p: Page) => p.getByRole("textbox", { name: "Edit entry" 
 export const doc = (p: Page) => p.getByRole("textbox", { name: "Document body" });
 export const title = (p: Page) => p.getByRole("textbox", { name: "Document title" });
 export const rows = (p: Page) => p.locator("[data-message]");
-export const tabs = (p: Page, name: string) =>
-  p.getByRole("group", { name: "Workspaces" }).getByRole("button", { name, exact: true });
+export function destination(p: Page, name: "Notes" | "Journal") {
+  const phone = p
+    .getByRole("group", { name: "Workspaces" })
+    .getByRole("button", { name, exact: true });
+  const desktop =
+    name === "Journal"
+      ? p.getByRole("complementary", { name: "Files" }).getByRole("button", { name, exact: true })
+      : button(p, "Back to Notes");
+  return desktop.or(phone);
+}
+export async function browse(p: Page, name: string) {
+  await button(p, "Browse Journal").click();
+  await p
+    .getByRole("group", { name: "Browse Journal" })
+    .getByRole("button", { name, exact: true })
+    .click();
+}
 export async function journal(p: Page) {
-  await tabs(p, "Journal").click();
+  await destination(p, "Journal").click();
   await expect(input(p)).toBeEditable();
   await expect(editor(p)).not.toBeVisible();
 }
