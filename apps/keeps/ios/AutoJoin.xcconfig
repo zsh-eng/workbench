@@ -1,0 +1,4 @@
+#include "Signing.xcconfig"
+// Opt in only for an app ID provisioned with Hotspot Configuration.
+CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*] = Keeps/AutoJoin.entitlements
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRAME_LINK_AUTO_JOIN
