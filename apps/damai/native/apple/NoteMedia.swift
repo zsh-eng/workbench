@@ -590,7 +590,10 @@ private final class NoteLightbox: NoteAttachment, UIScrollViewDelegate, UIGestur
 
     @objc private func toggleTools() {
         guard !UIAccessibility.isVoiceOverRunning, picture.image != nil else { return }
-        UIView.animate(withDuration: moving ? 0.16 : 0) { self.tools.alpha = self.tools.alpha == 0 ? 1 : 0 }
+        UIView.animate(withDuration: moving ? 0.16 : 0, delay: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.tools.alpha = self.tools.alpha == 0 ? 1 : 0
+        }
     }
 
     @objc private func doubleTap(_ tap: UITapGestureRecognizer) { magnify(tap.location(in: picture)) }

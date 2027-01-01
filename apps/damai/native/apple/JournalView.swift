@@ -1098,6 +1098,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     private let scrollTrace = MotionTrace("Journal scroll")
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        JournalMessageMenu.finishOutsideDismissal(in: scrollView.window)
         scrollTrace.begin(in: scrollView)
         navigationIntent &+= 1
         landedMessage = nil
@@ -1364,6 +1365,7 @@ final class JournalView: UIViewController, UITableViewDelegate, UITableViewDataS
     // Stop inertia on touch-down, even when reaching Latest requires a
     // database read. Releasing outside the button still cancels the jump.
     private func interruptScroll() {
+        JournalMessageMenu.finishOutsideDismissal(in: table.window)
         pull.cancel()
         interruptTravel()
         if table.isDragging {

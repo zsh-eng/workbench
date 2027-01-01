@@ -58,7 +58,7 @@ private final class WebPreview: SFSafariViewController, UISheetPresentationContr
         if let coordinator = transitionCoordinator {
             follow(coordinator)
         } else {
-            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
                 self.updateDepth(transitioning: true)
             } completion: { [weak self] finished in
                 if finished { self?.updateDepth() }
