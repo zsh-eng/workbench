@@ -49,6 +49,19 @@
       const editor = () => document.querySelector("[data-focused] .cm-content");
       await wait(() => editor()?.textContent.includes("Before"));
       if (document.body.innerText.includes("Journal")) throw Error("Journal enabled");
+      const find = (selector, text) =>
+        [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(text));
+      const folder = () => find('[role="treeitem"]', "Walks");
+      await wait(folder);
+      folder().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+      const pin = () => find('[role="menuitem"]', "Pin as guide");
+      await wait(pin);
+      pin().click();
+      await wait(() => document.querySelector(".guide-prose")?.textContent.includes("Before"));
+      document.querySelector(".guide-toggle").click();
+      await wait(() => document.querySelector('.guide[aria-label="Article"]'));
+      document.querySelector('.guide [aria-label="Edit note"]').click();
+      await wait(() => editor()?.textContent.includes("Before"));
       const inline = () => editor()?.querySelector("[data-properties=inline]");
       await wait(() => inline());
       window.damaiShortcut("Comma");

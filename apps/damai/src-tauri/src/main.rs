@@ -20,8 +20,28 @@ struct Session {
     drafts: Drafts,
 }
 #[derive(Default)]
-struct Host(Mutex<Option<Session>>);
+struct Host {
+    session: Mutex<Option<Session>>,
+    launch_error: Mutex<Option<String>>,
+}
 impl Host {
+    // A second launch can encounter an active writer. Let the existing
+    // chooser explain the failure instead of aborting Tauri setup.
+    #[cfg(any(not(feature = "smoke"), test))]
+    fn launched(&self, result: Result<Value>) {
+        *self.launch_error.lock().unwrap() = result.err();
+    }
+    fn current(&self) -> Result<Option<Value>> {
+        if let Some(message) = self.launch_error.lock().map_err(fail)?.take() {
+            return Err(message);
+        }
+        Ok(self
+            .session
+            .lock()
+            .map_err(fail)?
+            .as_ref()
+            .map(|s| s.folder.mount()))
+    }
     fn set(&self, app: &AppHandle, path: PathBuf) -> Result<Value> {
         let storage = app.path().app_local_data_dir().map_err(fail)?;
         self.set_at(path, storage)
@@ -30,11 +50,11 @@ impl Host {
         let folder = Folder::open(&path, &storage)?;
         let drafts = Drafts(storage.join(&folder.id).join("drafts"));
         let mount = folder.mount();
-        *self.0.lock().map_err(fail)? = Some(Session { folder, drafts });
+        *self.session.lock().map_err(fail)? = Some(Session { folder, drafts });
         Ok(mount)
     }
     fn access<T>(&self, epoch: &str, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
-        let mut lock = self.0.lock().map_err(fail)?;
+        let mut lock = self.session.lock().map_err(fail)?;
         let session = lock
             .as_mut()
             .filter(|s| s.folder.epoch == epoch)
@@ -44,12 +64,7 @@ impl Host {
 }
 #[tauri::command]
 fn current(host: State<Host>) -> Result<Option<Value>> {
-    Ok(host
-        .0
-        .lock()
-        .map_err(fail)?
-        .as_ref()
-        .map(|s| s.folder.mount()))
+    host.current()
 }
 #[tauri::command]
 async fn pick(app: AppHandle, host: State<'_, Host>) -> Result<Option<Value>> {
@@ -248,10 +263,11 @@ fn main() {
             let mut args = std::env::args_os().skip(1);
             #[cfg(not(feature = "smoke"))]
             if args.next().as_deref() == Some(std::ffi::OsStr::new("--vault")) {
-                let path = args.next().ok_or("Supply a vault directory")?;
-                app.state::<Host>()
-                    .set(app.handle(), path.into())
-                    .map_err(std::io::Error::other)?;
+                let host = app.state::<Host>();
+                host.launched(match args.next() {
+                    Some(path) => host.set(app.handle(), path.into()),
+                    None => Err("Supply a vault directory".into()),
+                });
             }
             let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_navigation(|url| url.scheme() == "tauri" && url.host_str() == Some("localhost"))

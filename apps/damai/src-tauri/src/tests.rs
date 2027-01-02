@@ -225,6 +225,20 @@ fn native_offline_replicas_converge_and_replays_are_idempotent() {
 }
 
 #[test]
+fn locked_launch_reports_once_and_allows_a_new_choice() {
+    let v = Vault::new();
+    let writer = v.open();
+    let host = Host::default();
+    let mount = || host.set_at(v.dir.path().to_owned(), v.app.path().to_owned());
+    host.launched(mount());
+    assert!(host.current().unwrap_err().contains("already open"));
+    assert!(host.current().unwrap().is_none());
+    drop(writer);
+    mount().unwrap();
+    assert!(host.current().unwrap().is_some());
+}
+
+#[test]
 fn isolates_storage_and_rejects_a_second_writer() {
     let v = Vault::new();
     let f = v.open();
