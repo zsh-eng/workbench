@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useRef } from "react";
+import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import type { Thread } from "@/shared/threads";
 import { linkedPullsOf } from "@/v2/app/daemon-adapter";
 import { reviewTarget, type Destination, type Tab } from "@/v2/app/workspace-tabs";
@@ -9,7 +10,7 @@ import type { PaletteCommandItem } from "@/v2/behaviors/palette";
 import type { CommandPalettePlugin } from "@/v2/primitives/CommandPalette";
 import { IconButton } from "@/v2/primitives/controls";
 import { tooltip } from "@/v2/primitives/Tooltip";
-import { V2Icon, type V2IconName } from "@/v2/theme/icons";
+import { FileIcon, V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import { font, tokens, radius } from "@/v2/theme/tokens.stylex";
 
@@ -77,7 +78,7 @@ export function workspacePicker(
             group: "Open",
             title: tab.title,
             aside: tab.description,
-            icon: icon(tab.target),
+            filePath: tab.target.kind === "file" ? tab.target.file.path : tab.target.note.path,
             run: () => workspace.select(tab.id),
           });
       }
@@ -149,7 +150,11 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
         ?.focus({ preventScroll: true }),
     );
   }
-  function close(tab: Tab) {
+  const [heldCount, holdCount] = useExpiringState<number>(550);
+  function close(tab: Tab, pointer = false) {
+    // Keep the scroll extent as well as the widths so a burst of clicks
+    // stays on the same close button even at the end of a scrolled strip.
+    holdCount(pointer && tabs.length > 1 ? Math.max(heldCount ?? 0, tabs.length) : null);
     workspace.close(tab.id);
     if (tabs.length > 1) focusSelected();
   }
@@ -185,7 +190,7 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
                 ref={selected ? reveal : undefined}
                 onClick={() => workspace.select(tab.id)}
                 onAuxClick={(e) => {
-                  if (e.button === 1) close(tab);
+                  if (e.button === 1) close(tab, true);
                 }}
                 onKeyDown={(e) => {
                   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -212,7 +217,7 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
                 }}
                 {...stylex.props(styles.tab, selected && styles.selected)}
               >
-                <V2Icon name={icon(tab.target)} size={14} />
+                {folder ? <FileIcon path={folder} /> : <V2Icon name={icon(tab.target)} size={14} />}
                 <span {...stylex.props(text.truncate)}>{tab.title}</span>
                 {duplicate && <span {...stylex.props(text.truncate, styles.hint)}>{hint}</span>}
               </button>
@@ -220,7 +225,7 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
                 type="button"
                 tabIndex={-1}
                 aria-label={"Close " + (duplicate ? tab.description : tab.title)}
-                onClick={() => close(tab)}
+                onClick={(e) => close(tab, e.detail > 0)}
                 {...stylex.props(styles.close)}
               >
                 <V2Icon name="x" size={11} />
@@ -228,8 +233,12 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
             </div>
           );
         })}
+        {heldCount &&
+          Array.from({ length: Math.max(0, heldCount - tabs.length) }, (_, i) => (
+            <div key={"gap-" + i} aria-hidden="true" {...stylex.props(styles.cell, styles.gap)} />
+          ))}
       </div>
-      <IconButton aria-label="New tab" shape="pill" onClick={workspace.newTab}>
+      <IconButton xstyle={styles.add} aria-label="New tab" shape="pill" onClick={workspace.newTab}>
         <V2Icon name="plus" size={15} />
       </IconButton>
     </div>
@@ -237,6 +246,7 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
 }
 
 const styles = stylex.create({
+  add: { flexShrink: 0 },
   bar: {
     display: "flex",
     flexShrink: 0,
@@ -246,6 +256,7 @@ const styles = stylex.create({
     gap: 4,
   },
   list: {
+    flexShrink: 1,
     minWidth: 0,
     display: "flex",
     overflowX: "auto",
@@ -253,19 +264,20 @@ const styles = stylex.create({
     gap: 3,
     overscrollBehaviorX: "contain",
   },
+  gap: { visibility: "hidden" },
   cell: {
     display: "flex",
     alignItems: "center",
     borderRadius: radius.md,
-    maxWidth: "min(185px,100%)",
-    minWidth: 0,
-    flexShrink: 0,
+    width: 174,
+    minWidth: "min(92px, 100%)",
     backgroundColor: { default: "transparent", ":hover": tokens.fill },
   },
   current: {
     backgroundColor: { default: tokens.fill, ":hover": tokens.fillStrong },
   },
   tab: {
+    flex: "1",
     display: "flex",
     alignItems: "center",
     minWidth: 0,
@@ -281,7 +293,7 @@ const styles = stylex.create({
     borderRadius: radius.md,
     outlineOffset: -2,
   },
-  selected: { color: tokens.text, fontWeight: 500 },
+  selected: { color: tokens.text },
   hint: { color: tokens.faint, fontSize: 11, maxWidth: 75 },
   close: {
     display: "grid",

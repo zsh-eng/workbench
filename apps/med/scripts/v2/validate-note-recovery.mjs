@@ -276,7 +276,8 @@ export async function fileRecovery({ page, check }) {
     await visit(/week-view-b/);
     if (!(await submit.isVisible()))
       await page
-        .getByRole("button", { name: "Review", exact: true })
+        .getByRole("region", { name: "Turn recap" })
+        .getByRole("button", { name: /files? changed/ })
         .first()
         .click({ timeout: 4000 });
     await file.waitFor({ timeout: 6000 });

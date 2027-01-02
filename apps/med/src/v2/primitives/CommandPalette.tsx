@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 import { searchPalette, type MatchRange, type PalettePlugin } from "@/v2/behaviors/palette";
 import { focusWhileMounted, scrollIntoViewOnMount } from "@/v2/effects/focus";
-import { V2Icon, type V2IconName } from "@/v2/theme/icons";
+import { FileIcon, V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 export type CommandPalettePlugin = PalettePlugin<V2IconName>;
@@ -292,6 +292,8 @@ export function CommandPalette({
                           height={18}
                           draggable={false}
                         />
+                      ) : item.filePath ? (
+                        <FileIcon path={item.filePath} size={16} />
                       ) : (
                         <V2Icon name={item.icon ?? "command"} size={16} />
                       ))}

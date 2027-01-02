@@ -299,7 +299,7 @@ export function WorkspaceBar({
       </div>
       {workspace && rightSidebarOpen && (
         <div {...stylex.props(styles.strip, rightExpanded && styles.stripFull)}>
-          <WorkspaceTabs workspace={workspace} id="workspace-content" />
+          <WorkspaceTabs key={activeThread?.id} workspace={workspace} id="workspace-content" />
         </div>
       )}
       <div {...stylex.props(styles.end)}>

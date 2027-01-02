@@ -1,3 +1,4 @@
+import { text } from "@/v2/theme/shared";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { tokens } from "@/v2/theme/tokens.stylex";
@@ -42,7 +43,7 @@ export function PageHeading({
     <>
       <div {...stylex.props(styles.heading)}>
         <div {...stylex.props(styles.titleGroup)}>
-          <h1 {...stylex.props(styles.title)}>{title}</h1>
+          <h1 {...stylex.props(styles.title, text.documentTitle)}>{title}</h1>
           {count !== undefined && <span {...stylex.props(styles.titleCount)}>{count}</span>}
         </div>
         {children}
@@ -118,10 +119,6 @@ const styles = stylex.create({
   titleGroup: { display: "flex", alignItems: "baseline", gap: 10, minWidth: 0 },
   title: {
     margin: 0,
-    fontSize: 26,
-    lineHeight: 1.2,
-    fontWeight: 550,
-    letterSpacing: "-0.022em",
   },
   // Type, not a pill: the count reads after the title in the quiet colour.
   titleCount: { color: tokens.faint, fontSize: 13, fontVariantNumeric: "tabular-nums" },

@@ -95,10 +95,8 @@ export function SessionThreadView({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerDockRef = useRef<HTMLDivElement>(null);
-  const [dismissedReviewId, setDismissedReviewId] = useState<string | null>(null);
   const firstRead = loading && store.turns.length === 0;
-  const showReviewDock =
-    !firstRead && Boolean(reviewDock) && dismissedReviewId !== reviewDock?.reviewId;
+  const showReviewDock = !firstRead && Boolean(reviewDock);
 
   const [anchor, dispatchAnchor] = useReducer(
     scrollAnchorReducer,
@@ -400,16 +398,7 @@ export function SessionThreadView({
             {store.status === "streaming" && !runningTool && !firstRead && <WorkingRow />}
 
             {reviewDock && !firstRead && (
-              <TurnRecap
-                reviewDock={reviewDock}
-                shown={showReviewDock}
-                onOpenReview={onOpenReview}
-                onReply={() => {
-                  setDismissedReviewId(reviewDock.reviewId);
-                  focusComposer();
-                }}
-                onDismiss={() => setDismissedReviewId(reviewDock.reviewId)}
-              />
+              <TurnRecap reviewDock={reviewDock} onOpenReview={onOpenReview} />
             )}
           </div>
         </div>

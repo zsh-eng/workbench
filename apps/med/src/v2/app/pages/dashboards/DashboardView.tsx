@@ -1,4 +1,5 @@
 import { LoadingText } from "@/v2/primitives/LoadingText";
+import { text } from "@/v2/theme/shared";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import { inputValues, panelChartText, valuesOfSearch } from "@/shared/dashboards";
@@ -98,7 +99,7 @@ export function DashboardView({ id, search, onValues, onList }: DashboardViewPro
         Dashboards
       </Button>
       <div {...stylex.props(styles.heading)}>
-        <h1 {...stylex.props(styles.title)}>{title}</h1>
+        <h1 {...stylex.props(styles.title, text.documentTitle)}>{title}</h1>
         {file && (
           <>
             {sources.length > 0 && (
@@ -231,10 +232,6 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     margin: 0,
-    fontSize: 26,
-    lineHeight: 1.2,
-    fontWeight: 550,
-    letterSpacing: "-0.022em",
   },
   quiet: { color: tokens.faint, fontSize: 12.5, fontVariantNumeric: "tabular-nums" },
   sources: {

@@ -9,6 +9,7 @@ export interface PaletteCommandItem<Icon extends string = string> {
   /** The section's label while the query is empty. */
   readonly group?: string;
   readonly icon?: Icon;
+  readonly filePath?: string;
   readonly logo?: string;
   /** Quiet text at the row's end, such as a note's folder. */
   readonly aside?: string;
