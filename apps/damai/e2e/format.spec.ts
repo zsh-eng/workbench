@@ -104,22 +104,13 @@ test("Journal documents format the active code in place", async ({ app }) => {
   await expect(button(app, "Send")).not.toBeVisible();
 });
 
-test("one warm desktop worker survives inactivity and sees no text until commanded", async ({
+test("the first format starts one desktop worker and subsequent commands reuse it", async ({
   app,
 }) => {
   await app.clock.install();
   await app.reload();
   const worker = () => app.workers().find((w) => w.url().includes("format.worker"));
-  await expect
-    .poll(async () =>
-      worker()?.evaluate(() =>
-        performance
-          .getEntriesByType("resource")
-          .some((e) => e.name.includes("/oxfmt-") && e.name.endsWith(".wasm")),
-      ),
-    )
-    .toBe(true);
-  const first = worker();
+  expect(worker()).toBeUndefined();
   const probe = await app.evaluateHandle(() => {
     const requests: string[] = [];
     const send = Worker.prototype.postMessage;
@@ -138,11 +129,21 @@ test("one warm desktop worker survives inactivity and sees no text until command
   await app.waitForTimeout(320);
   await app.clock.fastForward(31_000);
   expect(await sent()).toEqual([]);
-  expect(worker()).toBe(first);
+  expect(worker()).toBeUndefined();
   await expect(ed).toContainText("n:number");
   await key(app, "Alt+Shift+f");
   await expect(ed).toContainText(formatted);
   await expect(ed).toContainText("const sun = 3;");
+  await expect
+    .poll(async () =>
+      worker()?.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .some((e) => e.name.includes("/oxfmt-") && e.name.endsWith(".wasm")),
+      ),
+    )
+    .toBe(true);
+  const first = worker();
   await key(app, "Mod+z");
   await expect(ed).toContainText("const sun=3");
   await expect(ed).toContainText("// tide");
@@ -232,7 +233,7 @@ test("an engine failure retires the worker and the next command recovers", async
   await expect(editor(app)).toContainText(formatted);
 });
 
-test("widening a narrow Mac window warms the engine without a format command", async ({ app }) => {
+test("widening a narrow Mac window keeps the formatter dormant", async ({ app }) => {
   await app.setViewportSize({ width: 650, height: 800 });
   await app.addInitScript(() => {
     window.damaiNative = {
@@ -247,5 +248,6 @@ test("widening a narrow Mac window warms the engine without a format command", a
   const workers = () => app.workers().filter((w) => w.url().includes("format.worker"));
   expect(workers()).toHaveLength(0);
   await app.setViewportSize({ width: 1240, height: 800 });
-  await expect.poll(() => workers().length).toBe(1);
+  await expect(app.locator('[data-platform="ios"]').first()).toBeHidden();
+  expect(workers()).toHaveLength(0);
 });

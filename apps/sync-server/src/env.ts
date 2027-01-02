@@ -25,6 +25,9 @@ export interface Bindings {
   DATABASE: D1Database;
   FILES: R2Bucket;
   SYNC_NOTIFIER?: DurableObjectNamespace;
+  DAMAI_VAULTS?: DurableObjectNamespace;
+  DAMAI_ORIGINS?: string;
+  DAMAI_USERS?: string;
   BASE_URL: string;
   APP_ORIGINS: string;
   ARCTIC_EXTENSION_ORIGIN?: string;
@@ -47,6 +50,8 @@ export type AppEnv = {
     scope: { origin: string; userId: string; namespace: string; epoch: string };
   };
 };
+export const damaiOrigins = (env: Bindings) =>
+  (env.DAMAI_ORIGINS ?? "").split(",").map(s => s.trim()).filter(Boolean);
 export const trustedOrigins = (env: Bindings) => [
   env.BASE_URL,
   ...env.APP_ORIGINS.split(",")

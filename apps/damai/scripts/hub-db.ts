@@ -1,3 +1,4 @@
+import type { RestorePoint } from "../src/vault/archive-format";
 import { Database } from "bun:sqlite";
 import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
@@ -86,6 +87,7 @@ export class HubStore {
         path_key TEXT NOT NULL,deleted INTEGER NOT NULL,payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS paths ON entries(path_key,deleted);
       CREATE TABLE IF NOT EXISTS blobs(digest TEXT PRIMARY KEY,bytes BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS archive_checkpoints(id TEXT NOT NULL, at INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(id,at));
       CREATE TABLE IF NOT EXISTS config(singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL,settings TEXT NOT NULL);
       INSERT OR IGNORE INTO config VALUES(1,0,'{}');`);
     db.query("INSERT OR IGNORE INTO identity VALUES(1,?,?)").run(
@@ -148,6 +150,81 @@ export class HubStore {
     return row.bytes;
   }
 
+  // Keep a stable read transaction while a separate CLI process streams
+  // the backup. An upload or rename may commit concurrently in WAL mode.
+  snapshot(
+    visit: (snapshot: {
+      config: ReturnType<HubStore["config"]>;
+      entries: Iterable<Row>;
+      checkpoints: Iterable<{ payload: string }>;
+      blobs: Iterable<{ digest: string; bytes: Uint8Array }>;
+    }) => void,
+  ) {
+    this.db.transaction(() =>
+      visit({
+        config: this.config(),
+        checkpoints: this.db
+          .query<{ payload: string }, []>("SELECT payload FROM archive_checkpoints ORDER BY id,at")
+          .iterate(),
+        entries: this.db.query<Row, []>("SELECT seq,payload FROM entries ORDER BY seq").iterate(),
+        blobs: this.db
+          .query<{ digest: string; bytes: Uint8Array }, []>(
+            "SELECT digest,bytes FROM blobs ORDER BY digest",
+          )
+          .iterate(),
+      }),
+    )();
+  }
+
+  // Only used in a fresh, unpublished database after validating the archive.
+  // Browser recovery checkpoints travel with backups, outside the live change stream.
+  restoreCheckpoint(point: RestorePoint) {
+    this.db
+      .query("INSERT INTO archive_checkpoints VALUES(?,?,?)")
+      .run(point.id, point.at, JSON.stringify(point));
+  }
+  restoreConfig(revision: number, value: unknown) {
+    const json = JSON.stringify(settings(value));
+    if (!Number.isSafeInteger(revision) || revision < 0 || Buffer.byteLength(json) > 65536)
+      throw new Problem(400, "Invalid backup settings.");
+    this.db.query("UPDATE config SET settings=?,revision=? WHERE singleton=1").run(json, revision);
+  }
+
+  // The archive reader validated each Entry and checked duplicate IDs.
+  // Bypass the remote merge path and its second full Loro decode.
+  insertVerified(entries: Entry[]) {
+    this.db
+      .transaction(() => {
+        for (const entry of entries) this.save(entry, false);
+      })
+      .immediate();
+  }
+
+  checkpointBackup() {
+    this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  }
+
+  head() {
+    return this.db
+      .query<{ head: number }, []>("SELECT coalesce(max(seq),0) AS head FROM entries")
+      .get()!.head;
+  }
+
+  // Coalesced entries can move between pages. Keep all pages in the same
+  // read transaction so a projection never combines different file trees.
+  since(cursor: number, visit: (item: Stored) => void) {
+    return this.db.transaction(() => {
+      const head = this.head();
+      if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > head)
+        throw new Problem(409, "Mirror is ahead of the hub.");
+      const rows = this.db
+        .query<Row, [number]>("SELECT seq,payload FROM entries WHERE seq>? ORDER BY seq")
+        .iterate(cursor);
+      for (const row of rows) visit(stored(row));
+      return head;
+    })();
+  }
+
   all(includeTrash = false): Stored[] {
     return this.db
       .query<Row, [boolean]>(
@@ -182,9 +259,7 @@ export class HubStore {
   changes(after: number): Changes {
     if (!Number.isSafeInteger(after) || after < 0) throw new Problem(400, "Invalid cursor.");
     return this.db.transaction(() => {
-      const { head } = this.db
-        .query<{ head: number }, []>("SELECT coalesce(max(seq),0) AS head FROM entries")
-        .get()!;
+      const head = this.head();
       if (after > head) throw new Problem(409, "Cursor is ahead of this hub.");
       const page: Changes = { items: [], cursor: after, more: false };
       let used = 0;
@@ -205,7 +280,7 @@ export class HubStore {
     })();
   }
 
-  private save(entry: Entry) {
+  private save(entry: Entry, replace = true) {
     if (entry.asset) {
       const found = this.db
         .query<{ size: number }, [string]>("SELECT length(bytes) AS size FROM blobs WHERE digest=?")
@@ -216,7 +291,11 @@ export class HubStore {
     // REPLACE deliberately allocates a fresh sequence. A coalesced update
     // always moves past the previous cursor, including during pagination.
     const result = this.db
-      .query("INSERT OR REPLACE INTO entries(id,path_key,deleted,payload) VALUES(?,?,?,?)")
+      .query(
+        replace
+          ? "INSERT OR REPLACE INTO entries(id,path_key,deleted,payload) VALUES(?,?,?,?)"
+          : "INSERT INTO entries(id,path_key,deleted,payload) VALUES(?,?,?,?)",
+      )
       .run(entry.id, pathKey(entry.path), entry.deleted, JSON.stringify(entry));
     return { entry, seq: Number(result.lastInsertRowid) };
   }

@@ -98,6 +98,7 @@
     "test:damai": "bun run --cwd apps/damai test",
     "preview:damai": "bun run --cwd apps/damai preview",
     "test:damai:e2e": "bun run --cwd apps/damai test:e2e",
+    "damai:folder": "bun apps/damai/scripts/folder.ts",
     "damai": "bun apps/damai/scripts/cli.ts"
   },
   "devDependencies": {

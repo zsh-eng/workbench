@@ -52,6 +52,28 @@ export const production = defineConfig({
 
 // The lab and local dev server use their own Wrangler configs and local state.
 export default defineConfig(({ mode }) => {
+  // Keep the existing release independent. Opting in requires explicit
+  // origin and user allowlists and provisions the vault class separately.
+  if (mode === "release-damai") {
+    return {
+      worker: {
+        ...production.worker,
+        env: {
+          ...production.worker.env,
+          DAMAI_ORIGINS: bindings.secret(),
+          DAMAI_USERS: bindings.secret(),
+          DAMAI_VAULTS: bindings.durableObject({
+            worker: "workbench-sync",
+            exportName: "DamaiVault",
+          }),
+        },
+        exports: {
+          ...production.worker.exports,
+          DamaiVault: exports.durableObject({ storage: "sqlite" }),
+        },
+      },
+    };
+  }
   if (mode !== "release")
     throw new Error("Use bun run dev locally or bun run build for a release dry run.");
   return production;

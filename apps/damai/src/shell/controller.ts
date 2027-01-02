@@ -1,5 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { toggleTask } from "../editor/blocks";
+import { pluginEnabled } from "../pluginPreferences";
 import { formatEditor } from "../editor/format";
 import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
@@ -89,8 +90,12 @@ export class Controller extends Files {
     const id = file ?? (cmd.needs && cmd.id.startsWith("note.") ? treeFile : undefined);
     return id === undefined ? this.w.current : this.w.vault.entries.get(id);
   }
+  available(id: string) {
+    return !!this.w.vault.replica || !["note.history", "note.recover"].includes(id);
+  }
   list(target?: string) {
     return commands.flatMap((cmd) => {
+      if (!this.available(cmd.id)) return [];
       const entry = this.commandEntry(cmd, target);
       if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
         return [];
@@ -349,6 +354,18 @@ export class Controller extends Files {
       s = w.state,
       settings = s.settings;
     if (s.journal && journalLocked()) return;
+    if (
+      ((id === "journal.open" || (id === "view.journal" && !s.journal)) &&
+        !pluginEnabled("journal")) ||
+      (id === "vault.export" && !pluginEnabled("zip")) ||
+      (id.startsWith("editor.format") && !pluginEnabled("formatter"))
+    ) {
+      w.layer({ type: "preferences", page: "plugins" });
+      return;
+    }
+    // A parked draft with a failed save must remain reachable even if
+    // Journal has since been turned off. Only the mounted writer requests this.
+    if (id === "journal.recover") id = "journal.open";
     if (id === "view.journal" || id === "journal.notes" || id === "journal.open") {
       const next = id === "view.journal" ? !s.journal : id === "journal.open";
       if (next && opensNativeJournal()) {
@@ -391,6 +408,7 @@ export class Controller extends Files {
       if (id === "note.new") window.dispatchEvent(new Event("damai:journal-document"));
       return;
     }
+    if (!this.available(id)) return;
     const cmd = registry.get(id);
     if (!cmd) return;
     const treeFile = this.treeFile;

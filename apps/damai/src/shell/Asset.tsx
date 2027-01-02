@@ -1,3 +1,5 @@
+import { usePluginEnabled } from "../pluginPreferences";
+import { plugin } from "../plugins";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Download, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
@@ -59,15 +61,31 @@ export function fileSize(n: number) {
 }
 type AssetProps = { entry: Entry; c: Controller };
 
+const loadPdf = plugin("pdf", () => import("./Pdf"));
+
 // Keep the download available even when a previous offline install is
 // missing the preview chunk.
 const Pdf = lazy(() =>
-  import("./Pdf").catch(() => ({ default: ({ children }: { children: ReactNode }) => children })),
+  loadPdf().catch(() => ({ default: ({ children }: { children: ReactNode }) => children })),
 );
 
 export function Asset({ entry, c, pane, tab }: AssetProps & { pane: string; tab: string }) {
+  const preview = usePluginEnabled("pdf");
   if (mime(entry.path) !== "application/pdf") return <Media entry={entry} c={c} />;
   const download = () => c.run("note.export", entry.id);
+  if (!preview)
+    return (
+      <div {...stylex.props(ui.empty, s.unknown)}>
+        <DocIcon path={entry.path} size={40} />
+        <p>PDF viewer is off.</p>
+        <Button onClick={download} xstyle={ui.outline}>
+          Download file
+        </Button>
+        <Button onClick={() => c.w.layer({ type: "preferences", page: "plugins" })}>
+          Manage plugins
+        </Button>
+      </div>
+    );
   return (
     <Suspense
       fallback={

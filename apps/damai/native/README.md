@@ -75,7 +75,9 @@ bun run heavy sh apps/damai/native/build.sh android "$out"
 ```
 
 The configured origins are visible in the bundle. Pair each service
-separately. The Android origin is shared by other WebView apps and is
+separately. A Mac or Android window can resume a successful pairing on
+reload using its session storage. A configured origin alone does not pair
+a fresh installation. The Android origin is shared by other WebView apps and is
 insufficient to authenticate a client. Only hub-enabled Android builds
 include the internet permission. Top-level navigation, scripts, frames
 and images from a hub remain blocked.
@@ -119,9 +121,10 @@ A selected Apple Maps place supplies its name. Otherwise iOS can look up
 a suggested name or address after you confirm the pin. This sends the
 confirmed coordinates to Apple's geocoder when connected. You can type
 a name or send the pin without waiting for a result. **Use Pin** also
-requests an Apple Maps snapshot. A new pin sent on this device can
-refresh its map when visible. Older or imported pins need a tap to
-request a map. Saved text and coordinates remain available offline.
+requests an Apple Maps snapshot. Reading, scrolling or reopening Journal
+only reuses previews in memory, even for pins sent on this device. Tap
+**Preview with Apple Maps** to load a missing map or retry a failed
+request. Saved text and coordinates remain available offline.
 
 For a web link in a text message, choose **Add preview**, then select
 the site. The app uses Apple's Link Presentation framework. The site
@@ -129,8 +132,10 @@ can redirect or request images from other hosts. Opening an existing
 conversation only reads the local preview cache. A long press on the
 message lets you hide, change or show its preview. The selection and
 cached images stay on the device and are excluded from Journal sync
-and file exports. Long-press the draft text for **Add Preview…** if
-you dismissed the offer before sending.
+and file exports. Pasting, editing or restoring a draft only scans for
+links and reads the local cache. A preview you explicitly requested can
+finish loading after you send the message. Long-press the draft text for
+**Add Preview…** if you dismissed the offer before sending.
 
 Links open in Safari's in-app sheet. Its Reader option depends on the
 page and the OS. Pull up on the grabber to expand the sheet.
@@ -140,6 +145,9 @@ from the Notes vault. The Journal database lives in Application Support.
 Its opt-in native sync client can reach a user-selected HTTPS endpoint.
 Allow `https://journal.damai.invalid` as its client origin at the Journal
 hub. The native client doesn't use the web content's hub settings.
+Journal sync resumes in the foreground until you disconnect or quit the
+app. Native Notes runs one exchange when you ask. It remembers the hub
+address and identity but requires the key again after closing Sync Notes.
 
 ### Private test library
 
@@ -387,6 +395,8 @@ loses the reading anchor or recreates visible cells. During a flick UIKit can
 resume the old trajectory on the next frame even when the anchor looked right
 at commit time. The test also moves the leading spacer near its limit and
 checks that recentering at rest preserves the visible message and its position.
+A separate pin check replaces map requests with a counter. It verifies that
+only a tap starts a request, including after a failed preview and a redraw.
 
 Avoid accessibility queries while timing the list. They can cause
 UIKit to instantiate offscreen cells.

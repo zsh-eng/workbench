@@ -9,6 +9,9 @@ Highlights and notes (`arctic-annotations`) and reading sessions
 (`arctic-reading`) sync records only, in the phone's own formats; the owner
 approved them on 21 October 2026, the web app first.
 
+[Hosted Damai Notes](DAMAI.md) uses Workbench login with an opt-in,
+per-vault encrypted stream outside the shared record protocol.
+
 ## Local development
 
 From the workspace root:

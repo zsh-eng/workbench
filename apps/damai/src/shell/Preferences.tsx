@@ -1,21 +1,16 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import * as stylex from "@stylexjs/stylex";
+import "./preferences.css";
+import { usePluginEnabled } from "../pluginPreferences";
 import {
-  Check,
-  ChevronRight,
-  File,
-  FolderOpen,
-  Keyboard,
-  Plus,
-  Laptop,
-  Moon,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Sun,
-  Type,
-  X,
-} from "lucide-react";
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import * as stylex from "@stylexjs/stylex";
+import { Check, ChevronRight, File, FolderOpen, Plus, RotateCcw, Search, X } from "lucide-react";
 import { Button, Icon, Keys, Label, keyNames, ui } from "../design/ui";
 import { android } from "../design/platform";
 import { Material } from "../design/Material";
@@ -33,58 +28,19 @@ import {
   validateChord,
 } from "./commands";
 import type { Controller } from "./controller";
+import { plugin } from "../plugins";
 import { fileSize } from "./Asset";
 
+const PluginManager = lazy(() =>
+  import("./PluginManager").catch(() => ({
+    default: () => (
+      <p role="alert">Couldn’t open the plugin manager. Reconnect and reload Damai to try again.</p>
+    ),
+  })),
+);
+const loadHosted = plugin("hosted", () => import("../vault/hosted"));
+
 const s = stylex.create({
-  root: {
-    // A percentage width lets long content resize the surrounding auto-sized dialog.
-    width: "min(706px,calc(100vw - 32px))",
-    height: "min(550px,85dvh)",
-    display: "flex",
-    flexDirection: "column",
-  },
-  header: {
-    paddingInline: 21,
-    height: 54,
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: t.border,
-    flexShrink: 0,
-  },
-  title: { fontSize: "15px", fontWeight: 600, letterSpacing: "-.024em" },
-  row: {
-    display: "flex",
-    flexGrow: 1,
-    minHeight: 0,
-    minWidth: 0,
-  },
-  nav: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "stretch",
-    flexShrink: 0,
-    width: 173,
-    gap: 3,
-    padding: 10,
-    backgroundColor: t.panel,
-    borderRightWidth: 1,
-    borderRightStyle: "solid",
-    borderRightColor: t.border,
-  },
-  navItem: {
-    minHeight: 33,
-    whiteSpace: "nowrap",
-    color: t.muted,
-    "@media (pointer:coarse)": { fontSize: "14px" },
-  },
-  content: {
-    overflow: "auto",
-    padding: "16px 23px 34px",
-    overscrollBehavior: "contain",
-    minWidth: 0,
-    flexGrow: 1,
-  },
   label: { fontSize: d.small, fontWeight: 520, color: t.faint, marginTop: 16, marginBottom: 3 },
   line: {
     display: "flex",
@@ -152,7 +108,7 @@ const s = stylex.create({
   },
   search: {
     position: "sticky",
-    top: -16,
+    top: 56,
     zIndex: 2,
     minHeight: 46,
     gap: 8,
@@ -199,10 +155,11 @@ const s = stylex.create({
 });
 type Props = { c: Controller; state: State; page: Page };
 const pages = [
-  ["writing", "Editor", Type],
-  ["shortcuts", "Shortcuts", Keyboard],
-  ["vault", "Vaults", FolderOpen],
-  ["sync", "Sync and agents", RefreshCw],
+  ["writing", "Editor"],
+  ["shortcuts", "Shortcuts"],
+  ["plugins", "Plugins"],
+  ["vault", "Vaults"],
+  ["sync", "Sync and agents"],
 ] as const;
 function Group({ mobile, children }: { mobile: boolean; children: ReactNode }) {
   return mobile ? (
@@ -231,6 +188,7 @@ function Setting({
 }) {
   return (
     <div
+      data-setting={mobile ? undefined : label}
       {...stylex.props(
         mobile ? [p.cell, android ? p.mdCell : p.hairline, p.wrap, stack && p.stack] : s.line,
       )}
@@ -248,11 +206,11 @@ function Writing({ c, state: { settings, mobile } }: Props) {
   const w = c.w;
   const themes = (
     [
-      ["system", "System", Laptop],
-      ["light", "Light", Sun],
-      ["dark", "Dark", Moon],
+      ["system", "System"],
+      ["light", "Light"],
+      ["dark", "Dark"],
     ] as const
-  ).map(([theme, name, Symbol]) => {
+  ).map(([theme, name]) => {
     const selected = theme === settings.theme;
     return (
       <button
@@ -280,10 +238,7 @@ function Writing({ c, state: { settings, mobile } }: Props) {
             {name}
           </>
         ) : (
-          <>
-            <Symbol size={14} />
-            <span>{name}</span>
-          </>
+          name
         )}
       </button>
     );
@@ -648,10 +603,25 @@ function Vaults({ c, state }: Props) {
   return (
     <>
       <Group mobile={mobile}>
-        <Setting mobile={mobile} label={w.profile.name} help={stats}>
-          <Button xstyle={action} onClick={() => c.ask("label")}>
-            Rename
-          </Button>
+        <Setting
+          mobile={mobile}
+          label={w.profile.name}
+          help={w.vault.replica ? stats : "Folder on disk · " + stats}
+        >
+          {w.vault.replica ? (
+            <Button xstyle={action} onClick={() => c.ask("label")}>
+              Rename
+            </Button>
+          ) : (
+            <Button
+              xstyle={action}
+              onClick={() =>
+                void w.vault.refresh().then(() => w.notify("Folder rescanned."), w.error)
+              }
+            >
+              Rescan
+            </Button>
+          )}
         </Setting>
       </Group>
       {mobile && <div {...stylex.props(p.space)} />}
@@ -691,6 +661,40 @@ function Vaults({ c, state }: Props) {
             Export
           </Button>
         </Setting>
+        {w.vault.replica && !window.damaiNative && (
+          <Setting
+            mobile={mobile}
+            label="Full backup"
+            help="Unencrypted notes, history, Trash, attachments and preferences. Restore creates a new vault."
+            stack={mobile}
+          >
+            <div {...stylex.props(ui.row, s.gap)}>
+              <Button
+                xstyle={action}
+                disabled={!!state.transfer}
+                onClick={() => void c.backupVault().catch(w.error)}
+              >
+                Back up
+              </Button>
+              <Button
+                xstyle={action}
+                disabled={!!state.transfer}
+                onClick={() => {
+                  const input = document.createElement("input");
+                  input.type = "file";
+                  input.accept = ".damai";
+                  input.onchange = () => {
+                    const file = input.files?.[0];
+                    if (file) void c.restoreBackup(file).catch(w.error);
+                  };
+                  input.click();
+                }}
+              >
+                Restore copy
+              </Button>
+            </div>
+          </Setting>
+        )}
         <Setting mobile={mobile} label="Trash">
           <Button xstyle={action} onClick={() => c.pick("trash")}>
             View
@@ -748,23 +752,40 @@ function Vaults({ c, state }: Props) {
         </button>
       </Group>
       <p {...stylex.props(mobile ? p.note : ui.tip)}>
-        Clearing browser or app storage removes local copies. Export your work or pair it with a hub
-        to keep another copy.
+        {w.vault.replica
+          ? "Clearing browser or app storage removes local copies. Export your work or pair it with a hub to keep another copy."
+          : "This folder saves directly to disk. Only unsaved drafts and preferences stay in the browser."}
       </p>
     </>
   );
 }
 
-function Connection({ c, state }: Props) {
+function Connection(props: Props) {
+  const { sync } = props.c.w;
+  const status = useSyncExternalStore(sync.subscribe, sync.snapshot);
+  // Drop credentials, reviews and previews when this or another tab rebinds.
+  return (
+    <ConnectionForm key={status.binding?.generation ?? "private"} {...props} status={status} />
+  );
+}
+function ConnectionForm({
+  c,
+  state,
+  status: connection,
+}: Props & { status: import("../vault/sync").SyncStatus }) {
   const { w } = c,
     sync = w.sync;
   const { mobile } = state;
   const action = mobile ? p.button : ui.outline;
   const primary = mobile ? [p.button, p.primary] : ui.primary;
-  const { binding, phase, message } = useSyncExternalStore(sync.subscribe, sync.snapshot);
+  const { binding, phase, message } = connection;
+  const hostedSetup = usePluginEnabled("hosted");
   const native = window.damaiNative,
     local = native?.hubOrigin ?? location.origin;
   const [url, change] = useState(binding?.origin ?? local);
+  const [cloud, setCloud] = useState(!!binding?.hub.hosted);
+  const [slug, setSlug] = useState(binding?.hub.hosted?.slug ?? "notes");
+  const [generated, showGenerated] = useState(false);
   const [key, secret] = useState("");
   const [checked, verify] = useState<Awaited<ReturnType<typeof sync.check>>>();
   const [busy, working] = useState(false),
@@ -772,6 +793,26 @@ function Connection({ c, state }: Props) {
     [error, failure] = useState("");
   const [config, preview] = useState<Awaited<ReturnType<typeof sync.config>>>();
   const paired = !!binding && phase !== "locked";
+  const [hosted, setHosted] = useState<Awaited<ReturnType<typeof loadHosted>>>();
+  const [attempt, retry] = useState(0);
+  const wantHosted = !!w.vault.replica && cloud && !paired && (!native || !!native.hubOrigin);
+  // Load local code when Workbench is selected. Sign-in must still open
+  // its window synchronously within the user gesture, including on Safari.
+  useEffect(() => {
+    if (!wantHosted || hosted) return;
+    let active = true;
+    void loadHosted().then(
+      (provider) => {
+        if (active) setHosted(provider);
+      },
+      () => {
+        if (active) failure("Couldn’t load Workbench sync.");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [wantHosted, hosted, attempt]);
   function run(task: () => Promise<void>) {
     working(true);
     failure("");
@@ -780,17 +821,44 @@ function Connection({ c, state }: Props) {
       .catch((e) => failure(e instanceof Error ? e.message : "Unable to connect."))
       .finally(() => working(false));
   }
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (field.current) field.current.value = "";
-  }, [binding?.generation]);
+  if (!w.vault.replica)
+    return (
+      <Group mobile={mobile}>
+        <Setting
+          mobile={mobile}
+          label="Folder on disk"
+          help="Files are saved directly to this folder. External edits appear automatically. Damai sync and version history are off."
+        >
+          <Button
+            xstyle={action}
+            onClick={() =>
+              run(async () => {
+                await w.vault.refresh();
+                say("Folder rescanned.");
+              })
+            }
+          >
+            Rescan
+          </Button>
+        </Setting>
+        {error && <p role="alert">{error}</p>}
+        {status && <p role="status">{status}</p>}
+      </Group>
+    );
   return (
     <div {...stylex.props(s.stack, mobile && p.connection)}>
       <Group mobile={mobile}>
         <Setting
           mobile={mobile}
           label="Sync"
-          help={message ?? (binding ? binding.origin : "Saved on this device")}
+          help={
+            message ??
+            (binding
+              ? binding.hub.hosted
+                ? binding.hub.label + " · encrypted"
+                : binding.origin
+              : "Saved on this device")
+          }
           stack={!!binding}
         >
           {binding && (
@@ -825,52 +893,166 @@ function Connection({ c, state }: Props) {
           </p>
         ) : (
           <>
-            <p {...stylex.props(mobile ? p.prose : s.text)}>
-              A hub keeps a second copy of this vault and lets local agents read and edit it. Use a
-              separate hub for each vault.
-            </p>
+            {!native && !binding && (
+              <div {...stylex.props(ui.row, s.wrap)}>
+                {(hostedSetup ? ["Local hub", "Workbench"] : ["Local hub"]).map((name, index) => (
+                  <Button
+                    key={name}
+                    aria-pressed={cloud === !!index}
+                    xstyle={cloud === !!index ? primary : action}
+                    disabled={busy}
+                    onClick={() => {
+                      if (cloud === !!index) return;
+                      setCloud(!!index);
+                      verify(undefined);
+                      secret("");
+                      failure("");
+                      showGenerated(false);
+                      change(index ? "https://api.zsheng.app" : local);
+                    }}
+                  >
+                    {name}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {cloud ? (
+              <p {...stylex.props(mobile ? p.prose : s.text)}>
+                This pilot requires an enabled Workbench server. Sign in with Google through
+                Workbench. Your vault key encrypts notes and attachments before upload. Save it
+                separately. You’ll need it on every device and after reloading.
+              </p>
+            ) : (
+              <p {...stylex.props(mobile ? p.prose : s.text)}>
+                A hub keeps a second copy of this vault and lets local agents read and edit it. Use
+                a separate hub for each vault.
+              </p>
+            )}
             <label {...stylex.props(s.stack)}>
-              <span {...stylex.props(mobile && p.fieldLabel)}>Hub address</span>
+              <span {...stylex.props(mobile && p.fieldLabel)}>
+                {cloud ? "Workbench address" : "Hub address"}
+              </span>
               <input
                 {...stylex.props(ui.field, mobile && p.field)}
                 type="url"
                 value={url}
-                disabled={!!native || busy}
+                disabled={!!native || busy || !!binding}
                 spellCheck={false}
                 autoComplete="off"
                 onChange={(e) => {
                   change(e.target.value);
+                  showGenerated(false);
                   verify(undefined);
                   secret("");
                 }}
               />
             </label>
-            {(url.replace(/\/$/, "") !== location.origin ||
-              !!native ||
-              location.protocol === "https:") && (
-              <label {...stylex.props(s.stack)}>
-                <span {...stylex.props(mobile && p.fieldLabel)}>
-                  Pairing key · this session only
-                </span>
-                <input
-                  ref={field}
-                  {...stylex.props(ui.field, mobile && p.field)}
-                  type="password"
-                  disabled={busy}
-                  value={key}
-                  onChange={(e) => {
-                    secret(e.target.value);
-                    verify(undefined);
-                  }}
-                  autoComplete="off"
-                />
-              </label>
+            {wantHosted && !hosted && error && (
+              <Button
+                xstyle={action}
+                onClick={() => {
+                  failure("");
+                  retry(attempt + 1);
+                }}
+              >
+                Retry
+              </Button>
             )}
+            {cloud && hosted && (
+              <>
+                <Button
+                  xstyle={action}
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      window.open(hosted.signInUrl(url), "_blank", "noopener,noreferrer");
+                    })
+                  }
+                >
+                  Sign in with Google
+                </Button>
+                <label {...stylex.props(s.stack)}>
+                  Vault name
+                  <input
+                    {...stylex.props(ui.field, mobile && p.field)}
+                    disabled={busy || !!binding}
+                    value={slug}
+                    onChange={(e) => {
+                      setSlug(e.target.value);
+                      verify(undefined);
+                    }}
+                    autoComplete="off"
+                  />
+                </label>
+                <label {...stylex.props(s.stack)}>
+                  Vault key
+                  <input
+                    {...stylex.props(ui.field, mobile && p.field)}
+                    disabled={busy}
+                    type={generated ? "text" : "password"}
+                    value={key}
+                    onChange={(e) => {
+                      secret(e.target.value);
+                      verify(undefined);
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                {!binding && !key && (
+                  <Button
+                    xstyle={action}
+                    disabled={busy}
+                    onClick={() => {
+                      secret(hosted.newVaultKey());
+                      showGenerated(true);
+                      verify(undefined);
+                    }}
+                  >
+                    Generate key for a new vault
+                  </Button>
+                )}
+                {generated && key && (
+                  <Button xstyle={action} onClick={() => showGenerated(false)}>
+                    Hide key
+                  </Button>
+                )}
+              </>
+            )}
+            {!cloud &&
+              (url.replace(/\/$/, "") !== location.origin ||
+                !!native ||
+                location.protocol === "https:") && (
+                <label {...stylex.props(s.stack)}>
+                  <span {...stylex.props(mobile && p.fieldLabel)}>
+                    Pairing key · this session only
+                  </span>
+                  <input
+                    {...stylex.props(ui.field, mobile && p.field)}
+                    type="password"
+                    disabled={busy}
+                    value={key}
+                    onChange={(e) => {
+                      secret(e.target.value);
+                      verify(undefined);
+                    }}
+                    autoComplete="off"
+                  />
+                </label>
+              )}
             {!checked ? (
               <Button
-                disabled={busy}
+                disabled={busy || (cloud && !hosted)}
                 xstyle={action}
-                onClick={() => run(async () => verify(await sync.check(url, key)))}
+                onClick={() =>
+                  run(async () => {
+                    if (!cloud) verify(await sync.check(url, key));
+                    else if (hosted)
+                      verify(
+                        await hosted.reviewHosted(url, slug, key, new AbortController().signal),
+                      );
+                  })
+                }
               >
                 Check connection
               </Button>
@@ -885,8 +1067,10 @@ function Connection({ c, state }: Props) {
                 </code>
                 <p {...stylex.props(mobile ? p.prose : s.text)}>
                   Connecting sends all {w.vault.entries.size.toLocaleString()} files, including
-                  Trash, to this hub and imports its files. Other connected devices and agents can
-                  edit them.
+                  Trash, to this hub and imports its files.{" "}
+                  {cloud
+                    ? "Your vault key stays on this device. Confirm the account above before connecting."
+                    : "Other connected devices and agents can edit them."}
                 </p>
                 <Button
                   disabled={busy}
@@ -916,7 +1100,7 @@ function Connection({ c, state }: Props) {
           {status}
         </p>
       )}
-      {paired && (
+      {paired && !binding.hub.hosted && (
         <>
           <h3 {...stylex.props(mobile ? [p.label, android && p.mdLabel, p.topLabel] : s.label)}>
             Shared preferences
@@ -988,7 +1172,10 @@ export function Preferences(props: Props) {
   } = props;
   return (
     <div
-      {...stylex.props(mobile ? [ui.col, p.phone, android && p.material] : s.root)}
+      {...(mobile
+        ? stylex.props(ui.col, p.phone, android && p.material)
+        : { className: "pref-desktop" })}
+      data-preferences={page}
       style={mobile && !android ? { font: "-apple-system-body" } : undefined}
     >
       {mobile ? (
@@ -1009,39 +1196,51 @@ export function Preferences(props: Props) {
           </button>
           <h2 {...stylex.props(p.title, android && p.appTitle)}>Settings</h2>
         </header>
-      ) : (
-        <header {...stylex.props(ui.row, s.header)}>
-          <h2 {...stylex.props(s.title, ui.fill)}>Settings</h2>
-          <Icon label="Close settings" icon={X} onClick={c.dismiss} />
-        </header>
-      )}
-      <div {...stylex.props(mobile ? [ui.col, ui.fill, !android && p.iosType] : s.row)}>
+      ) : null}
+      <div
+        {...(mobile
+          ? stylex.props(ui.col, ui.fill, !android && p.iosType)
+          : { className: "pref-body" })}
+      >
         <nav
-          {...stylex.props(mobile ? [p.nav, android && p.tabs] : s.nav)}
+          {...(mobile ? stylex.props(p.nav, android && p.tabs) : { className: "pref-rail" })}
           aria-label="Preferences"
         >
-          {pages.map(([key, name, Symbol]) => (
+          {!mobile && <h2>Settings</h2>}
+          {pages.map(([key, name]) => (
             <button
               type="button"
               key={key}
               {...stylex.props(
                 mobile
                   ? [p.tab, android && p.mdTab, key === page && (android ? p.ink : p.selected)]
-                  : [ui.listItem, s.navItem, key === page && ui.selected],
+                  : null,
               )}
+              data-section={key}
               onClick={() => c.w.layer({ type: "preferences", page: key })}
               aria-pressed={key === page}
               aria-label={name}
             >
-              {!mobile && <Symbol size={15} aria-hidden />}
               <span {...stylex.props(mobile && android && key === page && p.indicator)}>
                 {key === "sync" && mobile ? "Sync" : name}
               </span>
             </button>
           ))}
         </nav>
-        <div key={page} {...stylex.props(mobile ? p.content : s.content)}>
-          {page === "writing" ? (
+        <div key={page} {...(mobile ? stylex.props(p.content) : { className: "pref-main" })}>
+          {!mobile && (
+            <header className="pref-heading">
+              <h2>{pages.find(([key]) => key === page)?.[1]}</h2>
+              <button type="button" aria-label="Close settings" onClick={c.dismiss}>
+                <X size={18} />
+              </button>
+            </header>
+          )}
+          {page === "plugins" ? (
+            <Suspense fallback={<p role="status">Opening plugins…</p>}>
+              <PluginManager c={c} />
+            </Suspense>
+          ) : page === "writing" ? (
             <Writing {...props} />
           ) : page === "shortcuts" ? (
             <Shortcuts {...props} />

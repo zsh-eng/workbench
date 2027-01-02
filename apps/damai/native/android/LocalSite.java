@@ -76,6 +76,7 @@ final class LocalSite {
             headers.put("Cache-Control", "no-store");
             headers.put("X-Content-Type-Options", "nosniff");
             headers.put("Referrer-Policy", "no-referrer");
+            headers.put("X-DNS-Prefetch-Control", "off");
             headers.put("Cross-Origin-Resource-Policy", "same-origin");
             return new WebResourceResponse(mime(path), null, 200, "OK", headers, body);
         } catch (IOException error) {

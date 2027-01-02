@@ -4,7 +4,7 @@ import { move } from "../vault/rename";
 import { escapeWiki } from "../search/links";
 import type { Entry } from "../vault/types";
 import { Navigation } from "./navigation";
-import { rememberProfile, type Layer } from "./workspace";
+import { loadManaged, rememberProfile, type Layer } from "./workspace";
 
 type SelectionTarget = {
   pane: string;
@@ -53,6 +53,7 @@ export class Files extends Navigation {
       return;
     }
     if (vault.conflicts(path, entry)) throw Error("A file or folder already uses this path.");
+    links = links && !!vault.replica;
     const targets = links ? await this.w.index.backlinks(entry.id) : [];
     if (links && entry.kind === "note" && directory(path) !== directory(entry.path)) {
       for (const link of await this.w.index.outgoing(entry.id))
@@ -142,6 +143,53 @@ export class Files extends Navigation {
   private finish() {
     this.transfer = undefined;
     this.w.update({ transfer: undefined });
+  }
+  async backupVault() {
+    const vault = this.w.vault.replica;
+    if (!vault) return;
+    const signal = this.start("export");
+    try {
+      await this.w.documents.flush();
+      const { archive } = await import("../vault/archive");
+      const data = await archive(vault, this.w.state.settings, signal);
+      const name = this.w.profile.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+      if (
+        await saveAs(
+          data,
+          name + "-" + new Date().toISOString().replace(/:/g, "-") + ".damai",
+          signal,
+        )
+      )
+        this.w.notify("Unencrypted backup prepared. Keep this file private.");
+    } finally {
+      this.finish();
+    }
+  }
+  async restoreBackup(file: File) {
+    const signal = this.start("import");
+    const profile = {
+      id: crypto.randomUUID(),
+      name: file.name.replace(/\.damai$/i, "") + " (restored)",
+    };
+    try {
+      const { readArchive } = await import("../vault/archive");
+      const { Vault } = await loadManaged();
+      const { settings, entries, files, checkpoints } = await readArchive(file, signal);
+      signal.throwIfAborted();
+      const vault = await Vault.open(profile.id);
+      try {
+        // Only a new isolated database can accept an archive. Existing
+        // accounts, pending uploads, membership and cursors stay separate.
+        await vault.commit(entries, { files, checkpoints, origin: "pull" });
+      } finally {
+        vault.close();
+      }
+      rememberProfile(profile);
+      localStorage.setItem("damai.ui." + profile.id, JSON.stringify({ settings, typography: 1 }));
+    } finally {
+      this.finish();
+    }
+    await this.w.switch(profile);
   }
   async exportAll() {
     const signal = this.start("export");

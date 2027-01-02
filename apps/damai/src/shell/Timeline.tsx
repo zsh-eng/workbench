@@ -363,12 +363,12 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
     if (host.current) surface.current?.attach(host.current);
   }, [mobile]);
   useEffect(() => {
-    if (entry?.kind !== "note") {
+    if (entry?.kind !== "note" || !c.w.vault.replica) {
       return;
     }
     const stop = new AbortController();
     let handle: HistorySession | undefined;
-    void openHistory(c.w.vault, entry, stop.signal)
+    void openHistory(c.w.vault.replica, entry, stop.signal)
       .then((result) => {
         if (stop.signal.aborted) {
           result.close();

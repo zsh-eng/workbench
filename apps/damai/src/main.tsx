@@ -11,10 +11,14 @@ import "@fontsource/eb-garamond/latin-400-italic.css";
 import "@fontsource/eb-garamond/latin-600.css";
 import "@fontsource/eb-garamond/latin-700.css";
 import "./index.css";
+import { plugin } from "./plugins";
 import { Controller } from "./shell/controller";
 import { Workspace } from "./shell/workspace";
 import { App } from "./App";
 import { opensNativeJournal, openNativeJournal } from "./journal/native";
+
+const loadOffline = plugin("offline", () => import("workbox-window"));
+const loadStandalone = plugin("standalone", () => import("./journal/Standalone"));
 
 const disposeHints = installHints(document);
 import.meta.hot?.dispose(disposeHints);
@@ -35,8 +39,14 @@ async function start() {
   const w = await Workspace.open();
   clearTimeout(delay);
   const c = new Controller(w);
+  if (location.hash === "#plugins") w.layer({ type: "preferences", page: "plugins" });
   root.render(<App c={c} />);
-  if (!window.damaiNative && import.meta.env.PROD && "serviceWorker" in navigator) {
+  if (
+    w.vault.replica &&
+    !window.damaiNative &&
+    import.meta.env.PROD &&
+    "serviceWorker" in navigator
+  ) {
     // Keep this build's lazy chunks available until the last window closes.
     // Forcing activation from one tab can interrupt another tab mid-transfer
     // or before its IME input has reached the editor's draft journal.
@@ -44,17 +54,27 @@ async function start() {
       if (!navigator.serviceWorker.controller)
         w.notify("Offline launch isn’t available. Keep this tab open.", true);
     };
-    void import("workbox-window")
-      .then(({ Workbox }) => {
-        const worker = new Workbox("/sw.js");
-        worker.addEventListener("waiting", () => {
-          if (!w.state.hint && !w.state.transfer)
-            w.notify("Update ready. Damai will update after all its windows close.");
-        });
-        worker.addEventListener("redundant", failed);
-        return worker.register({ immediate: true });
-      })
-      .catch(failed);
+    const install = () =>
+      void loadOffline()
+        .then(({ Workbox }) => {
+          const worker = new Workbox("/sw.js");
+          worker.addEventListener("waiting", () => {
+            if (!w.state.hint && !w.state.transfer)
+              w.notify("Update ready. Damai will update after all its windows close.");
+          });
+          worker.addEventListener("redundant", failed);
+          return worker.register({ immediate: true });
+        })
+        .catch(failed);
+    // Offline installation downloads the entire build, including plugins.
+    // Let the editor render before competing for bandwidth. A background
+    // tab may never get an animation frame, so bound the delay.
+    const installLater = () => {
+      if (window.requestIdleCallback) window.requestIdleCallback(install, { timeout: 1500 });
+      else window.setTimeout(install, 0);
+    };
+    if (document.readyState === "complete") installLater();
+    else window.addEventListener("load", installLater, { once: true });
   }
 }
 void start().catch((error) => {
@@ -64,7 +84,7 @@ void start().catch((error) => {
 async function launchJournal() {
   try {
     if (opensNativeJournal()) return await openNativeJournal();
-    const { default: Standalone } = await import("./journal/Standalone");
+    const { default: Standalone } = await loadStandalone();
     document.title = "Journal — Damai";
     root.render(<Standalone />);
   } catch (error) {

@@ -21,9 +21,12 @@ and local development files. Shared packages must not import app code.
   scoped file storage, and browser sign-in. The standalone build is device-only.
   See [Papers storage and sync](../apps/papers/README.md#storage-and-sync).
 - **Damai** owns Markdown vaults, split panes, file import and export, full-text
-  search and native companions. Browser data lives in IndexedDB. Its optional
-  local hub uses SQLite for files, revisions and agent access. Loro merges
-  note text. All open views of a note in a workspace share its buffer.
+  search and native companions. Its [vault adapters](../apps/damai/VAULTS.md)
+  share one buffer per open note. A folder vault reads and saves Markdown
+  directly through the Mac companion. Managed browser vaults keep Loro note
+  histories and a replication queue in IndexedDB. They can pair with a SQLite
+  hub for local agents, or use the optional [hosted pilot](../apps/sync-server/DAMAI.md)
+  to replicate encrypted records under a Workbench account.
   The hub holds [agent positions](../apps/damai/HUB.md#live-selections)
   in memory with a short expiry. These positions use Loro character IDs.
   The hub is independent of hosted Workbench accounts and sync.

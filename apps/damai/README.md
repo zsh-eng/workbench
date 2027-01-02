@@ -5,10 +5,33 @@ create an empty vault for your own files. The [Mac preview](PREVIEW.md),
 [native builds](native/README.md) and [optional agent hub](HUB.md) have
 separate instructions.
 
+Choose where your files live in the [vault guide](VAULTS.md). For existing
+Markdown on a Mac, [open the folder directly](FOLDER.md) and keep using your
+other editors. For history and offline replication, create a managed vault.
+You can use it without an account, pair a local hub, or join the opt-in
+[Workbench hosted pilot](../sync-server/DAMAI.md).
+
 Use **Journal** to capture a message, photo, recording, place or named
 Markdown document during the day. It stays separate from every vault.
 See [Journal](JOURNAL.md) for editing, offline storage, backup and optional
 sync. A vault export does not include Journal.
+
+## Network access
+
+An unpaired vault loads the app and its assets from the site you opened.
+Notes and Journal do not check for an account, contact a hub or load
+external previews on their own. Folder mode additionally reads and writes
+files through its loopback server. The browser loads fonts, formatters,
+PDF components and Markdown assets locally. The managed web app can
+refresh its offline cache from the same site. See [plugin loading and measurements](PLUGINS.md).
+
+Opening sync settings can load local code without contacting the sync server. **Check connection** contacts
+the selected service. **Sign in** opens the account site. Connecting a
+vault authorizes ongoing sync, including retries after coming online.
+Disconnect to stop it. Journal pairing is separate. Opening a link,
+requesting a native preview or choosing a map can contact the selected
+service. See the [browser privacy test](e2e/private-vault.spec.ts),
+[native guide](native/README.md) and [dependency audit](DEPENDENCIES.md).
 
 ## Run from the Workbench root
 
@@ -123,8 +146,8 @@ diagram. Press Escape to cancel or Enter to edit the match.
   under the cursor. Put a language such as `ts` after the opening fence.
   Both commands work in Journal documents. One undo reverses a format.
 
-[Oxfmt](oxfmt/README.md) loads locally in a worker when the desktop app
-is idle. Only explicit format commands send text to the worker.
+[Oxfmt](oxfmt/README.md) loads locally in a worker on the first format
+command. Later commands reuse an idle worker.
 Supported languages include
 JavaScript, TypeScript, JSX, TSX, JSON, JSONC, JSON5, HTML, CSS, Less, SCSS, YAML
 and Markdown. Other languages can have syntax colors without a formatter.
@@ -156,11 +179,15 @@ menu button for files and the info button for details.
    it to a new folder and check it before clearing browser data. The ZIP
    excludes history, Trash, settings and ignored files. Keep the original
    vault and separate backups.
+4. In a managed browser vault, choose **Settings → Vaults → Back up** for
+   a plaintext `.damai` file including history and Trash. **Restore copy**
+   creates a separate local vault. For backups larger than 256 MiB, use
+   the [streaming hub commands](HUB.md#portable-backups) after syncing.
 
 ### Recovering a draft
 
-Each note edit starts an IndexedDB recovery write. Damai checkpoints it into
-the note with Loro. If a page leaves with a write still unconfirmed, it also tries
+Each note edit starts an IndexedDB recovery write. Managed vaults checkpoint
+the note with Loro. Folder vaults save to disk. If a page leaves with a write still unconfirmed, it also tries
 to put that note's text and edit offsets in local storage on the same origin.
 Recovery checks the writer lock, token and base before using the text. Both
 stores can contain private, unencrypted notes. Keep the browser profile private.
@@ -190,7 +217,8 @@ site data removes the local vault and recovery data.
   retry, transport and file checks. The default app works entirely on one
   device. The opt-in [hub](HUB.md) gives local agents and browsers a common
   SQLite store on that computer. Connecting can transfer the whole chosen
-  vault including Trash. This build includes no hosted sync service.
+  vault including Trash. The [hosted adapter](../sync-server/DAMAI.md)
+  uses a separate encrypted protocol. The default server release leaves it off.
 - [Live selections](HUB.md#live-selections) show where a local agent is
   working. Splits share one [text buffer](src/editor/documents.ts) and a
   single [cursor resolver](src/editor/agents.ts) per workspace. Each view

@@ -359,6 +359,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
     );
   }
   const command = (id: string) => {
+    if (!c.available(id)) return null;
     const cmd = c.show(id, entry);
     // Only an open, editable target has a caret for the insertion.
     if (id === "note.attach" && (entry?.id !== w.active || w.state.settings.reading)) return null;
@@ -568,7 +569,7 @@ function Prompt({ c, layer }: { c: Controller; layer: Extract<LayerType, { type:
   const button = [mobile && s.phoneButton, material && s.mdButton];
   const [failure, error] = useState(""),
     [submitting, pending] = useState(false),
-    [links, update] = useState(true);
+    [links, update] = useState(!!c.w.vault.replica);
   const [title, action, placeholder] = {
     new: ["New note", "Create", "Folder / Note name"],
     rename: ["Rename or move", "Save", "Path in this vault"],
@@ -615,7 +616,7 @@ function Prompt({ c, layer }: { c: Controller; layer: Extract<LayerType, { type:
         spellCheck={false}
         autoComplete="off"
       />
-      {layer.kind === "rename" && (
+      {layer.kind === "rename" && c.w.vault.replica && (
         <button
           type="button"
           role="checkbox"
@@ -661,8 +662,8 @@ function Versions({ c, id }: { c: Controller; id: string }) {
     [failure, error] = useState("");
   const changed = !entry || entry.deleted || entry.id !== id || c.w.vault.entries.get(id) !== entry;
   useEffect(() => {
-    void c.w.vault
-      .history(id)
+    void c.w.vault.replica
+      ?.history(id)
       .then((entries) => set(entries.reverse()))
       .catch(c.w.error);
   }, [c, id]);

@@ -1,12 +1,13 @@
+import type { VaultBackend } from "./backend";
 import { historyExamples } from "./history-examples";
 import { examples, sampleInterval } from "./sample";
-import type { Vault } from "./store";
+
 import type { Entry } from "./types";
 
 // A moved page can be replaced by an identical import. Older Fieldwork
 // libraries have random IDs, but the original pages were all created by one
 // actor at fixed intervals. Check a sibling before showing invented edits.
-function originalPage(vault: Vault, entry: Entry) {
+function originalPage(vault: VaultBackend, entry: Entry) {
   const index = examples.findIndex(([path, body]) => path === entry.path && body === entry.text);
   if (index < 0) return false;
   if (!vault.entries.size) return entry.editedAt.actor === vault.actor;
@@ -22,7 +23,7 @@ function originalPage(vault: Vault, entry: Entry) {
 }
 
 // Never persist these drafts or mix them with actual changes.
-export function sampleDrafts(vault: Vault, entry: Entry): string[] {
+export function sampleDrafts(vault: VaultBackend, entry: Entry): string[] {
   if (
     vault.key !== "sample" ||
     entry.kind !== "note" ||

@@ -1,0 +1,757 @@
+{
+  "chromium": "147.0.7727.15",
+  "cpu": "Apple M1 Pro",
+  "runs": 3,
+  "method": "Fresh contexts with service workers blocked. Startup to editor, then sample after 500 ms idle. Unique uncompressed static assets including workers. Main JS heap after GC, excluding workers and WASM. Startup and loaded trace indexes are zero-based. Sync settings opens Workbench without authenticating.",
+  "medians": [
+    {
+      "feature": "properties",
+      "firstUseMs": 25,
+      "addedBytes": 117824,
+      "heapDelta": 774520
+    },
+    {
+      "feature": "math",
+      "firstUseMs": 38,
+      "addedBytes": 333900,
+      "heapDelta": 1367636
+    },
+    {
+      "feature": "diagram",
+      "firstUseMs": 52,
+      "addedBytes": 133393,
+      "heapDelta": 938204
+    },
+    {
+      "feature": "pdf",
+      "firstUseMs": 394,
+      "addedBytes": 1899866,
+      "heapDelta": 1263024
+    },
+    {
+      "feature": "formatter",
+      "firstUseMs": 46,
+      "addedBytes": 4087984,
+      "heapDelta": 293120
+    },
+    {
+      "feature": "zip",
+      "firstUseMs": 27,
+      "addedBytes": 5082,
+      "heapDelta": 286492
+    },
+    {
+      "feature": "journal",
+      "firstUseMs": 30,
+      "addedBytes": 142595,
+      "heapDelta": 671268
+    },
+    {
+      "feature": "syncSettings",
+      "firstUseMs": 45,
+      "addedBytes": 31434,
+      "heapDelta": 597592
+    },
+    {
+      "feature": "managedSave",
+      "firstUseMs": 15,
+      "addedBytes": 2611154,
+      "heapDelta": 382464
+    }
+  ],
+  "traces": [
+    [
+      "assets/build-BeXHAuVt.js",
+      "assets/departure-BcnnVV6h.js",
+      "assets/editor-D33mICiP.js",
+      "assets/file-text-BMTjKGGd.js",
+      "assets/folder-Bd_cJNMz.js",
+      "assets/framework-CuGaTPW9.js",
+      "assets/index-BntgOeIo.js",
+      "assets/index-x2hQO9dA.css",
+      "assets/inter-latin-400-normal-C38fXH4l.woff2",
+      "assets/inter-latin-500-normal-Cerq10X2.woff2",
+      "assets/inter-latin-600-normal-LgqL8muc.woff2",
+      "assets/paths-CX1XyYgs.js",
+      "assets/paths-CwxQybbV.js",
+      "assets/plugins-DHOFWFe2.js",
+      "assets/records-anApsVDy.js",
+      "assets/rolldown-runtime-DRW34idl.js",
+      "assets/text-cursor-input-BNxjGt8G.js",
+      "assets/w3c-keyname-D85ExAwD.js",
+      "assets/worker-CQnyYshy.js",
+      "index.html"
+    ],
+    ["assets/PropertyPreview-Qgg1QV6O.js", "assets/map-pin-32rFM4ML.js"],
+    [
+      "assets/KaTeX_Main-Regular-B22Nviop.woff2",
+      "assets/KaTeX_Math-Italic-t53AETM-.woff2",
+      "assets/katex-C69Qo8iX.css",
+      "assets/katex-CRsgrg5z.js"
+    ],
+    [
+      "assets/7WLXJQOR-D6QVYUu9.js",
+      "assets/DKTLEL5E-DciMwFJ1.js",
+      "assets/ELSXBIJH-B3A7Gyee.js",
+      "assets/FKCDD66M-Dvg0l2Hm.js",
+      "assets/FTXIJQGB-CggtIYAM.js",
+      "assets/HWDLEDTA-BoOm32N_.js",
+      "assets/JZWSX6AR-bPRYrZ1O.js",
+      "assets/N2QHACHQ-B-P7BP7r.js",
+      "assets/NV4XNBIS-BJz4vEuW.js",
+      "assets/RZSVICHU-C-gXZ-eu.js",
+      "assets/URA2L2QI-qR2HkMPR.js",
+      "assets/lazy-Dp3fhbnf.js"
+    ],
+    [
+      "assets/Pdf-BjFD5leu.js",
+      "assets/pdf.renderer.min-NaHswIU5.js",
+      "assets/pdf.worker.min-DSaNEgGY.js"
+    ],
+    [
+      "assets/format.worker-DtssW6pY.js",
+      "assets/formatter-C9SNp5M-.js",
+      "assets/oxfmt-C_ToWMHv.wasm"
+    ],
+    ["assets/browser-5HL-upSj.js"],
+    ["assets/Journal-BzAJMoLi.js", "assets/map-pin-32rFM4ML.js"],
+    [
+      "assets/build-BeXHAuVt.js",
+      "assets/departure-BcnnVV6h.js",
+      "assets/editor-D33mICiP.js",
+      "assets/file-text-BMTjKGGd.js",
+      "assets/framework-CuGaTPW9.js",
+      "assets/index-BntgOeIo.js",
+      "assets/index-x2hQO9dA.css",
+      "assets/inter-latin-400-normal-C38fXH4l.woff2",
+      "assets/inter-latin-500-normal-Cerq10X2.woff2",
+      "assets/inter-latin-600-normal-LgqL8muc.woff2",
+      "assets/paths-CX1XyYgs.js",
+      "assets/paths-CwxQybbV.js",
+      "assets/plugins-DHOFWFe2.js",
+      "assets/records-anApsVDy.js",
+      "assets/rolldown-runtime-DRW34idl.js",
+      "assets/store-DPJzMYRH.js",
+      "assets/text-cursor-input-BNxjGt8G.js",
+      "assets/w3c-keyname-D85ExAwD.js",
+      "assets/web-engine-DT8PlXUY.js",
+      "assets/workbox-window.prod.es5-CJn0jBHu.js",
+      "assets/worker-CQnyYshy.js",
+      "index.html"
+    ],
+    ["assets/eb-garamond-latin-400-normal-DSJrtJSV.woff2", "assets/hosted-B7BjjWfC.js"],
+    [
+      "assets/loro_wasm_bg-D1BoWIkN.wasm",
+      "assets/web-engine-Pv-IBrGx.js",
+      "assets/write.worker-DyX7LXHB.js"
+    ]
+  ],
+  "results": [
+    {
+      "round": 0,
+      "feature": "properties",
+      "startMs": 153,
+      "startBytes": 1469954,
+      "startHeap": 5550260,
+      "firstUseMs": 53,
+      "addedBytes": 117824,
+      "heapDelta": 774908,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 18
+        },
+        {
+          "id": "properties",
+          "ms": 24
+        }
+      ],
+      "startup": 0,
+      "loaded": 1
+    },
+    {
+      "round": 0,
+      "feature": "math",
+      "startMs": 162,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 59,
+      "addedBytes": 333900,
+      "heapDelta": 1367636,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 31
+        }
+      ],
+      "startup": 0,
+      "loaded": 2
+    },
+    {
+      "round": 0,
+      "feature": "diagram",
+      "startMs": 139,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 52,
+      "addedBytes": 133393,
+      "heapDelta": 938512,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 16
+        }
+      ],
+      "startup": 0,
+      "loaded": 3
+    },
+    {
+      "round": 0,
+      "feature": "pdf",
+      "startMs": 154,
+      "startBytes": 1469954,
+      "startHeap": 5550260,
+      "firstUseMs": 394,
+      "addedBytes": 1899866,
+      "heapDelta": 1263024,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 19
+        },
+        {
+          "id": "pdf",
+          "ms": 30
+        }
+      ],
+      "startup": 0,
+      "loaded": 4
+    },
+    {
+      "round": 0,
+      "feature": "formatter",
+      "startMs": 107,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 46,
+      "addedBytes": 4087984,
+      "heapDelta": 293120,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        },
+        {
+          "id": "formatter",
+          "ms": 8
+        }
+      ],
+      "startup": 0,
+      "loaded": 5
+    },
+    {
+      "round": 0,
+      "feature": "zip",
+      "startMs": 119,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 32,
+      "addedBytes": 5082,
+      "heapDelta": 270224,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 14
+        },
+        {
+          "id": "zip",
+          "ms": 5
+        }
+      ],
+      "startup": 0,
+      "loaded": 6
+    },
+    {
+      "round": 0,
+      "feature": "journal",
+      "startMs": 133,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 28,
+      "addedBytes": 142595,
+      "heapDelta": 671292,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 13
+        },
+        {
+          "id": "journal",
+          "ms": 16
+        }
+      ],
+      "startup": 0,
+      "loaded": 7
+    },
+    {
+      "round": 0,
+      "feature": "syncSettings",
+      "startMs": 142,
+      "startBytes": 1573010,
+      "startHeap": 6237964,
+      "firstUseMs": 54,
+      "addedBytes": 31434,
+      "heapDelta": 598968,
+      "plugins": [
+        {
+          "id": "managed",
+          "ms": 13
+        },
+        {
+          "id": "loro",
+          "ms": 12
+        },
+        {
+          "id": "offline",
+          "ms": 11
+        },
+        {
+          "id": "hosted",
+          "ms": 5
+        }
+      ],
+      "startup": 8,
+      "loaded": 9
+    },
+    {
+      "round": 0,
+      "feature": "managedSave",
+      "startMs": 151,
+      "startBytes": 1573010,
+      "startHeap": 6218100,
+      "firstUseMs": 15,
+      "addedBytes": 2611154,
+      "heapDelta": 382464,
+      "plugins": [
+        {
+          "id": "managed",
+          "ms": 15
+        },
+        {
+          "id": "loro",
+          "ms": 16
+        },
+        {
+          "id": "offline",
+          "ms": 3
+        }
+      ],
+      "startup": 8,
+      "loaded": 10
+    },
+    {
+      "round": 1,
+      "feature": "properties",
+      "startMs": 107,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 25,
+      "addedBytes": 117824,
+      "heapDelta": 771956,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        },
+        {
+          "id": "properties",
+          "ms": 7
+        }
+      ],
+      "startup": 0,
+      "loaded": 1
+    },
+    {
+      "round": 1,
+      "feature": "math",
+      "startMs": 122,
+      "startBytes": 1469954,
+      "startHeap": 5550272,
+      "firstUseMs": 34,
+      "addedBytes": 333900,
+      "heapDelta": 1368788,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        }
+      ],
+      "startup": 0,
+      "loaded": 2
+    },
+    {
+      "round": 1,
+      "feature": "diagram",
+      "startMs": 112,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 54,
+      "addedBytes": 133393,
+      "heapDelta": 938204,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 10
+        }
+      ],
+      "startup": 0,
+      "loaded": 3
+    },
+    {
+      "round": 1,
+      "feature": "pdf",
+      "startMs": 107,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 388,
+      "addedBytes": 1899866,
+      "heapDelta": 1263024,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 12
+        },
+        {
+          "id": "pdf",
+          "ms": 27
+        }
+      ],
+      "startup": 0,
+      "loaded": 4
+    },
+    {
+      "round": 1,
+      "feature": "formatter",
+      "startMs": 112,
+      "startBytes": 1469954,
+      "startHeap": 5550260,
+      "firstUseMs": 45,
+      "addedBytes": 4087984,
+      "heapDelta": 293120,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        },
+        {
+          "id": "formatter",
+          "ms": 8
+        }
+      ],
+      "startup": 0,
+      "loaded": 5
+    },
+    {
+      "round": 1,
+      "feature": "zip",
+      "startMs": 106,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 27,
+      "addedBytes": 5082,
+      "heapDelta": 286560,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 5
+        },
+        {
+          "id": "zip",
+          "ms": 4
+        }
+      ],
+      "startup": 0,
+      "loaded": 6
+    },
+    {
+      "round": 1,
+      "feature": "journal",
+      "startMs": 115,
+      "startBytes": 1469954,
+      "startHeap": 5550260,
+      "firstUseMs": 31,
+      "addedBytes": 142595,
+      "heapDelta": 671268,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        },
+        {
+          "id": "journal",
+          "ms": 18
+        }
+      ],
+      "startup": 0,
+      "loaded": 7
+    },
+    {
+      "round": 1,
+      "feature": "syncSettings",
+      "startMs": 135,
+      "startBytes": 1573010,
+      "startHeap": 6237920,
+      "firstUseMs": 45,
+      "addedBytes": 31434,
+      "heapDelta": 597592,
+      "plugins": [
+        {
+          "id": "managed",
+          "ms": 6
+        },
+        {
+          "id": "loro",
+          "ms": 12
+        },
+        {
+          "id": "offline",
+          "ms": 17
+        },
+        {
+          "id": "hosted",
+          "ms": 4
+        }
+      ],
+      "startup": 8,
+      "loaded": 9
+    },
+    {
+      "round": 1,
+      "feature": "managedSave",
+      "startMs": 138,
+      "startBytes": 1573010,
+      "startHeap": 6218108,
+      "firstUseMs": 15,
+      "addedBytes": 2611154,
+      "heapDelta": 389960,
+      "plugins": [
+        {
+          "id": "managed",
+          "ms": 14
+        },
+        {
+          "id": "loro",
+          "ms": 13
+        },
+        {
+          "id": "offline",
+          "ms": 4
+        }
+      ],
+      "startup": 8,
+      "loaded": 10
+    },
+    {
+      "round": 2,
+      "feature": "properties",
+      "startMs": 109,
+      "startBytes": 1469954,
+      "startHeap": 5550260,
+      "firstUseMs": 22,
+      "addedBytes": 117824,
+      "heapDelta": 774520,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        },
+        {
+          "id": "properties",
+          "ms": 7
+        }
+      ],
+      "startup": 0,
+      "loaded": 1
+    },
+    {
+      "round": 2,
+      "feature": "math",
+      "startMs": 113,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 38,
+      "addedBytes": 333900,
+      "heapDelta": 1367636,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 6
+        }
+      ],
+      "startup": 0,
+      "loaded": 2
+    },
+    {
+      "round": 2,
+      "feature": "diagram",
+      "startMs": 113,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 35,
+      "addedBytes": 133393,
+      "heapDelta": 938044,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 12
+        }
+      ],
+      "startup": 0,
+      "loaded": 3
+    },
+    {
+      "round": 2,
+      "feature": "pdf",
+      "startMs": 108,
+      "startBytes": 1469954,
+      "startHeap": 5549084,
+      "firstUseMs": 419,
+      "addedBytes": 1899866,
+      "heapDelta": 1262864,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        },
+        {
+          "id": "pdf",
+          "ms": 33
+        }
+      ],
+      "startup": 0,
+      "loaded": 4
+    },
+    {
+      "round": 2,
+      "feature": "formatter",
+      "startMs": 129,
+      "startBytes": 1469954,
+      "startHeap": 5550264,
+      "firstUseMs": 61,
+      "addedBytes": 4087984,
+      "heapDelta": 305672,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 15
+        },
+        {
+          "id": "formatter",
+          "ms": 7
+        }
+      ],
+      "startup": 0,
+      "loaded": 5
+    },
+    {
+      "round": 2,
+      "feature": "zip",
+      "startMs": 140,
+      "startBytes": 1469954,
+      "startHeap": 5550268,
+      "firstUseMs": 27,
+      "addedBytes": 5082,
+      "heapDelta": 286492,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 13
+        },
+        {
+          "id": "zip",
+          "ms": 5
+        }
+      ],
+      "startup": 0,
+      "loaded": 6
+    },
+    {
+      "round": 2,
+      "feature": "journal",
+      "startMs": 113,
+      "startBytes": 1469954,
+      "startHeap": 5550268,
+      "firstUseMs": 30,
+      "addedBytes": 142595,
+      "heapDelta": 670944,
+      "plugins": [
+        {
+          "id": "folder",
+          "ms": 11
+        },
+        {
+          "id": "journal",
+          "ms": 16
+        }
+      ],
+      "startup": 0,
+      "loaded": 7
+    },
+    {
+      "round": 2,
+      "feature": "syncSettings",
+      "startMs": 144,
+      "startBytes": 1573010,
+      "startHeap": 6218160,
+      "firstUseMs": 45,
+      "addedBytes": 31434,
+      "heapDelta": 586328,
+      "plugins": [
+        {
+          "id": "managed",
+          "ms": 16
+        },
+        {
+          "id": "loro",
+          "ms": 15
+        },
+        {
+          "id": "offline",
+          "ms": 5
+        },
+        {
+          "id": "hosted",
+          "ms": 5
+        }
+      ],
+      "startup": 8,
+      "loaded": 9
+    },
+    {
+      "round": 2,
+      "feature": "managedSave",
+      "startMs": 127,
+      "startBytes": 1573010,
+      "startHeap": 6228964,
+      "firstUseMs": 17,
+      "addedBytes": 2611154,
+      "heapDelta": 380604,
+      "plugins": [
+        {
+          "id": "managed",
+          "ms": 11
+        },
+        {
+          "id": "loro",
+          "ms": 11
+        },
+        {
+          "id": "offline",
+          "ms": 6
+        }
+      ],
+      "startup": 8,
+      "loaded": 10
+    }
+  ]
+}

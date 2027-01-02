@@ -1,3 +1,4 @@
+import { RemoteLocked, type Remote } from "./remote";
 import { AgentFeed } from "./agent-feed";
 import { sha, validateEntry } from "./records";
 import { validateSettings, type Settings } from "./settings";
@@ -227,7 +228,65 @@ export async function exchange(
   return binding;
 }
 
+// The local protocol can supply transient agent selections. Reopen that
+// channel on the next exchange if the long poll ended or the tab was hidden.
+function localRemote(hub: Hub, pair: Pair): Remote {
+  const remote: Remote = {
+    hub,
+    origin: pair.origin,
+    async exchange(vault, generation, signal) {
+      let agents = false;
+      const result = await exchange(vault, generation, pair, signal, (flag) => {
+        agents = flag;
+      });
+      if (agents)
+        remote.watchAgents = (feed, changed) => {
+          const api = new Api(pair, signal, { vault, binding: result });
+          feed.open(async (version, stop) => {
+            const response = await api.call(
+              "presence" + (version ? "?after=" + version : ""),
+              undefined,
+              "GET",
+              stop,
+            );
+            const data: unknown = await response.json();
+            // A second window can rebind the vault during the long poll.
+            if ((await vault.binding())?.generation !== result.generation)
+              throw new Failure("Connection changed.", 409);
+            return data;
+          }, changed);
+        };
+      return result;
+    },
+  };
+  return remote;
+}
+
+type Review = { hub: Hub; pair: Pair; remote?: Remote };
 export class Sync {
+  private remote?: Remote;
+  private stopBinding?: () => void;
+  private recheck = () => {
+    if (!this.aborter.signal.aborted)
+      void this.init().catch(() =>
+        this.set({
+          ...this.state,
+          phase: "error",
+          message: "Could not check the vault connection.",
+        }),
+      );
+  };
+  private unwatch?: () => void;
+  private stopWatching() {
+    this.unwatch?.();
+    this.unwatch = undefined;
+    this.agents.stop();
+  }
+  private changed = (high: number) => {
+    if (high <= (this.state.binding?.cursor ?? 0)) return;
+    if (this.task) this.catchUp = Math.max(this.catchUp, high);
+    else this.schedule(0);
+  };
   readonly agents = new AgentFeed();
   private catchUp = 0;
   private state: SyncStatus = { phase: "private" };
@@ -239,7 +298,17 @@ export class Sync {
   private failures = 0;
   private key: string;
   private readonly release: () => void;
-  constructor(readonly vault: Vault) {
+  get vault() {
+    if (!this.managed) throw Error("This vault uses files on disk.");
+    return this.managed;
+  }
+  constructor(private readonly managed?: Vault) {
+    if (!managed) {
+      this.key = "";
+      this.release = () => {};
+      return;
+    }
+    const vault = managed;
     this.key = "damai.key:" + vault.key;
     this.release = vault.subscribe((_, local) => {
       if (local) {
@@ -247,14 +316,18 @@ export class Sync {
         this.schedule(170);
       }
     });
+    this.stopBinding = vault.onBinding?.(this.recheck);
+    window.addEventListener("focus", this.recheck);
     window.addEventListener("online", this.wake);
     document.addEventListener("visibilitychange", this.wake);
   }
   destroy() {
     this.release();
+    this.stopBinding?.();
+    window.removeEventListener("focus", this.recheck);
     clearTimeout(this.timer);
     this.aborter.abort();
-    this.agents.stop();
+    this.stopWatching();
     this.catchUp = 0;
     window.removeEventListener("online", this.wake);
     document.removeEventListener("visibilitychange", this.wake);
@@ -271,9 +344,11 @@ export class Sync {
     for (const f of this.listeners) f();
   }
   private wake = () => {
-    if (!document.hidden) this.schedule(0);
-    else {
-      this.agents.stop();
+    if (!document.hidden) {
+      this.recheck();
+      this.schedule(0);
+    } else {
+      this.stopWatching();
       if (this.dirty) void this.now();
     }
   };
@@ -291,8 +366,38 @@ export class Sync {
     );
   }
   async init() {
+    if (!this.managed) return;
+    const previous = this.state.binding;
+    const signal = this.aborter.signal;
     const binding = await this.vault.binding();
+    if (
+      signal.aborted ||
+      previous?.generation !== this.state.binding?.generation ||
+      previous?.generation === binding?.generation
+    )
+      return;
+    if (previous) {
+      // Another tab changed the destination. Stop using the previous
+      // session immediately, including any connected presence channel.
+      this.aborter.abort();
+      this.stopWatching();
+      clearTimeout(this.timer);
+      this.remote = undefined;
+      this.catchUp = 0;
+      this.failures = 0;
+      this.aborter = new AbortController();
+      sessionStorage.removeItem?.(this.key + "." + previous.generation);
+    }
+    if (!binding) this.set({ phase: "private" });
     if (binding) {
+      if (binding.hub.hosted) {
+        this.set({
+          phase: "locked",
+          binding,
+          message: "Unlock " + binding.hub.label + " with your vault key.",
+        });
+        return;
+      }
       try {
         this.pair(binding);
       } catch {
@@ -300,23 +405,35 @@ export class Sync {
         return;
       }
       this.set({ phase: "syncing", binding });
+      if (this.task) await this.task;
       this.schedule(0);
     }
   }
-  async check(address: string, key: string) {
+  async check(address: string, key: string): Promise<Review> {
     const pair = pairWith(address, key);
     const hub = await new Api(pair, new AbortController().signal).identify();
     return { hub, pair };
   }
-  async attach({ hub, pair }: { hub: Hub; pair: Pair }) {
+  async attach({ hub, pair, remote }: Review) {
     const previous = this.state.binding;
+    if (
+      previous &&
+      (previous.hub.id !== hub.id ||
+        previous.origin !== pair.origin ||
+        !!previous.hub.hosted !== !!hub.hosted)
+    )
+      throw Error("Disconnect this vault before changing its hub.");
+    if (remote && (remote.origin !== pair.origin || remote.hub.id !== hub.id))
+      throw Error("Connection does not match the reviewed vault.");
+    await remote?.initialize?.(this.aborter.signal);
     this.aborter.abort();
-    this.agents.stop();
+    this.stopWatching();
     this.catchUp = 0;
     await this.task;
     this.aborter = new AbortController();
     const binding = await this.vault.connect(hub, pair.origin, previous?.generation);
     if (previous) sessionStorage.removeItem(this.key + "." + previous.generation);
+    this.remote = remote;
     if (pair.token) sessionStorage.setItem(this.key + "." + binding.generation, pair.token);
     this.set({ phase: "syncing", binding });
     await this.now();
@@ -326,17 +443,18 @@ export class Sync {
     if (!binding) return;
     clearTimeout(this.timer);
     this.aborter.abort();
-    this.agents.stop();
+    this.stopWatching();
     this.catchUp = 0;
     await this.task;
     await this.vault.disconnect(binding.generation);
+    this.remote = undefined;
     sessionStorage.removeItem(this.key + "." + binding.generation);
     this.aborter = new AbortController();
     this.set({ phase: "private" });
   }
   async config(value?: Preferences) {
     const { binding } = this.state;
-    if (!binding) throw Error("Connect a hub first.");
+    if (!binding || binding.hub.hosted) throw new Failure("Connect a local hub first.", 409);
     return new Api(this.pair(binding), this.aborter.signal, { vault: this.vault, binding }).config(
       value,
     );
@@ -344,54 +462,31 @@ export class Sync {
   now() {
     clearTimeout(this.timer);
     const { binding } = this.state;
-    if (!binding || this.aborter.signal.aborted) return Promise.resolve();
+    if (!binding || this.aborter.signal.aborted || (binding.hub.hosted && !this.remote))
+      return Promise.resolve();
     if (this.task) return this.task;
     const generation = binding.generation,
       signal = this.aborter.signal;
     const run = async () => {
       if (document.hidden && !this.dirty) return;
-      const pair = this.pair(binding);
+      const remote = this.remote ?? localRemote(binding.hub, this.pair(binding));
       this.dirty = false;
       const delay = window.setTimeout(() => {
         if (!signal.aborted) this.set({ ...this.state, phase: "syncing", message: undefined });
       }, 350);
       try {
-        let agents = false;
-        const cycle = () =>
-          exchange(this.vault, generation, pair, signal, (flag) => {
-            agents = flag;
-          });
+        const cycle = () => remote.exchange(this.vault, generation, signal);
         const result = navigator.locks
           ? await navigator.locks.request("damai.exchange." + this.vault.key, { signal }, cycle)
           : await cycle();
         this.failures = 0;
         if (!signal.aborted) {
           this.set({ phase: "saved", binding: result, last: Date.now() });
-          if (agents && !document.hidden) {
-            const api = new Api(pair, signal, { vault: this.vault, binding: result });
-            this.agents.open(
-              async (version, stop) => {
-                const response = await api.call(
-                  "presence" + (version ? "?after=" + version : ""),
-                  undefined,
-                  "GET",
-                  stop,
-                );
-                const data: unknown = await response.json();
-                // A second window can rebind the vault during the long poll.
-                if ((await this.vault.binding())?.generation !== result.generation)
-                  throw new Failure("Connection changed.", 409);
-                return data;
-              },
-              (high) => {
-                if (high <= (this.state.binding?.cursor ?? 0)) return;
-                // Presence can outrun the document pull. Coalesce wake-ups
-                // even when an exchange already holds the cross-tab lock.
-                if (this.task) this.catchUp = Math.max(this.catchUp, high);
-                else this.schedule(0);
-              },
-            );
-          } else this.agents.stop();
+          if (remote.watchAgents && !document.hidden) {
+            remote.watchAgents(this.agents, this.changed);
+          } else if (remote.watch && !document.hidden) {
+            this.unwatch ??= remote.watch(this.changed);
+          } else this.stopWatching();
         }
       } finally {
         clearTimeout(delay);
@@ -400,10 +495,12 @@ export class Sync {
     this.task = run()
       .catch((error: unknown) => {
         if (signal.aborted) return;
-        this.agents.stop();
+        this.stopWatching();
         this.failures++;
         const offline = error instanceof TypeError || !navigator.onLine;
-        const locked = error instanceof Failure && (error.status === 409 || error.status === 403);
+        const locked =
+          error instanceof RemoteLocked ||
+          (error instanceof Failure && (error.status === 409 || error.status === 403));
         this.set({
           ...this.state,
           phase: locked ? "locked" : offline ? "offline" : "error",
@@ -426,7 +523,9 @@ export class Sync {
                 ? 0
                 : this.dirty
                   ? 90
-                  : 2500,
+                  : this.unwatch
+                    ? 60_000
+                    : 2500,
           );
       });
     return this.task;

@@ -8,13 +8,14 @@ import { android } from "../design/platform";
 import { displayName } from "../vault/records";
 import type { Entry } from "../vault/types";
 import { fileSize } from "./Asset";
-import { headerText } from "../editor/header";
+import { usePluginEnabled } from "../pluginPreferences";
+import { headerText, loadProperties } from "../editor/header";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
 import type { LinkHit, NoteMetadata } from "../search/types";
 
 const InspectorProperties = lazy(() =>
-  import("../editor/PropertyPreview").then((m) => ({ default: m.InspectorProperties })),
+  loadProperties().then((m) => ({ default: m.InspectorProperties })),
 );
 const s = stylex.create({
   panel: {
@@ -270,7 +271,7 @@ export function Inspector({ c, state }: { c: Controller; state: State }) {
             <>
               {!mobile && <h2 {...stylex.props(headStyle)}>Properties</h2>}
               <NoteProperties c={c} entry={entry} meta={view.meta} mobile={mobile} />
-              {!entry.asset && (
+              {!entry.asset && c.w.vault.replica && (
                 <Button xstyle={[s.gap, mobile && s.history]} onClick={() => c.run("note.history")}>
                   <History size={mobile ? 20 : 15} aria-hidden />
                   Version history
@@ -296,7 +297,8 @@ function NoteProperties({
   mobile: boolean;
 }) {
   const documents = c.w.documents;
-  const enabled = !mobile && !entry.asset;
+  const properties = usePluginEnabled("properties");
+  const enabled = properties && !mobile && !entry.asset;
   const text = useSyncExternalStore(
     (listener) =>
       enabled

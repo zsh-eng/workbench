@@ -332,7 +332,7 @@ export function writer(
       ],
     }),
   });
-  properties.load(view);
+  const detachProperties = properties.attach(view);
   if (initial?.snapshot && initial.size === buffer.doc.length)
     view.dispatch({ effects: initial.snapshot });
   else if (initial) {
@@ -400,6 +400,7 @@ export function writer(
     destroy() {
       clearTimeout(timer);
       c.parkUndo(pane, tab, view, file);
+      detachProperties();
       detachAgents();
       unregister();
       stop?.();

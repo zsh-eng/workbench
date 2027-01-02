@@ -20,6 +20,7 @@ import { cliSpacedWriteProblem } from "./cli-spaced";
 import { quotaError, type TrafficLimits } from "./quota";
 import { accountUsage, recordUsage } from "./usage";
 import { createFileRoutes } from "./files";
+import { DamaiVault, damaiRoute } from "./damai";
 import { loginPage } from "./login";
 import { nativeAuth } from "./native-auth";
 import { notifySyncChange, SyncNotifier } from "./notifier";
@@ -29,6 +30,7 @@ import {
   NAMESPACES,
   RECORDS_ONLY,
   trustedOrigins,
+  damaiOrigins,
   type AppEnv,
 } from "./env";
 
@@ -55,6 +57,10 @@ app.use("*", async (c, next) => {
   // Extension consent grants access only to Arctic's account check, sync
   // and copy files. Never make this a sign-in, callback or preview origin.
   const origins = trustedOrigins(c.env);
+  // A standalone Damai origin can check its account and sync with the
+  // Damai API. Login runs at the API origin. No other namespaces are shared.
+  const damai = c.req.path.startsWith("/api/damai/");
+  if (damai || c.req.path === "/api/me") origins.push(...damaiOrigins(c.env));
   if (origin && origin === c.env.ARCTIC_EXTENSION_ORIGIN && /^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
     const method = c.req.method === "OPTIONS" ? c.req.header("Access-Control-Request-Method") : c.req.method;
     const path = c.req.path;
@@ -72,7 +78,12 @@ app.use("*", async (c, next) => {
     origin: origins,
     credentials: true,
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "X-Device-ID", "X-Sync-Scope"],
+    // Cache the CORS permission only. Every request still checks the
+    // browser session, account allowlist and vault epoch.
+    maxAge: damai ? 600 : undefined,
+    allowHeaders: damai
+      ? ["Content-Type", "X-Damai-Hub"]
+      : ["Content-Type", "X-Device-ID", "X-Sync-Scope"],
     exposeHeaders: ["X-Sync-Scope", "Content-Length", "Retry-After"],
   })(c, next);
 });
@@ -90,7 +101,7 @@ app.get("/device", c => {
 app.get("/login", (c) => {
   const returnTo =
     c.req.query("returnTo") ?? c.env.APP_ORIGINS.split(",")[0].trim();
-  if (!trustedOrigins(c.env).includes(returnTo))
+  if (![...trustedOrigins(c.env), ...damaiOrigins(c.env)].includes(returnTo))
     return c.text("Invalid return origin", 400);
   return c.html(
     loginPage(returnTo, {
@@ -132,6 +143,7 @@ app.get("/api/me", requireUser, (c) =>
     expiresAt: c.get("session").expiresAt,
   }),
 );
+app.all("/api/damai/:vault/*", requireUser, damaiRoute);
 app.get("/api/usage", requireUser, accountUsage);
 // First-party CLI releases validate discovery against the streams they
 // understand. Advertise only namespaces that credential can actually read.
@@ -395,5 +407,5 @@ function agentInfo(ua?: string | null) {
     deviceType: parsed.device.type ?? "desktop",
   };
 }
-export { SyncNotifier };
+export { SyncNotifier, DamaiVault };
 export default { fetch: app.fetch, scheduled };

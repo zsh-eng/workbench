@@ -1,3 +1,5 @@
+import { pluginEnabled, subscribePlugins } from "../pluginPreferences";
+import { plugin } from "../plugins";
 import { Compartment, Facet, StateField, type Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
@@ -26,22 +28,34 @@ export const header = StateField.define<string>({
   },
 });
 
+export const loadProperties = plugin("properties", () => import("./PropertyPreview"));
+
 // Most notes have no metadata. Only load the YAML parser and property UI
 // when a note with a complete header is open, including after a paste.
 export function liveProperties(onError: (error: unknown) => void) {
   const slot = new Compartment();
   let requested = false;
   function load(view: EditorView) {
-    if (requested || !view.state.field(header)) return;
+    if (requested || !pluginEnabled("properties") || !view.state.field(header)) return;
     requested = true;
-    void import("./PropertyPreview")
+    void loadProperties()
       .then(({ propertyPreview }) => {
-        if (view.dom.isConnected) view.dispatch({ effects: slot.reconfigure(propertyPreview) });
+        if (view.dom.isConnected && pluginEnabled("properties"))
+          view.dispatch({ effects: slot.reconfigure(propertyPreview) });
       })
       .catch(onError);
   }
   return {
-    load,
+    attach(view: EditorView) {
+      load(view);
+      return subscribePlugins(() => {
+        if (pluginEnabled("properties")) load(view);
+        else if (requested) {
+          requested = false;
+          view.dispatch({ effects: slot.reconfigure([]) });
+        }
+      });
+    },
     extension: [
       slot.of([]),
       EditorView.updateListener.of((update) => {

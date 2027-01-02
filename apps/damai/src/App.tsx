@@ -13,7 +13,7 @@ import { X } from "lucide-react";
 import { NativeSidebar } from "./shell/NativeSidebar";
 import { Drawer } from "./shell/Drawer";
 import { Phone } from "./shell/Phone";
-import { warmFormatter } from "./editor/format";
+import { plugin } from "./plugins";
 import { syncNativeBindings } from "./design/bindings";
 import { android, applePalette, appleSidebar } from "./design/platform";
 import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
@@ -27,6 +27,8 @@ import { Lightbox } from "./shell/Lightbox";
 import { Layers } from "./shell/Layer";
 import { defaultRail, type State } from "./shell/workspace";
 
+const loadJournal = plugin("journal", () => import("./journal/Journal"));
+
 // Keep the code split and the mounted workspace after first use. A tab
 // change shouldn't wait for a Suspense fallback's minimum display time.
 function useJournal(c: Controller, requested: boolean) {
@@ -34,7 +36,7 @@ function useJournal(c: Controller, requested: boolean) {
   useLayoutEffect(() => {
     if (!requested || screen) return;
     let live = true;
-    void import("./journal/Journal").then(
+    void loadJournal().then(
       (module) => {
         if (live) ready(module);
       },
@@ -357,10 +359,6 @@ export function App({ c }: { c: Controller }) {
   const title = w.current?.path;
   const native = mobile && state.layer?.type === "palette" ? palette : undefined;
   const material = mobile && android;
-  useEffect(() => {
-    if (!mobile && (!window.damaiNative || window.damaiNative.platform === "macos"))
-      return warmFormatter();
-  }, [mobile]);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document

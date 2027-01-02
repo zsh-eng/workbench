@@ -69,6 +69,14 @@ for (const kind of ["message", "edit", "document"] as const) {
     }
     const before = app.url();
     await destination(app, "Notes").click();
+    if (kind !== "message") {
+      // Disabling a parked plugin must never hide a failed draft.
+      await key(app, "Mod+,");
+      const modal = app.getByRole("dialog", { name: "Settings" });
+      await modal.getByRole("button", { name: "Plugins", exact: true }).click();
+      await modal.getByRole("switch", { name: "Journal" }).click();
+      await key(app, "Escape");
+    }
     await switchVault(app);
     await expect(field(app)).toHaveValue("Keep this draft");
     expect(app.url()).toBe(before);

@@ -5,7 +5,7 @@
 @MainActor
 enum JournalBenchmark {
     static var measurements = [Double]()
-    static var displays = 0, textViews = 0
+    static var displays = 0, textViews = 0, mapRequests = 0
 
     static func launch(in window: UIWindow) {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -24,6 +24,7 @@ enum JournalBenchmark {
                 try await timeline.benchmark()
                 try await timeline.benchmarkAudio()
                 try await timeline.benchmarkLatest()
+                try await timeline.checkPinPrivacy()
                 print("JOURNAL PASS")
                 fflush(stdout)
                 exit(0)
@@ -66,6 +67,31 @@ private extension JournalLocal {
 }
 
 private extension JournalView {
+    // A newly sent local pin used to fetch a snapshot whenever it appeared.
+    // Exercise a real visible card, then simulate a failed user-initiated load.
+    func checkPinPrivacy() async throws {
+        let body = JournalBody(kind: .place, text: "Test pin", latitude: 0, longitude: 0)
+        let entry = try await store.send(JournalDraft(body: body), replacing: nil)
+        sent(entry, edit: false)
+        try await Task.sleep(for: .milliseconds(650))
+        func findPreview(_ root: UIView) -> UIButton? {
+            if root.accessibilityIdentifier == "journal.place.preview" { return root as? UIButton }
+            for child in root.subviews {
+                if let found = findPreview(child) { return found }
+            }
+            return nil
+        }
+        guard let button = findPreview(table), button.window != nil else { fatalError("Missing pin") }
+        precondition(JournalBenchmark.mapRequests == 0)
+        button.sendActions(for: .touchUpInside)
+        precondition(JournalBenchmark.mapRequests == 1)
+        table.reloadData()
+        table.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(650))
+        precondition(JournalBenchmark.mapRequests == 1, "Refreshing a pin contacted Maps")
+        print("JOURNAL pin appearance cache-only, explicit request counted")
+    }
+
     // Separate release-to-animation setup from the animation's own duration.
     // Run in a navigation controller so real travel and its snapshots run.
     func benchmarkLatest() async throws {

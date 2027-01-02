@@ -1,7 +1,9 @@
 import { readView, saveView } from "./viewStorage";
 import { tree } from "./tree";
 import { Sync } from "../vault/sync";
-import { Vault } from "../vault/store";
+import { plugin } from "../plugins";
+import { prepareLoro } from "../vault/records";
+import type { VaultBackend } from "../vault/backend";
 import { defaults, restoreSettings, validateSettings, type Settings } from "../vault/settings";
 import { seedSample, prepareSample } from "../vault/sample";
 import type { Entry } from "../vault/types";
@@ -10,7 +12,20 @@ import { SearchClient } from "../search/client";
 import type { SearchHit } from "../search/types";
 import { AgentDisplays } from "../editor/agents";
 import { Documents } from "../editor/documents";
-import { active, clean, fileIn, fresh, loadLayout, sharedLayout, type Layout } from "./layout";
+import {
+  active,
+  clean,
+  fileIn,
+  fresh,
+  openTab,
+  split,
+  loadLayout,
+  sharedLayout,
+  type Layout,
+} from "./layout";
+
+const loadFolder = plugin("folder", () => import("../vault/folder"));
+export const loadManaged = plugin("managed", () => import("../vault/store"));
 
 type VaultResults = {
   query: string;
@@ -20,7 +35,7 @@ type VaultResults = {
   failed?: boolean;
 };
 export type Profile = { id: string; name: string };
-export type Page = "writing" | "shortcuts" | "sync" | "vault";
+export type Page = "writing" | "shortcuts" | "sync" | "vault" | "plugins";
 export type Mode =
   | "open"
   | "search"
@@ -158,7 +173,7 @@ function savedView(key: string, store: "localStorage" | "sessionStorage") {
   }
   return saved;
 }
-function initial(vault: Vault, first?: string): State {
+function initial(vault: VaultBackend, first?: string): State {
   const key = "damai.ui." + vault.key;
   const exists = (id: string) => {
     const e = vault.entries.get(id);
@@ -247,7 +262,7 @@ export class Workspace {
   private treeCache?: { generation: number; value: ReturnType<typeof tree> };
   fileTree(generation: number) {
     if (this.treeCache?.generation !== generation)
-      this.treeCache = { generation, value: tree(this.vault.entries.values()) };
+      this.treeCache = { generation, value: tree(this.vault.entries.values(), this.vault.folders) };
     return this.treeCache.value;
   }
   private fileCache?: { revision: number; value: Entry[] };
@@ -259,13 +274,13 @@ export class Workspace {
   private topology = new Map<string, string>();
   private release: () => void;
   private constructor(
-    readonly vault: Vault,
+    readonly vault: VaultBackend,
     public profile: Profile,
     first?: string,
   ) {
     this.version = initial(vault, first);
     this.documents = new Documents(vault, this.error);
-    this.sync = new Sync(vault);
+    this.sync = new Sync(vault.replica);
     this.agents = new AgentDisplays(this.sync.agents);
     for (const { id, path, deleted } of vault.entries.values())
       if (!deleted) this.topology.set(id, path);
@@ -275,7 +290,14 @@ export class Workspace {
     window.addEventListener("resize", this.resize);
     document.addEventListener("visibilitychange", this.visibility);
   }
-  static async open(profile = chooseProfile()) {
+  static async open(profile?: Profile) {
+    if (!profile && new URL(location.href).searchParams.get("folder") === "1") {
+      const { FolderVault } = await loadFolder();
+      const folder = await FolderVault.open();
+      return Workspace.openBackend(folder, { id: folder.key, name: folder.label });
+    }
+    profile ??= chooseProfile();
+    const [{ Vault }] = await Promise.all([loadManaged(), prepareLoro()]);
     const vault = await Vault.open(profile.id);
     let first: string | undefined;
     if (useSample(profile.id) && !vault.entries.size) {
@@ -287,11 +309,30 @@ export class Workspace {
       else await init();
     }
     if (useSample(profile.id)) await prepareSample(vault);
+    return Workspace.openBackend(vault, profile, first);
+  }
+  static async openBackend(vault: VaultBackend, profile: Profile, first?: string) {
     const workspace = new Workspace(vault, profile, first);
     // Saved positions belong to the departing editor's last text. Restore
     // the local journal before mounting views so a late replay cannot shift
     // the same selection twice. The hub and search index stay off this path.
     await workspace.recover();
+    vault.watch?.(workspace.error, (file, source) =>
+      workspace.notify(
+        "The file changed on disk. Your edits are in " + file.path,
+        true,
+        "Compare",
+        () => {
+          const layout = workspace.state.layout;
+          const current = vault.entries.get(source);
+          const next =
+            current && !current.deleted ? split(openTab(layout, source), "right", file.id) : layout;
+          workspace.update({ layout: openTab(next, file.id) });
+          workspace.dismiss();
+        },
+      ),
+    );
+    if (vault.skipped) workspace.notify(vault.skipped + " unsupported files skipped.", true);
     void workspace.sync.init().catch(workspace.error);
     return workspace;
   }
@@ -338,6 +379,7 @@ export class Workspace {
     return this.frame === undefined ? this.version.revision : undefined;
   }
   private onItems(items: readonly Entry[]) {
+    if (!items.length && this.vault.folders) this.changed = true;
     const deleted: string[] = [],
       changed: Entry[] = [];
     for (const item of items) {
@@ -352,7 +394,7 @@ export class Workspace {
         changed.push(item);
       }
     }
-    void this.index.update(changed, deleted).catch(this.error);
+    if (items.length) void this.index.update(changed, deleted).catch(this.error);
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = undefined;

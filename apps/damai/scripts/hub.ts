@@ -10,6 +10,8 @@ export interface HubOptions {
   staticRoot?: string;
   allowedOrigins?: string[];
   tokenFile?: string;
+  apiOnly?: boolean;
+  proxyOrigin?: string;
 }
 
 const allowedHeaders = ["authorization", "content-type", "x-damai", "x-damai-hub"];
@@ -101,6 +103,20 @@ export function serveHub(options: HubOptions) {
     throw new Problem(400, "Expected a static app directory.");
   const root = existsSync(path) ? realpathSync(path) : path;
   const pair = pairing(options, root);
+  if (options.apiOnly && !pair)
+    throw new Problem(400, "API-only service requires a pairing key and an allowed origin.");
+  const proxy =
+    options.proxyOrigin && URL.canParse(options.proxyOrigin)
+      ? new URL(options.proxyOrigin)
+      : undefined;
+  if (
+    options.proxyOrigin !== undefined &&
+    (!options.apiOnly ||
+      proxy?.protocol !== "https:" ||
+      proxy.origin !== options.proxyOrigin ||
+      proxy.host.includes("*"))
+  )
+    throw new Problem(400, "Use an exact HTTPS --proxy-origin with --api-only.");
   const store = new HubStore(options.home, root);
 
   const agents = new AgentHub();
@@ -122,10 +138,17 @@ export function serveHub(options: HubOptions) {
       try {
         const url = new URL(req.url);
         const host = req.headers.get("host");
-        if (host !== "127.0.0.1:" + server.port && host !== "localhost:" + server.port)
+        if (
+          host !== "127.0.0.1:" + server.port &&
+          host !== "localhost:" + server.port &&
+          host !== proxy?.host
+        )
           throw forbidden();
         const path = url.pathname;
-        if (!path.startsWith("/api/")) return staticApp(req, root, url);
+        if (!path.startsWith("/api/")) {
+          if (options.apiOnly) throw forbidden();
+          return staticApp(req, root, url);
+        }
         const origin = req.headers.get("origin");
         const auth = req.headers.get("authorization");
         if (
@@ -154,6 +177,7 @@ export function serveHub(options: HubOptions) {
           }
           if (!auth || !pair.valid(auth)) throw forbidden();
         } else if (
+          options.apiOnly ||
           auth ||
           req.headers.get("x-damai") !== "1" ||
           req.headers.get("sec-fetch-site") !== "same-origin" ||
@@ -164,7 +188,7 @@ export function serveHub(options: HubOptions) {
         if (path === "/api/hub" && req.method === "GET") return reply(store.hub);
         if (req.headers.get("x-damai-hub") !== store.hub.id)
           throw new Problem(409, "Hub identity changed. Reconnect explicitly.");
-        if (path === "/api/presence" && req.method === "GET")
+        if (!options.apiOnly && path === "/api/presence" && req.method === "GET")
           return reply(await agents.read(url.searchParams.get("after"), req.signal));
         if (path === "/api/config") {
           if (req.method === "GET") return reply(store.config());
@@ -208,7 +232,7 @@ export function serveHub(options: HubOptions) {
       }
     },
   });
-  const presence = server.port ? agents.listen(store, server.port) : false;
+  const presence = !options.apiOnly && server.port ? agents.listen(store, server.port) : false;
   return {
     presence,
     url: "http://127.0.0.1:" + server.port,
