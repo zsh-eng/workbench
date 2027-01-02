@@ -18,9 +18,10 @@ import { mirror } from "./hub-mirror";
 import { serveHub } from "./hub";
 import { patchEdits } from "./patch";
 import { agentHint, announce, identity } from "./agent-ipc";
+import guides from "../GUIDES.md" with { type: "text" };
 
 const usage =
-  "bun run damai <serve|pair|backup|verify-backup|restore-backup|mirror|list|read|search|links|new|patch|append|cursor|rename|trash|restore|config> --home DIR. See apps/damai/HUB.md.";
+  "bun run damai guides (how to order a docs folder) or bun run damai <serve|pair|backup|verify-backup|restore-backup|mirror|list|read|search|links|new|patch|append|cursor|rename|trash|restore|config> --home DIR. See apps/damai/HUB.md.";
 const fail = (message: string): never => {
   throw new Problem(400, message);
 };
@@ -270,8 +271,10 @@ async function run(db: HubStore, args: string[], opts: Options) {
 async function main() {
   process.umask(0o077);
   const { values: opts, positionals: args } = parse();
-  if (opts.help) return console.log(JSON.stringify({ usage }));
   const [command] = args;
+  const topic = command === "help" ? args[1] : command;
+  if (topic === "guides" || topic === "docs") return console.log(guides.trimEnd());
+  if (opts.help) return console.log(JSON.stringify({ usage }));
   const guards = "if-revision expected-digest agent session port";
   const allowed: Record<string, string> = {
     serve: "port token-file allow-origin api-only proxy-origin",

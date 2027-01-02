@@ -123,7 +123,8 @@ appears below Journal. The guide lists Markdown files at the root and
 groups pages one folder down. A folder's `index.md` comes first. Other
 pages sort by optional numeric `order`, then by title. The title comes
 from YAML `title`, the opening H1 or the filename. Optional `created` and
-`updated` dates use YYYY-MM-DD.
+`updated` dates use YYYY-MM-DD. Run `bun run damai guides` for a short
+[ordering example](GUIDES.md).
 
 **Article** replaces the file list with the current page's headings.
 Escape returns to Guide, then to Notes. **Edit note** opens the original.
