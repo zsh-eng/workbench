@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ReportActions, TransferReport } from "./TransferReport";
+import { pluginEnabled } from "../pluginPreferences";
 import { Material } from "../design/Material";
 import { android, type ApplePalette } from "../design/platform";
 import { d, t } from "../design/tokens.stylex";
@@ -342,6 +343,15 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
           <>
             <div {...heading}>{menu.path}</div>
             {item("new", "New note inside", () => c.ask("new", undefined, menu.path))}
+            {!mobile &&
+              menu.path &&
+              pluginEnabled("guides") &&
+              (w.state.guides.includes(menu.path)
+                ? item("guide", "Unpin guide", () => w.pinGuide(menu.path!, false))
+                : item("guide", "Pin as guide", () => {
+                    w.pinGuide(menu.path!, true);
+                    c.openGuide(menu.path!);
+                  }))}
             {item("imports", "Import here", () => showImports(true))}
           </>
         );

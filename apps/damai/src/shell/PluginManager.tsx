@@ -13,6 +13,14 @@ const catalog = [
       "Journal has its own local storage. Choose Files in Journal to browse documents, daily notes and attachments. Turning it off keeps your entries and any open drafts. Manage Journal sync separately in Journal.",
   },
   {
+    id: "guides",
+    name: "Guides",
+    summary: "Read folders as guides with chapters and margin notes.",
+    when: "Opening a pinned guide on desktop",
+    detail:
+      "Right-click a folder and choose Pin as guide. Its Markdown files and one level of subfolders become pages and sections. Switch to Article for a quieter view. Turning Guides off keeps your files, shortcuts and reading positions.",
+  },
+  {
     id: "pdf",
     name: "PDF viewer",
     summary: "Open PDFs in the workspace.",
@@ -72,6 +80,7 @@ export default function PluginManager({ c }: { c: Controller }) {
   const enabled = (item: Item) => !disabled.has(item.id);
   const items = catalog.filter(
     (item) =>
+      (item.id !== "guides" || !c.w.state.mobile) &&
       (filter === "All" || (filter === "Enabled") === enabled(item)) &&
       (item.name + " " + item.summary + " " + item.when)
         .toLowerCase()

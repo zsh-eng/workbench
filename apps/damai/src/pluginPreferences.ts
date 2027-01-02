@@ -5,7 +5,7 @@ import type { PluginId } from "./plugins";
 // A mounted window owns its feature lifetimes until it closes or reloads.
 export type OptionalPlugin = Extract<
   PluginId,
-  "formatter" | "properties" | "pdf" | "zip" | "journal" | "hosted"
+  "formatter" | "properties" | "pdf" | "zip" | "journal" | "hosted" | "guides"
 >;
 const key = "damai.disabled-plugins.v1";
 const listeners = new Set<() => void>();

@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useState,
@@ -14,6 +16,7 @@ import { NativeSidebar } from "./shell/NativeSidebar";
 import { Drawer } from "./shell/Drawer";
 import { Phone } from "./shell/Phone";
 import { plugin } from "./plugins";
+import { usePluginEnabled } from "./pluginPreferences";
 import { syncNativeBindings } from "./design/bindings";
 import { android, applePalette, appleSidebar } from "./design/platform";
 import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
@@ -28,6 +31,19 @@ import { destination, Layers } from "./shell/Layer";
 import { defaultRail, type State } from "./shell/workspace";
 
 const loadJournal = plugin("journal", () => import("./journal/Journal"));
+const Guides = lazy(
+  plugin("guides", () =>
+    import("./guides/Guides").catch(() => ({
+      default: function Failed({ c }: { c: Controller }) {
+        useLayoutEffect(() => {
+          c.w.update({ guide: undefined });
+          c.w.notify("Couldn’t open Guides. Try reloading Damai.", true);
+        }, [c]);
+        return <></>;
+      },
+    })),
+  ),
+);
 
 // Keep the code split and the mounted workspace after first use. A tab
 // change shouldn't wait for a Suspense fallback's minimum display time.
@@ -213,7 +229,7 @@ function Footer({ c, state }: { c: Controller; state: State }) {
   const { hint, transfer } = state;
   return (
     <>
-      {!hint && !transfer && !state.journal && !state.layer && !state.drawer && (
+      {!hint && !transfer && !state.journal && !state.guide && !state.layer && !state.drawer && (
         <div {...stylex.props(s.status, state.mobile && s.phoneStatus)}>
           <SyncFailure c={c} />
         </div>
@@ -291,6 +307,12 @@ function Panels({
   children: ReactNode;
 }) {
   const { sidebar, mobile, drawer, zen } = state;
+  const [rail, setRail] = useState<HTMLDivElement | null>(null);
+  const parked = !!state.journal || !!state.guide;
+  const enabled = usePluginEnabled("guides");
+  useLayoutEffect(() => {
+    if (!enabled && state.guide) c.w.update({ guide: undefined });
+  }, [enabled, state.guide, c]);
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: state.width, h: 0 });
   useLayoutEffect(() => {
@@ -356,16 +378,16 @@ function Panels({
     >
       {visible.width && (
         <div {...stylex.props(s.rail)} style={{ width: leftWidth }}>
-          <FilePanel c={c} state={state} />
+          {state.guide ? (
+            <div ref={setRail} style={{ height: "100%" }} />
+          ) : (
+            <FilePanel c={c} state={state} />
+          )}
           {rule("width")}
         </div>
       )}
       <div {...stylex.props(s.content)}>
-        <div
-          {...stylex.props(s.panels, state.journal && s.parked)}
-          inert={!!state.journal}
-          aria-hidden={!!state.journal}
-        >
+        <div {...stylex.props(s.panels, parked && s.parked)} inert={parked} aria-hidden={parked}>
           <Panes
             c={c}
             state={state}
@@ -379,6 +401,11 @@ function Panels({
             </div>
           )}
         </div>
+        {state.guide && enabled && (
+          <Suspense fallback={null}>
+            <Guides c={c} state={state} guide={state.guide} rail={rail} />
+          </Suspense>
+        )}
         {children}
       </div>
     </div>
@@ -410,12 +437,14 @@ export function App({ c }: { c: Controller }) {
       );
   }, [dark, material, mobile]);
   useLayoutEffect(() => {
-    document.title = state.journal
-      ? "Journal — Damai"
-      : title
-        ? displayName(title) + " — Damai"
-        : "Damai";
-  }, [title, state.journal]);
+    document.title = state.guide
+      ? state.guide.root + " — Damai"
+      : state.journal
+        ? "Journal — Damai"
+        : title
+          ? displayName(title) + " — Damai"
+          : "Damai";
+  }, [title, state.journal, state.guide]);
   useLayoutEffect(() => c.mount(), [c]);
   useLayoutEffect(() => syncNativeBindings(settings.keymap), [settings.keymap]);
   const css = {
@@ -452,7 +481,7 @@ export function App({ c }: { c: Controller }) {
       style={css}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
-        if (state.journal) {
+        if (state.journal || state.guide) {
           e.preventDefault();
           return;
         }
@@ -465,7 +494,7 @@ export function App({ c }: { c: Controller }) {
       onDragEnd={() => drop(false)}
       onDropCapture={() => drop(false)}
       onDrop={(e) => {
-        if (state.journal) {
+        if (state.journal || state.guide) {
           e.preventDefault();
           return;
         }

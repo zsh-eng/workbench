@@ -9,7 +9,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, ChevronRight, FolderInput, MessageCircle, X } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, FolderInput, MessageCircle, X } from "lucide-react";
+import { usePluginEnabled } from "../pluginPreferences";
 import { SidebarLeft, Magnifier } from "@workbench/workspace-icons";
 import { t, d } from "../design/tokens.stylex";
 import { Icon, ui, Label } from "../design/ui";
@@ -95,6 +96,16 @@ const s = stylex.create({
     marginBottom: 10,
     color: t.ink,
   },
+  grouped: { marginBottom: 1 },
+  shortcuts: {
+    display: "flex",
+    flexDirection: "column",
+    maxHeight: "35%",
+    flexShrink: 0,
+    overflowY: "auto",
+    marginBottom: 10,
+    scrollbarWidth: "thin",
+  },
   folder: { color: t.ink },
   caret: { display: "inline-flex", width: 20, color: t.quiet, alignItems: "center", flexShrink: 0 },
   cursor: { boxShadow: "var(--tree-cursor)" },
@@ -133,6 +144,7 @@ const s = stylex.create({
 });
 // File actions belong to the notes workspace even when Journal is in front.
 function showNotes(c: Controller) {
+  if (c.w.state.guide) c.w.update({ guide: undefined });
   if (c.w.state.journal) c.run("journal.notes");
   return !c.w.state.journal;
 }
@@ -473,8 +485,18 @@ function SyncAlert({ c }: { c: Controller }) {
   );
 }
 
-export function Sidebar({ c, state }: { c: Controller; state: State }) {
+export function Sidebar({
+  c,
+  state,
+  children,
+}: {
+  c: Controller;
+  state: State;
+  children?: React.ReactNode;
+}) {
   const { mobile } = state;
+  const enabled = usePluginEnabled("guides");
+  const guides = enabled && !mobile ? state.guides : [];
   return (
     <aside {...stylex.props(s.pane)} aria-label="Files">
       <header {...stylex.props(ui.row, s.header, mobile && s.phoneHeader)}>
@@ -535,7 +557,12 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
       </header>
       {!mobile && (
         <button
-          {...stylex.props(s.item, s.journal, !!state.journal && s.selected)}
+          {...stylex.props(
+            s.item,
+            s.journal,
+            !!guides.length && s.grouped,
+            !!state.journal && s.selected,
+          )}
           aria-current={state.journal ? "page" : undefined}
           onClick={() => c.run("journal.open")}
         >
@@ -543,11 +570,38 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
           Journal
         </button>
       )}
-      {!mobile && state.vaultSearch ? (
-        <VaultSearch c={c} state={state} />
-      ) : (
-        <Files c={c} state={state} />
+      {!!guides.length && (
+        <div {...stylex.props(s.shortcuts)}>
+          {guides.map((root) => {
+            const label = root.split("/").at(-1)!;
+            const duplicate = guides.some(
+              (item) => item !== root && item.split("/").at(-1) === label,
+            );
+            return (
+              <button
+                key={root}
+                {...stylex.props(
+                  s.item,
+                  s.journal,
+                  s.grouped,
+                  state.guide?.root === root && s.selected,
+                )}
+                aria-current={state.guide?.root === root ? "page" : undefined}
+                onClick={() => c.openGuide(root)}
+              >
+                <BookOpen size={15} strokeWidth={1.7} aria-hidden />
+                <span {...stylex.props(ui.truncate)}>{duplicate ? root : label}</span>
+              </button>
+            );
+          })}
+        </div>
       )}
+      {children ??
+        (!mobile && state.vaultSearch ? (
+          <VaultSearch c={c} state={state} />
+        ) : (
+          <Files c={c} state={state} />
+        ))}
     </aside>
   );
 }

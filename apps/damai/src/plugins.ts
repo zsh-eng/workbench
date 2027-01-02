@@ -9,6 +9,7 @@ export const triggers = {
   properties: "markdown.frontmatter",
   pdf: "viewer.pdf",
   journal: "workspace.journal",
+  guides: "workspace.guides",
   standalone: "workspace.journal.recovery",
   zip: "export.zip",
   offline: "web.install",
