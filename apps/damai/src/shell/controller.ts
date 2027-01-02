@@ -1,3 +1,4 @@
+import { pluginEnabled } from "../pluginPreferences";
 import { formatEditor } from "../editor/format";
 import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
@@ -334,6 +335,18 @@ export class Controller extends Files {
       s = w.state,
       settings = s.settings;
     if (s.journal && journalLocked()) return;
+    if (
+      ((id === "journal.open" || (id === "view.journal" && !s.journal)) &&
+        !pluginEnabled("journal")) ||
+      (id === "vault.export" && !pluginEnabled("zip")) ||
+      (id.startsWith("editor.format") && !pluginEnabled("formatter"))
+    ) {
+      w.layer({ type: "preferences", page: "plugins" });
+      return;
+    }
+    // A parked draft with a failed save must remain reachable even if
+    // Journal has since been turned off. Only the mounted writer requests this.
+    if (id === "journal.recover") id = "journal.open";
     if (id === "view.journal" || id === "journal.notes" || id === "journal.open") {
       const next = id === "view.journal" ? !s.journal : id === "journal.open";
       if (next && opensNativeJournal()) {

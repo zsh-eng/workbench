@@ -35,7 +35,7 @@ type VaultResults = {
   failed?: boolean;
 };
 export type Profile = { id: string; name: string };
-export type Page = "writing" | "shortcuts" | "sync" | "vault";
+export type Page = "writing" | "shortcuts" | "sync" | "vault" | "plugins";
 export type Mode =
   | "open"
   | "search"

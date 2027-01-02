@@ -1,3 +1,4 @@
+import { usePluginEnabled } from "../pluginPreferences";
 import { plugin } from "../plugins";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
@@ -69,8 +70,22 @@ const Pdf = lazy(() =>
 );
 
 export function Asset({ entry, c, pane, tab }: AssetProps & { pane: string; tab: string }) {
+  const preview = usePluginEnabled("pdf");
   if (mime(entry.path) !== "application/pdf") return <Media entry={entry} c={c} />;
   const download = () => c.run("note.export", entry.id);
+  if (!preview)
+    return (
+      <div {...stylex.props(ui.empty, s.unknown)}>
+        <DocIcon path={entry.path} size={40} />
+        <p>PDF viewer is off.</p>
+        <Button onClick={download} xstyle={ui.outline}>
+          Download file
+        </Button>
+        <Button onClick={() => c.w.layer({ type: "preferences", page: "plugins" })}>
+          Manage plugins
+        </Button>
+      </div>
+    );
   return (
     <Suspense
       fallback={

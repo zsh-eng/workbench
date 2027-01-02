@@ -40,8 +40,14 @@ failure. WASM loads separately on first use.
    [folder browser test](scripts/check-folder-browser.ts) also checks requests
    during editing, external file changes and search.
 
-All code ships with Damai. There is no third-party script API or plugin
-settings screen. The managed web app schedules Workbox installation after
+All code ships with Damai. Open **Settings → Plugins** to search, filter
+and configure built-in tools. Select a row to see what loads the plugin.
+Choices apply immediately to this window and persist for future windows on
+this origin. Other open windows retain their settings until reloaded. The
+switches control access to features and do not evict cached code or erase
+data. Existing sync connections are managed under **Sync and agents**.
+Required storage modules have no off switch. There is no third-party script API.
+The managed web app schedules Workbox installation after
 page load, using idle time when available. It caches the entire build from
 the app origin so the first use of a feature can work offline. Caching alone
 does not start a plugin. Native apps bundle their resources. The loopback

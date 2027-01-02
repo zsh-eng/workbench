@@ -1,0 +1,320 @@
+/* Settings uses the same paper, type and hairlines as the workspace. */
+[data-preferences] {
+  --control-on: #464b4c;
+  --control-off: #dadcdc;
+  --active-row: rgba(30, 35, 34, 0.072);
+}
+html[data-theme="dark"] [data-preferences] {
+  --control-on: #c2c7c6;
+  --control-off: #4a4d4e;
+  --active-row: rgba(245, 250, 248, 0.085);
+}
+dialog:has(.pref-desktop) {
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 36px -12px #0002;
+}
+.pref-desktop {
+  width: min(744px, calc(100vw - 32px));
+  height: min(514px, calc(100dvh - 48px));
+  color: var(--ink);
+  --accent: var(--control-on);
+  --ring: color-mix(in srgb, var(--ink) 40%, transparent);
+  font: 400 13px/1.45 var(--sans);
+  letter-spacing: -0.012em;
+}
+.pref-body {
+  display: flex;
+  height: 100%;
+}
+.pref-rail {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 166px;
+  gap: 2px;
+  padding: 0 10px 14px;
+  background: color-mix(in srgb, var(--panel) 82%, var(--pop));
+  border-inline-end: 1px solid var(--border);
+  overflow: auto;
+}
+.pref-rail h2,
+.pref-heading h2 {
+  font-size: 14px;
+  font-weight: 580;
+  letter-spacing: -0.018em;
+}
+.pref-rail h2 {
+  padding: 0 10px;
+  line-height: 56px;
+}
+.pref-rail button {
+  height: 31px;
+  flex: none;
+  border-radius: 5px;
+  padding: 0 10px;
+  color: var(--muted);
+}
+.pref-rail button:hover,
+.pref-heading button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.pref-rail button[aria-pressed="true"] {
+  background: var(--active-row);
+  color: var(--ink);
+  font-weight: 530;
+}
+.pref-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 26px 24px;
+}
+.pref-heading {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  background: var(--pop);
+}
+.pref-heading button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 4px;
+  color: var(--faint);
+  margin-right: -10px;
+}
+.pref-heading button svg {
+  width: 15px;
+  height: 15px;
+}
+.pref-desktop [data-setting] {
+  min-height: 47px;
+}
+.pref-desktop [data-setting] [aria-pressed="true"] {
+  color: var(--ink);
+}
+.pref-desktop[data-preferences="sync"] .pref-main button[aria-pressed="true"] {
+  background: var(--active-row);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.pm {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.pm-toolbar,
+.pm-tabs,
+.pm-row,
+.pm-search,
+.pm-detail {
+  display: flex;
+  align-items: center;
+}
+.pm-toolbar {
+  gap: 12px;
+  height: 35px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.pm-search {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  order: -1;
+}
+.pm-search input {
+  height: 30px;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  outline-offset: 2px;
+}
+.pm-search input::placeholder {
+  color: var(--faint);
+}
+.pm-search button {
+  display: flex;
+  color: var(--faint);
+}
+.pm-tabs {
+  gap: 16px;
+  font-size: 12px;
+  color: var(--faint);
+  height: 100%;
+}
+.pm-tabs button {
+  height: 100%;
+  position: relative;
+}
+.pm-tabs button:hover,
+.pm-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.pm-tabs button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+  background: var(--ink);
+}
+.pm-row {
+  gap: 14px;
+  min-height: 63px;
+  border-bottom: 1px solid var(--border);
+}
+.pm-row:last-child {
+  border-bottom: 0;
+}
+.pm-open {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 11px 0;
+  cursor: pointer;
+}
+.pm-copy {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.pm-copy strong {
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--ink);
+}
+.pm-open:hover strong {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+.pm-switch,
+.pref-desktop [data-setting] [role="switch"] {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  flex: none;
+  background: var(--control-off);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.pm-switch::after {
+  content: "";
+  position: absolute;
+  inset: -10px -6px;
+}
+.pm-switch span,
+.pref-desktop [data-setting] [role="switch"] span {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  left: 2px;
+  top: 2px;
+  border-radius: 50%;
+  background: var(--pop);
+  box-shadow: 0 0 0 0.5px #1111;
+  transition: transform 0.13s;
+}
+.pm-switch[aria-checked="true"],
+.pref-desktop [data-setting] [role="switch"][aria-checked="true"] {
+  background: var(--control-on);
+}
+.pm-switch[aria-checked="true"] span,
+.pref-desktop [data-setting] [role="switch"][aria-checked="true"] span {
+  transform: translateX(12px);
+}
+.pm-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 52px 0;
+  color: var(--faint);
+}
+.pm-empty strong {
+  font-weight: 450;
+}
+.pm-empty button,
+.pm-back {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+.pm-back {
+  margin-block: 8px 18px;
+}
+.pm-detail {
+  gap: 12px;
+  margin-bottom: 5px;
+}
+.pm-detail h3 {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 570;
+}
+.pm-description {
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 58ch;
+}
+.pm dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 18px;
+  padding-block: 16px;
+  border-block: 1px solid var(--border);
+  margin-block: 16px;
+  font-size: 12px;
+}
+.pm dt {
+  color: var(--faint);
+}
+.pm dd {
+  margin: 0;
+}
+@media (max-width: 740px) {
+  .pm {
+    padding: 0 2px 24px;
+    font-size: 14px;
+  }
+  .pm-toolbar {
+    height: 42px;
+  }
+  .pm-tabs {
+    gap: 12px;
+  }
+  .pm-row {
+    min-height: 68px;
+  }
+  .pm-copy strong {
+    font-size: 14px;
+  }
+  .pm-switch {
+    height: 20px;
+    width: 34px;
+  }
+  .pm-switch span {
+    width: 16px;
+    height: 16px;
+  }
+  .pm-switch[aria-checked="true"] span {
+    transform: translateX(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-switch span,
+  .pm-switch {
+    transition: none;
+  }
+}

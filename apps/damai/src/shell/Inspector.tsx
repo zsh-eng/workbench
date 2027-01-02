@@ -8,6 +8,7 @@ import { android } from "../design/platform";
 import { displayName } from "../vault/records";
 import type { Entry } from "../vault/types";
 import { fileSize } from "./Asset";
+import { usePluginEnabled } from "../pluginPreferences";
 import { headerText, loadProperties } from "../editor/header";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
@@ -296,7 +297,8 @@ function NoteProperties({
   mobile: boolean;
 }) {
   const documents = c.w.documents;
-  const enabled = !mobile && !entry.asset;
+  const properties = usePluginEnabled("properties");
+  const enabled = properties && !mobile && !entry.asset;
   const text = useSyncExternalStore(
     (listener) =>
       enabled

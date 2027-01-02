@@ -15,7 +15,7 @@ test("settings pages share one modal, backdrop and keyboard focus", async ({ app
     }).observe(el, { attributes: true, attributeFilter: ["open"] });
   });
   const frame = await panel.boundingBox();
-  for (const name of ["Shortcuts", "Vaults", "Sync and agents", "Editor"]) {
+  for (const name of ["Shortcuts", "Plugins", "Vaults", "Sync and agents", "Editor"]) {
     const button = nav.getByRole("button", { name, exact: true });
     await button.focus();
     await key(app, "Enter");

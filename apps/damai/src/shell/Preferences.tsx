@@ -1,21 +1,16 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import * as stylex from "@stylexjs/stylex";
+import "./preferences.css";
+import { usePluginEnabled } from "../pluginPreferences";
 import {
-  Check,
-  ChevronRight,
-  File,
-  FolderOpen,
-  Keyboard,
-  Plus,
-  Laptop,
-  Moon,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Sun,
-  Type,
-  X,
-} from "lucide-react";
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import * as stylex from "@stylexjs/stylex";
+import { Check, ChevronRight, File, FolderOpen, Plus, RotateCcw, Search, X } from "lucide-react";
 import { Button, Icon, Keys, Label, keyNames, ui } from "../design/ui";
 import { android } from "../design/platform";
 import { Material } from "../design/Material";
@@ -36,58 +31,16 @@ import type { Controller } from "./controller";
 import { plugin } from "../plugins";
 import { fileSize } from "./Asset";
 
+const PluginManager = lazy(() =>
+  import("./PluginManager").catch(() => ({
+    default: () => (
+      <p role="alert">Couldn’t open the plugin manager. Reconnect and reload Damai to try again.</p>
+    ),
+  })),
+);
 const loadHosted = plugin("hosted", () => import("../vault/hosted"));
 
 const s = stylex.create({
-  root: {
-    // A percentage width lets long content resize the surrounding auto-sized dialog.
-    width: "min(706px,calc(100vw - 32px))",
-    height: "min(550px,85dvh)",
-    display: "flex",
-    flexDirection: "column",
-  },
-  header: {
-    paddingInline: 21,
-    height: 54,
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: t.border,
-    flexShrink: 0,
-  },
-  title: { fontSize: "15px", fontWeight: 600, letterSpacing: "-.024em" },
-  row: {
-    display: "flex",
-    flexGrow: 1,
-    minHeight: 0,
-    minWidth: 0,
-  },
-  nav: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "stretch",
-    flexShrink: 0,
-    width: 173,
-    gap: 3,
-    padding: 10,
-    backgroundColor: t.panel,
-    borderRightWidth: 1,
-    borderRightStyle: "solid",
-    borderRightColor: t.border,
-  },
-  navItem: {
-    minHeight: 33,
-    whiteSpace: "nowrap",
-    color: t.muted,
-    "@media (pointer:coarse)": { fontSize: "14px" },
-  },
-  content: {
-    overflow: "auto",
-    padding: "16px 23px 34px",
-    overscrollBehavior: "contain",
-    minWidth: 0,
-    flexGrow: 1,
-  },
   label: { fontSize: d.small, fontWeight: 520, color: t.faint, marginTop: 16, marginBottom: 3 },
   line: {
     display: "flex",
@@ -155,7 +108,7 @@ const s = stylex.create({
   },
   search: {
     position: "sticky",
-    top: -16,
+    top: 56,
     zIndex: 2,
     minHeight: 46,
     gap: 8,
@@ -202,10 +155,11 @@ const s = stylex.create({
 });
 type Props = { c: Controller; state: State; page: Page };
 const pages = [
-  ["writing", "Editor", Type],
-  ["shortcuts", "Shortcuts", Keyboard],
-  ["vault", "Vaults", FolderOpen],
-  ["sync", "Sync and agents", RefreshCw],
+  ["writing", "Editor"],
+  ["shortcuts", "Shortcuts"],
+  ["plugins", "Plugins"],
+  ["vault", "Vaults"],
+  ["sync", "Sync and agents"],
 ] as const;
 function Group({ mobile, children }: { mobile: boolean; children: ReactNode }) {
   return mobile ? (
@@ -234,6 +188,7 @@ function Setting({
 }) {
   return (
     <div
+      data-setting={mobile ? undefined : label}
       {...stylex.props(
         mobile ? [p.cell, android ? p.mdCell : p.hairline, p.wrap, stack && p.stack] : s.line,
       )}
@@ -251,11 +206,11 @@ function Writing({ c, state: { settings, mobile } }: Props) {
   const w = c.w;
   const themes = (
     [
-      ["system", "System", Laptop],
-      ["light", "Light", Sun],
-      ["dark", "Dark", Moon],
+      ["system", "System"],
+      ["light", "Light"],
+      ["dark", "Dark"],
     ] as const
-  ).map(([theme, name, Symbol]) => {
+  ).map(([theme, name]) => {
     const selected = theme === settings.theme;
     return (
       <button
@@ -283,10 +238,7 @@ function Writing({ c, state: { settings, mobile } }: Props) {
             {name}
           </>
         ) : (
-          <>
-            <Symbol size={14} />
-            <span>{name}</span>
-          </>
+          name
         )}
       </button>
     );
@@ -827,6 +779,7 @@ function ConnectionForm({
   const action = mobile ? p.button : ui.outline;
   const primary = mobile ? [p.button, p.primary] : ui.primary;
   const { binding, phase, message } = connection;
+  const hostedSetup = usePluginEnabled("hosted");
   const native = window.damaiNative,
     local = native?.hubOrigin ?? location.origin;
   const [url, change] = useState(binding?.origin ?? local);
@@ -942,9 +895,10 @@ function ConnectionForm({
           <>
             {!native && !binding && (
               <div {...stylex.props(ui.row, s.wrap)}>
-                {["Local hub", "Workbench"].map((name, index) => (
+                {(hostedSetup ? ["Local hub", "Workbench"] : ["Local hub"]).map((name, index) => (
                   <Button
                     key={name}
+                    aria-pressed={cloud === !!index}
                     xstyle={cloud === !!index ? primary : action}
                     disabled={busy}
                     onClick={() => {
@@ -1218,7 +1172,10 @@ export function Preferences(props: Props) {
   } = props;
   return (
     <div
-      {...stylex.props(mobile ? [ui.col, p.phone, android && p.material] : s.root)}
+      {...(mobile
+        ? stylex.props(ui.col, p.phone, android && p.material)
+        : { className: "pref-desktop" })}
+      data-preferences={page}
       style={mobile && !android ? { font: "-apple-system-body" } : undefined}
     >
       {mobile ? (
@@ -1239,39 +1196,51 @@ export function Preferences(props: Props) {
           </button>
           <h2 {...stylex.props(p.title, android && p.appTitle)}>Settings</h2>
         </header>
-      ) : (
-        <header {...stylex.props(ui.row, s.header)}>
-          <h2 {...stylex.props(s.title, ui.fill)}>Settings</h2>
-          <Icon label="Close settings" icon={X} onClick={c.dismiss} />
-        </header>
-      )}
-      <div {...stylex.props(mobile ? [ui.col, ui.fill, !android && p.iosType] : s.row)}>
+      ) : null}
+      <div
+        {...(mobile
+          ? stylex.props(ui.col, ui.fill, !android && p.iosType)
+          : { className: "pref-body" })}
+      >
         <nav
-          {...stylex.props(mobile ? [p.nav, android && p.tabs] : s.nav)}
+          {...(mobile ? stylex.props(p.nav, android && p.tabs) : { className: "pref-rail" })}
           aria-label="Preferences"
         >
-          {pages.map(([key, name, Symbol]) => (
+          {!mobile && <h2>Settings</h2>}
+          {pages.map(([key, name]) => (
             <button
               type="button"
               key={key}
               {...stylex.props(
                 mobile
                   ? [p.tab, android && p.mdTab, key === page && (android ? p.ink : p.selected)]
-                  : [ui.listItem, s.navItem, key === page && ui.selected],
+                  : null,
               )}
+              data-section={key}
               onClick={() => c.w.layer({ type: "preferences", page: key })}
               aria-pressed={key === page}
               aria-label={name}
             >
-              {!mobile && <Symbol size={15} aria-hidden />}
               <span {...stylex.props(mobile && android && key === page && p.indicator)}>
                 {key === "sync" && mobile ? "Sync" : name}
               </span>
             </button>
           ))}
         </nav>
-        <div key={page} {...stylex.props(mobile ? p.content : s.content)}>
-          {page === "writing" ? (
+        <div key={page} {...(mobile ? stylex.props(p.content) : { className: "pref-main" })}>
+          {!mobile && (
+            <header className="pref-heading">
+              <h2>{pages.find(([key]) => key === page)?.[1]}</h2>
+              <button type="button" aria-label="Close settings" onClick={c.dismiss}>
+                <X size={18} />
+              </button>
+            </header>
+          )}
+          {page === "plugins" ? (
+            <Suspense fallback={<p role="status">Opening plugins…</p>}>
+              <PluginManager c={c} />
+            </Suspense>
+          ) : page === "writing" ? (
             <Writing {...props} />
           ) : page === "shortcuts" ? (
             <Shortcuts {...props} />

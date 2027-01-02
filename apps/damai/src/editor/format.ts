@@ -1,3 +1,4 @@
+import { pluginEnabled } from "../pluginPreferences";
 import { header } from "./header";
 import { syntaxTree } from "@codemirror/language";
 import { isolateHistory } from "@codemirror/commands";
@@ -44,6 +45,7 @@ const loadFormatter = plugin("formatter", () => import("./formatter"));
 const active = new WeakSet<EditorView>();
 
 export async function formatEditor(view: EditorView, block: boolean) {
+  if (!pluginEnabled("formatter")) throw Error("Turn on Formatter in Settings → Plugins.");
   if (active.has(view) || view.state.readOnly || view.composing) return;
   const { state } = view;
   const yaml = state.field(header, false);

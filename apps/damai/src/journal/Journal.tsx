@@ -296,7 +296,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
       // A short edit, a new message and a Markdown document may all
       // have their own writer, even when none is currently visible.
       if (document && !(await document.leaveTo())) {
-        if (current()) c?.run("journal.open");
+        if (current()) c?.run("journal.recover");
         return false;
       }
       for (const composer of [revision, message]) {
@@ -311,7 +311,7 @@ function Workspace({ c, state, keyboard, db, retryNotes, fault }: Props & { db: 
             find(false);
             filter((k) => (k === "document" ? undefined : k));
             if (composer === message) change(undefined);
-            c?.run("journal.open");
+            c?.run("journal.recover");
             error(describe(e));
           }
           return false;

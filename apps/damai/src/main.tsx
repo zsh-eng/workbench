@@ -39,6 +39,7 @@ async function start() {
   const w = await Workspace.open();
   clearTimeout(delay);
   const c = new Controller(w);
+  if (location.hash === "#plugins") w.layer({ type: "preferences", page: "plugins" });
   root.render(<App c={c} />);
   if (
     w.vault.replica &&
