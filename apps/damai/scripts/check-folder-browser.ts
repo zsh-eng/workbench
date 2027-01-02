@@ -156,6 +156,39 @@ for (const engine of [chromium, webkit]) {
       "damai.plugin.properties",
       "damai.plugin.journal",
     ]);
+    // Exercise actual folder watches, including asset-only edits and a page
+    // whose restored position is unreachable until its image is decoded.
+    const book = join(root, "Guide");
+    mkdirSync(book);
+    const art = join(book, "tall.svg");
+    const picture = (height: number) =>
+      '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="' +
+      height +
+      '"><rect width="120" height="120"/></svg>';
+    writeFileSync(art, picture(2400));
+    const index = join(book, "index.md");
+    writeFileSync(index, "# Heights\n\n![Scale](tall.svg)\n\n## Bottom\n\nNotes.");
+    await page.getByRole("treeitem", { name: "Guide", exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Pin as guide" }).click();
+    const image = page.locator(".guide img");
+    // WebKit reports resolved SVG dimensions, Chromium intrinsic ones.
+    const ratio = () => image.evaluate((el) => el.clientHeight / el.clientWidth);
+    await expect.poll(ratio).toBeCloseTo(4, 2);
+    const scroll = page.locator(".guide-scroll");
+    await scroll.evaluate((el) => (el.scrollTop = 1100));
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(1100);
+    await button(page, "Back to notes").click();
+    await button(page, "Guide").click();
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(1100);
+    writeFileSync(art, picture(1800));
+    await expect.poll(ratio).toBeCloseTo(3, 2);
+    await button(page, "Article").click();
+    writeFileSync(index, "# Changed\n\n## New heading");
+    await expect(button(page, "New heading")).toBeVisible();
+    unlinkSync(index);
+    await expect(page.locator(".guide-empty")).toBeVisible();
+    await expect(button(page, "New heading")).toHaveCount(0);
+    assert((await activated()).includes("damai.plugin.guides"));
     assert(!requests.some((r) => r.includes(service.access)));
     assert.deepEqual(
       requests.filter((r) => /^https?:/.test(r) && new URL(r).origin !== service.url),
@@ -172,6 +205,7 @@ for (const engine of [chromium, webkit]) {
       properties: true,
       inlineNaming: true,
       journalIsolation: true,
+      guides: true,
     });
   } finally {
     await browser.close();

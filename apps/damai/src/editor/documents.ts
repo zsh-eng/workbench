@@ -529,6 +529,11 @@ export class Documents {
     }
     return recovered;
   }
+  // Read an unsaved draft without allocating an editor buffer for every page.
+  readingText(entry: Entry) {
+    const buffer = this.buffers.get(entry.id);
+    return buffer?.busy || buffer?.open ? buffer.doc.toString() : entry.text;
+  }
   get(entry: Entry) {
     let buffer = this.buffers.get(entry.id);
     if (!buffer) {

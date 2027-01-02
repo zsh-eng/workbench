@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 636 227" fill="none" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" color="#3f5557" style="background:#f6f8f7">
+<title>Reading Alice before the transfer and Ben and Carmen after it gives an impossible total of $340.</title>
+<style>
+@media (prefers-color-scheme: dark) {
+  svg { background: #1e2222 !important; color: #c1d2d1 }
+  [fill="#b75426"] { fill: #ffab77 }
+  [stroke="#b75426"], [stroke="#bf6335"] { stroke: #ffab77 }
+  [stroke="#117b75"] { stroke: #8dcebf; fill: #8dcebf }
+}
+</style>
+<defs><pattern id="paper" x="0" y="0" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".75" fill="currentColor" opacity=".17"/></pattern></defs>
+<rect width="636" height="227" rx="9" fill="currentColor" opacity=".045"/>
+<rect width="636" height="227" rx="9" fill="url(#paper)"/>
+<g stroke="currentColor" opacity=".32"><path d="M114 60H587M114 112H587M114 164H587"/><path d="M311 38V185" stroke-dasharray="3 4"/><path d="M114 203H587l-5 -4m5 4 -5 4"/></g>
+<g fill="currentColor"><text x="27" y="65">Alice</text><text x="27" y="117">Ben</text><text x="27" y="169">Carmen</text><text x="27" y="207" font-size="12">Time</text><text x="311" y="25" text-anchor="middle" font-size="13">$40 transfer</text></g>
+<g stroke="#117b75" fill="#117b75" stroke-width="1.4"><path d="M156 60H311V112H358" fill="none" stroke-dasharray="4 4" opacity=".55"/><circle cx="310.5" cy="60" r="3"/><circle cx="310.5" cy="112" r="3"/></g>
+<path d="M155 60C277 60 263 112 386 112S434 164 526 164" stroke="#bf6335" stroke-width="2.25" stroke-linecap="round" stroke-dasharray="1.6 5"/>
+<g fill="#b75426" stroke="#b75426"><circle cx="155" cy="60" r="5"/><circle cx="386" cy="112" r="5"/><circle cx="526" cy="164" r="5"/><g fill="none" opacity=".23" stroke-width="6"><circle cx="155" cy="60" r="8"/><circle cx="386" cy="112" r="8"/><circle cx="526" cy="164" r="8"/></g></g>
+<g font-weight="550" text-anchor="middle"><g fill="#b75426"><text x="155" y="43">$100</text><text x="386" y="95">$140</text><text x="526" y="147">$100</text></g><g fill="currentColor" opacity=".75"><text x="526" y="43">$60</text><text x="155" y="95">$100</text><text x="155" y="147">$100</text></g></g>
+</svg>

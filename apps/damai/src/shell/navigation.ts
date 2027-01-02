@@ -375,6 +375,7 @@ export class Navigation {
       this.w.notify("File is in Trash.");
       return;
     }
+    if (state.guide) this.w.update({ guide: undefined });
     const target = opts.pane ?? state.layout.focused;
     if (opts.side) {
       const next = split(state.layout, opts.side, file, target);

@@ -32,6 +32,29 @@ const leaders: Record<string, string> = {
   x: "pane.close",
 };
 export class Controller extends Files {
+  openGuide(root: string) {
+    const { w } = this;
+    if (w.state.mobile || !pluginEnabled("guides") || (w.state.journal && journalLocked())) return;
+    if (w.state.journal) this.run("journal.notes");
+    if (w.state.journal) return;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.stopLeader();
+    w.update({
+      guide: { root },
+      layer: undefined,
+      drawer: undefined,
+      zen: false,
+      vaultSearch: undefined,
+    });
+  }
+  leaveGuide() {
+    const guide = this.w.state.guide;
+    if (!guide) return;
+    this.w.update({
+      guide: guide.article ? { ...guide, article: false, fragment: undefined } : undefined,
+    });
+    if (!guide.article) this.resumeVim();
+  }
   private leader = false;
   private hintTimer?: number;
   private cancelTimer?: number;
@@ -105,7 +128,7 @@ export class Controller extends Files {
       if (cmd.needs && (!entry || entry.deleted || (cmd.needs === "note" && entry.kind !== "note")))
         return [];
       if (
-        this.w.state.journal &&
+        (this.w.state.journal || this.w.state.guide) &&
         (cmd.needs ||
           cmd.id.startsWith("editor.") ||
           cmd.id.startsWith("pane.") ||
@@ -166,6 +189,7 @@ export class Controller extends Files {
   private back = (e: Event) => {
     const { state } = this.w;
     if (state.layer) this.dismiss();
+    else if (state.guide) this.leaveGuide();
     else if (state.journal) {
       if (journalLocked()) {
         e.preventDefault();
@@ -224,6 +248,30 @@ export class Controller extends Files {
   private keydown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || composingKey(e)) return;
     const { state: s } = this.w;
+    if (s.guide && !s.layer) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (!e.repeat) this.leaveGuide();
+      } else if (e.ctrlKey || e.metaKey) {
+        const id = matchChord(s.settings, chordOf(e));
+        if (
+          id &&
+          [
+            "view.journal",
+            "view.sidebar",
+            "view.commands",
+            "view.quickOpen",
+            "view.settings",
+            "view.search",
+            "view.theme",
+          ].includes(id)
+        ) {
+          e.preventDefault();
+          if (!e.repeat) this.run(id);
+        }
+      }
+      return;
+    }
     if (s.journal && !s.layer) {
       if (e.ctrlKey || e.metaKey) {
         const id = matchChord(s.settings, chordOf(e));
@@ -387,6 +435,13 @@ export class Controller extends Files {
       s = w.state,
       settings = s.settings;
     if (!this.available(id) || (s.journal && journalLocked())) return;
+    if (
+      s.guide &&
+      !["view.sidebar", "view.commands", "view.quickOpen", "view.theme", "view.system"].includes(id)
+    ) {
+      if (registry.get(id)?.needs || /^(editor|pane|tab|focus|history)\./.test(id)) return;
+      w.update({ guide: undefined });
+    }
     if (
       ((id === "journal.open" || (id === "view.journal" && !s.journal)) &&
         !pluginEnabled("journal")) ||

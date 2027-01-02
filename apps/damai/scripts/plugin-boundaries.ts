@@ -3,6 +3,7 @@ import type { Plugin } from "vite";
 // Check the emitted graph, including shared chunks and re-exports. Checking
 // the source for import() alone misses an eager import via another module.
 const optional = [
+  /\/src\/guides\//,
   /\/node_modules\/(?:loro-crdt|yaml|fflate|katex|pele|pdfjs-dist|workbox-window)\//,
   /\/src\/vault\/(?:store|web-engine|hosted(?:-auth)?)\.ts$/,
   /\/src\/(?:editor\/(?:formatter|PropertyPreview|Properties|frontmatter)|shell\/Pdf|journal\/(?:Journal|Standalone|store|Files|vault|projection))\.tsx?$/,

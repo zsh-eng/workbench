@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 305">
+<title>First light over the channel</title>
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#789aa6"/><stop offset=".55" stop-color="#e8c6a7"/><stop offset="1" stop-color="#ffcb85"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#94a5a1"/><stop offset="1" stop-color="#325565"/></linearGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0H760V200H0z"/>
+<circle fill="#fff0bf" cx="515" cy="129" r="33"/>
+<path fill="#998c7f" d="M0 144l90 5 51 13 40 -1 130 23 17 -3 99 9 73 -2 97 -14 36 -9 33 -2 94 -12V200H0"/>
+<path fill="#5e7275" d="M0 164l50 5 125 7 64 14 49 -1 113 10 165 -7 95 -16 99 -4V200H0"/>
+<path fill="url(#sea)" d="M0 197H760V305H0z"/>
+<path fill="#fdce92" opacity=".85" d="M480 197h69l-25 4 44 3 -68 2 67 5 -96 1 66 4 -52 2 85 6 -109 -1 78 -7 -99 -4 57 -2 -39 -4 42 -2zM489 230h79l-102 3zM535 244h-95l65 -3zM430 253h150l-78 3z"/>
+<g fill="#233e48"><path d="M259 215h92l-13 9h-67zM279 209h51v6h-51zM283 203h39v3h-39zM289 205h2v6h-2zM317 205h2v6h-2zM299 198h3v6h-3z"/><path d="M0 207l32 4 24 12 19 -3 22 17 58 12 20 15 20 -1 72 42H0z"/></g>
+<path stroke="#fff4ce" opacity=".55" fill="none" d="M159 231l118 -7 -65 11M342 224l16 1M384 247h-90M158 210h-55M745 216H635"/>
+<path fill="none" stroke="#273841" stroke-width="1.6" d="M186 85q6 -4 12 3 2 -7 10 -7M228 70q4 -2 7 3 2 -5 8 -5M246 106q6 -4 9 2 2 -6 9 -6"/>
+<rect width="760" height="305" opacity=".14" filter="url(#grain)"/>
+</svg>

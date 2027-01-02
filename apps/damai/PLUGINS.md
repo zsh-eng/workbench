@@ -18,6 +18,7 @@ failure. WASM loads separately on first use.
 | Select Workbench sync       | Local provider and sign-in code. A connection still requires an explicit action                                         |
 | Format a note or fence      | Start the Oxfmt worker, reuse one idle worker after completion                                                          |
 | Open a PDF                  | PDF viewer and rendering resources                                                                                      |
+| Open a guide                | Load the article reader and folder outline on demand. Read Markdown and attachments from the current vault.             |
 | Open a note with properties | Share the YAML editor between the note and inspector                                                                    |
 | Render math or a diagram    | Existing on-demand KaTeX and Pele imports in the shared Markdown renderer                                               |
 | Export ZIP                  | ZIP writer and pass-through entries                                                                                     |

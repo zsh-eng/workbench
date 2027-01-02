@@ -7,7 +7,7 @@ test("search, filter and inspect plugins without activating them", async ({ app 
   await panel.getByRole("button", { name: "Plugins", exact: true }).click();
   const search = panel.getByRole("textbox", { name: "Search plugins" });
   const rows = panel.getByRole("switch");
-  await expect(rows).toHaveCount(6);
+  await expect(rows).toHaveCount(7);
   await search.fill("pdf");
   await expect(rows).toHaveCount(1);
   await panel.getByRole("button", { name: "PDF viewer details" }).click();
@@ -32,7 +32,7 @@ test("search, filter and inspect plugins without activating them", async ({ app 
     await app.evaluate(() =>
       performance
         .getEntriesByType("measure")
-        .filter((e) => /^damai\.plugin\.(pdf|formatter|hosted|zip|journal)$/.test(e.name)),
+        .filter((e) => /^damai\.plugin\.(pdf|formatter|hosted|zip|journal|guides)$/.test(e.name)),
     ),
   ).toHaveLength(0);
 });

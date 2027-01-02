@@ -116,6 +116,25 @@ Space then `|` to split right, or Space then `-` to split below. Use `zz` to
 center the current line and `yy` to copy a line. A brief flash marks the copy.
 Check **Settings → Shortcuts** for remapping and conflicting bindings.
 
+### Guides
+
+On desktop, right-click a folder and choose **Pin as guide**. Its shortcut
+appears below Journal. The guide lists Markdown files at the root and
+groups pages one folder down. A folder's `index.md` comes first. Other
+pages sort by optional numeric `order`, then by title. The title comes
+from YAML `title`, the opening H1 or the filename. Optional `created` and
+`updated` dates use YYYY-MM-DD.
+
+**Article** replaces the file list with the current page's headings.
+Escape returns to Guide, then to Notes. **Edit note** opens the original.
+Unpinning removes the shortcut and leaves every file in place. Pins and
+reading positions are local to this browser and vault.
+
+To preview the [sample folders](examples/guides) in an isolated local
+vault, run `VITE_DAMAI_GUIDES_DEMO=1 bun run dev:damai` from the repo root
+and open `http://localhost:5277/?guides`. Only builds with that flag include
+the sample loader.
+
 ### Note properties
 
 Live preview shows YAML frontmatter next to the first heading. A single

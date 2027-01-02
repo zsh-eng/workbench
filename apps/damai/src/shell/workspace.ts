@@ -103,6 +103,8 @@ export type State = {
   drawer?: "left" | "right";
   zen: boolean;
   journal?: boolean;
+  guides: string[];
+  guide?: { root: string; file?: string; article?: boolean; fragment?: string };
   journalOverlay?: boolean;
   mobile: boolean;
   width: number;
@@ -233,6 +235,9 @@ function initial(vault: NotesBackend, first?: string): State {
     layout,
     settings,
     sidebar,
+    guides: [...new Set(strings(readView("localStorage", "damai.guides." + vault.key), []))].filter(
+      Boolean,
+    ),
     detail,
     recents: strings(prior.recents, pins).filter(exists),
     width: window.innerWidth,
@@ -451,6 +456,7 @@ export class Workspace {
     if (this.version.width !== window.innerWidth || mobile !== this.version.mobile)
       this.update({
         mobile,
+        guide: mobile ? undefined : this.state.guide,
         width: window.innerWidth,
         vaultSearch: mobile ? undefined : this.version.vaultSearch,
         drawer:
@@ -556,6 +562,22 @@ export class Workspace {
   };
   sidebar(patch: Partial<Sidebar>) {
     this.update({ sidebar: { ...this.version.sidebar, ...patch } });
+  }
+  pinGuide(root: string, pin: boolean) {
+    const key = "damai.guides." + this.vault.key;
+    const pins = new Set(strings(readView("localStorage", key), this.state.guides));
+    if (pin) pins.add(root);
+    else pins.delete(root);
+    const guides = [...pins];
+    this.update({
+      guides,
+      ...(!pin && this.state.guide?.root === root ? { guide: undefined } : {}),
+    });
+    try {
+      localStorage.setItem(key, JSON.stringify(guides));
+    } catch {
+      this.notify("Couldn’t save guide shortcuts.", true);
+    }
   }
   settings(patch: Settings) {
     this.update({ settings: { ...this.version.settings, ...validateSettings(patch) } });

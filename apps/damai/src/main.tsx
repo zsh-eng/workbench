@@ -51,6 +51,11 @@ async function start() {
     const vault = await FolderVault.connect(desktopFolder(mount));
     w = await Workspace.openBackend(vault, { id: vault.key, name: vault.label });
     attachDesktop(w);
+  } else if (
+    import.meta.env.VITE_DAMAI_GUIDES_DEMO === "1" &&
+    new URLSearchParams(location.search).has("guides")
+  ) {
+    w = await (await import("./guides/demo")).openDemo();
   } else w = await Workspace.open();
   clearTimeout(delay);
   const c = new Controller(w);
