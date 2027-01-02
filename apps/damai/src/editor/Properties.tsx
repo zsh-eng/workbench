@@ -81,11 +81,11 @@ const s = stylex.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 4,
-    minHeight: 27,
+    minHeight: 26,
   },
   action: {
     display: "inline-flex",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 6,
     fontSize: d.small,
     lineHeight: "18px",
@@ -121,7 +121,9 @@ const s = stylex.create({
     minWidth: 0,
   },
   sideLabel: { fontSize: d.small, paddingBlock: "0 1px", gap: 6 },
-  icon: { marginTop: 3, flexShrink: 0 },
+  // Keep the icon on the first line when a name or tag wraps. Labels,
+  // actions and values have different line heights.
+  icon: { display: "inline-flex", height: "1lh", alignItems: "center", flexShrink: 0 },
   field: { minWidth: 0, flexGrow: 1 },
   value: {
     display: "block",
@@ -151,7 +153,7 @@ const s = stylex.create({
   muted: { color: t.faint },
   tag: {
     display: "inline-flex",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 4,
     color: t.accent,
     marginInlineEnd: 12,
@@ -164,6 +166,14 @@ const s = stylex.create({
   code: { fontFamily: d.mono, fontSize: d.small },
   more: { marginBlockStart: 4 },
 });
+function LineIcon({ glyph: Glyph, size = 14 }: { glyph: LucideIcon; size?: number }) {
+  return (
+    <span aria-hidden {...stylex.props(s.icon)}>
+      <Glyph size={size} strokeWidth={1.7} />
+    </span>
+  );
+}
+
 type Meta = [string, LucideIcon];
 const labels = new Map<string, Meta>([
   ["creationdate", ["Created", CalendarDays]],
@@ -239,7 +249,7 @@ function display(p: Property): ReactNode {
       const Glyph = tagGlyph(item);
       return (
         <span key={i} {...stylex.props(s.tag)}>
-          <Glyph aria-hidden size={13} strokeWidth={1.7} />
+          <LineIcon glyph={Glyph} size={13} />
           <span>{item.replace(/^#/, "")}</span>
         </span>
       );
@@ -455,7 +465,7 @@ export function Properties({ meta, ...target }: Target & { meta: Frontmatter }) 
           {...stylex.props(s.row, single && s.compact, side && s.sideRow)}
         >
           <div {...stylex.props(s.label, side && s.sideLabel)} title={p.path.join(".")}>
-            <Glyph size={14} strokeWidth={1.65} aria-hidden {...stylex.props(s.icon)} />
+            <LineIcon glyph={Glyph} />
             {label}
           </div>
           <Value property={p} label={label} {...target} />
@@ -466,7 +476,7 @@ export function Properties({ meta, ...target }: Target & { meta: Frontmatter }) 
               onClick={reveal}
               {...stylex.props(s.action, s.source)}
             >
-              <CodeXml size={14} />
+              <LineIcon glyph={CodeXml} />
             </button>
           )}
         </div>
@@ -496,11 +506,11 @@ export function Properties({ meta, ...target }: Target & { meta: Frontmatter }) 
             aria-expanded={!fold}
             onClick={() => toggle(!fold)}
           >
-            {fold ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+            <LineIcon glyph={fold ? ChevronRight : ChevronDown} size={13} />
             {isBook ? "Kindle" : side ? "Frontmatter" : "Properties"}
           </button>
           <button type="button" onClick={reveal} {...stylex.props(s.action, s.source)}>
-            <CodeXml size={14} />
+            <LineIcon glyph={CodeXml} />
             YAML
           </button>
         </div>
@@ -516,7 +526,7 @@ export function Properties({ meta, ...target }: Target & { meta: Frontmatter }) 
                 aria-expanded={more}
                 onClick={() => expand(!more)}
               >
-                {more ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                <LineIcon glyph={more ? ChevronDown : ChevronRight} size={12} />
                 {more
                   ? "Hide details"
                   : secondary.length === 1

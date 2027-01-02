@@ -154,3 +154,54 @@ test("split edits, whole-note formatting and reopening preserve literal YAML", a
   await app.reload();
   await expect(app.locator(".cm-content").filter({ hasText: "books" }).first()).toBeVisible();
 });
+
+test("icons stay beside the first line of wrapped properties and tags", async ({ app }) => {
+  const tag =
+    "distributed-systems-and-database-internals-for-an-advanced-programming-course-with-a-very-long-tag";
+  await addNote(
+    app,
+    "Alignment",
+    [
+      "---",
+      "creation date: 2026-12-31 02:32",
+      "a property name that takes several lines: text",
+      "tags: [javascript, " + tag + "]",
+      "id: example",
+      "---",
+      "# Alignment",
+      "",
+      "Body",
+    ].join("\n"),
+  );
+  await key(app, "Mod+Shift+b");
+  await app
+    .getByRole("complementary", { name: "Note details" })
+    .getByRole("button", { name: "Properties", exact: true })
+    .click();
+  const panels = app.locator("[data-properties]");
+  await expect(panels).toHaveCount(2);
+  await app.evaluate(() => document.fonts.ready);
+  for (const zoom of [1, 1.25, 1.5, 2]) {
+    const samples = await panels.evaluateAll((groups, scale) => {
+      return groups.map((group) => {
+        (group as HTMLElement).style.zoom = String(scale);
+        return Array.from(group.querySelectorAll("svg"), (svg) => {
+          let parent = svg.parentElement!;
+          while (!parent.textContent?.trim() && parent !== group) parent = parent.parentElement!;
+          const text = document.createTreeWalker(parent, NodeFilter.SHOW_TEXT).nextNode()!;
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const lines = range.getClientRects();
+          const icon = svg.getBoundingClientRect();
+          const delta = icon.top + icon.height / 2 - lines[0].top - lines[0].height / 2;
+          return { label: text.textContent, lines: lines.length, offset: Math.abs(delta) / scale };
+        });
+      });
+    }, zoom);
+    for (const rows of samples) {
+      expect(rows.find((r) => r.label === tag)?.lines).toBeGreaterThan(1);
+      for (const row of rows)
+        expect(row.offset, row.label + " at " + zoom + "×").toBeLessThanOrEqual(1);
+    }
+  }
+});
