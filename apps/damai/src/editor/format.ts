@@ -45,7 +45,16 @@ let idle: Worker | undefined;
 let started = false;
 
 function createWorker() {
-  started = true;
+  if (!started) {
+    // Keep the worker across resizes and back/forward cache visits. The
+    // mobile breakpoint can detach the warm-up effect before pagehide.
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
+      idle?.terminate();
+      idle = undefined;
+    });
+    started = true;
+  }
   return new Worker(new URL("./format.worker.ts", import.meta.url), { type: "module" });
 }
 
@@ -65,6 +74,7 @@ function release(worker: Worker) {
 export function warmFormatter() {
   if (started) return;
   const start = () => {
+    detach();
     if (started) return;
     try {
       release(createWorker());
@@ -72,12 +82,27 @@ export function warmFormatter() {
       // An explicit command can retry and report a startup failure.
     }
   };
+  let cancel: () => void;
   if (window.requestIdleCallback) {
     const id = window.requestIdleCallback(start, { timeout: 2000 });
-    return () => window.cancelIdleCallback(id);
+    cancel = () => window.cancelIdleCallback(id);
+  } else {
+    const timer = window.setTimeout(start, 300);
+    cancel = () => window.clearTimeout(timer);
   }
-  const timer = window.setTimeout(start, 300);
-  return () => window.clearTimeout(timer);
+  // WebKit can invoke a pending timer between beforeunload and pagehide,
+  // after its module loader has already begun shutting down.
+  function detach() {
+    window.removeEventListener("beforeunload", stop);
+    window.removeEventListener("pagehide", stop);
+  }
+  function stop() {
+    detach();
+    cancel();
+  }
+  window.addEventListener("beforeunload", stop);
+  window.addEventListener("pagehide", stop);
+  return stop;
 }
 
 function request(data: FormatRequest): Promise<FormatResult> {

@@ -249,3 +249,41 @@ test("widening a narrow Mac window warms the engine without a format command", a
   await app.setViewportSize({ width: 1240, height: 800 });
   await expect.poll(() => workers().length).toBe(1);
 });
+
+test("the warm formatter survives a cached visit and stops on document replacement", async ({
+  app,
+}) => {
+  const workers = () => app.workers().filter((w) => w.url().includes("format.worker"));
+  await expect.poll(() => workers().length).toBe(1);
+  const engine = workers()[0];
+  await app.setViewportSize({ width: 640, height: 820 });
+  await expect(app.locator('[data-platform="ios"]').first()).toBeVisible();
+  await app.setViewportSize({ width: 1240, height: 820 });
+  await expect(app.locator('[data-platform="ios"]').first()).toBeHidden();
+  const hide = (persisted: boolean) =>
+    app.evaluate((persisted) => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted }));
+    }, persisted);
+  await hide(true);
+  expect(workers()[0]).toBe(engine);
+  await hide(false);
+  await expect.poll(() => workers().length).toBe(0);
+});
+
+test("leaving before idle cancels a pending formatter startup", async ({ page }) => {
+  await page.addInitScript(() => {
+    const root = () => document.documentElement;
+    window.requestIdleCallback = () => {
+      root().dataset.warm = "waiting";
+      return 42;
+    };
+    window.cancelIdleCallback = (id) => {
+      if (id === 42) root().dataset.warm = "canceled";
+    };
+  });
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-warm", "waiting");
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeunload")));
+  await expect(html).toHaveAttribute("data-warm", "canceled");
+});
