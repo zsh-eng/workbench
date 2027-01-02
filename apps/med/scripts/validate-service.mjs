@@ -121,7 +121,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url);
-  await page.getByRole("button", { name: "Open command palette" }).first().waitFor();
+  await page.locator('[data-slot="med-v2-app"]').waitFor();
   const address = (path) =>
     conn.origin + "/vault/" + added.id + "?" + new URLSearchParams({ file: path });
   const live = page.locator(".med-live-note");

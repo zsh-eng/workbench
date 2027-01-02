@@ -27,7 +27,6 @@ interface WorkspaceBarProps {
   onNotice: (message: string) => void;
   onNewThreadInRepo: (repoId: string) => void;
   onOpenPulls: () => void;
-  onOpenPalette: () => void;
   summaryOpen: boolean;
   onToggleSummary?: () => void;
   rightSidebarOpen: boolean;
@@ -45,8 +44,7 @@ interface WorkspaceBarProps {
 /**
  * The 36px bar over the main column, level with the sidebar's top row: the
  * thread's repository and branch, or the open note's path, or the way back
- * from a page; then the notice, palette and panel toggles, and the
- * control that expands the open panel. A page has no panels.
+ * from a page. It also holds notices, workspace tabs and panel controls.
  */
 export function WorkspaceBar({
   leftSidebarOpen,
@@ -62,7 +60,6 @@ export function WorkspaceBar({
   onNotice,
   onNewThreadInRepo,
   onOpenPulls,
-  onOpenPalette,
   summaryOpen,
   onToggleSummary,
   rightSidebarOpen,
@@ -263,16 +260,6 @@ export function WorkspaceBar({
             <V2Icon name="x" size={11} />
           </Button>
         )}
-        <IconButton
-          shape="pill"
-          xstyle={styles.optional}
-          aria-label="Open command palette"
-          title="Command palette"
-          keys="Mod+K"
-          onClick={onOpenPalette}
-        >
-          <V2Icon name="command" size={15} />
-        </IconButton>
         {onToggleSummary && (
           <IconButton
             shape="pill"
@@ -533,7 +520,6 @@ const styles = stylex.create({
   },
   repoIcon: { display: { default: "none", [tiny]: "block" } },
   repoName: { display: { default: "block", [tiny]: "none" } },
-  optional: { display: { default: "inline-flex", "@container (max-width: 215px)": "none" } },
   add: { display: { default: "inline-flex", [tiny]: "none" } },
   branch: {
     color: tokens.muted,

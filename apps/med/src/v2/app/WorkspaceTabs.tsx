@@ -175,7 +175,7 @@ export function WorkspaceTabs({ workspace, id }: { workspace: WorkspaceControls;
             <div
               role="presentation"
               key={tab.id}
-              {...stylex.props(styles.cell, selected && tabs.length > 1 && styles.current)}
+              {...stylex.props(styles.cell, selected && styles.current)}
             >
               <button
                 type="button"
@@ -268,13 +268,16 @@ const styles = stylex.create({
   cell: {
     display: "flex",
     alignItems: "center",
-    borderRadius: radius.md,
+    borderRadius: radius.row,
     width: 174,
     minWidth: "min(92px, 100%)",
-    backgroundColor: { default: "transparent", ":hover": tokens.fill },
+    backgroundColor: {
+      default: "transparent",
+      ":hover": `color-mix(in srgb, ${tokens.hover} 50%, transparent)`,
+    },
   },
   current: {
-    backgroundColor: { default: tokens.fill, ":hover": tokens.fillStrong },
+    backgroundColor: { default: tokens.hover, ":hover": tokens.hover },
   },
   tab: {
     flex: "1",
@@ -290,7 +293,7 @@ const styles = stylex.create({
     cursor: "pointer",
     fontFamily: font.ui,
     fontSize: 12.5,
-    borderRadius: radius.md,
+    borderRadius: radius.row,
     outlineOffset: -2,
   },
   selected: { color: tokens.text },
@@ -305,7 +308,7 @@ const styles = stylex.create({
     color: { default: tokens.faint, ":hover": tokens.text },
     backgroundColor: { default: "transparent", ":hover": tokens.fillStrong },
     borderWidth: 0,
-    borderRadius: radius.sm,
+    borderRadius: `calc(${radius.row} - 2px)`,
     cursor: "pointer",
     padding: 0,
   },
