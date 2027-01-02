@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// Below this width the list, a readable column and inspector cannot coexist.
+// Below this width the list, a readable column and work panel cannot coexist.
 const compact = matchMedia("(max-width: 899px)");
 function subscribe(update: () => void) {
   compact.addEventListener("change", update);

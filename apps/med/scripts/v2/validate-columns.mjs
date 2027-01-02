@@ -30,13 +30,13 @@ export async function columns({ page, check, panel, row, world, origin }) {
   await windowSize(1440);
   await row("Forgiving station search").click();
   await message.waitFor();
-  if (!(await right.isVisible())) await panel("Thread inspector").click();
+  if (!(await right.isVisible())) await panel("Changes").click();
   await panelEdge.waitFor();
-  check("default column widths", (await width(left)) === 272 && (await width(right)) === 300);
+  check("default column widths", (await width(left)) === 272 && (await width(right)) === 440);
   await message.fill("Review the tide table");
   await message.evaluate((input) => input.setSelectionRange(7, 10));
   await drag(list, 64);
-  await drag(panelEdge, -100);
+  await drag(panelEdge, 40);
   check(
     "both edges drag without a layout gutter",
     (await width(left)) === 336 &&
@@ -98,9 +98,9 @@ export async function columns({ page, check, panel, row, world, origin }) {
     "leaving expanded mode restores the review",
     (await width(right)) === reviewWidth - 50 && (await panelEdge.isVisible()),
   );
-  await panel("Thread inspector").click();
+  await panel("Changes").click();
   await settle();
-  check("returning to the inspector restores its own width", (await width(right)) === 384);
+  check("returning to Changes restores its own width", (await width(right)) === 384);
   await windowSize(900);
   check(
     "the narrowest desktop split leaves room for the conversation",
@@ -122,6 +122,7 @@ export async function columns({ page, check, panel, row, world, origin }) {
   );
   await page.reload();
   await list.waitFor();
+  await panel("Changes").click();
   await panelEdge.waitFor();
   check(
     "a reload remembers the choices in this window",
@@ -145,7 +146,7 @@ export async function columns({ page, check, panel, row, world, origin }) {
   await settle();
   check(
     "double-click or Enter resets only that column",
-    (await width(left)) === 272 && (await width(right)) === 300,
+    (await width(left)) === 272 && (await width(right)) === 440,
   );
   await drag(list, -200);
   await drag(panelEdge, 230);

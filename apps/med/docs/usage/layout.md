@@ -7,6 +7,13 @@ open, `⌘E` gives it the workspace. Escape returns to the split view.
 On a phone the list, conversation, and open panel each have the full width.
 The desktop layout returns when the window widens.
 
+Use **Summary** in the thread toolbar or **Show Summary** in the command
+palette to see the branch, subagents, reviews, pull requests and agent usage.
+Select the branch to open Changes or a subagent to read its conversation.
+On narrower screens Summary floats over the conversation. Press Escape to
+dismiss it. `⌘⇧B` toggles the last right panel independently, starting with
+Changes.
+
 The bell beside **New** opens Notifications. The six buttons below the
 threads open Archived, Pull requests, Dashboards, Usage, Sources and Settings.
 Hover or focus a button for its name. On a phone the names stay visible.

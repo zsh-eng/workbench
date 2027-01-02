@@ -95,11 +95,43 @@ const groups = {
     const side = page.locator('[data-slot="v2-right-sidebar"]');
     const hide = page.getByRole("button", { name: "Hide right panel" });
     if (await hide.isVisible()) await hide.click();
+    const summary = page.getByRole("region", { name: "Summary", exact: true });
+    await page.setViewportSize({ width: 1440, height: 780 });
+    await panel("Summary").click();
+    await page.screenshot({ path: join(out, "summary-wide.png") });
+    check(
+      "Summary opens inside the thread and receives focus",
+      (await summary.evaluate((el) => !!el.closest("main") && el === document.activeElement)) &&
+        !(await side.isVisible()),
+    );
+    await page.keyboard.press("Meta+Shift+b");
+    check(
+      "the first panel shortcut opens Changes alongside Summary",
+      (await panel("Changes").getAttribute("aria-pressed")) === "true" &&
+        (await summary.isVisible()),
+    );
+    await panel("Notes").click();
+    await page.keyboard.press("Meta+Shift+b");
+    check(
+      "hiding the panel leaves Summary open",
+      (await summary.isVisible()) && !(await side.isVisible()),
+    );
+    await page.keyboard.press("Meta+Shift+b");
+    check(
+      "the shortcut restores Notes alongside Summary",
+      (await panel("Notes").getAttribute("aria-pressed")) === "true" && (await summary.isVisible()),
+    );
+    await panel("Summary").click();
+    check(
+      "the Summary toggle leaves Notes open",
+      !(await summary.isVisible()) && (await side.isVisible()),
+    );
+    await panel("Notes").click();
     for (const width of [900, 1440]) {
       await page.setViewportSize({ width, height: 780 });
       for (const left of [true, false]) {
         if ((await toggle.getAttribute("aria-pressed")) !== String(left)) await toggle.click();
-        for (const name of ["Review", "Changes", "Notes", "Thread inspector"]) {
+        for (const name of ["Review", "Changes", "Notes"]) {
           const label = width + "px, sidebar " + (left ? "open" : "closed") + ", " + name;
           await panel(name).click();
           const fits = await side.evaluate((el) => {
@@ -113,15 +145,14 @@ const groups = {
             );
           });
           check(label + " fits beside the thread", fits && (await input.isVisible()));
-          if (name !== "Thread inspector") {
-            await page.keyboard.press(left ? "Control+e" : "Meta+e");
-            check(label + " expands", !(await input.isVisible()) && (await side.isVisible()));
-            await page.keyboard.press("Escape");
-            check(
-              label + " restores the draft",
-              (await input.isVisible()) && (await input.inputValue()) === "Keep this draft",
-            );
-          }
+
+          await page.keyboard.press(left ? "Control+e" : "Meta+e");
+          check(label + " expands", !(await input.isVisible()) && (await side.isVisible()));
+          await page.keyboard.press("Escape");
+          check(
+            label + " restores the draft",
+            (await input.isVisible()) && (await input.inputValue()) === "Keep this draft",
+          );
           await panel(name).click();
           check(label + " closes", !(await side.isVisible()) && (await input.isVisible()));
         }
@@ -150,13 +181,61 @@ const groups = {
       await page.keyboard.press("Enter");
       await input.waitFor({ timeout: 5000 });
       check(width + "px list returns to draft", (await input.inputValue()) === "Keep this draft");
-      await panel("Thread inspector").click();
+      await panel("Summary").click();
       check(
-        width + "px inspector takes the window",
-        await side.evaluate((el) => el.clientWidth === innerWidth),
+        width + "px Summary fits above the conversation",
+        (await summary.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.left >= 0 &&
+            box.right <= innerWidth &&
+            box.bottom <= innerHeight &&
+            el.scrollWidth <= el.clientWidth
+          );
+        })) &&
+          (await input.isVisible()) &&
+          !(await side.isVisible()),
       );
+      if (width === 390) await page.screenshot({ path: join(out, "summary-phone.png") });
       await page.keyboard.press("Escape");
+      check(
+        width + "px Escape restores the toggle",
+        !(await summary.isVisible()) &&
+          (await panel("Summary").evaluate((el) => el === document.activeElement)),
+      );
       await input.waitFor();
+      if (width === 390) {
+        await toggle.click();
+        await page.keyboard.press("Meta+k");
+        await page.getByPlaceholder("Search commands…").fill("Show Summary");
+        await page.keyboard.press("Enter");
+        await summary.waitFor({ timeout: 4000 });
+        check(
+          "Show Summary reveals the conversation behind the compact list",
+          await summary.evaluate((el) => el === document.activeElement),
+        );
+        await summary.getByRole("button", { name: /tide.*fix-dst/ }).press("Enter");
+        await side.waitFor({ timeout: 4000 });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
+        check(
+          "the branch opens and focuses live Changes",
+          await side.evaluate(
+            (el) => el === document.activeElement && el.getAttribute("aria-label") === "Changes",
+          ),
+        );
+        await page.keyboard.press("Meta+Shift+b");
+        check(
+          "closing Changes returns to the draft",
+          !(await summary.isVisible()) && (await input.inputValue()) === "Keep this draft",
+        );
+        await panel("Summary").click();
+        await input.click();
+        check(
+          "the overlay yields to the composer",
+          !(await summary.isVisible()) &&
+            (await input.evaluate((el) => el === document.activeElement)),
+        );
+      }
     }
     await page.setViewportSize({ width: 1440, height: 780 });
     // Keep the two built entry modules separate. Opening a thread used
@@ -306,8 +385,17 @@ const groups = {
       "one pointer move drops a thread without selecting it",
       (await selected()).includes("Daylight saving times"),
     );
-    await panel("Review").click();
+    await panel("Summary").click();
+    await page
+      .locator("#thread-summary")
+      .getByRole("button", { name: /Daylight saving times/ })
+      .press("Enter");
     await page.locator('[data-slot="review-file"] [data-line]').first().waitFor();
+    check(
+      "a Summary review opens in the review panel",
+      (await panel("Review").getAttribute("aria-pressed")) === "true" &&
+        !(await page.locator("#thread-summary").isVisible()),
+    );
     await page.screenshot({ path: join(out, "review-split.png") });
     await page.keyboard.press("Meta+e");
     await page.locator('[data-slot="document-contents"]').waitFor({ timeout: 3000 });
@@ -341,7 +429,18 @@ const groups = {
     const main = nav.getByRole("tab", { name: "Main", exact: true });
     await main.waitFor({ timeout: 10000 });
     await input.fill("Keep this glossary draft.");
-    await tabs.nth(1).click();
+    await panel("Summary").click();
+    const summary = page.locator("#thread-summary");
+    await summary.getByRole("button", { name: "Subagents" }).click();
+    await page.screenshot({ path: join(out, "summary-agents.png") });
+    await summary.getByRole("region", { name: "Subagents" }).getByRole("button").nth(1).click();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
+    check(
+      "Summary focuses the child tab and leaves the draft mounted",
+      !(await summary.isVisible()) &&
+        (await tabs.nth(1).evaluate((el) => document.activeElement === el)),
+    );
+
     await page
       .getByText(/Only src.tides.ts names/)
       .first()
@@ -390,6 +489,42 @@ const groups = {
       (await main.getAttribute("aria-selected")) === "true",
     );
     await input.fill("");
+
+    // Give the local fixture a linked pull without contacting GitHub.
+    const pull = "https://github.com/example/tide/pull/42";
+    const snapshot = await (await page.request.get(origin + "/api/threads")).json();
+    snapshot.threads.find((item) => item.title === "Daylight saving times").pullRequestUrl = pull;
+    // Exercise the SSE transport so this fixture controls the thread list.
+    await page.addInitScript(() => {
+      window.WebSocket = undefined;
+    });
+    await page.route("**/api/live", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/threads/events", (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: `event: state\ndata: ${JSON.stringify(snapshot)}\n\n`,
+      }),
+    );
+    await page.reload();
+    await row("Daylight saving times").click();
+    await page.evaluate(() => {
+      window.open = (url, target, features) => {
+        window.testPull = { url, target, features };
+        return null;
+      };
+    });
+    await panel("Summary").click();
+    await summary.getByRole("button", { name: /Pull request #42/ }).click({ timeout: 4000 });
+    const link = await page.evaluate(() => window.testPull);
+    check(
+      "linked pull opens externally without replacing the thread",
+      link?.url === pull &&
+        link.target === "_blank" &&
+        link.features === "noopener,noreferrer" &&
+        (await summary.isVisible()),
+    );
+    await row("Forgiving station search").click();
+    check("switching threads dismisses the previous Summary", !(await summary.isVisible()));
   },
   async links({ page, origin, check, selected, cli, world }) {
     // Use an agent's real handoff, including a file no section names.
@@ -1182,7 +1317,7 @@ const groups = {
       results.push(
         `SKIP comment: the new note has no Reply button (cards: ${await reviewPanel.locator('[data-slot="agent-comment"]').count()})`,
       );
-    await page.locator('button[aria-pressed][aria-label="Thread inspector"]').click();
+    await page.getByRole("button", { name: "Hide right panel" }).click();
 
     // What the user typed is plain text: its `<tag>` and its line break show.
     const typed = await page
@@ -1281,10 +1416,10 @@ const groups = {
         (await paletteButton.getAttribute("aria-keyshortcuts")) === (mac ? "Meta+K" : "Control+K"),
       `early ${early}, text ${JSON.stringify(rested)}`,
     );
-    await page.getByRole("button", { name: "Thread inspector", exact: true }).hover();
+    await page.getByRole("button", { name: "Summary", exact: true }).hover();
     await page.waitForTimeout(60);
     const next = (await tip.count()) ? await tip.innerText() : "";
-    check("tooltip: the next control's opens at once", /Thread inspector/.test(next), next);
+    check("tooltip: the next control's opens at once", /Summary/.test(next), next);
     check(
       "tooltip: no control has a native title",
       (await page.locator('[data-slot="med-v2-app"] button[title]').count()) === 0,
@@ -1361,11 +1496,12 @@ const groups = {
       (await thread.isVisible()) &&
         Math.abs((await rightPanel.boundingBox()).width - besideThread) < 2,
     );
-    await page.locator('button[aria-pressed][aria-label="Thread inspector"]').click();
+    await page.locator('button[aria-pressed][aria-label="Summary"]').click();
     await page.waitForTimeout(200);
     check(
-      "expand: the inspector has no expand control",
-      (await page.locator('[data-slot="expand-panel"]').count()) === 0,
+      "expand: Summary preserves the expandable review",
+      (await page.locator('[data-slot="expand-panel"]').count()) === 1 &&
+        Math.abs((await rightPanel.boundingBox()).width - besideThread) < 2,
     );
 
     // The design workbench: its title, the long thread, the curve.

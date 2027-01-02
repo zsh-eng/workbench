@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import type { ThreadUsage } from "@/shared/model-usage";
 import type { Thread } from "@/shared/threads";
 import { linkedPullsOf } from "@/v2/app/daemon-adapter";
@@ -12,15 +12,23 @@ import {
   modelName,
   type ShownContext,
 } from "@/v2/app/panels/UsageRows";
-import { Button } from "@/v2/primitives/controls";
+import { agentState, type Agent } from "@/v2/app/SessionAgents";
+import { useDocumentEvent } from "@/v2/effects/use-event";
+import { lineCounts } from "@/v2/primitives/thread/ReviewCard";
+import { Button, IconButton } from "@/v2/primitives/controls";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import type { OwnedSession } from "@/web/data/owned-session";
 import { clippedTooltip } from "@/v2/primitives/Tooltip";
 
-interface InspectorPanelProps {
+interface ThreadSummaryProps {
   thread: Thread;
+  agents: Agent[];
+  activeAgent?: string;
+  onOpenAgent: (id: string) => void;
+  onOpenChanges: () => void;
+  onClose: (restoreFocus?: boolean) => void;
   agentLabel: string;
   /** The session that Med runs for this thread, if it runs one. */
   ownedState: OwnedSession["state"];
@@ -32,13 +40,22 @@ interface InspectorPanelProps {
   onCompact?: () => void;
 }
 
-/**
- * The thread inspector: flat sections on the pane, a line between each. The
- * repository and branch that the thread shows, the agent, the attached
- * reviews, the spend, and the context. `ThreadWorkspace` owns the box that it
- * scrolls in, with the box's padding.
- */
-export function InspectorPanel({
+function agentCounts(agents: Agent[]) {
+  const states = agents.map(agentState);
+  return ["Working", "Failed", "Done"]
+    .flatMap((state) => {
+      const count = states.filter((s) => s === state).length;
+      return count ? [count + " " + state.toLowerCase()] : [];
+    })
+    .join(" · ");
+}
+
+export function ThreadSummary({
+  agents,
+  activeAgent,
+  onOpenAgent,
+  onOpenChanges,
+  onClose,
   thread,
   agentLabel,
   ownedState,
@@ -46,7 +63,27 @@ export function InspectorPanel({
   onOpenReview,
   usage,
   onCompact,
-}: InspectorPanelProps) {
+}: ThreadSummaryProps) {
+  const root = useRef<HTMLElement | null>(null);
+  const mount = useCallback((node: HTMLElement | null) => {
+    root.current = node;
+    node?.focus({ preventScroll: true });
+  }, []);
+  // When floating, yield to the transcript. Toolbar and panel actions stay independent.
+  function dismiss(event: Event) {
+    const node = root.current;
+    const target = event.target;
+    if (
+      node &&
+      target instanceof Node &&
+      !node.contains(target) &&
+      node.parentElement?.contains(target) &&
+      getComputedStyle(node).position === "absolute"
+    )
+      onClose(false);
+  }
+  useDocumentEvent("pointerdown", dismiss, { capture: true });
+  useDocumentEvent("focusin", dismiss);
   const working = ownedState?.status === "working" || thread.state === "working";
 
   // The host's reading of the session's context, or what Med's runner reports
@@ -91,20 +128,53 @@ export function InspectorPanel({
   const several = ownReviews.length > 1;
   const pulls = linkedPullsOf(thread);
 
+  const checkout = thread.checkout ?? thread.repository?.path;
   return (
-    <div {...stylex.props(styles.root)}>
-      <Section label="Thread" first>
-        <Row icon="repo" label={thread.repository?.name ?? "No repository"} />
-        {thread.branch && <Row icon="branch" label={thread.branch} />}
-      </Section>
-
-      <Section label="Agent">
+    <section
+      aria-label="Summary"
+      id="thread-summary"
+      ref={mount}
+      tabIndex={-1}
+      {...stylex.props(styles.root)}
+    >
+      <div {...stylex.props(styles.title)}>
+        Summary
+        <IconButton shape="pill" aria-label="Close summary" onClick={() => onClose()}>
+          <V2Icon name="x" size={13} />
+        </IconButton>
+      </div>
+      <Section label={checkout ? "Changes" : "Thread"} first>
         <Row
-          icon="sparkle"
-          label={agent}
-          detail={working ? "Working" : ownedState ? "Ready" : "Not running"}
+          icon={checkout ? "branch" : "repo"}
+          label={
+            [thread.repository?.name ?? checkout?.split("/").at(-1), thread.branch]
+              .filter(Boolean)
+              .join(" · ") || "No repository"
+          }
+          onOpen={checkout ? onOpenChanges : undefined}
         />
       </Section>
+
+      {agents.length > 0 && (
+        <Section
+          label="Subagents"
+          figure={agentCounts(agents)}
+          details={
+            <div {...stylex.props(styles.rows)}>
+              {agents.map((agent) => (
+                <Row
+                  key={agent.id}
+                  icon="sparkle"
+                  label={agent.call.title}
+                  detail={agentState(agent)}
+                  current={agent.id === activeAgent}
+                  onOpen={() => onOpenAgent(agent.id)}
+                />
+              ))}
+            </div>
+          }
+        />
+      )}
 
       {ownReviews.length > 0 && (
         <Section label="Reviews">
@@ -113,6 +183,18 @@ export function InspectorPanel({
               key={review.id}
               icon="review"
               label={review.title}
+              detail={
+                review.changes && (
+                  <>
+                    <span {...stylex.props(lineCounts.added)}>
+                      +{review.changes.additions.toLocaleString()}
+                    </span>{" "}
+                    <span {...stylex.props(lineCounts.removed)}>
+                      −{review.changes.deletions.toLocaleString()}
+                    </span>
+                  </>
+                )
+              }
               unread={review.unread}
               current={several && review.id === activeReviewId}
               onOpen={() => onOpenReview(review.id)}
@@ -136,6 +218,14 @@ export function InspectorPanel({
           ))}
         </Section>
       )}
+
+      <Section label="Agent">
+        <Row
+          icon="sparkle"
+          label={agent}
+          detail={working ? "Working" : ownedState ? "Ready" : "Not running"}
+        />
+      </Section>
 
       {spend && (
         <Section
@@ -161,7 +251,7 @@ export function InspectorPanel({
           }
         />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -241,7 +331,7 @@ function Row({
   icon: V2IconName;
   label: string;
   /** At the row's end, such as whether the agent runs. */
-  detail?: string;
+  detail?: ReactNode;
   /** A review whose latest version the reader has not opened: a dot. */
   unread?: boolean;
   /** The one on screen, among several. */
@@ -281,9 +371,32 @@ function Row({
   );
 }
 
+const narrow = "@container (max-width: 920px)";
 const styles = stylex.create({
-  // The box around it has the padding and the line at the pane's start.
+  title: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    fontSize: 14,
+    fontWeight: 550,
+    color: tokens.text,
+    marginInlineEnd: -6,
+  },
   root: {
+    position: { default: "relative", [narrow]: "absolute" },
+    insetInlineEnd: { default: "auto", [narrow]: 8 },
+    top: { default: "auto", [narrow]: 8 },
+    zIndex: { default: "auto", [narrow]: 20 },
+    width: "min(284px, calc(100% - 16px))",
+    maxHeight: { default: "100%", [narrow]: "calc(100% - 16px)" },
+    paddingInline: 16,
+    paddingBlock: 10,
+    outline: "none",
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    borderRadius: { default: 0, [narrow]: radius.lg },
+    backgroundColor: { default: "transparent", [narrow]: tokens.menu },
+    boxShadow: { default: "none", [narrow]: tokens.shadowPop },
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
@@ -321,6 +434,7 @@ const styles = stylex.create({
   figure: {
     display: "inline-flex",
     alignItems: "center",
+    textAlign: "right",
     gap: 8,
     marginInlineStart: "auto",
     color: tokens.muted,

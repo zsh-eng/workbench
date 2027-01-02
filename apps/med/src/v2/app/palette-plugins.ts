@@ -60,6 +60,8 @@ interface PalettePluginOptions {
   rightExpanded: boolean;
   rightSidebarOpen: boolean;
   togglePanel?: () => void;
+  summaryOpen?: boolean;
+  toggleSummary?: () => void;
   toggleExpansion?: () => void;
   history: ThreadHistory;
   drafts: ThreadDrafts;
@@ -104,6 +106,8 @@ export function createPalettePlugins({
   rightExpanded,
   rightSidebarOpen,
   togglePanel,
+  summaryOpen,
+  toggleSummary,
   toggleExpansion,
   history,
   drafts,
@@ -255,6 +259,14 @@ export function createPalettePlugins({
         run: () => onShowPanel("changes"),
       },
     );
+  if (toggleSummary)
+    view.push({
+      id: "toggle-summary",
+      icon: "inspector",
+      title: summaryOpen ? "Hide Summary" : "Show Summary",
+      keywords: "thread details inspector subagents agent spend context",
+      run: toggleSummary,
+    });
   if (togglePanel)
     view.push({
       id: "toggle-panel",
@@ -448,14 +460,6 @@ export function createPalettePlugins({
                 title: "Show Notes",
                 keywords: "comments",
                 run: () => onShowPanel("notes"),
-              },
-              {
-                id: "show-inspector",
-                group: "View",
-                icon: "inspector",
-                title: "Show thread details",
-                keywords: "inspector agent spend context",
-                run: () => onShowPanel("inspector"),
               },
             ] as const)
           : []),

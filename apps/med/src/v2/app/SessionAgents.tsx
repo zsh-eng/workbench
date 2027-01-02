@@ -8,7 +8,12 @@ import { text } from "@/v2/theme/shared";
 import { font, tokens } from "@/v2/theme/tokens.stylex";
 import type { SessionItem } from "@/web/data/session-store";
 
-type Agent = Extract<SessionItem, { kind: "tool" }> & { parentId: string | null };
+export type Agent = Extract<SessionItem, { kind: "tool" }> & { parentId: string | null };
+
+export function agentState({ call }: Agent) {
+  if (call.status === "failed") return "Failed";
+  return call.status === "pending" || call.status === "in_progress" ? "Working" : "Done";
+}
 
 /** The transcript already contains each tool's child session. */
 export function agentsOf(
@@ -49,7 +54,7 @@ export function SessionAgents({
         active.id,
         {
           items: active.items,
-          running: active.call.status === "in_progress" || active.call.status === "pending",
+          running: agentState(active) === "Working",
           plan: active.plan ?? [],
           toolCalls: 0,
         },
@@ -62,10 +67,7 @@ export function SessionAgents({
   function tab(agent: Agent | null, index: number) {
     const id = agent?.id ?? null;
     const selected = id === (active?.id ?? null);
-    const status = agent?.call.status;
-    const working = status === "pending" || status === "in_progress";
-    const failed = status === "failed";
-    const state = failed ? "Failed" : working ? "Working" : "Done";
+    const state = agent && agentState(agent);
     const title = agent?.call.title ?? "Main";
     return (
       <button
@@ -115,7 +117,11 @@ export function SessionAgents({
         {agent && (
           <span
             aria-hidden="true"
-            {...stylex.props(styles.dot, working && styles.live, failed && styles.failed)}
+            {...stylex.props(
+              styles.dot,
+              state === "Working" && styles.live,
+              state === "Failed" && styles.failed,
+            )}
           />
         )}
         <span {...stylex.props(text.truncate)}>{title}</span>

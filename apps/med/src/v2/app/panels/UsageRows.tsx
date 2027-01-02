@@ -8,7 +8,7 @@ import { text } from "@/v2/theme/shared";
 import { ease, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { relativeTime, useMinuteClock } from "@/web/data/relative-time";
 
-// What the inspector's Spend and Context sections show: the figure at the
+// What the summary's Spend and Context sections show: the figure at the
 // section's end, and the detail under it while the section is open.
 
 /** The context to show: the host's reading, or what Med's runner reports

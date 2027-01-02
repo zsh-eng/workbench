@@ -132,7 +132,10 @@ try {
       await page.waitForLoadState("networkidle").catch(() => {});
       await still(`v2-panel-${name.toLowerCase()}-${theme}`);
     }
-    await panel("Thread inspector").click();
+    await panel("Notes").click();
+    await panel("Summary").click();
+    await still(`v2-summary-${theme}`);
+    await panel("Summary").click();
     await page.getByRole("button", { name: "Notifications" }).first().click();
     await still(`v2-notifications-${theme}`);
     await page.getByRole("button", { name: "Archived" }).first().click();

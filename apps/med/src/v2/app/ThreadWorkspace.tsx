@@ -19,7 +19,7 @@ import type { Thread } from "@/shared/threads";
 import { SessionAgents, agentsOf } from "@/v2/app/SessionAgents";
 import { ComposerBanner } from "@/v2/app/ComposerBanner";
 import { ChangesPanel } from "@/v2/app/panels/ChangesPanel";
-import { InspectorPanel } from "@/v2/app/panels/InspectorPanel";
+import { ThreadSummary } from "@/v2/app/panels/ThreadSummary";
 import { NotesPanel } from "@/v2/app/panels/NotesPanel";
 import { ReviewPanel } from "@/v2/app/panels/ReviewPanel";
 import type { ReviewAs, RightPanel, VaultNote } from "@/v2/app/types";
@@ -46,6 +46,8 @@ interface ThreadWorkspaceProps {
   /** A note or a page covers the thread: it stays mounted, so its stream and draft stay. */
   hidden: boolean;
   rightSidebarOpen: boolean;
+  summaryOpen: boolean;
+  onCloseSummary: (restoreFocus?: boolean) => void;
   rightPanel: RightPanel;
   /** The panel fills the workspace; the thread stays mounted, out of view. */
   rightExpanded: boolean;
@@ -74,6 +76,8 @@ export function ThreadWorkspace({
   settingWrites,
   hidden,
   rightSidebarOpen,
+  summaryOpen,
+  onCloseSummary,
   rightPanel,
   rightExpanded,
   onSelectRightPanel,
@@ -171,6 +175,17 @@ export function ThreadWorkspace({
     onNotice,
     comments,
   );
+  function leaveSummary(target: "agent" | "panel") {
+    onCloseSummary(false);
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const node =
+        target === "agent"
+          ? document.getElementById(panelId + "-tab")
+          : document.querySelector<HTMLElement>('[data-slot="v2-right-sidebar"]');
+      node?.focus({ preventScroll: true });
+    });
+  }
   const openReview = (reviewId: string) => {
     review.setSelectedReviewId(reviewId);
     onSelectRightPanel("review", streamState.turns.length === 0);
@@ -215,100 +230,142 @@ export function ThreadWorkspace({
 
   return (
     <div {...stylex.props(styles.workspace, hidden && styles.hidden)}>
-      <main {...stylex.props(styles.main, rightExpanded && styles.hidden)}>
-        <SessionAgents
-          panelId={panelId}
-          agents={agents}
-          active={activeAgent}
-          select={selectAgent}
-          now={now}
-          seq={streamState.seq}
-        />
-        <div
-          {...(agents.length && !activeAgent
-            ? { id: panelId, role: "tabpanel", "aria-labelledby": panelId + "-tab" }
-            : {})}
-          {...stylex.props(styles.main, activeAgent && styles.hidden)}
-        >
-          <ThreadFiles value={references}>
-            <SessionThreadView
-              positions={positions}
-              earlier={earlier}
-              generation={streamConn?.generation}
-              replyBox={composer}
-              height="100%"
-              store={streamState}
-              placeholder={`Message ${agentLabel}, or @ to mention…`}
-              now={now}
-              loading={
-                isSession &&
-                items.length === 0 &&
-                (streamConn === null || streamConn.status === "connecting")
-              }
-              triggerOptions={triggerOptions}
-              reviewDock={reviewDock}
-              composerBanner={composerBanner}
-              agentTools={{
-                external: !!elsewherePlace,
-                awaitingAnswer: !!permission,
-                controls: <AgentBar settings={settings} />,
-                problem: settings.problem && <SettingProblem settings={settings} />,
-                cycle: settings.cycle,
-                pending: settings.pending,
-                follow,
-              }}
-              hideComposer={!isSession || desktopHistory}
-              onSend={async (payload, id, original) => {
-                if (!isSession || desktopHistory) return;
-                const attachments = payload.tokens.map((tok) => ({
-                  label: tok.label,
-                  text: tok.value,
-                }));
-                const images = promptImages("reply", payload.images);
-                // A silent connection must not strand later messages.
-                const message = await inbox.send(
-                  {
-                    id,
-                    text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
-                    noteIds: [],
-                    ...(images.length ? { images } : {}),
-                    ...(payload.afterTurn ? { afterTurn: true } : {}),
-                    ...(attachments.length > 0 ? { attachments } : {}),
-                  },
-                  AbortSignal.timeout(30_000),
-                );
-                if (message.delivery === "failed")
-                  return { failed: message.error || "The agent could not take this message." };
-                drafts.queued.save(thread.id, message, original, images);
-                forgetImages("reply", payload.images);
-              }}
-              onStop={
-                owned.state
-                  ? () => {
-                      void owned.act({ action: "interrupt" }).catch(() => {});
-                    }
-                  : undefined
-              }
-              onForkTurn={isSession && !desktopHistory ? onFork : undefined}
-              onOpenReview={openReview}
-              onWikiLink={(target) => {
-                const match = vaultNotes.find(
-                  (n) =>
-                    n.title.toLowerCase() === target.toLowerCase() ||
-                    n.path.toLowerCase().includes(target.toLowerCase()),
-                );
-                if (match) {
-                  void onOpenVaultNote(match.vaultId, match.vaultName, match.path);
-                } else {
-                  onOpenObsidianPalette();
+      <main {...stylex.props(styles.main, styles.thread, rightExpanded && styles.hidden)}>
+        <div {...stylex.props(styles.main)}>
+          <SessionAgents
+            panelId={panelId}
+            agents={agents}
+            active={activeAgent}
+            select={selectAgent}
+            now={now}
+            seq={streamState.seq}
+          />
+          <div
+            {...(agents.length && !activeAgent
+              ? { id: panelId, role: "tabpanel", "aria-labelledby": panelId + "-tab" }
+              : {})}
+            {...stylex.props(styles.main, activeAgent && styles.hidden)}
+          >
+            <ThreadFiles value={references}>
+              <SessionThreadView
+                positions={positions}
+                earlier={earlier}
+                generation={streamConn?.generation}
+                replyBox={composer}
+                height="100%"
+                store={streamState}
+                placeholder={`Message ${agentLabel}, or @ to mention…`}
+                now={now}
+                loading={
+                  isSession &&
+                  items.length === 0 &&
+                  (streamConn === null || streamConn.status === "connecting")
                 }
-              }}
-            />
-          </ThreadFiles>
-          {desktopHistory && (
-            <div {...stylex.props(styles.readOnly)}>Antigravity Desktop · Read only</div>
-          )}
+                triggerOptions={triggerOptions}
+                reviewDock={reviewDock}
+                composerBanner={composerBanner}
+                agentTools={{
+                  external: !!elsewherePlace,
+                  awaitingAnswer: !!permission,
+                  controls: <AgentBar settings={settings} />,
+                  problem: settings.problem && <SettingProblem settings={settings} />,
+                  cycle: settings.cycle,
+                  pending: settings.pending,
+                  follow,
+                }}
+                hideComposer={!isSession || desktopHistory}
+                onSend={async (payload, id, original) => {
+                  if (!isSession || desktopHistory) return;
+                  const attachments = payload.tokens.map((tok) => ({
+                    label: tok.label,
+                    text: tok.value,
+                  }));
+                  const images = promptImages("reply", payload.images);
+                  // A silent connection must not strand later messages.
+                  const message = await inbox.send(
+                    {
+                      id,
+                      text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
+                      noteIds: [],
+                      ...(images.length ? { images } : {}),
+                      ...(payload.afterTurn ? { afterTurn: true } : {}),
+                      ...(attachments.length > 0 ? { attachments } : {}),
+                    },
+                    AbortSignal.timeout(30_000),
+                  );
+                  if (message.delivery === "failed")
+                    return { failed: message.error || "The agent could not take this message." };
+                  drafts.queued.save(thread.id, message, original, images);
+                  forgetImages("reply", payload.images);
+                }}
+                onStop={
+                  owned.state
+                    ? () => {
+                        void owned.act({ action: "interrupt" }).catch(() => {});
+                      }
+                    : undefined
+                }
+                onForkTurn={isSession && !desktopHistory ? onFork : undefined}
+                onOpenReview={openReview}
+                onWikiLink={(target) => {
+                  const match = vaultNotes.find(
+                    (n) =>
+                      n.title.toLowerCase() === target.toLowerCase() ||
+                      n.path.toLowerCase().includes(target.toLowerCase()),
+                  );
+                  if (match) {
+                    void onOpenVaultNote(match.vaultId, match.vaultName, match.path);
+                  } else {
+                    onOpenObsidianPalette();
+                  }
+                }}
+              />
+            </ThreadFiles>
+            {desktopHistory && (
+              <div {...stylex.props(styles.readOnly)}>Antigravity Desktop · Read only</div>
+            )}
+          </div>
         </div>
+        {summaryOpen && (
+          <ThreadSummary
+            thread={thread}
+            agentLabel={agentLabel}
+            ownedState={owned.state}
+            activeReviewId={review.activeReviewId}
+            onClose={onCloseSummary}
+            agents={agents}
+            activeAgent={activeAgent?.id}
+            onOpenAgent={(id) => {
+              selectAgent(id);
+              leaveSummary("agent");
+            }}
+            onOpenChanges={() => {
+              leaveSummary("panel");
+              onSelectRightPanel("changes");
+            }}
+            onOpenReview={(id) => {
+              leaveSummary("panel");
+              openReview(id);
+            }}
+            usage={usage}
+            onCompact={
+              isSession && !desktopHistory
+                ? () => {
+                    void inbox
+                      .send({
+                        id: crypto.randomUUID(),
+                        text: "/compact",
+                        noteIds: [],
+                        afterTurn: true,
+                      })
+                      .catch((err: unknown) =>
+                        onNotice(err instanceof Error ? err.message : "Could not send /compact."),
+                      );
+                  }
+                : undefined
+            }
+          />
+        )}
       </main>
 
       {(rightSidebarOpen || fileKept) && (
@@ -345,42 +402,11 @@ export function ThreadWorkspace({
             <div
               {...stylex.props(
                 styles.panel,
-                rightPanel === "inspector"
-                  ? styles.panelInspector
-                  : rightPanel === "notes"
-                    ? styles.panelNotes
-                    : styles.panelDiff,
+                rightPanel === "notes" ? styles.panelNotes : styles.panelDiff,
                 reviewShows && styles.hidden,
               )}
             >
-              {rightPanel === "inspector" ? (
-                <InspectorPanel
-                  thread={thread}
-                  agentLabel={agentLabel}
-                  ownedState={owned.state}
-                  activeReviewId={review.activeReviewId}
-                  onOpenReview={openReview}
-                  usage={usage}
-                  onCompact={
-                    isSession && !desktopHistory
-                      ? () => {
-                          void inbox
-                            .send({
-                              id: crypto.randomUUID(),
-                              text: "/compact",
-                              noteIds: [],
-                              afterTurn: true,
-                            })
-                            .catch((err: unknown) =>
-                              onNotice(
-                                err instanceof Error ? err.message : "Could not send /compact.",
-                              ),
-                            );
-                        }
-                      : undefined
-                  }
-                />
-              ) : rightPanel === "changes" ? (
+              {rightPanel === "changes" ? (
                 <ChangesPanel thread={thread} changes={changes} />
               ) : rightPanel === "notes" ? (
                 <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
@@ -409,8 +435,7 @@ const styles = stylex.create({
     flexDirection: "column",
     minHeight: 0,
   },
-  // The right panel, on the canvas: a hairline at its left edge, drawn
-  // inside it, so the inspector's content is its whole 300 pixels less the padding.
+  thread: { flexDirection: "row", position: "relative", containerType: "inline-size" },
   sidebar: {
     minWidth: 0,
     flexShrink: 0,
@@ -424,13 +449,6 @@ const styles = stylex.create({
   sidebarExpanded: { flex: "1", width: "auto", maxWidth: "none", boxShadow: "none" },
   // Each panel's padding and flow inside the shared scroll box.
   panel: { flex: "1", minHeight: 0, overflowY: "auto" },
-  panelInspector: {
-    paddingTop: 0,
-    paddingInline: 16,
-    paddingBottom: 16,
-    display: "flex",
-    flexDirection: "column",
-  },
   panelDiff: { padding: 14 },
   // File and Guide scroll independently of their shared toolbar.
   panelReview: { display: "flex", flexDirection: "column", overflowY: "hidden" },

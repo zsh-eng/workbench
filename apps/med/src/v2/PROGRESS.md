@@ -83,7 +83,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ### Parity with classic Med
 
-- [ ] Pull request detail page in the window (`PullRequestView.tsx` exists as a primitive in `/design` only). The `Pull requests` rail section in `InspectorPanel` is wired (2026-12-15).
+- [ ] Pull request detail page in the window (`PullRequestView.tsx` exists as a primitive in `/design` only). Linked pull requests open externally from `ThreadSummary`.
 - [x] Dashboards in the window, with classic's charts (see "Pages from classic Med").
 - [x] `Archive all` on the `Recent` header (`behaviors/sidebar-list.ts`, `primitives/SidebarList.tsx`, `app/LeftSidebar.tsx`, 2026-12-15): archives idle recent threads while keeping pinned, working, and needs-input sessions.
 - [x] File links in thread Markdown resolve in the current checkout, with line ranges. Classic's live `Working…` row is in `SessionThreadView` (`primitives/thread/WorkRow.tsx`, 2026-12-15).
@@ -153,7 +153,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 - [x] An open resolved thread keeps its folded line as its head: the same wide line folds it again.
 - [x] The pull request page has one left edge (title, tabs, description, timeline dots, comment field) and the timeline's text one step in. The description and the timeline's reviews are plain text, not cards. A force-push shows its words.
 - [x] `bun run v2:dev` runs the window from source on the real Med data; `bun run v2:serve` on the demo world.
-- [x] The open panel has classic's Expand control (the bar, ⌘E): Review, Changes or Notes takes the whole workspace and the thread stays mounted, out of view. The inspector stays beside the thread.
+- [x] The open panel has classic's Expand control (the bar, ⌘E): Review, Changes or Notes takes the whole workspace and the thread stays mounted, out of view. Summary belongs to the conversation and toggles independently of the right panel.
 
 ### Pages from classic Med (2026-12-06)
 

@@ -125,16 +125,18 @@ try {
   await stage.wait(600);
 
   // The rail and the panels.
-  await stage.say("The rail is flat sections: thread, agent, reviews, spend.");
-  await stage.point(page.locator('[data-slot="v2-right-sidebar"]'), { dx: 0.4, dy: 0.2 });
+  await stage.click(panel("Summary"));
+  await stage.say("Summary brings together the branch, reviews and agent usage.");
+  await stage.point(page.locator("#thread-summary"), { dx: 0.4, dy: 0.2 });
   await stage.wait(2200);
   await stage.shot("04-rail");
-  await stage.say("The same place opens the review of the thread's work.");
+  await stage.click(panel("Summary"));
+  await stage.say("Open the review alongside the conversation.");
   await stage.click(panel("Review"));
   await page.waitForLoadState("networkidle").catch(() => {});
   await stage.wait(2600);
   await stage.shot("05-review");
-  await stage.click(panel("Thread inspector"));
+  await stage.click(panel("Review"));
   await stage.wait(500);
 
   // The sidebar: other threads, the row menu, notifications, archived.
@@ -165,7 +167,7 @@ try {
   await page.waitForLoadState("networkidle").catch(() => {});
   await stage.wait(1800);
   await stage.shot("11-light-review");
-  await stage.click(panel("Thread inspector"));
+  await stage.click(panel("Review"));
   await stage.key("Meta+k");
   await stage.type("Use Codex Dark", 55);
   await stage.key("Enter");

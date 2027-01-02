@@ -13,7 +13,6 @@ import { text } from "@/v2/theme/shared";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const RIGHT_PANELS: readonly { id: RightPanel; icon: V2IconName; label: string }[] = [
-  { id: "inspector", icon: "inspector", label: "Thread inspector" },
   { id: "review", icon: "review", label: "Review" },
   { id: "changes", icon: "changes", label: "Changes" },
   { id: "notes", icon: "files", label: "Notes" },
@@ -34,6 +33,8 @@ interface WorkspaceBarProps {
   onNewThreadInRepo: (repoId: string) => void;
   onOpenPulls: () => void;
   onOpenPalette: () => void;
+  summaryOpen: boolean;
+  onToggleSummary?: () => void;
   rightSidebarOpen: boolean;
   onRightSidebarOpenChange: (open: boolean) => void;
   rightPanel: RightPanel;
@@ -65,6 +66,8 @@ export function WorkspaceBar({
   onNewThreadInRepo,
   onOpenPulls,
   onOpenPalette,
+  summaryOpen,
+  onToggleSummary,
   rightSidebarOpen,
   onRightSidebarOpenChange,
   rightPanel,
@@ -272,6 +275,19 @@ export function WorkspaceBar({
         >
           <V2Icon name="command" size={15} />
         </IconButton>
+        {onToggleSummary && (
+          <IconButton
+            shape="pill"
+            data-slot="summary-toggle"
+            aria-label="Summary"
+            aria-pressed={summaryOpen}
+            aria-controls={summaryOpen ? "thread-summary" : undefined}
+            active={summaryOpen}
+            onClick={onToggleSummary}
+          >
+            <V2Icon name="inspector" size={15} />
+          </IconButton>
+        )}
         {/* The panels, side by side in one ring; the open one is filled. A page has none. */}
         {!file && mainMode.kind !== "page" && (
           <div role="group" aria-label="Panels" {...stylex.props(styles.panels)}>

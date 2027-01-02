@@ -10,7 +10,7 @@ const key = (kind: Column) => "med:v2:column:" + kind;
 function readWidths() {
   const widths: Partial<Record<Column, number>> = {};
   try {
-    for (const kind of ["threads", "inspector", "review", "changes", "notes"] as const) {
+    for (const kind of ["threads", "review", "changes", "notes"] as const) {
       const value = Number(sessionStorage.getItem(key(kind)));
       if (value > 0 && Number.isFinite(value)) widths[kind] = value;
     }
@@ -150,6 +150,10 @@ export function WindowColumn({
       {!left && divider}
       <aside
         ref={attach}
+        tabIndex={left ? undefined : -1}
+        aria-label={
+          left ? undefined : kind === "changes" ? "Changes" : kind === "notes" ? "Notes" : "Review"
+        }
         data-slot={left ? "v2-left-sidebar" : "v2-right-sidebar"}
         {...stylex.props(
           xstyle,

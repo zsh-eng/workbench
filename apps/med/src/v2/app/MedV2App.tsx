@@ -63,7 +63,7 @@ export default function MedV2App() {
   // Keep the desktop layout when the window returns from a narrow split.
   const desktopList = useState(true);
   const compactList = useState(false);
-  const desktopPanel = useState(true);
+  const desktopPanel = useState(false);
   const compactPanel = useState(false);
   // A link opens the document edge to edge, across resizes. Revealing the
   // thread list here leaves the normal desktop and phone layouts alone.
@@ -94,7 +94,8 @@ export default function MedV2App() {
   };
   const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
 
-  const [rightPanel, setRightPanel] = useState<RightPanel>("inspector");
+  const [summaryThread, setSummaryThread] = useState<string | null>(null);
+  const [rightPanel, setRightPanel] = useState<RightPanel>("changes");
   const [reviewAs, setReviewAs] = useState<ReviewAs>("file");
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
@@ -224,14 +225,8 @@ export default function MedV2App() {
   const files = useFileWindow(mainMode, activeThreadId);
   const hasOpenThread = liveSidebarItems.some((item) => !item.archived);
 
-  // A panel can fill the workspace while a thread shows it. The inspector is a
-  // narrow list and stays beside the thread.
   const canExpandRight =
-    !compact &&
-    Boolean(activeThread) &&
-    mainMode.kind === "thread" &&
-    rightSidebarOpen &&
-    rightPanel !== "inspector";
+    !compact && Boolean(activeThread) && mainMode.kind === "thread" && rightSidebarOpen;
   const rightExpanded = compact
     ? rightSidebarOpen && Boolean(activeThread) && mainMode.kind === "thread"
     : (!!requestedReview || rightExpandedWanted) && canExpandRight;
@@ -356,6 +351,25 @@ export default function MedV2App() {
   const previousPicker = files.picker?.picker;
   const resumeSearch = previousPicker ? () => findFile(previousPicker.mode, true) : undefined;
   const threadShown = !files.file && Boolean(activeThread) && mainMode.kind === "thread";
+  // Summary belongs to the current conversation. Covering it with a file,
+  // page or full-width panel preserves both the summary and the last panel.
+  if (summaryThread && summaryThread !== activeThreadId) setSummaryThread(null);
+  const summaryOpen = !!summaryThread && summaryThread === activeThreadId;
+  const closeSummary = (restoreFocus = true) => {
+    setSummaryThread(null);
+    if (!restoreFocus) return;
+    document
+      .querySelector<HTMLElement>('[data-slot="summary-toggle"]')
+      ?.focus({ preventScroll: true });
+  };
+  const toggleSummary =
+    threadShown && !rightExpanded
+      ? () => {
+          if (compact) setLeftSidebarOpen(false);
+          if (summaryOpen) closeSummary();
+          else setSummaryThread(activeThreadId);
+        }
+      : undefined;
   const toggleThreads = () => {
     setLeftSidebarOpen((open) => !open);
     focusSidebarToggle();
@@ -454,6 +468,7 @@ export default function MedV2App() {
             newThread.restoreFocus();
           });
         if (rightExpanded || pendingReviewId) return run(returnToThread);
+        if (threadShown && summaryOpen) return run(closeSummary);
       }
     }
   });
@@ -487,6 +502,8 @@ export default function MedV2App() {
         rightSidebarOpen,
         rightExpanded,
         togglePanel,
+        summaryOpen,
+        toggleSummary,
         toggleExpansion,
         drafts: newThread.drafts,
         threads: sidebar.items,
@@ -579,6 +596,8 @@ export default function MedV2App() {
           rightPanel={rightPanel}
           onRightPanelChange={showPanel}
           rightExpanded={rightExpanded}
+          summaryOpen={summaryOpen}
+          onToggleSummary={toggleSummary}
           onToggleRightExpanded={toggleExpansion}
         />
 
@@ -666,6 +685,8 @@ export default function MedV2App() {
               rightSidebarOpen={rightSidebarOpen}
               rightPanel={rightPanel}
               rightExpanded={rightExpanded}
+              summaryOpen={summaryOpen}
+              onCloseSummary={closeSummary}
               onSelectRightPanel={showPanel}
               reviewAs={reviewAs}
               onReviewAs={setReviewAs}
