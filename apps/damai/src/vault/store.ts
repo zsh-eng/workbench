@@ -4,7 +4,7 @@ import type { RestorePoint } from "./archive-format";
 import { Departures, matchesEdits } from "./departure";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { ImageFrames, readFrame, type Frame } from "./imageFrames";
-import { incomingEdits, mergeEntries, type Edit } from "./records";
+import { incomingEdits, mergeEntries, newNote, type Edit } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry, Hub } from "./types";
 import { advanceDraft, StaleFile, type Draft } from "./write-state";
@@ -365,6 +365,16 @@ export class Vault extends NoteFiles implements NotesBackend {
       return "busy";
     }
     let draft = saved;
+    // A first keystroke can outlive the page before its new note has
+    // *any* durable row. Preserve the handoff as an independent draft.
+    if (backup && !row && !(typeof retired === "number" && retired >= backup.order)) {
+      if (!saved || (saved.order ?? 0) < backup.order) {
+        const base = { ...newNote("Untitled.md", "", actor, backup.at), id };
+        draft = { ...backup, base, separate: true };
+        await store.put(draft, key);
+      }
+      await meta.put(backup.order, acknowledged(key));
+    }
     if (backup && row && !(typeof retired === "number" && retired >= backup.order)) {
       if (
         row.entry.kind === "note" &&
@@ -401,7 +411,7 @@ export class Vault extends NoteFiles implements NotesBackend {
       await meta.put(backup.order, acknowledged(key));
     }
     await tx.done;
-    if (backup && row && this.departures.clear(actor, id, backup.token))
+    if (backup && this.departures.clear(actor, id, backup.token))
       await this.db.delete("meta", acknowledged(key)).catch(() => {});
     if (draft?.after && row?.checkpoint === draft.after.token)
       return advanceDraft(draft, draft.after.token, row.entry);
@@ -466,7 +476,12 @@ export class Vault extends NoteFiles implements NotesBackend {
         items.map(async (entry, i) => {
           const old = before[i];
           if (!old)
-            return { entry, revision: 1, frame: entry.asset && frames.get(entry.asset.digest) };
+            return {
+              entry,
+              revision: 1,
+              frame: entry.asset && frames.get(entry.asset.digest),
+              checkpoint: opts.draft?.id === entry.id ? opts.draft.token : undefined,
+            };
           const derived = opts.derivedFrom;
           const same =
             derived &&

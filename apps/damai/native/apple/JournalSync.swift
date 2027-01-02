@@ -7,15 +7,22 @@ struct JournalPairing: Sendable {
     let address: String
     let token: String
 
-    func endpoint() throws -> URLRequest {
+    // The setup screen may remember only a validated origin, never a
+    // credential, path or token pasted into the address field.
+    static func setupOrigin(_ address: String) -> URL? {
         let raw = address.trimmingCharacters(in: .journalSpaces)
-        let key = token.trimmingCharacters(in: .journalSpaces)
         guard raw.range(of: #"^https?://(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]{1,5})?/?\z"#,
                         options: .regularExpression) != nil,
               let parts = URLComponents(string: raw), let host = parts.host, !host.isEmpty,
               parts.scheme == "https" || host == "127.0.0.1" || host == "[::1]" || host == "::1",
               (1...65535).contains(parts.port ?? 443), let url = parts.url
-        else { throw JournalSyncError.address }
+        else { return nil }
+        return url
+    }
+
+    func endpoint() throws -> URLRequest {
+        guard let url = Self.setupOrigin(address) else { throw JournalSyncError.address }
+        let key = token.trimmingCharacters(in: .journalSpaces)
         guard key.range(of: #"^[a-zA-Z0-9_-]{32,256}\z"#, options: .regularExpression) != nil
         else { throw JournalSyncError.key }
         var request = URLRequest(url: url.appending(path: "api/journal"))

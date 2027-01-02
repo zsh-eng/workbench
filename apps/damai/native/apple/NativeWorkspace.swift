@@ -111,6 +111,8 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
             paper.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 6),
             paper.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         ])
+        files.list.vaultCommands = { [weak self] in self?.vaultCommands() ?? [] }
+        files.list.rowCommands = { [weak self] row in self?.rowCommands(row) }
         files.onAction = { [weak self] in self?.libraryAction($0, $1) }
         details.onAction = { [weak self] in self?.inspect($0, $1) }
         motion.sidebar = files
@@ -125,6 +127,22 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         boot()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        navigationController?.interactivePopGestureRecognizer?.delegate = nil
+        if #available(iOS 26, *) { navigationController?.interactiveContentPopGestureRecognizer?.delegate = nil }
+    }
+
+    private func push(_ screen: UIViewController) {
+        drawer(nil)
+        guard let nav = navigationController else { return }
+        navigationItem.backButtonDisplayMode = .minimal
+        screen.overrideUserInterfaceStyle = NoteTools.theme
+        nav.setNavigationBarHidden(false, animated: JournalChrome.moving)
+        nav.pushViewController(screen, animated: JournalChrome.moving)
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if page.bounds.size != view.bounds.size {
@@ -134,6 +152,7 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         bar.frame = CGRect(x: 0, y: view.safeAreaInsets.top, width: view.bounds.width, height: 48)
         status.frame = paper.bounds.insetBy(dx: 32, dy: 12)
         editor?.frame = paper.bounds
+        notice.layout(in: view.bounds, above: view.keyboardLayoutGuide.layoutFrame)
         files.layout()
         details.layout()
     }
@@ -307,15 +326,13 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         switch op {
         case "open": drawer(.files)
         case "close": drawer(nil)
-        case "select", "actions":
+        case "select":
             guard let row, rows.indices.contains(row) else { return }
             let (model, value) = rows[row]
             if model.expanded != nil {
                 if !expanded.insert(value).inserted { expanded.remove(value) }
                 rows = index?.rows(expanded: expanded) ?? []
                 displayDrawers()
-            } else if op == "actions", let note = notes[value] {
-                choose(note)
             } else if !busy || pendingSelection != nil {
                 files.select(row)
                 open(value)
@@ -323,7 +340,6 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         case "note.new": rename(nil)
         case "vault.import": pick(folder: true)
         case "view.quickOpen": search()
-        case "vault": vaults()
         default: break
         }
     }
@@ -363,7 +379,9 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                     rebuild(edited: notes[active.id])
                 } catch {
                     dirty = true
-                    report(error)
+                    showNativeIssue(error.localizedDescription) { [weak self] in
+                        Task { _ = await self?.checkpoint() }
+                    }
                     return false
                 }
             }
@@ -609,6 +627,16 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 self?.paper.accessibilityElementsHidden = false
                 self?.bar.accessibilityElementsHidden = false
             }
+            panel.restore = { [weak self, weak panel] text in
+                guard let self, timeline === panel, current == active.id, !dirty else { return }
+                performSaved { [self] in
+                    let restored = try await self.store.update(active, text: text)
+                    self.notes[active.id] = restored
+                    self.rebuild(edited: restored)
+                    panel?.dismiss()
+                    try await self.show(active.id, remember: false)
+                }
+            }
             panel.frame = page.bounds
             panel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             paper.accessibilityElementsHidden = true
@@ -635,10 +663,11 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 $0.editor?.textView.findInteraction?.presentFindNavigator(showingReplace: false)
             }, action("Version history", "clock.arrow.circlepath") { $0.history() },
             action("Rename", "pencil") { $0.rename($0.active) },
+            action("Move", "folder") { if let note = $0.active { $0.move(note) } },
             action("Export", "square.and.arrow.up") { if let note = $0.active { $0.export(note) } }]
         }
-        if let manifest, manifest.active != "sample" {
-            actions.append(action("Sync Notes…", "arrow.triangle.2.circlepath") { $0.syncNotes() })
+        if UserDefaults.standard.object(forKey: reportKey) != nil {
+            actions.append(action("Last import report", "list.bullet") { $0.showReport() })
         }
         return UIMenu(children: [UIMenu(options: .displayInline, children: actions),
             UIMenu(title: "Import", image: UIImage(systemName: "square.and.arrow.down"), children: [
@@ -677,115 +706,168 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
                 }
                 self.rebuild(fromDisk: true)
             }
-            self.present(UINavigationController(rootViewController: panel), animated: true)
+            // A full-screen transaction deliberately retains modal exclusion
+            // until partial transfers have reconciled with the live editor.
+            let guardPage = UINavigationController(rootViewController: panel)
+            guardPage.modalPresentationStyle = .fullScreen
+            present(guardPage, animated: JournalChrome.moving)
         }
     }
 
+    private var lastSearch: (String?, String, Int)?
     private func search() {
         drawer(nil)
         performSaved { [self] in
             let searched = notes
             let profile = manifest?.active
-            present(NoteTools.search(entries: searched, recent: recent, lookup: lookup) { [weak self] id, range in
+            let finder = NoteFinder(entries: searched, recent: recent, lookup: lookup) { [weak self] id, range in
                 guard let self, manifest?.active == profile, let note = notes[id], !note.deleted,
                       let old = searched[id], old.path.utf8.elementsEqual(note.path.utf8),
                       range == nil || old.text.utf8.elementsEqual(note.text.utf8) else { return }
                 self.open(id, range: range)
-            }, animated: true)
+            }
+            if let lastSearch, lastSearch.0 == profile {
+                finder.initialQuery = lastSearch.1
+                finder.initialMode = lastSearch.2
+            }
+            finder.saveQuery = { [weak self] in self?.lastSearch = (profile, $0, $1) }
+            finder.commands = [
+                action("New note", "square.and.pencil") { $0.newNote() },
+                action("Files", "sidebar.left") { $0.drawer(.files) },
+                action("Trash", "trash") { $0.trash() },
+                action("Settings", "gearshape") { $0.settings() },
+                action("Import files", "doc") { $0.pick(folder: false) },
+                action("Import folder", "folder") { $0.pick(folder: true) }
+            ]
+            if active != nil {
+                finder.commands += [
+                    action("Version history", "clock.arrow.circlepath") { $0.history() },
+                    action("Note details", "sidebar.right") { $0.drawer(.info) },
+                    action("Rename", "pencil") { $0.rename($0.active) }
+                ]
+            }
+            push(finder)
         }
     }
 
     private func settings() {
         performSaved { [self] in
-            present(NoteTools.settings { [weak self] in
-                guard let self else { return }
-                overrideUserInterfaceStyle = NoteTools.theme
-                presentedViewController?.overrideUserInterfaceStyle = NoteTools.theme
-                guard let note = active, let editor else { return }
-                offsets[note.id] = editor.textView.contentOffset.y
-                selection[note.id] = editor.textView.selectedRange
-                editor.removeFromSuperview()
-                mount(note)
-            }, animated: true)
+            guard let manifest, let profile = manifest.profiles.first(where: { $0.id == manifest.active }) else { return }
+            var options = [
+                action("Editor and appearance", "textformat") { $0.appearance() },
+                action("New vault", "plus") { $0.newVault() }
+            ]
+            if manifest.active != "sample" {
+                options.append(action("Rename vault", "pencil") { $0.newVault(renaming: true) })
+                options.append(action("Sync Notes", "arrow.triangle.2.circlepath") { $0.syncNotes() })
+            }
+            let page = NoteListPage("Settings", actions: options)
+            page.navigationItem.prompt = profile.name + " · On this device"
+            push(page)
         }
+    }
+
+    private func appearance() {
+        push(NoteTools.settings { [weak self] in
+            guard let self else { return }
+            overrideUserInterfaceStyle = NoteTools.theme
+            navigationController?.topViewController?.overrideUserInterfaceStyle = NoteTools.theme
+            guard let note = active, let editor else { return }
+            offsets[note.id] = editor.textView.contentOffset.y
+            selection[note.id] = editor.textView.selectedRange
+            editor.removeFromSuperview()
+            mount(note)
+        })
     }
 
     private func report(_ error: Error) {
-        let alert = UIAlertController(title: "Notes", message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        (presentedViewController ?? self).present(alert, animated: true)
+        (presentedViewController ?? self).showNativeIssue(error.localizedDescription)
     }
 
-    private func sheet(_ title: String) -> UIAlertController {
-        let alert = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.popoverPresentationController?.sourceView = bar
-        alert.popoverPresentationController?.sourceRect = bar.bounds
-        return alert
-    }
-
-    private func vaults() {
-        let alert = sheet("Vaults on this device")
-        for profile in manifest?.profiles ?? [] {
-            let entry = UIAlertAction(title: profile.name, style: .default) { [weak self] _ in
-                guard let self else { return }
-                drawer(nil)
-                performSaved { [self] in
-                    let fresh = try await self.store.select(profile.id)
-                    self.current = nil
-                    try await self.load(fresh)
+    private func vaultCommands() -> [UIMenuElement] {
+        guard let manifest, !busy else { return [] }
+        var choices: [UIMenuElement] = manifest.profiles.map { profile in
+            let choice = action(profile.name, "books.vertical") { workspace in
+                workspace.drawer(nil)
+                workspace.performSaved {
+                    let fresh = try await workspace.store.select(profile.id)
+                    workspace.current = nil
+                    try await workspace.load(fresh)
                 }
             }
-            entry.isEnabled = profile.id != manifest?.active
-            alert.addAction(entry)
+            if profile.id == manifest.active { choice.state = .on; choice.attributes = .disabled }
+            return choice
         }
-        alert.addAction(UIAlertAction(title: "New vault", style: .default) { [weak self] _ in self?.newVault() })
-        alert.addAction(UIAlertAction(title: "Settings", style: .default) { [weak self] _ in self?.settings() })
-        present(alert, animated: true)
+        if choices.count > 9 {
+            let all = choices.compactMap { $0 as? UIAction }
+            choices = [action("Switch vault", "books.vertical") { workspace in
+                workspace.push(NoteListPage("Vaults", actions: all, searchable: true))
+            }]
+        }
+        choices += [
+            action("New vault", "plus") { $0.newVault() },
+            action("Settings", "gearshape") { $0.settings() }
+        ]
+        return choices
     }
 
-    private func newVault(importFolder: Bool? = nil) {
-        let alert = UIAlertController(title: "New vault", message: "Saved on this device", preferredStyle: .alert)
-        alert.addTextField { $0.placeholder = "Name" }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Create", style: .default) { [weak self, weak alert] _ in
-            guard let self, let name = alert?.textFields?.first?.text else { return }
-            drawer(nil)
-            performSaved { [self] in
-                let fresh = try await self.store.newVault(name)
-                self.current = nil
-                try await self.load(fresh)
-                if let importFolder { self.pick(folder: importFolder) }
-                else { self.drawer(.files) }
+    private func rowCommands(_ index: Int) -> UIMenu? {
+        guard !busy, rows.indices.contains(index) else { return nil }
+        let (row, id) = rows[index]
+        if row.expanded != nil {
+            return UIMenu(children: [action("New note here", "square.and.pencil") { $0.newNote(folder: id) }])
+        }
+        guard let note = notes[id] else { return nil }
+        let remove = action("Move to Trash", "trash") { $0.toggleTrash(note) }
+        remove.attributes = .destructive
+        return UIMenu(children: [
+            action("Rename", "pencil") { $0.rename(note) },
+            action("Move", "folder") { $0.move(note) },
+            action("Export", "square.and.arrow.up") { $0.export(note) }, remove
+        ])
+    }
+
+    private func newVault(importFolder: Bool? = nil, renaming: Bool = false) {
+        guard let manifest, let profile = manifest.profiles.first(where: { $0.id == manifest.active }) else { return }
+        performSaved { [self] in
+            let page = NoteNamePage(renaming ? "Rename vault" : (importFolder == nil ? "New vault" : "Import destination"),
+                name: renaming ? profile.name : "", placeholder: "Vault name",
+                detail: importFolder == nil ? "Saved on this device" : "Create a personal vault on this device. Fieldwork stays separate.")
+            page.commit = { [weak self, weak page] name, _ in
+                guard let self, let page else { return }
+                if renaming {
+                    self.manifest = try await store.renameVault(name, id: profile.id)
+                    refresh()
+                } else {
+                    let fresh = try await store.newVault(name)
+                    current = nil
+                    try await load(fresh)
+                }
+                page.navigationController?.popToViewController(self, animated: false)
+                if let importFolder { pick(folder: importFolder) }
+                else { drawer(.files) }
             }
-        })
-        present(alert, animated: true)
-    }
-
-    private func choose(_ note: NativeNote) {
-        let alert = sheet(note.title)
-        alert.addAction(UIAlertAction(title: "Rename", style: .default) { [weak self] _ in self?.rename(note) })
-        alert.addAction(UIAlertAction(title: "Export", style: .default) { [weak self] _ in self?.export(note) })
-        alert.addAction(UIAlertAction(title: "Move to Trash", style: .destructive) { [weak self] _ in self?.toggleTrash(note) })
-        present(alert, animated: true)
+            push(page)
+        }
     }
 
     private func trash() {
         let removed = notes.values.filter(\.deleted).sorted { $0.updatedAt > $1.updatedAt }
-        let alert = sheet(removed.isEmpty ? "Trash is empty" : "Restore from Trash")
-        for note in removed {
-            alert.addAction(UIAlertAction(title: note.path, style: .default) { [weak self] _ in self?.toggleTrash(note) })
+        let restore = removed.map { note in
+            action(note.path, "arrow.uturn.backward") { owner in owner.toggleTrash(note) }
         }
-        present(alert, animated: true)
+        push(NoteListPage("Restore from Trash", actions: restore, searchable: removed.count > 9))
     }
 
     private func toggleTrash(_ note: NativeNote) {
         drawer(nil)
         performSaved { [self] in
-            guard let latest = notes[note.id] else { return }
+            guard let latest = notes[note.id], latest.deleted == note.deleted else { return }
             let changed = try await store.update(latest, deleted: !latest.deleted)
             notes[note.id] = changed
             if changed.deleted {
+                notify("Moved to Trash · Undo") { [weak self] in self?.toggleTrash(changed) }
+
                 recent.removeAll { $0 == note.id }
                 past.removeAll { $0 == note.id }
                 future.removeAll { $0 == note.id }
@@ -795,47 +877,123 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         }
     }
 
-    private func rename(_ note: NativeNote?) {
-        let alert = UIAlertController(title: note == nil ? "New note" : "Rename", message: note == nil ? nil : "Links to the old path won’t be updated.", preferredStyle: .alert)
-        alert.addTextField { field in
-            field.text = note?.path
-            field.placeholder = "Name or folder/name"
-            field.returnKeyType = .done
-            field.clearButtonMode = .whileEditing
+    private var reportKey: String { "NativeNotes.import." + (manifest?.active ?? "") }
+    private var importSkips: [String] {
+        get { UserDefaults.standard.stringArray(forKey: reportKey) ?? [] }
+        set {
+            if newValue.isEmpty { UserDefaults.standard.removeObject(forKey: reportKey) }
+            else { UserDefaults.standard.set(newValue, forKey: reportKey) }
         }
-        let ok = UIAlertAction(title: note == nil ? "Create" : "Save", style: .default) { [weak self, weak alert] _ in
-            guard let self, let path = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !path.isEmpty else { return }
-            drawer(nil)
-            performSaved { [self] in
+    }
+    private func showReport() {
+        let actions = importSkips.map { path in
+            let copy = action(path, "doc.on.doc") { _ in UIPasteboard.general.string = path }
+            copy.subtitle = "Copy path"
+            return copy
+        }
+        let page = NoteListPage("Skipped files", actions: actions, searchable: actions.count > 9)
+        page.navigationItem.prompt = "Check names, permissions and file formats before retrying."
+        push(page)
+    }
+    private let notice = JournalNotice()
+
+    private func notify(_ title: String, action: @escaping () -> Void = {}) {
+        if notice.button.superview == nil { view.addSubview(notice.button) }
+        notice.show(title, image: "checkmark", action: action)
+        view.setNeedsLayout()
+    }
+
+    private func newNote(folder: String = "") {
+        performSaved { [self] in
+            let prefix = folder.isEmpty ? "" : folder + "/"
+            let occupied = Set(notes.values.filter { !$0.deleted }.map { $0.path.lowercased() })
+            var provisional = "Untitled", index = 1
+            while occupied.contains((prefix + provisional + ".md").lowercased()) {
+                index += 1
+                provisional = "Untitled \(index)"
+            }
+            let page = NoteNamePage("New note", name: "", placeholder: provisional,
+                                    detail: folder.isEmpty ? "Vault root" : folder, writing: true)
+            var saved: NativeNote?
+            page.commit = { [weak self] title, body in
+                guard let self, let body else { return }
+                if saved == nil && title.isEmpty && body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+                let path = prefix + (title.isEmpty ? provisional : title)
                 let result: NativeNote
-                if let note, let latest = self.notes[note.id] { result = try await self.store.update(latest, path: path) }
-                else { result = try await self.store.create(path: path) }
-                self.notes[result.id] = result
-                self.rebuild()
-                if note == nil {
-                    try await self.show(result.id)
-                    self.editor?.isUserInteractionEnabled = true
-                    self.editor?.textView.becomeFirstResponder()
+                if let old = saved {
+                    let normalized = path.isNotePath ? path : path + ".md"
+                    result = try await store.update(old, text: body, path: old.path == normalized ? nil : path)
+                } else {
+                    result = try await store.create(path: path, text: body)
+                }
+                saved = result
+                notes[result.id] = result
+                rebuild()
+            }
+            page.finished = { [weak self] in
+                if let saved { self?.open(saved.id) }
+            }
+            push(page)
+        }
+    }
+
+    private func rename(_ note: NativeNote?) {
+        guard let note else { newNote(); return }
+        performSaved { [self] in
+            guard let latest = notes[note.id] else { return }
+            let prefix = latest.folder.isEmpty ? "" : latest.folder + "/"
+            let page = NoteNamePage("Rename", name: (latest.path as NSString).lastPathComponent,
+                                    placeholder: "Filename", detail: "Links to \(latest.path) won’t be updated.")
+            page.commit = { [weak self] name, _ in
+                guard let self else { return }
+                notes[latest.id] = try await store.update(latest, path: prefix + name)
+                rebuild()
+            }
+            push(page)
+        }
+    }
+
+    private func move(_ note: NativeNote) {
+        performSaved { [self] in
+            guard let latest = notes[note.id] else { return }
+            var folders: Set<String> = [""]
+            for file in notes.values where !file.deleted {
+                var folder = file.folder
+                while !folder.isEmpty && folders.insert(folder).inserted {
+                    folder = (folder as NSString).deletingLastPathComponent
                 }
             }
+            let destinations = folders.sorted().filter { $0 != latest.folder }.map { folder in
+                action(folder.isEmpty ? "Vault root" : folder.replacingOccurrences(of: "/", with: " › "), "folder") { owner in
+                    owner.performSaved {
+                        let target = (folder.isEmpty ? "" : folder + "/") + (latest.path as NSString).lastPathComponent
+                        owner.notes[latest.id] = try await owner.store.update(latest, path: target)
+                        owner.rebuild()
+                    }
+                }
+            }
+            let create = action("New folder", "folder.badge.plus") { workspace in
+                let destination = NoteNamePage("Move to new folder", name: "", placeholder: "Folder or folder/subfolder",
+                    detail: "Move " + latest.path + " into this folder. Links to the old path won’t be updated.")
+                destination.allowsFolders = true
+                destination.commit = { [weak workspace] folder, _ in
+                    guard let workspace else { return }
+                    let target = folder + "/" + (latest.path as NSString).lastPathComponent
+                    workspace.notes[latest.id] = try await workspace.store.update(latest, path: target)
+                    workspace.rebuild()
+                }
+                workspace.push(destination)
+            }
+            let page = NoteListPage("Move to", actions: [create] + destinations, searchable: destinations.count > 9)
+            page.navigationItem.prompt = "Links to the old path won’t be updated."
+            push(page)
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(ok)
-        alert.preferredAction = ok
-        present(alert, animated: true)
     }
 
     private func pick(folder: Bool) {
         drawer(nil)
         if manifest?.active == "sample" {
-            let alert = UIAlertController(title: "Import into a new vault?",
-                                          message: "Keep your own files separate from Fieldwork.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Create vault", style: .default) { [weak self] _ in
-                self?.newVault(importFolder: folder)
-            })
-            present(alert, animated: true)
+            newVault(importFolder: folder)
             return
         }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: folder ? [.folder] : [.data], asCopy: false)
@@ -868,7 +1026,8 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
         guard !urls.isEmpty else { return }
         performSaved { [self] in
             let previous = Set(notes.keys)
-            let (library, skipped) = try await store.ingest(urls)
+            let (library, skipped) = try await store.importReport(urls)
+            importSkips = skipped
             notes = Dictionary(uniqueKeysWithValues: library.notes.map { ($0.id, $0) })
             indexing?.cancel()
             index = await Task.detached { NoteIndex.navigation(entries: library.notes) }.value
@@ -876,7 +1035,8 @@ final class NativeWorkspace: UIViewController, UIDocumentPickerDelegate {
             if let first = library.notes.filter({ !previous.contains($0.id) && $0.asset == nil }).min(by: { $0.path < $1.path }) {
                 try await show(first.id)
             } else { refresh() }
-            if skipped > 0 { report(NativeVault.Problem("Skipped \(skipped) existing or unsupported files.")) }
+            if skipped.isEmpty { notify("Import complete") }
+            else { notify("\(skipped.count) skipped · Review") { [weak self] in self?.showReport() } }
         }
     }
 }

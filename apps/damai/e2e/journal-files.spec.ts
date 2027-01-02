@@ -60,7 +60,10 @@ test("Files opens the original writer, preserves the message draft and stays out
   await journal(app);
   await button(app, "Open Renamed memo").click();
   await button(app, "Document history").click();
-  await app.getByRole("dialog").getByText("Private memo", { exact: true }).click();
+  await app
+    .getByRole("region", { name: "Entry history" })
+    .getByText("Private memo", { exact: true })
+    .click();
   await expect(doc(app)).toHaveAttribute("contenteditable", "false");
   await expect(doc(app)).toHaveText("cormorant-8943");
 });
@@ -117,7 +120,7 @@ test("a newly saved document appears live in another window and the two writers 
   await button(app, "Back to Journal").click();
   await button(app, "Open Downstream").click();
   await button(app, "Document history").click();
-  const history = app.getByRole("dialog");
+  const history = app.getByRole("region", { name: "Entry history" });
   await expect(history).toContainText("Two edits were made independently");
   await expect(history).toContainText("Upstream");
   await expect(history).toContainText("Downstream");

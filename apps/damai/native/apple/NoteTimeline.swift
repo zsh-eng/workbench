@@ -50,6 +50,8 @@ final class NoteTimeline: UIView {
     private let close: () -> Void
     private let surface: WritingSurface
     private let done = UIButton(type: .system)
+    private let recover = UIButton(type: .system)
+    var restore: ((String) -> Void)?
     private let status = UILabel()
     private lazy var dial = HistoryDial { [weak self] index in self?.seek(index) }
     private var job: Task<Void, Never>?
@@ -104,7 +106,13 @@ final class NoteTimeline: UIView {
         done.accessibilityLabel = "Close version history"
         done.accessibilityIdentifier = "history.close"
         done.addTarget(self, action: #selector(dismiss), for: .touchUpInside)
-        for part in [surface, dial, status, done] as [UIView] { addSubview(part) }
+        recover.setTitle("Restore version", for: .normal)
+        recover.isHidden = true
+        recover.addAction(UIAction { [weak self] _ in
+            guard let self, scrub.requested == scrub.showing, !recover.isHidden else { return }
+            restore?(surface.textView.textStorage.string)
+        }, for: .touchUpInside)
+        for part in [surface, dial, status, done, recover] as [UIView] { addSubview(part) }
 
         job = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
@@ -133,6 +141,7 @@ final class NoteTimeline: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let safe = safeAreaLayoutGuide.layoutFrame
+        recover.frame = CGRect(x: safe.minX + 12, y: safe.minY + 5, width: 160, height: 44)
         done.frame = CGRect(x: safe.maxX - 59, y: safe.minY + 5, width: 44, height: 44)
         let h: CGFloat = traitCollection.verticalSizeClass == .compact ? 100 : 136
         dial.frame = CGRect(x: safe.minX, y: safe.maxY - h, width: safe.width, height: h)
@@ -176,7 +185,7 @@ final class NoteTimeline: UIView {
     }
 
     private func seek(_ index: Int) {
-        if index != scrub.requested { cancelReveal() }
+        if index != scrub.requested { cancelReveal(); recover.isHidden = true }
         guard points.indices.contains(index), let next = scrub.request(index) else { return }
         if case .example(let text) = points[next].source {
             if scrub.finish(next) { surface.showPreview(text, illustrations: pictures(in: text)) }
@@ -194,6 +203,7 @@ final class NoteTimeline: UIView {
                 status.text = text == nil ? "This version is unavailable." : nil
                 if let text {
                     surface.showPreview(text, illustrations: pictures(in: text))
+                    recover.isHidden = next == points.count - 1 || text.utf8.elementsEqual(note.text.utf8)
                     revealIfReady()
                 }
             } else { seek(scrub.requested) }

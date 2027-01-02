@@ -54,7 +54,6 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
         table.estimatedRowHeight = 0
         table.sectionHeaderTopPadding = 0
         table.register(FileCell.self, forCellReuseIdentifier: "file")
-        table.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(held(_:))))
         for item in [vault, compose, close, search, table, empty] as [UIView] {
             addSubview(item)
         }
@@ -99,7 +98,10 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
         vault.accessibilityIdentifier = "library.vault"
         vault.accessibilityLabel = "Vault menu"
         vault.configurationUpdateHandler = { button in title.alpha = button.isHighlighted ? 0.48 : 1 }
-        vault.addAction(UIAction { [weak self] _ in self?.onAction?("vault", nil) }, for: .touchUpInside)
+        vault.showsMenuAsPrimaryAction = true
+        vault.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            completion(self?.vaultCommands?() ?? [])
+        }])
     }
 
     private func configure(_ button: UIButton, _ action: String, _ label: String, _ icon: String,
@@ -204,12 +206,13 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
         return true
     }
 
-    @objc private func held(_ press: UILongPressGestureRecognizer) {
-        guard press.state == .began, !table.isDragging,
-              let index = table.indexPathForRow(at: press.location(in: table))?.row,
-              rows.indices.contains(index) else { return }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        onAction?("actions", index)
+    var vaultCommands: (() -> [UIMenuElement])?
+    var rowCommands: ((Int) -> UIMenu?)?
+
+    func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt path: IndexPath,
+                   point: CGPoint) -> UIContextMenuConfiguration? {
+        guard let menu = rowCommands?(path.row) else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
@@ -224,14 +227,6 @@ final class LibraryList: UIView, UITableViewDataSource, UITableViewDelegate {
         let cell = tableView.dequeueReusableCell(withIdentifier: "file", for: indexPath) as! FileCell
         cell.show(rows[indexPath.row], selected: selected == indexPath.row)
         cell.accessibilityIdentifier = "library.row.\(indexPath.row)"
-        cell.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: "Show actions") { [weak self, weak cell] _ in
-                guard let self, let cell, let index = self.table.indexPath(for: cell)?.row,
-                      self.rows.indices.contains(index) else { return false }
-                self.onAction?("actions", index)
-                return true
-            }
-        ]
         return cell
     }
 }

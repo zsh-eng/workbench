@@ -13,7 +13,11 @@ test("the tree keeps its keyboard target through dialogs and folder changes", as
   await expect.poll(cursor).toBe(file);
   for (const shortcut of ["F2", "Shift+F10", "Mod+o"]) {
     await key(app, shortcut);
-    await expect(app.getByRole("dialog")).toBeVisible();
+    await expect(
+      shortcut === "F2"
+        ? app.getByRole("textbox", { name: "Filename" })
+        : app.getByRole(shortcut === "Shift+F10" ? "menu" : "dialog"),
+    ).toBeVisible();
     await key(app, "Escape");
     await expect(tree).toBeFocused();
     await expect.poll(cursor).toBe(file);
@@ -38,9 +42,9 @@ test("file commands keep the tree target when the palette changes mode", async (
   await key(app, "Mod+o");
   await key(app, "Tab");
   await key(app, "Tab");
-  await field(app).fill("Rename or move");
+  await field(app).fill("Rename");
   await key(app, "Enter");
-  await expect(app.locator("dialog input")).toHaveValue("Coast/Weather log.md");
+  await expect(app.getByRole("textbox", { name: "Filename" })).toHaveValue("Weather log.md");
   await key(app, "Escape");
   await expect(tree).toBeFocused();
   await run(app, "Move to Trash");
@@ -98,7 +102,7 @@ test("a distant keyboard target survives virtual scrolling and Escape", async ({
   });
   await expect(last).toHaveCount(0);
   await key(app, "Shift+F10");
-  await expect(app.getByRole("dialog")).toBeVisible();
+  await expect(app.getByRole("menu")).toBeVisible();
   await key(app, "Escape");
   await expect(tree).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 1 });
@@ -107,7 +111,7 @@ test("a distant keyboard target survives virtual scrolling and Escape", async ({
   });
   await expect(last).toHaveCount(0);
   await key(app, "F2");
-  await expect(app.locator("dialog input")).toHaveValue("Record 160.md");
+  await expect(app.getByRole("textbox", { name: "Filename" })).toHaveValue("Record 160.md");
   await key(app, "Escape");
   await expect(tree).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 1 });

@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 import { haptic } from "../design/haptics";
 import { useHistoryDial } from "../design/historyDial";
-import { Icon } from "../design/ui";
+import { Button, Icon, ui } from "../design/ui";
 import { DesktopTimeline } from "./DesktopTimeline";
 import { historyPreview } from "../editor/historyPreview";
 import { openHistory, type HistorySession, type HistoryRow } from "../vault/history";
@@ -25,6 +25,17 @@ const s = stylex.create({
     paddingInlineEnd: "env(safe-area-inset-right)",
     paddingBottom: "env(safe-area-inset-bottom)",
   },
+  actions: { backgroundColor: t.panel, padding: 10, gap: 6, overflowWrap: "anywhere" },
+  phoneActions: {
+    maxWidth: "calc(100vw - 100px)",
+    borderRadius: d.m,
+    backgroundColor: t.canvas,
+    flexWrap: "wrap",
+    justifyContent: "end",
+    gap: 2,
+    padding: 2,
+  },
+  action: { minHeight: 30, "@media(pointer:coarse)": { minHeight: 44 } },
   head: {
     position: "absolute",
     zIndex: 3,
@@ -341,13 +352,20 @@ function Stamp({
     </div>
   );
 }
-export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile: boolean }) {
+type TimelineProps = { c: Controller; id: string; mobile: boolean; recover?: boolean };
+export function Timeline(props: TimelineProps) {
+  return <Review {...props} key={props.recover ? "recovery" : "edits"} />;
+}
+function Review({ c, id, mobile, recover }: TimelineProps) {
   const [entry] = useState(() => c.w.vault.entries.get(id));
   const host = useRef<HTMLDivElement>(null);
   const [session, ready] = useState<HistorySession>();
   const [problem, setProblem] = useState(entry?.kind === "note" ? "" : "This note is unavailable.");
   const [index, setIndex] = useState(0);
   const selected = useRef(0);
+  const [review, setReview] = useState<{ index: number; text: string }>();
+  const [saving, pending] = useState(false);
+  const [failure, fail] = useState("");
   const [direction, face] = useState(0);
   const surface = useRef<ReturnType<typeof historyPreview> | null>(null);
   useLayoutEffect(() => {
@@ -368,7 +386,7 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
     }
     const stop = new AbortController();
     let handle: HistorySession | undefined;
-    void openHistory(c.w.vault.replica, entry, stop.signal)
+    void openHistory(c.w.vault.replica, entry, stop.signal, recover)
       .then((result) => {
         if (stop.signal.aborted) {
           result.close();
@@ -378,6 +396,21 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
         selected.current = result.rows.length - 1;
         setIndex(selected.current);
         ready(result);
+        if (recover && selected.current > 0) {
+          const earlier = --selected.current;
+          setIndex(earlier);
+          void result.read(result.rows[earlier].key).then(
+            (text) => {
+              if (stop.signal.aborted || selected.current !== earlier) return;
+              surface.current?.present(text);
+              setReview({ index: earlier, text });
+            },
+            () => {
+              if (!stop.signal.aborted && selected.current === earlier)
+                setProblem("This version is unavailable.");
+            },
+          );
+        }
       })
       .catch(() => {
         if (!stop.signal.aborted) setProblem("Couldn’t open version history.");
@@ -386,7 +419,7 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
       stop.abort();
       handle?.close();
     };
-  }, [c, entry]);
+  }, [c, entry, recover]);
   const timestamps = useMemo(() => {
     if (!session) return [];
     return mobile ? phoneLabels(session.rows, session.limited) : labels(session.rows);
@@ -397,9 +430,11 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
   const last = index === count - 1;
   const move = (next: number, direct = false, feedback = true) => {
     const old = selected.current;
-    if (!session || next < 0 || next >= count || old === next) return;
+    if (saving || !session || next < 0 || next >= count || old === next) return;
     face(direct ? 0 : Math.sign(next - old));
     selected.current = next;
+    setReview(undefined);
+    fail("");
     setIndex(next);
     if (mobile && feedback) haptic("tick");
     // UIKit already paces its events to the display. Waiting for an effect
@@ -411,6 +446,7 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
     function show(text: string) {
       if (!current()) return;
       page?.present(text);
+      setReview({ index: next, text });
       setProblem("");
     }
     const cached = session.peek(key);
@@ -429,6 +465,42 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
     c.dismiss,
   );
   const name = entry ? displayName(entry.path) : "Version history";
+  const stale = !entry || c.w.vault.entries.get(id) !== entry;
+  const warning = stale ? "This note changed. Reopen version history to review it." : failure;
+  const recovery = (
+    <div {...stylex.props(mobile ? ui.row : ui.col, s.actions, mobile && s.phoneActions)}>
+      {warning && (
+        <p role="alert" {...stylex.props(ui.tip, ui.danger)}>
+          {warning}
+        </p>
+      )}
+      <Button
+        xstyle={[ui.accent, s.action]}
+        disabled={saving}
+        onClick={() => c.w.layer({ type: "timeline", id, recover: !recover })}
+      >
+        {recover ? "Edit history" : "Device backups"}
+      </Button>
+      {!!session && !last && (
+        <Button
+          xstyle={[ui.primary, s.action]}
+          disabled={
+            saving || stale || !!problem || review?.index !== index || review.text === entry.text
+          }
+          onClick={() => {
+            if (stale || saving || review?.index !== selected.current) return;
+            pending(true);
+            void c.restoreVersion(entry, review.text).catch((e) => {
+              fail(e instanceof Error ? e.message : "Couldn’t restore this version.");
+              pending(false);
+            });
+          }}
+        >
+          Restore version
+        </Button>
+      )}
+    </div>
+  );
   if (!mobile)
     return (
       <DesktopTimeline
@@ -440,14 +512,16 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
         problem={problem}
         move={move}
         close={c.dismiss}
+        recovery={recovery}
         host={host}
       />
     );
   const progress = index + 1 + " of " + count;
   return (
     <div {...stylex.props(s.frame)}>
-      {!native && (
-        <header {...stylex.props(s.head)}>
+      <header {...stylex.props(s.head)}>
+        {recovery}
+        {!native && (
           <Icon
             label="Close version history"
             icon={X}
@@ -455,8 +529,8 @@ export function Timeline({ c, id, mobile }: { c: Controller; id: string; mobile:
             xstyle={[s.button, s.close]}
             onClick={c.dismiss}
           />
-        </header>
-      )}
+        )}
+      </header>
       <section {...stylex.props(s.stage)} aria-label="Read-only preview">
         <div ref={host} style={{ height: "100%" }} hidden={!!problem} />
         {problem && (

@@ -27,7 +27,7 @@ final class JournalNotice {
         }, for: .touchUpInside)
     }
 
-    func show(_ title: String, image: String, persistent: Bool = false, action: @escaping () -> Void) {
+    func show(_ title: String, image: String, persistent: Bool = false, duration: Double = 7, action: @escaping () -> Void) {
         expiry?.cancel()
         self.persistent = persistent
         self.action = action
@@ -45,7 +45,7 @@ final class JournalNotice {
         UIAccessibility.post(notification: .announcement, argument: title)
         guard !persistent, !UIAccessibility.isVoiceOverRunning else { return }
         expiry = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(7)) }
+            do { try await Task.sleep(for: .seconds(duration)) }
             catch { return }
             self?.dismiss()
         }

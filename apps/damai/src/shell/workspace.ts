@@ -18,6 +18,7 @@ import {
   fileIn,
   fresh,
   openTab,
+  panes,
   split,
   loadLayout,
   sharedLayout,
@@ -35,7 +36,7 @@ type VaultResults = {
   failed?: boolean;
 };
 export type Profile = { id: string; name: string };
-export type Page = "writing" | "shortcuts" | "sync" | "vault" | "plugins";
+export type Page = "settings" | "writing" | "shortcuts" | "sync" | "vault" | "plugins";
 export type Mode =
   | "open"
   | "search"
@@ -58,7 +59,7 @@ export type Layer =
   | { type: "preferences"; page: Page }
   | {
       type: "prompt";
-      kind: "new" | "rename" | "vault" | "label";
+      kind: "vault" | "label";
       value: string;
       id?: string;
       parent?: string;
@@ -68,11 +69,16 @@ export type Layer =
       kind: "vault" | "file" | "more" | "folder" | "layout";
       id?: string;
       path?: string;
-      at: { x: number; y: number };
+      at: { x: number; y: number; button?: HTMLElement };
     }
-  | { type: "timeline"; id: string }
-  | { type: "versions"; id: string }
-  | { type: "report"; result: Outcome };
+  | { type: "timeline"; id: string; recover?: boolean }
+  | { type: "report"; report: Report };
+export type Report = { at: number } & (
+  | { kind: "import"; result: Outcome; parent: string }
+  | { kind: "export"; warning: string }
+);
+export type Naming = { entry: Entry; kind: "rename" | "move"; pane: string };
+type TitleDraft = { value: string; error?: string; saving?: boolean };
 export type Sidebar = {
   width: number;
   open: boolean;
@@ -99,6 +105,7 @@ export type State = {
   recents: string[];
   revision: number;
   topology: number;
+  naming?: Naming;
   transfer?: { kind: "import" | "export"; done: number; total?: number };
   catchup: boolean;
   hint?: { body: string; alert?: boolean; action?: string; onClick?: () => void };
@@ -271,6 +278,30 @@ export class Workspace {
       this.fileCache = { revision, value: [...this.vault.entries.values()] };
     return this.fileCache.value;
   }
+  // Untouched tabs have a real editor and ID, but never join the vault,
+  // its search index, exports or sync queue until the user writes.
+  readonly provisional = new Map<string, Entry>();
+  // A body checkpoint promotes the note independently of a title in
+  // progress. Keep its input mounted, including any validation failure.
+  private titles = new Map<string, TitleDraft>();
+  hasNewTitle(id: string) {
+    return this.provisional.has(id) || this.titles.has(id);
+  }
+  titleDraft(id: string) {
+    return this.titles.get(id);
+  }
+  editTitle(id: string, draft?: TitleDraft) {
+    const before = this.titles.get(id);
+    if (draft) this.titles.set(id, draft);
+    else this.titles.delete(id);
+    // Text itself lives in the input. Only refresh the chrome when
+    // changing the status or closing a title after its first save.
+    if (before?.error !== draft?.error || before?.saving !== draft?.saving || (before && !draft))
+      this.update({});
+  }
+  entry(id: string) {
+    return this.vault.entries.get(id) ?? this.provisional.get(id);
+  }
   private topology = new Map<string, string>();
   private release: () => void;
   private constructor(
@@ -383,8 +414,10 @@ export class Workspace {
     const deleted: string[] = [],
       changed: Entry[] = [];
     for (const item of items) {
+      this.provisional.delete(item.id);
       const prev = this.topology.get(item.id);
       if (item.deleted) {
+        this.titles.delete(item.id);
         if (prev !== undefined) this.changed = true;
         this.topology.delete(item.id);
         deleted.push(item.id);
@@ -399,7 +432,7 @@ export class Workspace {
     this.frame = requestAnimationFrame(() => {
       this.frame = undefined;
       const { layout, revision, topology } = this.version;
-      const exists = (id: string) => this.topology.has(id);
+      const exists = (id: string) => this.topology.has(id) || this.provisional.has(id);
       const next = this.changed ? clean(layout, exists) : layout;
       if (!active(next).current && !active(next).tabs.length && this.version.catchup) {
         const first = this.vault.live().find((e) => e.kind === "note");
@@ -423,7 +456,7 @@ export class Workspace {
     return active(this.version.layout);
   }
   get current() {
-    return this.vault.entries.get(this.active);
+    return this.entry(this.active);
   }
   get active() {
     return fileIn(this.pane);
@@ -431,6 +464,10 @@ export class Workspace {
   private changedSettings = false;
   private changedPins = false;
   update(patch: Partial<State>) {
+    // Naming stays in its original split until that pane is closed.
+    const owner = this.version.naming?.pane;
+    if (owner && patch.layout && !panes(patch.layout.root).some((p) => p.id === owner))
+      patch = { ...patch, naming: undefined };
     if (patch.settings && patch.settings !== this.version.settings) this.changedSettings = true;
     if (patch.sidebar && patch.sidebar.pins !== this.version.sidebar.pins) this.changedPins = true;
     this.version = { ...this.version, ...patch };

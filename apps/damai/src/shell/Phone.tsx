@@ -20,6 +20,8 @@ import { displayName } from "../vault/records";
 import { PhoneDestinations } from "../journal/Nav";
 import { ui } from "../design/ui";
 import type { Controller } from "./controller";
+import { NewTitle } from "./Naming";
+import { anchor } from "./Panes";
 import { paneActions } from "./commands";
 import type { State } from "./workspace";
 
@@ -222,7 +224,7 @@ function PhoneKey({
 }: {
   action: Action;
   disabled?: boolean;
-  onPress: (id: string) => void;
+  onPress: (id: string, button: HTMLElement) => void;
   xstyle?: stylex.StyleXStyles;
   children?: ReactNode;
 }) {
@@ -234,7 +236,7 @@ function PhoneKey({
       disabled={disabled}
       {...stylex.props(s.key, android && s.md, xstyle, disabled && s.disabled)}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => onPress(id)}
+      onClick={(e) => onPress(id, e.currentTarget)}
     >
       <span aria-hidden {...stylex.props(s.glyph)}>
         {android ? (
@@ -319,7 +321,8 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
   const visible = journal
     ? mobile && !state.journalOverlay && !keyboard
     : mobile &&
-      (!layer || nativeSheet) &&
+      (!layer || nativeSheet || layer.type === "actions") &&
+      state.naming?.pane !== state.layout.focused &&
       (!drawer || (nativeSidebar && drawer === "left")) &&
       !zen &&
       !finding;
@@ -329,15 +332,21 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     (state.settings.live || state.settings.reading) &&
     /^#\s/.test(current.text);
   const title = !raised && hasHeading ? "" : name;
-  const hasBack = !!c.w.pane.back.length;
+  const hasBack =
+    !!c.w.pane.back.length ||
+    c.w.provisional.has(c.w.active) ||
+    c.mobileSearch?.file === c.w.active;
   const hasForward = !!c.w.pane.forward.length;
   const pinned = !!file && state.sidebar.pins.includes(file);
   const reading = state.settings.reading;
   const kind = current?.kind;
+  // The native header can display a title but has no editable title field.
+  const newTitle = !journal && current && c.w.hasNewTitle(current.id);
+  const nativeVisible = visible && !newTitle;
   useLayoutEffect(() => {
     if (!bridge) return;
     const value: PhoneChrome = {
-      visible,
+      visible: nativeVisible,
       journal: !!journal,
       title,
       dark,
@@ -362,7 +371,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     };
   }, [
     bridge,
-    visible,
+    nativeVisible,
     journal,
     title,
     dark,
@@ -393,7 +402,9 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     );
   }
   const writing = editing && current?.kind === "note" && !state.settings.reading;
-  const act = (id: string) => {
+  const act = (id: string, button?: HTMLElement) => {
+    if (id === "view.more" && button)
+      return c.w.layer({ type: "actions", kind: "more", id: current?.id, at: anchor(button) });
     if (id === "done") {
       c.view?.contentDOM.blur();
       return;
@@ -420,11 +431,11 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
       {...stylex.props(s.overlay)}
       inert={!visible}
       aria-hidden={!visible}
-      data-navigation={bridge ? "native" : android ? "material" : "web"}
+      data-navigation={bridge && !newTitle ? "native" : android ? "material" : "web"}
     >
       {!android && <div {...stylex.props(s.veil)} />}
       <div aria-hidden="true" data-bottom-fade="" {...stylex.props(s.veil, s.footVeil)} />
-      {!bridge && (
+      {(!bridge || newTitle) && (
         <>
           <div
             {...stylex.props(
@@ -435,7 +446,9 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
             )}
           >
             {android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>}
-            {currentTitle || !android ? (
+            {newTitle ? (
+              <NewTitle key={current.id} c={c} entry={current} />
+            ) : currentTitle || !android ? (
               <button
                 {...stylex.props(
                   ui.fill,

@@ -21,9 +21,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         title = "Journal sync"
         navigationItem.largeTitleDisplayMode = .never
         tableView.keyboardDismissMode = .interactive
-        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
+        address.text = link.setupOrigin?.absoluteString
         status.selectionStyle = .none
         address.keyboardType = .URL
         address.returnKeyType = .next
@@ -35,6 +33,12 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         paired = link.address != nil
         update()
         Task { await link.check() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        key.text = ""
+        update()
     }
 
     private func field(_ input: UITextField, _ title: String) -> UITableViewCell {
@@ -50,7 +54,14 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         input.spellCheckingType = .no
         input.clearButtonMode = .whileEditing
         input.delegate = self
-        input.addAction(UIAction { [weak self] _ in self?.update() }, for: .editingChanged)
+        input.addAction(UIAction { [weak self, weak input] _ in
+            if let self, let input, input === self.address {
+                self.link.setupOrigin = JournalPairing.setupOrigin(input.text ?? "")
+            }
+            self?.reviewing = nil
+            self?.validation = nil
+            self?.update()
+        }, for: .editingChanged)
         input.translatesAutoresizingMaskIntoConstraints = false
         cell.contentView.addSubview(input)
         cell.selectionStyle = .none
@@ -64,12 +75,16 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         return cell
     }
 
+    private var reviewing: UUID?
+    private var validation: String?
+
     private var canUse: Bool {
         if paired { return !link.running }
         return address.hasText && key.hasText && link.pairingTicket != nil
     }
 
     @objc private func update() {
+        if link.address != nil { key.text = "" }
         let changed = paired != (link.address != nil)
         paired = link.address != nil
         var configuration = status.defaultContentConfiguration()
@@ -84,6 +99,12 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
             configuration.text = "On this device"
             lines.append("Journal is separate from Notes and vault exports.")
         }
+        if reviewing != link.pairingTicket || paired { reviewing = nil }
+        if reviewing != nil {
+            configuration.text = address.text
+            lines.append("Connect every window to this hub and exchange all Journal entries, versions and original files, including photo metadata. Drafts stay on this device.")
+        }
+        if let validation { lines.append(validation) }
         if let issue = link.problem { lines.append(issue) }
         if let counts = link.counts, paired || counts.hub != nil {
             if counts.pending > 0 { lines.append("\(counts.pending) waiting to upload") }
@@ -95,7 +116,7 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         configuration.textToSecondaryTextVerticalPadding = 4
         status.contentConfiguration = configuration
         var label = action.defaultContentConfiguration()
-        label.text = paired ? "Sync now" : "Connect…"
+        label.text = paired ? "Sync now" : (reviewing == nil ? "Review connection" : "Connect Journal")
         label.textProperties.color = canUse ? .tintColor : .tertiaryLabel
         action.contentConfiguration = label
         action.selectionStyle = canUse ? .default : .none
@@ -146,18 +167,25 @@ final class JournalPairScreen: UITableViewController, UITextFieldDelegate {
         guard let ticket = link.pairingTicket, !paired, presentedViewController == nil else { return }
         let pair = JournalPairing(address: (address.text ?? "").trimmingCharacters(in: .journalSpaces),
                                   token: (key.text ?? "").trimmingCharacters(in: .journalSpaces))
-        do { _ = try pair.endpoint() } catch { journalError(error); return }
+        do { _ = try pair.endpoint() } catch {
+            validation = error.localizedDescription
+            update()
+            tableView.reloadData()
+            return
+        }
         view.endEditing(true)
-        let alert = UIAlertController(title: "Connect your journal?",
-            message: "\(pair.address)\n\nThis sends all entries, previous versions and original files, including photo metadata, to this hub and adds its entries here. Drafts stay on this device.",
-            preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Connect", style: .default) { [weak self] _ in
-            guard let self, link.address == nil else { return }
-            key.text = ""
-            link.pair(pair, ticket: ticket)
-        })
-        present(alert, animated: true)
+        guard reviewing == ticket else {
+            reviewing = ticket
+            update()
+            tableView.reloadData()
+            tableView.scrollRectToVisible(status.frame, animated: JournalChrome.moving)
+            UIAccessibility.post(notification: .layoutChanged, argument: status)
+            return
+        }
+        reviewing = nil
+        key.text = ""
+        update()
+        link.pair(pair, ticket: ticket)
     }
 }
 #endif

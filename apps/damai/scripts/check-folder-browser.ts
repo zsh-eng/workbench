@@ -14,6 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, webkit, expect } from "@playwright/test";
+import { button, editor, key } from "../e2e/steps";
+import { browse, create, destination, journal } from "../e2e/journal-steps";
 import { serveFolder } from "./folder";
 
 for (const engine of [chromium, webkit]) {
@@ -107,6 +109,44 @@ for (const engine of [chromium, webkit]) {
       ),
       requests.join(","),
     );
+    // The body can now arrive before a title. Provisional tabs must not
+    // create a blank file or divert the first checkpoint to Recovered/.
+    await key(page, "Mod+n");
+    await expect(editor(page)).toBeFocused();
+    const untitled = join(root, "Untitled.md");
+    assert.equal(existsSync(untitled), false);
+    await page.keyboard.insertText("First line");
+    await key(page, "Mod+s");
+    await expect
+      .poll(() => existsSync(untitled) && readFileSync(untitled, "utf8"))
+      .toBe("First line");
+    await key(page, "F2");
+    const name = page.getByRole("textbox", { name: "Filename" });
+    await name.fill("Observations.md");
+    await expect(page.getByRole("checkbox", { name: "Update links to this file" })).toHaveCount(0);
+    await name.press("Enter");
+    const renamed = join(root, "Observations.md");
+    await expect
+      .poll(() => existsSync(renamed) && readFileSync(renamed, "utf8"))
+      .toBe("First line");
+    assert.equal(existsSync(untitled), false);
+    assert.equal(readdirSync(recovered).length, 1);
+
+    // The Journal file browser is a separate mount, even over loopback.
+    const before = new Set(readdirSync(root, { recursive: true, encoding: "utf8" }));
+    await journal(page);
+    await create(page, "Private entry", "Journal only");
+    await browse(page, "Files");
+    await expect(button(page, "Open Private entry")).toBeVisible();
+    await destination(page, "Notes").click();
+    await expect(editor(page)).toHaveText("First line");
+    assert.deepEqual(new Set(readdirSync(root, { recursive: true, encoding: "utf8" })), before);
+    assert.equal(readFileSync(renamed, "utf8"), "First line");
+    assert.deepEqual(await activated(), [
+      "damai.plugin.folder",
+      "damai.plugin.properties",
+      "damai.plugin.journal",
+    ]);
     assert(!requests.some((r) => r.includes(service.access)));
     assert.deepEqual(
       requests.filter((r) => /^https?:/.test(r) && new URL(r).origin !== service.url),
@@ -121,6 +161,8 @@ for (const engine of [chromium, webkit]) {
       watch: true,
       search: true,
       properties: true,
+      inlineNaming: true,
+      journalIsolation: true,
     });
   } finally {
     await browser.close();

@@ -111,6 +111,7 @@ type Props = {
   close: () => void;
   sent: (event: JournalEvent) => void;
   history: (id: string) => void;
+  revise?: (row: JournalEvent, parents?: JournalEvent[]) => void;
 };
 type State = { ready: boolean; title: string; manual: boolean; warning?: string; dirty: boolean };
 export class DocumentView extends PureComponent<Props, State> {
@@ -290,7 +291,7 @@ export class DocumentView extends PureComponent<Props, State> {
     void writer.write(text, title, this.base?.id).catch(this.error);
   }
   private back = (e: Event) => {
-    if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (e.defaultPrevented || document.querySelector("dialog[open],[data-journal-panel]")) return;
     e.preventDefault();
     void this.close();
   };
@@ -388,6 +389,14 @@ export class DocumentView extends PureComponent<Props, State> {
       }
     }
   }
+  private copy = async () => {
+    if (!this.editor) return;
+    try {
+      await navigator.clipboard.writeText(this.source(this.editor.view.state.doc.toString()));
+    } catch (e) {
+      this.error(e);
+    }
+  };
   private download = () => {
     if (!this.editor) return;
     const name = (this.state.title.trim() || "Document")
@@ -451,6 +460,14 @@ export class DocumentView extends PureComponent<Props, State> {
             </button>
           )}
           <div {...stylex.props(s.actions)}>
+            {readOnly && ready && row && this.props.target.parents && this.props.revise && (
+              <button
+                {...stylex.props(s.save)}
+                onClick={() => this.props.revise?.(row, this.props.target.parents)}
+              >
+                Edit from here
+              </button>
+            )}
             {current && !readOnly && (
               <Icon
                 glyph={History}
@@ -480,6 +497,19 @@ export class DocumentView extends PureComponent<Props, State> {
             {warning && (
               <div role="alert" {...stylex.props(s.warning)}>
                 {warning}
+                {!ready && (
+                  <button
+                    {...stylex.props(s.save)}
+                    onClick={() => void this.start().catch(this.error)}
+                  >
+                    Retry
+                  </button>
+                )}
+                {ready && !readOnly && this.state.manual && (
+                  <button {...stylex.props(s.save)} onClick={() => void this.copy()}>
+                    Copy text
+                  </button>
+                )}
               </div>
             )}
             {ready && (

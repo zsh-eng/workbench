@@ -344,7 +344,7 @@ final class NativeSmoke: NSObject, NSApplicationDelegate {
                 self.browser.command("check.command")
                 self.browser.shortcut("Mod+p")
                 self.browser.web.evaluateJavaScript("[window.receivedCommand, window.receivedKey]") { value, _ in
-                    self.check(value as? [String] == ["check.command", "k"], "menu or keyboard command")
+                    self.check(value as? [String] == ["check.command", "p"], "menu or keyboard command")
                     self.browser.web.takeSnapshot(with: nil) { image, error in
                         guard let data = image?.tiffRepresentation,
                               let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])

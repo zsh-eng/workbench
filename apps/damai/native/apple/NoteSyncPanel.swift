@@ -18,6 +18,7 @@ final class NoteSyncPanel: UITableViewController, UITextFieldDelegate {
     private var task: Task<Void, Never>?
     private var refreshing = false
     private var detail: String?
+    private var review: (hub: String, rescan: Bool)?
 
     init(store: NativeVault, profile: NativeVault.Profile, refresh: @escaping @MainActor () async throws -> Void) {
         self.store = store
@@ -54,7 +55,11 @@ final class NoteSyncPanel: UITableViewController, UITextFieldDelegate {
         input.font = .preferredFont(forTextStyle: .body)
         input.adjustsFontForContentSizeCategory = true
         input.delegate = self
-        input.addAction(UIAction { [weak self] _ in self?.update() }, for: .editingChanged)
+        input.addAction(UIAction { [weak self] _ in
+            if self?.review != nil { self?.detail = nil }
+            self?.review = nil
+            self?.update()
+        }, for: .editingChanged)
         input.translatesAutoresizingMaskIntoConstraints = false
         cell.contentView.addSubview(input)
         let guide = cell.contentView.layoutMarginsGuide
@@ -116,6 +121,7 @@ final class NoteSyncPanel: UITableViewController, UITextFieldDelegate {
         summary.contentConfiguration = config
         var button = action.defaultContentConfiguration()
         button.text = running ? "Syncing…" : loaded?.hub == nil ? "Review connection…" : "Sync now"
+        if let review { button.text = review.rescan ? "Confirm rescan" : "Confirm sync" }
         button.textProperties.color = ready ? .tintColor : .tertiaryLabel
         action.contentConfiguration = button
         action.selectionStyle = ready ? .default : .none
@@ -149,6 +155,11 @@ final class NoteSyncPanel: UITableViewController, UITextFieldDelegate {
         view.endEditing(true)
         do {
             let pair = try NotePair(address: address.text ?? "", token: key.text ?? "")
+            if let review, !rescan {
+                self.review = nil
+                exchange(pair, review.hub, rescan: review.rescan)
+                return
+            }
             if let hub = loaded?.hub {
                 if rescan { confirm(pair, hub, rescan: true) } else { exchange(pair, hub, rescan: false) }
                 return
@@ -172,13 +183,12 @@ final class NoteSyncPanel: UITableViewController, UITextFieldDelegate {
         let description = rescan
             ? "Merge from the beginning and upload every local file again, including Trash. Only do this if you trust the restored hub."
             : "Merge this entire vault with the hub, including history, Trash and attachments. This vault will remember this hub’s identity."
-        let alert = UIAlertController(title: rescan ? "Rescan \(profile.name)?" : "Sync \(profile.name)?",
-            message: "\(pair.address)\n\(hub)\n\n\(description)", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: rescan ? "Rescan" : "Sync", style: .default) { [weak self] _ in
-            self?.exchange(pair, hub, rescan: rescan)
-        })
-        present(alert, animated: true)
+        review = (hub, rescan)
+        detail = "\(pair.address)\n\(hub)\n\n\(description)"
+        update()
+        tableView.reloadData()
+        tableView.scrollRectToVisible(summary.frame, animated: JournalChrome.moving)
+        UIAccessibility.post(notification: .layoutChanged, argument: summary)
     }
 
     private func progress(_ received: Int, _ sent: Int) {

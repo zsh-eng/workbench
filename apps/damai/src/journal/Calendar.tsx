@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
-import { Sheet, Icon } from "./controls";
+import { Panel, Icon } from "./controls";
 import { localDay, now } from "./model";
 import type { Journal, Head } from "./store";
 import { describe, type Kind } from "./stream";
@@ -284,7 +284,7 @@ export function JournalCalendar({ db, kind, anchor, mobile, jump, close }: Props
   const total =
     dates && Array.from(dates.keys()).filter((n) => new Date(n).getUTCMonth() === month).length;
   return (
-    <Sheet compact heading={tools} title="Jump to date" mobile={mobile} close={close}>
+    <Panel compact heading={tools} title="Jump to date" mobile={mobile} close={close}>
       <div {...stylex.props(s.body)}>
         <div {...stylex.props(s.week)} aria-hidden>
           {week.map((d) => (
@@ -351,6 +351,6 @@ export function JournalCalendar({ db, kind, anchor, mobile, jump, close }: Props
           </button>
         </div>
       </div>
-    </Sheet>
+    </Panel>
   );
 }

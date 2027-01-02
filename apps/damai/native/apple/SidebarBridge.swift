@@ -65,7 +65,7 @@ final class MotionTrace {
 
 @MainActor
 final class SidebarBridge: SidebarDrawer {
-    private let list = LibraryList(frame: .zero)
+    let list = LibraryList(frame: .zero)
 
     init(in root: UIView, page: UIView) {
         super.init(in: root, page: page, right: false)

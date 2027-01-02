@@ -11,6 +11,7 @@ final class JournalLink: NSObject {
     static let stateChanged = Notification.Name("DamaiJournalConnection")
     static let contentChanged = Notification.Name("DamaiJournalContent")
     let store: JournalLocal
+    var setupOrigin: URL?
     private var pairing: JournalPairing?
     // All scenes share the same Journal. A pairing prompt opened in another
     // window before a restore cannot authorize the new entries.

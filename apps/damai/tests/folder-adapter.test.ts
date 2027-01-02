@@ -145,3 +145,100 @@ it("exposes the same list and byte reads for local files without publishing chan
     vault.close();
   }
 });
+
+it("creates provisional notes in the chosen directory and never overwrites another writer", async () => {
+  const { Buffer } = await import("../src/editor/documents");
+  for (const collide of [false, true]) {
+    const disk = mount();
+    const vault = await disk.open();
+    const note = newNote("Field/Untitled.md", "", vault.actor);
+    const warnings: unknown[] = [];
+    const buffer = new Buffer(
+      vault,
+      note,
+      vault.writeDraft,
+      (e) => warnings.push(e),
+      () => {},
+    );
+    try {
+      buffer.replace("   ");
+      await buffer.flush();
+      expect(disk.rows.has(note.id)).toBe(false);
+      const peer = newNote(note.path, "theirs", "peer");
+      if (collide) disk.rows.set(peer.id, { ...peer, revision: "peer" });
+      buffer.replace("first draft");
+      await buffer.flush();
+      const path = collide ? "Field/Untitled " + note.id.slice(0, 8) + ".md" : note.path;
+      expect(disk.rows.get(note.id)).toMatchObject({ path, text: "first draft" });
+      expect(warnings).toHaveLength(collide ? 1 : 0);
+      buffer.replace("second draft");
+      await buffer.flush();
+      expect(disk.rows.get(note.id)).toMatchObject({ path, text: "second draft" });
+      if (collide) expect(disk.rows.get(peer.id)?.text).toBe("theirs");
+      expect(await vault.candidates()).toEqual([]);
+    } finally {
+      buffer.release();
+      vault.close();
+    }
+  }
+});
+
+it("recovers a missing empty file instead of treating it as an uncommitted new tab", async () => {
+  const disk = mount();
+  disk.original.text = "";
+  const vault = await disk.open();
+  try {
+    const base = vault.entries.get(disk.original.id)!;
+    const draft = edit(base, vault.actor, "local changes");
+    await vault.saveDraft(draft);
+    disk.rows.delete(base.id);
+    await vault.refresh();
+    const [saved] = await vault.commit([await vault.writeDraft(draft)], {
+      derivedFrom: base,
+      draft,
+    });
+    expect(saved.path).toMatch(/^Recovered\//);
+    expect(saved.text).toBe("local changes");
+    expect(disk.rows.has(base.id)).toBe(false);
+  } finally {
+    vault.close();
+  }
+});
+
+it("recovers a first keystroke after restart without resurrecting deleted files or replacing a new owner", async () => {
+  const { Documents } = await import("../src/editor/documents");
+  for (const state of ["new", "deleted", "occupied", "race"]) {
+    const disk = mount();
+    disk.original.text = "";
+    const first = await disk.open();
+    const base =
+      state === "deleted"
+        ? first.entries.get(disk.original.id)!
+        : newNote("Field/Untitled.md", "", first.actor);
+    await first.saveDraft(edit(base, first.actor, "unsaved"));
+    first.close();
+    if (state === "deleted") disk.rows.delete(base.id);
+    const peer = { ...newNote(base.path, "external", "other"), revision: "peer" };
+    if (state === "occupied") disk.rows.set(peer.id, peer);
+    const second = await disk.open();
+    if (state === "race") disk.rows.set(peer.id, peer);
+    const errors: unknown[] = [];
+    const docs = new Documents(second, (error) => errors.push(error));
+    try {
+      expect(await docs.recover()).toBe(1);
+      expect(errors).toEqual([]);
+      const copies = Array.from(disk.rows.values()).filter((item) => item.text === "unsaved");
+      expect(copies).toHaveLength(1);
+      if (state === "new") expect(copies[0]).toMatchObject({ id: base.id, path: base.path });
+      else {
+        expect(copies[0].path).toMatch(/^Recovered\//);
+        expect(disk.rows.has(base.id)).toBe(false);
+      }
+      if (state === "race" || state === "occupied") expect(disk.rows.get(peer.id)).toEqual(peer);
+      expect(await second.candidates()).toEqual([]);
+    } finally {
+      await docs.close();
+      second.close();
+    }
+  }
+});

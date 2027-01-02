@@ -19,6 +19,7 @@ import type { State } from "./workspace";
 import type { Controller } from "./controller";
 import { flatten, matchName, type Row } from "./tree";
 import { VaultSearch } from "./VaultSearch";
+import { directory } from "../vault/records";
 import { anchor, dragTab } from "./Panes";
 
 const s = stylex.create({
@@ -134,10 +135,11 @@ const s = stylex.create({
 // File actions belong to the notes workspace even when Journal is in front.
 function showNotes(c: Controller) {
   if (c.w.state.journal) c.run("journal.notes");
+  return !c.w.state.journal;
 }
 
 function openFile(c: Controller, file: string, beside: boolean) {
-  showNotes(c);
+  if (!showNotes(c)) return;
   c.open(file, { side: beside ? "right" : undefined });
 }
 
@@ -210,7 +212,7 @@ const FileRow = memo(function FileRow({
         e.preventDefault();
         if (!mobile && e.currentTarget.closest('[role="tree"]')?.contains(document.activeElement))
           choose({ row, index });
-        showNotes(c);
+        if (!showNotes(c)) return;
         c.w.layer({
           type: "actions",
           kind: file ? "file" : "folder",
@@ -321,6 +323,7 @@ function Files({ c, state }: { c: Controller; state: State }) {
       role="tree"
       aria-label="Vault files"
       data-tree-file={nodes[cursor]?.file ?? ""}
+      data-tree-folder={nodes[cursor]?.file ? directory(nodes[cursor].path) : nodes[cursor]?.path}
       tabIndex={0}
       ref={host}
       aria-activedescendant={cursor >= start && cursor < end ? "file-row-" + cursor : undefined}
@@ -338,8 +341,8 @@ function Files({ c, state }: { c: Controller; state: State }) {
         typed.current.prefix = "";
         // A native dialog can return focus during React's unmount, before
         // onFocus can fire. Preserve the keyboard target across that round trip.
-        if (!c.w.state.layer) choose(undefined);
-        else if (c.w.state.layer.type !== "actions") scrollTo(cursor);
+        if (!c.w.state.layer && !c.w.state.naming) choose(undefined);
+        else if (c.w.state.layer?.type !== "actions") scrollTo(cursor);
       }}
       onFocus={(e) => {
         if (e.target === e.currentTarget && cursor < 0)
@@ -395,7 +398,7 @@ function Files({ c, state }: { c: Controller; state: State }) {
             flushSync(() => setZone({ scroll: el.scrollTop, height: el.clientHeight }));
           const target = el.querySelector<HTMLElement>("#file-row-" + cursor);
           if (target) {
-            showNotes(c);
+            if (!showNotes(c)) return;
             c.w.layer({
               type: "actions",
               kind: row.file ? "file" : "folder",
@@ -415,7 +418,7 @@ function Files({ c, state }: { c: Controller; state: State }) {
         <button
           {...stylex.props(ui.listItem, s.nofiles, mobile && s.phoneRow, material && s.materialRow)}
           onClick={() => {
-            showNotes(c);
+            if (!showNotes(c)) return;
             c.run("vault.import");
           }}
         >
@@ -487,7 +490,7 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
             mobile && android && s.materialProfile,
           )}
           onClick={(e) => {
-            showNotes(c);
+            if (!showNotes(c)) return;
             c.w.layer({ type: "actions", kind: "vault", at: anchor(e.currentTarget, "left") });
           }}
         >
@@ -518,7 +521,7 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
               size={15}
               icon={Magnifier}
               onClick={() => {
-                showNotes(c);
+                if (!showNotes(c)) return;
                 c.run("view.quickOpen");
               }}
               shortcut={c.key("view.quickOpen")}

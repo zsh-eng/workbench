@@ -13,7 +13,7 @@ export default async function formatFrames({ page }: { page: Page }) {
   await content.waitFor();
   if (!(await content.evaluate((el) => el.dataset.benchmark))) {
     await page.keyboard.press("ControlOrMeta+n");
-    await page.locator("dialog input").first().fill("Tide levels");
+    await page.getByRole("textbox", { name: "New note" }).fill("Tide levels");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.activeElement?.matches("[data-focused] .cm-content"));
     await page.keyboard.insertText(

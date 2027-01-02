@@ -2,6 +2,8 @@ import "./preferences.css";
 import { usePluginEnabled } from "../pluginPreferences";
 import {
   lazy,
+  useLayoutEffect,
+  useRef,
   Suspense,
   useEffect,
   useMemo,
@@ -10,14 +12,30 @@ import {
   type ReactNode,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Check, ChevronRight, File, FolderOpen, Plus, RotateCcw, Search, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  Keyboard,
+  Type,
+  Blocks,
+  RefreshCw,
+  ChevronRight,
+  File,
+  FolderOpen,
+  Plus,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { Button, Icon, Keys, Label, keyNames, ui } from "../design/ui";
 import { android } from "../design/platform";
 import { Material } from "../design/Material";
 import { p } from "./Preferences.stylex";
 import { d, t } from "../design/tokens.stylex";
 import { defaults, type Settings } from "../vault/settings";
-import { profiles, type Page, type State } from "./workspace";
+import { draftHubAddress } from "../hub-address";
+import { ReportActions } from "./TransferReport";
+import { profiles, type Layer, type Page, type State } from "./workspace";
 import {
   chordOf,
   commandHits,
@@ -41,6 +59,50 @@ const PluginManager = lazy(() =>
 const loadHosted = plugin("hosted", () => import("../vault/hosted"));
 
 const s = stylex.create({
+  root: {
+    width: "100%",
+    height: "100%",
+    display: "flex",
+    flexDirection: "column",
+  },
+  header: {
+    paddingInline: 21,
+    height: 54,
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: t.border,
+    flexShrink: 0,
+  },
+  title: { fontSize: "15px", fontWeight: 600, letterSpacing: "-.024em" },
+  nav: {
+    overflowX: "auto",
+    display: "flex",
+    flexShrink: 0,
+    gap: 2,
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--border)",
+  },
+  navItem: {
+    flexGrow: 1,
+    minHeight: 32,
+    whiteSpace: "nowrap",
+    fontSize: d.small,
+    paddingInline: 6,
+    color: t.muted,
+    "@media (pointer:coarse)": { minHeight: 44 },
+  },
+  form: { paddingBlock: 13, gap: 10 },
+  filter: { marginBottom: 10 },
+  content: {
+    overflow: "auto",
+    padding: "16px 23px 34px",
+    overscrollBehavior: "contain",
+    minWidth: 0,
+    flexGrow: 1,
+    minHeight: 0,
+    overflowWrap: "anywhere",
+  },
   label: { fontSize: d.small, fontWeight: 520, color: t.faint, marginTop: 16, marginBottom: 3 },
   line: {
     display: "flex",
@@ -108,7 +170,7 @@ const s = stylex.create({
   },
   search: {
     position: "sticky",
-    top: 56,
+    top: -16,
     zIndex: 2,
     minHeight: 46,
     gap: 8,
@@ -155,11 +217,11 @@ const s = stylex.create({
 });
 type Props = { c: Controller; state: State; page: Page };
 const pages = [
-  ["writing", "Editor"],
-  ["shortcuts", "Shortcuts"],
-  ["plugins", "Plugins"],
-  ["vault", "Vaults"],
-  ["sync", "Sync and agents"],
+  ["writing", "Editor", Type],
+  ["shortcuts", "Shortcuts", Keyboard],
+  ["plugins", "Plugins", Blocks],
+  ["vault", "Vaults", FolderOpen],
+  ["sync", "Sync and agents", RefreshCw],
 ] as const;
 function Group({ mobile, children }: { mobile: boolean; children: ReactNode }) {
   return mobile ? (
@@ -580,10 +642,100 @@ function Shortcuts({ c, state: { settings, mobile } }: Props) {
     </>
   );
 }
+type Prompt = Extract<Layer, { type: "prompt" }>;
+const drafts = new WeakMap<Controller, Partial<Record<Prompt["kind"], string>>>();
+
+function VaultName({ c, prompt, mobile }: { c: Controller; prompt: Prompt; mobile: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [failure, error] = useState("");
+  const [busy, pending] = useState(false);
+  const creating = prompt.kind === "vault";
+  const title = creating ? "New vault" : "Rename vault";
+  useLayoutEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  function clear() {
+    const draft = drafts.get(c);
+    if (draft) delete draft[prompt.kind];
+  }
+  return (
+    <form
+      {...stylex.props(
+        ui.col,
+        s.form,
+        mobile && [p.cell, android ? p.mdCell : p.hairline, p.stack],
+      )}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (busy) return;
+        pending(true);
+        void c
+          .submit(prompt, input.current!.value)
+          .then(clear)
+          .catch((e) => {
+            error(e instanceof Error ? e.message : "Couldn’t save.");
+            pending(false);
+            input.current?.focus();
+          });
+      }}
+    >
+      <label {...stylex.props(s.stack)}>
+        {title}
+        <input
+          ref={input}
+          {...stylex.props(ui.field, mobile && p.field)}
+          defaultValue={drafts.get(c)?.[prompt.kind] ?? prompt.value}
+          placeholder="Vault name"
+          aria-invalid={!!failure}
+          readOnly={busy}
+          onChange={(e) => {
+            drafts.set(c, { ...drafts.get(c), [prompt.kind]: e.target.value });
+            if (failure) error("");
+          }}
+          spellCheck={false}
+          autoComplete="off"
+        />
+      </label>
+      <p {...stylex.props(mobile ? p.help : ui.tip)}>
+        {creating
+          ? "Starts empty on this device. Your existing vault stays separate."
+          : "Changes the name on this device. Files stay in this vault."}
+      </p>
+      {failure && (
+        <p role="alert" {...stylex.props(s.warning)}>
+          {failure}
+        </p>
+      )}
+      <div {...stylex.props(ui.row, s.gap)}>
+        <span {...stylex.props(ui.fill)} />
+        <Button
+          disabled={busy}
+          xstyle={mobile && p.plain}
+          onClick={() => {
+            clear();
+            c.dismiss();
+          }}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy} xstyle={mobile ? [p.button, p.primary] : ui.primary}>
+          {creating ? "Create" : "Save"}
+        </Button>
+      </div>
+    </form>
+  );
+}
 function Vaults({ c, state }: Props) {
   const { w } = c;
   const { mobile } = state;
   const action = mobile ? p.plain : ui.outline;
+  const [filter, query] = useState("");
+  const prompt = state.layer?.type === "prompt" ? state.layer : undefined;
+  const vaults = profiles();
+  const filtered = vaults.filter((vault) =>
+    vault.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  );
   const stats = useMemo(() => {
     const list = w.catalog(state.revision).filter((e) => !e.deleted),
       notes = list.filter((f) => f.kind === "note").length;
@@ -603,13 +755,14 @@ function Vaults({ c, state }: Props) {
   return (
     <>
       <Group mobile={mobile}>
+        {prompt ? <VaultName key={prompt.kind} c={c} prompt={prompt} mobile={mobile} /> : null}
         <Setting
           mobile={mobile}
           label={w.profile.name}
           help={w.vault.replica ? stats : "Folder on disk · " + stats}
         >
           {w.vault.replica ? (
-            <Button xstyle={action} onClick={() => c.ask("label")}>
+            <Button disabled={!!prompt} xstyle={action} onClick={() => c.ask("label")}>
               Rename
             </Button>
           ) : (
@@ -695,6 +848,7 @@ function Vaults({ c, state }: Props) {
             </div>
           </Setting>
         )}
+        <ReportActions c={c} />
         <Setting mobile={mobile} label="Trash">
           <Button xstyle={action} onClick={() => c.pick("trash")}>
             View
@@ -702,8 +856,19 @@ function Vaults({ c, state }: Props) {
         </Setting>
       </Group>
       <Caption mobile={mobile}>On this device</Caption>
+      {vaults.length > 6 && (
+        <input
+          type="search"
+          aria-label="Filter vaults"
+          placeholder="Filter vaults"
+          value={filter}
+          onChange={(e) => query(e.target.value)}
+          {...stylex.props(ui.field, mobile && p.field, s.filter)}
+        />
+      )}
+      {!filtered.length && <p {...stylex.props(ui.tip)}>No matching vaults.</p>}
       <Group mobile={mobile}>
-        {profiles().map((profile) => (
+        {filtered.map((profile) => (
           <button
             key={profile.id}
             disabled={!!state.transfer}
@@ -745,6 +910,7 @@ function Vaults({ c, state }: Props) {
               ? [p.cell, android ? p.mdCell : p.hairline, p.pressable, ui.accent]
               : [ui.action, s.label],
           )}
+          disabled={!!prompt || !!state.transfer}
           onClick={() => c.ask("vault")}
         >
           {mobile && (android ? <Material name="add" /> : <Plus size={21} aria-hidden />)}
@@ -760,6 +926,9 @@ function Vaults({ c, state }: Props) {
   );
 }
 
+// Keep the unfinished address in this workspace only. The key and connection
+// review belong to the mounted setup page and disappear when leaving it.
+const addresses = new WeakMap<Controller, string>();
 function Connection(props: Props) {
   const { sync } = props.c.w;
   const status = useSyncExternalStore(sync.subscribe, sync.snapshot);
@@ -782,7 +951,7 @@ function ConnectionForm({
   const hostedSetup = usePluginEnabled("hosted");
   const native = window.damaiNative,
     local = native?.hubOrigin ?? location.origin;
-  const [url, change] = useState(binding?.origin ?? local);
+  const [url, change] = useState(binding?.origin ?? addresses.get(c) ?? local);
   const [cloud, setCloud] = useState(!!binding?.hub.hosted);
   const [slug, setSlug] = useState(binding?.hub.hosted?.slug ?? "notes");
   const [generated, showGenerated] = useState(false);
@@ -847,6 +1016,16 @@ function ConnectionForm({
     );
   return (
     <div {...stylex.props(s.stack, mobile && p.connection)}>
+      <p {...stylex.props(mobile ? p.prose : s.text)}>
+        Notes in <strong>{w.profile.name}</strong> · Journal sync is separate.
+      </p>
+      {binding && (
+        <code {...stylex.props(s.block, mobile && p.code)}>
+          {binding.hub.label}
+          {"\n"}
+          {binding.origin}
+        </code>
+      )}
       <Group mobile={mobile}>
         <Setting
           mobile={mobile}
@@ -865,7 +1044,7 @@ function ConnectionForm({
             <div {...stylex.props(ui.row, s.wrap)}>
               {paired && (
                 <Button disabled={busy} xstyle={action} onClick={() => run(() => sync.now())}>
-                  Sync now
+                  {phase === "offline" || phase === "error" ? "Retry sync" : "Sync now"}
                 </Button>
               )}
               <Button
@@ -908,7 +1087,7 @@ function ConnectionForm({
                       secret("");
                       failure("");
                       showGenerated(false);
-                      change(index ? "https://api.zsheng.app" : local);
+                      change(index ? "https://api.zsheng.app" : (addresses.get(c) ?? local));
                     }}
                   >
                     {name}
@@ -940,6 +1119,7 @@ function ConnectionForm({
                 spellCheck={false}
                 autoComplete="off"
                 onChange={(e) => {
+                  if (!cloud) addresses.set(c, draftHubAddress(e.target.value));
                   change(e.target.value);
                   showGenerated(false);
                   verify(undefined);
@@ -1079,6 +1259,7 @@ function ConnectionForm({
                     run(async () => {
                       if (!w.vault.entries.size) w.update({ catchup: true });
                       await sync.attach(checked);
+                      addresses.delete(c);
                       verify(undefined);
                       secret("");
                     })
@@ -1167,75 +1348,103 @@ function ConnectionForm({
 export function Preferences(props: Props) {
   const {
     c,
-    page,
-    state: { mobile },
+    state: { mobile, layer },
   } = props;
+  const page = !mobile && props.page === "settings" ? "writing" : props.page;
+  const menu = page === "settings";
+  const nav = useRef<HTMLElement>(null);
+  const last = useRef<Page>("writing");
+  const back = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const scroll = useRef(new Map<Page, number>());
+  const prompting = layer?.type === "prompt";
+  useLayoutEffect(() => {
+    const node = content.current;
+    if (node && !prompting) node.scrollTop = scroll.current.get(page) ?? 0;
+    if (prompting) return;
+    if (mobile && !menu) back.current?.focus({ preventScroll: true });
+    else if (!nav.current?.contains(document.activeElement))
+      nav.current
+        ?.querySelector<HTMLButtonElement>('[data-page="' + (menu ? last.current : page) + '"]')
+        ?.focus();
+    if (!menu) last.current = page;
+  }, [mobile, page, menu, prompting]);
+
+  const links = pages.map(([key, name, Symbol]) => (
+    <button
+      type="button"
+      key={key}
+      data-page={key}
+      {...stylex.props(
+        mobile
+          ? [p.cell, android ? p.mdCell : p.hairline, p.pressable]
+          : [ui.action, s.navItem, key === page && ui.selected],
+      )}
+      onClick={() => c.w.layer({ type: "preferences", page: key })}
+      aria-pressed={mobile ? undefined : key === page}
+      aria-label={name}
+    >
+      {mobile && <Symbol size={20} aria-hidden />}
+      <span {...stylex.props(mobile && ui.fill)}>{name}</span>
+      {mobile && <ChevronRight size={17} {...stylex.props(ui.faint)} aria-hidden />}
+    </button>
+  ));
   return (
     <div
-      {...(mobile
-        ? stylex.props(ui.col, p.phone, android && p.material)
-        : { className: "pref-desktop" })}
+      {...stylex.props(mobile ? [ui.col, p.phone, android && p.material] : s.root)}
       data-preferences={page}
+      data-docked={!mobile || undefined}
       style={mobile && !android ? { font: "-apple-system-body" } : undefined}
     >
       {mobile ? (
         <header {...stylex.props(p.header, android ? p.appBar : p.iosType)}>
           <button
+            ref={back}
             type="button"
-            aria-label="Close settings"
+            aria-label={menu ? "Close settings" : prompting ? "Back to Vaults" : "Back to Settings"}
             onClick={c.dismiss}
             {...stylex.props(p.close)}
           >
             {android ? (
               <Material name="arrow_back" />
+            ) : menu ? (
+              <X size={20} aria-hidden />
             ) : (
-              <span {...stylex.props(p.lens)}>
-                <X size={20} aria-hidden />
-              </span>
+              <ChevronLeft size={24} aria-hidden />
             )}
           </button>
-          <h2 {...stylex.props(p.title, android && p.appTitle)}>Settings</h2>
+          <h2 {...stylex.props(p.title, android && p.appTitle)}>
+            {pages.find(([key]) => key === page)?.[1] ?? "Settings"}
+          </h2>
         </header>
-      ) : null}
-      <div
-        {...(mobile
-          ? stylex.props(ui.col, ui.fill, !android && p.iosType)
-          : { className: "pref-body" })}
-      >
+      ) : (
+        <header {...stylex.props(ui.row, s.header)}>
+          <h2 {...stylex.props(s.title, ui.fill)}>Settings</h2>
+          <Icon
+            label="Close settings"
+            icon={X}
+            onClick={() => (prompting ? c.w.layer() : c.dismiss())}
+          />
+        </header>
+      )}
+      {(!mobile || menu) && (
         <nav
-          {...(mobile ? stylex.props(p.nav, android && p.tabs) : { className: "pref-rail" })}
+          ref={nav}
+          {...stylex.props(mobile ? [p.content, !android && p.iosType] : s.nav)}
           aria-label="Preferences"
         >
-          {!mobile && <h2>Settings</h2>}
-          {pages.map(([key, name]) => (
-            <button
-              type="button"
-              key={key}
-              {...stylex.props(
-                mobile
-                  ? [p.tab, android && p.mdTab, key === page && (android ? p.ink : p.selected)]
-                  : null,
-              )}
-              data-section={key}
-              onClick={() => c.w.layer({ type: "preferences", page: key })}
-              aria-pressed={key === page}
-              aria-label={name}
-            >
-              <span {...stylex.props(mobile && android && key === page && p.indicator)}>
-                {key === "sync" && mobile ? "Sync" : name}
-              </span>
-            </button>
-          ))}
+          <Group mobile={mobile}>{links}</Group>
         </nav>
-        <div key={page} {...(mobile ? stylex.props(p.content) : { className: "pref-main" })}>
-          {!mobile && (
-            <header className="pref-heading">
-              <h2>{pages.find(([key]) => key === page)?.[1]}</h2>
-              <button type="button" aria-label="Close settings" onClick={c.dismiss}>
-                <X size={18} />
-              </button>
-            </header>
-          )}
+      )}
+      {!menu && (
+        <div
+          key={page}
+          ref={content}
+          {...stylex.props(mobile ? [p.content, !android && p.iosType] : s.content)}
+          onScroll={(e) => {
+            if (!prompting) scroll.current.set(page, e.currentTarget.scrollTop);
+          }}
+        >
           {page === "plugins" ? (
             <Suspense fallback={<p role="status">Opening plugins…</p>}>
               <PluginManager c={c} />
@@ -1250,7 +1459,7 @@ export function Preferences(props: Props) {
             <Connection {...props} />
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

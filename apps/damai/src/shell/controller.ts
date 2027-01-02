@@ -5,7 +5,6 @@ import { formatEditor } from "../editor/format";
 import { composingKey } from "../design/platform";
 import { getCM } from "@workbench/markdown-editor";
 import { opensNativeJournal, openNativeJournal } from "../journal/native";
-import { directory } from "../vault/records";
 import type { AgentCommand } from "../vault/types";
 import { Files } from "./files";
 import { adjacent, resize, type Layout, type Side } from "./layout";
@@ -14,7 +13,7 @@ import { binding, chordOf, commands, matchChord, registry, type CommandDef } fro
 // System Back and native commands bypass the browser's modal focus trap.
 // Leave a non-dismissible sheet in charge until the provider reports success
 // or the user has a chance to see a failed write and its cleanup status.
-const journalLocked = () => !!document.querySelector("dialog[open][data-journal-locked]");
+const journalLocked = () => !!document.querySelector("[data-journal-locked]");
 
 const arrow: Record<string, Side> = { h: "left", j: "down", k: "up", l: "right" };
 const leaders: Record<string, string> = {
@@ -88,7 +87,7 @@ export class Controller extends Files {
   };
   private commandEntry(cmd: CommandDef, treeFile: string | undefined, file?: string) {
     const id = file ?? (cmd.needs && cmd.id.startsWith("note.") ? treeFile : undefined);
-    return id === undefined ? this.w.current : this.w.vault.entries.get(id);
+    return id === undefined ? this.w.current : this.w.entry(id);
   }
   available(id: string) {
     return !!this.w.vault.replica || !["note.history", "note.recover"].includes(id);
@@ -160,19 +159,25 @@ export class Controller extends Files {
   };
   private back = (e: Event) => {
     const { state } = this.w;
-    if (state.journal) {
+    if (state.layer) this.dismiss();
+    else if (state.journal) {
       if (journalLocked()) {
         e.preventDefault();
         return;
       }
       const handled = !window.dispatchEvent(new Event("damai:journal-back", { cancelable: true }));
       if (!handled) this.run("journal.notes");
-    } else if (state.layer) this.dismiss();
+    } else if (state.naming) this.finishNaming();
     else if (state.drawer) this.w.update({ drawer: undefined });
     else if (state.vaultSearch) this.closeVaultSearch();
     else if (state.zen) this.w.update({ zen: false });
     else if (state.layout.zoomed) this.zoom();
-    else if (this.w.pane.back.length) this.travel("back");
+    else if (
+      this.w.pane.back.length ||
+      this.w.provisional.has(this.w.active) ||
+      (state.mobile && this.mobileSearch?.file === this.w.active)
+    )
+      this.travel("back");
     else return;
     e.preventDefault();
   };
@@ -181,7 +186,11 @@ export class Controller extends Files {
     this.bring(this.w.state.layout);
   };
   dismiss = () => {
-    const preferences = this.w.state.layer?.type === "preferences";
+    const { layer, mobile } = this.w.state;
+    if (layer?.type === "prompt") return this.w.layer({ type: "preferences", page: "vault" });
+    const preferences = layer?.type === "preferences";
+    if (mobile && preferences && layer.page !== "settings")
+      return this.w.layer({ type: "preferences", page: "settings" });
     this.w.layer();
     const target = this.overlayFocus;
     const search = this.w.state.vaultSearch;
@@ -195,6 +204,10 @@ export class Controller extends Files {
         if (!this.w.state.layer && this.w.state.vaultSearch === search)
           target.focus({ preventScroll: true });
       });
+  };
+  finishNaming = () => {
+    this.w.update({ naming: undefined });
+    this.dismiss();
   };
   private stopLeader = () => {
     clearTimeout(this.hintTimer);
@@ -242,6 +255,11 @@ export class Controller extends Files {
       if (s.drawer) {
         take();
         this.w.update({ drawer: undefined });
+        return;
+      }
+      if (s.naming) {
+        take();
+        this.finishNaming();
         return;
       }
       if (s.vaultSearch && (e.target as HTMLElement)?.closest?.("[data-vault-search]")) {
@@ -428,13 +446,18 @@ export class Controller extends Files {
       if (next) this.focus(next, true);
       return;
     }
-    const toSettings = (page: "sync" | "writing" | "shortcuts" | "vault") =>
+    const toSettings = (page: "settings" | "sync" | "writing" | "shortcuts" | "vault") =>
       w.layer({ type: "preferences", page });
     switch (id) {
       case "note.new":
-        return this.ask("new", undefined, directory(entry?.path ?? ""));
+        return this.ask(
+          "new",
+          undefined,
+          document.activeElement?.closest<HTMLElement>("[data-tree-folder]")?.dataset.treeFolder,
+        );
       case "note.rename":
-        return this.ask("rename", entry);
+      case "note.move":
+        return this.ask(id === "note.move" ? "move" : "rename", entry);
       case "note.pin":
         return this.pin(entry!.id);
       case "note.duplicate":
@@ -457,7 +480,7 @@ export class Controller extends Files {
         if (w.state.layer || current !== w.active) return;
         const source = w.vault.entries.get(entry!.id);
         if (!source || source.deleted || source.kind !== "note") return;
-        w.layer({ type: id === "note.history" ? "timeline" : "versions", id: source.id });
+        w.layer({ type: "timeline", id: source.id, recover: id === "note.recover" });
         return;
       }
       case "note.attach":
@@ -494,7 +517,7 @@ export class Controller extends Files {
       case "view.outline":
         return this.pick("headings");
       case "view.settings":
-        return toSettings("writing");
+        return toSettings(s.mobile ? "settings" : "writing");
       case "view.sync":
         return toSettings("sync");
       case "view.shortcuts":

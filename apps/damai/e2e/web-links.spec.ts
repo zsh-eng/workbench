@@ -36,7 +36,7 @@ test("tapping a web address leaves the note, cursor and file history in place", 
     browserName === "webkit" ? ("ios" as const) : ("android" as const),
   );
   await button(app, "New note").tap();
-  await app.locator("dialog input").first().fill("Pointers");
+  await app.getByRole("textbox", { name: "New note" }).fill("Pointers");
   await app.keyboard.press("Enter");
   await expect(focus(app)).toHaveAttribute("aria-label", "Pointers.md");
   await expect(editor(app)).toBeFocused();

@@ -6,7 +6,7 @@ import { StaleFile, type Draft } from "./write-state";
 import { Departures } from "./departure";
 import { ImageFrames } from "./imageFrames";
 import { displayName, newNote, sha } from "./records";
-import { PathIndex } from "./paths";
+import { PathConflict, PathIndex } from "./paths";
 import type { Entry } from "./types";
 import { mergeFolderText } from "./folder-merge";
 
@@ -22,6 +22,10 @@ type Page = {
 interface Journal extends DBSchema {
   drafts: { key: string; value: Draft };
 }
+// Every entry that ever came from disk carries a revision, even when
+// blank. Only a new editor tab can still have an unversioned blank base.
+const provisional = (draft: Draft) =>
+  !draft.separate && draft.id === draft.base.id && !("revision" in draft.base) && !draft.base.text;
 const keyOf = (draft: Draft) => draft.actor + "/" + draft.id;
 
 // IndexedDB holds only unconfirmed edits. Reopening always enumerates disk.
@@ -246,6 +250,7 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     if (!draft) return;
     if (before !== undefined && draft.at >= before) return "busy" as const;
     const row = this.entries.get(id);
+    if (!row && provisional(draft)) return draft;
     // After restart an unrelated file could now have this ID. An uncertain
     // journal is recovered as a separate note, never replayed onto that file.
     return {
@@ -295,7 +300,18 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     }
     throw Error("Choose a different recovery folder. The draft remains on this device.");
   }
-  private async checkpoint(draft: Draft) {
+  private async checkpoint(draft: Draft, entry: Entry) {
+    if (!this.entries.has(draft.id) && provisional(draft)) {
+      try {
+        return await this.save(entry);
+      } catch (error) {
+        if (!(error instanceof StaleFile)) throw error;
+        await this.pull(true);
+        if (!this.entries.has(draft.id) && this.conflicts(entry.path))
+          throw new PathConflict("A file or folder already uses " + entry.path + ".");
+        if (!this.entries.has(draft.id)) throw error;
+      }
+    }
     for (let retry = 0; retry < 3; retry++) {
       const current = this.entries.get(draft.id);
       const text =
@@ -328,7 +344,7 @@ export class FolderVault extends NoteFiles implements NotesBackend {
           continue;
         }
         if (options.draft && options.derivedFrom) {
-          saved.push(await this.checkpoint(options.draft));
+          saved.push(await this.checkpoint(options.draft, entry));
           continue;
         }
         const prev = this.entries.get(entry.id);

@@ -29,7 +29,7 @@ test("toolbar hints leave the hit area and active shortcut intact", async ({ app
   const before = await target.boundingBox();
   await target.hover();
   await expect(hint).toContainText("Quick open");
-  await expect(hint.locator("kbd")).toContainText(/p/i);
+  await expect(hint.locator("kbd")).toContainText(/o/i);
   expect(await target.boundingBox()).toEqual(before);
   await button(app, "Hide sidebar").hover();
   await expect(hint).toContainText("Hide sidebar");

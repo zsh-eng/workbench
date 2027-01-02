@@ -81,7 +81,7 @@ test("reply from Documents resumes the parked message and never changes an activ
   await rows(app).last().getByRole("button", { name: "Entry actions" }).click();
   await expect(button(app, "Edit document")).toBeVisible();
   await expect(button(app, "Reply")).toHaveCount(0);
-  await button(app, "Close").click();
+  await app.keyboard.press("Escape");
   await expect(editing(app)).toHaveValue("Changed first message");
   await button(app, "Save edit").click();
   await expect(input(app)).toHaveValue("Parked draft");

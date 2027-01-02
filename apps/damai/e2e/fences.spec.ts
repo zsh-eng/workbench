@@ -92,7 +92,7 @@ test("Enter uses the mounted grammar and Tab follows the live editor width", asy
   const ed = editor(app);
   await expect(ed.locator(".dm-keyword")).toHaveText("function");
   await key(app, "Mod+,");
-  const settings = app.getByRole("dialog", { name: "Settings" });
+  const settings = app.getByRole("complementary", { name: "Settings" });
   await settings.getByRole("button", { name: "Editor", exact: true }).click();
   await settings.getByRole("button", { name: "4 spaces" }).click();
   await key(app, "Escape");
@@ -156,7 +156,7 @@ test("a parked Journal draft picks up Tab width, Vim search and desktop mode in 
   await app.getByRole("treeitem", { name: "Weather log" }).click();
   await expect(editor(app)).toBeVisible();
   await key(app, "Mod+,");
-  const settings = app.getByRole("dialog", { name: "Settings" });
+  const settings = app.getByRole("complementary", { name: "Settings" });
   await settings.getByRole("button", { name: "Editor", exact: true }).click();
   await settings.getByRole("button", { name: "4 spaces" }).click();
   await settings.getByRole("switch", { name: "Vim keys" }).click();

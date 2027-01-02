@@ -554,6 +554,19 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
     let day = JournalDatePill()
     private weak var timeline: JournalView?
     private let stamp = UILabel()
+    private final class StampButton: UIButton {
+        weak var links: UITextView?
+        weak var media: UIView?
+        var stamp = CGRect.zero
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard super.point(inside: point, with: event) else { return false }
+            if stamp.contains(point) { return true }
+            if let links, links.point(inside: convert(point, to: links), with: event) { return false }
+            if let media, media.bounds.contains(convert(point, to: media)) { return false }
+            return true
+        }
+    }
+    private let stampButton = StampButton(type: .custom)
     private let canvas = JournalTextCanvas()
     private var rich: JournalText?
     private var label: UIView { rich ?? canvas }
@@ -581,6 +594,10 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         _ = swipe
         bubble.addSubview(canvas)
         bubble.addSubview(stamp)
+        stamp.isAccessibilityElement = false
+        bubble.addSubview(stampButton)
+        stampButton.accessibilityIdentifier = "journal.entryActions"
+        stampButton.addAction(UIAction { [weak self] _ in _ = self?.presentActions() }, for: .touchUpInside)
         stamp.clipsToBounds = true
         stamp.adjustsFontSizeToFitWidth = true
         stamp.textAlignment = .center
@@ -657,7 +674,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         canvas.prose = nil
         swipe.clear()
         quote?.display(nil, host: nil)
-        stamp.accessibilityCustomActions = nil
+        stampButton.accessibilityCustomActions = nil
         for target in [layer, bubble.layer, shape, stamp.layer, label.layer] {
             target.removeAnimation(forKey: "transcript")
         }
@@ -799,6 +816,12 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
         stamp.font = layout.clockFont
         stamp.text = layout.time
         stamp.frame = layout.stampFrame
+        stampButton.accessibilityLabel = "Entry actions, " + layout.time
+        // Expand into the trailing inset, never over a live link or media control.
+        let target = layout.stampFrame
+        stampButton.frame = CGRect(x: target.minX, y: max(0, target.maxY - 39),
+                                   width: max(44, target.width + 8), height: 44)
+        stampButton.stamp = target.offsetBy(dx: -stampButton.frame.minX, dy: -stampButton.frame.minY).insetBy(dx: -4, dy: -4)
         stamp.textColor = layout.overlay ? .white : JournalChrome.time
         stamp.backgroundColor = layout.overlay ? UIColor.black.withAlphaComponent(0.58) : .clear
         stamp.layer.cornerRadius = layout.overlay ? layout.stampFrame.height / 2 : 0
@@ -833,14 +856,16 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
             if let media { bubble.insertSubview(media, belowSubview: stamp) }
         }
         media?.frame = layout.mediaFrame
+        stampButton.media = media
+        stampButton.links = rich
         if body.kind == .document { (media as? JournalPreviewCard)?.show(body, traits: traitCollection) }
         let replyAction = UIAccessibilityCustomAction(name: "Reply") { [weak host, weak self] _ in
             guard let host, host.canReply, self?.layout?.row.event.id == event.id else { return false }
             host.reply(to: event)
             return true
         }
-        let focus: UIView = label.isHidden || !label.isAccessibilityElement ? stamp : label
-        stamp.accessibilityCustomActions = nil
+        let focus: UIView = label.isHidden || !label.isAccessibilityElement ? stampButton : label
+        stampButton.accessibilityCustomActions = nil
         let actions = UIAccessibilityCustomAction(name: "Entry actions") { [weak self] _ in
             self?.presentActions() ?? false
         }
@@ -853,7 +878,7 @@ final class JournalCell: UITableViewCell, UITextViewDelegate {
             if let quote, !quote.isHidden { reading.append(quote) }
             reading.append(contentsOf: player.readingOrder)
             if !label.isHidden { reading.append(label) }
-            reading.append(stamp)
+            reading.append(stampButton)
             accessibilityElements = reading
         } else { accessibilityElements = nil }
         bubble.accessibilityIdentifier = "journal.bubble"

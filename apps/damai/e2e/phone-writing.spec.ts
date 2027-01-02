@@ -161,10 +161,8 @@ test("new notes start in UIKit and a formatted tap maps past hidden Markdown and
 }) => {
   await setup(page);
   await key(page, "Mod+n");
-  await page.locator("dialog input").first().fill("Jetty");
-  await key(page, "Enter");
   const first = await launch(page);
-  expect(first).toMatchObject({ text: "", title: "Jetty", start: 0, end: 0 });
+  expect(first).toMatchObject({ text: "", title: "Untitled", start: 0, end: 0 });
   const markdown = "# 🌊 Jetty\n\nA **quiet waterfront** and 🌊 today.";
   await finish(page, first, markdown);
   await expect(editor(page).locator(".dm-strong")).toContainText("waterfront");

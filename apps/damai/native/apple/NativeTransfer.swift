@@ -108,13 +108,18 @@ private enum PickedFile {
 
 extension NativeVault {
     func ingest(_ urls: [URL]) throws -> (Library, Int) {
-        var skipped = 0
+        let (library, paths) = try importReport(urls)
+        return (library, paths.count)
+    }
+
+    func importReport(_ urls: [URL]) throws -> (Library, [String]) {
+        var skipped = [String]()
         for url in urls {
-            guard url.isFileURL else { skipped += 1; continue }
+            guard url.isFileURL else { skipped.append(url.lastPathComponent); continue }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             #if os(iOS)
-            guard scoped else { skipped += 1; continue }
+            guard scoped else { skipped.append(url.lastPathComponent); continue }
             #endif
             var pending: [(URL, String)] = [(url, "")]
             while let (item, relative) = pending.popLast() {
@@ -154,12 +159,12 @@ extension NativeVault {
                     }
                     time = info.contentModificationDate.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
                 } catch is CancellationError { throw CancellationError() }
-                catch { skipped += 1; continue }
+                catch { skipped.append(path); continue }
 
                 // Input problems skip a file. Failures writing the vault must
                 // reach the UI instead of reporting a successful import.
                 if path.isNotePath {
-                    guard let (text, encoding) = try? PickedFile.decode(content) else { skipped += 1; continue }
+                    guard let (text, encoding) = try? PickedFile.decode(content) else { skipped.append(path); continue }
                     _ = try create(path: path, text: text, at: time, encoding: encoding)
                 } else {
                     let hash = digest(content)

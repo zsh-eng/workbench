@@ -8,7 +8,9 @@ import {
   EngineUnavailable,
   incomingEdits,
   newNote,
+  renameEntry,
 } from "../vault/records";
+import { PathConflict } from "../vault/paths";
 import { advanceDraft, StaleFile, type Draft } from "../vault/write-state";
 import type { Entry } from "../vault/types";
 import { WriterClient, type Writer } from "./writer";
@@ -190,6 +192,12 @@ export class Buffer {
     this.edits = this.edits?.composeDesc(delta) ?? delta;
     const after = this.following;
     if (after) after.edits = after.edits.composeDesc(delta);
+    // Preserve leading whitespace in the editor until there is something
+    // to save. The accumulated change still describes the whole first edit.
+    if (!this.draft && !this.vault.entries.has(this.base.id) && !next.toString().trim()) {
+      this.send(changes, view);
+      return;
+    }
     const draft = (this.draft = {
       ...(this.draft?.separate ? { separate: true } : {}),
       actor: this.vault.actor,
@@ -274,9 +282,23 @@ export class Buffer {
       edits: ChangeSet.empty(draft.text.length).desc,
     });
     this.checkpoint = (async () => {
-      const entry = await this.write(draft);
+      let entry = await this.write(draft);
       await pending?.catch(() => undefined);
-      const [saved] = await this.vault.commit([entry], { derivedFrom: this.base, draft });
+      const commit = () => this.vault.commit([entry], { derivedFrom: this.base, draft });
+      let saved: Entry | undefined;
+      try {
+        [saved] = await commit();
+      } catch (error) {
+        if (!(error instanceof PathConflict) || this.vault.entries.has(entry.id)) throw error;
+        // Two windows may both have started with the same provisional
+        // filename. Never overwrite the other note or strand this buffer.
+        const suffix = " " + entry.id.slice(0, 8) + ".md";
+        let path = entry.path.replace(/\.(md|markdown|txt)$/i, "") + suffix;
+        if (this.vault.conflicts(path)) path = "Untitled" + suffix;
+        entry = renameEntry(entry, path, this.vault.actor);
+        [saved] = await commit();
+        this.problem(Error("Name already in use. Saved as " + path + "."));
+      }
       // A pull may finish while the editor waits for its checkpoint or
       // maps the merge. Use the current row and retry only the mapping.
       // Parked views still need the precise delta between concurrent edits.
@@ -443,6 +465,19 @@ export class Documents {
           throw Error("A draft contains an incomplete character. It remains on this device.");
         const latest = this.vault.entries.get(draft.id);
         const options = { draft, recovering: true };
+        // A new tab's journal may have reached disk before its first
+        // checkpoint. Its original ID and folder are still available.
+        if (!latest && !draft.separate && !this.vault.conflicts(draft.base.path)) {
+          const item = await this.write(draft);
+          try {
+            if ((await this.vault.commit([item], options)).length) recovered++;
+            return;
+          } catch (error) {
+            // Another writer claimed the path after the check. Preserve
+            // this draft in a separate recovery file instead.
+            if (!(error instanceof StaleFile || error instanceof PathConflict)) throw error;
+          }
+        }
         const owned = locks && !draft.separate;
         const exact =
           owned &&

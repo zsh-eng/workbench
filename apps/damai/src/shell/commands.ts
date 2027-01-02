@@ -141,7 +141,8 @@ export const commands = [
   command("Navigate", "view.pins", "Pinned notes", Pin, undefined, "favorites bookmarks"),
   command("Navigate", "view.tabs", "Open tabs", SquareStack, "Mod+Shift+p"),
   command("Files", "note.new", "New note", FilePlus2, "Mod+n", "create file"),
-  command("Files", "note.rename", "Rename or move", Pencil, "F2", "change path", "file"),
+  command("Files", "note.rename", "Rename", Pencil, "F2", "change filename", "file"),
+  command("Files", "note.move", "Move to folder", FolderOpen, undefined, "change path", "file"),
   command("Files", "note.pin", "Toggle pin", Pin, undefined, "favorite bookmark", "file"),
   command("Files", "note.duplicate", "Duplicate note", Copy, undefined, "copy", "note"),
   command("Files", "note.link", "Copy wiki link", Link2, "Mod+Alt+l", "copy reference", "file"),
@@ -451,6 +452,7 @@ export function paneActions(kind: "note" | "asset" | undefined, reading: boolean
         [
           "note.pin",
           "note.rename",
+          "note.move",
           ...(kind === "note" && !reading ? ["note.attach"] : []),
           "note.link",
           "note.export",

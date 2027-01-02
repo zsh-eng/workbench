@@ -3,20 +3,20 @@ import { addNote, editor, key, test } from "./steps";
 
 test("search, filter and inspect plugins without activating them", async ({ app }) => {
   await key(app, "Mod+,");
-  const modal = app.getByRole("dialog", { name: "Settings" });
-  await modal.getByRole("button", { name: "Plugins", exact: true }).click();
-  const search = modal.getByRole("textbox", { name: "Search plugins" });
-  const rows = modal.getByRole("switch");
+  const panel = app.getByRole("complementary", { name: "Settings" });
+  await panel.getByRole("button", { name: "Plugins", exact: true }).click();
+  const search = panel.getByRole("textbox", { name: "Search plugins" });
+  const rows = panel.getByRole("switch");
   await expect(rows).toHaveCount(6);
   await search.fill("pdf");
   await expect(rows).toHaveCount(1);
-  await modal.getByRole("button", { name: "PDF viewer details" }).click();
-  await expect(modal.getByText("Opening a PDF")).toBeVisible();
-  await modal.getByRole("button", { name: "All plugins" }).click();
+  await panel.getByRole("button", { name: "PDF viewer details" }).click();
+  await expect(panel.getByText("Opening a PDF")).toBeVisible();
+  await panel.getByRole("button", { name: "All plugins" }).click();
   await expect(search).toHaveValue("pdf");
-  await modal.getByRole("button", { name: "Clear search" }).click();
-  await modal.getByRole("switch", { name: "Formatter" }).click();
-  await modal.getByRole("button", { name: "Disabled" }).click();
+  await panel.getByRole("button", { name: "Clear search" }).click();
+  await panel.getByRole("switch", { name: "Formatter" }).click();
+  await panel.getByRole("button", { name: "Disabled" }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toHaveAccessibleName("Formatter");
   await key(app, "Escape");
@@ -24,7 +24,7 @@ test("search, filter and inspect plugins without activating them", async ({ app 
   await expect(editor(app)).toBeVisible();
   await editor(app).focus();
   await key(app, "Alt+Shift+f");
-  await expect(modal.getByRole("switch", { name: "Formatter" })).toHaveAttribute(
+  await expect(panel.getByRole("switch", { name: "Formatter" })).toHaveAttribute(
     "aria-checked",
     "false",
   );
@@ -45,9 +45,9 @@ test("toggling properties preserves the live Markdown and reconnects the editor"
   await expect(inline).toContainText("Maren");
   for (const enable of [false, true]) {
     await key(app, "Mod+,");
-    const modal = app.getByRole("dialog", { name: "Settings" });
-    await modal.getByRole("button", { name: "Plugins", exact: true }).click();
-    await modal.getByRole("switch", { name: "Properties" }).click();
+    const panel = app.getByRole("complementary", { name: "Settings" });
+    await panel.getByRole("button", { name: "Plugins", exact: true }).click();
+    await panel.getByRole("switch", { name: "Properties" }).click();
     await key(app, "Escape");
     if (enable) await expect(inline).toContainText("Maren");
     else {
@@ -60,13 +60,14 @@ test("toggling properties preserves the live Markdown and reconnects the editor"
 test("plugin controls fit a narrow viewport", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await page.goto("/#plugins");
-  const manager = page.getByRole("dialog", { name: "Settings" });
+  const manager = page.getByRole("complementary", { name: "Settings" });
   await expect(manager.getByRole("switch")).toHaveCount(6);
   for (const toggle of await manager.getByRole("switch").all()) {
     const rect = await toggle.boundingBox();
     expect(rect!.x + rect!.width).toBeLessThanOrEqual(360);
   }
   await manager.getByRole("switch", { name: "Workbench sync" }).click();
+  await manager.getByRole("button", { name: "Back to Settings", exact: true }).click();
   await manager.getByRole("button", { name: "Sync and agents", exact: true }).click();
   await expect(manager.getByRole("button", { name: "Local hub", exact: true })).toBeVisible();
   await expect(manager.getByRole("button", { name: "Workbench", exact: true })).toHaveCount(0);
@@ -79,10 +80,10 @@ test("missing optional settings chunks leave notes and editor settings usable", 
   try {
     await page.route(/\/assets\/PluginManager-[\w-]+\.js$/, (route) => route.abort());
     await page.goto("/#plugins");
-    const modal = page.getByRole("dialog", { name: "Settings" });
-    await expect(modal.getByRole("alert")).toContainText("Couldn’t open the plugin manager");
-    await modal.getByRole("button", { name: "Editor", exact: true }).click();
-    await expect(modal.getByRole("button", { name: "Light", exact: true })).toBeVisible();
+    const panel = page.getByRole("complementary", { name: "Settings" });
+    await expect(panel.getByRole("alert")).toContainText("Couldn’t open the plugin manager");
+    await panel.getByRole("button", { name: "Editor", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Light", exact: true })).toBeVisible();
     await key(page, "Escape");
     await expect(editor(page)).toBeVisible();
   } finally {

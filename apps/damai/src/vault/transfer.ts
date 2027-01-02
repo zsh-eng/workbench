@@ -162,6 +162,7 @@ export async function importInto(
             try {
               const candidate = cleanPath(file, parent);
               if (!candidate) {
+                problem(file.webkitRelativePath || file.name, "Hidden file or excluded folder");
                 result.skipped++;
                 return;
               }
@@ -305,8 +306,7 @@ export async function zipVault(
   if (issues.length)
     warn?.(
       "The ZIP will keep all files intact. Damai can’t import these files as they are.\n\n" +
-        issues.slice(0, 5).join("\n") +
-        (issues.length > 5 ? "\n… and " + (issues.length - 5) + " more" : "") +
+        issues.join("\n") +
         "\n\nKeep the original ZIP. To restore, move files out of skipped folders, split large notes or remove null characters from a copy. You can also rename a copy to .bin to import up to 128 MiB as an attachment.",
     );
   const archive = new Zip((error, data) => {

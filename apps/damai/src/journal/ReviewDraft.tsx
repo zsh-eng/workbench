@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
-import { Sheet } from "./controls";
+import { Panel } from "./controls";
 import { documentKey, entryKey, replaceDraft, resumeDraft, type DraftWriter } from "./drafts";
 import type { Journal } from "./store";
 import type { JournalEvent } from "./model";
@@ -62,6 +62,7 @@ const s = stylex.create({
 // editor mounted until the user chooses which revision to actually open.
 export function ReviewDraft({ db, selection, mobile, open, cancel, fault }: Props) {
   const [draft, set] = useState<DraftWriter>();
+  const [confirm, ask] = useState(false);
   const [busy, lock] = useState(false);
   const [error, report] = useState("");
   const active = useRef(false);
@@ -104,12 +105,11 @@ export function ReviewDraft({ db, selection, mobile, open, cancel, fault }: Prop
     }
   };
   return (
-    <Sheet
-      title="Resume your draft?"
+    <Panel
+      strip
+      title={confirm ? "Discard this draft?" : "Resume your draft?"}
       mobile={mobile}
-      close={() => {
-        if (!busy) cancel();
-      }}
+      close={busy ? undefined : confirm ? () => ask(false) : cancel}
     >
       <div {...stylex.props(s.block)}>
         {preview && <div {...stylex.props(s.preview)}>{preview.slice(0, 180)}</div>}
@@ -124,22 +124,28 @@ export function ReviewDraft({ db, selection, mobile, open, cancel, fault }: Prop
           <button
             disabled={busy}
             {...stylex.props(s.action, s.replace)}
-            onClick={() => void replace()}
+            onClick={() => (confirm ? void replace() : ask(true))}
           >
-            Replace draft
-          </button>
-          <button disabled={busy} {...stylex.props(s.action)} onClick={cancel}>
-            Cancel
+            {confirm ? "Discard and replace" : "Replace draft"}
           </button>
           <button
             disabled={busy}
-            {...stylex.props(s.action, s.resume)}
-            onClick={() => open(selection, draft)}
+            {...stylex.props(s.action)}
+            onClick={confirm ? () => ask(false) : cancel}
           >
-            Resume draft
+            Cancel
           </button>
+          {!confirm && (
+            <button
+              disabled={busy}
+              {...stylex.props(s.action, s.resume)}
+              onClick={() => open(selection, draft)}
+            >
+              Resume draft
+            </button>
+          )}
         </div>
       </div>
-    </Sheet>
+    </Panel>
   );
 }

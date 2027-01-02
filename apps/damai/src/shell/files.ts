@@ -1,4 +1,12 @@
-import { directory, isNotePath, newNote, notePath, trashEntry, validPath } from "../vault/records";
+import { pluginEnabled } from "../pluginPreferences";
+import {
+  directory,
+  isNotePath,
+  newNote,
+  notePath,
+  trashEntry,
+  renameEntry,
+} from "../vault/records";
 import {
   batches,
   downloadFile,
@@ -11,7 +19,7 @@ import { move } from "../vault/rename";
 import { escapeWiki } from "../search/links";
 import type { Entry } from "../vault/types";
 import { Navigation } from "./navigation";
-import { loadManaged, rememberProfile, type Layer } from "./workspace";
+import { loadManaged, rememberProfile, type Report, type Layer } from "./workspace";
 
 type SelectionTarget = {
   pane: string;
@@ -25,50 +33,54 @@ type ImportTarget = { parent?: string; insertion?: SelectionTarget };
 export class Files extends Navigation {
   private transfer?: AbortController;
   private picker?: ImportTarget;
-  ask(kind: Extract<Layer, { type: "prompt" }>["kind"], entry = this.w.current, folder = "") {
-    const value =
-      kind === "rename"
-        ? (entry?.path ?? "")
-        : kind === "label"
-          ? this.w.profile.name
-          : kind === "new" && folder
-            ? folder + "/"
-            : "";
-    this.w.layer({ type: "prompt", kind, id: entry?.id, value });
+  ask(kind: "new" | "rename" | "move" | "vault" | "label", entry = this.w.current, folder = "") {
+    if (kind === "new") return this.beginNote(folder);
+    if (kind === "rename" || kind === "move") {
+      if (entry)
+        this.w.update({
+          naming: { entry, kind, pane: this.w.pane.id },
+          layer: undefined,
+          drawer: undefined,
+          zen: false,
+        });
+      return;
+    }
+    this.w.layer({ type: "prompt", kind, value: kind === "label" ? this.w.profile.name : "" });
   }
-  async submit(prompt: Extract<Layer, { type: "prompt" }>, value: string, links = true) {
+  async submit(prompt: Extract<Layer, { type: "prompt" }>, value: string) {
     if (!value.trim()) throw Error("Enter a name.");
     if (prompt.kind === "vault")
       return this.w.switch({ id: crypto.randomUUID(), name: value.trim() });
-    if (prompt.kind === "label") {
-      this.w.profile = { ...this.w.profile, name: value.trim() };
-      rememberProfile(this.w.profile);
-      this.w.layer();
-      return;
-    }
-    if (prompt.kind === "new") {
-      await this.create(value);
-      return;
-    }
-    const { vault } = this.w;
-    await this.w.documents.flush();
-    const entry = vault.entries.get(prompt.id ?? "");
-    if (!entry || entry.deleted) throw Error("This file is no longer available.");
-    const path = entry.kind === "note" ? notePath(value) : validPath(value);
-    if (path === entry.path) {
-      this.w.layer();
-      return;
-    }
-    if (vault.conflicts(path, entry)) throw Error("A file or folder already uses this path.");
-    links = links && !!vault.replica;
-    const targets = links ? await this.w.index.backlinks(entry.id) : [];
-    if (links && entry.kind === "note" && directory(path) !== directory(entry.path)) {
+    const profile = { ...this.w.profile, name: value.trim() };
+    rememberProfile(profile);
+    this.w.profile = profile;
+    this.w.layer({ type: "preferences", page: "vault" });
+  }
+  async related(entry: Entry, moving: boolean) {
+    if (!this.w.vault.replica) return [];
+    const targets = await this.w.index.backlinks(entry.id);
+    if (moving && entry.kind === "note") {
       for (const link of await this.w.index.outgoing(entry.id))
         if (link.targetId && link.destination) targets.push(link);
     }
+    return targets;
+  }
+  async nameFile(original: Entry, path: string, links = true) {
+    const { vault } = this.w;
+    await this.w.documents.flush();
+    const entry = this.w.entry(original.id);
+    if (!entry || entry.deleted) throw Error("This file is no longer available.");
+    if (entry.path !== original.path) throw Error("The file moved. Check its new location first.");
+    if (vault.conflicts(path, entry)) throw Error("A file or folder already uses this name.");
+    if (this.w.provisional.has(entry.id)) {
+      await vault.commit([renameEntry(entry, path, vault.actor)]);
+      return;
+    }
+    if (entry.path === path) return;
+    const targets = links
+      ? await this.related(entry, directory(path) !== directory(entry.path))
+      : [];
     const result = await move(vault, entry, path, targets);
-    this.w.layer();
-    this.reveal(path);
     if (result.count || result.skipped)
       this.w.notify(
         result.count +
@@ -198,19 +210,39 @@ export class Files extends Navigation {
     }
     await this.w.switch(profile);
   }
-  async exportAll() {
+  private async report(report: Report) {
+    this.w.layer({ type: "report", report });
+    await this.w.vault.replica?.setMeta("report." + report.kind, report).catch(this.w.error);
+  }
+  async exportAll(reviewed?: Report) {
+    // A saved report can outlive the plugin setting that created it.
+    if (!pluginEnabled("zip")) {
+      this.w.layer({ type: "preferences", page: "plugins" });
+      return;
+    }
     const signal = this.start("export");
     try {
       await this.w.documents.flush();
       await this.w.vault.refresh();
+      let warning = "";
       const data = await zipVault(
         this.w.vault,
         (done, total) => this.w.update({ transfer: { kind: "export", done, total } }),
         signal,
-        (message) => window.alert(message),
-      );
+        (message) => {
+          if (reviewed?.kind === "export" && reviewed.warning === message) return;
+          warning = message;
+          throw new DOMException("Review before exporting", "AbortError");
+        },
+      ).catch(async (error) => {
+        if (!warning) throw error;
+        await this.report({ kind: "export", at: Date.now(), warning });
+      });
+      if (!data) return;
       const name = this.w.profile.name.replace(/^[.\s]+/, "").replace(/[\\/:]/g, "-") || "Damai";
       if (await saveAs(data, name + ".zip", signal)) this.w.notify("Vault exported");
+      if (reviewed?.kind === "export" && !this.w.state.layer)
+        this.w.layer({ type: "report", report: reviewed });
     } finally {
       this.finish();
     }
@@ -291,8 +323,10 @@ export class Files extends Navigation {
         onProgress: status,
         signal,
       });
-      if (insertion && !result.conflicts && !result.failed) {
-        const sourceNote = this.w.vault.entries.get(insertion.id);
+      if (result.conflicts || result.failed || result.skipped)
+        await this.report({ kind: "import", at: Date.now(), result, parent: home });
+      else if (insertion) {
+        const sourceNote = this.w.entry(insertion.id);
         if (sourceNote?.kind !== "note" || sourceNote.deleted || this.w.state.settings.reading) {
           this.w.notify("Files saved in Attachments. The note is no longer editable.");
         } else {
@@ -326,10 +360,13 @@ export class Files extends Navigation {
       } else if (!insertion && result.first) {
         this.open(result.first, { keyboard: false });
       }
-      if (result.conflicts || result.failed || result.skipped)
-        this.w.layer({ type: "report", result });
-      else if (result.imported > 1)
-        this.w.notify(result.imported.toLocaleString() + " files imported");
+      if (result.conflicts || result.failed || result.skipped) return;
+      if (result.imported)
+        this.w.notify(
+          result.imported === 1
+            ? "File imported"
+            : result.imported.toLocaleString() + " files imported",
+        );
       else if (!result.imported && result.same) this.w.notify("Already in this vault");
       if (result.imported > 0 && navigator.storage?.persist)
         void navigator.storage.persist().catch(() => {});
@@ -352,8 +389,9 @@ export class Files extends Navigation {
     this.w.notify(link ? "Wiki link copied" : "Path copied");
   }
   async restoreVersion(entry: Entry, text: string) {
+    const layer = this.w.state.layer;
     const restored = await this.w.documents.restoreVersion(entry, text);
-    this.w.layer();
+    if (this.w.state.layer === layer) this.w.layer();
     this.w.notify("Earlier version restored", false, "Undo", () => {
       void this.w.documents.restoreVersion(restored, entry.text).then(this.w.dismiss, this.w.error);
     });

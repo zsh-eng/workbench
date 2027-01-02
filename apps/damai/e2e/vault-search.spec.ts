@@ -89,14 +89,16 @@ test("search uses the current width when the resize event has not arrived", asyn
   try {
     await app.setViewportSize({ width: 320, height: 568 });
     await key(app, "Mod+Shift+f");
-    await expect(app.getByRole("dialog").getByRole("combobox")).toBeFocused();
+    await expect(
+      app.getByRole("complementary", { name: "Quick actions" }).getByRole("combobox"),
+    ).toBeFocused();
     await key(app, "Escape");
-    await expect(app.getByRole("dialog")).not.toBeVisible();
+    await expect(app.getByRole("complementary", { name: "Quick actions" })).not.toBeVisible();
     await app.setViewportSize({ width: 1230, height: 740 });
     await key(app, "Mod+Shift+f");
     const sidebar = app.getByRole("search", { name: "Vault" });
     await expect(sidebar.getByRole("combobox")).toBeFocused();
-    await expect(app.getByRole("dialog")).not.toBeVisible();
+    await expect(app.getByRole("complementary", { name: "Quick actions" })).not.toBeVisible();
   } finally {
     await resize.evaluate((resume) => resume());
     await resize.dispose();
@@ -131,7 +133,9 @@ test("temporary search restores a hidden sidebar, supports filters and yields to
   await app.setViewportSize({ width: 390, height: 844 });
   await expect(search).toHaveCount(0);
   await key(app, "Mod+Shift+f");
-  await expect(app.getByRole("dialog").getByRole("combobox")).toBeFocused();
+  await expect(
+    app.getByRole("complementary", { name: "Quick actions" }).getByRole("combobox"),
+  ).toBeFocused();
   await key(app, "Escape");
   await app.setViewportSize({ width: 1300, height: 840 });
   await expect(app.locator('[data-platform="desktop"]')).toBeVisible();

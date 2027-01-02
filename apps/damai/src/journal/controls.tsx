@@ -7,7 +7,7 @@ import {
 } from "react";
 import * as stylex from "@stylexjs/stylex";
 import type { LucideIcon } from "lucide-react";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { d, t } from "../design/tokens.stylex";
 
 const appear = stylex.keyframes({
@@ -63,59 +63,68 @@ const s = stylex.create({
     fontSize: d.ui,
     fontWeight: 455,
     alignItems: "center",
-    minHeight: 34,
+    minHeight: 32,
     textAlign: "left",
     paddingInline: 10,
     borderRadius: d.l,
     flexShrink: 0,
     backgroundColor: { default: "transparent", ":hover": t.hover, ":active": t.chosen },
-    "@media (pointer:coarse)": { minHeight: 46, fontSize: 16, paddingInline: 15, gap: 13 },
+    "@media (pointer:coarse)": { minHeight: 44, fontSize: 16, paddingInline: 15, gap: 13 },
   },
   selected: { backgroundColor: t.chosen, fontWeight: 540 },
   glyph: { color: t.muted, flexShrink: 0 },
   sheet: {
-    position: "fixed",
-    inset: 0,
-    margin: "auto",
-    width: "min(94vw,442px)",
-    maxWidth: "none",
+    position: "relative",
+    zIndex: 8,
+    width: "clamp(320px, 31%, 420px)",
+    flexShrink: 0,
+    minHeight: 0,
     color: t.ink,
-    backgroundColor: t.pop,
-    borderRadius: 22,
-    padding: 0,
-    borderWidth: 0,
-    maxHeight: "min(80dvh,740px)",
-    boxShadow: t.shadow,
+    backgroundColor: t.canvas,
+    borderLeft: "1px solid var(--border)",
     overflowY: "auto",
     overscrollBehavior: "contain",
-    animationName: enter,
-    animationDuration: "195ms",
-    animationTimingFunction: d.ease,
-    "::backdrop": { backgroundColor: t.shade },
-    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
   },
   compact: {
-    width: "min(94vw,340px)",
+    position: "absolute",
+    top: 52,
+    right: 12,
+    width: "min(calc(100% - 24px),340px)",
+    borderWidth: 0,
     borderRadius: 18,
-    marginTop: "calc(47px + env(safe-area-inset-top))",
-    marginRight: "calc(16px + env(safe-area-inset-right))",
-    maxHeight: "calc(100dvh - 60px - env(safe-area-inset-top))",
-    transformOrigin: "top right",
+    boxShadow: t.shadow,
+    backgroundColor: t.pop,
+    maxHeight: "calc(100% - 64px - env(safe-area-inset-bottom))",
+    transformOrigin: "top center",
     animationName: appear,
     animationDuration: "135ms",
-    "::backdrop": { backgroundColor: "transparent" },
+    animationTimingFunction: d.ease,
     "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
+  },
+  strip: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    width: "100%",
+    borderLeftWidth: 0,
+    borderTop: "1px solid var(--border)",
+    maxHeight: "75%",
+    paddingBottom: "env(safe-area-inset-bottom)",
   },
   custom: { flex: 1, minWidth: 0 },
   mobile: {
+    position: "absolute",
+    inset: 0,
     width: "100%",
-    marginBottom: 0,
+    borderWidth: 0,
     paddingBottom: "env(safe-area-inset-bottom)",
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    animationName: enter,
+    animationDuration: "165ms",
+    animationTimingFunction: d.ease,
+    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
   },
+  back: { paddingInlineStart: 5 },
   head: {
     display: "flex",
     gap: 10,
@@ -127,7 +136,7 @@ const s = stylex.create({
     position: "sticky",
     top: 0,
     zIndex: 2,
-    backgroundColor: t.pop,
+    backgroundColor: "inherit",
   },
   label: { marginRight: "auto" },
 });
@@ -202,9 +211,34 @@ export function Options({
     </div>
   );
 }
-export function Sheet({
+export function useDismiss(close: (() => void) | undefined, menu = false) {
+  const latest = useRef(close);
+  useLayoutEffect(() => {
+    latest.current = close;
+  });
+  useLayoutEffect(() => {
+    const dismiss = (e: Event) => {
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      // The inspector stays mounted when a second message menu opens.
+      if (!menu && document.querySelector("[data-journal-menu]")) return;
+      if (e instanceof KeyboardEvent && (e.key !== "Escape" || e.isComposing)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      latest.current?.();
+    };
+    window.addEventListener("keydown", dismiss, true);
+    window.addEventListener("damai:journal-back", dismiss, true);
+    return () => {
+      window.removeEventListener("keydown", dismiss, true);
+      window.removeEventListener("damai:journal-back", dismiss, true);
+    };
+  }, [menu]);
+}
+
+export function Panel({
   heading,
   compact,
+  strip,
   title,
   mobile,
   children,
@@ -213,44 +247,60 @@ export function Sheet({
   title: string;
   heading?: ReactNode;
   compact?: boolean;
+  strip?: boolean;
   mobile: boolean;
   children: ReactNode;
   close: (() => void) | undefined;
 }) {
-  const panel = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useDismiss(close);
+  const back = mobile && !compact && !strip;
   useLayoutEffect(() => {
     const root = panel.current!;
-    root.showModal();
-    return () => root.close();
-  }, []);
+    const main = strip ? root.parentElement?.querySelector("main") : null;
+    if (main) main.inert = true;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!root.contains(trigger)) root.focus({ preventScroll: true });
+    return () => {
+      if (main) main.inert = false;
+      if (root.contains(document.activeElement))
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) trigger?.focus({ preventScroll: true });
+        });
+    };
+  }, [strip]);
+  useLayoutEffect(() => {
+    if (!compact) return;
+    const root = panel.current!;
+    const journal = root.closest("[data-journal]");
+    const anchor = journal?.querySelector<HTMLElement>("header [data-calendar-trigger]");
+    if (anchor) {
+      const rect = anchor.getBoundingClientRect();
+      root.style.right = Math.max(12, journal!.getBoundingClientRect().right - rect.right) + "px";
+    } else root.style.right = "max(12px,calc(50% - 170px))";
+    const outside = (e: Event) => {
+      if (!root.contains(e.target as Node) && !anchor?.contains(e.target as Node)) close?.();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [compact, close]);
   return (
-    <dialog
+    <section
       aria-label={title}
+      tabIndex={-1}
+      data-journal-panel=""
       data-journal-locked={close ? undefined : ""}
-      {...stylex.props(s.sheet, compact && !mobile && s.compact, mobile && s.mobile)}
+      {...stylex.props(s.sheet, compact && s.compact, back && s.mobile, strip && s.strip)}
       ref={panel}
-      onCancel={(e) => {
-        e.preventDefault();
-        close?.();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          const rect = e.currentTarget.getBoundingClientRect();
-          if (
-            e.clientX < rect.left ||
-            e.clientX > rect.right ||
-            e.clientY < rect.top ||
-            e.clientY > rect.bottom
-          )
-            close?.();
-        }
-      }}
     >
-      <div {...stylex.props(s.head)}>
+      <div {...stylex.props(s.head, back && s.back)}>
+        {back && (
+          <Icon glyph={ArrowLeft} size={19} label="Back" disabled={!close} onClick={close} />
+        )}
         <span {...stylex.props(s.label, !!heading && s.custom)}>{heading ?? title}</span>
-        <Icon glyph={X} size={17} label="Close" disabled={!close} onClick={close} />
+        {!back && <Icon glyph={X} size={17} label="Close" disabled={!close} onClick={close} />}
       </div>
       {children}
-    </dialog>
+    </section>
   );
 }

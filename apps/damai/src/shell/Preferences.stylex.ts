@@ -1,7 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { d, t } from "../design/tokens.stylex";
 
-// The dialog is a sheet on iOS and a full-width settings surface on Android.
 // Keep different platform geometry local to this view.
 export const p = stylex.create({
   phone: {
@@ -71,70 +70,11 @@ export const p = stylex.create({
   },
   title: { fontSize: "1em", fontWeight: 620, textAlign: "center", letterSpacing: "-.022em" },
   appTitle: { fontSize: "1.375em", fontWeight: 480, letterSpacing: "-.01em" },
-  nav: {
-    display: "flex",
-    overflowX: "auto",
-    scrollbarWidth: "none",
-    marginInline: "var(--inset)",
-    backgroundColor: t.chosen,
-    padding: 3,
-    borderRadius: 99,
-    flexShrink: 0,
-  },
-  tabs: {
-    marginInline: 0,
-    backgroundColor: t.canvas,
-    borderRadius: 0,
-    padding: 0,
-    borderBottom: "1px solid var(--border)",
-  },
-  tab: {
-    position: "relative",
-    "::before": {
-      content: "''",
-      position: "absolute",
-      insetInline: 0,
-      top: "50%",
-      transform: "translateY(-50%)",
-      height: "var(--control-hit)",
-    },
-    flexGrow: 1,
-    flexBasis: "auto",
-    minWidth: "max-content",
-    paddingInline: 5,
-    minHeight: 38,
-    textAlign: "center",
-    color: t.muted,
-    fontSize: "var(--minor)",
-    fontWeight: 500,
-    borderRadius: 99,
-    transitionProperty: "background-color, color",
-    transitionDuration: d.enter,
-    ":active": { backgroundColor: t.hover },
-    "@media(max-width:360px)": { paddingInline: 3 },
-  },
   selected: {
     backgroundColor: "color-mix(in srgb,var(--tile) 84%,white)",
     color: t.ink,
     boxShadow: t.miniShadow,
     fontWeight: 600,
-  },
-  mdTab: { minHeight: 48, paddingInline: 8, borderRadius: 0 },
-  indicator: {
-    display: "inline-flex",
-    alignItems: "center",
-    position: "relative",
-    height: "100%",
-    whiteSpace: "nowrap",
-    "::after": {
-      content: "''",
-      position: "absolute",
-      bottom: 0,
-      insetInline: 0,
-      height: 3,
-      borderRadius: "4px 4px 0 0",
-      backgroundColor: t.accent,
-    },
   },
   content: {
     overflow: "auto",

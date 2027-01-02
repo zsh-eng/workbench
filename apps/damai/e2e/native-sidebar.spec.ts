@@ -123,7 +123,7 @@ test("native file actions keep names bound to one vault and retire on desktop", 
   await action(page, tree, "open");
   await expect.poll(() => current(page)).toMatchObject({ open: true });
   await action(page, tree, "actions", row(tree, "Weather log"));
-  await expect(page.getByRole("menuitem", { name: "Rename or move", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 850 });
   await expect.poll(() => current(page)).toMatchObject({ op: "detach", session: tree.session });

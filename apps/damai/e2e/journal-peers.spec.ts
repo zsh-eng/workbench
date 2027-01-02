@@ -57,7 +57,7 @@ async function withHub(origin: string, run: (address: string, token: string) => 
 const openSync = async (p: Page) => {
   await p.bringToFront();
   await browse(p, "Sync & backup");
-  return p.getByRole("dialog", { name: "Sync & backup" });
+  return p.getByRole("region", { name: "Sync & backup" });
 };
 const disconnect = async (p: Page) => {
   const panel = await openSync(p);
@@ -70,6 +70,7 @@ const connect = async (p: Page, address: string, token: string) => {
   await button(p, "Connect to a hub").click();
   await panel.getByLabel("Journal hub").fill(address);
   await panel.getByLabel("Pairing key").fill(token);
+  await button(p, "Review connection").click();
   await button(p, "Connect and sync").click();
   await expect(panel).toContainText("Up to date");
   await expect(panel).not.toContainText(/to (upload|download)/);
@@ -165,7 +166,7 @@ test("two offline writers reconcile in place and keep documents and original med
         await expect(rows(p)).toHaveCount(3);
         await expect(rows(p).first().locator("time")).toHaveAttribute("datetime", date!);
         await button(p, "Concurrent edits · Entry history").click();
-        const versions = p.getByRole("dialog");
+        const versions = p.getByRole("region", { name: "Entry history" });
         for (const text of ["Before the tide.", "From the jetty.", "From the ferry."])
           await expect(versions).toContainText(text);
         if (p === app) await button(p, "Close").click();
@@ -188,7 +189,7 @@ test("two offline writers reconcile in place and keep documents and original med
         "From the ferry.",
         "Both sides of the channel.",
       ])
-        await expect(app.getByRole("dialog")).toContainText(text);
+        await expect(app.getByRole("region", { name: "Entry history" })).toContainText(text);
       await button(app, "Close").click();
       await button(app, "Open Boardwalk").click();
       await expect(doc(app)).toContainText("Afternoon.");

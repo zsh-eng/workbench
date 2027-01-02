@@ -6,7 +6,7 @@ import CoreGraphics
 // finger. Once it lets go, the menu can use the space above the touch.
 struct JournalMenuPlacement {
     static let padding: CGFloat = 6
-    static let gap: CGFloat = 7
+    static let gap: CGFloat = 5
     let held: CGRect
     let resting: CGRect
 
@@ -242,6 +242,20 @@ final class JournalMessageMenu: UIView {
         return super.hitTest(point, with: event)
     }
 
+    func key(_ key: String) {
+        guard !closing else { return }
+        switch key {
+        case UIKeyCommand.inputEscape: close()
+        case "\r": if let selected { choose(selected) }
+        default:
+            let down = key == UIKeyCommand.inputDownArrow
+            let i = ((selected ?? (down ? -1 : 0)) + buttons.count + (down ? 1 : -1)) % buttons.count
+            highlight(i)
+            scroll.scrollRectToVisible(buttons[i].frame, animated: JournalChrome.moving)
+            UIAccessibility.post(notification: .layoutChanged, argument: buttons[i])
+        }
+    }
+
     private func choose(_ index: Int) { dismiss(actions[index].run) }
     func close() { dismiss(nil) }
     override func accessibilityPerformEscape() -> Bool { close(); return true }
@@ -280,6 +294,7 @@ final class JournalMessageMenu: UIView {
         closing = true
         NotificationCenter.default.removeObserver(self)
         source?.layer.opacity = 1
+        UIAccessibility.post(notification: .layoutChanged, argument: source)
         source = nil
         removeFromSuperview()
     }

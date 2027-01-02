@@ -1,3 +1,4 @@
+import { EntryMenu, type MenuTarget, type Actions } from "./EntryMenu";
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -209,12 +210,17 @@ function Workspace({
   const [kind, filter] = useState<Kind>();
   const [menu, show] = useState(false),
     [panel, browse] = useState<"search" | "files">();
-  const browsing = !!panel;
+  const browsing = !!panel,
+    search = panel === "search";
   const [photo, view] = useState<Photo>();
   const [calendar, showCalendar] = useState<string>();
   const [startSlot, setStartSlot] = useState<HTMLDivElement | null>(null);
   const [wire] = useState(() => new JournalConnection(db));
   useEffect(() => wire.start(), [wire]);
+  const [target, menuAt] = useState<MenuTarget>();
+  const dismissMenu = useCallback(() => menuAt(undefined), []);
+  const [history, versions] = useState<{ id: string }>();
+  const [returnTo, remember] = useState<"search" | NonNullable<ReturnType<Timeline["visible"]>>>();
   const [pair, pairing] = useState(false);
   // A revision identifies content, not an editor session. Opening the same
   // revision again can replace a resumed draft with a different writer.
@@ -238,6 +244,7 @@ function Workspace({
   const navigate = useCallback(
     (next: () => void) => {
       select();
+      versions(undefined);
       const ticket = ++session.current;
       if (!workspace.current) next();
       else
@@ -255,7 +262,11 @@ function Workspace({
       pending.current = undefined;
     }
   }, [active]);
+  if (!active && target) menuAt(undefined);
+  if (!active && pair) pairing(false);
+  if (!active && history) versions(undefined);
   const sync = () => {
+    versions(undefined);
     select();
     show(false);
     pairing(true);
@@ -279,11 +290,18 @@ function Workspace({
       window.removeEventListener("focus", check);
     };
   }, [active, db, index, doc]);
-  const [history, versions] = useState<{ id: string; expanded?: boolean }>();
 
   const list = useRef<Timeline>(null);
   const current = filters.find((f) => f.kind === kind)!.name;
-  const overlay = !!(history || photo || doc || browsing || pair || selection || calendar);
+  const overlay = !!(
+    (history && mobile) ||
+    photo ||
+    doc ||
+    browsing ||
+    pair ||
+    selection ||
+    calendar
+  );
   const error = useCallback(
     (message: string) => {
       if (c) c.w.notify(message, true);
@@ -350,12 +368,19 @@ function Workspace({
       cancel();
     }
   };
-  const open = useCallback((head: Head) => select({ row: head.event }), [select]);
-  const cancelSelection = useCallback(() => select(), [select]);
-  const actions = useCallback(
+  const open = useCallback(
     (head: Head) => {
+      versions(undefined);
+      select({ row: head.event });
+    },
+    [select],
+  );
+  const cancelSelection = useCallback(() => select(), [select]);
+  const actions = useCallback<Actions>(
+    (head, anchor, point, inspect) => {
       select();
-      versions({ id: head.event.message });
+      if (inspect) versions({ id: head.event.message });
+      else menuAt({ head, anchor, point });
     },
     [select],
   );
@@ -392,6 +417,12 @@ function Workspace({
     },
     [edit, leaveEdit, write, navigate, select],
   );
+  const editEntry = (row: JournalEvent, parents?: JournalEvent[]) => {
+    versions(undefined);
+    const start = () => select({ row, parents });
+    if (row.body.kind === "document") start();
+    else void leaveEdit(start);
+  };
   const cancel = useCallback(() => {
     void leaveEdit(() => change((value) => (value === edit ? undefined : value)));
   }, [leaveEdit, edit]);
@@ -408,6 +439,7 @@ function Workspace({
       navigate(() => {
         write();
         browse(undefined);
+        remember(undefined);
         filter(k);
       });
     },
@@ -419,18 +451,34 @@ function Workspace({
       show(false);
       browse(undefined);
       select();
+      versions(undefined);
       showCalendar(iso ?? list.current?.recordedDate() ?? "today");
     },
     [select],
   );
-  const jump = useCallback((head: Head) => {
-    showCalendar(undefined);
-    browse(undefined);
-    const current = list.current;
-    requestAnimationFrame(() => {
-      if (current && current === list.current) void current.jump(head);
-    });
-  }, []);
+  const restore = useCallback(() => {
+    if (returnTo === "search") {
+      browse("search");
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>("[data-journal] [data-search-hit=true]")
+          ?.focus({ preventScroll: true }),
+      );
+    } else if (returnTo) void list.current?.restorePosition(returnTo);
+    remember(undefined);
+  }, [returnTo]);
+  const jump = useCallback(
+    (head: Head) => {
+      remember(search ? "search" : (list.current?.visible() ?? undefined));
+      showCalendar(undefined);
+      browse(undefined);
+      const current = list.current;
+      requestAnimationFrame(() => {
+        if (current && current === list.current) void current.jump(head);
+      });
+    },
+    [search],
+  );
   // A reply can point outside the current filter. Wait for the new list
   // to mount before asking it to load the original message’s neighborhood.
   const original = useRef<Head | undefined>(undefined);
@@ -457,13 +505,13 @@ function Workspace({
     return true;
   };
   const startSearch = useCallback(() => {
-    if (photo || history || pair || calendar || document.querySelector("dialog[open]")) return;
+    if (photo || pair || calendar || document.querySelector("dialog[open]")) return;
     navigate(() => {
       write();
       show(false);
       browse("search");
     });
-  }, [photo, history, pair, calendar, navigate, write]);
+  }, [photo, pair, calendar, navigate, write]);
   // Each completion owns only its own editor. A slow media send can
   // finish underneath a newer edit, search, or Markdown document.
   const revealNew = (e: JournalEvent) => {
@@ -486,7 +534,8 @@ function Workspace({
       });
     const back = (e: Event) => {
       if (e.defaultPrevented) return;
-      if (calendar) showCalendar(undefined);
+      if (target) dismissMenu();
+      else if (calendar) showCalendar(undefined);
       else if (selection) select(undefined);
       else if (pair) pairing(false);
       else if (photo) view(undefined);
@@ -494,6 +543,7 @@ function Workspace({
       else if (menu) show(false);
       else if (!doc && browsing) browse(undefined);
       else if (doc || (edit && !index)) return;
+      else if (returnTo) restore();
       else if (kind) filter(undefined);
       else return;
       e.preventDefault();
@@ -511,7 +561,7 @@ function Workspace({
       )
         return;
       if (e.key === "Escape") {
-        if (menu || browsing) back(e);
+        if (menu || browsing || (returnTo && !edit)) back(e);
         else if (edit && !index) {
           e.preventDefault();
           cancel();
@@ -542,6 +592,8 @@ function Workspace({
     };
   }, [
     active,
+    target,
+    dismissMenu,
     cancel,
     calendar,
     navigate,
@@ -557,6 +609,8 @@ function Workspace({
     photo,
     browsing,
     startSearch,
+    restore,
+    returnTo,
     pair,
     selection,
   ]);
@@ -616,6 +670,7 @@ function Workspace({
                   show(false);
                   navigate(() => {
                     write();
+                    remember(undefined);
                     browse("files");
                   });
                 }}
@@ -637,6 +692,8 @@ function Workspace({
     </>
   );
   const editorActive = active && !overlay;
+
+  const blocked = !!(pair || (mobile && history));
   return (
     <div
       data-journal=""
@@ -650,10 +707,17 @@ function Workspace({
       inert={!active}
       aria-hidden={!active}
     >
-      <main {...stylex.props(s.column)} aria-label="Journal">
+      <main {...stylex.props(s.column)} aria-label="Journal" inert={blocked}>
         <div {...stylex.props(s.column, !!doc && s.parked)} inert={!!doc}>
           {mobile && editorActive && !menu && !keyboard && <Pull open={startSearch} />}
           <header {...stylex.props(s.header, mobile && s.phone)}>
+            {returnTo && !browsing && (
+              <Icon
+                glyph={ArrowLeft}
+                label={returnTo === "search" ? "Back to search" : "Back to previous entry"}
+                onClick={restore}
+              />
+            )}
             {!doc && navigation}
             {index && !browsing && mobile && (
               <div {...stylex.props(s.shortcut)}>
@@ -678,7 +742,7 @@ function Workspace({
                 glyph={CalendarDays}
                 size={17}
                 label="Jump to date"
-                aria-haspopup="dialog"
+                data-calendar-trigger=""
                 onClick={() => dates()}
               />
             )}
@@ -690,6 +754,7 @@ function Workspace({
                 key={kind ?? "all"}
                 ref={list}
                 active={editorActive}
+                inspecting={history?.id}
                 db={db}
                 photo={view}
                 edit={open}
@@ -747,8 +812,10 @@ function Workspace({
               }}
             />
           )}
-          {panel === "search" && (
-            <Search db={db} kind={kind} close={() => browse(undefined)} jump={jump} />
+          {(search || returnTo === "search") && (
+            <div {...stylex.props(s.column, !search && s.parked)} inert={!search}>
+              <Search db={db} kind={kind} close={() => browse(undefined)} jump={jump} />
+            </div>
           )}
         </div>
         {doc && (
@@ -760,32 +827,44 @@ function Workspace({
             navigation={!mobile && navigation}
             mobile={mobile}
             settings={state.settings}
-            close={() => write(undefined)}
+            close={() => {
+              write(undefined);
+              if (doc.readOnly && doc.row) versions({ id: doc.row.message });
+            }}
             sent={(event) => {
               setDocument((current) => (current === doc ? undefined : current));
               revealNew(event);
             }}
-            history={(id) => versions({ id, expanded: true })}
+            revise={editEntry}
+            history={(id) => versions({ id })}
           />
         )}
       </main>
+      {active && target && (
+        <EntryMenu
+          target={target}
+          db={db}
+          mobile={mobile}
+          close={dismissMenu}
+          error={error}
+          notify={(msg) => c?.w.notify(msg)}
+          reply={edit || doc ? undefined : reply}
+          history={() => versions({ id: target.head.event.message })}
+          edit={editEntry}
+        />
+      )}
       {active && history && (
         <History
           vault={vault}
           mobile={mobile}
           {...history}
-          reply={edit || doc ? undefined : reply}
+          key={history.id}
           close={() => versions(undefined)}
           preview={(target) => {
             versions(undefined);
-            write(target);
+            navigate(() => write(target));
           }}
-          edit={(row, parents) => {
-            versions(undefined);
-            const start = () => select({ row, parents });
-            if (row.body.kind === "document") start();
-            else void leaveEdit(start);
-          }}
+          edit={editEntry}
         />
       )}
       {active && selection && (

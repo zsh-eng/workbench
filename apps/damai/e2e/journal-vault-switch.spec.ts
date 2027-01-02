@@ -72,7 +72,7 @@ for (const kind of ["message", "edit", "document"] as const) {
     if (kind !== "message") {
       // Disabling a parked plugin must never hide a failed draft.
       await key(app, "Mod+,");
-      const modal = app.getByRole("dialog", { name: "Settings" });
+      const modal = app.getByRole("complementary", { name: "Settings" });
       await modal.getByRole("button", { name: "Plugins", exact: true }).click();
       await modal.getByRole("switch", { name: "Journal" }).click();
       await key(app, "Escape");

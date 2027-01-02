@@ -286,6 +286,20 @@ actor NativeVault {
         return try put(note)
     }
 
+    func renameVault(_ name: String, id: String) throws -> Manifest {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !syncing, id == manifest.active, id != "sample",
+              let index = manifest.profiles.firstIndex(where: { $0.id == id }),
+              !clean.isEmpty, !manifest.profiles.contains(where: {
+                  $0.id != id && $0.name.localizedCaseInsensitiveCompare(clean) == .orderedSame
+              }) else { throw Problem("Choose a different vault name.") }
+        var next = manifest
+        next.profiles[index] = Profile(id: id, name: clean, directory: next.profiles[index].directory)
+        try write(next, to: home.appending(path: "manifest.json"))
+        manifest = next
+        return next
+    }
+
     func newVault(_ name: String) throws -> Library {
         guard !syncing else { throw Problem("Finish syncing before switching vaults.") }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)

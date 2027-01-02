@@ -14,7 +14,7 @@ import {
   browse,
 } from "./journal-steps";
 
-const sync = (page: Page) => page.getByRole("dialog", { name: "Sync & backup" });
+const sync = (page: Page) => page.getByRole("region", { name: "Sync & backup" });
 async function openBackup(p: Page) {
   await browse(p, "Sync & backup");
   await expect(sync(p)).toBeVisible();
@@ -109,7 +109,7 @@ test("a saved Journal opens without a hub in a new profile, including edits, a d
     await expect(button(reader, "View Jetty.png")).toBeEnabled();
     await button(reader, "Edited · Entry history").click();
     await button(reader, "History").click();
-    await expect(reader.getByRole("dialog", { name: "Entry history" })).toContainText(
+    await expect(reader.getByRole("region", { name: "Entry history" })).toContainText(
       "Before sunrise.",
     );
     await button(reader, "Close").click();
@@ -160,6 +160,15 @@ test("a native save that cannot be cancelled keeps cleanup errors visible", asyn
   await app.evaluate(() =>
     window.dispatchEvent(new CustomEvent("damai:command", { detail: { id: "journal.notes" } })),
   );
+  await expect(sync(app)).toBeVisible();
+  // File actions cannot switch the parked editor behind a locked backup.
+  const parked = app.locator("[data-pane][data-focused]");
+  const original = await parked.getAttribute("aria-label");
+  const note = app.getByRole("treeitem", { name: "Weather log" });
+  await note.click();
+  await expect(parked).toHaveAttribute("aria-label", original!);
+  await note.click({ button: "right" });
+  await expect(app.getByRole("menuitem")).toHaveCount(0);
   await expect(sync(app)).toBeVisible();
   await app.evaluate(() => window.dispatchEvent(new Event("test:save-failed")));
   await expect(sync(app).getByRole("alert")).toHaveText("Couldn’t clear the partial backup.");
