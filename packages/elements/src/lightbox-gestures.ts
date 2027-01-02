@@ -10,7 +10,7 @@ const clamp = (n: number, limit: number) => Math.max(-limit, Math.min(limit, n))
 export const MAX_ZOOM = 8;
 
 /** Coordinates are CSS pixels relative to the centre of the fitted image.
- * Move the image directly during a drag. Only scale changes affect the toolbar. */
+ * The slide owns pan and inertia. Only scale changes affect the toolbar. */
 export function bindImageGestures(
   stage: HTMLElement,
   image: HTMLImageElement,
@@ -22,7 +22,8 @@ export function bindImageGestures(
   },
 ) {
   let scale = 1;
-  let offset = center;
+  const slide = image.parentElement!;
+  let range = center;
   const pointers = new Map<number, Point>();
   let start: Point | undefined;
   let lastTap: { at: number; point: Point } | undefined;
@@ -47,8 +48,7 @@ export function bindImageGestures(
     page.onStep(by);
   }
 
-  // Gesture frames only write transforms. ResizeObserver keeps fit bounds
-  // current for a newly decoded image and when the viewport rotates.
+  // ResizeObserver tracks the fitted image through decoding and rotation.
   let box = stage.getBoundingClientRect();
   let imageWidth = image.offsetWidth;
   let imageHeight = image.offsetHeight;
@@ -59,28 +59,40 @@ export function bindImageGestures(
     };
   }
 
-  function apply(next: Point, animated = true) {
-    const dx = Math.max(0, (imageWidth * scale - box.width) / 2);
-    const dy = Math.max(0, (imageHeight * scale - box.height) / 2);
-    offset = { x: clamp(next.x, dx), y: clamp(next.y, dy) };
-    image.style.transitionDuration = animated ? "" : "0s";
-    image.style.transform =
-      "translate3d(" + offset.x + "px," + offset.y + "px,0) scale(" + scale + ")";
+  // The scroll origin is the top left of the scaled picture. Read the
+  // browser's position only when another interaction needs it.
+  function offset() {
+    return { x: range.x - slide.scrollLeft, y: range.y - slide.scrollTop };
+  }
+
+  function apply(next: Point) {
+    image.style.transform = `scale(${scale})`;
+    if (scale === 1) {
+      range = center;
+      motion.resetSlide(image);
+    } else {
+      const dx = Math.max(0, imageWidth * scale - box.width);
+      const dy = Math.max(0, imageHeight * scale - box.height);
+      range = { x: dx / 2, y: dy / 2 };
+      slide.toggleAttribute("data-scroll", true);
+      // Keep the scroll range stable until ResizeObserver handles rotation.
+      slide.style.gridTemplate = `calc(100% + ${dy}px) / calc(100% + ${dx}px)`;
+      slide.scrollTo(range.x - next.x, range.y - next.y);
+    }
   }
 
   // Keep the same point of the image under the fingers as they spread and move.
   function zoom(value: number, from = center, to = from, animated = true) {
-    if (animated) motion.interact(image);
+    const animate = animated ? motion.beginZoom(image) : undefined;
+    const pan = offset();
     const previous = scale;
     scale = Math.max(1, Math.min(MAX_ZOOM, value));
     const ratio = scale / previous;
-    apply(
-      {
-        x: to.x + (offset.x - from.x) * ratio,
-        y: to.y + (offset.y - from.y) * ratio,
-      },
-      animated,
-    );
+    apply({
+      x: to.x + (pan.x - from.x) * ratio,
+      y: to.y + (pan.y - from.y) * ratio,
+    });
+    animate?.();
     if (scale !== previous) onZoom(scale);
   }
 
@@ -127,13 +139,10 @@ export function bindImageGestures(
           false,
         );
     } else if (scale > 1) {
-      apply(
-        {
-          x: offset.x + next.x - previous.x,
-          y: offset.y + next.y - previous.y,
-        },
-        false,
-      );
+      // A fresh touch pans natively. Mouse drags and the finger left
+      // after a pinch still belong to our pointer gesture.
+      if (event.pointerType !== "touch" || !start)
+        slide.scrollBy(previous.x - next.x, previous.y - next.y);
     } else if (start) {
       const dx = next.x - start.x;
       const dy = next.y - start.y;
@@ -210,19 +219,16 @@ export function bindImageGestures(
   }
 
   function wheel(event: WheelEvent) {
+    // Let the trackpad scroll the slide, including its momentum events.
+    if (scale > 1 && !event.ctrlKey) return;
     event.preventDefault();
     if (motion.closing) return;
-    if (!event.ctrlKey && scale === 1 && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+    if (event.ctrlKey) {
+      zoom(scale * Math.exp(-event.deltaY * 0.012), position(event), undefined, false);
+    } else if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
       const by = motion.wheelStep(event.deltaX, event.timeStamp);
       if (by) step(by);
-      return;
     }
-    zoom(
-      scale * Math.exp(-event.deltaY * (event.ctrlKey ? 0.012 : 0.002)),
-      position(event),
-      undefined,
-      false,
-    );
   }
 
   function key(key: string) {
@@ -242,12 +248,12 @@ export function bindImageGestures(
       case "ArrowLeft": {
         const direction = key === "ArrowRight" ? 1 : -1;
         if (scale === 1) step(direction);
-        else apply({ ...offset, x: offset.x - direction * 72 });
+        else slide.scrollBy(direction * 72, 0);
         break;
       }
       case "ArrowUp":
       case "ArrowDown":
-        apply({ ...offset, y: offset.y + (key === "ArrowUp" ? 72 : -72) });
+        slide.scrollBy(0, key === "ArrowUp" ? -72 : 72);
         break;
       default:
         return false;
@@ -257,6 +263,15 @@ export function bindImageGestures(
 
   const controller = new AbortController();
   const { signal } = controller;
+  // Reserve a two-finger gesture for image zoom before the browser can
+  // claim it as a pan. Single-finger scrolling stays native.
+  stage.addEventListener(
+    "touchstart",
+    (event) => {
+      if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+    },
+    { signal, passive: false },
+  );
   stage.addEventListener("pointerdown", down, { signal });
   stage.addEventListener("pointermove", move, { signal });
   stage.addEventListener("pointerup", end, { signal });
@@ -268,19 +283,19 @@ export function bindImageGestures(
     box = stage.getBoundingClientRect();
     imageWidth = image.offsetWidth;
     imageHeight = image.offsetHeight;
-    if (!motion.closing && !axis) apply(offset, false);
+    if (!motion.closing && !axis) apply(offset());
   });
   resize.observe(stage);
   resize.observe(image);
   onZoom(1);
-  apply(center, false);
+  apply(center);
   return {
     key,
     step,
     destroy() {
       controller.abort();
       // The previous photo can stay mounted as the adjacent slide.
-      image.style.transitionDuration = "0s";
+      motion.resetSlide(image);
       image.style.transform = "none";
       resize.disconnect();
     },

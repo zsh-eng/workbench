@@ -92,7 +92,6 @@ export function lightboxMotion(
     const controls = Number(getComputedStyle(chrome).opacity);
     const distance = Math.min(320, innerHeight * 0.42);
     interact(image);
-    image.style.transitionDuration = "0s";
     return (x: number, y: number) => {
       const progress = Math.min(1, Math.abs(y) / distance);
       const scale = start.a + (0.76 - start.a) * progress;
@@ -125,6 +124,37 @@ export function lightboxMotion(
     fade(chrome, 1);
   }
 
+  // Include the slide's native scroll position and any in-flight animation.
+  function frame(image: HTMLImageElement) {
+    const rect = image.getBoundingClientRect();
+    const view = stage.getBoundingClientRect();
+    return {
+      x: rect.left + rect.width / 2 - view.left - view.width / 2,
+      y: rect.top + rect.height / 2 - view.top - view.height / 2,
+      scale: rect.width / image.offsetWidth,
+    };
+  }
+
+  function resetSlide(image: HTMLImageElement) {
+    const slide = image.parentElement!;
+    slide.removeAttribute("data-scroll");
+    slide.style.gridTemplate = "";
+  }
+
+  function beginZoom(image: HTMLImageElement) {
+    const from = frame(image);
+    interact(image);
+    if (reduced || !image.offsetWidth) return;
+    return () => {
+      const to = frame(image);
+      const transform = `translate3d(${from.x - to.x}px,${from.y - to.y}px,0) scale(${from.scale})`;
+      image.animate([{ transform }, { transform: image.style.transform }], {
+        duration: 190,
+        easing: "cubic-bezier(.2,.75,.25,1)",
+      });
+    };
+  }
+
   function close(image: HTMLImageElement) {
     if (closing) return;
     closing = true;
@@ -135,14 +165,12 @@ export function lightboxMotion(
     const target = destination(image);
     // Freeze both layers at the presented frame, including an interrupted
     // zoom or page settle. Never reset to the centred picture on release.
-    const matrix = new DOMMatrix(getComputedStyle(track).transform).multiply(
-      new DOMMatrix(getComputedStyle(image).transform),
-    );
+    const { x, y, scale } = frame(image);
     travel?.cancel();
     track.style.transform = "none";
     image.getAnimations().forEach((a) => a.cancel());
-    image.style.transitionDuration = "0s";
-    const from = matrix.toString();
+    resetSlide(image);
+    const from = `translate3d(${x}px,${y}px,0) scale(${scale || 1})`;
     const duration = target ? 280 : 170;
     fade(chrome, 0, 105);
     fade(shade, 0, duration);
@@ -196,6 +224,8 @@ export function lightboxMotion(
       return closing;
     },
     beginPull,
+    beginZoom,
+    resetSlide,
     restore,
     close,
     slide,
@@ -225,7 +255,11 @@ export function lightboxMotion(
       const load = () => reveal(image);
       image.addEventListener("load", load);
       load();
-      return () => image.removeEventListener("load", load);
+      return () => {
+        image.removeEventListener("load", load);
+        // A neighbouring slide can stay mounted through a gallery step.
+        if (!reduced) image.getAnimations().forEach((a) => a.cancel());
+      };
     },
     interact,
     destroy() {

@@ -67,13 +67,13 @@ test("a zoomed diagram stays open across rotation without turning the page", asy
   await expect(viewer).toContainText("300%");
   await expect.poll(async () => (await image.boundingBox())!.width).toBeGreaterThan(1000);
   const before = (await image.boundingBox())!.x;
-  await touch("touchStart", 265);
-  await touch("touchMove", 200);
-  await touch("touchMove", 145);
-  await touch("touchEnd");
+  // Give the native scroller frame-spaced samples for its release velocity.
+  await drag(page, -120, 0, 6);
   await expect.poll(async () => (await image.boundingBox())!.x).toBeLessThan(before - 80);
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(viewer).toContainText("300%");
+  // The right-hand side of the diagram should stay in view as the viewport widens.
+  await expect.poll(async () => (await image.boundingBox())!.x).toBeLessThan(-160);
   await page.keyboard.press("ArrowRight");
   await page.setViewportSize({ width: 390, height: 844 });
   await viewer.getByRole("button", { name: "Reset zoom" }).tap();
@@ -105,6 +105,40 @@ test("a zoomed diagram stays open across rotation without turning the page", asy
   await touch("touchEnd");
   await expect.poll(() => currentPages(page)).not.toEqual(pages);
   await expect(viewer).toHaveCount(0);
+});
+
+test("a flick keeps scrolling the zoomed slide after release, then pinch can zoom back out", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Multi-touch and flick input require CDP.");
+  await importAndOpenEpub(page, await galleryBook(page), title);
+  await page.locator('[data-reader-spread-layer="current"] img[data-lightbox]').first().tap();
+  const viewer = page.locator("dialog.wb-lightbox");
+  const slide = viewer.locator("[data-current]");
+  const image = slide.locator("img");
+  await viewer.getByRole("button", { name: "Zoom in", exact: true }).tap();
+  await viewer.getByRole("button", { name: "Zoom in", exact: true }).tap();
+  await expect(viewer).toContainText("225%");
+  await image.evaluate((img) => Promise.all(img.getAnimations().map((a) => a.finished)));
+  const before = await slide.evaluate((el) => el.scrollLeft);
+  const left = (await image.boundingBox())!.x;
+  await drag(page, -90, 0, 4);
+  // The finger moved only 90px. Native momentum should carry the slide farther.
+  await expect.poll(() => slide.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before + 110);
+  await expect.poll(async () => (await image.boundingBox())!.x).toBeLessThan(left - 110);
+  await expect(viewer).toHaveAccessibleName("Image 1 of 3");
+  const cdp = await page.context().newCDPSession(page);
+  for (const span of [240, 180, 120, 80, 0]) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: span === 240 ? "touchStart" : span ? "touchMove" : "touchEnd",
+      touchPoints: span ? [195 - span / 2, 195 + span / 2].map((x, id) => ({ x, y: 410, id })) : [],
+    });
+  }
+  await cdp.detach();
+  await expect(viewer).toContainText("100%");
+  await drag(page, -230, 0);
+  await expect(viewer).toHaveAccessibleName("Image 2 of 3");
 });
 
 test("Scroll opens a book image and keeps the reading position when it closes", async ({
@@ -270,6 +304,28 @@ test.describe("desktop trackpad", () => {
     hasTouch: false,
     viewport: { width: 1024, height: 768 },
   });
+  test("a zoomed image scrolls with the trackpad and can be dragged back", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await importAndOpenEpub(page, await galleryBook(page), title);
+    await page.locator('[data-reader-spread-layer="current"] img[data-lightbox]').first().click();
+    const viewer = page.locator("dialog.wb-lightbox");
+    const image = viewer.locator("[data-current] img");
+    await image.click();
+    await expect(viewer).toContainText("250%");
+    const before = (await image.boundingBox())!;
+    await page.mouse.wheel(90, 110);
+    await expect.poll(async () => (await image.boundingBox())!.x).toBeLessThan(before.x - 60);
+    await expect.poll(async () => (await image.boundingBox())!.y).toBeLessThan(before.y - 80);
+    await expect(viewer).toContainText("250%");
+    const scrolled = (await image.boundingBox())!;
+    await page.mouse.move(500, 350);
+    await page.mouse.down();
+    await page.mouse.move(590, 460, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await image.boundingBox())!.y).toBeGreaterThan(scrolled.y + 80);
+    await expect(viewer).toHaveAccessibleName("Image 1 of 3");
+  });
+
   test("a trackpad gesture advances once, with reduced motion and no spring", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await importAndOpenEpub(page, await galleryBook(page), title);
@@ -278,6 +334,7 @@ test.describe("desktop trackpad", () => {
     const viewer = page.locator("dialog.wb-lightbox");
     await expect(viewer).toHaveAccessibleName("Image 1 of 3");
     await page.mouse.move(512, 384);
+    await page.mouse.wheel(0, -2);
     await page.mouse.wheel(100, 0);
     await expect(viewer).toHaveAccessibleName("Image 2 of 3");
     await expect(viewer.locator("[data-current] img")).toHaveAttribute("alt", "Venus");
