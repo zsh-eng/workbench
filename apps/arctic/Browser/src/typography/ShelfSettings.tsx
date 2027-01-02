@@ -35,7 +35,7 @@ import {
 } from "./Study";
 import { palettes, ThemeGrid, type PaletteName } from "./Themes";
 import "./colours.css";
-import { usePageTitle, syncAction, leave } from "../ui";
+import { syncAction, leave } from "../ui";
 
 function Account() {
   const status = useStatusText();
@@ -62,7 +62,7 @@ function Account() {
           key={path}
           className="preference-row"
           to={path}
-          state={path === "/history" ? { fromSettings: true } : undefined}
+          state={{ fromSettings: true }}
         >
           <PreferenceIcon icon={icon} />
           <span className="pref-label">{name}</span>
@@ -77,23 +77,24 @@ function Account() {
   );
 }
 
-export function ShelfSettings({
-  connected,
+export function SettingsFrame({
   preferences,
-  back,
+  title,
   backLabel,
+  back,
+  children,
 }: {
-  connected: boolean;
   preferences: StudyPreferences;
-  back: () => void;
+  title: string;
   backLabel: string;
+  back: () => void;
+  children: React.ReactNode;
 }) {
-  const { prefs, change, style } = preferences;
-  const title = useRef<HTMLHeadingElement>(null);
-  usePageTitle("Settings");
+  const { prefs } = preferences;
+  const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
-    title.current?.focus({ preventScroll: true });
+    heading.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -112,6 +113,7 @@ export function ShelfSettings({
   return (
     <main
       className="preferences shelf-settings type-study"
+      data-detail={title !== "Settings" || undefined}
       data-palette={prefs.palette}
       data-colour={prefs.mode}
     >
@@ -119,10 +121,34 @@ export function ShelfSettings({
         <button aria-label={backLabel} onClick={back}>
           <ChevronLeft size={25} strokeWidth={2.4} />
         </button>
-        <h1 tabIndex={-1} ref={title}>
-          Settings
+        <h1 tabIndex={-1} ref={heading}>
+          {title}
         </h1>
       </header>
+      {children}
+    </main>
+  );
+}
+
+export function ShelfSettings({
+  connected,
+  preferences,
+  back,
+  backLabel,
+}: {
+  connected: boolean;
+  preferences: StudyPreferences;
+  back: () => void;
+  backLabel: string;
+}) {
+  const { prefs, change, style } = preferences;
+  return (
+    <SettingsFrame
+      title="Settings"
+      preferences={preferences}
+      back={back}
+      backLabel={backLabel}
+    >
       <PreferenceGroup title="Appearance">
         <ModePicker
           value={prefs.mode}
@@ -231,7 +257,7 @@ export function ShelfSettings({
       </PreferenceGroup>
       {connected && <OfflineSection />}
       {connected && <Account />}
-    </main>
+    </SettingsFrame>
   );
 }
 

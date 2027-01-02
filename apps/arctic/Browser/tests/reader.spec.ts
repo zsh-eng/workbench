@@ -1071,4 +1071,13 @@ test("a direct link without a copy keeps recovery actions and the original URL",
     post.url,
   );
   await expect(page).toHaveURL("/read/" + post.id);
+  await missing.getByRole("link", { name: "Keep a copy" }).click();
+  await expect(page).toHaveURL("/copies?article=" + post.id);
+  await expect(page.locator(".shelf-settings")).toHaveAttribute(
+    "data-colour",
+    "Dark",
+  );
+  await page.getByRole("button", { name: "Back to article" }).click();
+  await expect(page).toHaveURL("/read/" + post.id);
+  await expect(missing).toBeVisible();
 });

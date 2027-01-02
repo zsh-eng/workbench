@@ -25,9 +25,8 @@ import {
  *     --steps tests/kit/first-sync.ts --runs 5 --warmup 0 --timeout 900
  *
  * FIRST_SYNC_SECONDS=<n> watches for n seconds instead, for `kit clip`.
- * FIRST_SYNC_SETTINGS='{"theme":"night","appearance":"dark"}' opens it in a
- * theme (as src/settings.ts keeps it), for stills: the clear drops the
- * saved one.
+ * FIRST_SYNC_SETTINGS='{"palette":"Night","mode":"Dark"}' sets shelf colours
+ * after clearing the previous browser preferences.
  */
 export default async function firstSync({
   page,
@@ -47,7 +46,7 @@ export default async function firstSync({
   const settings = process.env.FIRST_SYNC_SETTINGS;
   if (settings)
     await page.addInitScript(
-      (value) => localStorage.setItem("arctic:settings", value),
+      (value) => localStorage.setItem("arctic:typography:v1", value),
       settings,
     );
   await fetch(`${LAB_API}/__lab`, {

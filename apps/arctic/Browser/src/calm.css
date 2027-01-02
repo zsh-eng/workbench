@@ -287,9 +287,6 @@
   --initial-face:
     "Iowan Old Style", "Sitka Text", Palatino, "Book Antiqua", Georgia, serif;
 }
-:root:is([data-reading-font="serif"], [data-reading-font="book"]) .article {
-  --initial-face: var(--reading-font);
-}
 .prose p[data-drop]::first-letter {
   float: left;
   margin: 0.06em 0.12em 0 -0.02em;

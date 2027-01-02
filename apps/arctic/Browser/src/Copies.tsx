@@ -7,7 +7,6 @@ import { extractPage } from "./extract";
 import type { Article } from "./articles";
 import { localID } from "./links";
 import { useArticles, useSession } from "./state";
-import { PageBar } from "./ui";
 
 type PageMessage = { type: "arctic:page"; url: string; html: string };
 const isPage = (data: unknown): data is PageMessage =>
@@ -30,17 +29,20 @@ export function Copies() {
   if (params.has("receive")) return <Receive articles={articles} />;
   return (
     <>
-      <PageBar />
-      <main className="page">
-        <h1>Article text</h1>
-        <p>
-          Arctic keeps the text of an article in your account, so it reads here
-          and offline. {withCopy.toLocaleString()} of{" "}
-          {saved.length.toLocaleString()} saved articles have it.
-        </p>
-        <FromFiles articles={articles} />
-        <FromBrowser articles={articles} only={params.get("article")} />
-      </main>
+      <p>
+        {saved.length ? (
+          <>
+            <strong>
+              {withCopy.toLocaleString()} of {saved.length.toLocaleString()}
+            </strong>{" "}
+            saved articles have text in your account.
+          </>
+        ) : (
+          "Save an article to your library before importing its text."
+        )}
+      </p>
+      <FromFiles articles={articles} />
+      <FromBrowser articles={articles} only={params.get("article")} />
     </>
   );
 }
@@ -165,7 +167,7 @@ function FromFiles({ articles }: { articles: Article[] }) {
   const ready = items.filter((item) => item.status === "ready").length;
   const unmatched = items.filter((item) => item.status === "unmatched").length;
   return (
-    <section className="section">
+    <section className="preference-section">
       <h2>From files</h2>
       <p>
         Offline copies from Arctic on iPhone or Mac, pages saved with “Save Page
@@ -364,7 +366,7 @@ function FromBrowser({
   };
 
   return (
-    <section className="section">
+    <section className="preference-section">
       <h2>From this browser</h2>
       <p>
         Arctic opens articles without text in a new tab, newest first. When a
@@ -386,16 +388,12 @@ function FromBrowser({
           </>
         ) : (
           <>
-            <button
-              type="button"
-              className="button primary"
-              disabled={queue.length === 0}
-              onClick={start}
-            >
-              {queue.length
-                ? `Open ${queue.length.toLocaleString()} ${queue.length === 1 ? "article" : "articles"}`
-                : "Every saved article has text"}
-            </button>
+            {queue.length > 0 && (
+              <button type="button" className="button primary" onClick={start}>
+                Open {queue.length.toLocaleString()}{" "}
+                {queue.length === 1 ? "article" : "articles"}
+              </button>
+            )}
             <a
               ref={link}
               className="bookmarklet"
@@ -419,7 +417,7 @@ function FromBrowser({
           ))}
         </ul>
       )}
-      <p className="status-note" style={{ marginTop: 18 }}>
+      <p className="status-note">
         Pages shorter than {MIN_WORDS} words are not saved: they are usually
         previews or sign-in pages.
       </p>

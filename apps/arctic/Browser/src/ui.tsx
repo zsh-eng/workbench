@@ -6,7 +6,6 @@ import {
   setOutcome,
 } from "./shelfSync";
 import { createPortal } from "react-dom";
-import { Menu } from "@base-ui/react/menu";
 import { Tooltip } from "@base-ui/react/tooltip";
 import {
   Archive,
@@ -16,16 +15,9 @@ import {
   BookX,
   ArrowUpRight,
   BookmarkPlus,
-  ChevronLeft,
-  Clock,
-  Highlighter,
-  History,
-  FileText,
   Link2,
   LogIn,
-  LogOut,
   RefreshCw,
-  Settings,
   Star,
   Trash2,
   type LucideIcon,
@@ -38,9 +30,7 @@ import {
   useEffect,
   useState,
   type ReactElement,
-  type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
 import type { SyncSummary } from "@zsh-eng/local-sync";
 import { signInWithGoogle, signOut } from "./api";
 import { edits, editLibrary, removeArticle, type Article } from "./articles";
@@ -52,35 +42,11 @@ import {
   showToast,
   undoToast,
   useSession,
-  useStatusText,
   useToast,
 } from "./state";
-import { Sheet, useCompact } from "./surface";
 import { listMotion } from "./motion";
 import type { Session } from "./sync/session";
 import type { Fields } from "./sync/storage";
-
-/** A page's bar: back to the library, and the account. */
-export function PageBar({
-  title,
-  back = "/",
-}: {
-  title?: string;
-  back?: string;
-}) {
-  const navigate = useNavigate();
-  return (
-    <div className="bar">
-      <button type="button" className="back" onClick={() => navigate(back)}>
-        <ChevronLeft size={title ? 25 : 20} strokeWidth={title ? 2.4 : 2} />{" "}
-        {title ? <span className="visually-hidden">Library</span> : "Library"}
-      </button>
-      {title && <h1 className="bar-title">{title}</h1>}
-      <span className="spacer" />
-      <AccountMenu />
-    </div>
-  );
-}
 
 /** Names the browser tab after the page while it is open. */
 export function usePageTitle(title: string | undefined) {
@@ -313,31 +279,6 @@ export function articleActions(
   return { library, reading, original, copyLink, remove };
 }
 
-function Item({
-  icon,
-  keys,
-  danger,
-  onClick,
-  children,
-}: {
-  icon: ReactNode;
-  keys?: string;
-  danger?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Menu.Item
-      className={danger ? "menu-item danger" : "menu-item"}
-      onClick={onClick}
-    >
-      {icon}
-      {children}
-      {keys && <kbd>{keys}</kbd>}
-    </Menu.Item>
-  );
-}
-
 /**
  * What the sync row does: sync now, or what the status asks for (sign in
  * again after a session ends, reload after the server requires an update).
@@ -361,175 +302,6 @@ export function syncAction(session: Session, status: SyncSummary) {
     icon: RefreshCw,
     run: () => void session.sync(),
   };
-}
-
-/** The account and its places. */
-export function AccountMenu() {
-  const session = useSession();
-  const status = useStatusText();
-  const navigate = useNavigate();
-  const compact = useCompact();
-  const [open, setOpen] = useState(false);
-  const { account } = session;
-  const face = account.image ? (
-    <img src={account.image} alt="" referrerPolicy="no-referrer" />
-  ) : (
-    (account.name || account.email).slice(0, 1).toUpperCase()
-  );
-  const places: [ReactNode, string, string][] = [
-    [<History key="history" size={compact ? 20 : 16} />, "History", "/history"],
-    [
-      <Highlighter key="highlights" size={compact ? 20 : 16} />,
-      "Highlights",
-      "/highlights",
-    ],
-    [
-      <Clock key="reading" size={compact ? 20 : 16} />,
-      "Reading time",
-      "/reading",
-    ],
-    [
-      <FileText key="copies" size={compact ? 20 : 16} />,
-      "Article text",
-      "/copies",
-    ],
-    [
-      <Settings key="settings" size={compact ? 20 : 16} />,
-      "Settings",
-      "/settings",
-    ],
-  ];
-  const sync = syncAction(session, status);
-  if (compact)
-    return (
-      <>
-        <button
-          type="button"
-          className="avatar"
-          aria-label="Account"
-          onClick={() => setOpen(true)}
-        >
-          {face}
-        </button>
-        <Sheet isOpen={open} onOpenChange={setOpen} title="Account">
-          <AccountSheet
-            status={status}
-            places={places}
-            onClose={() => setOpen(false)}
-            onGo={(path) => {
-              setOpen(false);
-              navigate(path);
-            }}
-          />
-        </Sheet>
-      </>
-    );
-  return (
-    <Menu.Root modal={false}>
-      <Menu.Trigger
-        className="avatar"
-        aria-label="Account"
-        render={<button type="button" />}
-      >
-        {face}
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner
-          className="popup-layer"
-          sideOffset={8}
-          align="end"
-          side="bottom"
-        >
-          <Menu.Popup className="menu">
-            <div className="menu-account" title={status.detail}>
-              <strong>{account.name || account.email}</strong>
-              {account.email}
-              <br />
-              {status.label}
-            </div>
-            <Menu.Separator className="menu-separator" />
-            <Item icon={<sync.icon size={16} />} onClick={sync.run}>
-              {sync.label}
-            </Item>
-            {places.map(([icon, label, path]) => (
-              <Item key={path} icon={icon} onClick={() => navigate(path)}>
-                {label}
-              </Item>
-            ))}
-            <Menu.Separator className="menu-separator" />
-            <Item
-              icon={<LogOut size={16} />}
-              onClick={() => void leave(session)}
-            >
-              Sign out
-            </Item>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
-
-function AccountSheet({
-  status,
-  places,
-  onClose,
-  onGo,
-}: {
-  status: SyncSummary;
-  places: [ReactNode, string, string][];
-  onClose: () => void;
-  onGo: (path: string) => void;
-}) {
-  const session = useSession();
-  const { account } = session;
-  const sync = syncAction(session, status);
-  return (
-    <div className="action-sheet">
-      <header className="action-head">
-        <strong>{account.name || account.email}</strong>
-        <span className="action-host">{account.email}</span>
-      </header>
-      <div className="action-group">
-        <button
-          type="button"
-          className="action-row"
-          title={status.detail}
-          onClick={sync.run}
-        >
-          <sync.icon size={20} />
-          {sync.label}
-          <span className="action-detail">{status.label}</span>
-        </button>
-      </div>
-      <div className="action-group">
-        {places.map(([icon, label, path]) => (
-          <button
-            key={path}
-            type="button"
-            className="action-row"
-            onClick={() => onGo(path)}
-          >
-            {icon}
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="action-group">
-        <button
-          type="button"
-          className="action-row"
-          onClick={() => {
-            onClose();
-            void leave(session);
-          }}
-        >
-          <LogOut size={20} />
-          Sign out
-        </button>
-      </div>
-    </div>
-  );
 }
 
 /** Signing out removes this browser's copy. Unsent edits upload first when possible. */

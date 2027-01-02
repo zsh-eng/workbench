@@ -106,11 +106,7 @@ export const saveData = () =>
   (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     ?.saveData === true;
 
-/**
- * After each sync, new text downloads, whatever the Offline setting says
- * (`offline` in settings.ts stays for older saves): online, and not when
- * the browser asks to save data.
- */
+/** Download new text after sync when online and Save-Data is off. */
 export function downloadNew(session: Session, articles: Article[]) {
   if (navigator.onLine && !saveData()) void download(session, articles);
 }

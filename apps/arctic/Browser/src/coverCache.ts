@@ -26,9 +26,11 @@ const week = 7 * 24 * 60 * 60 * 1000;
 
 // Only the worker sees the publisher URL. Fragments don't reach our host,
 // even if an older worker is still in control.
+// Standalone Bun studies render shelf artwork without Vite or a service worker.
+const useWorker = import.meta.env?.PROD;
 export function coverSource(src: string, kind: ImageKind) {
   if (
-    !import.meta.env.PROD ||
+    !useWorker ||
     !URL.canParse(src) ||
     !navigator.serviceWorker?.controller
   )
@@ -66,7 +68,7 @@ export async function keepCover(
   src: string,
   kind: ImageKind,
 ) {
-  if (!import.meta.env.PROD || !navigator.serviceWorker) return;
+  if (!useWorker || !navigator.serviceWorker) return;
   const controlled = image.src.startsWith(location.origin + "/.arctic-cover?");
   if (controlled) confirmCover(image, src);
   await navigator.serviceWorker.ready;

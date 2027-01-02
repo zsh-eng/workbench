@@ -4,9 +4,7 @@ import {
   Clock,
   FileText,
   Highlighter,
-  Moon,
   Settings as SettingsIcon,
-  Sun,
 } from "lucide-react";
 import {
   useEffect,
@@ -19,7 +17,6 @@ import {
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { folders, type Article } from "./articles";
-import { updateSettings, useSettings } from "./settings";
 import { useArticles } from "./state";
 
 /*
@@ -112,17 +109,12 @@ export function Palette() {
 function PalettePanel() {
   const navigate = useNavigate();
   const articles = useArticles();
-  const settings = useSettings();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const close = () => setOpen(false);
 
   const commands = useMemo<PaletteCommand[]>(() => {
-    const dark =
-      settings.appearance === "dark" ||
-      (settings.appearance === "system" &&
-        matchMedia("(prefers-color-scheme: dark)").matches);
     const pageCommands = [...extra].flat();
     const defaults: PaletteCommand[] = [
       ...folders.map((folder, index) => ({
@@ -151,12 +143,6 @@ function PalettePanel() {
         run: () => navigate("/reading"),
       },
       {
-        id: "theme",
-        label: dark ? "Light mode" : "Dark mode",
-        icon: dark ? <Sun size={15} /> : <Moon size={15} />,
-        run: () => updateSettings({ appearance: dark ? "light" : "dark" }),
-      },
-      {
         id: "settings",
         label: "Settings",
         icon: <SettingsIcon size={15} />,
@@ -169,7 +155,7 @@ function PalettePanel() {
         ({ id }) => !pageCommands.some((command) => command.id === id),
       ),
     ];
-  }, [navigate, settings.appearance]);
+  }, [navigate]);
 
   const rows = useMemo<Row[]>(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
