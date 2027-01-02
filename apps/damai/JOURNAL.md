@@ -14,9 +14,13 @@ and its agent API leave Journal out.
   A caption travels with its attachment. Photos keep the original file
   the picker supplies, plus a smaller preview. The original may include
   sensitive metadata even when the preview doesn't show it.
-- Choose **Document** for a longer piece. Give it a title, then write in
-  Markdown. Its card stays at the original point in the day. **Documents**
-  lists these pieces separately. Search also looks inside the saved text.
+- Choose **Document** for a longer piece. On desktop, start with a title
+  or write Markdown directly. A new document joins the timeline when you
+  pause or leave the editor. Opening a blank page creates nothing. Further
+  edits keep the original position and save a version after a longer pause
+  or on leaving. Use **Save** to confirm a recovered draft or resolve
+  conflicting versions. **Documents** lists these pieces separately. Search
+  also looks inside the saved text.
 - Use the date picker to revisit a day. On iPhone, tap a date while
   scrolling. Each entry remembers the local offset at capture so crossing
   a time zone doesn't move it to a different day.

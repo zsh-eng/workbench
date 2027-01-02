@@ -47,7 +47,7 @@ export async function create(p: Page, name: string, text: string) {
   await title(p).fill(name);
   await doc(p).click();
   await p.keyboard.insertText(text);
-  await button(p, "Send").click();
+  await button(p, "Back to Journal").click();
   await expect(button(p, "Open " + name)).toBeVisible();
 }
 
@@ -69,4 +69,14 @@ export async function stageJetty(app: Page) {
   });
   await expect(button(app, "Remove photo")).toBeVisible();
   return png;
+}
+
+// Leave an uncommitted recovery draft, as a mobile web writer would.
+export async function parkDocument(p: Page) {
+  const viewport = p.viewportSize()!;
+  await p.setViewportSize({ width: 390, height: 840 });
+  await expect(button(p, "Send").or(button(p, "Save"))).toBeVisible();
+  await button(p, "Back to Journal").click();
+  await expect(doc(p)).not.toBeVisible();
+  await p.setViewportSize(viewport);
 }

@@ -150,7 +150,7 @@ test("two offline writers reconcile in place and keep documents and original med
       await expect(doc(second)).toContainText(detail);
       await doc(second).click();
       await second.keyboard.insertText("Afternoon. ");
-      await button(second, "Save").click();
+      await button(second, "Back to Journal").click();
       await expect(rows(second).nth(1)).toContainText("Edited");
       await edit(second, "From the jetty.");
       await edit(app, "From the ferry.");

@@ -638,6 +638,7 @@ export class Journal {
       parents?: readonly JournalEvent[];
       files?: Packed[];
       draft?: Draft;
+      requireDraft?: boolean;
       reply?: JournalReply;
       when?: Instant;
       id?: string;
@@ -681,7 +682,11 @@ export class Journal {
       }
       for (const merged of partial) await append(tx, merged, true);
       await append(tx, event, true);
-      if (options.draft) await dropDraft(tx, options.draft);
+      // A background checkpoint must still own the draft in the same
+      // transaction. Only an explicit save may fork a competing version.
+      const removed = options.draft && (await dropDraft(tx, options.draft));
+      if (options.requireDraft && !removed)
+        throw new DraftChanged("This draft changed in another window.");
     });
     this.emit({ messages: [event.message], objects: [...data.keys()], local: true });
     return event;

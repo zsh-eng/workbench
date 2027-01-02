@@ -92,7 +92,7 @@ test("a delayed format cannot overwrite newer typing", async ({ app }) => {
   await expect(editor(app)).toContainText("// new");
 });
 
-test("Journal documents format the active code without saving the draft", async ({ app }) => {
+test("Journal documents format the active code in place", async ({ app }) => {
   const { journal, attach, doc } = await import("./journal-steps");
   await journal(app);
   await attach(app, "Document");
@@ -101,7 +101,7 @@ test("Journal documents format the active code without saving the draft", async 
   await doc(app).locator(".cm-line").nth(3).click();
   await key(app, "Alt+Shift+f");
   await expect(doc(app)).toContainText(formatted);
-  await expect(button(app, "Send")).toBeDisabled();
+  await expect(button(app, "Send")).not.toBeVisible();
 });
 
 test("one warm desktop worker survives inactivity and sees no text until commanded", async ({

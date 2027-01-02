@@ -13,6 +13,7 @@ import {
   send,
   track,
   create,
+  parkDocument,
   stageJetty,
   browse,
 } from "./journal-steps";
@@ -151,9 +152,9 @@ test("a private timeline keeps dates, captions, named Markdown, drafts and prior
   await app.reload();
   await journal(app);
   await expect(input(app)).toHaveValue("Not sent yet");
-  await button(app, "Open Field notes").click();
+  await button(app, "Open Tide log").click();
   await expect(title(app)).toHaveValue("Tide log");
-  await button(app, "Save").click();
+  await button(app, "Back to Journal").click();
   await expect(rows(app)).toHaveCount(2);
   await expect(button(app, "Open Tide log")).toBeVisible();
   await button(app, "Open Tide log").click();
@@ -222,7 +223,7 @@ test("a complete draft stays accessible without its original, retaining line end
   await expect(app.getByText(/Original unavailable/)).not.toBeVisible();
   await exportSource();
   await title(app).fill("Title only");
-  await button(app, "Save").click();
+  await button(app, "Back to Journal").click();
   await expect(button(app, "Open Title only")).toBeVisible();
   await app.reload();
   await journal(app);
@@ -243,10 +244,10 @@ test("Documents opens newest first and keeps an unsent thought separate from a w
   await doc(app).click();
   await app.keyboard.insertText("A quieter crossing.");
   await button(app, "Back to Journal").click();
-  await button(app, "Continue writing").click();
+  await button(app, "Open Tuesday").click();
   await expect(title(app)).toHaveValue("Tuesday");
   await expect(doc(app)).toContainText("A quieter crossing.");
-  await button(app, "Send").click();
+  await button(app, "Back to Journal").click();
   await expect(rows(app)).toHaveCount(2);
   await expect(rows(app).first()).toContainText("Tuesday");
   await expect(rows(app).last()).toContainText("Monday");
@@ -443,10 +444,10 @@ test("choosing a newer document asks before replacing a local draft from another
   await button(app, "Open Jetty").click();
   await button(b, "Open Jetty").click();
   await title(app).fill("My notes");
-  await button(app, "Back to Journal").click();
+  await parkDocument(app);
   await expect(title(app)).not.toBeVisible();
   await title(b).fill("High water");
-  await button(b, "Save").click();
+  await key(b, "Mod+Enter");
   await expect(button(app, "Open High water")).toBeVisible();
   const review = async () => {
     await button(app, "Open High water").click();
@@ -502,7 +503,7 @@ test("a draft that loses its write stays editable across Back, Escape, competing
   await title(app).fill("Third");
   await doc(app).click();
   await app.keyboard.insertText("An independent thought.");
-  await button(app, "Send").click();
+  await button(app, "Back to Journal").click();
   await expect(editing(app)).toHaveValue("My unsent edit");
   await button(app, "Save edit").click();
   await expect(rows(app).first()).toContainText("My unsent edit");
@@ -536,7 +537,7 @@ test("new document leaves a saved editor and keeps conflicting text on screen", 
     await expect(doc(p)).toContainText("first flight");
   }
   await title(app).fill("First window");
-  await button(app, "Back to Journal").click();
+  await parkDocument(app);
   await expect(title(app)).not.toBeVisible();
   await title(other).fill("Second window");
   await button(other, "New document").click();
@@ -547,52 +548,54 @@ test("new document leaves a saved editor and keeps conflicting text on screen", 
   await other.close();
 });
 
-test("changing the selected starting version while History is open replaces the mounted writer", async ({
-  app,
-  context,
-}) => {
-  await journal(app);
-  await create(app, "Tides", "A morning walk.");
-  const other = await context.newPage();
-  await other.goto("/");
-  await journal(other);
-  for (const page of [app, other]) {
-    await button(page, "Open Tides").click();
-    await expect(doc(page)).toContainText("A morning walk.");
-  }
-  await title(other).fill("North");
-  await button(other, "Save").click();
-  await expect(button(other, "Open North")).toBeVisible();
-  await title(app).fill("South");
-  await button(app, "Save").click();
-  await expect(rows(app).first()).toContainText("Concurrent edits");
-  const actions = rows(app).first().getByRole("button", { name: "Entry actions" });
-  const versions = app.getByRole("dialog");
-  const from = async (text: string) => {
-    const item = versions.getByText(text, { exact: true }).locator("../../..");
-    await item.getByRole("button", { name: "Edit from here" }).click();
-  };
-  await actions.click();
-  await from("North");
-  await expect(title(app)).toHaveValue("North");
-  await title(app).fill("Combined draft");
-  await button(app, "Back to Journal").click();
-  await actions.click();
-  await from("South");
-  await button(app, "Resume draft").click();
-  await expect(title(app)).toHaveValue("Combined draft");
-  await button(app, "Document history").click();
-  await from("South");
-  await button(app, "Replace draft").click();
-  await expect(title(app)).toHaveValue("South", { timeout: 2300 });
-  await title(app).fill("Decided");
-  await button(app, "Save").click();
-  await expect(button(other, "Open Decided")).toBeVisible();
-  await expect(rows(app).first()).not.toContainText("Concurrent edits");
-  await button(app, "Open Decided").click();
-  await expect(title(app)).toHaveValue("Decided");
-  await other.close();
-});
+for (const titleEdit of [true, false])
+  test(`changing the selected starting version while History is open resolves with ${titleEdit ? "edits" : "the original text"}`, async ({
+    app,
+    context,
+  }) => {
+    await journal(app);
+    await create(app, "Tides", "A morning walk.");
+    const other = await context.newPage();
+    await other.goto("/");
+    await journal(other);
+    for (const page of [app, other]) {
+      await button(page, "Open Tides").click();
+      await expect(doc(page)).toContainText("A morning walk.");
+    }
+    await title(other).fill("North");
+    await button(other, "Back to Journal").click();
+    await expect(button(other, "Open North")).toBeVisible();
+    await title(app).fill("South");
+    await button(app, "Back to Journal").click();
+    await expect(rows(app).first()).toContainText("Concurrent edits");
+    const actions = rows(app).first().getByRole("button", { name: "Entry actions" });
+    const versions = app.getByRole("dialog");
+    const from = async (text: string) => {
+      const item = versions.getByText(text, { exact: true }).locator("../../..");
+      await item.getByRole("button", { name: "Edit from here" }).click();
+    };
+    await actions.click();
+    await from("North");
+    await expect(title(app)).toHaveValue("North");
+    await title(app).fill("Combined draft");
+    await button(app, "Back to Journal").click();
+    await actions.click();
+    await from("South");
+    await button(app, "Resume draft").click();
+    await expect(title(app)).toHaveValue("Combined draft");
+    await button(app, "Document history").click();
+    await from("South");
+    await button(app, "Replace draft").click();
+    await expect(title(app)).toHaveValue("South", { timeout: 2300 });
+    const kept = titleEdit ? "Decided" : "South";
+    if (titleEdit) await title(app).fill(kept);
+    await button(app, "Save").click();
+    await expect(button(other, "Open " + kept)).toBeVisible();
+    await expect(rows(app).first()).not.toContainText("Concurrent edits");
+    await button(app, "Open " + kept).click();
+    await expect(title(app)).toHaveValue(kept);
+    await other.close();
+  });
 
 test("Vim document writes stay in Journal, including a second write after :w", async ({ app }) => {
   const before = await editor(app).innerText();
@@ -606,7 +609,7 @@ test("Vim document writes stay in Journal, including a second write after :w", a
   await key(app, "Escape");
   await app.keyboard.type(":w");
   await key(app, "Enter");
-  await expect(button(app, "Save")).toBeDisabled();
+  await expect(button(app, "Document history")).toBeVisible();
   await expect(doc(app)).toBeVisible();
   await key(app, "A");
   await app.keyboard.insertText(" revised");
@@ -871,12 +874,12 @@ test("saving a document after undoing changes retires the auto-saved draft", asy
   await expect.poll(drafts).toEqual(["Changes"]);
   await title(app).fill("Breakwater");
   await key(app, "Mod+s");
-  await expect(button(app, "Save")).toBeDisabled();
+  await expect(button(app, "Save")).not.toBeVisible();
   await expect.poll(drafts).toEqual([]);
   await button(app, "Back to Journal").click();
   await button(app, "Open Breakwater").click();
   await expect(title(app)).toHaveValue("Breakwater");
-  await expect(button(app, "Save")).toBeDisabled();
+  await expect(button(app, "Save")).not.toBeVisible();
 });
 
 for (const damage of ["missing", "corrupt", "preview-only"] as const) {
@@ -1055,7 +1058,7 @@ for (const kind of ["message", "document"] as const) {
     }
     await field(peer).fill("Their draft");
     if (kind === "message") await key(peer, "Escape");
-    else await button(peer, "Back to Journal").click();
+    else await parkDocument(peer);
     await expect(field(peer)).not.toBeVisible();
     await field(app).fill("Still writing");
     await expect(app.getByText(/another window/).first()).toBeVisible();
@@ -1169,7 +1172,7 @@ test("opening a new document cancels a pending lookup without replacing unsaved 
     await expect(doc(page)).toBeEditable();
   }
   await title(peer).fill("Another window");
-  await button(peer, "Back to Journal").click();
+  await parkDocument(peer);
   await expect(doc(peer)).not.toBeVisible();
   await title(app).fill("Keep this title");
   await expect(app.getByText(/another window/).first()).toBeVisible();
@@ -1180,7 +1183,7 @@ test("opening a new document cancels a pending lookup without replacing unsaved 
   await peer.close();
 });
 
-test("journal navigation saves a writing draft before browsing or searching", async ({ app }) => {
+test("journal navigation saves a document before browsing or searching", async ({ app }) => {
   await journal(app);
   await button(app, "New document").click();
   await expect(doc(app)).toBeEditable();
@@ -1190,7 +1193,8 @@ test("journal navigation saves a writing draft before browsing or searching", as
   await browse(app, "Photos");
   await expect(doc(app)).not.toBeVisible({ timeout: 1800 });
   await expect(app.getByText("No photos yet")).toBeVisible();
-  await button(app, "New document").click();
+  await browse(app, "Documents");
+  await button(app, "Open Morning").click();
   await expect(title(app)).toHaveValue("Morning");
   await expect(doc(app)).toContainText("The numbered steps");
   await button(app, "Search Journal").click();
@@ -1293,4 +1297,87 @@ test("a stale private album offers to copy its caption without replacing the new
   await journal(peer);
   await expect(input(peer)).toHaveValue("Their caption");
   await peer.close();
+});
+
+test("new documents need content, never Send, and keep the editor focused across autosave", async ({
+  app,
+}) => {
+  await journal(app);
+  await button(app, "New document").click();
+  await expect(title(app)).toBeFocused();
+  await expect(button(app, "Send")).toHaveCount(0);
+  await title(app).fill("  ");
+  await button(app, "Back to Journal").click();
+  await expect(input(app)).toBeEditable();
+  await expect(rows(app)).toHaveCount(0);
+  await button(app, "New document").click();
+  await title(app).press("Enter");
+  await app.keyboard.insertText("One");
+  await expect(button(app, "Document history")).toBeVisible();
+  await expect(doc(app)).toBeFocused();
+  await app.keyboard.insertText(" two");
+  await button(app, "Back to Journal").click();
+  await expect(rows(app)).toHaveCount(1);
+  await expect(button(app, "Open Untitled")).toContainText("One two");
+  await button(app, "New document").click();
+  await title(app).fill("Just a title");
+  await button(app, "Back to Journal").click();
+  await expect(rows(app)).toHaveCount(2);
+  await app.reload();
+  await journal(app);
+  await button(app, "Open Just a title").click();
+  await expect(doc(app).locator(".cm-placeholder")).toBeVisible();
+  await button(app, "Back to Journal").click();
+  await button(app, "Open Untitled").click();
+  await expect(doc(app)).toHaveText("One two");
+});
+
+test("a second edit during a new document checkpoint keeps the latest text and only one root", async ({
+  app,
+}) => {
+  await journal(app);
+  await button(app, "New document").click();
+  await title(app).fill("Listening");
+  await title(app).press("Enter");
+  const gate = await app.evaluateHandle(() => {
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let resume: (() => void) | undefined;
+    crypto.subtle.digest = async (...args) => {
+      crypto.subtle.digest = digest;
+      await new Promise<void>((r) => {
+        resume = r;
+      });
+      return digest(...args);
+    };
+    return { held: () => !!resume, release: () => resume!() };
+  });
+  await app.keyboard.insertText("First");
+  await expect.poll(() => gate.evaluate((g) => g.held())).toBe(true);
+  await expect(doc(app)).toBeFocused();
+  await app.keyboard.insertText(" and second");
+  await button(app, "Back to Journal").click();
+  await gate.evaluate((g) => g.release());
+  await expect(button(app, "Open Listening")).toContainText("First and second");
+  await expect(rows(app)).toHaveCount(1);
+  await button(app, "New document").click();
+  await expect(title(app)).toHaveValue("");
+});
+
+test("expanding a mobile composer cannot publish its private document draft", async ({ app }) => {
+  await journal(app);
+  await button(app, "New document").click();
+  await app.setViewportSize({ width: 390, height: 800 });
+  await expect(button(app, "Send")).toBeVisible();
+  await title(app).fill("Still private");
+  await doc(app).click();
+  await app.keyboard.insertText("Not finished");
+  await app.setViewportSize({ width: 1190, height: 800 });
+  await expect(button(app, "Save")).toBeVisible();
+  await button(app, "Back to Journal").click();
+  await expect(input(app)).toBeEditable();
+  await expect(rows(app)).toHaveCount(0);
+  await button(app, "New document").click();
+  await expect(doc(app)).toHaveText("Not finished");
+  await button(app, "Save").click();
+  await expect(button(app, "Open Still private")).toBeVisible();
 });
