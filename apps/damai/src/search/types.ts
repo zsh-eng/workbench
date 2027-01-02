@@ -27,6 +27,7 @@ export interface SearchHit extends Span {
   highlights: Span[];
 }
 export interface NoteMetadata {
+  bodyTags?: string[];
   title: string;
   aliases: string[];
   tags: string[];
