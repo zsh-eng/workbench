@@ -64,63 +64,72 @@ const reason = (e: unknown) => (e instanceof Error ? e.message : "Couldn’t sav
 const join = (folder: string, file: string) => (folder ? folder + "/" + file : file);
 
 export function NewTitle({ c, entry }: { c: Controller; entry: Entry }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
-  const pending = useRef(false);
-  const submit = (focus: boolean) => {
-    const name = input.current?.value.trim();
-    if (pending.current || !name) {
+  const { w } = c;
+  const { id } = entry;
+  const draft = w.titleDraft(id);
+  const submit = (value: string, focus: boolean) => {
+    const current = w.titleDraft(id);
+    if (!current || current.saving) return;
+    const name = value.trim();
+    if (!name) {
+      w.editTitle(id);
       if (focus) c.view?.focus();
       return;
     }
     let path: string;
     try {
       path = notePath(join(directory(entry.path), name));
-      if (c.w.vault.conflicts(path, entry)) throw Error("Name already in use");
+      if (w.vault.conflicts(path, entry)) throw Error("Name already in use");
     } catch (e) {
-      setError(reason(e));
+      w.editTitle(id, { value, error: reason(e) });
       return;
     }
-    pending.current = true;
+    const saving = { value, saving: true };
+    w.editTitle(id, saving);
     void c.nameFile(entry, path).then(
       () => {
-        if (focus && c.w.active === entry.id && !c.w.state.layer) c.view?.focus();
+        if (w.titleDraft(id) !== saving) return;
+        w.editTitle(id);
+        if (focus && w.active === id && !w.state.layer) c.view?.focus();
       },
       (e) => {
-        pending.current = false;
-        setError(reason(e));
+        if (w.titleDraft(id) === saving) w.editTitle(id, { value, error: reason(e) });
       },
     );
   };
   return (
     <div {...stylex.props(ui.fill, s.title)}>
       <input
-        ref={input}
+        defaultValue={draft?.value}
+        readOnly={draft?.saving}
         {...stylex.props(s.input)}
         aria-label="New note"
         placeholder={entry.path.replace(/\.md$/i, "")}
         autoComplete="off"
         spellCheck={false}
-        aria-invalid={!!error}
-        onInput={() => setError("")}
-        onBlur={() => submit(false)}
+        aria-invalid={!!draft?.error}
+        onFocus={(e) => {
+          if (!w.titleDraft(id)) w.editTitle(id, { value: e.currentTarget.value });
+        }}
+        onInput={(e) => w.editTitle(id, { value: e.currentTarget.value })}
+        onBlur={(e) => submit(e.currentTarget.value, false)}
         onKeyDown={(e) => {
-          if (composingKey(e.nativeEvent)) return;
+          if (draft?.saving || composingKey(e.nativeEvent)) return;
           if (e.key === "Enter") {
             e.preventDefault();
-            submit(true);
+            submit(e.currentTarget.value, true);
           }
           if (e.key === "Escape") {
             e.preventDefault();
             e.currentTarget.value = "";
-            setError("");
+            w.editTitle(id);
             c.view?.focus();
           }
         }}
       />
-      {error && (
+      {draft?.error && (
         <p role="alert" {...stylex.props(ui.tip, ui.danger, s.failure)}>
-          {error}
+          {draft.error}
         </p>
       )}
     </div>

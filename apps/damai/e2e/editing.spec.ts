@@ -381,3 +381,94 @@ test("an import report reopens after reload with skipped and failed paths", asyn
   await app.getByRole("menuitem", { name: "Import report" }).click();
   await expect(report).toContainText("Broken.md");
 });
+
+test("the first body checkpoint keeps an unfinished title focused and renames the same note", async ({
+  app,
+}) => {
+  await key(app, "Mod+n");
+  await expect(focus(app)).toHaveAttribute("aria-label", "Untitled.md");
+  await expect(editor(app)).toBeFocused();
+  const id = await focus(app).locator("[data-note]").getAttribute("data-note");
+  // Hold just the first writer request so the checkpoint always lands
+  // during the title edit, even on a slow machine.
+  const gate = await app.evaluateHandle(() => {
+    const post = Worker.prototype.postMessage;
+    let resume: (() => void) | undefined;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.text === "A first paragraph" && message.base) {
+        Worker.prototype.postMessage = post;
+        resume = () => Reflect.apply(post, this, [message, ...args]);
+        return;
+      }
+      return Reflect.apply(post, this, [message, ...args]);
+    };
+    return { ready: () => !!resume, release: () => resume!() };
+  });
+  await app.keyboard.insertText("A first paragraph");
+  await key(app, "Mod+s");
+  await expect.poll(() => gate.evaluate((g) => g.ready())).toBe(true);
+  const title = app.getByRole("textbox", { name: "New note" });
+  await title.fill("Field");
+  await gate.evaluate((g) => g.release());
+  await expect(app.getByRole("treeitem", { name: "Untitled", exact: true })).toBeVisible();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("Field");
+  await app.keyboard.insertText(" diary");
+  await title.press("Enter");
+  await expect(focus(app)).toHaveAttribute("aria-label", "Field diary.md");
+  await expect(app.getByRole("treeitem", { name: "Untitled", exact: true })).toHaveCount(0);
+  await app.reload();
+  await expect(focus(app).locator("[data-note]")).toHaveAttribute("data-note", id!);
+  await expect(editor(app)).toHaveText("A first paragraph");
+});
+
+test("a colliding title survives writing the body and switching to phone chrome", async ({
+  app,
+}) => {
+  await key(app, "Mod+n");
+  const title = app.getByRole("textbox", { name: "New note" });
+  await title.fill("Using Damai");
+  await editor(app).focus();
+  await app.keyboard.insertText("Keep this line");
+  await key(app, "Mod+s");
+  await expect(app.getByRole("treeitem", { name: "Untitled", exact: true })).toBeVisible();
+  await expect(title).toHaveValue("Using Damai");
+  await expect(app.getByRole("alert")).toContainText("Name already in use");
+  await app.setViewportSize({ width: 390, height: 844 });
+  await expect(app.locator("[data-navigation]")).toBeVisible();
+  await expect(title).toHaveValue("Using Damai");
+  await expect(app.getByRole("alert")).toContainText("Name already in use");
+  await title.fill("Revised field notes");
+  await title.press("Enter");
+  await expect(focus(app)).toHaveAttribute("aria-label", "Revised field notes.md");
+  await expect(editor(app)).toHaveText("Keep this line");
+});
+
+test("rename and move keep unfinished fields in their original split", async ({ app }) => {
+  await key(app, "Mod+Backslash");
+  await expect(panes(app)).toHaveCount(2);
+  const left = panes(app).first().locator(".cm-content");
+  const right = panes(app).last();
+  await key(app, "F2");
+  const filename = right.getByRole("textbox", { name: "Filename" });
+  await filename.fill("Unfinished.md");
+  await right.getByRole("checkbox", { name: "Update links to this file" }).uncheck();
+  await left.locator(".cm-line").first().click();
+  await expect(left).toBeFocused();
+  await expect(filename).toHaveValue("Unfinished.md");
+  await expect(
+    right.getByRole("checkbox", { name: "Update links to this file" }),
+  ).not.toBeChecked();
+  await filename.press("Escape");
+  await right.locator(".cm-line").first().click();
+  await run(app, "Move to folder");
+  const move = right.getByRole("form", { name: "Move to folder" });
+  await move.getByRole("button", { name: "Ideas", exact: true }).click();
+  await move.getByRole("textbox", { name: "New folder" }).fill("Drafts");
+  await move.getByRole("checkbox").uncheck();
+  await left.locator(".cm-line").first().click();
+  await expect(left).toBeFocused();
+  await expect(move.getByRole("navigation")).toContainText("Ideas");
+  await expect(move.getByRole("textbox", { name: "New folder" })).toHaveValue("Drafts");
+  await expect(move.getByRole("checkbox")).not.toBeChecked();
+});

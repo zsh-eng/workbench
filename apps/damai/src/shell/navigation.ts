@@ -288,7 +288,9 @@ export class Navigation {
     for (const [id, entry] of this.w.provisional) {
       if (panes(layout.root).some((p) => fileIn(p) === id) || this.w.documents.get(entry).busy)
         continue;
+      if (this.w.titleDraft(id)?.saving) continue;
       this.w.provisional.delete(id);
+      this.w.editTitle(id);
       layout = clean(layout, (key) => key !== id);
     }
     const file = fileIn(active(layout));

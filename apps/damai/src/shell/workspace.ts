@@ -10,7 +10,16 @@ import { SearchClient } from "../search/client";
 import type { SearchHit } from "../search/types";
 import { AgentDisplays } from "../editor/agents";
 import { Documents } from "../editor/documents";
-import { active, clean, fileIn, fresh, loadLayout, sharedLayout, type Layout } from "./layout";
+import {
+  active,
+  clean,
+  fileIn,
+  fresh,
+  loadLayout,
+  panes,
+  sharedLayout,
+  type Layout,
+} from "./layout";
 
 type VaultResults = {
   query: string;
@@ -61,7 +70,8 @@ export type Report = { at: number } & (
   | { kind: "import"; result: Outcome; parent: string }
   | { kind: "export"; warning: string }
 );
-export type Naming = { entry: Entry; kind: "rename" | "move" };
+export type Naming = { entry: Entry; kind: "rename" | "move"; pane: string };
+type TitleDraft = { value: string; error?: string; saving?: boolean };
 export type Sidebar = {
   width: number;
   open: boolean;
@@ -264,6 +274,24 @@ export class Workspace {
   // Untouched tabs have a real editor and ID, but never join the vault,
   // its search index, exports or sync queue until the user writes.
   readonly provisional = new Map<string, Entry>();
+  // A body checkpoint promotes the note independently of a title in
+  // progress. Keep its input mounted, including any validation failure.
+  private titles = new Map<string, TitleDraft>();
+  hasNewTitle(id: string) {
+    return this.provisional.has(id) || this.titles.has(id);
+  }
+  titleDraft(id: string) {
+    return this.titles.get(id);
+  }
+  editTitle(id: string, draft?: TitleDraft) {
+    const before = this.titles.get(id);
+    if (draft) this.titles.set(id, draft);
+    else this.titles.delete(id);
+    // Text itself lives in the input. Only refresh the chrome when
+    // changing the status or closing a title after its first save.
+    if (before?.error !== draft?.error || before?.saving !== draft?.saving || (before && !draft))
+      this.update({});
+  }
   entry(id: string) {
     return this.vault.entries.get(id) ?? this.provisional.get(id);
   }
@@ -355,6 +383,7 @@ export class Workspace {
       this.provisional.delete(item.id);
       const prev = this.topology.get(item.id);
       if (item.deleted) {
+        this.titles.delete(item.id);
         if (prev !== undefined) this.changed = true;
         this.topology.delete(item.id);
         deleted.push(item.id);
@@ -401,6 +430,10 @@ export class Workspace {
   private changedSettings = false;
   private changedPins = false;
   update(patch: Partial<State>) {
+    // Naming stays in its original split until that pane is closed.
+    const owner = this.version.naming?.pane;
+    if (owner && patch.layout && !panes(patch.layout.root).some((p) => p.id === owner))
+      patch = { ...patch, naming: undefined };
     if (patch.settings && patch.settings !== this.version.settings) this.changedSettings = true;
     if (patch.sidebar && patch.sidebar.pins !== this.version.sidebar.pins) this.changedPins = true;
     this.version = { ...this.version, ...patch };

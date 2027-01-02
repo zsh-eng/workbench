@@ -322,7 +322,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     ? mobile && !state.journalOverlay && !keyboard
     : mobile &&
       (!layer || nativeSheet || layer.type === "actions") &&
-      !state.naming &&
+      state.naming?.pane !== state.layout.focused &&
       (!drawer || (nativeSidebar && drawer === "left")) &&
       !zen &&
       !finding;
@@ -443,7 +443,7 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
             )}
           >
             {android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>}
-            {current && c.w.provisional.has(current.id) ? (
+            {current && c.w.hasNewTitle(current.id) ? (
               <NewTitle key={current.id} c={c} entry={current} />
             ) : currentTitle || !android ? (
               <button

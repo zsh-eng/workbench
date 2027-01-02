@@ -29,7 +29,12 @@ export class Files extends Navigation {
     if (kind === "new") return this.beginNote(folder);
     if (kind === "rename" || kind === "move") {
       if (entry)
-        this.w.update({ naming: { entry, kind }, layer: undefined, drawer: undefined, zen: false });
+        this.w.update({
+          naming: { entry, kind, pane: this.w.pane.id },
+          layer: undefined,
+          drawer: undefined,
+          zen: false,
+        });
       return;
     }
     this.w.layer({ type: "prompt", kind, value: kind === "label" ? this.w.profile.name : "" });

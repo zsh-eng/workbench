@@ -498,7 +498,7 @@ const Title = memo(function Title({
           </>
         )}
       </div>
-      {entry && c.w.provisional.has(entry.id) ? (
+      {entry && c.w.hasNewTitle(entry.id) ? (
         <NewTitle key={entry.id} c={c} entry={entry} />
       ) : sidebar.tabBar && pane.tabs.length > 0 ? (
         <Tabs c={c} pane={pane} compact={pane.tabs.length < 2} />
@@ -614,7 +614,7 @@ function Leaf(props: PaneProps) {
       }}
       onDragEnd={() => setDock(undefined)}
     >
-      {focused && state.naming ? (
+      {state.naming?.pane === pane.id ? (
         <FileName key={state.naming.kind + state.naming.entry.id} c={c} naming={state.naming} />
       ) : state.zen ? (
         <Icon
