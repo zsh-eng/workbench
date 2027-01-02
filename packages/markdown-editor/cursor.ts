@@ -134,9 +134,14 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
         return this.cancel();
       const key = event.key;
       const block = this.view.scrollDOM.classList.contains("cm-vimMode");
+      // Shift can prefix the next motion while the previous one is still
+      // moving. Keep its transform until the next key picks it up.
+      if (block && key === "Shift") return;
+      // A Vim motion can end with any printable key (e.g. the target of
+      // f or t). Let the measured displacement decide whether to animate.
       if (
         key.startsWith("Arrow") ||
-        (block ? /^[hjklwbWeEB0$^iIaAoO]$/.test(key) : key === "Escape")
+        (block ? key.length === 1 || key === "Enter" || key === "Backspace" : key === "Escape")
       )
         this.ease(65);
       else if (!block && (key.length === 1 || key === "Backspace" || key === "Enter"))
@@ -211,7 +216,9 @@ export const cursor: ViewPlugin<PluginValue & { refresh(): void }> = ViewPlugin.
           { transform: from, opacity: block ? 0.5 : 1 },
           { transform: "translate(0,0) scaleX(1)", opacity: block ? 0.68 : 1 },
         ],
-        { duration, easing: "cubic-bezier(.2,.75,.22,1)" },
+        // The insertion curve covers most of a block move in one 60 Hz
+        // frame. Give normal-mode movement several visible positions.
+        { duration, easing: block && before.block ? "ease-out" : "cubic-bezier(.2,.75,.22,1)" },
       );
       this.flight.addEventListener("finish", this.settle);
       this.flight.addEventListener("cancel", this.settle);

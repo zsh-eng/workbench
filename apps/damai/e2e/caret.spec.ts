@@ -87,3 +87,80 @@ test("enabling Vim from Settings before clicking a note starts normal mode", asy
     "insert",
   );
 });
+
+test("Vim blocks traverse intermediate positions on line, word and find motions", async ({
+  app,
+}) => {
+  await addNote(app, "Motion", "Before one\nBelow the waterline\nAfter");
+  await run(app, "Turn Vim on");
+  await app.keyboard.type("gg0");
+  const block = focus(app).locator(".cm-fat-cursor.cm-cursor-primary");
+  await expect(block).toHaveText("B");
+  await block.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((a) => a.finished));
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const a = animate.apply(this, args);
+      if (this.matches(".cm-fat-cursor.cm-cursor-primary")) {
+        a.pause();
+        a.currentTime = 0;
+        this.setAttribute("data-motion", "paused");
+      }
+      return a;
+    };
+  });
+  for (const [keys, axis] of [
+    ["j", "top"],
+    ["ft", "left"],
+    ["w", "left"],
+    ["k", "top"],
+  ] as const) {
+    const start = await block.evaluate((el, axis) => el.getBoundingClientRect()[axis], axis);
+    await app.keyboard.type(keys);
+    await expect(block).toHaveAttribute("data-motion", "paused");
+    // Sample the actual block bounds against a deterministic 60 Hz clock.
+    const [first, second, third, last] = await block.evaluate((el, axis) => {
+      const a = el.getAnimations().find((a) => a.playState === "paused")!;
+      const sample = (ms: number) => {
+        a.currentTime = ms;
+        return el.getBoundingClientRect()[axis];
+      };
+      const points = [0, 1000 / 60, 2000 / 60].map(sample);
+      a.finish();
+      el.removeAttribute("data-motion");
+      return [...points, el.getBoundingClientRect()[axis]];
+    }, axis);
+    expect(Math.abs(first - start)).toBeLessThan(1);
+    expect(Math.abs(last - start)).toBeGreaterThan(4);
+    const step = (point: number) => (point - first) / (last - first);
+    expect(step(second)).toBeGreaterThan(0.1);
+    expect(step(second)).toBeLessThan(0.5);
+    expect(step(third)).toBeGreaterThan(step(second));
+    expect(step(third)).toBeLessThan(0.85);
+  }
+  // Interrupt a vertical step with a shifted word motion. The new motion
+  // must start at the painted position, not the previous destination.
+  await key(app, "j");
+  await expect(block).toHaveAttribute("data-motion", "paused");
+  const interrupted = await block.evaluate((el) => {
+    el.getAnimations().find((a) => a.playState === "paused")!.currentTime = 1000 / 60;
+    el.removeAttribute("data-motion");
+    return el.getBoundingClientRect().top;
+  });
+  await key(app, "Shift+W");
+  await expect(block).toHaveAttribute("data-motion", "paused");
+  const resumed = await block.evaluate((el) => {
+    const top = el.getBoundingClientRect().top;
+    el.getAnimations()
+      .find((a) => a.playState === "paused")!
+      .finish();
+    el.removeAttribute("data-motion");
+    return top;
+  });
+  expect(Math.abs(resumed - interrupted)).toBeLessThan(1);
+  await expect(block).toHaveText("A");
+  await app.emulateMedia({ reducedMotion: "reduce" });
+  await key(app, "l");
+  await expect(block).toHaveText("f");
+  await expect(block).not.toHaveAttribute("data-motion", "paused");
+});
