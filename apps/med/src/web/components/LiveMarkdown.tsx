@@ -1,3 +1,4 @@
+import { openMedLink } from "@/v2/behaviors/med-link";
 import type { ReadingPosition } from "@/web/data/reading-position";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -125,7 +126,8 @@ export default function LiveMarkdown(props: Props) {
           { once: true },
         );
       },
-      follow(target, syntax) {
+      follow(target, syntax, split) {
+        if (!split && syntax === "markdown" && openMedLink(target)) return;
         if (/^https?:\/\//i.test(target)) {
           window.open(target, "_blank", "noopener,noreferrer");
           return;

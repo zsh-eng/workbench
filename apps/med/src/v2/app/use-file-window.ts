@@ -32,6 +32,20 @@ export interface ReadingFile {
   label: string;
 }
 
+export function fileAtAddress(params: URLSearchParams): ReadingFile | undefined {
+  const repo = params.get("repo"),
+    path = params.get("path");
+  if (!repo || !path) return;
+  const line = Number(params.get("line"));
+  return {
+    path,
+    edit: params.get("edit") === "1",
+    source: { kind: "worktree", repo },
+    label: repo.split("/").at(-1) ?? "Working files",
+    line: Number.isSafeInteger(line) && line > 0 ? line : undefined,
+  };
+}
+
 /** Reading a file covers exactly the page that opened it. Neither a file
  * nor a late read can follow the reader into a different thread. */
 export function useFileWindow(mode: MainMode, thread: string | null, tab?: ReadingFile) {
@@ -40,19 +54,8 @@ export function useFileWindow(mode: MainMode, thread: string | null, tab?: Readi
   const [symbols, setSymbols] = useState<SymbolScope | null>(null);
   const [reading, setReading] = useState<(ReadingFile & { revision: number }) | undefined>(() => {
     if (location.pathname !== "/file") return;
-    const params = new URLSearchParams(location.search);
-    const repo = params.get("repo"),
-      path = params.get("path");
-    if (!repo || !path) return;
-    const line = Number(params.get("line"));
-    return {
-      revision: 1,
-      path,
-      edit: params.get("edit") === "1",
-      source: { kind: "worktree", repo },
-      label: repo.split("/").at(-1) ?? "Working files",
-      line: Number.isSafeInteger(line) && line > 0 ? line : undefined,
-    };
+    const file = fileAtAddress(new URLSearchParams(location.search));
+    if (file) return { ...file, revision: 1 };
   });
   const trigger = useRef<HTMLElement | null>(null);
   if (owner.mode !== mode || owner.thread !== thread) {

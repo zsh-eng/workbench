@@ -1,7 +1,14 @@
 import { join } from "node:path";
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 
-export async function workspace({ page, row, check, out, world }) {
+export async function workspace({ page, row, check, out, world, origin }) {
+  const fileLink = new URL("/file", origin);
+  fileLink.searchParams.set("repo", world.sessions.dst.cwd);
+  fileLink.searchParams.set("path", "src/stations.ts");
+  await appendFile(
+    join(world.home, "notes", "Harbour list.md"),
+    `\n\n[Station list](${fileLink})\n\nPorts to visit`,
+  );
   page.setDefaultTimeout(5000);
   await page.setViewportSize({ width: 1440, height: 864 });
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -33,6 +40,11 @@ export async function workspace({ page, row, check, out, world }) {
     .getByRole("button", { name: /Daylight saving times/ })
     .click();
   await page.locator('[data-slot="review-file"] [data-line]').first().waitFor();
+  const titleType = (el) => {
+    const s = getComputedStyle(el);
+    return [s.fontSize, s.fontWeight].join("/");
+  };
+  const reviewType = await page.locator('[data-slot="review-file"] h1').first().evaluate(titleType);
   const width = (await side.boundingBox()).width;
   await shot("one");
   await key("Alt+2");
@@ -40,6 +52,13 @@ export async function workspace({ page, row, check, out, world }) {
   await openFile("stations.ts");
   await page.locator('[data-slot="file-reader"] [data-line]').first().waitFor();
   await shot("code");
+  check(
+    "TypeScript tab uses a mounted file symbol",
+    await tab("stations.ts").evaluate((node) => {
+      const ref = node.querySelector("use")?.getAttribute("href");
+      return !!ref && !!document.getElementById(ref.slice(1));
+    }),
+  );
   const reader = page.locator('[data-slot="file-reader"]');
   await reader.focus();
   await key("Meta+f");
@@ -88,12 +107,44 @@ export async function workspace({ page, row, check, out, world }) {
   await key("Enter");
   const live = page.locator(".med-live-note .cm-content");
   await live.waitFor();
+  const editorType = await live.locator(".dm-h1").first().evaluate(titleType);
+  check(`review title ${reviewType} matches editor ${editorType}`, reviewType === editorType);
   await live.focus();
   await page.keyboard.type("GA");
   await page.keyboard.type(" Check Bergen.");
   await key("Escape");
   await key("Meta+s");
   await shot("note");
+  const windows = page.context().pages().length;
+  await live.locator("[data-damai-path]").filter({ hasText: "Station list" }).first().click();
+  await reader.waitFor();
+  check(
+    "a same-origin link in the editor reuses the file tab",
+    (await current.innerText()) === "stations.ts" &&
+      (await tabs.count()) === 5 &&
+      page.context().pages().length === windows,
+  );
+  await tab("Harbour list.md").click();
+  await live.waitFor();
+  const bounds = () =>
+    tabs.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, width } = node.parentElement.getBoundingClientRect();
+        return [x, width];
+      }),
+    );
+  const initial = await bounds();
+  check(
+    "crowded tabs share the width",
+    initial.every(([, width]) => Math.abs(width - initial[0][1]) < 0.1 && width < 174),
+  );
+  for (const label of ["Changes", "stations.ts", "README.md", "Harbour list.md"]) {
+    await tab(label).click();
+    check(
+      "stable geometry when selecting " + label,
+      JSON.stringify(await bounds()) === JSON.stringify(initial),
+    );
+  }
   await tab("Changes").click();
   await row("Forgiving station search").click();
   check("a different thread starts with its own workspace", !(await side.isVisible()));
@@ -147,6 +198,35 @@ export async function workspace({ page, row, check, out, world }) {
   await key("ArrowLeft");
   await key("Delete");
   check("closing a tab selects its neighbour", (await current.innerText()) === "stations.ts");
+  const closeChanges = async () => {
+    await key("Alt+2");
+    await tab("Changes").waitFor();
+    const before = await bounds();
+    const close = await button("Close stations.ts").boundingBox();
+    const click = () => page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
+    await click();
+    await tab("stations.ts").waitFor({ state: "detached" });
+    await click();
+    await tab("README.md").waitFor({ state: "detached" });
+    check(
+      "rapid closes keep the next target in place",
+      Math.abs((await bounds())[1][1] - before[1][1]) < 0.1,
+    );
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[aria-label="Workspace tabs"] [role="tab"]')
+          ?.parentElement.getBoundingClientRect().width > 130,
+    );
+    check(
+      "tabs grow together after closing stops",
+      (await bounds()).every(([, width]) => width > 130 && width <= 174),
+    );
+    await button("Close Changes").press("Enter");
+    await openFile("README.md");
+    await openFile("stations.ts");
+  };
+  await closeChanges();
   await page.setViewportSize({ width: 360, height: 740 });
   await page.waitForFunction(() => !document.querySelector('[aria-label="Resize thread list"]'));
   if (!(await bar.isVisible())) await key("Meta+Shift+b");

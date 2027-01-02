@@ -21,6 +21,7 @@ export function MarkdownSurface({
   streaming,
   wideTables,
   vaultDocument,
+  pullDescription,
   onWikiLink,
   onFileLink,
 }: {
@@ -32,6 +33,8 @@ export function MarkdownSurface({
   wideTables?: boolean;
   /** The note whose images the vault serves. */
   vaultDocument?: string;
+  /** The saved review whose PR description may contain private GitHub images. */
+  pullDescription?: string;
   /** Opens a `[[wiki link]]`. With it, wiki links are links. */
   onWikiLink?: (target: string) => void;
   /** Opens a relative link. Without it, a relative link is text. */
@@ -64,6 +67,7 @@ export function MarkdownSurface({
           wikiLinks={wikiLinks}
           fileLinks={Boolean(onFileLink)}
           vaultDocument={vaultDocument}
+          pullDescription={pullDescription}
         />
       ))}
     </div>

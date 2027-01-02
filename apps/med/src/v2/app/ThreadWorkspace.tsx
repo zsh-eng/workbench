@@ -1,3 +1,4 @@
+import { PullRequestPanel } from "@/v2/app/panels/PullRequestPanel";
 import { isDesktopAgy } from "@/shared/found-sessions";
 import { forgetImages, promptImages } from "@/v2/effects/use-prompt-images";
 import { AgentBar, SettingProblem } from "@/v2/app/ComposerSettings";
@@ -139,14 +140,11 @@ export function ThreadWorkspace({
   const target = tab?.target;
   const tabPanelId = "workspace-content";
   const reviewAs = tab?.view ?? "file";
-  const reviewId = target?.kind === "review" ? (target.reviewId ?? null) : null;
+  const reviewId = target?.kind === "review" && !target.pull ? (target.reviewId ?? null) : null;
   const pull =
     target?.kind === "review" && target.pull
       ? linkedPullsOf(thread).find((p) => p.url === target.pull)
       : undefined;
-  const pullState = pull
-    ? thread.reviews.find((r) => r.id === reviewId)?.pullRequest?.state
-    : undefined;
   const shown = rightSidebarOpen && !hidden;
   const changes = useWorkingChanges(
     shown && target?.kind === "changes",
@@ -157,12 +155,17 @@ export function ThreadWorkspace({
   const review = useGuidedReview(
     thread,
     reviewId,
-    shown && reviewAs === "guide",
+    shown && !!reviewId && reviewAs === "guide",
     "review",
     onNotice,
     comments,
   );
-  const reviewFile = useReviewFile(reviewId, shown && reviewAs === "file", onNotice, comments);
+  const reviewFile = useReviewFile(
+    reviewId,
+    shown && !!reviewId && reviewAs === "file",
+    onNotice,
+    comments,
+  );
   function leaveSummary(target: "agent" | "panel") {
     onCloseSummary(false);
     requestAnimationFrame(() => {
@@ -389,51 +392,35 @@ export function ThreadWorkspace({
                   : styles.panelReview,
             )}
           >
-            {target.kind === "review" && (
-              <>
-                {pull && (
-                  <div {...stylex.props(styles.overview)}>
-                    <div {...stylex.props(styles.pullLine)}>
-                      <span {...stylex.props(styles.pullTitle)} title={pull.title}>
-                        {pull.title}
-                      </span>
-                      <a
-                        href={pull.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        {...stylex.props(styles.pull)}
-                      >
-                        Open on GitHub ↗
-                      </a>
-                    </div>
-                    <span {...stylex.props(styles.pullTitle)}>
-                      {[
-                        new URL(pull.url).pathname.split("/pull/")[0]?.slice(1),
-                        pullState,
-                        reviewId ? "Saved review" : "No saved review",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </div>
-                )}
-                {(!pull || reviewId) && (
-                  <ReviewPanel
+            {target.kind === "review" &&
+              (target.pull ? (
+                pull ? (
+                  <PullRequestPanel
+                    key={target.reviewId}
+                    pull={pull}
+                    reviewId={target.reviewId}
+                    shown={shown}
                     place={tab.place}
-                    review={review}
-                    file={reviewFile}
-                    as={reviewAs}
-                    comments={comments}
-                    onAs={workspace.setView}
-                    expanded={rightExpanded}
-                    isSession={isSession && !desktopHistory}
-                    agentLabel={agentLabel}
-                    inbox={inbox}
-                    onNotice={onNotice}
+                    openReview={openReview}
                   />
-                )}
-              </>
-            )}
+                ) : (
+                  <p>Pull request no longer linked.</p>
+                )
+              ) : (
+                <ReviewPanel
+                  place={tab.place}
+                  review={review}
+                  file={reviewFile}
+                  as={reviewAs}
+                  comments={comments}
+                  onAs={workspace.setView}
+                  expanded={rightExpanded}
+                  isSession={isSession && !desktopHistory}
+                  agentLabel={agentLabel}
+                  inbox={inbox}
+                  onNotice={onNotice}
+                />
+              ))}
             {target.kind === "changes" && <ChangesPanel thread={thread} changes={changes} />}
             {target.kind === "notes" && (
               <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
@@ -506,26 +493,6 @@ const styles = stylex.create({
   // Each panel's padding and flow inside the shared scroll box.
   panel: { flex: "1", minHeight: 0, overflowY: "auto" },
   panelDiff: { padding: 14 },
-  overview: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    padding: 14,
-    flexShrink: 0,
-    boxShadow: `inset 0 -1px 0 ${tokens.line}`,
-    color: tokens.muted,
-    fontSize: 13,
-  },
-  pullLine: {
-    display: "flex",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "space-between",
-    color: tokens.text,
-    fontWeight: 500,
-  },
-  pullTitle: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 },
-  pull: { color: tokens.accent, flexShrink: 0, fontSize: 12.5, fontWeight: 400 },
   // File and Guide scroll independently of their shared toolbar.
   panelReview: { display: "flex", flexDirection: "column", overflowY: "hidden" },
   panelNotes: {

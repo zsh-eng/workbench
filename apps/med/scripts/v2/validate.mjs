@@ -412,7 +412,7 @@ const groups = {
       .click();
     const recap = page.getByRole("region", { name: "Turn recap" });
     await recap.getByRole("heading").waitFor({ timeout: 6000 });
-    await recap.getByRole("button", { name: "Review", exact: true }).click();
+    await recap.getByRole("button", { name: /files? changed/ }).click();
     await page.locator('[data-slot="document-contents"]').waitFor({ timeout: 6000 });
     check("an empty conversation opens its review expanded", !(await input.isVisible()));
     await page.screenshot({ path: join(out, "week-review.png") });
@@ -503,6 +503,81 @@ const groups = {
       state: "open",
       url: "https://github.com/example/tide/pull/43",
     };
+    const pr = fixture.reviews[0].pullRequest;
+    const other = snapshot.threads.find((item) => item.title === "Week view");
+    const preview = "https://github.com/user-attachments/assets/example";
+
+    let reads = 0,
+      refreshes = 0;
+    await page.route("**/api/reviews/*/pull-request*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/pull-request-image") && url.searchParams.get("src") === preview) {
+        return route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="22"><text x="2" y="15" fill="#829aaa">02:30 CEST</text></svg>',
+        });
+      }
+      reads++;
+      if (url.searchParams.has("refresh")) refreshes++;
+      const comment = (id, author, body) => ({
+        id,
+        author,
+        body,
+        createdAt: `2026-10-23T09:0${id}:00Z`,
+        url: pr.url + "#comment-" + id,
+      });
+      const data = { url: pr.url, head: "fix-dst", fetchedAt: Date.now() };
+      return route.fulfill({
+        json: url.pathname.endsWith("-live")
+          ? {
+              ...data,
+              ...pr,
+              author: "maya",
+              base: "main",
+              body: `Departures now use the **station’s time zone**, even when the clocks change.
+
+See the [time zone tests](${origin}/review/${fixture.reviews[0].id}) for Tromsø and New York.\n\n![Local time](${preview})`,
+              labels: [],
+              checks: [
+                {
+                  id: "1",
+                  name: "Unit tests",
+                  state: "SUCCESS",
+                  outcome: "passed",
+                  startedAt: null,
+                  completedAt: null,
+                },
+              ],
+              reviewers: [],
+              merge: { mergeable: "MERGEABLE", status: "CLEAN", decision: null },
+            }
+          : {
+              ...data,
+              conversation: [
+                comment(
+                  1,
+                  "nora",
+                  `Does this also cover the return trip?\n\n[Week view](/review/${other.reviews[0].id})`,
+                ),
+              ],
+              reviews: [{ ...comment(4, "nora", "Both directions look good."), state: "APPROVED" }],
+              threads: [
+                {
+                  id: 1,
+                  path: "src/format.ts",
+                  side: "new",
+                  line: 14,
+                  startLine: null,
+                  originalLine: null,
+                  comments: [
+                    comment(2, "sam", "Can we test the repeated hour in October?"),
+                    comment(3, "maya", "Added a case for both departures."),
+                  ],
+                },
+              ],
+            },
+      });
+    });
     // Exercise the SSE transport so this fixture controls the thread list.
     await page.addInitScript(() => {
       window.WebSocket = undefined;
@@ -529,14 +604,71 @@ const groups = {
     );
     await panel("Summary").click();
     await summary.getByRole("button", { name: /Fix local time/ }).click();
-    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 5000 });
+    const discussion = page.locator('[data-slot="pull-request"]');
+    await discussion.getByText("Both directions look good.").waitFor({ timeout: 5000 });
+    await discussion
+      .locator("strong")
+      .filter({ hasText: "station’s time zone" })
+      .waitFor({ timeout: 3000 });
     check(
-      "a second pull opens its saved review and keeps the first tab",
+      "PR tab shows description, conversation, approvals and inline replies separately from the snapshot",
       (await page.getByRole("tab", { name: "PR #43", selected: true }).isVisible()) &&
         (await page.getByRole("tab", { name: "PR #42", selected: false }).isVisible()) &&
-        (await page.getByText("example/tide · open · Saved review").isVisible()),
+        !(await page.locator('[data-slot="review-file"]').count()) &&
+        reads === 2 &&
+        (await discussion.getByText("src/format.ts:14").isVisible()) &&
+        (await discussion.getByText("Added a case for both departures.").isVisible()) &&
+        (await discussion.getByText("Does this also cover the return trip?").isVisible()),
+    );
+    const image = discussion.getByRole("img", { name: "Local time" });
+    await image.evaluate((el) => el.decode());
+    check(
+      "PR images use the host proxy",
+      (await image.getAttribute("src")).includes("/pull-request-image?"),
     );
     await page.screenshot({ path: join(out, "saved-pull.png") });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes("pull-request-live?refresh=1"), {
+        timeout: 3000,
+      }),
+      page.waitForResponse((r) => r.url().includes("pull-request?refresh=1"), { timeout: 3000 }),
+      discussion.getByRole("button", { name: "Refresh pull request" }).click(),
+    ]);
+    check("manual refresh reads both resources", refreshes === 2);
+    await discussion.getByRole("button", { name: "Open saved review" }).click();
+    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 5000 });
+    check(
+      "saved diff opens beside the conversation",
+      (await input.isVisible()) && !(await discussion.count()),
+    );
+    await page.getByRole("tab", { name: "PR #43" }).click();
+    const pages = page.context().pages().length;
+    await discussion.getByRole("link", { name: "time zone tests" }).click();
+    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 5000 });
+    check(
+      "same-origin review opens in place, retaining the PR tab",
+      page.context().pages().length === pages &&
+        (await page.getByRole("tab", { name: "PR #43", selected: false }).isVisible()),
+    );
+    await page.goBack();
+    await discussion.getByRole("link", { name: "Week view" }).click({ timeout: 4000 });
+    await page
+      .locator('[data-slot="review-file"] h1')
+      .filter({ hasText: /week view/i })
+      .waitFor({ timeout: 4000 });
+    await page.goBack();
+    await discussion.getByRole("link", { name: "Week view" }).waitFor({ timeout: 4000 });
+    check(
+      "Back restores the source thread and PR tab",
+      (await selected()).includes("Daylight saving times"),
+    );
+    await page.goForward();
+    await page
+      .locator('[data-slot="review-file"] h1')
+      .filter({ hasText: /week view/i })
+      .waitFor({ timeout: 4000 });
+    await page.goBack();
+    await discussion.waitFor({ timeout: 4000 });
     await panel("Summary").click();
     await row("Forgiving station search").click();
     check("switching threads dismisses the previous Summary", !(await summary.isVisible()));

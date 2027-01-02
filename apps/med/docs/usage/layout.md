@@ -19,8 +19,16 @@ Changes.
 Choose **+** or **New tab** in the command palette. Open a review, pull
 request, note or file beside the conversation. Use `⌘⇧K` to find a file,
 `⌥1` for the latest review and `⌥2` for Changes. Opening the same item
-again selects its tab. A pull request with a saved review shows that
-snapshot. Use **Open on GitHub** for the current pull request.
+again selects its tab. The changed file count at the end of a turn opens
+the saved review (also `⌥Enter`).
+
+The pull request tab shows the GitHub description, merge status, checks
+and discussion, including replies on lines of code. **Open saved review**
+opens the captured diff in a separate tab. If a thread only has a GitHub
+URL without a linked review, use **Open on GitHub**.
+
+Links to reviews on this Med server open in the current window. Use
+Back to return to the previous conversation.
 
 With a tab focused, use Left or Right to switch, Home or End to jump,
 and Delete to close. Closing the last tab returns to the conversation.

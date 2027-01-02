@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/v2/app/daemon-adapter";
 import { ReadingPosition } from "@/web/data/reading-position";
 import { isMarkdownPath } from "@/shared/local-file";
 import type { Thread } from "@/shared/threads";
@@ -35,12 +36,12 @@ export function reviewTarget(thread: Thread, id?: string, pull?: string): Destin
   const review = id
     ? thread.reviews.find((r) => r.id === id)
     : pull
-      ? thread.reviews.find((r) => r.pullRequest?.url === pull)
+      ? thread.reviews.find((r) => safeHttpUrl(r.pullRequest?.url) === pull)
       : thread.reviews[0];
   return {
     kind: "review",
     reviewId: review?.id ?? id,
-    pull: pull ?? (review?.fromPull ? review.pullRequest?.url : undefined),
+    pull,
   };
 }
 

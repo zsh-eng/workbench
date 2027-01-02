@@ -1,3 +1,5 @@
+import { openMedLink } from "@/v2/behaviors/med-link";
+import { fileAtAddress, type ReadingFile } from "./use-file-window";
 import { useEffect, useRef } from "react";
 import {
   isDraftPage,
@@ -37,6 +39,8 @@ export function usePageAddress(
   notePath: string | null,
   onAddress: (page: PageName | null) => void,
   onReviewLink: (reviewId: string) => void,
+  readFile: (file: ReadingFile) => void,
+  activeTab?: string,
 ) {
   useEffect(() => {
     if (!opened) return;
@@ -93,7 +97,7 @@ export function usePageAddress(
     if (!creating) covered.current = null;
   }, [page, pendingReviewId, opened, notePath]);
 
-  useWindowEvent("popstate", () => {
+  function followAddress() {
     const canonical = canonicalWindowPath(location.pathname);
     if (canonical) {
       history.replaceState(history.state, "", `${canonical}${location.search}${location.hash}`);
@@ -104,5 +108,35 @@ export function usePageAddress(
       return;
     }
     onAddress(pageOfPath(location.pathname));
+  }
+  useWindowEvent("popstate", followAddress);
+  useWindowEvent("med:open-link", (event) => {
+    const url = event.detail;
+    if (url.origin !== location.origin) return;
+    event.preventDefault();
+    if ((canonicalWindowPath(url.pathname) ?? url.pathname) === "/file") {
+      const file = fileAtAddress(url.searchParams);
+      if (file) readFile(file);
+      return;
+    }
+    if (url.href !== location.href) {
+      history.replaceState({ ...history.state, medTab: activeTab }, "");
+      history.pushState(null, "", url.href);
+    }
+    followAddress();
+  });
+  useWindowEvent("click", (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+    if (link && !link.hasAttribute("download") && openMedLink(link.getAttribute("href")!))
+      event.preventDefault();
   });
 }

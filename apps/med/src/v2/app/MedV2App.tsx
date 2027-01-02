@@ -120,32 +120,6 @@ export default function MedV2App() {
     setPendingReviewId(null);
     setMainMode(previous ?? { kind: "thread" });
   };
-  usePageAddress(
-    shownPage,
-    pendingReviewId,
-    requestedReview,
-    covered.kind === "note" ? covered.path : null,
-    (page) => {
-      setRequestedReview(null);
-      if (compact) setLeftSidebarOpen(false);
-      setPendingReviewId(null);
-      setSidebarView("threads");
-      setMainMode((current) =>
-        page
-          ? pageOver(current, page)
-          : location.pathname.startsWith("/vault/")
-            ? modeOfPath(location.pathname, location.search)
-            : previous?.kind === "note"
-              ? previous
-              : { kind: "thread" },
-      );
-    },
-    (reviewId) => {
-      setRequestedReview(null);
-      setPendingReviewId(reviewId);
-      setMainMode({ kind: "thread" });
-    },
-  );
   // A footer row opens its page, or, while its page shows, goes back to the thread.
   const togglePage = (page: PageName) => {
     if (compact) setLeftSidebarOpen(false);
@@ -180,6 +154,45 @@ export default function MedV2App() {
   const workspace = useWorkspace(activeThread, compact);
   const tab = workspace.active;
   const rightSidebarOpen = !!requestedReview || workspace.visible;
+  usePageAddress(
+    shownPage,
+    pendingReviewId,
+    requestedReview,
+    covered.kind === "note" ? covered.path : null,
+    (page) => {
+      const previousThread: unknown = window.history.state?.medThread;
+      if (
+        !page &&
+        typeof previousThread === "string" &&
+        liveSidebarItems.some((item) => item.id === previousThread && !item.archived)
+      ) {
+        dispatchSidebar({ type: "select", id: previousThread });
+        const previousTab: unknown = window.history.state?.medTab;
+        if (activeThreadId === previousThread && typeof previousTab === "string")
+          workspace.select(previousTab);
+      }
+      setRequestedReview(null);
+      if (compact) setLeftSidebarOpen(false);
+      setPendingReviewId(null);
+      setSidebarView("threads");
+      setMainMode((current) =>
+        page
+          ? pageOver(current, page)
+          : location.pathname.startsWith("/vault/")
+            ? modeOfPath(location.pathname, location.search)
+            : previous?.kind === "note"
+              ? previous
+              : { kind: "thread" },
+      );
+    },
+    (reviewId) => {
+      setRequestedReview(null);
+      setPendingReviewId(reviewId);
+      setMainMode({ kind: "thread" });
+    },
+    readFile,
+    workspace.visible ? tab?.id : undefined,
+  );
   if (rightExpandedWanted && !compact && !rightSidebarOpen) setRightExpanded(false);
   const changeRightSidebar = (open: boolean) => {
     if (!open) setRequestedReview(null);
@@ -395,7 +408,10 @@ export default function MedV2App() {
   };
   function openTab(target: Destination, expand = false) {
     if (!activeThread) return;
-    if (requestedReview && (target.kind !== "review" || target.reviewId !== requestedReview.id)) {
+    if (
+      requestedReview &&
+      (target.kind !== "review" || target.pull || target.reviewId !== requestedReview.id)
+    ) {
       setRequestedReview(null);
       if (!compact) setRightExpanded(true);
     }

@@ -75,9 +75,11 @@ describe("workspace tabs", () => {
     let state = openTab(emptyWorkspace, tabFor(thread, reviewTarget(thread, undefined, pull)));
     for (const id of ["first", "latest"]) {
       const saved = { ...thread, reviews: [snap("latest"), snap("first")] };
-      state = openTab(state, tabFor(saved, reviewTarget(saved, id)));
+      state = openTab(state, tabFor(saved, reviewTarget(saved, id, pull)));
       expect(state.tabs).toHaveLength(1);
       expect(state.tabs[0]?.target).toMatchObject({ reviewId: id, pull });
+      const snapshot = tabFor(saved, reviewTarget(saved, id));
+      expect(openTab(state, snapshot).tabs).toHaveLength(2);
     }
   });
   it("opens separately captured reviews even when the titles match", () => {
