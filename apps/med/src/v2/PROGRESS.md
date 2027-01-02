@@ -148,7 +148,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 
 - [x] Tooltips: one fast tooltip for the window (`primitives/Tooltip.tsx`, `use-tooltip.ts`): 150 ms rest, at once after another one and on keyboard focus. Every icon button shows its name; no control has a native `title`.
 - [x] The sidebar toggle has classic Med's animated icon (`primitives/SidebarToggle.tsx`); its glyph starts where the rows' icons do.
-- [x] The sidebar's footer is classic Med's: Archived, Pull requests, Dashboards, Usage, Settings. Notes and Commands are not there (⌘K, the bar's palette button and the Notes panel have them). The pages after Archived open in the window ("Pages from classic Med").
+- [x] The sidebar's footer is classic Med's: Archived, Pull requests, Dashboards, Usage, Settings. Notes and Commands are not there (⌘K and the Notes panel have them). The pages after Archived open in the window ("Pages from classic Med").
 - [x] The way back from Archived and Notifications is a full-width row.
 - [x] An open resolved thread keeps its folded line as its head: the same wide line folds it again.
 - [x] The pull request page has one left edge (title, tabs, description, timeline dots, comment field) and the timeline's text one step in. The description and the timeline's reviews are plain text, not cards. A force-push shows its words.

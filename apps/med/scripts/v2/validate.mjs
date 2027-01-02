@@ -1577,10 +1577,10 @@ See the [time zone tests](${origin}/review/${fixture.reviews[0].id}) for Tromsø
     // Tooltips: none before the pointer rests, the name and keys after it,
     // the next one at once, none after a press, and no native title.
     const tip = page.locator('[role="tooltip"]');
-    const paletteButton = page.getByRole("button", { name: "Open command palette" });
+    const toggle = page.locator('[data-slot="sidebar-toggle"]');
     await page.mouse.move(600, 500);
     await page.waitForTimeout(700);
-    await paletteButton.hover();
+    await toggle.hover();
     const early = await tip.count();
     await page.waitForTimeout(450);
     const rested = (await tip.count()) ? await tip.textContent() : "";
@@ -1589,9 +1589,9 @@ See the [time zone tests](${origin}/review/${fixture.reviews[0].id}) for Tromsø
     check(
       "tooltip: it opens when the pointer rests, with the name and the keys",
       early === 0 &&
-        rested.includes("Command palette") &&
-        caps.join(" ") === (mac ? "⌘ K" : "Ctrl K") &&
-        (await paletteButton.getAttribute("aria-keyshortcuts")) === (mac ? "Meta+K" : "Control+K"),
+        rested.includes("Hide sidebar") &&
+        caps.join(" ") === (mac ? "⌘ B" : "Ctrl B") &&
+        (await toggle.getAttribute("aria-keyshortcuts")) === (mac ? "Meta+B" : "Control+B"),
       `early ${early}, text ${JSON.stringify(rested)}`,
     );
     await page.getByRole("button", { name: "Summary", exact: true }).hover();
@@ -1605,7 +1605,6 @@ See the [time zone tests](${origin}/review/${fixture.reviews[0].id}) for Tromsø
 
     // The sidebar toggle: the icon plays its change once, and the control
     // that takes its place shows no tooltip from the press.
-    const toggle = page.locator('[data-slot="sidebar-toggle"]');
     await toggle.hover();
     await page.waitForTimeout(450);
     await toggle.click();

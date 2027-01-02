@@ -315,7 +315,7 @@ try {
   validLaunch.searchParams.set("example", "preserved");
   validLaunch.hash += "&anchor=preserved";
   await launchPage.goto(validLaunch.href);
-  await launchPage.getByRole("button", { name: "Open command palette" }).waitFor();
+  await launchPage.locator('[data-slot="med-v2-app"]').waitFor();
   await launchPage.waitForFunction(() => !location.hash.includes("token="));
   assert.equal(new URL(launchPage.url()).searchParams.get("example"), "preserved");
   assert.equal(
