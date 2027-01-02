@@ -18,6 +18,8 @@ const s = stylex.create({
     overscrollBehavior: "none",
     touchAction: "none",
     userSelect: "none",
+    // Only the controls need a focus ring. The dialog fills the viewport.
+    outlineStyle: "none",
     backgroundColor: "transparent",
     color: "white",
     "::backdrop": { backgroundColor: "transparent" },
