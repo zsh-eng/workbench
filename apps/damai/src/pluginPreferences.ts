@@ -1,3 +1,4 @@
+import { desktop } from "./desktop";
 import { useSyncExternalStore } from "react";
 import type { PluginId } from "./plugins";
 
@@ -23,7 +24,7 @@ function current() {
   return (disabled ??= read());
 }
 export function pluginEnabled(id: OptionalPlugin) {
-  return !current().has(id);
+  return !desktop && !current().has(id);
 }
 export function subscribePlugins(listener: () => void) {
   listeners.add(listener);

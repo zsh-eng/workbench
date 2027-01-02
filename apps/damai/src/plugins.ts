@@ -16,6 +16,12 @@ export const triggers = {
 
 export type PluginId = keyof typeof triggers;
 
+// Select this loader at build time so desktop ships no browser storage or
+// optional engines, even as lazy chunks.
+export function unavailable(): Promise<never> {
+  return Promise.reject(Error("Unavailable in folder-only mode"));
+}
+
 // A module may have several consumers (panes, the inspector, concurrent
 // commands). Share the first load. Forget a rejection here, though the browser
 // may cache a failed module request until reload.

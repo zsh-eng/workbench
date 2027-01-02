@@ -143,6 +143,7 @@ export class EngineUnavailable extends Error {
 // Resolve the browser module only in Vite. The CLI and server run this
 // file directly in Bun, where the browser-only WASM URL is not a module.
 const loadWeb = plugin("loro", () => {
+  if (import.meta.env.MODE === "desktop") throw Error("Desktop sync requires the native plugin.");
   const browser = import.meta.glob<typeof import("./web-engine")>("./web-engine.ts");
   return browser["./web-engine.ts"]();
 });

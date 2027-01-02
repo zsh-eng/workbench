@@ -5,6 +5,9 @@ import { editAt, localTarget, type Reference } from "./links";
 import { mountEmbed } from "./media";
 import { disclosure, action, element, formula, icon, table, type SymbolName } from "./render";
 
+// Hosts that only ship source previews can omit both rendering engines.
+declare const __MARKDOWN_SOURCE_PREVIEWS__: boolean | undefined;
+
 export type RichBlock =
   | { kind: "details"; source: string; open: boolean; summary: string; body: string }
   | { kind: "table"; source: string }
@@ -162,6 +165,8 @@ export class Preview extends WidgetType {
     body.textContent = content.source;
     const render = async () => {
       if (content.kind === "table") await table(body, content.source, api);
+      else if (typeof __MARKDOWN_SOURCE_PREVIEWS__ !== "undefined" && __MARKDOWN_SOURCE_PREVIEWS__)
+        return;
       else if (content.kind === "math") await formula(body, content.tex, block);
       else {
         const { mountAsync } = await import("pele/lazy");

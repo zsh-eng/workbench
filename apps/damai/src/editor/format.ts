@@ -5,7 +5,7 @@ import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { plugin } from "../plugins";
+import { plugin, unavailable } from "../plugins";
 
 function fenceAtCursor(state: EditorState) {
   const at = state.selection.main.head;
@@ -40,7 +40,10 @@ export function codeTarget(state: EditorState) {
   };
 }
 
-const loadFormatter = plugin("formatter", () => import("./formatter"));
+const loadFormatter = plugin(
+  "formatter",
+  import.meta.env.MODE === "desktop" ? unavailable : () => import("./formatter"),
+);
 
 const active = new WeakSet<EditorView>();
 

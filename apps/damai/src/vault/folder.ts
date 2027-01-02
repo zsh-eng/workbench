@@ -1,17 +1,16 @@
 import { NoteFiles } from "./note-files";
-import { openDB, type IDBPDatabase, type DBSchema } from "idb";
 import type { NotesBackend } from "./backend";
 import type { Commit, Listener } from "./store";
 import { StaleFile, type Draft } from "./write-state";
-import { Departures } from "./departure";
+import type { Departures } from "./departure";
 import { ImageFrames } from "./imageFrames";
 import { displayName, newNote, sha } from "./records";
 import { PathConflict, PathIndex } from "./paths";
 import type { Entry } from "./types";
 import { mergeFolderText } from "./folder-merge";
 
-type DiskEntry = Entry & { revision: string };
-type Mount = { id: string; label: string; epoch: string };
+export type DiskEntry = Entry & { revision: string };
+export type Mount = { id: string; label: string; epoch: string };
 type Page = {
   folders?: string[];
   items: DiskEntry[];
@@ -19,16 +18,23 @@ type Page = {
   reset: boolean;
   skipped: number;
 };
-interface Journal extends DBSchema {
-  drafts: { key: string; value: Draft };
+export interface FolderIO {
+  mount: Mount;
+  changes(after: number, rescan: boolean): Promise<Page>;
+  commit(entry: Entry, revision: string | null): Promise<DiskEntry>;
+  read(digest: string): Promise<Blob>;
+  stage(digest: string, blob: Blob): Promise<void>;
+  saveDraft(draft: Draft): Promise<void>;
+  drafts(): Promise<Draft[]>;
+  draft(actor: string, id: string): Promise<Draft | undefined>;
+  retire(draft: Draft): Promise<void>;
+  departures?: Departures;
+  close(): void;
 }
 // Every entry that ever came from disk carries a revision, even when
 // blank. Only a new editor tab can still have an unversioned blank base.
 const provisional = (draft: Draft) =>
   !draft.separate && draft.id === draft.base.id && !("revision" in draft.base) && !draft.base.text;
-const keyOf = (draft: Draft) => draft.actor + "/" + draft.id;
-
-// IndexedDB holds only unconfirmed edits. Reopening always enumerates disk.
 // Serialize change pages and commits so a slow poll cannot undo a new write.
 export class FolderVault extends NoteFiles implements NotesBackend {
   readonly actor = crypto.randomUUID();
@@ -37,7 +43,6 @@ export class FolderVault extends NoteFiles implements NotesBackend {
   private paths = new PathIndex();
   private listeners = new Set<Listener>();
   private order = 0;
-  private departures: Departures;
   private cursor = 0;
   private serial: Promise<unknown> = Promise.resolve();
   private timer?: number;
@@ -46,66 +51,22 @@ export class FolderVault extends NoteFiles implements NotesBackend {
   folders: string[] = [];
   skipped = 0;
   get key() {
-    return "folder." + this.mount.id;
+    return "folder." + this.io.mount.id;
   }
   get label() {
-    return this.mount.label;
+    return this.io.mount.label;
   }
 
-  private constructor(
-    private mount: Mount,
-    private db: IDBPDatabase<Journal>,
-    private request: (url: string, init: RequestInit) => Promise<Response>,
-  ) {
+  private constructor(private io: FolderIO) {
     super();
-    this.departures = new Departures(this.key);
   }
-  static async open(request: (url: string, init: RequestInit) => Promise<Response> = fetch) {
-    const key = "damai.folder.launch";
-    let access = "";
-    if (typeof window !== "undefined") {
-      const fragment = new URLSearchParams(location.hash.slice(1));
-      if (fragment.has("access")) {
-        access = fragment.get("access")!;
-        history.replaceState(history.state, "", location.pathname + location.search);
-      } else {
-        try {
-          access = localStorage.getItem(key) ?? "";
-        } catch {
-          /* Restricted storage. */
-        }
-      }
-    }
-    const send = (path: string, init: RequestInit) => {
-      const headers = new Headers(init.headers);
-      headers.set("X-Damai-Access", access);
-      return request(path, {
-        ...init,
-        headers,
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-      });
-    };
-    const res = await send("/api/folder", {
-      headers: { "X-Damai": "1" },
-      redirect: "error",
-      cache: "no-store",
-    });
-    if (!res.ok) throw Error("Open the address printed by the Damai folder companion.");
-    const mount: Mount = await res.json();
-    if (!mount.id || !mount.epoch) throw Error("Missing folder identity.");
-    if (access)
-      try {
-        localStorage.setItem(key, access);
-      } catch {
-        /* This tab still has access. */
-      }
-    const db = await openDB<Journal>("damai.folder-drafts." + mount.id, 1, {
-      upgrade(db) {
-        db.createObjectStore("drafts");
-      },
-    });
-    const vault = new FolderVault(mount, db, send);
+  static async open(request: (path: string, init: RequestInit) => Promise<Response> = fetch) {
+    if (import.meta.env.MODE === "desktop") throw Error("Desktop folders use native storage.");
+    const { browserFolder } = await import("./browser-folder");
+    return this.connect(await browserFolder(request));
+  }
+  static async connect(io: FolderIO) {
+    const vault = new FolderVault(io);
     try {
       await vault.refresh();
       return vault;
@@ -113,28 +74,6 @@ export class FolderVault extends NoteFiles implements NotesBackend {
       vault.close();
       throw e;
     }
-  }
-  private async call(route: string, body?: Blob | object) {
-    const headers = new Headers({
-      "X-Damai": "1",
-      "X-Damai-Folder": this.mount.id,
-      "X-Damai-Epoch": this.mount.epoch,
-    });
-    if (body && !(body instanceof Blob)) headers.set("Content-Type", "application/json");
-    const res = await this.request("/api/folder/" + route, {
-      method: body instanceof Blob ? "PUT" : body ? "POST" : "GET",
-      body: body instanceof Blob ? body : JSON.stringify(body),
-      headers,
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (res.status === 409) throw new StaleFile();
-    if (!res.ok)
-      throw Error(
-        "Folder operation failed (" + res.status + "). Check the companion and file permissions.",
-      );
-    return res;
   }
   private queue<T>(operation: () => Promise<T>) {
     const next = this.serial.then(operation);
@@ -156,9 +95,7 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     if (changed.length) for (const listener of this.listeners) listener(changed, local);
   }
   private async pull(rescan = false) {
-    const page: Page = await (
-      await this.call("changes?after=" + this.cursor + (rescan ? "&rescan=1" : ""))
-    ).json();
+    const page = await this.io.changes(this.cursor, rescan);
     if (page.reset) {
       const ids = new Set(page.items.map((item) => item.id));
       for (const old of this.entries.values())
@@ -181,7 +118,9 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     const tick = async () => {
       if (this.closed) return;
       try {
-        if (!document.hidden) await this.queue(() => this.pull());
+        // WebKit can mark a desktop window as hidden while another app edits its files.
+        if (import.meta.env.MODE === "desktop" || !document.hidden)
+          await this.queue(() => this.pull());
         failed = false;
       } catch (e) {
         if (!failed)
@@ -197,11 +136,11 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     void tick();
   }
   close() {
-    this.departures.close();
+    this.io.departures?.close();
     this.closed = true;
     clearTimeout(this.timer);
     this.listeners.clear();
-    this.db.close();
+    this.io.close();
   }
   subscribe(listener: Listener) {
     this.listeners.add(listener);
@@ -217,7 +156,7 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     return this.paths.conflicts(path, moving);
   }
   async object(digest: string) {
-    const blob = await (await this.call("blob/" + digest)).blob();
+    const blob = await this.io.read(digest);
     if ((await sha(await blob.arrayBuffer())) !== digest)
       throw Error("Attachment changed while reading.");
     return blob;
@@ -226,19 +165,16 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     return ++this.order;
   }
   async saveDraft(draft: Draft) {
-    this.departures.track(draft);
-    const tx = this.db.transaction("drafts", "readwrite");
-    const put = tx.store.put(draft, keyOf(draft));
-    tx.commit?.();
-    await Promise.all([put, tx.done]);
-    this.departures.done(draft);
+    this.io.departures?.track(draft);
+    await this.io.saveDraft(draft);
+    this.io.departures?.done(draft);
   }
   async candidates() {
-    return [...(await this.db.getAll("drafts")), ...this.departures.list()];
+    return [...(await this.io.drafts()), ...(this.io.departures?.list() ?? [])];
   }
   async claimDraft(actor: string, id: string, before?: number) {
-    const saved = await this.db.get("drafts", actor + "/" + id);
-    const handoff = this.departures.read(actor, id);
+    const saved = await this.io.draft(actor, id);
+    const handoff = this.io.departures?.read(actor, id);
     const draft =
       handoff && (!saved || handoff.order > (saved.order ?? 0))
         ? {
@@ -264,15 +200,11 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     };
   }
   private async retire(draft: Draft) {
-    if (draft.actor === this.actor) this.departures.done(draft);
-    const tx = this.db.transaction("drafts", "readwrite");
-    const saved = await tx.store.get(keyOf(draft));
-    if (saved && (saved.token === draft.token || (saved.order ?? 0) < (draft.order ?? 0)))
-      await tx.store.delete(keyOf(draft));
-    await tx.done;
-    const handoff = this.departures.read(draft.actor, draft.id);
+    if (draft.actor === this.actor) this.io.departures?.done(draft);
+    await this.io.retire(draft);
+    const handoff = this.io.departures?.read(draft.actor, draft.id);
     if (handoff && handoff.order <= (draft.order ?? 0))
-      this.departures.clear(draft.actor, draft.id, handoff.token);
+      this.io.departures?.clear(draft.actor, draft.id, handoff.token);
   }
   readonly writeDraft = async (draft: Draft): Promise<Entry> => ({
     ...draft.base,
@@ -280,9 +212,7 @@ export class FolderVault extends NoteFiles implements NotesBackend {
     updatedAt: draft.at,
   });
   private async save(entry: Entry, prior?: DiskEntry) {
-    const result: DiskEntry = await (
-      await this.call("commit", { entry, revision: prior?.revision ?? null })
-    ).json();
+    const result = await this.io.commit(entry, prior?.revision ?? null);
     this.publish([result], true);
     return result;
   }
@@ -353,7 +283,7 @@ export class FolderVault extends NoteFiles implements NotesBackend {
         if (entry.asset && !prev) {
           const file = options.files?.get(entry.asset.digest);
           if (!file) throw Error("Missing attachment.");
-          await this.call("blob/" + entry.asset.digest, file);
+          await this.io.stage(entry.asset.digest, file);
         }
         saved.push(await this.save(entry, prev));
       }

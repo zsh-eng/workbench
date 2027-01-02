@@ -533,7 +533,7 @@ export function Sidebar({ c, state }: { c: Controller; state: State }) {
           </>
         )}
       </header>
-      {!mobile && (
+      {!mobile && c.available("journal.open") && (
         <button
           {...stylex.props(s.item, s.journal, !!state.journal && s.selected)}
           aria-current={state.journal ? "page" : undefined}

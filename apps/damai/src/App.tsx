@@ -13,7 +13,7 @@ import { X } from "lucide-react";
 import { NativeSidebar } from "./shell/NativeSidebar";
 import { Drawer } from "./shell/Drawer";
 import { Phone } from "./shell/Phone";
-import { plugin } from "./plugins";
+import { plugin, unavailable } from "./plugins";
 import { syncNativeBindings } from "./design/bindings";
 import { android, applePalette, appleSidebar } from "./design/platform";
 import { bridge, d, t, night, tonal, tonalNight, phoneType } from "./design/tokens.stylex";
@@ -27,7 +27,10 @@ import { Lightbox } from "./shell/Lightbox";
 import { destination, Layers } from "./shell/Layer";
 import { defaultRail, type State } from "./shell/workspace";
 
-const loadJournal = plugin("journal", () => import("./journal/Journal"));
+const loadJournal = plugin(
+  "journal",
+  import.meta.env.MODE === "desktop" ? unavailable : () => import("./journal/Journal"),
+);
 
 // Keep the code split and the mounted workspace after first use. A tab
 // change shouldn't wait for a Suspense fallback's minimum display time.

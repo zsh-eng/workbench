@@ -1,3 +1,4 @@
+import { attachDesktop, currentFolder, desktop, desktopFolder } from "./desktop";
 import "@workbench/workspace-icons/hints.css";
 import { installHints } from "@workbench/workspace-icons/hints";
 import { createRoot } from "react-dom/client";
@@ -11,14 +12,20 @@ import "@fontsource/eb-garamond/latin-400-italic.css";
 import "@fontsource/eb-garamond/latin-600.css";
 import "@fontsource/eb-garamond/latin-700.css";
 import "./index.css";
-import { plugin } from "./plugins";
+import { plugin, unavailable } from "./plugins";
 import { Controller } from "./shell/controller";
 import { Workspace } from "./shell/workspace";
 import { App } from "./App";
 import { opensNativeJournal, openNativeJournal } from "./journal/native";
 
-const loadOffline = plugin("offline", () => import("workbox-window"));
-const loadStandalone = plugin("standalone", () => import("./journal/Standalone"));
+const loadOffline = plugin(
+  "offline",
+  import.meta.env.MODE === "desktop" ? unavailable : () => import("workbox-window"),
+);
+const loadStandalone = plugin(
+  "standalone",
+  import.meta.env.MODE === "desktop" ? unavailable : () => import("./journal/Standalone"),
+);
 
 const disposeHints = installHints(document);
 import.meta.hot?.dispose(disposeHints);
@@ -36,10 +43,18 @@ const delay = window.setTimeout(
   400,
 );
 async function start() {
-  const w = await Workspace.open();
+  let w: Workspace;
+  if (desktop) {
+    const mount = await currentFolder();
+    if (!mount) return landing();
+    const { FolderVault } = await import("./vault/folder");
+    const vault = await FolderVault.connect(desktopFolder(mount));
+    w = await Workspace.openBackend(vault, { id: vault.key, name: vault.label });
+    attachDesktop(w);
+  } else w = await Workspace.open();
   clearTimeout(delay);
   const c = new Controller(w);
-  if (location.hash === "#plugins") w.layer({ type: "preferences", page: "plugins" });
+  if (!desktop && location.hash === "#plugins") w.layer({ type: "preferences", page: "plugins" });
   root.render(<App c={c} />);
   if (
     w.vault.replica &&
@@ -79,8 +94,14 @@ async function start() {
 }
 void start().catch((error) => {
   clearTimeout(delay);
-  renderFailure(error);
+  if (desktop) void landing(String(error));
+  else renderFailure(error);
 });
+async function landing(message?: string) {
+  clearTimeout(delay);
+  const { OpenFolder } = await import("./OpenFolder");
+  root.render(<OpenFolder message={message} />);
+}
 async function launchJournal() {
   try {
     if (opensNativeJournal()) return await openNativeJournal();

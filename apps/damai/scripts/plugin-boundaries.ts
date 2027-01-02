@@ -8,7 +8,7 @@ const optional = [
   /\/src\/(?:editor\/(?:formatter|PropertyPreview|Properties|frontmatter)|shell\/Pdf|journal\/(?:Journal|Standalone|store|Files|vault|projection))\.tsx?$/,
 ];
 
-export function pluginBoundaries(): Plugin {
+export function pluginBoundaries(desktop = false): Plugin {
   return {
     name: "damai-plugin-boundaries",
     apply: "build",
@@ -28,7 +28,18 @@ export function pluginBoundaries(): Plugin {
       }
       let folder = false;
       for (const chunk of Object.values(bundle)) {
+        if (desktop && chunk.fileName.endsWith(".wasm"))
+          throw Error("Unexpected desktop Wasm module");
         if (chunk.type !== "chunk") continue;
+        if (desktop) {
+          visit(chunk.fileName);
+          if (
+            chunk.moduleIds.some((id) =>
+              /\/node_modules\/idb\/|\/vault\/browser-folder\.ts$/.test(id.replaceAll("\\", "/")),
+            )
+          )
+            throw Error("Browser storage reached the desktop bundle in " + chunk.fileName);
+        }
         if (chunk.isEntry) visit(chunk.fileName);
         if (
           chunk.moduleIds.some((id) => id.replaceAll("\\", "/").endsWith("/src/vault/folder.ts"))

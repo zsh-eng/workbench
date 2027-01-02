@@ -1,5 +1,8 @@
 # Edit a folder on your Mac
 
+For a standalone Mac app, see [Damai Desktop](DESKTOP.md). The instructions
+below are for the browser and companion.
+
 Use **Open Folder** for a directory that other tools edit. The Mac companion
 serves the Damai browser editor over loopback. It reads and writes the selected
 directory directly. **Import folder** still copies files into the current vault.

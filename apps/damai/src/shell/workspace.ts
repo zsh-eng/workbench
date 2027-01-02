@@ -1,7 +1,8 @@
+import { desktop } from "../desktop";
 import { readView, saveView } from "./viewStorage";
 import { tree } from "./tree";
 import { Sync } from "../vault/sync";
-import { plugin } from "../plugins";
+import { plugin, unavailable } from "../plugins";
 import { prepareLoro } from "../vault/records";
 import type { NotesBackend } from "../vault/backend";
 import { defaults, restoreSettings, validateSettings, type Settings } from "../vault/settings";
@@ -26,7 +27,10 @@ import {
 } from "./layout";
 
 const loadFolder = plugin("folder", () => import("../vault/folder"));
-export const loadManaged = plugin("managed", () => import("../vault/store"));
+export const loadManaged = plugin(
+  "managed",
+  import.meta.env.MODE === "desktop" ? unavailable : () => import("../vault/store"),
+);
 
 type VaultResults = {
   query: string;
@@ -322,6 +326,7 @@ export class Workspace {
     document.addEventListener("visibilitychange", this.visibility);
   }
   static async open(profile?: Profile) {
+    if (desktop) throw Error("Use Open folder on desktop.");
     if (!profile && new URL(location.href).searchParams.get("folder") === "1") {
       const { FolderVault } = await loadFolder();
       const folder = await FolderVault.open();
@@ -532,6 +537,7 @@ export class Workspace {
     };
   }
   async switch(profile: Profile) {
+    if (desktop) throw Error("Use Open folder on desktop.");
     // An import can commit several batches before it finishes. Never
     // navigate away from one, including a pick started during the flush.
     const checkTransfer = () => {

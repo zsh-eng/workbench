@@ -1,3 +1,4 @@
+import { desktop } from "../desktop";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -279,7 +280,7 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
   };
   const separator = <div role="separator" {...stylex.props(ui.separator)} />;
   const heading = stylex.props(s.heading, ui.truncate);
-  const vaults = menu.kind === "vault" ? profiles() : [];
+  const vaults = !desktop && menu.kind === "vault" ? profiles() : [];
   let children: ReactNode;
   if (imports) {
     children = (
@@ -317,7 +318,9 @@ function Menu({ c, menu }: { c: Controller; menu: Action }) {
                 ),
               )}
             {vaults.length > 6 && command("vault.switch")}
-            {item("new", Plus, "New vault", () => c.run("vault.new"))}
+            {desktop
+              ? item("open", FolderInput, "Open folder…", () => c.run("vault.switch"))
+              : item("new", Plus, "New vault", () => c.run("vault.new"))}
             {item("imports", FolderInput, "Import", () => showImports(true))}
             {separator}
             {command("view.sync")}

@@ -1,0 +1,186 @@
+mod disk;
+mod drafts;
+mod folder;
+#[cfg(feature = "smoke")]
+mod smoke;
+#[cfg(feature = "sync")]
+mod sync;
+use disk::{fail, Result};
+use drafts::Drafts;
+use folder::{Edit, Folder};
+use serde_json::{json, Value};
+use std::{path::PathBuf, sync::Mutex};
+use tauri::{
+    ipc::{InvokeBody, Request, Response},
+    AppHandle, Manager, State, WebviewWindowBuilder,
+};
+
+struct Session {
+    folder: Folder,
+    drafts: Drafts,
+}
+#[derive(Default)]
+struct Host(Mutex<Option<Session>>);
+impl Host {
+    fn set(&self, app: &AppHandle, path: PathBuf) -> Result<Value> {
+        let storage = app.path().app_local_data_dir().map_err(fail)?;
+        self.set_at(path, storage)
+    }
+    fn set_at(&self, path: PathBuf, storage: PathBuf) -> Result<Value> {
+        let folder = Folder::open(&path, &storage)?;
+        let drafts = Drafts(storage.join(&folder.id).join("drafts"));
+        let mount = folder.mount();
+        *self.0.lock().map_err(fail)? = Some(Session { folder, drafts });
+        Ok(mount)
+    }
+    fn access<T>(&self, epoch: &str, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
+        let mut lock = self.0.lock().map_err(fail)?;
+        let session = lock
+            .as_mut()
+            .filter(|s| s.folder.epoch == epoch)
+            .ok_or("Folder changed. Reopen the vault.")?;
+        f(session)
+    }
+}
+#[tauri::command]
+fn current(host: State<Host>) -> Result<Option<Value>> {
+    Ok(host
+        .0
+        .lock()
+        .map_err(fail)?
+        .as_ref()
+        .map(|s| s.folder.mount()))
+}
+#[tauri::command]
+async fn pick(app: AppHandle, host: State<'_, Host>) -> Result<Option<Value>> {
+    let path = rfd::AsyncFileDialog::new()
+        .set_title("Open a Markdown vault")
+        .pick_folder()
+        .await;
+    path.map(|file| host.set(&app, file.path().to_owned()))
+        .transpose()
+}
+#[tauri::command(async)]
+fn changes(host: State<Host>, epoch: String, after: u64, rescan: bool) -> Result<Value> {
+    host.access(&epoch, |s| s.folder.changes(after, rescan))
+}
+#[tauri::command(async)]
+fn commit(
+    host: State<Host>,
+    epoch: String,
+    entry: Edit,
+    revision: Option<String>,
+) -> Result<Value> {
+    host.access(&epoch, |s| s.folder.commit(entry, revision))
+}
+#[tauri::command(async)]
+fn blob(host: State<Host>, epoch: String, digest: String) -> Result<Response> {
+    host.access(&epoch, |s| s.folder.blob(&digest).map(Response::new))
+}
+#[tauri::command(async)]
+fn stage(host: State<Host>, request: Request<'_>) -> Result<String> {
+    let epoch = request
+        .headers()
+        .get("x-damai-epoch")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Missing folder")?;
+    let InvokeBody::Raw(data) = request.body() else {
+        return Err("Expected bytes".into());
+    };
+    host.access(epoch, |s| s.folder.stage(data.clone()))
+}
+#[tauri::command(async)]
+fn journal(host: State<Host>, epoch: String, action: String, draft: Value) -> Result<Value> {
+    host.access(&epoch, |s| match action.as_str() {
+        "list" => Ok(json!(s.drafts.all()?)),
+        "get" => s.drafts.get(
+            draft["actor"].as_str().unwrap_or_default(),
+            draft["id"].as_str().unwrap_or_default(),
+        ),
+        "save" | "retire" => s
+            .drafts
+            .update(draft, action == "retire")
+            .map(|_| Value::Null),
+        _ => Err("Unknown draft action".into()),
+    })
+}
+#[tauri::command]
+fn finish(app: AppHandle) {
+    #[cfg(feature = "smoke")]
+    if !smoke::saved_on_exit(&app) {
+        eprintln!("WebView exited before the last edit reached disk");
+        return app.exit(1);
+    }
+    app.exit(0)
+}
+#[cfg(feature = "sync")]
+#[tauri::command(async)]
+fn native_sync(base: Option<String>, local: Option<String>, peer: Option<String>) -> Result<Value> {
+    sync::reconcile(base, local, peer)
+}
+fn request_quit(web: &tauri::WebviewWindow) {
+    let _ =
+        web.eval("window.damaiQuit ? window.damaiQuit() : window.__TAURI__.core.invoke('finish')");
+}
+
+fn main() {
+    let builder = tauri::Builder::default().manage(Host::default());
+    #[cfg(feature = "sync")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        current,
+        pick,
+        changes,
+        commit,
+        blob,
+        stage,
+        journal,
+        finish,
+        native_sync
+    ]);
+    #[cfg(not(feature = "sync"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        current, pick, changes, commit, blob, stage, journal, finish
+    ]);
+    let app = builder
+        .setup(|app| {
+            #[cfg(not(feature = "smoke"))]
+            let mut args = std::env::args_os().skip(1);
+            #[cfg(not(feature = "smoke"))]
+            if args.next().as_deref() == Some(std::ffi::OsStr::new("--vault")) {
+                let path = args.next().ok_or("Supply a vault directory")?;
+                app.state::<Host>()
+                    .set(app.handle(), path.into())
+                    .map_err(std::io::Error::other)?;
+            }
+            let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .on_navigation(|url| url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+            #[cfg(feature = "smoke")]
+            let window = smoke::install(window, app);
+            let window = window.build()?;
+            let web = window.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    request_quit(&web);
+                }
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("create Damai");
+    app.run(|app, event| {
+        if let tauri::RunEvent::ExitRequested {
+            api, code: None, ..
+        } = event
+        {
+            if let Some(web) = app.get_webview_window("main") {
+                api.prevent_exit();
+                request_quit(&web);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;

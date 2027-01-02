@@ -9,7 +9,8 @@ import { pdfParserFallback, pdfResources } from "@workbench/pdf-runtime/build";
 
 const require = createRequire(import.meta.url);
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: { __MARKDOWN_SOURCE_PREVIEWS__: JSON.stringify(mode === "desktop") },
   plugins: process.env.VITEST
     ? []
     : lazyPlugins(() => [
@@ -18,41 +19,45 @@ export default defineConfig({
           cssInjectionTarget: (file) => /(^|\/)(index|main)-[\w-]{8,}\.css$/.test(file),
         }),
         react(),
-        pluginBoundaries(),
-        pdfResources(dirname(require.resolve("pdfjs-dist/package.json"))),
-        VitePWA({
-          registerType: "prompt",
-          injectRegister: false,
-          manifest: {
-            name: "Damai",
-            short_name: "Damai",
-            description: "Your workspace for Markdown notes and files.",
-            display: "standalone",
-            theme_color: "#fdfdfc",
-            background_color: "#fdfdfc",
-            icons: [
-              { src: "/icon.svg", type: "image/svg+xml", sizes: "any" },
-              { src: "/icon-192.png", type: "image/png", sizes: "192x192" },
-              { src: "/icon-512.png", type: "image/png", sizes: "512x512" },
-              {
-                src: "/icon-maskable.png",
-                type: "image/png",
-                sizes: "512x512",
-                purpose: "maskable",
-              },
-            ],
-          },
-          workbox: {
-            skipWaiting: false,
-            globPatterns: [
-              "**/*.{html,css,js,mjs,woff2,svg,png,wasm}",
-              "*-LICENSE.txt",
-              "pdfjs/**/*",
-            ],
-            maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-            navigateFallbackDenylist: [/^\/api\//],
-          },
-        }),
+        pluginBoundaries(mode === "desktop"),
+        ...(mode === "desktop"
+          ? []
+          : [
+              pdfResources(dirname(require.resolve("pdfjs-dist/package.json"))),
+              VitePWA({
+                registerType: "prompt",
+                injectRegister: false,
+                manifest: {
+                  name: "Damai",
+                  short_name: "Damai",
+                  description: "Your workspace for Markdown notes and files.",
+                  display: "standalone",
+                  theme_color: "#fdfdfc",
+                  background_color: "#fdfdfc",
+                  icons: [
+                    { src: "/icon.svg", type: "image/svg+xml", sizes: "any" },
+                    { src: "/icon-192.png", type: "image/png", sizes: "192x192" },
+                    { src: "/icon-512.png", type: "image/png", sizes: "512x512" },
+                    {
+                      src: "/icon-maskable.png",
+                      type: "image/png",
+                      sizes: "512x512",
+                      purpose: "maskable",
+                    },
+                  ],
+                },
+                workbox: {
+                  skipWaiting: false,
+                  globPatterns: [
+                    "**/*.{html,css,js,mjs,woff2,svg,png,wasm}",
+                    "*-LICENSE.txt",
+                    "pdfjs/**/*",
+                  ],
+                  maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+                  navigateFallbackDenylist: [/^\/api\//],
+                },
+              }),
+            ]),
       ]),
   server: { port: 5277, strictPort: true },
   preview: { port: 4277, strictPort: true },
@@ -86,4 +91,4 @@ export default defineConfig({
     },
   },
   test: { include: ["tests/**/*.test.ts"], environment: "node" },
-});
+}));

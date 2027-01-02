@@ -1,3 +1,4 @@
+import { desktop, changeFolder } from "../desktop";
 import { EditorView } from "@codemirror/view";
 import { toggleTask } from "../editor/blocks";
 import { pluginEnabled } from "../pluginPreferences";
@@ -90,6 +91,13 @@ export class Controller extends Files {
     return id === undefined ? this.w.current : this.w.entry(id);
   }
   available(id: string) {
+    if (
+      desktop &&
+      (["vault.new", "vault.export", "view.journal", "view.sync"].includes(id) ||
+        id.startsWith("journal.") ||
+        id.startsWith("editor.format"))
+    )
+      return false;
     return !!this.w.vault.replica || !["note.history", "note.recover"].includes(id);
   }
   list(target?: string) {
@@ -371,7 +379,7 @@ export class Controller extends Files {
     const { w } = this,
       s = w.state,
       settings = s.settings;
-    if (s.journal && journalLocked()) return;
+    if (!this.available(id) || (s.journal && journalLocked())) return;
     if (
       ((id === "journal.open" || (id === "view.journal" && !s.journal)) &&
         !pluginEnabled("journal")) ||
@@ -426,7 +434,6 @@ export class Controller extends Files {
       if (id === "note.new") window.dispatchEvent(new Event("damai:journal-document"));
       return;
     }
-    if (!this.available(id)) return;
     const cmd = registry.get(id);
     if (!cmd) return;
     const treeFile = this.treeFile;
@@ -600,6 +607,7 @@ export class Controller extends Files {
       case "vault.new":
         return this.ask("vault");
       case "vault.switch":
+        if (desktop) return changeFolder(w);
         return toSettings("vault");
       case "file.open":
         return this.choose();

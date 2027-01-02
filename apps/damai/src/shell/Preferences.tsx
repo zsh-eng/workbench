@@ -1,3 +1,4 @@
+import { desktop } from "../desktop";
 import "./preferences.css";
 import { usePluginEnabled } from "../pluginPreferences";
 import {
@@ -46,7 +47,7 @@ import {
   validateChord,
 } from "./commands";
 import type { Controller } from "./controller";
-import { plugin } from "../plugins";
+import { plugin, unavailable } from "../plugins";
 import { fileSize } from "./Asset";
 
 const PluginManager = lazy(() =>
@@ -56,7 +57,10 @@ const PluginManager = lazy(() =>
     ),
   })),
 );
-const loadHosted = plugin("hosted", () => import("../vault/hosted"));
+const loadHosted = plugin(
+  "hosted",
+  import.meta.env.MODE === "desktop" ? unavailable : () => import("../vault/hosted"),
+);
 
 const s = stylex.create({
   root: {
@@ -732,7 +736,7 @@ function Vaults({ c, state }: Props) {
   const action = mobile ? p.plain : ui.outline;
   const [filter, query] = useState("");
   const prompt = state.layer?.type === "prompt" ? state.layer : undefined;
-  const vaults = profiles();
+  const vaults = desktop ? [] : profiles();
   const filtered = vaults.filter((vault) =>
     vault.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
@@ -809,11 +813,13 @@ function Vaults({ c, state }: Props) {
             </Button>
           </div>
         </Setting>
-        <Setting mobile={mobile} label="Export ZIP" help="Notes and attachments outside Trash.">
-          <Button xstyle={action} onClick={() => c.run("vault.export")}>
-            Export
-          </Button>
-        </Setting>
+        {!desktop && (
+          <Setting mobile={mobile} label="Export ZIP" help="Notes and attachments outside Trash.">
+            <Button xstyle={action} onClick={() => c.run("vault.export")}>
+              Export
+            </Button>
+          </Setting>
+        )}
         {w.vault.replica && !window.damaiNative && (
           <Setting
             mobile={mobile}
@@ -855,73 +861,87 @@ function Vaults({ c, state }: Props) {
           </Button>
         </Setting>
       </Group>
-      <Caption mobile={mobile}>On this device</Caption>
-      {vaults.length > 6 && (
-        <input
-          type="search"
-          aria-label="Filter vaults"
-          placeholder="Filter vaults"
-          value={filter}
-          onChange={(e) => query(e.target.value)}
-          {...stylex.props(ui.field, mobile && p.field, s.filter)}
-        />
-      )}
-      {!filtered.length && <p {...stylex.props(ui.tip)}>No matching vaults.</p>}
-      <Group mobile={mobile}>
-        {filtered.map((profile) => (
-          <button
-            key={profile.id}
-            disabled={!!state.transfer}
-            aria-current={profile.id === w.profile.id || undefined}
-            {...stylex.props(
-              mobile ? [p.cell, android ? p.mdCell : p.hairline, p.pressable] : ui.listItem,
-            )}
-            onClick={() => {
-              if (profile.id !== w.profile.id) void w.switch(profile).catch(w.error);
-            }}
-          >
-            {mobile && android ? (
-              <Material name="folder" />
-            ) : (
-              <FolderOpen size={mobile ? 21 : 15} aria-hidden />
-            )}
-            {mobile ? (
-              <span {...stylex.props(ui.fill)}>{profile.name}</span>
-            ) : (
-              <Label>{profile.name}</Label>
-            )}
-            {profile.id === w.profile.id ? (
-              <span {...stylex.props(mobile && ui.accent)}>
-                {mobile && android ? (
-                  <Material name="check" />
-                ) : (
-                  <Check size={mobile ? 21 : 16} aria-hidden />
-                )}
-              </span>
-            ) : (
-              !(mobile && android) && <ChevronRight size={mobile ? 18 : 14} aria-hidden />
-            )}
-          </button>
-        ))}
-        <button
-          type="button"
-          {...stylex.props(
-            mobile
-              ? [p.cell, android ? p.mdCell : p.hairline, p.pressable, ui.accent]
-              : [ui.action, s.label],
-          )}
-          disabled={!!prompt || !!state.transfer}
-          onClick={() => c.ask("vault")}
+      {desktop ? (
+        <Setting
+          mobile={mobile}
+          label="Open another vault"
+          help="Your changes are saved before switching folders."
         >
-          {mobile && (android ? <Material name="add" /> : <Plus size={21} aria-hidden />)}
-          New vault
-        </button>
-      </Group>
-      <p {...stylex.props(mobile ? p.note : ui.tip)}>
-        {w.vault.replica
-          ? "Clearing browser or app storage removes local copies. Export your work or pair it with a hub to keep another copy."
-          : "This folder saves directly to disk. Only unsaved drafts and preferences stay in the browser."}
-      </p>
+          <Button xstyle={action} onClick={() => c.run("vault.switch")}>
+            Open folder…
+          </Button>
+        </Setting>
+      ) : (
+        <>
+          <Caption mobile={mobile}>On this device</Caption>
+          {vaults.length > 6 && (
+            <input
+              type="search"
+              aria-label="Filter vaults"
+              placeholder="Filter vaults"
+              value={filter}
+              onChange={(e) => query(e.target.value)}
+              {...stylex.props(ui.field, mobile && p.field, s.filter)}
+            />
+          )}
+          {!filtered.length && <p {...stylex.props(ui.tip)}>No matching vaults.</p>}
+          <Group mobile={mobile}>
+            {filtered.map((profile) => (
+              <button
+                key={profile.id}
+                disabled={!!state.transfer}
+                aria-current={profile.id === w.profile.id || undefined}
+                {...stylex.props(
+                  mobile ? [p.cell, android ? p.mdCell : p.hairline, p.pressable] : ui.listItem,
+                )}
+                onClick={() => {
+                  if (profile.id !== w.profile.id) void w.switch(profile).catch(w.error);
+                }}
+              >
+                {mobile && android ? (
+                  <Material name="folder" />
+                ) : (
+                  <FolderOpen size={mobile ? 21 : 15} aria-hidden />
+                )}
+                {mobile ? (
+                  <span {...stylex.props(ui.fill)}>{profile.name}</span>
+                ) : (
+                  <Label>{profile.name}</Label>
+                )}
+                {profile.id === w.profile.id ? (
+                  <span {...stylex.props(mobile && ui.accent)}>
+                    {mobile && android ? (
+                      <Material name="check" />
+                    ) : (
+                      <Check size={mobile ? 21 : 16} aria-hidden />
+                    )}
+                  </span>
+                ) : (
+                  !(mobile && android) && <ChevronRight size={mobile ? 18 : 14} aria-hidden />
+                )}
+              </button>
+            ))}
+            <button
+              type="button"
+              {...stylex.props(
+                mobile
+                  ? [p.cell, android ? p.mdCell : p.hairline, p.pressable, ui.accent]
+                  : [ui.action, s.label],
+              )}
+              disabled={!!prompt || !!state.transfer}
+              onClick={() => c.ask("vault")}
+            >
+              {mobile && (android ? <Material name="add" /> : <Plus size={21} aria-hidden />)}
+              New vault
+            </button>
+          </Group>
+          <p {...stylex.props(mobile ? p.note : ui.tip)}>
+            {w.vault.replica
+              ? "Clearing browser or app storage removes local copies. Export your work or pair it with a hub to keep another copy."
+              : "This folder saves directly to disk. Only unsaved drafts and preferences stay in the browser."}
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -1370,25 +1390,27 @@ export function Preferences(props: Props) {
     if (!menu) last.current = page;
   }, [mobile, page, menu, prompting]);
 
-  const links = pages.map(([key, name, Symbol]) => (
-    <button
-      type="button"
-      key={key}
-      data-page={key}
-      {...stylex.props(
-        mobile
-          ? [p.cell, android ? p.mdCell : p.hairline, p.pressable]
-          : [ui.action, s.navItem, key === page && ui.selected],
-      )}
-      onClick={() => c.w.layer({ type: "preferences", page: key })}
-      aria-pressed={mobile ? undefined : key === page}
-      aria-label={name}
-    >
-      {mobile && <Symbol size={20} aria-hidden />}
-      <span {...stylex.props(mobile && ui.fill)}>{name}</span>
-      {mobile && <ChevronRight size={17} {...stylex.props(ui.faint)} aria-hidden />}
-    </button>
-  ));
+  const links = pages
+    .filter(([key]) => !desktop || (key !== "plugins" && key !== "sync"))
+    .map(([key, name, Symbol]) => (
+      <button
+        type="button"
+        key={key}
+        data-page={key}
+        {...stylex.props(
+          mobile
+            ? [p.cell, android ? p.mdCell : p.hairline, p.pressable]
+            : [ui.action, s.navItem, key === page && ui.selected],
+        )}
+        onClick={() => c.w.layer({ type: "preferences", page: key })}
+        aria-pressed={mobile ? undefined : key === page}
+        aria-label={name}
+      >
+        {mobile && <Symbol size={20} aria-hidden />}
+        <span {...stylex.props(mobile && ui.fill)}>{name}</span>
+        {mobile && <ChevronRight size={17} {...stylex.props(ui.faint)} aria-hidden />}
+      </button>
+    ));
   return (
     <div
       {...stylex.props(mobile ? [ui.col, p.phone, android && p.material] : s.root)}

@@ -263,6 +263,7 @@ function restoreIssue(entry: Entry, bytes: number) {
 // Select exports at the import site so the bundler can discard the other
 // compressors and decoders before the plugin host caches the module.
 const loadZip = plugin("zip", async () => {
+  if (import.meta.env.MODE === "desktop") throw Error("Archive export is disabled on desktop.");
   const { Zip, ZipPassThrough } = await import("fflate");
   return { Zip, ZipPassThrough };
 });
