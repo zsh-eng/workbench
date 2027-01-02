@@ -1,15 +1,28 @@
-// Applies the saved theme before the first paint, so a dark or warm theme
-// never flashes white. src/settings.ts owns the settings; this reads two.
+// Match the shelf before React loads and on changes in this or another tab.
 (() => {
-  let saved = {};
-  try {
-    saved = JSON.parse(localStorage.getItem("arctic:settings") || "{}");
-  } catch {}
-  const appearance = saved.appearance || "system";
-  const dark =
-    appearance === "dark" ||
-    (appearance === "system" &&
-      matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = saved.theme || "arctic";
-  document.documentElement.dataset.mode = dark ? "dark" : "light";
+  const key = "arctic:typography:v1";
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  function apply() {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(key));
+    } catch {}
+    const dark =
+      saved?.mode === "Dark" || (saved?.mode !== "Light" && system.matches);
+    const root = document.documentElement;
+    root.dataset.theme = saved?.palette || "Original";
+    root.dataset.mode = dark ? "dark" : "light";
+    const background = getComputedStyle(root).getPropertyValue("--bg").trim();
+    if (background) {
+      for (const meta of document.querySelectorAll('meta[name="theme-color"]'))
+        meta.content = background;
+    }
+  }
+  apply();
+  document.addEventListener("DOMContentLoaded", apply);
+  system.addEventListener("change", apply);
+  window.addEventListener("storage", (event) => {
+    if (!event.key || event.key === key) apply();
+  });
+  window.addEventListener("arctic:study:preferences", apply);
 })();

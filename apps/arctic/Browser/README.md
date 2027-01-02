@@ -76,7 +76,9 @@ Each run replaces the previous preview.
 ### Library and queue
 
 Arctic opens **Reading shelf** at `/`. Existing `/shelf` bookmarks still work.
-Settings includes sync, offline downloads and account controls. Existing
+Settings includes sync, offline downloads and account controls.
+Open Reading time for the last seven days and links to this week's articles.
+Use Article text to import copies from files or your browser. Existing
 `/library`, `/favourites`, `/archive` and `/settings` bookmarks open the
 corresponding shelf views. Library bookmarks keep their search and topic.
 
@@ -216,10 +218,8 @@ Sync runs on open, when the network returns, on return to the tab and every
 five minutes, and backs off after a failure. Its state comes from local-sync's
 sync controller, as in Reader ([states and rules](../../../packages/local-sync/docs/SYNC_STATES.md)).
 The remembered account opens the library offline; only the server ends it.
-When the session ends, the library stays open, its edits stay queued, and the
-account menu asks to sign in again. The bar names a state that needs the
-reader (offline, sign in again, a server that keeps failing); the account menu
-always shows it.
+When the session ends, the library stays open and edits stay queued.
+Settings → Account shows the sync status and offers sign-in when needed.
 
 Reading time and highlights have their own namespaces, in the phone's formats
 (approved 21 October 2026). The phone syncs them as well, so a passage
@@ -472,7 +472,7 @@ window's right edge in its colour, and the headings on the left, at their
 places in the article. Pointing at a mark shows its words; clicking scrolls
 to it. It hides below 900 px.
 
-**Sheets.** On a phone, Notes, Text and theme, More and the account are
+**Sheets.** On a phone, Notes, Text and theme, and More are
 the sheet Reader and Spaced use (`DetentSheet` from
 `@workbench/elements/detent-sheet`, wrapped in `src/sheet.tsx` and themed in
 `src/sheet.css`). It moves on transforms with UIKit's springs: a drag follows

@@ -1,3 +1,5 @@
+import { Copies } from "../Copies";
+import { ReadingPage } from "../ReadingPage";
 import { issues as magazineIssues } from "../magazines/model";
 import { Magazines } from "../magazines/Magazines";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -78,7 +80,16 @@ export function Component() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const historyPage = !!useMatch("/history");
-  const notebook = !historyPage && params.get("view") === "highlights";
+  const copiesPage = !!useMatch("/copies");
+  const readingPage = !!useMatch("/reading");
+  const section = historyPage
+    ? "History"
+    : copiesPage
+      ? "Article text"
+      : readingPage
+        ? "Reading time"
+        : undefined;
+  const notebook = !section && params.get("view") === "highlights";
   const { id } = useParams();
   const desk = useDesk();
   const actions = useActions();
@@ -89,7 +100,7 @@ export function Component() {
     tag?: string;
     find?: { query: string; sensitive: boolean };
   };
-  const current = historyPage ? "" : (id ?? params.get("article") ?? "");
+  const current = section ? "" : (id ?? params.get("article") ?? "");
   const back = () => {
     if (from && location.key !== "default") void navigate(-1);
     else void navigate(from ?? "/");
@@ -120,8 +131,9 @@ export function Component() {
   );
   usePageTitle(
     active?.title ??
-      (historyPage
-        ? "History"
+      section ??
+      (current === "settings"
+        ? "Settings"
         : notebook
           ? "Highlights"
           : shelf
@@ -137,8 +149,8 @@ export function Component() {
   // Existing bookmarks seed the same view and filters as the shelf controls.
   const view = params.get("view");
   const folder = view === "kept" || view === "archived" ? view : undefined;
-  const query = historyPage ? undefined : params.get("q") || undefined;
-  const topic = historyPage ? undefined : params.get("topic") || undefined;
+  const query = section ? undefined : params.get("q") || undefined;
+  const topic = section ? undefined : params.get("topic") || undefined;
   const bookmark = {
     ...(query && { q: query }),
     ...(topic && { topic }),
@@ -165,6 +177,8 @@ export function Component() {
     ) : (
       <p className="quiet-page">No saved articles with text yet.</p>
     );
+  // The bookmarklet has its own popup and message exchange, without navigation.
+  if (copiesPage && params.has("receive")) return <Copies />;
   if (restoring && historyPage && !library.length)
     return (
       <p className="quiet-page" role="status">
@@ -196,12 +210,12 @@ export function Component() {
     ]),
   );
   const onMagazines =
-    !historyPage && !current && params.get("view") === "magazines";
+    !section && !current && params.get("view") === "magazines";
   const home = () => void setParams({});
   const magazines = editions.length
     ? {
         open: () =>
-          id || historyPage
+          id || section
             ? void navigate("/shelf?view=magazines")
             : void setParams({ view: "magazines" }),
         view: onMagazines ? (
@@ -247,19 +261,34 @@ export function Component() {
           if (article) void actions.remove(article);
         },
         pending,
-        historyBack: historyPage
-          ? () =>
-              location.state?.fromSettings
-                ? void navigate(-1)
-                : void navigate("/")
+        section: section
+          ? {
+              title: section,
+              content: copiesPage ? (
+                <Copies />
+              ) : readingPage ? (
+                <ReadingPage />
+              ) : null,
+              backLabel: location.state?.fromSettings
+                ? "Back to settings"
+                : location.state?.fromArticle
+                  ? "Back to article"
+                  : "Back to library",
+              back: () =>
+                location.state?.fromSettings || location.state?.fromArticle
+                  ? void navigate(-1)
+                  : void navigate("/"),
+            }
           : undefined,
         topic,
         tag,
         find,
         returnToArticle:
-          current === "settings" && from?.startsWith("/read/")
-            ? back
-            : undefined,
+          copiesPage && location.state?.fromArticle
+            ? () => void navigate(-1)
+            : current === "settings" && from?.startsWith("/read/")
+              ? back
+              : undefined,
         findOnShelf: id
           ? (query, sensitive) =>
               void navigate("/shelf", { state: { find: { query, sensitive } } })
@@ -359,11 +388,15 @@ export function Component() {
       current={current}
       passage={passage}
       navigate={(id, replace, passage, keepNotebook = notebook) => {
-        if (historyPage) {
+        if (section) {
           if (id === "settings" && location.state?.fromSettings)
             void navigate(-1);
           else if (id === "settings") void navigate("/shelf?article=settings");
-          else void navigate(id ? "/read/" + id : "/");
+          else if (id)
+            void navigate("/read/" + id, {
+              state: { from: location.pathname + location.search },
+            });
+          else void navigate("/");
           return;
         }
         if (desk) {

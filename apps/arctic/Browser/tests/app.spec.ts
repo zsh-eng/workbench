@@ -295,3 +295,51 @@ test("folder bookmarks keep their filters until dismissed", async ({
   await page.goto("/library?topic=Science");
   await expect(page.locator(TITLE)).toHaveText(["How sea ice keeps time"]);
 });
+
+test("the bookmarklet popup accepts a copy from its opener without mounting the shelf", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/copies");
+  await expect(
+    page.getByRole("button", { name: "Open 3 articles" }),
+  ).toBeVisible();
+  const receiver = new URL("/copies?receive", page.url()).href;
+  await page.route(ice.url, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body:
+        "<!doctype html><title>How sea ice keeps time</title><article><h1>How sea ice keeps time</h1>" +
+        paragraphs(20) +
+        "</article>",
+    }),
+  );
+  await page.goto(ice.url);
+  const popup = page.waitForEvent("popup");
+  await page.evaluate((url) => {
+    const target = window.open(
+      url,
+      "arctic-receive",
+      "popup,width=520,height=380",
+    );
+    window.addEventListener("message", (event) => {
+      if (!target || event.source !== target || event.data !== "arctic:ready")
+        return;
+      target.postMessage(
+        {
+          type: "arctic:page",
+          url: location.href,
+          html: document.documentElement.outerHTML,
+        },
+        new URL(url).origin,
+      );
+    });
+  }, receiver);
+  const windowPage = await popup;
+  await expect(windowPage.locator(".quiet-page")).toContainText("Saved");
+  await expect(windowPage.locator(".shelf-tabs, .bar")).toHaveCount(0);
+  const content = phone(context.request, "arctic-content");
+  await eventually(
+    async () => (await content.records()).get("content/" + ice.id)?.value,
+  ).toContain('"source":"browser"');
+});

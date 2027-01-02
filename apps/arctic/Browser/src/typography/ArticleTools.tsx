@@ -208,7 +208,11 @@ export function Missing({ article }: { article: Article }) {
         >
           Read at {article.host} <ArrowUpRight size={16} />
         </a>
-        <Link className="button quiet" to={`/copies?article=${article.id}`}>
+        <Link
+          className="button quiet"
+          state={{ fromArticle: true }}
+          to={`/copies?article=${article.id}`}
+        >
           Keep a copy
         </Link>
       </div>

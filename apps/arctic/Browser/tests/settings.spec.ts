@@ -10,7 +10,6 @@ test("theme, reading type and layout stay with this browser", async ({
   await phone(context.request).push(floe.records);
   await addText(context.request, floe, paragraphs(12));
 
-  // Layout shows in a window narrower than the wide list, which has one.
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/settings");
   await page.getByRole("radio", { name: "Dark" }).check({ force: true });
@@ -101,3 +100,69 @@ test("a phone can keep reading controls visible and change the preview without l
   await expect(page.locator(".study-bar")).toHaveAttribute("data-scrolled", "");
   await expect(dock).toHaveCSS("opacity", "1");
 });
+
+for (const width of [320, 1120]) {
+  test(`Reading time and Article text use shelf settings at ${width}px`, async ({
+    page,
+    context,
+  }, info) => {
+    await signUp(context);
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "arctic:settings",
+        JSON.stringify({ appearance: "light", theme: "arctic" }),
+      );
+      localStorage.setItem(
+        "arctic:typography:v1",
+        JSON.stringify({ mode: "Dark", palette: "Pine" }),
+      );
+    });
+    await page.goto("/settings");
+    const root = page.locator(".shelf-settings");
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+    await expect(
+      page.locator('meta[name="theme-color"]').first(),
+    ).toHaveAttribute("content", "#14211d");
+    for (const [title, path] of [
+      ["Reading time", "/reading"],
+      ["Article text", "/copies"],
+    ] as const) {
+      await page.getByRole("link", { name: title }).click();
+      await expect(page).toHaveURL(path);
+      await expect(root.getByRole("heading", { level: 1 })).toHaveText(title);
+      await expect(page).toHaveTitle(title + " – Arctic");
+      await expect(root).toHaveAttribute("data-palette", "Pine");
+      await expect(root).toHaveAttribute("data-colour", "Dark");
+      await expect(page.locator(".bar, .avatar")).toHaveCount(0);
+      if (width < 810)
+        await expect(
+          page.locator(".shelf-tabs [aria-current]"),
+        ).toHaveAccessibleName("Settings");
+      if (title === "Reading time") {
+        const days = page.locator(".week .day");
+        await expect(days).toHaveCount(7);
+        await days.first().click();
+        await expect(days.first()).toHaveAttribute("aria-pressed", "true");
+        await expect(days.last()).toHaveAttribute("aria-pressed", "false");
+      } else await expect(page.getByText("Drop HTML files here")).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+      await page.screenshot({ path: info.outputPath(path.slice(1) + ".png") });
+      await page.getByRole("button", { name: "Back to settings" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Settings", exact: true }),
+      ).toBeVisible();
+    }
+    await page.goto("/copies?receive");
+    await expect(
+      page.getByText("Open this from the Send to Arctic bookmark."),
+    ).toBeVisible();
+    await expect(page.locator(".shelf-tabs")).toHaveCount(0);
+    await page.goto("/reading");
+    await expect(page.locator(".week-total")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL("/");
+  });
+}

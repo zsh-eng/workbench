@@ -1,16 +1,10 @@
-/*
- * Arctic for the web. One system: the platform's sans-serif, a neutral palette,
- * hairline rules, untreated images. Glacier blue marks small identity details
- * only, as in the phone app (Shared/ArcticBrand.swift). Hierarchy comes from
- * size, weight and colour.
- *
- * A theme is a pair of palettes (data-theme); data-mode picks the light or
- * dark one (src/settings.ts). Night is Arctic by day and black by night.
- */
+@import "./typography/palettes.css";
+
+/* The browser shell uses the shelf palette before the first route mounts. */
 :root {
   color-scheme: light;
-  --bg: #ffffff;
-  --fg: #0c0c0d;
+  --bg: var(--sheet, #faf9f6);
+  --fg: var(--text, #262521);
   --fg-2: rgb(12 12 13 / 0.58);
   --fg-3: rgb(12 12 13 / 0.3);
   --fill: #f3f3f4;
@@ -18,7 +12,7 @@
   --rule: rgb(12 12 13 / 0.09);
   --edge: rgb(0 0 0 / 0.06);
   --raised: #ffffff;
-  --accent: #2178b5;
+  --accent: var(--tint, #a34929);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 10px 32px rgb(0 0 0 / 0.1);
   /* Med's type (@workbench/elements/type.css): Geist for words, Paper Mono
      for addresses, times and counts. */
@@ -36,8 +30,8 @@
 }
 :root[data-mode="dark"] {
   color-scheme: dark;
-  --bg: #111112;
-  --fg: #f1f1ef;
+  --bg: var(--night-sheet, #1b1b19);
+  --fg: var(--night-text, #eeeae3);
   --fg-2: rgb(241 241 239 / 0.6);
   --fg-3: rgb(241 241 239 / 0.32);
   --fill: #1c1c1e;
@@ -45,59 +39,11 @@
   --rule: rgb(255 255 255 / 0.09);
   --edge: rgb(255 255 255 / 0.07);
   --raised: #1f1f21;
-  --accent: #73d1f2;
+  --accent: var(--night-tint, #e79975);
   --danger: #ff7a6b;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 36px rgb(0 0 0 / 0.5);
 }
-:root[data-theme="night"][data-mode="dark"] {
-  --bg: #000000;
-  --fg: #c9c9c6;
-  --fg-2: rgb(201 201 198 / 0.62);
-  --fg-3: rgb(201 201 198 / 0.32);
-  --fill: #121213;
-  --fill-2: #1c1c1e;
-  --rule: rgb(255 255 255 / 0.08);
-  --edge: rgb(255 255 255 / 0.06);
-  --raised: #151516;
-  --accent: #5fb8d8;
-}
-/* Flexoki, by Steph Ango: warm paper and ink. */
-:root[data-theme="flexoki"] {
-  --bg: #fffcf0;
-  --fg: #100f0f;
-  --fg-2: rgb(16 15 15 / 0.6);
-  --fg-3: rgb(16 15 15 / 0.32);
-  --fill: #f2f0e5;
-  --fill-2: #e6e4d9;
-  --rule: rgb(16 15 15 / 0.1);
-  --edge: rgb(16 15 15 / 0.07);
-  --raised: #fffcf0;
-  --accent: #205ea6;
-  --danger: #af3029;
-}
-:root[data-theme="flexoki"][data-mode="dark"] {
-  --bg: #100f0f;
-  --fg: #cecdc3;
-  --fg-2: rgb(206 205 195 / 0.62);
-  --fg-3: rgb(206 205 195 / 0.34);
-  --fill: #1c1b1a;
-  --fill-2: #282726;
-  --rule: rgb(206 205 195 / 0.1);
-  --edge: rgb(206 205 195 / 0.08);
-  --raised: #1c1b1a;
-  --accent: #4385be;
-  --danger: #d14d41;
-}
-/* The restore island (@workbench/background-activity/island), from each
-   palette, its words at 4.5:1 or more in every theme and mode. Light: ink
-   on paper (text 19.6:1, count 7.8:1; Flexoki 18.6:1, 7.4:1). Dark: the
-   raised surface lifted by some of the text, with a hairline, so the pill
-   stands off the page: Arctic 16% (1.7:1 on the page, text 9.7:1, count
-   4.8:1). Night and Flexoki keep a dim text, so they lift 20% and show the
-   count at 80%: Night 1.7:1, text 7.5:1, count 5.4:1; Flexoki 1.7:1, text
-   7.1:1, count 5.2:1. The ring's arc is the text's colour; the amber
-   attention mark is 5.3:1 or more. Measured in Chromium from the computed
-   colours, the count and marks composited on the surface. */
+/* The restore island floats over the shelf. */
 :root {
   --ba-island-surface: var(--fg);
   --ba-island-text: var(--bg);
@@ -108,8 +54,8 @@
   --ba-island-text: var(--fg);
   --ba-island-edge: color-mix(in oklab, var(--fg) 16%, transparent);
 }
-:root[data-theme="night"][data-mode="dark"],
-:root[data-theme="flexoki"][data-mode="dark"] {
+:root[data-theme="Night"][data-mode="dark"],
+:root[data-theme="Flexoki"][data-mode="dark"] {
   --ba-island-surface: color-mix(in oklab, var(--raised), var(--fg) 20%);
   --ba-island-detail: color-mix(in oklab, currentColor 80%, transparent);
 }
@@ -170,27 +116,6 @@ button {
   white-space: nowrap;
 }
 
-/* Bars */
-.bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 60px;
-  padding: 0 var(--gutter);
-  padding-top: env(safe-area-inset-top);
-  box-sizing: content-box;
-  background: var(--bg);
-  border-bottom: 1px solid transparent;
-  transition:
-    border-color 0.2s,
-    transform 0.3s var(--ease);
-}
-.bar[data-scrolled] {
-  border-bottom-color: var(--rule);
-}
 .icon-button {
   display: inline-grid;
   place-items: center;
@@ -222,26 +147,6 @@ button {
 }
 .icon-button[aria-pressed="true"] svg {
   fill-opacity: 1;
-}
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  overflow: hidden;
-  background: var(--fill-2);
-  color: var(--fg-2);
-  font-size: 13px;
-  font-weight: 600;
-  flex: none;
-}
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 .status-note {
   font-size: 13px;
@@ -288,10 +193,6 @@ button {
   letter-spacing: -0.004em;
   overflow-wrap: break-word;
 }
-:root[data-align="justify"] .prose {
-  text-align: justify;
-  hyphens: auto;
-}
 /*
  * The text's finer points, after Bringhurst as Matter for Web sets them: the
  * browser weighs each paragraph before it breaks a line, a hyphen leaves
@@ -310,11 +211,6 @@ button {
   font-variant-numeric: lining-nums;
   hyphens: manual;
   text-align: left;
-}
-:root[data-reading-font="serif"] .dek,
-:root[data-reading-font="book"] .dek {
-  font-style: italic;
-  letter-spacing: 0;
 }
 @media (width < 600px) {
   .prose {
@@ -511,27 +407,6 @@ button {
 .missing .button {
   background: var(--bg);
 }
-.bar .back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 36px;
-  margin-left: -8px;
-  padding: 0 10px 0 6px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--fg-2);
-  font-size: 15px;
-  text-decoration: none;
-}
-.bar .back:hover {
-  background: var(--fill);
-  color: var(--fg);
-}
-.bar .spacer {
-  margin-left: auto;
-}
 /* Menus, tooltips and notices */
 /* Menus, popovers and tips open over the page's bars, the restore island
    (z-index 25) and sheets (60), under toasts (70). */
@@ -608,18 +483,6 @@ button {
   height: 1px;
   margin: 5px 6px;
   background: var(--rule);
-}
-.menu-account {
-  padding: 8px 10px 10px;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--fg-2);
-}
-.menu-account strong {
-  display: block;
-  color: var(--fg);
-  font-size: 14px;
-  font-weight: 600;
 }
 .tooltip {
   padding: 5px 8px;
@@ -790,40 +653,6 @@ button {
   }
 }
 
-/* Article copies */
-.page {
-  max-width: calc(640px + 2 * var(--gutter));
-  margin: 0 auto;
-  padding: 40px var(--gutter) 140px;
-}
-.page h1 {
-  margin: 0;
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
-.page > p {
-  margin: 10px 0 0;
-  font-size: 17px;
-  line-height: 1.5;
-  color: var(--fg-2);
-}
-.section {
-  margin-top: 44px;
-  padding-top: 24px;
-  border-top: 1px solid var(--rule);
-}
-.section h2 {
-  margin: 0 0 6px;
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-}
-.section > p {
-  margin: 0 0 18px;
-  color: var(--fg-2);
-  line-height: 1.5;
-}
 .drop {
   display: grid;
   place-items: center;
@@ -1305,81 +1134,6 @@ button {
     transition: none;
     --bar-exit: 0px;
   }
-}
-/* Sheets on a phone */
-.action-sheet {
-  --action-inset: 14px;
-  padding: 2px var(--action-inset) var(--action-inset);
-}
-.action-head {
-  display: grid;
-  gap: 3px;
-  padding: 4px 6px 14px;
-}
-.action-head strong {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-}
-.action-host {
-  font-size: 13px;
-  color: var(--fg-2);
-}
-.action-group {
-  margin-bottom: 10px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--fg) 4.5%, var(--raised));
-  overflow: hidden;
-}
-/* Only the final action sits in the curved foot of a floating sheet. */
-.action-sheet .action-group:last-child {
-  margin-bottom: 0;
-  --corner: max(14px, calc(var(--detent-sheet-corner) - var(--action-inset)));
-  border-bottom-left-radius: var(--corner);
-  border-bottom-right-radius: var(--corner);
-}
-.action-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  min-height: 50px;
-  padding: 0 16px;
-  border: 0;
-  background: none;
-  color: var(--fg);
-  font-size: 16px;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-.action-row + .action-row {
-  box-shadow: inset 0 1px 0 var(--rule);
-}
-.action-row svg {
-  flex: none;
-  color: var(--fg-2);
-}
-button.action-row:active {
-  background: var(--fill-2);
-}
-.action-row.danger,
-.action-row.danger svg {
-  color: var(--danger);
-}
-.action-detail {
-  margin-left: auto;
-  max-width: 55%;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--fg-3);
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /*
  * ⌘K (Palette.tsx): one field for articles and commands, in a panel a

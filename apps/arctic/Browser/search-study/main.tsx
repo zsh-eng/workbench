@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { Find, type StudyDocument } from "@workbench/search-study";
 import { ShelfArt } from "../src/typography/ShelfArt";
 import "@workbench/elements/type.css";
+import "../src/typography/palettes.css";
 import "../src/typography/colours.css";
 import "../src/typography/shelf.css";
 import "@workbench/search-study/styles.css";

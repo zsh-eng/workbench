@@ -17,10 +17,8 @@ import {
   type Account,
 } from "./api";
 import { reconcileImages } from "./coverCache";
-import { Copies } from "./Copies";
 import { ReadingDesk } from "./Desk";
 import { Palette } from "./Palette";
-import { ReadingPage } from "./ReadingPage";
 import { SessionContext, articles } from "./state";
 import { fetchMissingText } from "./fetch-text";
 import { downloadNew } from "./offline";
@@ -109,26 +107,19 @@ const router = createBrowserRouter([
       { path: "favourites", element: <ShelfBookmark view="kept" /> },
       { path: "archive", element: <ShelfBookmark view="archived" /> },
       {
-        path: "history",
-        hydrateFallbackElement: <></>,
-        lazy: () => import("./typography/LibraryStudy"),
-      },
-      {
         path: "read/:id",
         lazy: () => import("./typography/LibraryStudy"),
         loader: readFirst,
         hydrateFallbackElement: null,
       },
-      { path: "copies", element: <Copies /> },
+      ...["history", "reading", "copies", "shelf"].map((path) => ({
+        path,
+        hydrateFallbackElement: <></>,
+        lazy: () => import("./typography/LibraryStudy"),
+      })),
       {
         path: "settings",
         element: <Navigate replace to="/?article=settings" />,
-      },
-      { path: "reading", element: <ReadingPage /> },
-      {
-        path: "shelf",
-        hydrateFallbackElement: <></>,
-        lazy: () => import("./typography/LibraryStudy"),
       },
       ...(import.meta.env.DEV
         ? [

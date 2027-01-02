@@ -72,7 +72,7 @@ import { Excerpt, MatchCase, type Jump } from "./ArticleFind";
 import { capturePlace, type Position } from "../place";
 import { StudyReader, useStudyPreferences, type Sample } from "./Study";
 import { ShelfHistory } from "./ShelfHistory";
-import { ShelfSettings } from "./ShelfSettings";
+import { SettingsFrame, ShelfSettings } from "./ShelfSettings";
 import {
   ReadingMenu,
   EndChoices,
@@ -332,7 +332,12 @@ export function Shelf({
     tag?: string;
     find?: { query: string; sensitive: boolean };
     findOnShelf?: (query: string, sensitive: boolean) => void;
-    historyBack?: () => void;
+    section?: {
+      title: "History" | "Reading time" | "Article text";
+      content: React.ReactNode;
+      back: () => void;
+      backLabel: string;
+    };
     returnToArticle?: () => void;
     reader?: {
       article: Article;
@@ -383,7 +388,7 @@ export function Shelf({
       run: () => preferences.change({ mode: dark ? "Light" : "Dark" }),
     },
   ]);
-  const inSettings = current === "settings" || !!account?.historyBack;
+  const inSettings = current === "settings" || !!account?.section;
   const gear = useRef<HTMLButtonElement>(null);
   const mobileGear = useRef<HTMLButtonElement>(null);
   const [origin, setOrigin] = useState<"library" | "article">();
@@ -999,7 +1004,7 @@ export function Shelf({
     navigate(book, false, resume?.passage);
   }
   function settings() {
-    if (account?.historyBack) return navigate("settings");
+    if (account?.section) return navigate("settings");
     if (inSettings) return;
     suspend();
     setOrigin(active ? "article" : "library");
@@ -1239,16 +1244,27 @@ export function Shelf({
         {magazines.view}
       </>
     );
-  if (account?.historyBack)
+  if (account?.section)
     return (
       <>
         {tabs}
-        <ShelfHistory
-          articles={account.library}
-          records={account.records}
-          prefs={prefs}
-          back={account.historyBack}
-        />
+        {account.section.title === "History" ? (
+          <ShelfHistory
+            articles={account.library}
+            records={account.records}
+            prefs={prefs}
+            back={account.section.back}
+          />
+        ) : (
+          <SettingsFrame
+            preferences={preferences}
+            title={account.section.title}
+            back={account.section.back}
+            backLabel={account.section.backLabel}
+          >
+            {account.section.content}
+          </SettingsFrame>
+        )}
       </>
     );
   if (inSettings)
