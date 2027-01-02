@@ -711,13 +711,47 @@ See the [time zone tests](${origin}/review/${fixture.reviews[0].id}) for Tromsø
           .count())
       );
     };
+    // Check each paint on direct entry, not just the settled document. A
+    // thread or split pane flashing first is a regression even if it expands.
+    const checkEntry = async (tab, href, label) => {
+      await tab.addInitScript(() => {
+        window.reviewEntry = { ready: false, split: false };
+        const sample = () => {
+          const views = document.querySelector('[data-slot="review-views"]');
+          const conversation = document.querySelectorAll(
+            '[data-slot="thread-scroll-viewport"], [data-slot="v2-left-sidebar"]',
+          );
+          if (
+            [...conversation].some((node) => node.getClientRects().length) ||
+            (views && views.clientWidth !== innerWidth)
+          )
+            window.reviewEntry.split = true;
+          const line = document.querySelector('[data-slot="review-file"] [data-line]');
+          if (views?.clientWidth === innerWidth && line?.getClientRects().length)
+            window.reviewEntry.ready = true;
+          else requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await tab.goto(href);
+      const ready = await shows(tab);
+      await tab.waitForFunction(() => window.reviewEntry.ready, null, { timeout: 3000 });
+      check(label, ready && (await tab.evaluate(() => !window.reviewEntry.split)));
+    };
     // A clean profile opens the link as its first page, with the launch fragment.
     const cold = await page.context().browser().newContext();
     try {
       const tab = await cold.newPage();
       const launch = new URL(cli(["web", "--no-open"]).match(/https?:\/\/\S+/)[0]);
-      await tab.goto(url + launch.hash);
-      check("cold link shows the named document and code", await shows(tab));
+      await checkEntry(
+        tab,
+        url + launch.hash,
+        "cold link opens full width without flashing the conversation",
+      );
+      const phone = await cold.newPage();
+      await phone.setViewportSize({ width: 390, height: 740 });
+      await checkEntry(phone, short, "external short link opens directly in full view on a phone");
+      await phone.close();
       await cold.clearCookies();
       await tab.goto(short);
       await tab.getByText("This tab will reconnect", { exact: false }).waitFor({ timeout: 5000 });
