@@ -46,14 +46,13 @@ const NO_COMMENTS: readonly AgentCommentThread[] = [];
  */
 export function useGuidedReview(
   thread: Thread,
+  activeReviewId: string | null,
   /** The Review panel shows the guide. */
   shows: boolean,
   rightPanel: RightPanel,
   onNotice: (message: string | null) => void,
   comments: ReturnType<typeof createDocumentDrafts>,
 ) {
-  const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
-  const activeReviewId = selectedReviewId ?? thread.reviews[0]?.id ?? null;
   const drafts = useMemo(
     () => comments("guide:" + (activeReviewId ?? "")),
     [comments, activeReviewId],
@@ -259,7 +258,6 @@ export function useGuidedReview(
     unconfirmed,
     discard: drafts.discard,
     activeReviewId,
-    setSelectedReviewId,
     guidedReview: current?.review ?? null,
     guidedDiffs: current?.read.diffs ?? NO_DIFFS.diffs,
     // The first read of a review. A later read keeps the review on screen.

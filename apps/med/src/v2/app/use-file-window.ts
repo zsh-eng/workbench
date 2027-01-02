@@ -34,7 +34,7 @@ export interface ReadingFile {
 
 /** Reading a file covers exactly the page that opened it. Neither a file
  * nor a late read can follow the reader into a different thread. */
-export function useFileWindow(mode: MainMode, thread: string | null) {
+export function useFileWindow(mode: MainMode, thread: string | null, tab?: ReadingFile) {
   const [owner, setOwner] = useState({ mode, thread });
   const [request, setPicker] = useState<PickerSession | null>(null);
   const [symbols, setSymbols] = useState<SymbolScope | null>(null);
@@ -68,7 +68,8 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     if (!reading)
       trigger.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const current = reading && reading.source.kind !== "vault" ? reading : undefined;
+    const context = reading ?? tab;
+    const current = context && context.source.kind !== "vault" ? context : undefined;
     const source = current?.source ?? next.source;
     const label = current?.label ?? next.label;
     if (source?.kind === "vault") return;
@@ -94,6 +95,9 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
   function close() {
     if (location.pathname === "/file") history.replaceState(history.state, "", "/");
     setReading(undefined);
+    restore();
+  }
+  function restore() {
     const before = trigger.current;
     // The covered editor becomes visible again in this commit.
     requestAnimationFrame(() => {
@@ -114,6 +118,10 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     file: reading,
     symbols,
     close,
+    remember: (origin: HTMLElement) => {
+      trigger.current = origin;
+    },
+    restore,
     open,
     cancel: () => {
       if (symbols?.open) setSymbols({ ...symbols, open: false });

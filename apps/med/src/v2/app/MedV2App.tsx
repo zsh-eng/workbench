@@ -1,6 +1,14 @@
+import { useWorkspace } from "@/v2/app/use-workspace";
+import {
+  documentTarget,
+  panelTarget,
+  reviewTarget,
+  type Destination,
+} from "@/v2/app/workspace-tabs";
+import { workspacePicker } from "@/v2/app/WorkspaceTabs";
 import FileWindow from "@/v2/app/FileWindow";
 import { fileTarget } from "@/v2/behaviors/file-target";
-import { useFileWindow, type Picker } from "@/v2/app/use-file-window";
+import { useFileWindow, type Picker, type ReadingFile } from "@/v2/app/use-file-window";
 import { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { windowAction } from "@/v2/behaviors/window-keys";
 import { focusSidebarToggle } from "@/v2/effects/focus";
@@ -21,7 +29,7 @@ import { createPalettePlugins } from "@/v2/app/palette-plugins";
 import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
 import { PageView } from "@/v2/app/pages/PageView";
 import { UpdateNotice } from "@/v2/app/UpdateNotice";
-import type { MainMode, PageName, ReviewAs, RightPanel, SidebarView } from "@/v2/app/types";
+import type { MainMode, PageName, RightPanel, SidebarView } from "@/v2/app/types";
 import { useCompactWorkspace } from "./use-compact-workspace";
 import { useCustomPalettes } from "@/v2/app/use-custom-palettes";
 import { useNewThread } from "@/v2/app/use-new-thread";
@@ -63,8 +71,7 @@ export default function MedV2App() {
   // Keep the desktop layout when the window returns from a narrow split.
   const desktopList = useState(true);
   const compactList = useState(false);
-  const desktopPanel = useState(false);
-  const compactPanel = useState(false);
+
   // A link opens the document edge to edge, across resizes. Revealing the
   // thread list here leaves the normal desktop and phone layouts alone.
   const [requestedReview, setRequestedReview] = useState<{
@@ -78,28 +85,12 @@ export default function MedV2App() {
   const linkedList = useState(false);
   const [leftSidebarOpen, setLeftSidebarOpen] =
     requestedReview || pendingReviewId ? linkedList : compact ? compactList : desktopList;
-  const [preferredRight, setRightSidebarOpen] = compact ? compactPanel : desktopPanel;
-  const rightSidebarOpen = !!requestedReview || preferredRight;
-  const changeRightSidebar = (open: boolean) => {
-    if (!open) setRequestedReview(null);
-    setRightSidebarOpen(open);
-  };
-  const returnToThread = () => {
-    setPendingReviewId(null);
-    setRequestedReview(null);
-    if (compact) {
-      setLeftSidebarOpen(false);
-      setRightSidebarOpen(false);
-    } else setRightExpanded(false);
-  };
   const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
 
   const [summaryThread, setSummaryThread] = useState<string | null>(null);
-  const [rightPanel, setRightPanel] = useState<RightPanel>("changes");
-  const [reviewAs, setReviewAs] = useState<ReviewAs>("file");
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
-  if (rightExpandedWanted && !compact && !rightSidebarOpen) setRightExpanded(false);
+
   // The address can name a page (`/usage`) or a review (`/r/<code>`).
   const [mainMode, setMainMode] = useState<MainMode>(() =>
     modeOfPath(location.pathname, location.search),
@@ -180,6 +171,28 @@ export default function MedV2App() {
   // The list follows the host's threads; a new thread keeps the selection until its row is there.
   const [sidebar, dispatchSidebar] = useSidebarList(liveSidebarItems);
 
+  const activeThreadId = pendingReviewId ? null : sidebar.selectedId;
+  // No other thread stands in: while the selected thread is not in the list yet, none shows.
+  const activeThread: Thread | undefined = useMemo(
+    () => liveThreads.find((t) => t.id === activeThreadId),
+    [liveThreads, activeThreadId],
+  );
+  const workspace = useWorkspace(activeThread, compact);
+  const tab = workspace.active;
+  const rightSidebarOpen = !!requestedReview || workspace.visible;
+  if (rightExpandedWanted && !compact && !rightSidebarOpen) setRightExpanded(false);
+  const changeRightSidebar = (open: boolean) => {
+    if (!open) setRequestedReview(null);
+    workspace.show(open);
+  };
+  const returnToThread = () => {
+    setPendingReviewId(null);
+    setRequestedReview(null);
+    if (compact) {
+      setLeftSidebarOpen(false);
+      workspace.show(false);
+    } else setRightExpanded(false);
+  };
   // Resolve deep links once the thread list arrives, or reopen from archive.
   const deepLinkedThread = pendingReviewId
     ? liveThreads.find(
@@ -195,15 +208,14 @@ export default function MedV2App() {
     if (matchedReview) {
       setRequestedReview({ id: matchedReview.id, thread: thread.id, title: matchedReview.title });
       linkedList[1](false);
-      setReviewAs("file");
+
       setRightExpanded(false);
     } else setRequestedReview(null);
     dispatchSidebar({ type: "select", id: thread.id, awaited: !deepLinkedThread });
     setMainMode({ kind: "thread" });
     setSidebarView("threads");
     if (thread.reviews.length > 0) {
-      setRightPanel("review");
-      if (!compact || !matchedReview) setRightSidebarOpen(true);
+      workspace.open(reviewTarget(thread, matchedReview?.id), thread);
     }
   };
   if (deepLinkedThread) showLinkedThread(deepLinkedThread);
@@ -213,16 +225,17 @@ export default function MedV2App() {
   );
 
   // Do not show or mark an unrelated default thread read while resolving a link.
-  const activeThreadId = pendingReviewId ? null : sidebar.selectedId;
-  // No other thread stands in: while the selected thread is not in the list yet, none shows.
-  const activeThread: Thread | undefined = useMemo(
-    () => liveThreads.find((t) => t.id === activeThreadId),
-    [liveThreads, activeThreadId],
-  );
   if (requestedReview && activeThread && activeThread.id !== requestedReview.thread)
     setRequestedReview(null);
   useThreadEntry(activeThread?.id, shownPage);
-  const files = useFileWindow(mainMode, activeThreadId);
+  const currentFile =
+    rightSidebarOpen &&
+    !(compact && leftSidebarOpen) &&
+    mainMode.kind === "thread" &&
+    tab?.target.kind === "file"
+      ? tab.target.file
+      : undefined;
+  const files = useFileWindow(mainMode, activeThreadId, currentFile);
   const hasOpenThread = liveSidebarItems.some((item) => !item.archived);
 
   const canExpandRight =
@@ -308,13 +321,19 @@ export default function MedV2App() {
     vaultNotes,
     openVaultNote: showVaultNote,
     followNoteLink,
+    resolveLink,
     noteTriggerOptions,
-  } = useVaultNotes(setMainMode, rightSidebarOpen && rightPanel === "notes");
+  } = useVaultNotes(setMainMode, rightSidebarOpen && tab?.target.kind === "notes");
 
   const openVaultNote = (...args: Parameters<typeof showVaultNote>) => {
     if (compact) setLeftSidebarOpen(false);
     setPendingReviewId(null);
     setRequestedReview(null);
+    if (activeThread && mainMode.kind === "thread" && !files.file) {
+      const [vaultId, vaultName, path] = args;
+      openTab({ kind: "note", note: { vaultId, vaultName, path } });
+      return Promise.resolve();
+    }
     return showVaultNote(...args);
   };
   const openPalette = (pluginId?: string) => setPalette({ pluginId });
@@ -374,12 +393,50 @@ export default function MedV2App() {
     setLeftSidebarOpen((open) => !open);
     focusSidebarToggle();
   };
-  const showPanel = (panel: RightPanel, expand = false) => {
-    if (panel !== "review") setRequestedReview(null);
+  function openTab(target: Destination, expand = false) {
+    if (!activeThread) return;
+    if (requestedReview && (target.kind !== "review" || target.reviewId !== requestedReview.id)) {
+      setRequestedReview(null);
+      if (!compact) setRightExpanded(true);
+    }
     if (expand && !compact) setRightExpanded(true);
     if (compact) setLeftSidebarOpen(false);
-    setRightSidebarOpen(true);
-    setRightPanel(panel);
+    workspace.open(target);
+  }
+  function showPanel(panel: RightPanel) {
+    if (activeThread) openTab(panelTarget(activeThread, panel));
+  }
+  function openPull(url: string) {
+    if (activeThread) openTab(reviewTarget(activeThread, undefined, url));
+  }
+  function readFile(file: ReadingFile, origin?: HTMLElement) {
+    if (threadShown) {
+      if (origin) files.remember(origin);
+      openTab(documentTarget(file));
+    } else files.open(file, origin);
+  }
+  function closeTab(id: string) {
+    if (id === tab?.id) setRequestedReview(null);
+    if (workspace.tabs.length === 1) {
+      setRightExpanded(false);
+      if (tab?.target.kind === "file") files.restore();
+      focusSidebarToggle("right");
+    }
+    workspace.close(id);
+  }
+  const newTab = () => openPalette("workspace");
+  const workspaceControls = {
+    ...workspace,
+    close: closeTab,
+    open: openTab,
+    newTab,
+    select: (id: string) => {
+      if (requestedReview && id !== tab?.id) {
+        setRequestedReview(null);
+        if (!compact) setRightExpanded(true);
+      }
+      workspace.select(id);
+    },
   };
   const togglePanel = threadShown
     ? () => {
@@ -394,6 +451,31 @@ export default function MedV2App() {
         ? returnToThread
         : () => setRightExpanded((expanded) => !expanded)
       : undefined;
+
+  // CodeMirror binds Mod+Shift+K to deleteLine. Claim Med's file shortcut
+  // before an editor can change the document as a side effect of navigation.
+  useWindowEvent(
+    "keydown",
+    (event) => {
+      if (
+        (!event.metaKey && !event.ctrlKey) ||
+        !event.shiftKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== "k" ||
+        event.defaultPrevented ||
+        composing(event) ||
+        palette ||
+        files.picker?.open ||
+        files.symbols?.open ||
+        document.querySelector('dialog[open],[role="dialog"],[role="menu"]')
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) findFile("files");
+    },
+    { capture: true },
+  );
 
   useWindowEvent("keydown", (event) => {
     if (
@@ -433,7 +515,13 @@ export default function MedV2App() {
       case "resume-search":
         return run(resumeSearch);
       case "close-file":
-        return run(files.file ? closeFile : undefined);
+        return run(
+          files.file
+            ? closeFile
+            : threadShown && rightSidebarOpen && tab
+              ? () => closeTab(tab.id)
+              : undefined,
+        );
       case "symbols":
       case "files":
       case "content":
@@ -469,6 +557,14 @@ export default function MedV2App() {
           });
         if (rightExpanded || pendingReviewId) return run(returnToThread);
         if (threadShown && summaryOpen) return run(closeSummary);
+        if (
+          threadShown &&
+          rightSidebarOpen &&
+          tab &&
+          (tab.target.kind === "file" || tab.target.kind === "note") &&
+          target?.closest('[data-slot="v2-right-sidebar"]')
+        )
+          return run(() => closeTab(tab.id));
       }
     }
   });
@@ -496,8 +592,12 @@ export default function MedV2App() {
         compact,
         onFindFile: findFile,
         onResumeSearch: resumeSearch,
-        filePath: files.file?.path,
-        onCloseFile: files.file ? closeFile : undefined,
+        filePath: files.file?.path ?? currentFile?.path,
+        onCloseFile: files.file
+          ? closeFile
+          : currentFile && tab
+            ? () => closeTab(tab.id)
+            : undefined,
         history,
         rightSidebarOpen,
         rightExpanded,
@@ -542,7 +642,18 @@ export default function MedV2App() {
         onNewThread: () => begin(),
         onRestart: updateNotice.restart,
         customRootItems: customPalettes.rootItems,
-        customPlugins: customPalettes.scopePlugins,
+        customPlugins:
+          threadShown && activeThread
+            ? [
+                ...customPalettes.scopePlugins,
+                workspacePicker(
+                  activeThread,
+                  workspaceControls,
+                  () => findFile("files"),
+                  vaultNotes,
+                ),
+              ]
+            : customPalettes.scopePlugins,
       })
     : [];
 
@@ -572,7 +683,10 @@ export default function MedV2App() {
       )}
 
       {/* Right Workspace Area: 36px Top Bar + Main Canvas + Right Panel */}
-      <div {...stylex.props(styles.workspace, compact && leftSidebarOpen && styles.hidden)}>
+      <div
+        data-slot="workspace-area"
+        {...stylex.props(styles.workspace, compact && leftSidebarOpen && styles.hidden)}
+      >
         <WorkspaceBar
           leftSidebarOpen={leftSidebarOpen}
           onShowLeftSidebar={() => setLeftSidebarOpen(true)}
@@ -593,7 +707,9 @@ export default function MedV2App() {
           onOpenPalette={() => openPalette(undefined)}
           rightSidebarOpen={rightSidebarOpen}
           onRightSidebarOpenChange={changeRightSidebar}
-          rightPanel={rightPanel}
+          workspace={threadShown ? workspaceControls : undefined}
+          onOpenPull={openPull}
+          panelName={tab?.title ?? "workspace"}
           onRightPanelChange={showPanel}
           rightExpanded={rightExpanded}
           summaryOpen={summaryOpen}
@@ -601,15 +717,16 @@ export default function MedV2App() {
           onToggleRightExpanded={toggleExpansion}
         />
 
-        {(files.picker || files.symbols || files.file) && (
+        {(files.picker || (files.symbols && !currentFile) || files.file) && (
           <FileWindow
-            symbols={files.symbols}
+            activeFile={currentFile}
+            symbols={currentFile ? null : files.symbols}
             picker={files.picker}
             file={files.file}
             vaults={vaults}
             onOpen={(file) => {
               if (compact) setLeftSidebarOpen(false);
-              files.open(file);
+              readFile(file);
             }}
             onClose={closeFile}
             onCancel={files.cancel}
@@ -680,22 +797,22 @@ export default function MedV2App() {
               drafts={drafts}
               settingWrites={settingWrites}
               thread={activeThread}
-              onReadFile={files.open}
+              onReadFile={readFile}
               hidden={!workspaceVisible}
               rightSidebarOpen={rightSidebarOpen}
-              rightPanel={rightPanel}
-              rightExpanded={rightExpanded}
+              workspace={workspaceControls}
               summaryOpen={summaryOpen}
               onCloseSummary={closeSummary}
-              onSelectRightPanel={showPanel}
-              reviewAs={reviewAs}
-              onReviewAs={setReviewAs}
+              rightExpanded={rightExpanded}
+              symbols={currentFile ? files.symbols : null}
+              cancelPicker={files.cancel}
+              vaults={vaults}
+              resolveLink={resolveLink}
               noteTriggerOptions={noteTriggerOptions}
               vaultNotes={vaultNotes}
               onOpenVaultNote={openVaultNote}
               onOpenObsidianPalette={() => openPalette("obsidian")}
               onFork={fork}
-              requestedReview={requestedReview}
               onNotice={setStatusNotice}
             />
           )}

@@ -1,3 +1,4 @@
+import type { ReadingPosition } from "@/web/data/reading-position";
 import { isMarkdownPath, isBrowseFile, type FileRead } from "@/shared/local-file";
 import { SymbolPicker } from "@/web/components/SymbolPicker";
 import { useViewSetting, viewSettings } from "@/web/data/view-settings";
@@ -35,6 +36,8 @@ interface FileWindowProps {
   picker: PickerSession | null;
   symbols: SymbolScope | null;
   file?: ReadingFile & { revision: number };
+  activeFile?: ReadingFile;
+  place?: ReadingPosition;
   vaults: readonly Vault[];
   onOpen: (file: ReadingFile) => void;
   onClose: () => void;
@@ -50,7 +53,14 @@ export default function FileWindow(props: FileWindowProps) {
       ) : (
         props.symbols && <FindSymbols {...props} api={api} symbols={props.symbols} />
       )}
-      {props.picker && <FindFile {...props} picker={props.picker} api={api} />}
+      {props.picker && (
+        <FindFile
+          {...props}
+          file={props.file ?? (props.activeFile && { ...props.activeFile, revision: 0 })}
+          picker={props.picker}
+          api={api}
+        />
+      )}
     </>
   );
 }
@@ -143,6 +153,7 @@ function FindSymbols({
 
 function FileReader({
   onClose,
+  place,
   file,
   api,
   symbols,
@@ -189,26 +200,33 @@ function FileReader({
         .querySelector<HTMLElement>('[data-slot="file-reader"] .med-md-scroll')
         ?.focus({ preventScroll: true });
   }, []);
-  useWindowEvent("keydown", (event) => {
-    if (
-      (!find.current && (!navigation.current || result.file?.kind !== "text")) ||
-      event.defaultPrevented ||
-      !primaryKey(event) ||
-      event.altKey ||
-      event.shiftKey ||
-      event.key.toLowerCase() !== "f" ||
-      composing(event) ||
-      !document.querySelector('[data-slot="file-reader"]')?.checkVisibility() ||
-      document.querySelector('[role="dialog"], [role="menu"]')
-    )
-      return;
-    event.preventDefault();
-    if (find.current) find.current();
-    else navigation.current?.("/");
-  });
+  useWindowEvent(
+    "keydown",
+    (event) => {
+      if (
+        (place &&
+          !document.activeElement?.closest('[data-slot="file-reader"]') &&
+          document.querySelector("main")?.checkVisibility()) ||
+        (!find.current && (!navigation.current || result.file?.kind !== "text")) ||
+        event.defaultPrevented ||
+        !primaryKey(event) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "f" ||
+        composing(event) ||
+        !document.querySelector('[data-slot="file-reader"]')?.checkVisibility() ||
+        document.querySelector('[role="dialog"], [role="menu"]')
+      )
+        return;
+      event.preventDefault();
+      if (find.current) find.current();
+      else navigation.current?.("/");
+    },
+    { capture: true },
+  );
   return (
     <section
-      ref={focusWhenShown}
+      ref={place ? focusWorkspaceFile : focusWhenShown}
       tabIndex={-1}
       data-slot="file-reader"
       aria-label={path}
@@ -218,6 +236,7 @@ function FileReader({
         <Suspense fallback={null}>
           <LiveMarkdown
             file={result.file}
+            place={place}
             line={line}
             close={onClose}
             follow={(target, syntax) => {
@@ -248,7 +267,11 @@ function FileReader({
               : undefined
           }
           path={path}
-          line={line}
+          initialScrollTop={place?.top}
+          onScrollPosition={(top) => {
+            place?.remember(top);
+          }}
+          line={place?.top === undefined ? line : undefined}
           endLine={file.endLine}
           sourceLabel={label}
           onOpenFile={(next, where) => onOpen({ source, label, path: next, line: where })}
@@ -283,3 +306,7 @@ const styles = stylex.create({
     outlineStyle: "none",
   },
 });
+
+function focusWorkspaceFile(node: HTMLElement | null) {
+  if (!document.activeElement?.closest('[role="tablist"]')) node?.focus({ preventScroll: true });
+}

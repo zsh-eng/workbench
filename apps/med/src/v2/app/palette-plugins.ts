@@ -244,6 +244,13 @@ export function createPalettePlugins({
   if (threadShown)
     view.push(
       {
+        id: "new-tab",
+        icon: "plus",
+        title: "New tab",
+        opens: "workspace",
+        keywords: "workspace review file note changes",
+      },
+      {
         id: "show-review",
         title: "Show Review",
         icon: "review",

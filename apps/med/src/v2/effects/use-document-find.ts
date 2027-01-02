@@ -1,4 +1,6 @@
+import type { ReadingPosition, DocumentSearch } from "@/web/data/reading-position";
 import {
+  useState,
   useCallback,
   useLayoutEffect,
   useRef,
@@ -356,4 +358,16 @@ export function useDocumentFind(
   }, [scrollerRef, finds, run]);
 
   return run;
+}
+
+export function useDocumentSearch(place?: ReadingPosition) {
+  const [find, setFind] = useState<DocumentSearch>(() =>
+    place?.search
+      ? { ...place.search, asked: 0, go: 0 }
+      : { open: false, query: "", options: {}, from: 0, go: 0, asked: 0 },
+  );
+  useLayoutEffect(() => {
+    place?.rememberSearch(find);
+  }, [place, find]);
+  return [find, setFind] as const;
 }

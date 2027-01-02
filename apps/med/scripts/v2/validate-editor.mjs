@@ -1,10 +1,9 @@
-import { readFile, writeFile, copyFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function editor({ page, check, world, out, openNotes, row }) {
   page.setDefaultTimeout(9000);
   const path = join(world.home, "notes", "Harbour list.md");
-  await copyFile("public/icons/app-192.png", join(world.home, "notes", "harbour.png"));
   const draft = [
     "# Harbour list",
     "",
@@ -133,7 +132,7 @@ export async function editor({ page, check, world, out, openNotes, row }) {
     (await saved(external)) && (await live.getByText("Next crossing at noon!").isVisible()),
   );
   await capture("conflict");
-  await row("Forgiving station search").click();
+  await row("Daylight saving times").click();
   await live.waitFor({ state: "detached" });
   await open();
   check(

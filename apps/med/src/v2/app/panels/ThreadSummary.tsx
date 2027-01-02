@@ -27,6 +27,7 @@ interface ThreadSummaryProps {
   agents: Agent[];
   activeAgent?: string;
   onOpenAgent: (id: string) => void;
+  onOpenPull: (url: string) => void;
   onOpenChanges: () => void;
   onClose: (restoreFocus?: boolean) => void;
   agentLabel: string;
@@ -55,6 +56,7 @@ export function ThreadSummary({
   activeAgent,
   onOpenAgent,
   onOpenChanges,
+  onOpenPull,
   onClose,
   thread,
   agentLabel,
@@ -212,7 +214,7 @@ export function ThreadSummary({
               label={pull.title}
               detail={pull.detail}
               onOpen={() => {
-                window.open(pull.url, "_blank", "noopener,noreferrer");
+                onOpenPull(pull.url);
               }}
             />
           ))}

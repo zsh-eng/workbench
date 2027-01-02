@@ -2,7 +2,7 @@ import { fileRecovery, noteRecovery } from "./validate-note-recovery.mjs";
 
 // Real interactions in the validator's generated world. Hold the worker
 // download to separate reading the patch from adding syntax and controls.
-export async function stability({ page, check, origin }) {
+export async function stability({ page, panel, check, origin }) {
   const button = (name) => page.getByRole("button", { name, exact: true }).first();
   const gate = Promise.withResolvers();
   const highlight = "**/highlights-*.js";
@@ -34,7 +34,7 @@ export async function stability({ page, check, origin }) {
       .first()
       .click();
     await page.setViewportSize({ width: 390, height: 844 });
-    await button("Review").click();
+    await panel("Review").click();
     const readable = first.locator('[data-slot="plain-diff"]');
     await readable.waitFor({ timeout: 7000 });
     const height = await first.evaluate((el) => el.offsetHeight);

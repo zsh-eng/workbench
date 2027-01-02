@@ -205,7 +205,7 @@ export const modes = {
 };
 export const offered = [codexChoices.model, codexChoices.effort, modes];
 
-export async function agentSettings({ page, check, row }) {
+export async function agentSettings({ page, panel, check, row }) {
   const gate = Promise.withResolvers();
   const slow = Promise.withResolvers();
   const modeChange = Promise.withResolvers();
@@ -573,7 +573,7 @@ export async function agentSettings({ page, check, row }) {
     await settle(page);
   };
   await page.setViewportSize(phone);
-  await page.locator('button[aria-label="Review"][aria-pressed]').click();
+  await panel("Review").click();
   await editor.waitFor({ state: "hidden" });
   const documentView = page.locator('[data-slot="review-file"] [data-slot="document-scroller"]');
   await documentView.waitFor();

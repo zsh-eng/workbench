@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useRef, useState } from "react";
 import type { Thread } from "@/shared/threads";
+import { WorkspaceTabs, type WorkspaceControls } from "@/v2/app/WorkspaceTabs";
 import { safeHttpUrl } from "@/v2/app/daemon-adapter";
 import type { MainMode, RightPanel } from "@/v2/app/types";
 import { focusMenu, menuKey } from "@/v2/primitives/menu-keys";
@@ -8,15 +9,9 @@ import { useDocumentEvent, useWindowEvent } from "@/v2/effects/use-event";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
-import { V2Icon, type V2IconName } from "@/v2/theme/icons";
+import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
-
-const RIGHT_PANELS: readonly { id: RightPanel; icon: V2IconName; label: string }[] = [
-  { id: "review", icon: "review", label: "Review" },
-  { id: "changes", icon: "changes", label: "Changes" },
-  { id: "notes", icon: "files", label: "Notes" },
-];
 
 interface WorkspaceBarProps {
   leftSidebarOpen: boolean;
@@ -37,7 +32,9 @@ interface WorkspaceBarProps {
   onToggleSummary?: () => void;
   rightSidebarOpen: boolean;
   onRightSidebarOpenChange: (open: boolean) => void;
-  rightPanel: RightPanel;
+  panelName: string;
+  workspace?: WorkspaceControls;
+  onOpenPull: (url: string) => void;
   onRightPanelChange: (panel: RightPanel) => void;
   /** The open panel fills the workspace and the thread is out of view. */
   rightExpanded: boolean;
@@ -70,7 +67,9 @@ export function WorkspaceBar({
   onToggleSummary,
   rightSidebarOpen,
   onRightSidebarOpenChange,
-  rightPanel,
+  panelName,
+  workspace,
+  onOpenPull,
   onRightPanelChange,
   rightExpanded,
   onToggleRightExpanded,
@@ -82,7 +81,6 @@ export function WorkspaceBar({
       : previous
         ? "Back to previous page"
         : "Back to thread";
-  const panelName = RIGHT_PANELS.find((panel) => panel.id === rightPanel)?.label.toLowerCase();
   const [menuState, setMenuState] = useState<{
     kind: "repo" | "branch";
     threadId: string;
@@ -129,7 +127,6 @@ export function WorkspaceBar({
   const openChanges = () => {
     closeMenu();
     onRightPanelChange("changes");
-    onRightSidebarOpenChange(true);
   };
 
   const repoPath = activeThread?.checkout ?? activeThread?.repository?.path;
@@ -155,7 +152,7 @@ export function WorkspaceBar({
     >
       {!leftSidebarOpen && <SidebarToggle open={false} onToggle={onShowLeftSidebar} />}
 
-      {file ? (
+      {workspace && rightExpanded ? null : file ? (
         <div {...stylex.props(styles.crumbs)}>
           <IconButton shape="pill" aria-label="Close file" keys="Escape" onClick={onCloseFile}>
             <V2Icon name="arrow-left" size={14} />
@@ -253,7 +250,7 @@ export function WorkspaceBar({
         </div>
       )}
 
-      <div {...stylex.props(styles.tools)}>
+      <div {...stylex.props(styles.tools, !!workspace && rightExpanded && styles.fullTools)}>
         {statusNotice && (
           <Button
             variant="ghost"
@@ -268,6 +265,7 @@ export function WorkspaceBar({
         )}
         <IconButton
           shape="pill"
+          xstyle={styles.optional}
           aria-label="Open command palette"
           title="Command palette"
           keys="Mod+K"
@@ -288,37 +286,23 @@ export function WorkspaceBar({
             <V2Icon name="inspector" size={15} />
           </IconButton>
         )}
-        {/* The panels, side by side in one ring; the open one is filled. A page has none. */}
-        {!file && mainMode.kind !== "page" && (
-          <div role="group" aria-label="Panels" {...stylex.props(styles.panels)}>
-            {RIGHT_PANELS.map((panel) => {
-              const active = rightSidebarOpen && rightPanel === panel.id;
-              return (
-                <IconButton
-                  key={panel.id}
-                  aria-label={panel.label}
-                  keys={
-                    panel.id === "review" ? "Alt+1" : panel.id === "changes" ? "Alt+2" : undefined
-                  }
-                  aria-pressed={active}
-                  active={active}
-                  xstyle={styles.panelToggle}
-                  onClick={() => {
-                    if (active) {
-                      onRightSidebarOpenChange(false);
-                    } else {
-                      onRightPanelChange(panel.id);
-                      onRightSidebarOpenChange(true);
-                    }
-                  }}
-                >
-                  <V2Icon name={panel.icon} size={15} />
-                </IconButton>
-              );
-            })}
-          </div>
+        {workspace && !rightSidebarOpen && (
+          <IconButton
+            xstyle={styles.add}
+            shape="pill"
+            aria-label="New tab"
+            onClick={workspace.newTab}
+          >
+            <V2Icon name="plus" size={16} />
+          </IconButton>
         )}
-        {/* As classic Med's pane: the open panel takes the whole workspace, then gives it back. */}
+      </div>
+      {workspace && rightSidebarOpen && (
+        <div {...stylex.props(styles.strip, rightExpanded && styles.stripFull)}>
+          <WorkspaceTabs workspace={workspace} id="workspace-content" />
+        </div>
+      )}
+      <div {...stylex.props(styles.end)}>
         {onToggleRightExpanded && (
           <IconButton
             shape="pill"
@@ -331,11 +315,10 @@ export function WorkspaceBar({
             <V2Icon name={rightExpanded ? "restore" : "expand"} size={15} />
           </IconButton>
         )}
-        {!file && mainMode.kind !== "page" && (
+        {workspace && (
           <IconButton
             shape="pill"
             data-slot="right-panel-toggle"
-            xstyle={styles.rightToggle}
             keys="Mod+Shift+B"
             aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
             onClick={() => onRightSidebarOpenChange(!rightSidebarOpen)}
@@ -443,7 +426,7 @@ export function WorkspaceBar({
                   xstyle={styles.menuItem}
                   onClick={() => {
                     setMenuState(null);
-                    window.open(pullUrl, "_blank", "noopener,noreferrer");
+                    onOpenPull(pullUrl);
                   }}
                 >
                   <V2Icon name="pr" size={13} xstyle={styles.menuIcon} />
@@ -479,7 +462,6 @@ const short = "@container (max-width: 365px)";
 const minimal = "@container (max-width: 289px)";
 const tiny = "@container (max-width: 178px)";
 const menuInset = "4px";
-const panelInset = "2px";
 const styles = stylex.create({
   // Level with the sidebar's top row. The hairline at its foot is a shadow.
   bar: {
@@ -551,10 +533,12 @@ const styles = stylex.create({
   },
   repoIcon: { display: { default: "none", [tiny]: "block" } },
   repoName: { display: { default: "block", [tiny]: "none" } },
+  optional: { display: { default: "inline-flex", "@container (max-width: 215px)": "none" } },
+  add: { display: { default: "inline-flex", [tiny]: "none" } },
   branch: {
     color: tokens.muted,
     fontWeight: 450,
-    display: { default: "inline-flex", "@container (max-width: 152px)": "none" },
+    display: { default: "inline-flex", "@container (max-width: 245px)": "none" },
     minWidth: 28,
     transform: "none",
   },
@@ -603,11 +587,19 @@ const styles = stylex.create({
     color: tokens.text,
   },
   menuIcon: { color: tokens.muted, flexShrink: 0 },
-  // The bar's end. The ring is 8px from the buttons before it and 12px from
-  // the one after it, as in classic Med.
-  // At the smallest widths the palette carries the individual panel
-  // commands. Keep the panel switch itself so there is always a way back.
-  rightToggle: { display: { default: "inline-flex", [narrow]: "none", [minimal]: "inline-flex" } },
+  end: { display: "flex", gap: 2, alignItems: "center", flexShrink: 0 },
+  fullTools: { paddingLeft: 0, marginLeft: 0 },
+  strip: {
+    display: "flex",
+    alignItems: "center",
+    minWidth: 0,
+    height: "100%",
+    flexShrink: 0,
+    width:
+      "max(85px, calc(var(--med-pane-width, 50cqw) - 64px - max(8px, calc(var(--med-titlebar-right) + 4px))))",
+    boxShadow: `inset 1px 0 0 ${tokens.line}`,
+  },
+  stripFull: { flex: "1", width: "auto", boxShadow: "none" },
   tools: {
     display: "flex",
     alignItems: "center",
@@ -630,20 +622,5 @@ const styles = stylex.create({
     fontSize: 12.5,
     fontWeight: 450,
     color: tokens.muted,
-  },
-  panels: {
-    display: { default: "flex", [minimal]: "none" },
-    gap: 2,
-    padding: panelInset,
-    marginLeft: 6,
-    marginRight: { default: 10, [narrow]: 0 },
-    borderRadius: radius.panels,
-    boxShadow: `inset 0 0 0 1px ${tokens.line}`,
-  },
-  panelToggle: {
-    transform: "none",
-    width: 30,
-    height: 28,
-    borderRadius: `calc(${radius.panels} - ${panelInset})`,
   },
 });

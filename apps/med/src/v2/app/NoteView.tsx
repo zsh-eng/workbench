@@ -1,3 +1,4 @@
+import type { ReadingPosition } from "@/web/data/reading-position";
 import { LoadingText } from "@/v2/primitives/LoadingText";
 import { lazy, Suspense, useState } from "react";
 import type { DocumentDrafts } from "@/v2/behaviors/document-drafts";
@@ -10,6 +11,8 @@ import { tokens } from "@/v2/theme/tokens.stylex";
 
 const LiveMarkdown = lazy(() => import("@/web/components/LiveMarkdown"));
 interface NoteViewProps {
+  place?: ReadingPosition;
+  alone?: boolean;
   drafts: DocumentDrafts;
   close: () => void;
   note: Extract<MainMode, { kind: "note" }>;
@@ -23,8 +26,20 @@ interface NoteViewProps {
  * contents sidebar, ⌘F find, vault images, [[wikilinks]], and inline footnote
  * comments written back to the note on disk.
  */
-export function NoteView({ note, drafts, close, onFollowLink, onNotice }: NoteViewProps) {
-  const [comments, setComments] = useState(false);
+export function NoteView({
+  alone = true,
+  note,
+  place,
+  drafts,
+  close,
+  onFollowLink,
+  onNotice,
+}: NoteViewProps) {
+  const [comments, setComments] = useState(place?.showingComments ?? false);
+  function showComments(value: boolean) {
+    place?.showComments(value);
+    setComments(value);
+  }
   const file = useNoteFile(note, onNotice);
   if (file.failure !== undefined) {
     return (
@@ -48,10 +63,11 @@ export function NoteView({ note, drafts, close, onFollowLink, onNotice }: NoteVi
         <Suspense fallback={null}>
           <LiveMarkdown
             file={file.file}
+            place={place}
             close={close}
             write={file.save}
             follow={(target, syntax) => void onFollowLink(note, target, syntax)}
-            onComments={() => setComments(true)}
+            onComments={() => showComments(true)}
           />
         </Suspense>
       ) : (
@@ -60,7 +76,7 @@ export function NoteView({ note, drafts, close, onFollowLink, onNotice }: NoteVi
             type="button"
             {...stylex.props(styles.edit)}
             disabled={file.saving}
-            onClick={() => setComments(false)}
+            onClick={() => showComments(false)}
           >
             Edit note
           </button>
@@ -69,7 +85,9 @@ export function NoteView({ note, drafts, close, onFollowLink, onNotice }: NoteVi
             markdown={file.text}
             drafts={drafts}
             vaultDocument={file.vaultDocument}
-            takesFind
+            place={place?.comments}
+            takesFind={alone}
+            focusOnOpen
             onChange={file.change}
             onWikiLink={(target) => void onFollowLink(note, target)}
           />

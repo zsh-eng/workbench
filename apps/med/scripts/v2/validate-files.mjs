@@ -21,15 +21,20 @@ export async function files({ page, world, origin, check, panel, dialog, count }
   const selected = page.locator('[data-slot="sidebar-row"][aria-selected=true]');
   await selected.focus();
   await key("Alt+1");
-  check("Option 1 opens Review", (await panel("Review").getAttribute("aria-pressed")) === "true");
+  check("Option 1 opens Review", await panel("Review").isActive());
   await key("Alt+2");
-  check("Option 2 opens Changes", (await panel("Changes").getAttribute("aria-pressed")) === "true");
+  check("Option 2 opens Changes", await panel("Changes").isActive());
   await button("New").click();
   await task.fill("Confirm the departure time before sending.");
   await task.evaluate((el) => el.setSelectionRange(8, 21));
   const draft = path();
   const verifyDraft = async () => {
     await task.waitFor();
+    await page
+      .waitForFunction((el) => el === document.activeElement, await task.elementHandle(), {
+        timeout: 1000,
+      })
+      .catch(() => {});
     return (
       (await task.evaluate(
         (el) =>
@@ -462,7 +467,7 @@ export async function files({ page, world, origin, check, panel, dialog, count }
     "a named Markdown link reads the same worktree",
     (await reader.getAttribute("aria-label")) === "src/stations.ts",
   );
-  await button("Close file").click();
+  await button("Close stations.ts").click();
   await source.waitFor();
   // The fixture's agent creates a new file after the checkout was listed.
   await writeFile(join(world.sessions.glossary.cwd, "src/flags.ts"), "export const safe = true;\n");
