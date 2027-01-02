@@ -1,3 +1,4 @@
+import type { ReadingPosition } from "@/web/data/reading-position";
 import { LoadingText } from "@/v2/primitives/LoadingText";
 import type { AgentMessage } from "@/shared/agent-inbox";
 import { reviewPath } from "@/shared/review-link";
@@ -21,6 +22,7 @@ const VIEWS: readonly { id: ReviewAs; label: string }[] = [
 ];
 
 interface ReviewPanelProps {
+  place?: ReadingPosition;
   comments?: ReturnType<typeof createDocumentDrafts>;
   review: GuidedReview;
   /** The review as its file: read only while `as` is `file`. */
@@ -157,6 +159,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
         <FileView
           key={props.review.activeReviewId}
           reviewId={props.review.activeReviewId}
+          place={props.place}
           comments={props.comments}
           failure={file.failure}
           text={file.text}
@@ -180,6 +183,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
  * draws again, which it does for each part of an agent's answer.
  */
 const FileView = memo(function FileView({
+  place,
   reviewId,
   comments,
   failure,
@@ -190,6 +194,7 @@ const FileView = memo(function FileView({
   alone,
 }: Pick<ReviewFileView, "failure" | "text" | "diffs" | "diffsLoading" | "change"> & {
   /** The thread has no review. */
+  place?: ReadingPosition;
   reviewId: string | null;
   comments?: ReviewPanelProps["comments"];
   alone: boolean;
@@ -212,6 +217,7 @@ const FileView = memo(function FileView({
     <div data-slot="review-file" {...stylex.props(styles.file)}>
       <DocumentView
         markdown={text}
+        place={place}
         drafts={comments?.("review:" + reviewId)}
         diffs={diffs}
         diffsLoading={diffsLoading}

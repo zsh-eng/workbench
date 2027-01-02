@@ -18,6 +18,8 @@ import { MermaidDiagram } from "@/v2/theme/diagram";
 import { useCodeTokens } from "@/v2/primitives/markdown/use-code-tokens";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { V2Icon } from "@/v2/theme/icons";
+import { descriptionImageUrl } from "@/web/data/live-pull-request";
+import { medLink } from "@/v2/behaviors/med-link";
 import { text } from "@/v2/theme/shared";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
@@ -47,6 +49,7 @@ export interface NodeContext {
   wideTables?: boolean;
   tableSource?: string;
   /** The thread that is open: its words are marked more. */
+  pullDescription?: string;
   activeComment?: string;
 }
 
@@ -83,7 +86,10 @@ function imageUrl(raw: string, vaultDocument: string | undefined): string | unde
 function image(node: MarkdownElement, key: number, context: NodeContext): ReactNode {
   const raw = String(node.properties.src ?? "");
   const alt = String(node.properties.alt ?? "");
-  const url = imageUrl(raw, context.vaultDocument);
+  const url =
+    context.pullDescription && /^https?:\/\//i.test(raw)
+      ? descriptionImageUrl(context.pullDescription, raw)
+      : imageUrl(raw, context.vaultDocument);
   if (!url)
     return (
       <span
@@ -117,12 +123,13 @@ function link(node: MarkdownElement, key: number, context: NodeContext): ReactNo
   const inside = renderNodes(node.children, { ...context, insideLink: true });
   const id = node.properties.id ? context.idPrefix + String(node.properties.id) : undefined;
   // Raw HTML never renders, and only these schemes leave the window.
-  if (/^(https?:|mailto:)/i.test(href))
+  const internal = typeof location !== "undefined" && medLink(href, location.origin);
+  if (internal || /^(https?:|mailto:)/i.test(href))
     return (
       <a
         key={key}
         href={href}
-        target="_blank"
+        target={internal ? undefined : "_blank"}
         rel="noopener noreferrer"
         {...stylex.props(styles.link)}
       >
@@ -316,7 +323,11 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
             : tagName === "h3"
               ? styles.pageHeading3
               : styles.pageHeading4;
-      return plain(tagName, [styles.heading, level, row && page], { id });
+      return plain(
+        tagName,
+        [styles.heading, level, row && page, row && tagName === "h1" && text.documentTitle],
+        { id },
+      );
     }
     case "ul":
     case "ol": {
@@ -468,7 +479,7 @@ const styles = stylex.create({
   heading4: { fontSize: 13.5, color: tokens.muted },
 
   // A page's headings: a title, a section, a part.
-  pageHeading1: { fontSize: 30, lineHeight: "38px", fontWeight: 620, scrollMarginTop: 32 },
+  pageHeading1: { scrollMarginTop: 32 },
   pageHeading2: {
     fontSize: 19,
     lineHeight: "28px",

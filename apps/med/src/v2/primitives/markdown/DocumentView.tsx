@@ -1,3 +1,4 @@
+import type { ReadingPosition } from "@/web/data/reading-position";
 import { replyKey, type DocumentDrafts } from "@/v2/behaviors/document-drafts";
 import { primaryKey } from "@/v2/theme/keys";
 import { composing } from "@/v2/effects/keyboard";
@@ -33,7 +34,12 @@ import {
   earlierPlaces,
   type SelectedWords,
 } from "@/v2/behaviors/selection-comment";
-import { NO_PROSE, useDocumentFind, type ProseMatches } from "@/v2/effects/use-document-find";
+import {
+  NO_PROSE,
+  useDocumentSearch,
+  useDocumentFind,
+  type ProseMatches,
+} from "@/v2/effects/use-document-find";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { CodeWorkers } from "@/v2/primitives/code/CodeWorkers";
 import { Block, openLink } from "@/v2/primitives/markdown/Block";
@@ -99,6 +105,7 @@ export function DocumentView({
   diffs,
   diffsLoading = false,
   takesFind = false,
+  place,
   focusOnOpen = false,
   drafts,
   vaultDocument,
@@ -124,6 +131,7 @@ export function DocumentView({
   /** ⌘F opens this page's find also when the reader is not in the page. */
   takesFind?: boolean;
   /** Let the keyboard scroll a directly opened document without a click. */
+  place?: ReadingPosition;
   focusOnOpen?: boolean;
   drafts?: DocumentDrafts;
   vaultDocument?: string;
@@ -139,7 +147,9 @@ export function DocumentView({
       }),
     [markdown, kind, wikiLinks, diffs],
   );
-  const [opened, setOpened] = useState<string | undefined>(() => drafts?.active(page.threads));
+  const [opened, setOpened] = useState<string | undefined>(
+    () => drafts?.active(page.threads) ?? place?.comment,
+  );
   // The thread that closed last: its line takes the focus back.
   const [closed, setClosed] = useState<string>();
   const [current, setCurrent] = useState<string>();
@@ -147,10 +157,11 @@ export function DocumentView({
   const attachScroller = useCallback(
     (node: HTMLDivElement | null) => {
       scroller.current = node;
+      if (node && place?.top) node.scrollTop = place.top;
       if (node && focusOnOpen && document.activeElement === document.body)
         node.focus({ preventScroll: true });
     },
-    [focusOnOpen],
+    [focusOnOpen, place],
   );
   // The words that the reader selected in one block, and then the comment
   // that the reader writes on them. Neither is in the file yet.
@@ -177,11 +188,13 @@ export function DocumentView({
   // The thread that find opened for a match: the focus stays in the find bar.
   const [foundThread, setFoundThread] = useState<string>();
   const open = (id: string | undefined) => {
+    place?.rememberComment(id);
     setOpened(id);
     setClosed(undefined);
     setFoundThread(undefined);
   };
   const close = (id: string) => {
+    place?.rememberComment();
     setOpened(undefined);
     setClosed(id);
   };
@@ -193,18 +206,7 @@ export function DocumentView({
   const root = useRef<HTMLDivElement>(null);
   // The reader's last press was in this page: ⌘F is this page's.
   const inside = useRef(false);
-  const [find, setFind] = useState<{
-    open: boolean;
-    query: string;
-    options: FindOptions;
-    /** The match that the reader stepped to. Before a step: the first one from the row `from`. */
-    hit?: number;
-    from: number;
-    /** Counts the reader's moves: the page goes to the match for each. */
-    go: number;
-    /** Counts the times that the bar took the focus. */
-    asked: number;
-  }>({ open: false, query: "", options: {}, from: 0, go: 0, asked: 0 });
+  const [find, setFind] = useDocumentSearch(place);
   const read = useMemo(
     () => (find.open ? findPattern(find.query, find.options) : null),
     [find.open, find.query, find.options],
@@ -304,7 +306,7 @@ export function DocumentView({
     const focus = document.activeElement;
     if (view.contains(focus)) return true;
     // The reader's last press was on the page's words, which take no focus.
-    return takesFind || (inside.current && (!focus || focus === document.body));
+    return takesFind || (inside.current && (!focus || focus.contains(view)));
   };
   useWindowEvent(
     "keydown",
@@ -511,6 +513,7 @@ export function DocumentView({
     >
       {find.open && (
         <DocumentFind
+          focus={find.asked > 0}
           key={find.asked}
           query={find.query}
           options={find.options}
@@ -585,7 +588,10 @@ export function DocumentView({
           if (!(event.target instanceof Element && event.target.closest(MARGIN_SLOT)))
             readSelection();
         }}
-        onScroll={follow}
+        onScroll={(e) => {
+          place?.remember(e.currentTarget.scrollTop);
+          follow();
+        }}
         {...stylex.props(styles.scroller)}
       >
         <div {...stylex.props(styles.column)}>

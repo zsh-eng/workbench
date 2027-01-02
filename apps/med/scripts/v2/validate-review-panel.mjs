@@ -16,7 +16,7 @@ async function until(read, ms = 6000) {
   }
 }
 
-export async function reviewPanelChecks({ page, check, world, requests, out }) {
+export async function reviewPanelChecks({ panel: pressed, page, check, world, requests, out }) {
   const panel = page.locator('[data-slot="v2-right-sidebar"]');
   const view = panel.locator('[data-slot="review-file"] [data-slot="document-view"]');
   await view.waitFor();
@@ -277,7 +277,7 @@ export async function reviewPanelChecks({ page, check, world, requests, out }) {
     return element.scrollTop;
   });
   await settle(200);
-  const pressed = (name) => page.locator(`button[aria-pressed][aria-label="${name}"]`);
+
   await pressed("Changes").click();
   await settle(300);
   const from = Date.now();
@@ -295,11 +295,10 @@ export async function reviewPanelChecks({ page, check, world, requests, out }) {
   await view.waitFor();
   const afterPanel = await scroller.evaluate((element) => element.scrollTop);
   const read = await until(() => view.getByText("Written on the 2nd try, yes").count());
-  // The pressed panel's button closes the panel, and opens it again.
-  await pressed("Review").click();
+  await page.keyboard.press("Meta+Shift+b");
   await settle(300);
   const closed = await panel.isVisible();
-  await pressed("Review").click();
+  await page.keyboard.press("Meta+Shift+b");
   await view.waitFor();
   const afterClose = await scroller.evaluate((element) => element.scrollTop);
   const open = await view.locator(`[data-comment-thread="${thread}"][data-active]`).count();

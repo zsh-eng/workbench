@@ -20,8 +20,7 @@ async function until(read, ms = 12000) {
 export async function changesPanelChecks({ page, check, row, panel, out }) {
   await row("Forgiving station search").click();
   await settle(800);
-  if ((await panel("Changes").getAttribute("aria-pressed")) === "true")
-    await panel("Review").click();
+  if (await panel("Changes").isActive()) await panel("Review").click();
   // The panel asks the host for the working diff of the thread's checkout.
   const asked = page
     .waitForRequest(

@@ -7,6 +7,7 @@ interface BlockProps {
   idPrefix: string;
   wikiLinks: boolean;
   fileLinks: boolean;
+  pullDescription?: string;
   vaultDocument: string | undefined;
   /** The block is a row of a page (`DocumentView`). */
   page?: boolean;
@@ -27,6 +28,7 @@ export const Block = memo(
     wikiLinks,
     fileLinks,
     vaultDocument,
+    pullDescription,
     page,
     wideTables,
     activeComment,
@@ -36,6 +38,7 @@ export const Block = memo(
       wikiLinks,
       fileLinks,
       vaultDocument,
+      pullDescription,
       listDepth: 0,
       page,
       tableSource: block.tableSource,
@@ -49,6 +52,7 @@ export const Block = memo(
     before.wikiLinks === after.wikiLinks &&
     before.fileLinks === after.fileLinks &&
     before.vaultDocument === after.vaultDocument &&
+    before.pullDescription === after.pullDescription &&
     before.page === after.page &&
     before.wideTables === after.wideTables &&
     before.block.tableSource === after.block.tableSource &&

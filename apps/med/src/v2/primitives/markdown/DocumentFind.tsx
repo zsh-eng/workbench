@@ -18,6 +18,7 @@ const OPTIONS: readonly { id: keyof FindOptions; label: string; text: string }[]
  * Enter is the next match, Shift+Enter the one before, and Escape closes it.
  */
 export function DocumentFind({
+  focus = true,
   query,
   options,
   at,
@@ -28,6 +29,7 @@ export function DocumentFind({
   onStep,
   onClose,
 }: {
+  focus?: boolean;
   query: string;
   options: FindOptions;
   /** The match that the reader is on, from 0. */
@@ -57,7 +59,7 @@ export function DocumentFind({
     >
       <V2Icon name="search" size={13} xstyle={styles.icon} />
       <input
-        ref={focusAndSelectWhileMounted}
+        ref={focus ? focusAndSelectWhileMounted : undefined}
         type="text"
         value={query}
         aria-label="Find in this page"

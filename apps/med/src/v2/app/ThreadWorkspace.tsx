@@ -1,3 +1,4 @@
+import { PullRequestPanel } from "@/v2/app/panels/PullRequestPanel";
 import { isDesktopAgy } from "@/shared/found-sessions";
 import { forgetImages, promptImages } from "@/v2/effects/use-prompt-images";
 import { AgentBar, SettingProblem } from "@/v2/app/ComposerSettings";
@@ -10,7 +11,13 @@ import { useFollowUps } from "@/v2/app/use-follow-ups";
 import { WindowColumn } from "@/v2/app/WindowColumn";
 import { lastReply } from "@/v2/behaviors/turn-work";
 import { useThreadFiles } from "@/v2/app/use-thread-files";
-import type { ReadingFile } from "@/v2/app/use-file-window";
+import FileWindow from "@/v2/app/FileWindow";
+import { NoteView } from "@/v2/app/NoteView";
+import { type WorkspaceControls } from "@/v2/app/WorkspaceTabs";
+import { reviewTarget, documentTarget } from "@/v2/app/workspace-tabs";
+import type { useVaultNotes } from "@/v2/app/use-vault-notes";
+import { linkedPullsOf } from "@/v2/app/daemon-adapter";
+import type { ReadingFile, SymbolScope } from "@/v2/app/use-file-window";
 import { ThreadFiles } from "@/v2/primitives/markdown/ThreadFile";
 import type { createDocumentDrafts } from "@/v2/behaviors/document-drafts";
 import * as stylex from "@stylexjs/stylex";
@@ -22,7 +29,7 @@ import { ChangesPanel } from "@/v2/app/panels/ChangesPanel";
 import { ThreadSummary } from "@/v2/app/panels/ThreadSummary";
 import { NotesPanel } from "@/v2/app/panels/NotesPanel";
 import { ReviewPanel } from "@/v2/app/panels/ReviewPanel";
-import type { ReviewAs, RightPanel, VaultNote } from "@/v2/app/types";
+import type { VaultNote } from "@/v2/app/types";
 import { useGuidedReview } from "@/v2/app/use-guided-review";
 import { useReviewFile } from "@/v2/app/use-review-file";
 import { useThreadSession } from "@/v2/app/use-thread-session";
@@ -48,21 +55,19 @@ interface ThreadWorkspaceProps {
   rightSidebarOpen: boolean;
   summaryOpen: boolean;
   onCloseSummary: (restoreFocus?: boolean) => void;
-  rightPanel: RightPanel;
+  workspace: WorkspaceControls;
+  symbols: SymbolScope | null;
+  cancelPicker: () => void;
+  vaults: ReturnType<typeof useVaultNotes>["vaults"];
+  resolveLink: ReturnType<typeof useVaultNotes>["resolveLink"];
   /** The panel fills the workspace; the thread stays mounted, out of view. */
   rightExpanded: boolean;
-  onSelectRightPanel: (panel: RightPanel, expand?: boolean) => void;
-  /** How the Review panel shows a review: the window's choice, the same for each thread. */
-  reviewAs: ReviewAs;
-  onReviewAs: (as: ReviewAs) => void;
   /** The composer's note options; the thread adds its session's commands. */
   noteTriggerOptions: readonly TriggerOption[];
   vaultNotes: readonly VaultNote[];
   onOpenVaultNote: (vaultId: string, vaultName: string, path: string) => Promise<void>;
   onOpenObsidianPalette: () => void;
   onFork: (at?: string) => void;
-  /** When set from a review link, selects that review on this thread. */
-  requestedReview?: { readonly id: string } | null;
   onNotice: (message: string | null) => void;
 }
 
@@ -78,17 +83,17 @@ export function ThreadWorkspace({
   rightSidebarOpen,
   summaryOpen,
   onCloseSummary,
-  rightPanel,
+  workspace,
+  symbols,
+  cancelPicker,
+  vaults,
+  resolveLink,
   rightExpanded,
-  onSelectRightPanel,
-  reviewAs,
-  onReviewAs,
   noteTriggerOptions,
   vaultNotes,
   onOpenVaultNote,
   onOpenObsidianPalette,
   onFork,
-  requestedReview,
   onNotice,
 }: ThreadWorkspaceProps) {
   const write = useSettingWrite(settingWrites, thread.id);
@@ -131,47 +136,33 @@ export function ThreadWorkspace({
     [commands, noteTriggerOptions],
   );
 
-  // Live working diff (Changes panel): read again when the thread or its diff count changes.
-  const activeRepoPath = thread.checkout ?? thread.repository?.path;
+  const tab = workspace.active;
+  const target = tab?.target;
+  const tabPanelId = "workspace-content";
+  const reviewAs = tab?.view ?? "file";
+  const reviewId = target?.kind === "review" && !target.pull ? (target.reviewId ?? null) : null;
+  const pull =
+    target?.kind === "review" && target.pull
+      ? linkedPullsOf(thread).find((p) => p.url === target.pull)
+      : undefined;
+  const shown = rightSidebarOpen && !hidden;
   const changes = useWorkingChanges(
-    rightSidebarOpen,
-    rightPanel,
-    activeRepoPath,
+    shown && target?.kind === "changes",
+    "changes",
+    thread.checkout ?? thread.repository?.path,
     `${thread.updatedAt}:${thread.changes?.additions ?? 0}:${thread.changes?.deletions ?? 0}`,
   );
-
-  // Live saved review (Review panel) + daemon-persisted review notes.
-  // The Review panel shows a review as its Markdown file, or as classic's
-  // guide: each is read only while it shows.
-  const reviewShows = rightSidebarOpen && rightPanel === "review";
   const review = useGuidedReview(
     thread,
-    reviewShows && reviewAs === "guide",
-    rightPanel,
+    reviewId,
+    shown && !!reviewId && reviewAs === "guide",
+    "review",
     onNotice,
     comments,
   );
-  const [appliedReview, setAppliedReview] = useState<typeof requestedReview>(null);
-  if (
-    requestedReview &&
-    requestedReview !== appliedReview &&
-    thread.reviews.some((entry) => entry.id === requestedReview.id)
-  ) {
-    setAppliedReview(requestedReview);
-    review.setSelectedReviewId(requestedReview.id);
-  }
-  // A review's file that showed stays mounted, out of view, when another
-  // panel shows or the panel closes: the reader finds the page where they
-  // left it, with its open thread and its find. The host is asked for a new
-  // text only while the page shows.
-  const fileShows = reviewShows && reviewAs === "file";
-  const [fileShowed, setFileShowed] = useState(false);
-  if (fileShows && !fileShowed) setFileShowed(true);
-  const fileKept = fileShowed && reviewAs === "file";
   const reviewFile = useReviewFile(
-    fileShows || fileKept ? review.activeReviewId : null,
-    // Not under a note or a page that covers the thread.
-    fileShows && !hidden,
+    reviewId,
+    shown && !!reviewId && reviewAs === "file",
     onNotice,
     comments,
   );
@@ -187,8 +178,7 @@ export function ThreadWorkspace({
     });
   }
   const openReview = (reviewId: string) => {
-    review.setSelectedReviewId(reviewId);
-    onSelectRightPanel("review", streamState.turns.length === 0);
+    workspace.open(reviewTarget(thread, reviewId), streamState.turns.length === 0);
   };
 
   const desktopHistory = thread.agent === "acp" && isDesktopAgy(thread.session?.id ?? "");
@@ -339,9 +329,13 @@ export function ThreadWorkspace({
               selectAgent(id);
               leaveSummary("agent");
             }}
+            onOpenPull={(url) => {
+              leaveSummary("panel");
+              workspace.open(reviewTarget(thread, undefined, url));
+            }}
             onOpenChanges={() => {
               leaveSummary("panel");
-              onSelectRightPanel("changes");
+              workspace.open({ kind: "changes" });
             }}
             onOpenReview={(id) => {
               leaveSummary("panel");
@@ -368,51 +362,100 @@ export function ThreadWorkspace({
         )}
       </main>
 
-      {(rightSidebarOpen || fileKept) && (
+      {tab && target && shown && (
         <WindowColumn
-          kind={rightPanel}
+          kind="workspace"
           full={rightExpanded}
-          hidden={!rightSidebarOpen || hidden}
-          xstyle={[
-            styles.sidebar,
-            rightExpanded && styles.sidebarExpanded,
-            !rightSidebarOpen && styles.hidden,
-          ]}
+          hidden={hidden}
+          xstyle={[styles.sidebar, rightExpanded && styles.sidebarExpanded]}
         >
-          {/* Keep the review toolbar mounted when switching views. Only
-              the file stays mounted when another panel shows. */}
-          {(reviewShows || fileKept) && (
-            <div {...stylex.props(styles.panel, styles.panelReview, !reviewShows && styles.hidden)}>
-              <ReviewPanel
-                review={review}
-                file={reviewFile}
-                as={reviewAs}
-                comments={comments}
-                onAs={onReviewAs}
-                expanded={rightExpanded}
-                isSession={isSession && !desktopHistory}
-                agentLabel={agentLabel}
-                inbox={inbox}
+          <div
+            key={JSON.stringify([tab.id, tab.revision])}
+            id={tabPanelId}
+            role="tabpanel"
+            aria-labelledby={tabPanelId + "-tab"}
+            data-view={target.kind}
+            ref={(node) => {
+              if (node && (target.kind === "changes" || target.kind === "notes") && tab.place.top)
+                node.scrollTop = tab.place.top;
+            }}
+            onScroll={(e) => {
+              if (target.kind === "changes" || target.kind === "notes")
+                tab.place.remember(e.currentTarget.scrollTop);
+            }}
+            {...stylex.props(
+              styles.panel,
+              target.kind === "changes"
+                ? styles.panelDiff
+                : target.kind === "notes"
+                  ? styles.panelNotes
+                  : styles.panelReview,
+            )}
+          >
+            {target.kind === "review" &&
+              (target.pull ? (
+                pull ? (
+                  <PullRequestPanel
+                    key={target.reviewId}
+                    pull={pull}
+                    reviewId={target.reviewId}
+                    shown={shown}
+                    place={tab.place}
+                    openReview={openReview}
+                  />
+                ) : (
+                  <p>Pull request no longer linked.</p>
+                )
+              ) : (
+                <ReviewPanel
+                  place={tab.place}
+                  review={review}
+                  file={reviewFile}
+                  as={reviewAs}
+                  comments={comments}
+                  onAs={workspace.setView}
+                  expanded={rightExpanded}
+                  isSession={isSession && !desktopHistory}
+                  agentLabel={agentLabel}
+                  inbox={inbox}
+                  onNotice={onNotice}
+                />
+              ))}
+            {target.kind === "changes" && <ChangesPanel thread={thread} changes={changes} />}
+            {target.kind === "notes" && (
+              <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
+            )}
+            {target.kind === "file" && (
+              <FileWindow
+                place={tab.place}
+                picker={null}
+                symbols={symbols}
+                vaults={vaults}
+                file={{ ...target.file, revision: tab.revision }}
+                onOpen={(file) => workspace.open(documentTarget(file))}
+                onCancel={cancelPicker}
+                onClose={() => workspace.close(tab.id)}
+              />
+            )}
+            {target.kind === "note" && (
+              <NoteView
+                alone={rightExpanded}
+                place={tab.place}
+                note={{ ...target.note, kind: "note", text: "", loading: true }}
+                drafts={comments(`note:${target.note.vaultId}\0${target.note.path}`)}
+                close={() => workspace.close(tab.id)}
+                onFollowLink={async (from, href, syntax = "wiki") => {
+                  const current = document.getElementById(tabPanelId);
+                  const link = await resolveLink(from.vaultId, from.path, { href, syntax }).catch(
+                    () => null,
+                  );
+                  if (current?.isConnected && current.checkVisibility() && link?.path)
+                    workspace.open({ kind: "note", note: { ...target.note, path: link.path } });
+                }}
                 onNotice={onNotice}
               />
-            </div>
-          )}
-          {/* One box for every other panel: its scroll position stays when the panel changes. */}
-          {rightSidebarOpen && (
-            <div
-              {...stylex.props(
-                styles.panel,
-                rightPanel === "notes" ? styles.panelNotes : styles.panelDiff,
-                reviewShows && styles.hidden,
-              )}
-            >
-              {rightPanel === "changes" ? (
-                <ChangesPanel thread={thread} changes={changes} />
-              ) : rightPanel === "notes" ? (
-                <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
-              ) : null}
-            </div>
-          )}
+            )}
+          </div>
         </WindowColumn>
       )}
     </div>

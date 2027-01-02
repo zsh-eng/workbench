@@ -96,7 +96,7 @@ export async function noteFileChecks({ page, check, world, out }) {
     );
     await unfinished.press("Meta+k");
     const search = page.getByRole("combobox", { name: "Commands" });
-    await search.fill("Forgiving station search");
+    await search.fill("Daylight saving times");
     await search.press("Enter");
     await view.waitFor({ state: "detached" });
     const before = await onDisk();
@@ -135,8 +135,13 @@ export async function noteFileChecks({ page, check, world, out }) {
     await view.locator('[data-comment-thread="c1"]').first().click();
     await reply.fill("Use UKHO harmonic constants.");
     await reply.press("Meta+[");
-    await view.waitFor({ state: "detached", timeout: 5000 });
-    await reopenNote();
+    await page
+      .getByRole("listbox", { name: "Threads" })
+      .locator('[aria-selected="true"]')
+      .filter({ hasText: "Forgiving station search" })
+      .waitFor({ timeout: 5000 });
+    // The previous thread already had this note open in Comments.
+    await view.waitFor();
     await reply.waitFor({ timeout: 5000 });
     check(
       "Back keeps an unsubmitted reply in this window without editing the file",

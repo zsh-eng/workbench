@@ -128,11 +128,14 @@ try {
     await still(`v2-thread-${theme}`);
     const panel = (name) => page.locator(`button[aria-pressed][aria-label="${name}"]`);
     for (const name of ["Review", "Changes", "Notes"]) {
-      await panel(name).click();
+      if (name === "Notes") {
+        await page.getByRole("button", { name: "New tab", exact: true }).click();
+        await page.getByRole("option", { name: /Browse notes/ }).click();
+      } else await page.keyboard.press(name === "Review" ? "Alt+1" : "Alt+2");
       await page.waitForLoadState("networkidle").catch(() => {});
       await still(`v2-panel-${name.toLowerCase()}-${theme}`);
     }
-    await panel("Notes").click();
+    await page.keyboard.press("Meta+Shift+b");
     await panel("Summary").click();
     await still(`v2-summary-${theme}`);
     await panel("Summary").click();

@@ -1,3 +1,4 @@
+import { useLatest } from "@/v2/effects/use-latest";
 import { useCallback, useMemo, useState } from "react";
 import type { Thread } from "@/shared/threads";
 import type { ReadingFile } from "@/v2/app/use-file-window";
@@ -16,6 +17,7 @@ export function useThreadFiles(
   lastReply: string | undefined,
   open: (file: ReadingFile, button: HTMLElement) => void,
 ) {
+  const openFile = useLatest(open);
   const target = fileTarget([], thread);
   const root = target?.path;
   const label = target?.label;
@@ -54,11 +56,11 @@ export function useThreadFiles(
         title: refTitle(match),
         path: match.path,
         open: (button) =>
-          open(
+          openFile.current(
             { ...match, source: { kind: "worktree", repo: root }, label: label ?? root },
             button,
           ),
       };
     };
-  }, [cwd, root, label, index, refreshing, needed, loading, load, open]);
+  }, [cwd, root, label, index, refreshing, needed, loading, load, openFile]);
 }

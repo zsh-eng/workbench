@@ -233,7 +233,7 @@ export async function windowChecks({ page, check }) {
   await viewport(900);
   await frame(86, 184, 38);
   if ((await toggle.getAttribute("aria-pressed")) === "false") await toggle.click();
-  await button("Changes").click();
+  await page.keyboard.press("Alt+2");
   // Stay in the disposable browser. Never write to the computer’s clipboard.
   await page.evaluate(() =>
     Object.defineProperty(navigator.clipboard, "writeText", { value: async () => {} }),
@@ -254,7 +254,7 @@ export async function windowChecks({ page, check }) {
     JSON.stringify(crowded),
   );
   await notice.click();
-  await button("Changes").click();
+  await page.keyboard.press("Meta+Shift+b");
   await viewport(500, 300);
   await frame(86, 78, 38);
   await button("Show sidebar").click();

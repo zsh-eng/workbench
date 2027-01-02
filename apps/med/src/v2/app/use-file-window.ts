@@ -32,27 +32,30 @@ export interface ReadingFile {
   label: string;
 }
 
+export function fileAtAddress(params: URLSearchParams): ReadingFile | undefined {
+  const repo = params.get("repo"),
+    path = params.get("path");
+  if (!repo || !path) return;
+  const line = Number(params.get("line"));
+  return {
+    path,
+    edit: params.get("edit") === "1",
+    source: { kind: "worktree", repo },
+    label: repo.split("/").at(-1) ?? "Working files",
+    line: Number.isSafeInteger(line) && line > 0 ? line : undefined,
+  };
+}
+
 /** Reading a file covers exactly the page that opened it. Neither a file
  * nor a late read can follow the reader into a different thread. */
-export function useFileWindow(mode: MainMode, thread: string | null) {
+export function useFileWindow(mode: MainMode, thread: string | null, tab?: ReadingFile) {
   const [owner, setOwner] = useState({ mode, thread });
   const [request, setPicker] = useState<PickerSession | null>(null);
   const [symbols, setSymbols] = useState<SymbolScope | null>(null);
   const [reading, setReading] = useState<(ReadingFile & { revision: number }) | undefined>(() => {
     if (location.pathname !== "/file") return;
-    const params = new URLSearchParams(location.search);
-    const repo = params.get("repo"),
-      path = params.get("path");
-    if (!repo || !path) return;
-    const line = Number(params.get("line"));
-    return {
-      revision: 1,
-      path,
-      edit: params.get("edit") === "1",
-      source: { kind: "worktree", repo },
-      label: repo.split("/").at(-1) ?? "Working files",
-      line: Number.isSafeInteger(line) && line > 0 ? line : undefined,
-    };
+    const file = fileAtAddress(new URLSearchParams(location.search));
+    if (file) return { ...file, revision: 1 };
   });
   const trigger = useRef<HTMLElement | null>(null);
   if (owner.mode !== mode || owner.thread !== thread) {
@@ -68,7 +71,8 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     if (!reading)
       trigger.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const current = reading && reading.source.kind !== "vault" ? reading : undefined;
+    const context = reading ?? tab;
+    const current = context && context.source.kind !== "vault" ? context : undefined;
     const source = current?.source ?? next.source;
     const label = current?.label ?? next.label;
     if (source?.kind === "vault") return;
@@ -94,6 +98,9 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
   function close() {
     if (location.pathname === "/file") history.replaceState(history.state, "", "/");
     setReading(undefined);
+    restore();
+  }
+  function restore() {
     const before = trigger.current;
     // The covered editor becomes visible again in this commit.
     requestAnimationFrame(() => {
@@ -114,6 +121,10 @@ export function useFileWindow(mode: MainMode, thread: string | null) {
     file: reading,
     symbols,
     close,
+    remember: (origin: HTMLElement) => {
+      trigger.current = origin;
+    },
+    restore,
     open,
     cancel: () => {
       if (symbols?.open) setSymbols({ ...symbols, open: false });

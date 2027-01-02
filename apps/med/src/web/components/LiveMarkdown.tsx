@@ -1,3 +1,5 @@
+import { openMedLink } from "@/v2/behaviors/med-link";
+import type { ReadingPosition } from "@/web/data/reading-position";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "../themes";
@@ -26,6 +28,7 @@ import { useViewSetting, viewSettings } from "../data/view-settings";
 import "./LiveMarkdown.css";
 
 interface Props {
+  place?: ReadingPosition;
   file: FileRead;
   line?: number;
   write?: FileWrite;
@@ -83,7 +86,7 @@ function createAdapter(file: FileRead) {
 }
 
 export default function LiveMarkdown(props: Props) {
-  const { file, line } = props;
+  const { file, line, place } = props;
   const host = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState("");
   const [notice, setNotice] = useState("");
@@ -123,7 +126,8 @@ export default function LiveMarkdown(props: Props) {
           { once: true },
         );
       },
-      follow(target, syntax) {
+      follow(target, syntax, split) {
+        if (!split && syntax === "markdown" && openMedLink(target)) return;
         if (/^https?:\/\//i.test(target)) {
           window.open(target, "_blank", "noopener,noreferrer");
           return;
@@ -211,14 +215,32 @@ export default function LiveMarkdown(props: Props) {
           }),
       });
     const unwatch = vim ? watchVim(view, setMode) : undefined;
-    if (line) {
+    if (place?.anchor !== undefined) {
+      const clamp = (n: number) => Math.max(0, Math.min(n, state.doc.length));
+      view.dispatch({
+        selection: { anchor: clamp(place.anchor), head: clamp(place.head ?? place.anchor) },
+      });
+      const top = place.top ?? 0;
+      view.requestMeasure({
+        read: () => top,
+        write: (value) => {
+          view.scrollDOM.scrollTop = value;
+        },
+      });
+    } else if (line) {
       const pos = state.doc.line(Math.max(1, Math.min(line, state.doc.lines))).from;
       view.dispatch({
         selection: { anchor: pos },
         effects: EditorView.scrollIntoView(pos, { y: "center" }),
       });
     }
-    if (!matchMedia("(pointer: coarse)").matches) view.focus();
+    // Loading the editor may finish after the reader has moved on.
+    const focus = document.activeElement;
+    if (
+      !matchMedia("(pointer: coarse)").matches &&
+      (focus === document.body || focus?.matches('[data-slot="file-reader"]'))
+    )
+      view.focus();
     const keys = (event: KeyboardEvent) => {
       if (
         event.altKey &&
@@ -251,9 +273,13 @@ export default function LiveMarkdown(props: Props) {
       save();
       unwatch?.();
       if (cm) actions.delete(cm);
+      if (place) {
+        const { anchor, head } = view.state.selection.main;
+        place.remember(view.scrollDOM.scrollTop, anchor, head);
+      }
       view.destroy();
     };
-  }, [adapter, buffer, editable, line, vim]);
+  }, [adapter, buffer, editable, line, vim, place]);
   return (
     <div data-slot="live-markdown" className="med-live-note">
       {figures.map(({ id, body, code }) =>

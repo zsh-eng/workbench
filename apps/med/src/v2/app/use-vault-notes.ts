@@ -99,5 +99,12 @@ export function useVaultNotes(onMainMode: Dispatch<SetStateAction<MainMode>>, no
     [vaultNotes],
   );
 
-  return { vaults, vaultNotes, openVaultNote, followNoteLink, noteTriggerOptions };
+  return {
+    vaults,
+    vaultNotes,
+    openVaultNote,
+    followNoteLink,
+    noteTriggerOptions,
+    resolveLink: browseApi.followVaultLink,
+  };
 }

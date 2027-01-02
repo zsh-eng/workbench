@@ -83,12 +83,12 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ### Parity with classic Med
 
-- [ ] Pull request detail page in the window (`PullRequestView.tsx` exists as a primitive in `/design` only). Linked pull requests open externally from `ThreadSummary`.
+- [x] Linked pull requests open in workspace tabs with their saved review when available. Live GitHub activity remains on GitHub.
 - [x] Dashboards in the window, with classic's charts (see "Pages from classic Med").
 - [x] `Archive all` on the `Recent` header (`behaviors/sidebar-list.ts`, `primitives/SidebarList.tsx`, `app/LeftSidebar.tsx`, 2026-12-15): archives idle recent threads while keeping pinned, working, and needs-input sessions.
 - [x] File links in thread Markdown resolve in the current checkout, with line ranges. Classic's live `Working…` row is in `SessionThreadView` (`primitives/thread/WorkRow.tsx`, 2026-12-15).
 - [x] Repo and branch in the bar are interactive buttons (`app/WorkspaceBar.tsx`, 2026-12-15): copy path/branch, new thread in repo, open Changes, and jump to PRs.
-- [ ] The review and changes diff is narrow in the 440px side panel; classic gives it the main column.
+- [x] Reviews, changes, notes and files share one resizable workspace. Each thread remembers its own tabs until reload.
 - [x] Conversation Find opens matching work and tool detail, highlights the line, and can return to a match outside the virtual window.
 - [x] Recorded local Chromium traces with Agent Kit on a demo transcript of 500 exchanges. Checked keyboard input, switching back to a diagram and wheel scrolling across virtual windows. Hardware timings are diagnostic, not release thresholds.
 

@@ -16,6 +16,8 @@ const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 /** Type treatments that many surfaces share. */
 export const text = stylex.create({
+  // Match the live Markdown editor’s H1 (1.86 × 16px).
+  documentTitle: { fontSize: 29.76, fontWeight: 500, lineHeight: 1.2, letterSpacing: "-0.033em" },
   /** Code, paths, branches, and counts that line up in columns. */
   mono: { fontFamily: font.mono, fontVariantNumeric: "tabular-nums" },
   /** Figures in UI type that must not shift as they change. */

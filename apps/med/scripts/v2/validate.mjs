@@ -33,7 +33,7 @@ import { windowChecks } from "./validate-window.mjs";
 import { newThread } from "./validate-new-thread.mjs";
 import { newModel, agentSettings } from "./validate-settings.mjs";
 import { continuity } from "./validate-continuity.mjs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openStage } from "../explorations/stage.mjs";
@@ -50,6 +50,10 @@ const port = Number(option("port", "6433"));
 const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
 const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
 const groups = {
+  async workspace(args) {
+    const { workspace } = await import("./validate-workspace.mjs");
+    await workspace(args);
+  },
   async editor(args) {
     const { editor } = await import("./validate-editor.mjs");
     await editor(args);
@@ -107,8 +111,7 @@ const groups = {
     await page.keyboard.press("Meta+Shift+b");
     check(
       "the first panel shortcut opens Changes alongside Summary",
-      (await panel("Changes").getAttribute("aria-pressed")) === "true" &&
-        (await summary.isVisible()),
+      (await panel("Changes").isActive()) && (await summary.isVisible()),
     );
     await panel("Notes").click();
     await page.keyboard.press("Meta+Shift+b");
@@ -119,14 +122,14 @@ const groups = {
     await page.keyboard.press("Meta+Shift+b");
     check(
       "the shortcut restores Notes alongside Summary",
-      (await panel("Notes").getAttribute("aria-pressed")) === "true" && (await summary.isVisible()),
+      (await panel("Notes").isActive()) && (await summary.isVisible()),
     );
     await panel("Summary").click();
     check(
       "the Summary toggle leaves Notes open",
       !(await summary.isVisible()) && (await side.isVisible()),
     );
-    await panel("Notes").click();
+    await page.keyboard.press("Meta+Shift+b");
     for (const width of [900, 1440]) {
       await page.setViewportSize({ width, height: 780 });
       for (const left of [true, false]) {
@@ -153,7 +156,7 @@ const groups = {
             label + " restores the draft",
             (await input.isVisible()) && (await input.inputValue()) === "Keep this draft",
           );
-          await panel(name).click();
+          await page.keyboard.press("Meta+Shift+b");
           check(label + " closes", !(await side.isVisible()) && (await input.isVisible()));
         }
       }
@@ -220,7 +223,7 @@ const groups = {
         check(
           "the branch opens and focuses live Changes",
           await side.evaluate(
-            (el) => el === document.activeElement && el.getAttribute("aria-label") === "Changes",
+            (el) => el === document.activeElement && el.getAttribute("aria-label") === "Workspace",
           ),
         );
         await page.keyboard.press("Meta+Shift+b");
@@ -393,8 +396,7 @@ const groups = {
     await page.locator('[data-slot="review-file"] [data-line]').first().waitFor();
     check(
       "a Summary review opens in the review panel",
-      (await panel("Review").getAttribute("aria-pressed")) === "true" &&
-        !(await page.locator("#thread-summary").isVisible()),
+      (await panel("Review").isActive()) && !(await page.locator("#thread-summary").isVisible()),
     );
     await page.screenshot({ path: join(out, "review-split.png") });
     await page.keyboard.press("Meta+e");
@@ -402,7 +404,7 @@ const groups = {
     await page.screenshot({ path: join(out, "review-expanded.png") });
     await page.keyboard.press("Escape");
     check("Escape restores the draft beside the review", await input.isVisible());
-    await panel("Review").click();
+    await page.keyboard.press("Meta+Shift+b");
     await page
       .getByRole("listbox", { name: "Threads" })
       .getByText("Week view", { exact: true })
@@ -410,12 +412,12 @@ const groups = {
       .click();
     const recap = page.getByRole("region", { name: "Turn recap" });
     await recap.getByRole("heading").waitFor({ timeout: 6000 });
-    await recap.getByRole("button", { name: "Review", exact: true }).click();
+    await recap.getByRole("button", { name: /files? changed/ }).click();
     await page.locator('[data-slot="document-contents"]').waitFor({ timeout: 6000 });
     check("an empty conversation opens its review expanded", !(await input.isVisible()));
     await page.screenshot({ path: join(out, "week-review.png") });
     await page.keyboard.press("Escape");
-    await panel("Review").click();
+    await page.keyboard.press("Meta+Shift+b");
     await world.touchSubagents();
     const opened = await page.request.post(
       origin + "/api/threads/claude-" + world.sessions.glossary.id + "/open",
@@ -493,7 +495,89 @@ const groups = {
     // Give the local fixture a linked pull without contacting GitHub.
     const pull = "https://github.com/example/tide/pull/42";
     const snapshot = await (await page.request.get(origin + "/api/threads")).json();
-    snapshot.threads.find((item) => item.title === "Daylight saving times").pullRequestUrl = pull;
+    const fixture = snapshot.threads.find((item) => item.title === "Daylight saving times");
+    fixture.pullRequestUrl = pull;
+    fixture.reviews[0].pullRequest = {
+      number: 43,
+      title: "Fix local time",
+      state: "open",
+      url: "https://github.com/example/tide/pull/43",
+    };
+    const pr = fixture.reviews[0].pullRequest;
+    const other = snapshot.threads.find((item) => item.title === "Week view");
+    const preview = "https://github.com/user-attachments/assets/example";
+
+    let reads = 0,
+      refreshes = 0;
+    await page.route("**/api/reviews/*/pull-request*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/pull-request-image") && url.searchParams.get("src") === preview) {
+        return route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="22"><text x="2" y="15" fill="#829aaa">02:30 CEST</text></svg>',
+        });
+      }
+      reads++;
+      if (url.searchParams.has("refresh")) refreshes++;
+      const comment = (id, author, body) => ({
+        id,
+        author,
+        body,
+        createdAt: `2026-10-23T09:0${id}:00Z`,
+        url: pr.url + "#comment-" + id,
+      });
+      const data = { url: pr.url, head: "fix-dst", fetchedAt: Date.now() };
+      return route.fulfill({
+        json: url.pathname.endsWith("-live")
+          ? {
+              ...data,
+              ...pr,
+              author: "maya",
+              base: "main",
+              body: `Departures now use the **station’s time zone**, even when the clocks change.
+
+See the [time zone tests](${origin}/review/${fixture.reviews[0].id}) for Tromsø and New York.\n\n![Local time](${preview})`,
+              labels: [],
+              checks: [
+                {
+                  id: "1",
+                  name: "Unit tests",
+                  state: "SUCCESS",
+                  outcome: "passed",
+                  startedAt: null,
+                  completedAt: null,
+                },
+              ],
+              reviewers: [],
+              merge: { mergeable: "MERGEABLE", status: "CLEAN", decision: null },
+            }
+          : {
+              ...data,
+              conversation: [
+                comment(
+                  1,
+                  "nora",
+                  `Does this also cover the return trip?\n\n[Week view](/review/${other.reviews[0].id})`,
+                ),
+              ],
+              reviews: [{ ...comment(4, "nora", "Both directions look good."), state: "APPROVED" }],
+              threads: [
+                {
+                  id: 1,
+                  path: "src/format.ts",
+                  side: "new",
+                  line: 14,
+                  startLine: null,
+                  originalLine: null,
+                  comments: [
+                    comment(2, "sam", "Can we test the repeated hour in October?"),
+                    comment(3, "maya", "Added a case for both departures."),
+                  ],
+                },
+              ],
+            },
+      });
+    });
     // Exercise the SSE transport so this fixture controls the thread list.
     await page.addInitScript(() => {
       window.WebSocket = undefined;
@@ -507,22 +591,85 @@ const groups = {
     );
     await page.reload();
     await row("Daylight saving times").click();
-    await page.evaluate(() => {
-      window.open = (url, target, features) => {
-        window.testPull = { url, target, features };
-        return null;
-      };
-    });
     await panel("Summary").click();
-    await summary.getByRole("button", { name: /Pull request #42/ }).click({ timeout: 4000 });
-    const link = await page.evaluate(() => window.testPull);
+    await summary.getByRole("button", { name: /Pull request #42/ }).click();
+    const link = page.getByRole("link", { name: /Open on GitHub/ });
     check(
-      "linked pull opens externally without replacing the thread",
-      link?.url === pull &&
-        link.target === "_blank" &&
-        link.features === "noopener,noreferrer" &&
-        (await summary.isVisible()),
+      "linked pull opens a dedicated tab with a safe external link",
+      (await page.getByRole("tab", { name: "PR #42", selected: true }).isVisible()) &&
+        (await link.getAttribute("href")) === pull &&
+        (await link.getAttribute("target")) === "_blank" &&
+        (await link.getAttribute("rel")) === "noopener noreferrer" &&
+        !(await summary.isVisible()),
     );
+    await panel("Summary").click();
+    await summary.getByRole("button", { name: /Fix local time/ }).click();
+    const discussion = page.locator('[data-slot="pull-request"]');
+    await discussion.getByText("Both directions look good.").waitFor({ timeout: 5000 });
+    await discussion
+      .locator("strong")
+      .filter({ hasText: "station’s time zone" })
+      .waitFor({ timeout: 3000 });
+    check(
+      "PR tab shows description, conversation, approvals and inline replies separately from the snapshot",
+      (await page.getByRole("tab", { name: "PR #43", selected: true }).isVisible()) &&
+        (await page.getByRole("tab", { name: "PR #42", selected: false }).isVisible()) &&
+        !(await page.locator('[data-slot="review-file"]').count()) &&
+        reads === 2 &&
+        (await discussion.getByText("src/format.ts:14").isVisible()) &&
+        (await discussion.getByText("Added a case for both departures.").isVisible()) &&
+        (await discussion.getByText("Does this also cover the return trip?").isVisible()),
+    );
+    const image = discussion.getByRole("img", { name: "Local time" });
+    await image.evaluate((el) => el.decode());
+    check(
+      "PR images use the host proxy",
+      (await image.getAttribute("src")).includes("/pull-request-image?"),
+    );
+    await page.screenshot({ path: join(out, "saved-pull.png") });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes("pull-request-live?refresh=1"), {
+        timeout: 3000,
+      }),
+      page.waitForResponse((r) => r.url().includes("pull-request?refresh=1"), { timeout: 3000 }),
+      discussion.getByRole("button", { name: "Refresh pull request" }).click(),
+    ]);
+    check("manual refresh reads both resources", refreshes === 2);
+    await discussion.getByRole("button", { name: "Open saved review" }).click();
+    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 5000 });
+    check(
+      "saved diff opens beside the conversation",
+      (await input.isVisible()) && !(await discussion.count()),
+    );
+    await page.getByRole("tab", { name: "PR #43" }).click();
+    const pages = page.context().pages().length;
+    await discussion.getByRole("link", { name: "time zone tests" }).click();
+    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 5000 });
+    check(
+      "same-origin review opens in place, retaining the PR tab",
+      page.context().pages().length === pages &&
+        (await page.getByRole("tab", { name: "PR #43", selected: false }).isVisible()),
+    );
+    await page.goBack();
+    await discussion.getByRole("link", { name: "Week view" }).click({ timeout: 4000 });
+    await page
+      .locator('[data-slot="review-file"] h1')
+      .filter({ hasText: /week view/i })
+      .waitFor({ timeout: 4000 });
+    await page.goBack();
+    await discussion.getByRole("link", { name: "Week view" }).waitFor({ timeout: 4000 });
+    check(
+      "Back restores the source thread and PR tab",
+      (await selected()).includes("Daylight saving times"),
+    );
+    await page.goForward();
+    await page
+      .locator('[data-slot="review-file"] h1')
+      .filter({ hasText: /week view/i })
+      .waitFor({ timeout: 4000 });
+    await page.goBack();
+    await discussion.waitFor({ timeout: 4000 });
+    await panel("Summary").click();
     await row("Forgiving station search").click();
     check("switching threads dismisses the previous Summary", !(await summary.isVisible()));
   },
@@ -564,13 +711,47 @@ const groups = {
           .count())
       );
     };
+    // Check each paint on direct entry, not just the settled document. A
+    // thread or split pane flashing first is a regression even if it expands.
+    const checkEntry = async (tab, href, label) => {
+      await tab.addInitScript(() => {
+        window.reviewEntry = { ready: false, split: false };
+        const sample = () => {
+          const views = document.querySelector('[data-slot="review-views"]');
+          const conversation = document.querySelectorAll(
+            '[data-slot="thread-scroll-viewport"], [data-slot="v2-left-sidebar"]',
+          );
+          if (
+            [...conversation].some((node) => node.getClientRects().length) ||
+            (views && views.clientWidth !== innerWidth)
+          )
+            window.reviewEntry.split = true;
+          const line = document.querySelector('[data-slot="review-file"] [data-line]');
+          if (views?.clientWidth === innerWidth && line?.getClientRects().length)
+            window.reviewEntry.ready = true;
+          else requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await tab.goto(href);
+      const ready = await shows(tab);
+      await tab.waitForFunction(() => window.reviewEntry.ready, null, { timeout: 3000 });
+      check(label, ready && (await tab.evaluate(() => !window.reviewEntry.split)));
+    };
     // A clean profile opens the link as its first page, with the launch fragment.
     const cold = await page.context().browser().newContext();
     try {
       const tab = await cold.newPage();
       const launch = new URL(cli(["web", "--no-open"]).match(/https?:\/\/\S+/)[0]);
-      await tab.goto(url + launch.hash);
-      check("cold link shows the named document and code", await shows(tab));
+      await checkEntry(
+        tab,
+        url + launch.hash,
+        "cold link opens full width without flashing the conversation",
+      );
+      const phone = await cold.newPage();
+      await phone.setViewportSize({ width: 390, height: 740 });
+      await checkEntry(phone, short, "external short link opens directly in full view on a phone");
+      await phone.close();
       await cold.clearCookies();
       await tab.goto(short);
       await tab.getByText("This tab will reconnect", { exact: false }).waitFor({ timeout: 5000 });
@@ -619,7 +800,7 @@ const groups = {
         const box = el.getBoundingClientRect();
         return box.left + box.width / 2;
       });
-    const anchor = await center(page.locator('[data-slot="expand-panel"]'));
+    const anchor = await center(page.locator('[data-slot="right-panel-toggle"]'));
     const fileX = await center(copy);
     await guide.press("Enter");
     const guided = page.locator('[data-slot="guided-review"]');
@@ -809,10 +990,7 @@ const groups = {
     await page.keyboard.type("review");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(1500);
-    check(
-      "Show Review opens the panel",
-      (await panel("Review").getAttribute("aria-pressed")) === "true",
-    );
+    check("Show Review opens the panel", await panel("Review").isActive());
     check("the palette closed", (await dialog.count()) === 0);
     check(
       "focus is not lost to the body",
@@ -820,7 +998,7 @@ const groups = {
     );
 
     // The panel shows the review as its Markdown file.
-    await reviewPanelChecks({ page, check, world, requests, out });
+    await reviewPanelChecks({ panel, page, check, world, requests, out });
 
     // 1, 3: two quick notes on a review both save, in classic's guide.
     const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
@@ -894,7 +1072,7 @@ const groups = {
       "⌘K after the notes scope opens the commands",
       (await dialog.locator("input").getAttribute("placeholder")) === "Search commands…",
     );
-    // 4: a note opens in the main column; Back to thread stays.
+    // 4: a note opens alongside the conversation.
     await page.keyboard.type("note");
     await page.keyboard.press("Tab");
     await page.keyboard.type("harbour");
@@ -953,8 +1131,8 @@ const groups = {
     await page.waitForTimeout(150);
     const withNote = await dialog.locator('[role="option"]').allInnerTexts();
     check(
-      "panel commands do not list over a note",
-      !withNote.some((t) => t.includes("Show Review")),
+      "workspace commands stay available beside a note",
+      withNote.some((t) => t.includes("Show Review")),
       withNote.join(" | ") || "none",
     );
     await page.keyboard.press("Escape");
@@ -1068,10 +1246,7 @@ const groups = {
     await page.waitForTimeout(200);
     check(
       "bar: Show Changes menu action opens the Changes panel and closes the menu",
-      (await barMenu.count()) === 0 &&
-        (await page
-          .getByRole("button", { name: "Changes", exact: true })
-          .getAttribute("aria-pressed")) === "true",
+      (await barMenu.count()) === 0 && (await panel("Changes").isActive()),
     );
 
     // 7: notification reads over the whole run.
@@ -1102,7 +1277,7 @@ const groups = {
   },
 
   /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, tooltips, the sidebar toggle, the design page. */
-  async focus({ page, check, results, row, selected, active, dialog, origin }) {
+  async focus({ page, panel, check, results, row, selected, active, dialog, origin }) {
     await row("Forgiving station search").click();
     await page.waitForTimeout(900);
 
@@ -1278,7 +1453,7 @@ const groups = {
     check("drag: the drop does not select the row", (await selected()) === selectedBefore);
 
     // Review: Reply focuses its field.
-    await page.locator('button[aria-pressed][aria-label="Review"]').click();
+    await panel("Review").click();
     await page.locator('[data-slot="review-views"]').waitFor();
     const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
     await reviewPanel.getByRole("button", { name: "Guide", exact: true }).click();
@@ -1477,7 +1652,7 @@ const groups = {
     // The open panel can take the whole workspace, and ⌘E gives it back.
     await page.getByText("Forgiving station search").first().click();
     await page.waitForTimeout(500);
-    await page.locator('button[aria-pressed][aria-label="Review"]').click();
+    await panel("Review").click();
     await page.waitForTimeout(300);
     const thread = page.locator('[data-slot="med-v2-app"] main');
     const rightPanel = page.locator('[data-slot="v2-right-sidebar"]');
@@ -1938,7 +2113,7 @@ groups.pages = async ({ page, out, check, row, panel, origin, count, world }) =>
     check(
       "routing: a legacy /review/<id> opens an expanded review at its short address",
       path() === "/r/" + Buffer.from(reviewTarget.id.slice(2), "hex").toString("base64url") &&
-        (await panel("Review").getAttribute("aria-pressed")) === "true" &&
+        (await panel("Review").isActive()) &&
         (await page.locator('[data-slot="expand-panel"]').getAttribute("aria-pressed")) === "true",
       path(),
     );
@@ -1976,6 +2151,14 @@ for (const [name, run] of Object.entries(groups)) {
     await discard();
     throw error;
   });
+  // Seed the image before the host builds its initial vault catalogue.
+  if (name === "editor")
+    await copyFile("public/icons/app-192.png", join(world.home, "notes", "harbour.png")).catch(
+      async (error) => {
+        await discard();
+        throw error;
+      },
+    );
   const stage = await openStage({
     world,
     port,
@@ -2008,7 +2191,25 @@ for (const [name, run] of Object.entries(groups)) {
   const row = (title) => threads.getByText(title).first();
   const selected = () =>
     threads.locator('[role="option"][aria-selected="true"]').first().innerText();
-  const panel = (label) => page.locator(`button[aria-pressed][aria-label="${label}"]`);
+  const panel = (label) => {
+    if (label === "Summary") return page.getByRole("button", { name: label, exact: true });
+    const tab = page.locator(`[role="tab"][data-kind="${label.toLowerCase()}"]`).first();
+    return {
+      isActive: async () =>
+        (await tab.isVisible()) && (await tab.getAttribute("aria-selected")) === "true",
+      async click() {
+        if (await tab.isVisible()) return tab.click();
+        const add = page.getByRole("button", { name: "New tab", exact: true });
+        if (label === "Notes") {
+          await add.click();
+          await page.getByRole("option", { name: /Browse notes/ }).click();
+        } else {
+          await add.focus();
+          await page.keyboard.press(label === "Review" ? "Alt+1" : "Alt+2");
+        }
+      },
+    };
+  };
   const dialog = page.getByRole("dialog").and(page.locator('[aria-modal="true"]'));
   /** Opens the palette on its notes scope: ⌘K, a query, then Tab. */
   const openNotes = async () => {
@@ -2057,6 +2258,7 @@ for (const [name, run] of Object.entries(groups)) {
       world,
     });
   } catch (error) {
+    if (args.includes("--verbose")) console.error(error.stack);
     results.push(`FAIL ${name} stopped: ${error.message.split("\n")[0]}`);
     await page.screenshot({ path: join(out, `${name}-failure.png`) }).catch(() => {});
   } finally {

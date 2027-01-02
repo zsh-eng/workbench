@@ -10,7 +10,7 @@ const key = (kind: Column) => "med:v2:column:" + kind;
 function readWidths() {
   const widths: Partial<Record<Column, number>> = {};
   try {
-    for (const kind of ["threads", "review", "changes", "notes"] as const) {
+    for (const kind of ["threads", "workspace"] as const) {
       const value = Number(sessionStorage.getItem(key(kind)));
       if (value > 0 && Number.isFinite(value)) widths[kind] = value;
     }
@@ -51,10 +51,17 @@ export function WindowColumn({
     const parent = el.parentElement!;
     const read = () => {
       if (parent.clientWidth) setAvailable(parent.clientWidth);
+      if (el.dataset.slot === "v2-right-sidebar" && el.clientWidth) {
+        el.closest<HTMLElement>('[data-slot="workspace-area"]')?.style.setProperty(
+          "--med-pane-width",
+          el.clientWidth + "px",
+        );
+      }
     };
     read();
     const observer = new ResizeObserver(read);
     observer.observe(parent);
+    observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
@@ -151,9 +158,7 @@ export function WindowColumn({
       <aside
         ref={attach}
         tabIndex={left ? undefined : -1}
-        aria-label={
-          left ? undefined : kind === "changes" ? "Changes" : kind === "notes" ? "Notes" : "Review"
-        }
+        aria-label={left ? undefined : "Workspace"}
         data-slot={left ? "v2-left-sidebar" : "v2-right-sidebar"}
         {...stylex.props(
           xstyle,

@@ -132,11 +132,11 @@ try {
   await stage.shot("04-rail");
   await stage.click(panel("Summary"));
   await stage.say("Open the review alongside the conversation.");
-  await stage.click(panel("Review"));
+  await stage.key("Alt+1");
   await page.waitForLoadState("networkidle").catch(() => {});
   await stage.wait(2600);
   await stage.shot("05-review");
-  await stage.click(panel("Review"));
+  await stage.key("Meta+Shift+b");
   await stage.wait(500);
 
   // The sidebar: other threads, the row menu, notifications, archived.
@@ -163,11 +163,11 @@ try {
   await page.locator('[data-slot="med-v2-app"][data-med-theme="light"]').waitFor();
   await stage.wait(2400);
   await stage.shot("10-light");
-  await stage.click(panel("Review"));
+  await stage.key("Alt+1");
   await page.waitForLoadState("networkidle").catch(() => {});
   await stage.wait(1800);
   await stage.shot("11-light-review");
-  await stage.click(panel("Review"));
+  await stage.key("Meta+Shift+b");
   await stage.key("Meta+k");
   await stage.type("Use Codex Dark", 55);
   await stage.key("Enter");
