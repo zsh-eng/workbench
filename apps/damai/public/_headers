@@ -1,8 +1,11 @@
+# Keep Cloudflare from inserting an analytics script into the app.
 /*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:
 
 /sw.js
+  ! Cache-Control
   Cache-Control: no-cache
