@@ -20,7 +20,7 @@ type VaultResults = {
   failed?: boolean;
 };
 export type Profile = { id: string; name: string };
-export type Page = "writing" | "shortcuts" | "sync" | "vault";
+export type Page = "settings" | "writing" | "shortcuts" | "sync" | "vault";
 export type Mode =
   | "open"
   | "search"
@@ -43,7 +43,7 @@ export type Layer =
   | { type: "preferences"; page: Page }
   | {
       type: "prompt";
-      kind: "new" | "rename" | "vault" | "label";
+      kind: "vault" | "label";
       value: string;
       id?: string;
       parent?: string;
@@ -53,11 +53,15 @@ export type Layer =
       kind: "vault" | "file" | "more" | "folder" | "layout";
       id?: string;
       path?: string;
-      at: { x: number; y: number };
+      at: { x: number; y: number; button?: HTMLElement };
     }
-  | { type: "timeline"; id: string }
-  | { type: "versions"; id: string }
-  | { type: "report"; result: Outcome };
+  | { type: "timeline"; id: string; recover?: boolean }
+  | { type: "report"; report: Report };
+export type Report = { at: number } & (
+  | { kind: "import"; result: Outcome; parent: string }
+  | { kind: "export"; warning: string }
+);
+export type Naming = { entry: Entry; kind: "rename" | "move" };
 export type Sidebar = {
   width: number;
   open: boolean;
@@ -84,6 +88,7 @@ export type State = {
   recents: string[];
   revision: number;
   topology: number;
+  naming?: Naming;
   transfer?: { kind: "import" | "export"; done: number; total?: number };
   catchup: boolean;
   hint?: { body: string; alert?: boolean; action?: string; onClick?: () => void };
@@ -256,6 +261,12 @@ export class Workspace {
       this.fileCache = { revision, value: [...this.vault.entries.values()] };
     return this.fileCache.value;
   }
+  // Untouched tabs have a real editor and ID, but never join the vault,
+  // its search index, exports or sync queue until the user writes.
+  readonly provisional = new Map<string, Entry>();
+  entry(id: string) {
+    return this.vault.entries.get(id) ?? this.provisional.get(id);
+  }
   private topology = new Map<string, string>();
   private release: () => void;
   private constructor(
@@ -341,6 +352,7 @@ export class Workspace {
     const deleted: string[] = [],
       changed: Entry[] = [];
     for (const item of items) {
+      this.provisional.delete(item.id);
       const prev = this.topology.get(item.id);
       if (item.deleted) {
         if (prev !== undefined) this.changed = true;
@@ -357,7 +369,7 @@ export class Workspace {
     this.frame = requestAnimationFrame(() => {
       this.frame = undefined;
       const { layout, revision, topology } = this.version;
-      const exists = (id: string) => this.topology.has(id);
+      const exists = (id: string) => this.topology.has(id) || this.provisional.has(id);
       const next = this.changed ? clean(layout, exists) : layout;
       if (!active(next).current && !active(next).tabs.length && this.version.catchup) {
         const first = this.vault.live().find((e) => e.kind === "note");
@@ -381,7 +393,7 @@ export class Workspace {
     return active(this.version.layout);
   }
   get current() {
-    return this.vault.entries.get(this.active);
+    return this.entry(this.active);
   }
   get active() {
     return fileIn(this.pane);

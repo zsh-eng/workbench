@@ -32,6 +32,7 @@ test("time travel displays actual Loro changes and leaves the live note and undo
   await expect(preview).toHaveAttribute("contenteditable", "false");
   await list.press("ArrowDown");
   await expect(preview).toHaveText(first);
+  await expect(button(app, "Restore version")).toBeEnabled();
   await expect(editor(app)).toHaveText(latest);
   const desktop = app.viewportSize()!;
   await app.setViewportSize({ width: 390, height: 844 });

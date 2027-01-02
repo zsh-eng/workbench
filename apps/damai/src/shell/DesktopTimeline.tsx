@@ -1,4 +1,12 @@
-import { useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type Ref } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type KeyboardEvent,
+  type Ref,
+  type ReactNode,
+} from "react";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowLeft, Check } from "lucide-react";
 import { composingKey } from "../design/platform";
@@ -106,6 +114,7 @@ type Props = {
   move: (index: number) => void;
   close: () => void;
   host: Ref<HTMLDivElement>;
+  recovery: ReactNode;
 };
 
 // An untimed merge or a clock correction can separate edits from the same
@@ -174,6 +183,7 @@ export function DesktopTimeline({
   move,
   close,
   host,
+  recovery,
 }: Props) {
   const prefix = useId();
   const list = useRef<HTMLDivElement>(null);
@@ -273,6 +283,7 @@ export function DesktopTimeline({
             <p {...stylex.props(s.note)}>Showing recent versions only.</p>
           ) : null}
         </div>
+        {recovery}
       </aside>
     </div>
   );

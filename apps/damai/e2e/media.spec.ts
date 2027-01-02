@@ -25,8 +25,8 @@ test("saving another pane preserves playback until the embedded file changes", a
   const picker = app.locator("#pick-files");
   await picker.setInputFiles(clip(20));
   await expect(focus(app)).toHaveAttribute("aria-label", "clip.wav");
-  await key(app, "F2");
-  await app.getByRole("textbox", { name: "Rename or move" }).fill("Recordings/clip.wav");
+  await run(app, "Move to folder");
+  await app.getByRole("textbox", { name: "New folder" }).fill("Recordings");
   await key(app, "Enter");
   await expect(focus(app)).toHaveAttribute("aria-label", "Recordings/clip.wav");
   await addNote(app, "Transcript", "Start");
@@ -84,10 +84,10 @@ test("moving an open note re-resolves its relative image and reserves the new si
   app,
 }) => {
   async function move(path: string) {
-    await key(app, "F2");
-    await app.getByRole("textbox", { name: "Rename or move" }).fill(path);
+    await run(app, "Move to folder");
+    await app.getByRole("textbox", { name: "New folder" }).fill(path.split("/")[0]);
     await app.getByRole("checkbox", { name: "Update links to this file" }).click();
-    await app.getByRole("button", { name: "Save", exact: true }).click();
+    await app.getByRole("button", { name: "Move here", exact: true }).click();
     await expect(focus(app)).toHaveAttribute("aria-label", path);
   }
   async function map(folder: string, width: number, height: number, padding = "") {

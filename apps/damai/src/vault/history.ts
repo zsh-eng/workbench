@@ -105,15 +105,17 @@ export async function openHistory(
   vault: Vault,
   entry: Entry,
   signal?: AbortSignal,
+  recovery = false,
 ): Promise<HistorySession> {
   signal?.throwIfAborted();
   if (entry.kind !== "note") throw Error("Expected a note.");
   const { kind, id, text, snapshot, createdAt } = entry;
-  const drafts = sampleDrafts(vault, entry);
+  const drafts = recovery ? [] : sampleDrafts(vault, entry);
   let preview: Source | undefined;
   // Do not clone an unbounded payload into the worker. The hub has a
   // matching 32 MiB transfer ceiling. Local restore points remain available.
   if (
+    !recovery &&
     snapshot &&
     snapshot.length + text.length <= 32 * 1024 * 1024 &&
     typeof Worker !== "undefined"
@@ -198,23 +200,34 @@ export async function openHistory(
     } else if (rows.length === 1 || (preview?.limited && rows[0].at !== undefined)) {
       // Do not interleave device checkpoint times with actual edit dates.
       // A transient merge can exist only in local recovery if another pull
-      // arrived before anyone edited it. The separate recovery view keeps
+      // arrived before anyone edited it. The recovery filter keeps
       // those copies accessible. Add checkpoints here only as a fallback.
       const boundary = rows.length === 1 ? Infinity : rows[0].at!;
       const times = (await vault.historyTimes(id)).filter((at) => at < boundary);
-      let next = times.length ? await read(rows[0].key) : "";
-      for (const at of times.reverse()) {
-        signal?.throwIfAborted();
-        const point = await vault.historyAt(id, at);
-        if (!point || point.text === next) continue;
-        if (!preview || rows[0].source === "local") rows[0].magnitude = span(point.text, next);
-        rows.unshift({ key: "local:" + at, source: "local", at, magnitude: point.text.length });
-        next = point.text;
+      if (recovery) {
+        rows.unshift(
+          ...times.map((at): HistoryRow => ({
+            key: "local:" + at,
+            source: "local",
+            at,
+            magnitude: 1,
+          })),
+        );
+      } else {
+        let next = times.length ? await read(rows[0].key) : "";
+        for (const at of times.reverse()) {
+          signal?.throwIfAborted();
+          const point = await vault.historyAt(id, at);
+          if (!point || point.text === next) continue;
+          if (!preview || rows[0].source === "local") rows[0].magnitude = span(point.text, next);
+          rows.unshift({ key: "local:" + at, source: "local", at, magnitude: point.text.length });
+          next = point.text;
+        }
       }
     }
     signal?.throwIfAborted();
     for (const row of rows) byKey.set(row.key, row);
-    return { rows, limited: preview?.limited ?? !!snapshot, peek, read, close };
+    return { rows, limited: !recovery && (preview?.limited ?? !!snapshot), peek, read, close };
   } catch (error) {
     close();
     throw error;

@@ -20,6 +20,8 @@ import { displayName } from "../vault/records";
 import { PhoneDestinations } from "../journal/Nav";
 import { ui } from "../design/ui";
 import type { Controller } from "./controller";
+import { NewTitle } from "./Naming";
+import { anchor } from "./Panes";
 import { paneActions } from "./commands";
 import type { State } from "./workspace";
 
@@ -222,7 +224,7 @@ function PhoneKey({
 }: {
   action: Action;
   disabled?: boolean;
-  onPress: (id: string) => void;
+  onPress: (id: string, button: HTMLElement) => void;
   xstyle?: stylex.StyleXStyles;
   children?: ReactNode;
 }) {
@@ -234,7 +236,7 @@ function PhoneKey({
       disabled={disabled}
       {...stylex.props(s.key, android && s.md, xstyle, disabled && s.disabled)}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => onPress(id)}
+      onClick={(e) => onPress(id, e.currentTarget)}
     >
       <span aria-hidden {...stylex.props(s.glyph)}>
         {android ? (
@@ -319,7 +321,8 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
   const visible = journal
     ? mobile && !state.journalOverlay && !keyboard
     : mobile &&
-      (!layer || nativeSheet) &&
+      (!layer || nativeSheet || layer.type === "actions") &&
+      !state.naming &&
       (!drawer || (nativeSidebar && drawer === "left")) &&
       !zen &&
       !finding;
@@ -329,7 +332,10 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     (state.settings.live || state.settings.reading) &&
     /^#\s/.test(current.text);
   const title = !raised && hasHeading ? "" : name;
-  const hasBack = !!c.w.pane.back.length;
+  const hasBack =
+    !!c.w.pane.back.length ||
+    c.w.provisional.has(c.w.active) ||
+    c.mobileSearch?.file === c.w.active;
   const hasForward = !!c.w.pane.forward.length;
   const pinned = !!file && state.sidebar.pins.includes(file);
   const reading = state.settings.reading;
@@ -393,7 +399,9 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
     );
   }
   const writing = editing && current?.kind === "note" && !state.settings.reading;
-  const act = (id: string) => {
+  const act = (id: string, button?: HTMLElement) => {
+    if (id === "view.more" && button)
+      return c.w.layer({ type: "actions", kind: "more", id: current?.id, at: anchor(button) });
     if (id === "done") {
       c.view?.contentDOM.blur();
       return;
@@ -435,7 +443,9 @@ export function Phone({ c, state, keyboard, dark, nativeSheet, nativeSidebar }: 
             )}
           >
             {android ? key(files) : <div {...stylex.props(s.leading)}>{single(files)}</div>}
-            {currentTitle || !android ? (
+            {current && c.w.provisional.has(current.id) ? (
+              <NewTitle key={current.id} c={c} entry={current} />
+            ) : currentTitle || !android ? (
               <button
                 {...stylex.props(
                   ui.fill,

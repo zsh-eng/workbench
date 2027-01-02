@@ -209,7 +209,7 @@ export function writer(
   tab: string,
   onMode: (mode: string) => void,
 ) {
-  const entry = c.w.vault.entries.get(file)!;
+  const entry = c.w.entry(file)!;
   const buffer = c.w.documents.get(entry);
   const initial = c.initial(pane, file, tab);
   const opts = new Compartment(),

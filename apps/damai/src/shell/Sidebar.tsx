@@ -19,6 +19,7 @@ import type { State } from "./workspace";
 import type { Controller } from "./controller";
 import { flatten, matchName, type Row } from "./tree";
 import { VaultSearch } from "./VaultSearch";
+import { directory } from "../vault/records";
 import { anchor, dragTab } from "./Panes";
 
 const s = stylex.create({
@@ -321,6 +322,7 @@ function Files({ c, state }: { c: Controller; state: State }) {
       role="tree"
       aria-label="Vault files"
       data-tree-file={nodes[cursor]?.file ?? ""}
+      data-tree-folder={nodes[cursor]?.file ? directory(nodes[cursor].path) : nodes[cursor]?.path}
       tabIndex={0}
       ref={host}
       aria-activedescendant={cursor >= start && cursor < end ? "file-row-" + cursor : undefined}
@@ -338,8 +340,8 @@ function Files({ c, state }: { c: Controller; state: State }) {
         typed.current.prefix = "";
         // A native dialog can return focus during React's unmount, before
         // onFocus can fire. Preserve the keyboard target across that round trip.
-        if (!c.w.state.layer) choose(undefined);
-        else if (c.w.state.layer.type !== "actions") scrollTo(cursor);
+        if (!c.w.state.layer && !c.w.state.naming) choose(undefined);
+        else if (c.w.state.layer?.type !== "actions") scrollTo(cursor);
       }}
       onFocus={(e) => {
         if (e.target === e.currentTarget && cursor < 0)

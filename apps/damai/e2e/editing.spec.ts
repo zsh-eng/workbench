@@ -143,8 +143,12 @@ test("a link follows a renamed note, trash has immediate undo, and read-only mod
   await link.click();
   await expect(focus(app)).toHaveAttribute("aria-label", "Compass.md");
   await key(app, "F2");
-  await app.getByRole("textbox", { name: "Rename or move" }).fill("Kit/Bearing.md");
+  await app.getByRole("textbox", { name: "Filename" }).fill("Bearing.md");
   await key(app, "Enter");
+  await expect(focus(app)).toHaveAttribute("aria-label", "Bearing.md");
+  await run(app, "Move to folder");
+  await app.getByRole("textbox", { name: "New folder" }).fill("Kit");
+  await button(app, "Move here").click();
   await expect(focus(app)).toHaveAttribute("aria-label", "Kit/Bearing.md");
   await open(app, "Chart");
   await expect(link).toBeVisible();
@@ -325,4 +329,55 @@ test("reading mode leaves list syntax intact even when a Markdown command handle
   await doc.focus();
   await key(app, "Backspace");
   expect(await download(app)).toBe("- Watch the tide\n- ");
+});
+
+test("a blank provisional note disappears on Back and the first written note keeps the selected folder", async ({
+  app,
+}) => {
+  const initial = await focus(app).getAttribute("aria-label");
+  await key(app, "Mod+n");
+  await expect(focus(app)).toHaveAttribute("aria-label", "Untitled.md");
+  await expect(editor(app)).toBeFocused();
+  await expect(app.getByRole("dialog")).toHaveCount(0);
+  await key(app, "Mod+[");
+  await expect(focus(app)).toHaveAttribute("aria-label", initial!);
+  await expect(app.getByRole("treeitem", { name: "Untitled" })).toHaveCount(0);
+  await app.getByRole("treeitem", { name: "Coast", exact: true }).click({ button: "right" });
+  await app.getByRole("menuitem", { name: "New note inside" }).click();
+  await expect(focus(app)).toHaveAttribute("aria-label", "Coast/Untitled.md");
+  await expect(editor(app)).toBeFocused();
+  await app.keyboard.insertText("First line");
+  await key(app, "Mod+s");
+  await expect(app.getByRole("treeitem", { name: "Untitled" })).toBeVisible();
+  await app.reload();
+  await expect(editor(app)).toHaveText("First line");
+  await expect(app.getByRole("treeitem", { name: "Untitled" })).toHaveCount(1);
+});
+
+test("the optional title catches a filename collision in place", async ({ app }) => {
+  await key(app, "Mod+n");
+  const title = app.getByRole("textbox", { name: "New note" });
+  await title.fill("Using Damai");
+  await title.press("Enter");
+  await expect(app.getByRole("alert")).toContainText("Name already in use");
+  await title.fill("New field notes");
+  await title.press("Enter");
+  await expect(focus(app)).toHaveAttribute("aria-label", "New field notes.md");
+  await expect(editor(app)).toBeFocused();
+});
+
+test("an import report reopens after reload with skipped and failed paths", async ({ app }) => {
+  await app.locator("#pick-files").setInputFiles([
+    { name: ".hidden", mimeType: "text/plain", buffer: Buffer.from("hidden") },
+    { name: "Broken.md", mimeType: "text/markdown", buffer: Buffer.from([0]) },
+  ]);
+  const report = app.getByRole("complementary", { name: "Transfers" });
+  await expect(report).toContainText("Broken.md");
+  await expect(report).toContainText(".hidden");
+  await key(app, "Escape");
+  await app.reload();
+  await expect(editor(app)).toBeVisible();
+  await app.getByRole("button", { name: "Vault menu" }).first().click();
+  await app.getByRole("menuitem", { name: "Import report" }).click();
+  await expect(report).toContainText("Broken.md");
 });

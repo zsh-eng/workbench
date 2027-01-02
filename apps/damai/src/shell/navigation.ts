@@ -6,7 +6,7 @@ import { EditorView } from "@codemirror/view";
 import { StateEffect, type ChangeDesc, type ChangeSet, type Text } from "@codemirror/state";
 import { safeSelection } from "@workbench/markdown-editor/selection";
 import { destination, external, stem } from "../search/links";
-import { displayName, directory } from "../vault/records";
+import { displayName, directory, newNote, notePath } from "../vault/records";
 import { fileBlob } from "../vault/transfer";
 import type { Entry } from "../vault/types";
 import type { NoteMetadata, SearchHit, Span } from "../search/types";
@@ -214,6 +214,7 @@ export class Navigation {
       if (!info || info.file !== next.file || info.tab !== next.tab) return;
       this.pending.delete(pane);
       const { view } = info;
+      if (next.focus && document.activeElement?.matches('input[aria-label="New note"]')) return;
       if (next.seek) {
         const { anchor: from, head: to } = safeSelection(
           view.state.doc,
@@ -260,13 +261,38 @@ export class Navigation {
   }
   bring(layout: Layout, seek?: Seek, focus?: Arrival["focus"]) {
     const file = fileIn(active(layout));
-    if (this.w.vault.entries.get(file)?.kind !== "note") return;
+    if (this.w.entry(file)?.kind !== "note") return;
     const next = { file, tab: active(layout).current, seek, focus };
     this.pending.set(layout.focused, next);
     this.arrive(layout.focused, next);
   }
+  beginNote(folder = "", target?: string) {
+    const { w } = this;
+    const prefix = folder ? folder + "/" : "";
+    let path = target ? notePath(target) : prefix + "Untitled.md";
+    const occupied = () =>
+      w.vault.conflicts(path) ||
+      Array.from(w.provisional.values()).some((item) => item.path === path);
+    for (let dir = folder; dir; dir = directory(dir))
+      if (w.vault.byPath(dir)) throw Error("This folder is no longer available.");
+    if (target && occupied()) throw Error("A file or folder already uses this path.");
+    for (let i = 2; occupied(); i++) path = prefix + "Untitled " + i + ".md";
+    const entry = newNote(path, "", w.vault.actor);
+    w.provisional.set(entry.id, entry);
+    if (w.state.settings.reading) w.settings({ reading: false });
+    this.open(entry.id, { keyboard: true });
+  }
   protected visit(layout: Layout, seek?: Seek, keyboard?: boolean) {
+    // Leaving a fresh, untouched note drops only that tab. A pending
+    // checkpoint already owns its journal, even on an immediate Back.
+    for (const [id, entry] of this.w.provisional) {
+      if (panes(layout.root).some((p) => fileIn(p) === id) || this.w.documents.get(entry).busy)
+        continue;
+      this.w.provisional.delete(id);
+      layout = clean(layout, (key) => key !== id);
+    }
     const file = fileIn(active(layout));
+    if (file !== this.mobileSearch?.file) this.mobileSearch = undefined;
     const recents = file
       ? [file, ...this.w.state.recents.filter((x) => x !== file).slice(0, 49)]
       : this.w.state.recents;
@@ -341,8 +367,8 @@ export class Navigation {
     opts: { pane?: string; tab?: string; side?: Side; seek?: Seek; keyboard?: boolean } = {},
   ) => {
     this.headingRequest++;
-    const { vault, state } = this.w,
-      entry = vault.entries.get(file);
+    const { state } = this.w,
+      entry = this.w.entry(file);
     if (!entry || entry.deleted) {
       this.w.notify("File is in Trash.");
       return;
@@ -485,19 +511,24 @@ export class Navigation {
     }
     this.visit(next);
   }
+  mobileSearch?: { mode: "open" | "search"; query: string; file: string; row: string };
+  rememberMobileSearch(search?: Navigation["mobileSearch"]) {
+    this.mobileSearch = search;
+  }
   travel(dir: "back" | "forward") {
+    if (dir === "back" && this.w.state.mobile && this.mobileSearch?.file === this.w.active)
+      return this.pick(this.mobileSearch.mode, this.mobileSearch.query);
+    if (dir === "back" && !this.w.pane.back.length && this.w.provisional.has(this.w.active))
+      return this.closeTab();
     const layout = travel(this.w.state.layout, dir, (id) => {
-      const entry = this.w.vault.entries.get(id);
+      const entry = this.w.entry(id);
       return !!entry && !entry.deleted;
     });
     this.visit(layout);
   }
   reconcile() {
     this.w.update({
-      layout: clean(
-        this.w.state.layout,
-        (id) => !!this.w.vault.entries.get(id) && !this.w.vault.entries.get(id)!.deleted,
-      ),
+      layout: clean(this.w.state.layout, (id) => !!this.w.entry(id) && !this.w.entry(id)!.deleted),
     });
   }
   // A palette owns its original target even after focus moves into the
@@ -540,7 +571,7 @@ export class Navigation {
     if (!found.targetId) {
       if (found.reason === "outside-vault") this.w.notify("This link points outside the vault.");
       else if (found.reason === "ambiguous") this.pick("open", name);
-      else if (syntax === "wiki") this.w.layer({ type: "prompt", kind: "new", value: name });
+      else if (syntax === "wiki") this.beginNote("", name);
       else this.w.notify("This file isn’t in the vault.");
       return;
     }

@@ -37,6 +37,7 @@ import {
 } from "./layout";
 import type { Controller } from "./controller";
 import type { State } from "./workspace";
+import { FileName, NewTitle } from "./Naming";
 import { Asset } from "./Asset";
 import { usePaneMotion } from "./paneMotion";
 
@@ -337,7 +338,7 @@ function Tabs({ c, pane, compact }: { c: Controller; pane: Pane; compact: boolea
       }}
     >
       {pane.tabs.map(({ id, file }) => {
-        const info = c.w.vault.entries.get(file);
+        const info = c.w.entry(file);
         if (!info || info.deleted) return null;
         const title = displayName(info.path);
         const suffix = suffixes.get(id);
@@ -424,7 +425,7 @@ function Tabs({ c, pane, compact }: { c: Controller; pane: Pane; compact: boolea
 }
 export function anchor(button: HTMLElement, align: "left" | "right" = "right") {
   const r = button.getBoundingClientRect();
-  return { x: align === "right" ? r.right - 226 : r.left, y: r.bottom + 5 };
+  return { button, x: align === "right" ? r.right - 226 : r.left, y: r.bottom + 5 };
 }
 type PaneProps = {
   c: Controller;
@@ -444,7 +445,7 @@ const Title = memo(function Title({
   band,
 }: Omit<PaneProps, "box"> & { pane: Pane; band: number }) {
   const { layout, sidebar } = state;
-  const entry = c.w.vault.entries.get(fileIn(pane));
+  const entry = c.w.entry(fileIn(pane));
   const title = entry ? displayName(entry.path) + (tabSuffixes(pane).get(pane.current) ?? "") : "";
   const side = leading && !sidebar.open && !state.vaultSearch;
   const split = layout.root.type === "split" && !layout.zoomed;
@@ -483,7 +484,7 @@ const Title = memo(function Title({
             <Icon
               label="Back"
               icon={ArrowLeft}
-              disabled={!pane.back.length}
+              disabled={!pane.back.length && !c.w.provisional.has(entry?.id ?? "")}
               onClick={() => c.travel("back")}
               shortcut={c.key("history.back")}
             />
@@ -497,7 +498,9 @@ const Title = memo(function Title({
           </>
         )}
       </div>
-      {sidebar.tabBar && pane.tabs.length > 0 ? (
+      {entry && c.w.provisional.has(entry.id) ? (
+        <NewTitle key={entry.id} c={c} entry={entry} />
+      ) : sidebar.tabBar && pane.tabs.length > 0 ? (
         <Tabs c={c} pane={pane} compact={pane.tabs.length < 2} />
       ) : (
         <div {...stylex.props(ui.fill)}>
@@ -505,7 +508,6 @@ const Title = memo(function Title({
             <button
               {...stylex.props(s.crumb, focused && s.activeTitle)}
               data-hint={entry.path}
-              aria-haspopup="dialog"
               aria-label={"Open tabs, " + title}
               draggable
               onDragStart={(e) => dragTab(e, pane.current, pane.id)}
@@ -573,7 +575,7 @@ function Leaf(props: PaneProps) {
     state,
   } = props;
   const [dock, setDock] = useState<Side | "center">();
-  const entry = c.w.vault.entries.get(fileIn(pane));
+  const entry = c.w.entry(fileIn(pane));
   const focused = state.layout.focused === pane.id;
   const current =
     focused &&
@@ -612,7 +614,9 @@ function Leaf(props: PaneProps) {
       }}
       onDragEnd={() => setDock(undefined)}
     >
-      {state.zen ? (
+      {focused && state.naming ? (
+        <FileName key={state.naming.kind + state.naming.entry.id} c={c} naming={state.naming} />
+      ) : state.zen ? (
         <Icon
           icon={Minimize2}
           label="Leave focus mode"

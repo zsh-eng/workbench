@@ -12,7 +12,7 @@ async function replace(page: Page, text: string) {
 async function review(page: Page) {
   await replace(page, "Revision B");
   await run(page, "Restore a previous version");
-  await expect(page.locator("dialog pre")).toContainText("The shape of silence");
+  await expect(page.locator("dialog .cm-content")).toContainText("The shape of silence");
   await expect(button(page, "Restore version")).toBeEnabled();
 }
 
@@ -26,7 +26,7 @@ test("recovery preview stays pinned when a second tab saves a newer edit", async
   await expect(editor(other)).toHaveText("Revision B");
   await replace(other, "Revision C");
   await expect(editor(app)).toHaveText("Revision C");
-  await expect(app.locator("dialog pre")).toContainText("The shape of silence");
+  await expect(app.locator("dialog .cm-content")).toContainText("The shape of silence");
   await expect(app.locator("dialog").getByRole("alert")).toContainText("This note changed");
   await expect(button(app, "Restore version")).toBeDisabled();
   await app.reload();
@@ -42,7 +42,7 @@ test("restore immediately checkpoints what it replaces and Undo restores that te
   await button(app, "Undo").click();
   await expect(editor(app)).toHaveText("Revision B");
   await run(app, "Restore a previous version");
-  await expect(app.locator("dialog pre")).toContainText("The shape of silence");
-  await app.getByRole("dialog").getByRole("button", { name: /\d/ }).nth(1).click();
-  await expect(app.locator("dialog pre")).toHaveText("Revision B");
+  await expect(app.locator("dialog .cm-content")).toContainText("The shape of silence");
+  await app.getByRole("dialog").getByRole("option").nth(2).click();
+  await expect(app.locator("dialog .cm-content")).toHaveText("Revision B");
 });

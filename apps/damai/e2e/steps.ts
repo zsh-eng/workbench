@@ -34,7 +34,7 @@ export async function open(p: Page, name: string, beside = false) {
 }
 export async function addNote(p: Page, name: string, content: string) {
   await key(p, "Mod+n");
-  await p.locator("dialog input").first().fill(name);
+  await p.getByRole("textbox", { name: "New note" }).fill(name);
   await key(p, "Enter");
   await expect(focus(p)).toHaveAttribute("aria-label", name + ".md");
   await expect(editor(p)).toBeFocused();

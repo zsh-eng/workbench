@@ -222,11 +222,15 @@ describe("Portable vaults", () => {
       ]),
     );
     expect(result).toMatchObject({ imported: 7, conflicts: 3, skipped: 2, failed: 0 });
-    expect(result.issues.map((i) => i.path)).toEqual([
-      "taken.md/Child.md",
-      "MAP.md",
-      "sites.md/a.md",
-    ]);
+    expect(result.issues.map((i) => i.path)).toEqual(
+      expect.arrayContaining([
+        "taken.md/Child.md",
+        "MAP.md",
+        "sites.md/a.md",
+        expect.stringMatching(/node_modules\/ignore.md$/),
+        expect.stringMatching(/Tools\/__pycache__\/ignore.txt$/),
+      ]),
+    );
     expect(vault.byPath("Taken.md")?.text).toBe("keep");
     expect(() => newNote("node_modules/new.md", "", vault.actor)).toThrow();
     expect(() => newNote("Tools/__pycache__/new.md", "", vault.actor)).toThrow();
